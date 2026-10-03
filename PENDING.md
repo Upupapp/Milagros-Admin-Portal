@@ -12,6 +12,7 @@
 | 7 | **Access changes are saved in the browser only** | Edits in Permissions are kept in this browser's storage and can be reset there. They are not shared between people or devices. |
 | 9 | **Tabs 2 and 3 need their inner pages** | Owner, 2026-10-03: the pages behind each row are not complete. Tab 1 (Dashboard) is done. Residents and Digital ID still need a resident profile page, a verification review, household and ID detail pages, built from the mobile app's fields. |
 | 10 | **Service builder: the app cannot show a new service yet** | The portal builds and publishes it; the mobile app has no server to read it from. See `docs/service-builder/06-build-status.md`. Scans and photos are not read (PDFs with text are). Requests only arrive as walk-ins filed by staff. |
+| 11 | **One test is intermittent under load** | On 2026-10-03 the pre-push gate stopped one push of `0a85692`, right after a full gate had run in a second worktree; the same commit then passed the gate and six further runs (151 of 151 each). The failing test's name was not captured. Likely a timing wait in a spec; three were replaced with `until()` earlier. If it happens again, keep the full output. |
 
 ## Done
 
