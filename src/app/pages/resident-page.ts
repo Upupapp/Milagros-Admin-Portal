@@ -8,7 +8,8 @@ import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { DUPLICATE_PAIRS, OPTIONS, ResidentStore, ageOf, parseBirthdate, secondOf } from '../core/resident-store';
-import { DETAIL_CSS, Icon, initials, toneOf } from '../core/ui';
+import { Icon, initials, toneOf } from '../core/ui';
+import { NotHere } from './not-here';
 
 type View = 'profile' | 'verification' | 'household' | 'requests' | 'id' | 'history';
 const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id', 'history'];
@@ -16,7 +17,8 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
 /** One resident: profile, verification, household, requests, Digital ID and history. */
 @Component({
   selector: 'app-resident-page',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -189,14 +191,10 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
         }
       }
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That resident is not here</h1>
-        <p class="muted">They may be outside your barangays, or the link may be wrong.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="resident" why="They may be outside your barangays, or the link may be wrong." />
     }
   `,
-  styles: [DETAIL_CSS, `.off { opacity: .5; pointer-events: none; }`],
+  styles: [`.off { opacity: .5; pointer-events: none; }`],
 })
 export class ResidentPage {
   private readonly access = inject(AccessService);

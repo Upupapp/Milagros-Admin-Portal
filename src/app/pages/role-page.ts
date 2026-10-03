@@ -4,12 +4,14 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { describeRole, roleByKey } from '../core/roles';
-import { DETAIL_CSS, Icon } from '../core/ui';
+import { Icon } from '../core/ui';
+import { NotHere } from './not-here';
 
 /** One role: where the position comes from, what it opens, who holds it, and giving it to a person. */
 @Component({
   selector: 'app-role-page',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (role(); as r) {
       <section class="banner rise">
@@ -55,14 +57,9 @@ import { DETAIL_CSS, Icon } from '../core/ui';
         </section>
       </div>
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That role is not here</h1>
-        <p class="muted">The link may be wrong.</p>
-        <a class="btn primary" routerLink="/access/roles" style="align-self: flex-start">Back to roles</a>
-      </section>
+      <app-not-here what="role" why="The link may be wrong." to="/access/roles" label="Back to roles" />
     }
   `,
-  styles: [DETAIL_CSS],
 })
 export class RolePage {
   private readonly access = inject(AccessService);

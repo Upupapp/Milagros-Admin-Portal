@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { load as read, save } from './persist';
 
 /** A detail the Resident ID can show. Locked ones are always shown. */
 export interface CardField { key: string; label: string; note: string; locked?: boolean; on: boolean }
@@ -13,7 +14,7 @@ const FIELDS: CardField[] = [
   { key: 'birthday', label: 'Birthday', note: '', on: false },
   { key: 'blood', label: 'Blood type', note: 'Resident chooses', on: false },
 ];
-const KEY = 'milagros-admin.id-template.v1';
+const KEY = 'id-template.v1';
 
 /** Which details the Resident ID shows. Kept in the browser, and read by every ID's own page. */
 @Injectable({ providedIn: 'root' })
@@ -25,20 +26,11 @@ export class IdTemplateStore {
   }
   toggle(key: string) {
     this.fields.update((list) => list.map((f) => (f.key === key && !f.locked ? { ...f, on: !f.on } : f)));
-    try {
-      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(this.fields().map((f) => [f.key, f.on]))));
-    } catch {
-      // Without storage the choice lasts for this visit only.
-    }
+    save(KEY, Object.fromEntries(this.fields().map((f) => [f.key, f.on])));
   }
 }
 
 function load(): CardField[] {
-  let saved: Record<string, boolean> = {};
-  try {
-    saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, boolean>;
-  } catch {
-    saved = {};
-  }
+  const saved = read<Record<string, boolean>>(KEY, {});
   return FIELDS.map((f) => ({ ...f, on: f.locked ? true : (saved[f.key] ?? f.on) }));
 }

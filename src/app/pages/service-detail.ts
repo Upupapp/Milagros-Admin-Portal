@@ -10,13 +10,15 @@ import { STATUS_IN_CATALOGUE, closedReason, todayIso } from '../core/service-def
 import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { FormPreview } from './form-preview';
+import { NotHere } from './not-here';
 
 type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
 
 /** A service made in the portal: what it is, its form, its requests, who works on it, and its versions. */
 @Component({
   selector: 'app-service-detail',
-  imports: [RouterLink, Icon, FormPreview],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, FormPreview, NotHere],
   template: `
     @if (def(); as d) {
       <section class="banner rise">
@@ -105,22 +107,15 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
         }
       }
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That service is not here</h1>
-        <p class="muted">It may have been removed, or you may not have access to it.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="service" why="It may have been removed, or you may not have access to it." />
     }
   `,
-  styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .tabs button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; } .tabs button.on { background: var(--navy); border-color: var(--navy); color: var(--white); font-weight: 500; }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
-    .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s-3); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+  styles: [`
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
+    .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s-3); }
     .q { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-md); } .must { color: var(--rose); }
     .row { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); text-decoration: none; color: var(--ink); } .row:hover { background: var(--paper); } .row b { display: block; font-weight: 500; } .row small { font-size: var(--fs-xs); color: var(--muted); }
-  `,
+  `],
 })
 export class ServiceDetail {
   private readonly store = inject(ServiceStore);

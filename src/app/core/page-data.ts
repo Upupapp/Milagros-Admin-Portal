@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Signal, computed, inject } from '@angular/core';
 import { AccessService, can, canOpenSub } from './access';
 import { BARANGAYS } from './barangays';
 import { TAB_ITEMS, tabByKey } from './nav';
@@ -37,7 +37,20 @@ export class PageData {
     return key === 'access/scopes' || key === 'access/audit-log';
   }
 
+  private readonly cache = new Map<string, Signal<DataRow[]>>();
+
+  /**
+   * A page's rows for the current person. Search, the work queue, the dashboard and the page itself all ask
+   * for the same lists, so each list is worked out once and kept until something it reads changes.
+   */
   rows(tabKey: string, slug: string): DataRow[] {
+    const key = tabKey + '/' + slug;
+    let rows = this.cache.get(key);
+    if (!rows) this.cache.set(key, (rows = computed(() => this.build(tabKey, slug))));
+    return rows();
+  }
+
+  private build(tabKey: string, slug: string): DataRow[] {
     const p = pageFor(tabKey, slug);
     const tab = tabByKey(tabKey);
     if (!p?.cols || !tab) return [];

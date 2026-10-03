@@ -67,3 +67,19 @@ Pills and avatars are fully round.
    Tables show 10 rows a page.
 3. **Steppers for tasks with several parts**, one part per step, with Back and Next and a summary at the end.
 4. **Do not clutter.** One purpose per page; secondary detail goes in a side panel or its own page.
+
+## Shared pieces
+
+Use these instead of writing a new one.
+
+| For | Use |
+|---|---|
+| A record's own page: tabs, fact list, notes, fields, tick rows, a read-only stepper | `host: { class: 'detail' }` on the component; the rules are in `src/styles.css` under `.detail` |
+| A record the person cannot open | `<app-not-here what="resident" />` (`pages/not-here.ts`) |
+| More rows than one scroll | `<app-pager [total]="rows().length" [(page)]="page" />` and `pageOf(rows, page)` (`pages/pager.ts`) |
+| Filter chips above a list | `FILTER_CSS` from `core/ui.ts`, class `filter` |
+| Month names and dates | `core/dates.ts` |
+| Anything saved in the browser | `load` and `save` from `core/persist.ts` |
+
+A change to styles is checked against screenshots taken before it (`docs/REFACTOR-2026-10-03.md` says how).
+

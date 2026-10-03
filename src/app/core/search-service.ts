@@ -4,12 +4,13 @@ import { BARANGAYS } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
 import { idTypeByShort } from './id-types';
 import { RECORD_SPECS } from './records';
+import { load, save } from './persist';
 import { PageData } from './page-data';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
 import { Entry, Hit, ResultType, didYouMean, index, search } from './search';
 
-const RECENT_KEY = 'milagros-admin.searches.v2';
+const RECENT_KEY = 'searches.v2';
 export const TYPE_LABEL: Record<ResultType, string> = { page: 'Pages', action: 'Things to do', record: 'Records', service: 'Services and programs', person: 'People', barangay: 'Barangays' };
 export const TYPE_ORDER: ResultType[] = ['page', 'action', 'record', 'service', 'person', 'barangay'];
 
@@ -124,28 +125,16 @@ export class SearchService {
     if (q.length < 2) return;
     const next = [q, ...this.recent().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6);
     this.recents.update((m) => ({ ...m, [this.access.current().id]: next }));
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(this.recents()));
-    } catch {
-      // Recent searches are a convenience only.
-    }
+    save(RECENT_KEY, this.recents());
   }
 
   clearRecent() {
     this.recents.update((m) => ({ ...m, [this.access.current().id]: [] }));
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(this.recents()));
-    } catch {
-      // Nothing to clear.
-    }
+    save(RECENT_KEY, this.recents());
   }
 }
 
 function loadRecent(): Record<string, string[]> {
-  try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '{}');
-    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string[]>) : {};
-  } catch {
-    return {};
-  }
+  const v = load<unknown>(RECENT_KEY, {});
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string[]>) : {};
 }

@@ -5,12 +5,14 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { ResidentStore } from '../core/resident-store';
-import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
+import { Icon, toneOf } from '../core/ui';
+import { NotHere } from './not-here';
 
 /** One QR check from the scan log: who showed the ID, where, the result, and what the scanner read. */
 @Component({
   selector: 'app-scan-page',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (scan(); as s) {
       <section class="banner rise">
@@ -43,14 +45,10 @@ import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
         </section>
       </div>
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That QR check is not here</h1>
-        <p class="muted">The link may be wrong, or the scan log is not in your access.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="QR check" why="The link may be wrong, or the scan log is not in your access." />
     }
   `,
-  styles: [DETAIL_CSS, `.payload { margin: 0; padding: var(--s-3); border-radius: var(--r-md); background: var(--navy); color: var(--white); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }`],
+  styles: [`.payload { margin: 0; padding: var(--s-3); border-radius: var(--r-md); background: var(--navy); color: var(--white); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }`],
 })
 export class ScanPage {
   private readonly access = inject(AccessService);

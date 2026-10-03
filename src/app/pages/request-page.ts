@@ -12,6 +12,7 @@ import { DEFAULT_REJECTION_REASONS } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
+import { NotHere } from './not-here';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
 type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'reverse' | 'appeal' | 'grant' | 'deny' };
@@ -19,7 +20,8 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
 /** One request, on its own page: what was asked, what was attached, payment, history, and the next step. */
 @Component({
   selector: 'app-request-page',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -175,29 +177,21 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
         </section>
       </div>
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That request is not here</h1>
-        <p class="muted">It may be outside your barangays or items, or the reference may be wrong.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="request" why="It may be outside your barangays or items, or the reference may be wrong." />
     }
   `,
-  styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+  styles: [`
     .miles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .miles li { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
     .miles span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
     .miles .done { color: var(--ink); } .miles .done span { background: var(--blue); color: var(--white); } .miles .now { border-color: var(--blue); background: var(--blue-50); font-weight: 500; } .miles .off { border-color: var(--gold-600); color: var(--gold-800); }
     .tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); border-bottom: 1px solid var(--line); padding-bottom: var(--s-2); }
     .tabs button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 0; background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tabs button.on { background: var(--navy); color: var(--white); font-weight: 500; }
-    .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
     .req { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--slate-50); } .req label { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); cursor: pointer; }
     input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); }
     .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); } .hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .hist b { font-weight: 500; } .hist li span:nth-child(2) { flex: 1 1 200px; }
-    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field input, .field select, .field textarea { min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); width: 100%; } textarea { resize: vertical; line-height: 1.5; }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); } .note b { font-weight: 600; }
-  `,
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--rose-50); color: var(--rose); }
+  `],
 })
 export class RequestPage {
   private readonly access = inject(AccessService);

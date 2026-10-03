@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, canOpenSub, canOpenTab } from '../core/access';
+import { AccessService, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';

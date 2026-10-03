@@ -1,8 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../core/access';
+import { monthIn, today } from '../core/dates';
 import { ResidentStore } from '../core/resident-store';
-import { DETAIL_CSS, Icon } from '../core/ui';
+import { Icon } from '../core/ui';
 
 const STEPS = ['Resident', 'Check the details', 'Validity'];
 const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed phones'];
@@ -10,6 +11,7 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
 /** Issues a Resident ID again: a new validity for a verified resident. A first ID is issued on verification. */
 @Component({
   selector: 'app-id-issue',
+  host: { class: 'detail' },
   imports: [RouterLink, Icon],
   template: `
     <section class="banner rise">
@@ -73,7 +75,7 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
       </section>
     }
   `,
-  styles: [DETAIL_CSS, `.choice { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid #e2e8f0; border-radius: var(--r-md); } .choice legend { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--slate); }`],
+  styles: [`.choice { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid #e2e8f0; border-radius: var(--r-md); } .choice legend { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--slate); }`],
 })
 export class IdIssue {
   private readonly access = inject(AccessService);
@@ -93,7 +95,7 @@ export class IdIssue {
   protected readonly allowed = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Issue'));
   protected readonly residents = computed(() => this.store.forIds().filter((r) => r.status === 'Verified'));
   protected readonly rec = computed(() => this.residents().find((r) => r.id === this.chosen()) ?? null);
-  protected readonly until = computed(() => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date().getMonth()] + ' ' + (new Date().getFullYear() + this.years()));
+  protected readonly until = computed(() => monthIn(this.years()));
 
   /** A different resident needs their own confirmation and reason. */
   protected choose(id: string) {
@@ -105,9 +107,7 @@ export class IdIssue {
   protected issue() {
     const r = this.rec();
     if (!r || !this.allowed() || !this.checked() || !this.why().includes(this.reason()) || this.suspended()) return;
-    const d = new Date();
-    const today = d.getDate() + ' ' + this.until().slice(0, 3) + ' ' + d.getFullYear();
-    this.store.setCard(r, { status: 'Active', reason: '', issued: today, until: this.until() }, 'Resident ID issued again, valid until ' + this.until() + ': ' + this.reason(), this.access.actor());
+    this.store.setCard(r, { status: 'Active', reason: '', issued: today(), until: this.until() }, 'Resident ID issued again, valid until ' + this.until() + ': ' + this.reason(), this.access.actor());
     void this.router.navigate(['/digital-id/card', r.id]);
   }
 }

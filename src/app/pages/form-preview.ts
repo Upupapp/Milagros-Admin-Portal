@@ -19,7 +19,7 @@ import { ServiceDefinition } from '../core/service-def';
               @case ('textarea') { <span class="box tall"></span> }
               @case ('select') { <span class="box pick">{{ f.options?.join(' · ') }}</span> }
               @case ('multiselect') { <span class="box pick">{{ f.options?.join(' · ') }}</span> }
-              @case ('checkbox') { <span class="tick"></span> }
+              @case ('checkbox') { <span class="tickbox"></span> }
               @default { <span class="box">{{ f.hint }}</span> }
             }
           </label>
@@ -37,7 +37,7 @@ import { ServiceDefinition } from '../core/service-def';
     .body { padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); min-height: 220px; max-height: 320px; overflow-y: auto; }
     label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-xs); color: var(--slate); } label span[aria-hidden] { color: var(--rose); }
     .box { min-height: var(--ctl-sm); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--paper); color: var(--muted); font-size: var(--fs-xs); display: flex; align-items: center; } .box.tall { min-height: var(--ctl-xl); }
-    .tick { width: 18px; height: 18px; border-radius: 3px; border: 1px solid #cbd5e1; }
+    .tickbox { width: 18px; height: 18px; border-radius: 3px; border: 1px solid #cbd5e1; }
     .body p { font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; }
     .foot { margin: var(--s-2) var(--s-4) var(--s-4); min-height: var(--ctl); border-radius: var(--r-md); background: var(--blue); color: var(--white); font-size: var(--fs-md); font-weight: 500; display: flex; align-items: center; justify-content: center; }
   `,

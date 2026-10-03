@@ -5,7 +5,8 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { IdTemplateStore } from '../core/id-template-store';
 import { ResidentStore } from '../core/resident-store';
-import { DETAIL_CSS, Icon, initials, toneOf } from '../core/ui';
+import { Icon, initials, toneOf } from '../core/ui';
+import { NotHere } from './not-here';
 
 type View = 'card' | 'wallet' | 'scans' | 'history';
 const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 'The resident asked for it after losing their phone.', 'The account is under review as a possible duplicate.', 'The resident has moved out of Milagros.'];
@@ -13,7 +14,8 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
 /** One Milagros Resident ID: the card as the app shows it, the wallet, its QR checks, and suspend or reinstate. */
 @Component({
   selector: 'app-id-page',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -101,14 +103,10 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
         </section>
       </div>
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That ID is not here</h1>
-        <p class="muted">It may not be issued yet, or it may be outside your barangays.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="ID" why="It may not be issued yet, or it may be outside your barangays." />
     }
   `,
-  styles: [DETAIL_CSS, `
+  styles: [`
     .idcard { display: flex; flex-direction: column; gap: var(--s-3); max-width: 440px; padding: var(--s-4); border-radius: var(--r-lg); background: var(--navy); color: var(--white); }
     .idcard.dim { opacity: .65; }
     .head { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--blue-200); } .head b { font-size: var(--fs-lg); font-weight: 600; color: var(--gold); }

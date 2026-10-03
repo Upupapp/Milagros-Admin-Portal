@@ -3,13 +3,14 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { ROLES, ROLE_GROUPS, RoleGroup } from '../core/roles';
-import { Icon } from '../core/ui';
+import { FILTER_CSS, Icon } from '../core/ui';
 import { PageFrame } from './page-frame';
+import { Pager, pageOf } from './pager';
 
 /** Roles by office and position, as a Philippine municipality is organised. Each opens on its own page. */
 @Component({
   selector: 'app-roles',
-  imports: [PageFrame, RouterLink, Icon],
+  imports: [PageFrame, RouterLink, Icon, Pager],
   template: `
     <app-page-frame [tab]="tab" active="roles" title="Roles" [stats]="stats()"
       desc="Ready-made access for each office and position of the municipality and its barangays. Give a person a role as a starting point, then adjust their tabs, sub functions and items one by one." />
@@ -43,24 +44,17 @@ import { PageFrame } from './page-frame';
           </tbody>
         </table>
       </div>
-      @if (pages() > 1) {
-        <nav class="wrap" style="align-items: center; justify-content: flex-end; gap: var(--s-2)" aria-label="Pages of roles">
-          <button type="button" class="btn small" [disabled]="page() === 0" (click)="page.set(page() - 1)">Previous</button>
-          <span class="muted">Page {{ page() + 1 }} of {{ pages() }}</span>
-          <button type="button" class="btn small" [disabled]="page() >= pages() - 1" (click)="page.set(page() + 1)">Next</button>
-        </nav>
-      }
+      <app-pager [total]="rows().length" [size]="8" [(page)]="page" label="Pages of roles" />
       @if (!rows().length) { <p class="muted">No role matches that. Clear the search.</p> }
       <p class="muted" style="line-height: 1.5">Positions follow the Local Government Code (RA 7160, Sec. 443 for the municipality and Sec. 387 for the barangay), the special laws that created later offices, and the offices the Municipality of Milagros lists on its website. Which tabs each position opens here is a starting point for the LGU to confirm.</p>
     </section>
   `,
-  styles: `
+  styles: [FILTER_CSS, `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .search { position: relative; flex: 1 1 240px; max-width: 320px; display: flex; align-items: center; } .search app-icon { position: absolute; left: var(--s-2); color: var(--muted); }
     .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-6); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); font-size: var(--fs-sm); color: var(--ink); }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
     .name { font-weight: 500; color: var(--ink); text-decoration: none; } .name:hover { text-decoration: underline; }
-  `,
+  `],
 })
 export class Roles {
   private readonly access = inject(AccessService);
@@ -77,8 +71,7 @@ export class Roles {
     return ROLES.filter((r) => (q ? (r.title + ' ' + r.office + ' ' + r.basis).toLowerCase().includes(q) : r.group === this.group()))
       .map((r) => ({ ...r, where: r.office + (r.listed ? '' : " · not on the LGU's list of offices"), people: people.filter((p) => p.roleKey === r.key).length }));
   });
-  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.rows().length / 8)));
-  protected readonly shown = computed(() => this.rows().slice(Math.min(this.page(), this.pages() - 1) * 8, Math.min(this.page(), this.pages() - 1) * 8 + 8));
+  protected readonly shown = computed(() => pageOf(this.rows(), this.page(), 8).rows);
   protected readonly stats = computed(() => {
     const people = this.access.all().filter((p) => !p.superAdmin);
     return [

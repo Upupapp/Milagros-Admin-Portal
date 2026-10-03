@@ -236,7 +236,7 @@ describe('adding a Dokyu service with a fee', () => {
     t.click(t.q('a.btn.primary')[0]); // Continue the draft
     await t.settle();
     expect(t.router.url).toBe('/dokyu/add-service?edit=' + key);
-    t.click(t.q('.stepper button')[7]);
+    t.click(t.q('.steps button')[7]);
     t.click(t.button('Publish'));
     await t.settle();
     expect(t.store.byKey(key)).toMatchObject({ status: 'Published', version: 1 });
@@ -269,7 +269,7 @@ describe('adding a Dokyu service with a fee', () => {
     // Changing a published service makes a new version; the filed request keeps version 1.
     await t.go('/dokyu/add-service?edit=' + key);
     expect(text(t.q('.banner')[0])).toContain('Publishing makes version 2');
-    t.click(t.q('.stepper button')[7]);
+    t.click(t.q('.steps button')[7]);
     t.click(t.button('Publish version 2'));
     await t.settle();
     expect(t.store.byKey(key)!.version).toBe(2);

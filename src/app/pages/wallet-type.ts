@@ -5,12 +5,14 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { idTypeByKey } from '../core/id-types';
 import { ResidentStore } from '../core/resident-store';
-import { DETAIL_CSS, Icon } from '../core/ui';
+import { Icon } from '../core/ui';
+import { NotHere } from './not-here';
 
 /** One government ID type: what the app asks for, and the residents who added one. */
 @Component({
   selector: 'app-wallet-type',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (type(); as t) {
       <section class="banner rise">
@@ -44,14 +46,10 @@ import { DETAIL_CSS, Icon } from '../core/ui';
         </section>
       </div>
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That ID type is not here</h1>
-        <p class="muted">It may not be in your access, or the link may be wrong.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="ID type" why="It may not be in your access, or the link may be wrong." />
     }
   `,
-  styles: [DETAIL_CSS, `.flat { pointer-events: none; }`],
+  styles: [`.flat { pointer-events: none; }`],
 })
 export class WalletType {
   private readonly access = inject(AccessService);

@@ -9,12 +9,14 @@ import { pageFor } from '../core/pages';
 import { RECORD_SPECS, RecordAction, RecordStore } from '../core/records';
 import { QUEUE_SLUG, RequestStore, SAMPLE_PAYMENT } from '../core/request-store';
 import { ResidentStore } from '../core/resident-store';
-import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
+import { Icon, toneOf } from '../core/ui';
+import { NotHere } from './not-here';
 
 /** A record's own page: what it is, what has happened to it, and the next step. */
 @Component({
   selector: 'app-record-page',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -73,14 +75,9 @@ import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
         </section>
       </div>
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That record is not here</h1>
-        <p class="muted">{{ filtered() ? 'The portal is filtered to Brgy. ' + filtered() + '. Choose "Whole LGU" in the top bar, or the record may be in another barangay.' : 'It may be outside your barangays or items, or the link may be wrong.' }}</p>
-        <a class="btn primary" [routerLink]="['/', params().tab, params().sub]" style="align-self: flex-start">Back to the list</a>
-      </section>
+      <app-not-here what="record" [why]="whyNot()" [to]="['/', params().tab, params().sub]" label="Back to the list" />
     }
   `,
-  styles: [DETAIL_CSS],
 })
 export class RecordPage {
   private readonly access = inject(AccessService);
@@ -94,6 +91,7 @@ export class RecordPage {
   protected readonly asking = signal<RecordAction | null>(null);
   protected readonly answer = signal('');
 
+  protected readonly whyNot = computed(() => (this.filtered() ? 'The portal is filtered to Brgy. ' + this.filtered() + '. Choose "Whole LGU" in the top bar, or the record may be in another barangay.' : 'It may be outside your barangays or items, or the link may be wrong.'));
   protected readonly filtered = computed(() => (this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter()));
 
   constructor() {

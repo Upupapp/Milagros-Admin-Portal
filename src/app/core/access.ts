@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, signal } from '@angular/core';
+import { load, save } from './persist';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
 
 /**
@@ -102,7 +103,7 @@ export const PEOPLE: Person[] = [
   },
 ];
 
-const STORE_KEY = 'milagros-admin.people.v1';
+const STORE_KEY = 'people.v1';
 const NOBODY: Person = { id: '', name: 'Signed out', role: '', superAdmin: false, scope: [], tabs: {} };
 const SESSION_KEY = 'milagros-admin.session.v1';
 
@@ -123,13 +124,9 @@ function saveSession(id: string | null) {
 }
 
 function loadPeople(): Person[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Person[] | null;
-    // Keep saved access only if it still describes the same sample people.
-    if (Array.isArray(saved) && saved.length >= PEOPLE.length && PEOPLE.every((p, i) => saved[i]?.id === p.id) && saved.every((p) => p?.id && p.tabs)) return saved;
-  } catch {
-    // Unreadable or blocked storage falls back to the samples.
-  }
+  const saved = load<Person[] | null>(STORE_KEY, null);
+  // Keep saved access only if it still describes the same sample people.
+  if (Array.isArray(saved) && saved.length >= PEOPLE.length && PEOPLE.every((p, i) => saved[i]?.id === p.id) && saved.every((p) => p?.id && p.tabs)) return saved;
   return structuredClone(PEOPLE);
 }
 
@@ -139,13 +136,7 @@ export class AccessService {
 
   constructor() {
     // Access edits are kept in this browser only, until there is a backend.
-    effect(() => {
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(this.people()));
-      } catch {
-        // Private windows may refuse storage; the session copy still works.
-      }
-    });
+    effect(() => save(STORE_KEY, this.people()));
   }
 
   /** Adds a person with no access yet, and returns their id. */

@@ -16,6 +16,7 @@ import { Icon } from '../core/ui';
  */
 @Component({
   selector: 'app-walk-in',
+  host: { class: 'detail' },
   imports: [RouterLink, Icon],
   template: `
     @if (def(); as d) {
@@ -101,21 +102,11 @@ import { Icon } from '../core/ui';
       <p class="card muted">That service is not here, or you cannot open it.</p>
     }
   `,
-  styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .stepper { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .stepper li { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
-    .stepper span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
-    .stepper .now { border-color: var(--navy); background: var(--navy); color: var(--white); font-weight: 500; } .stepper .now span { background: var(--gold); color: var(--navy); } .stepper .done span { background: var(--green-50); color: var(--green); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); }
-    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); } .field.wide { grid-column: 1 / -1; } .must { color: var(--rose); }
-    .field input, .field select, .field textarea { min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); width: 100%; }
-    .checks { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); border: 0; margin: 0; padding: 0; } .checks.col { flex-direction: column; } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
-    input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; min-height: 0; accent-color: var(--blue); }
-    .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
-    .nav { gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
-  `,
+  styles: [`
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .must { color: var(--rose); }
+    .checks { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); border: 0; margin: 0; padding: 0; } .checks.col { flex-direction: column; } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); font-size: var(--fs-md); color: var(--ink); cursor: pointer; } .facts dd { margin: 0; font-size: var(--fs-md); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
+  `],
 })
 export class WalkIn {
   private readonly access = inject(AccessService);

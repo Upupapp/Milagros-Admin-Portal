@@ -4,7 +4,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../core/access';
 import { ResidentStore, VERIFY_REJECTIONS } from '../core/resident-store';
-import { DETAIL_CSS, Icon } from '../core/ui';
+import { Icon } from '../core/ui';
+import { NotHere } from './not-here';
 
 const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decision'];
 
@@ -14,7 +15,8 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
  */
 @Component({
   selector: 'app-verify-review',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -99,14 +101,10 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
         </section>
       }
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That resident is not here</h1>
-        <p class="muted">They may be outside your barangays, or the link may be wrong.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="resident" why="They may be outside your barangays, or the link may be wrong." />
     }
   `,
-  styles: [DETAIL_CSS, `
+  styles: [`
     .photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); min-height: 160px; max-width: 320px; border-radius: var(--r-lg); border: 2px dashed var(--blue-200); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-md); text-align: center; padding: var(--s-3); }
     .photo.round { border-radius: 50%; width: 180px; min-height: 180px; } .photo small { font-size: var(--fs-xs); color: var(--muted); }
     .choice { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid #e2e8f0; border-radius: var(--r-md); } .choice legend { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--slate); }

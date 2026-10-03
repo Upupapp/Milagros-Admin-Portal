@@ -4,14 +4,16 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
 import { ResidentStore } from '../core/resident-store';
-import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
+import { Icon, toneOf } from '../core/ui';
+import { NotHere } from './not-here';
 
 type View = 'members' | 'residence' | 'families';
 
 /** A household as the resident filled it in on their profile: who lives there, the residence, its families. */
 @Component({
   selector: 'app-household-page',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -65,14 +67,9 @@ type View = 'members' | 'residence' | 'families';
         }
       }
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That household is not here</h1>
-        <p class="muted">It may be outside your barangays, or the link may be wrong.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
-      </section>
+      <app-not-here what="household" why="It may be outside your barangays, or the link may be wrong." />
     }
   `,
-  styles: [DETAIL_CSS],
 })
 export class HouseholdPage {
   private readonly store = inject(ResidentStore);

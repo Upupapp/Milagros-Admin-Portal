@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { PageStore } from './page-store';
+import { load as read, save } from './persist';
 import { pageFor } from './pages';
 import { todayIso } from './service-def';
 import { WorkflowStore } from './workflow';
@@ -44,7 +45,7 @@ export interface RequestRecord {
 export const SAMPLE_PAYMENT: Record<string, string> = { 'DOK-1188': 'PAY-3120', 'DOK-1193': 'PAY-3119', 'DOK-1185': 'PAY-3118' };
 
 export const QUEUE_SLUG = { dokyu: 'request-queue', tulong: 'applications' } as const;
-const KEY = 'milagros-admin.requests.v1';
+const KEY = 'requests.v1';
 const now = () => new Date().toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Request records and what staff did to them. Kept in the browser until there is a backend. */
@@ -192,19 +193,11 @@ export class RequestStore {
   }
 
   private store() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.all()));
-    } catch {
-      // Without storage, records last for this visit only.
-    }
+    save(KEY, this.all());
   }
 }
 
 function load(): RequestRecord[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(v) ? v.filter((r) => r?.id && r?.history) : [];
-  } catch {
-    return [];
-  }
+  const v = read<RequestRecord[]>(KEY, []);
+  return Array.isArray(v) ? v.filter((r) => r?.id && r?.history) : [];
 }

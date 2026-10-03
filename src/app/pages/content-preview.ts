@@ -3,17 +3,18 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../core/access';
+import { fmtDate } from '../core/dates';
 import { PageStore } from '../core/page-store';
 import { pageFor } from '../core/pages';
-import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
+import { Icon, toneOf } from '../core/ui';
 import { WorkflowStore } from '../core/workflow';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+import { NotHere } from './not-here';
 
 /** A Balita post or an event as residents will see it in the app, with publishing beside it. */
 @Component({
   selector: 'app-content-preview',
-  imports: [RouterLink, Icon],
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
   template: `
     @if (card(); as c) {
       <section class="banner rise">
@@ -29,7 +30,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
       <div class="wrap" style="gap: var(--s-4); align-items: flex-start">
         <div class="phone" role="img" [attr.aria-label]="'Preview of ' + c.title + ' in the app'">
           <div class="bar">{{ isEvent() ? 'Events' : 'Balita' }}</div>
-          @if (c.img) { <img [src]="c.img" [alt]="c.alt ?? ''" /> }
+          @if (c.img) { <img [src]="c.img" [alt]="c.alt ?? ''" decoding="async" /> }
           <div class="in">
             @if (c.tag) { <span class="pill plain tone-blue" style="align-self: flex-start">{{ c.tag }}</span> }
             <h2>{{ c.title }}</h2>
@@ -62,14 +63,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
         </section>
       </div>
     } @else {
-      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-        <h1 style="font-size: var(--fs-xl); font-weight: 600">That {{ isEvent() ? 'event' : 'post' }} is not here</h1>
-        <p class="muted">It may have been renamed or removed.</p>
-        <a class="btn primary" [routerLink]="['/balita', sub()]" style="align-self: flex-start">Back to the list</a>
-      </section>
+      <app-not-here [what]="isEvent() ? 'event' : 'post'" why="It may have been renamed or removed." [to]="['/balita', sub()]" label="Back to the list" />
     }
   `,
-  styles: [DETAIL_CSS, `
+  styles: [`
     .phone { flex: 0 1 340px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); overflow: hidden; display: flex; flex-direction: column; }
     .bar { padding: var(--s-2) var(--s-3); background: var(--navy); color: var(--white); font-size: var(--fs-sm); font-weight: 500; }
     .phone img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
@@ -94,8 +91,7 @@ export class ContentPreview {
   protected readonly body = computed(() => this.card()?.extra?.['body'] ?? '');
   protected readonly when = computed(() => {
     const e = this.card()?.extra ?? {};
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e['date'] ?? '');
-    return m ? Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] + ' ' + m[1] + (e['time'] ? ', ' + e['time'] : '') : '';
+    return e['date'] ? fmtDate(e['date']) + (e['time'] ? ', ' + e['time'] : '') : '';
   });
   /** A post shows when it is published; an event shows once it has a date. */
   protected readonly live = computed(() => (this.isEvent() ? !!this.when() : this.card()?.status === 'Published'));

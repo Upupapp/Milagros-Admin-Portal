@@ -28,4 +28,6 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
 - **Owner rulings (3 Oct 2026):** changes stay saved across a reload; dashboard and page figures stay large and
   illustrative (do not count them from the sample rows); a rejection can be appealed once; roles follow real LGU
   offices and positions (`docs/ROLES.md`, sources cited, never invent a position's title).
+- **Reuse the shared pieces** listed in `docs/STYLE.md`: the `.detail` page styles, `app-not-here`, `app-pager`,
+  `core/dates.ts`, `core/persist.ts`. Before changing shared styles, capture the screens and compare after.
 - **Mobile app is the source for details.** Fields, options, statuses and copy come from `Upupapp/Milagros-Mobile`.

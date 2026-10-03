@@ -1,12 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { TAB_ITEMS } from './nav';
 import { PageStore } from './page-store';
+import { load as read, save } from './persist';
 import { pageFor } from './pages';
 import { AccessService } from './access';
 import { RequestStore } from './request-store';
 import { STATUS_IN_CATALOGUE, ServiceDefinition, blankService, toKey } from './service-def';
 
-const KEY = 'milagros-admin.services.v1';
+const KEY = 'services.v1';
 const HOME = { dokyu: 'services-catalogue', tulong: 'programs' } as const;
 
 /**
@@ -139,20 +140,12 @@ export class ServiceStore {
   }
 
   private persist() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.all()));
-    } catch {
-      // Without storage the service lasts for this visit only.
-    }
+    save(KEY, this.all());
   }
 }
 
 function load(): ServiceDefinition[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    // Older saved services lack the newer fields; fill them from a blank one.
-    return Array.isArray(v) ? v.filter((s) => s?.key && s?.formSpec?.steps).map((s) => ({ ...blankService(s.kind, s.createdBy ?? '', s.group), ...s })) : [];
-  } catch {
-    return [];
-  }
+  const v = read<ServiceDefinition[]>(KEY, []);
+  // Older saved services lack the newer fields; fill them from a blank one.
+  return Array.isArray(v) ? v.filter((s) => s?.key && s?.formSpec?.steps).map((s) => ({ ...blankService(s.kind, s.createdBy ?? '', s.group), ...s })) : [];
 }

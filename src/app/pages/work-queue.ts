@@ -2,13 +2,14 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
-import { toneOf } from '../core/ui';
+import { FILTER_CSS, toneOf } from '../core/ui';
 import { PageFrame } from './page-frame';
+import { Pager, pageOf } from './pager';
 
 /** Everything still open across the queues this person can open, with a link to each record. */
 @Component({
   selector: 'app-work-queue',
-  imports: [PageFrame, RouterLink],
+  imports: [PageFrame, RouterLink, Pager],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [stats]="stats()"
       desc="Open records from every queue you can open, limited to your barangays and items. Finished records are left out." />
@@ -23,7 +24,7 @@ import { PageFrame } from './page-frame';
         <table style="min-width: 680px">
           <thead><tr><th>Record</th><th>Tab</th><th>Barangay</th><th>Status</th><th><span class="sr-only">Open</span></th></tr></thead>
           <tbody>
-            @for (r of shown(); track r.slug + r.id) {
+            @for (r of shown().rows; track r.slug + r.id) {
               <tr>
                 <td><span style="font-weight: 500">{{ r.what }}</span><br /><span class="muted">{{ r.id }}</span></td>
                 <td style="color: var(--slate)">{{ r.tabLabel }}</td>
@@ -37,19 +38,12 @@ import { PageFrame } from './page-frame';
           </tbody>
         </table>
       </div>
-      @if (pages() > 1) {
-        <nav class="wrap" style="align-items: center; justify-content: flex-end; gap: var(--s-2)" aria-label="Pages of records">
-          <span class="muted">{{ start() + 1 }} to {{ start() + shown().length }} of {{ rows().length }}</span>
-          <button type="button" class="btn small" [disabled]="start() === 0" (click)="page.set(start() / 10 - 1)">Previous</button>
-          <button type="button" class="btn small" [disabled]="start() + 10 >= rows().length" (click)="page.set(start() / 10 + 1)">Next</button>
-        </nav>
-      }
+      <app-pager [total]="rows().length" [(page)]="page" label="Pages of records" />
       @if (!rows().length) { <p class="muted" style="padding: var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green)">Nothing is waiting on you.</p> }
       <p class="muted">"View" means you can see the record but your access has no action to take on it.</p>
     </section>
   `,
-  styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }`,
+  styles: [FILTER_CSS, `:host { display: flex; flex-direction: column; gap: var(--s-3); }`],
 })
 export class WorkQueue {
   private readonly data = inject(PageData);
@@ -60,9 +54,7 @@ export class WorkQueue {
   protected readonly page = signal(0);
   protected readonly tabs = computed(() => ['All', ...Array.from(new Set(this.all().map((r) => r.tabLabel)))]);
   protected readonly rows = computed(() => this.all().filter((r) => this.only() === 'All' || r.tabLabel === this.only()));
-  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.rows().length / 10)));
-  protected readonly start = computed(() => Math.min(this.page(), this.pages() - 1) * 10);
-  protected readonly shown = computed(() => this.rows().slice(this.start(), this.start() + 10));
+  protected readonly shown = computed(() => pageOf(this.rows(), this.page()));
   protected readonly stats = computed(() => {
     const r = this.all();
     return [

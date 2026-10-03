@@ -9,6 +9,7 @@ import { TAB_ITEMS, tabByKey } from '../core/nav';
 import { Card, Col } from '../core/page-config';
 import { PageData } from '../core/page-data';
 import { PageStore } from '../core/page-store';
+import { fmtDate } from '../core/dates';
 import { idTypeByShort } from '../core/id-types';
 import { RECORD_SPECS } from '../core/records';
 import { CHECKS, ResidentStore } from '../core/resident-store';
@@ -17,6 +18,7 @@ import { ServiceStore } from '../core/service-store';
 import { Icon, initials, toneOf } from '../core/ui';
 import { REQUEST_STAGES, WorkflowStore, nextSteps, stageOf } from '../core/workflow';
 import { PageFrame } from './page-frame';
+import { Pager, pageOf } from './pager';
 
 type Row = (string | number)[];
 interface Field { key: string; label: string; value: string; options: string[] | null; type?: 'textarea' | 'date' | 'time' | 'text'; extra?: boolean }
@@ -28,15 +30,12 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
   'Residents by barangay': ['residents', 'resident-registry'], 'Dokyu requests': ['dokyu', 'request-queue'], 'Tulong applications': ['tulong', 'applications'],
   'Incident reports': ['sakuna', 'incident-reports'], Payments: ['payments', 'transactions'], 'Admin activity': ['access', 'audit-log'],
 };
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** 2027-05-17 becomes 17 May 2027, the same on every device. */
-const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return m ? Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] + ' ' + m[1] : iso; };
 
 
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
   selector: 'app-config-page',
-  imports: [PageFrame, Icon, RouterLink],
+  imports: [PageFrame, Icon, RouterLink, Pager],
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
@@ -147,14 +146,7 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
                   </tbody>
                 </table>
               </div>
-              @if (pageCount() > 1) {
-                <nav class="pager" aria-label="Pages of rows">
-                  <span class="muted">{{ pageStart() + 1 }} to {{ pageEnd() }} of {{ rows().length }}</span>
-                  <button type="button" class="btn small" [disabled]="pageStart() === 0" (click)="pageNo.set(pageStart() / pageSize - 1)">Previous</button>
-                  <span class="muted">Page {{ pageStart() / pageSize + 1 }} of {{ pageCount() }}</span>
-                  <button type="button" class="btn small" [disabled]="pageStart() / pageSize >= pageCount() - 1" (click)="pageNo.set(pageStart() / pageSize + 1)">Next</button>
-                </nav>
-              }
+              <app-pager [total]="rows().length" [(page)]="pageNo" />
               @if (!rows().length) { <p class="empty">Nothing matches here. Clear the search or filter, or check your barangays and items.</p> }
               @if (p.note) { <p class="muted" style="line-height: 1.5; margin-top: var(--s-1)">{{ p.note }}</p> }
             </section>
@@ -280,7 +272,6 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
     .tile .zoom { aspect-ratio: 16 / 9; } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); } .facts div { display: flex; flex-direction: column; gap: var(--s-0); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
     .upload { font-size: var(--fs-xs); color: var(--muted); }
-    .pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); }
     tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--blue-50); }
     .link { min-height: var(--ctl); padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; text-align: left; }
     .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
@@ -401,11 +392,8 @@ export class ConfigPage {
 
   /** One scroll per page: tables show ten rows at a time. */
   protected readonly pageNo = signal(0);
-  protected readonly pageSize = 10;
-  protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.rows().length / this.pageSize)));
-  protected readonly pageStart = computed(() => Math.min(this.pageNo(), this.pageCount() - 1) * this.pageSize);
-  protected readonly pageEnd = computed(() => Math.min(this.pageStart() + this.pageSize, this.rows().length));
-  protected readonly pageRows = computed(() => this.rows().slice(this.pageStart(), this.pageEnd()));
+  private readonly paged = computed(() => pageOf(this.rows(), this.pageNo()));
+  protected readonly pageRows = computed(() => this.paged().rows);
 
   protected readonly cards = computed(() => this.pages.cards(this.key(), this.page()?.cards ?? []));
 

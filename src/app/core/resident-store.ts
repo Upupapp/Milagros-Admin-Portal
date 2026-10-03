@@ -1,6 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccessService } from './access';
+import { MONTHS, monthIn, today } from './dates';
 import { ID_TYPES } from './id-types';
+import { load as read, save as write } from './persist';
 import { tabByKey } from './nav';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
@@ -82,7 +84,6 @@ export const OPTIONS = {
   electricity: ['Grid-Connected (Meralco/Coop)', 'Solar', 'Shared / Informal Connection'],
 };
 const OCCUPATIONS = ['Fisherman', 'Farmer', 'Teacher', 'Tricycle Driver', 'Sari-Sari Store Vendor', 'Construction Worker', 'Student', 'Barangay Health Worker'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Reasons a verifier can give. The first is the app's own; the rest are the portal's sample list. */
 export const VERIFY_REJECTIONS: { reason: string; fixes: string }[] = [
@@ -107,7 +108,7 @@ export const DUPLICATE_PAIRS: DuplicatePair[] = [
 /** The name the second sign-up goes by in the portal, so the two accounts can be told apart. */
 export const secondOf = (pair: DuplicatePair) => pair.name + ' (second sign-up)';
 const DUPLICATE_REASON = VERIFY_REJECTIONS[4];
-const STORE_KEY = 'milagros-admin.residents.v1';
+const STORE_KEY = 'residents.v1';
 /** Residents whose sample review has a finding: [ID photo, address, duplicates]. */
 export const CHECKS: Record<string, [boolean, boolean, boolean]> = {
   'Sample Resident 15': [true, false, true], 'Sample Resident 17': [false, true, true],
@@ -147,15 +148,9 @@ export function ageOf(birthdate: string): number | null {
 
 const hash = (s: string, salt = 0) => { let x = 7 + salt; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
 const pick = <T>(list: T[], name: string, salt: number) => list[hash(name, salt) % list.length];
-const now = () => { const d = new Date(); return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear(); };
+const now = () => today();
 
-function load(): Record<string, Patch> {
-  try {
-    return JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as Record<string, Patch>;
-  } catch {
-    return {};
-  }
-}
+const load = () => read<Record<string, Patch>>(STORE_KEY, {});
 
 @Injectable({ providedIn: 'root' })
 export class ResidentStore {
@@ -203,11 +198,13 @@ export class ResidentStore {
     return this.everyone().filter((r) => !allowed || allowed.includes(r.barangay));
   }
 
+  /** Looked up by name for every row of every list, so it is kept as a map rather than searched each time. */
+  private readonly names = computed(() => new Map(this.everyone().map((r) => [r.name, r])));
   byId(id: string) {
     return this.everyone().find((r) => r.id === id);
   }
   byName(name: string) {
-    return this.everyone().find((r) => r.name === name);
+    return this.names().get(name);
   }
 
   /** Each QR check in the scan log. */
@@ -292,11 +289,7 @@ export class ResidentStore {
       const next = change({ ...(all[name] ?? {}) });
       return { ...all, [name]: { ...next, history: [...(next.history ?? []), happening] } };
     });
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(this.patches()));
-    } catch {
-      // Without storage, changes last for this visit only.
-    }
+    write(STORE_KEY, this.patches());
   }
 
   /** Approves, rejects, or takes back a resubmission. A rejection always carries a reason the resident reads. */
@@ -305,7 +298,7 @@ export class ResidentStore {
     const open = ['Pending Review', 'Resubmitted'].includes(r.queue);
     if ((to === 'Resubmitted' ? r.queue !== 'Rejected' || r.blocked : !open) || (to === 'Rejected' && !why?.reason.trim())) return;
     const what = to === 'Verified' ? 'Verified. Resident ID ' + r.id + ' issued' : to === 'Rejected' ? 'Rejected: ' + why!.reason : 'Resubmitted for verification';
-    this.patch(r.name, (p) => ({ ...p, rejection: to === 'Rejected' ? { ...why!, when: now() } : to === 'Verified' ? null : p.rejection, card: to === 'Verified' ? { status: 'Active', issued: now(), until: MONTHS[new Date().getMonth()] + ' ' + (new Date().getFullYear() + 3), reason: '' } : p.card }), { what, by, at: now() });
+    this.patch(r.name, (p) => ({ ...p, rejection: to === 'Rejected' ? { ...why!, when: now() } : to === 'Verified' ? null : p.rejection, card: to === 'Verified' ? { status: 'Active', issued: now(), until: monthIn(3), reason: '' } : p.card }), { what, by, at: now() });
     this.flow.move(QUEUE_KEY + r.name, to, by, (to === 'Verified' ? 'verified ' : to === 'Rejected' ? 'rejected the verification of ' : 'took back the resubmission of ') + r.name + '.');
   }
 
