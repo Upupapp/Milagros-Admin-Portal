@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
@@ -37,7 +37,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
   selector: 'app-config-page',
-  imports: [PageFrame, Icon],
+  imports: [PageFrame, Icon, RouterLink],
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
@@ -177,6 +177,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                     }
                   </div>
                 }
+                @if (d.page) { <a class="btn small" [routerLink]="d.page" style="align-self: flex-start">Open the full record</a> }
                 @if (d.steps.length) {
                   <div class="wrap" style="gap: var(--s-2)">
                     @for (step of d.steps; track step.label) {
@@ -587,6 +588,8 @@ export class ConfigPage {
     const c = CHECKS[get('name')] ?? [true, true, true];
     return {
       id: this.idOf(r),
+      // Dokyu requests and Tulong applications have their own page.
+      page: tab.key === 'dokyu' || tab.key === 'tulong' ? ['/requests', tab.key, this.idOf(r)] : null,
       title: get('item') || get('title') || get('name'),
       meta: [get('resident'), get('barangay') && 'Brgy. ' + get('barangay'), get('place'), get('idType')].filter(Boolean).join(' · '),
       status,

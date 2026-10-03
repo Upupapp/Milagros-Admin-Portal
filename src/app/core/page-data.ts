@@ -4,6 +4,7 @@ import { BARANGAYS } from './barangays';
 import { TAB_ITEMS, tabByKey } from './nav';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
+import { QUEUE_SLUG, RequestStore } from './request-store';
 import { WorkflowStore, nextSteps } from './workflow';
 
 type Row = (string | number)[];
@@ -23,6 +24,7 @@ export class PageData {
   private readonly access = inject(AccessService);
   private readonly pages = inject(PageStore);
   private readonly flow = inject(WorkflowStore);
+  private readonly requests = inject(RequestStore);
 
   /** Pages whose rows are computed, so they cannot be added to or edited. */
   isDerived(key: string) {
@@ -44,6 +46,10 @@ export class PageData {
     const hasItems = !!TAB_ITEMS[tab.key];
 
     let source = this.pages.rows(key, p.rows ?? []);
+    // Walk-in requests filed in the portal join the queue above the sample rows.
+    if (key === 'dokyu/' + QUEUE_SLUG.dokyu || key === 'tulong/' + QUEUE_SLUG.tulong) {
+      source = [...this.requests.filed(tabKey).map((r): Row => [r.item, r.id, r.resident, r.barangay, r.filedAt, this.requests.statusOf(r)]), ...source];
+    }
     if (key === 'access/audit-log') {
       source = [...this.flow.log().map((e): Row => [e.who, e.text.replace(/\.$/, ''), 'This session', 'Just now']), ...source];
     }

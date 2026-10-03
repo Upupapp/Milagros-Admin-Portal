@@ -51,9 +51,9 @@ describe('a table page', () => {
 
   it('filters by status', async () => {
     const { q, click } = await open('/dokyu/request-queue');
-    click(q('.filter').find((b) => text(b) === 'Processing')!);
+    click(q('.filter').find((b) => text(b) === 'Under Verification')!);
     expect(q('tbody tr')).toHaveLength(2);
-    expect(q('tbody tr').every((r) => text(r).includes('Processing'))).toBe(true);
+    expect(q('tbody tr').every((r) => text(r).includes('Under Verification'))).toBe(true);
   });
 
   it('adds, edits and removes a row, and logs it for the audit log', async () => {

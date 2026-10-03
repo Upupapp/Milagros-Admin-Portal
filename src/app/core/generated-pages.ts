@@ -89,11 +89,11 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: "dokyu", sub: "Release & pickup",
     desc: "Documents that are ready, and who has claimed them. Mark a document released when the resident shows their ID at the counter.",
-    stats: [['Ready for release', '52', 'box', 'green'], ['Released today', '11', 'check', 'blue'], ['Unclaimed over 7 days', '4', 'clock', 'gold'], ['Pickup points', '28', 'pin', 'slate']],
+    stats: [['Mark to Release', '52', 'box', 'green'], ['Released today', '11', 'check', 'blue'], ['Unclaimed over 7 days', '4', 'clock', 'gold'], ['Pickup points', '28', 'pin', 'slate']],
     title: "Ready and released", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Document", key: "doc", type: "text" }, { head: "Pickup at", key: "where", type: "text" }, { head: "Since", key: "since", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Ready for release'], ['Sample Resident 07', 'Senior Citizen ID · DOK-1169', 'Municipal Hall', '2 days', 'Ready for release'], ['Sample Resident 04', 'Barangay Clearance · DOK-1160', 'Brgy. Bacolod hall', '8 days', 'Ready for release'], ['Sample Resident 05', 'Residency · DOK-1158', 'Brgy. Jamorawon hall', 'Today 09:30', 'Released'], ['Nicanor Sarmiento', 'Indigency · DOK-1151', 'Brgy. Tawad hall', 'Today 08:40', 'Released']],
+    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'], ['Sample Resident 07', 'Senior Citizen ID · DOK-1169', 'Municipal Hall', '2 days', 'Mark to Release'], ['Sample Resident 04', 'Barangay Clearance · DOK-1160', 'Brgy. Bacolod hall', '8 days', 'Mark to Release'], ['Sample Resident 05', 'Residency · DOK-1158', 'Brgy. Jamorawon hall', 'Today 09:30', 'Released'], ['Nicanor Sarmiento', 'Indigency · DOK-1151', 'Brgy. Tawad hall', 'Today 08:40', 'Released']],
     note: "", action: "", rowAction: "Release",
   },
   {
@@ -123,7 +123,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Releases", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Program", key: "program", type: "text" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Amount", key: "amount", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Nicanor Sarmiento', 'Medical AICS · TUL-0225', 'Tawad', 'Sample amount', 'Ready for release'], ['Sample Resident 05', 'Educational AICS · TUL-0229', 'Jamorawon', 'Sample amount', 'Approved'], ['Sample Resident 09', 'Social Pension · TUL-0210', 'Bacolod', 'Sample amount', 'Released'], ['Sample Resident 04', 'Medical AICS · TUL-0204', 'Poblacion East', 'Sample amount', 'Released'], ['Sample Resident 15', 'Burial AICS · TUL-0198', 'Tigbao', 'Sample amount', 'Released']],
+    rows: [['Nicanor Sarmiento', 'Medical AICS · TUL-0225', 'Tawad', 'Sample amount', 'Mark to Release'], ['Sample Resident 05', 'Educational AICS · TUL-0229', 'Jamorawon', 'Sample amount', 'Approved'], ['Sample Resident 09', 'Social Pension · TUL-0210', 'Bacolod', 'Sample amount', 'Released'], ['Sample Resident 04', 'Medical AICS · TUL-0204', 'Poblacion East', 'Sample amount', 'Released'], ['Sample Resident 15', 'Burial AICS · TUL-0198', 'Tigbao', 'Sample amount', 'Released']],
     note: "Amounts are not shown in this mockup. They are set by each program.", action: "", rowAction: "Record",
   },
   {
@@ -219,12 +219,12 @@ export const GENERATED_PAGES: PageConfig[] = [
   },
   {
     tab: "notif", sub: "Templates",
-    desc: "The messages the app sends by itself when something changes, such as a request moving to Ready for release.",
+    desc: "The messages the app sends by itself when something changes, such as a request moving to Mark to Release.",
     stats: [['Templates', '12', 'doc', 'blue'], ['Active', '12', 'check', 'green'], ['Sent this month', '1,940', 'send', 'gold'], ['Languages', '2', 'tag', 'slate']],
     title: "Templates", hint: "",
     cols: [{ head: "Template", key: "name", type: "bold" }, { head: "Sent when", key: "when", type: "text" }, { head: "Message", key: "msg", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Verification approved', 'A resident is verified', 'You are now a verified resident of Milagros.', 'Active'], ['Verification rejected', 'A verification is rejected', 'We could not verify your account. See the reason.', 'Active'], ['Request received', 'A request is submitted', 'We received your request.', 'Active'], ['Requirements needed', 'Status is Waiting requirements', 'Please attach the missing document.', 'Active'], ['Ready for release', 'Status is Ready for release', 'Your document is ready for pickup.', 'Active'], ['Event reminder', 'An Interested event is near', 'Your event is coming up.', 'Active']],
+    rows: [['Verification approved', 'A resident is verified', 'You are now a verified resident of Milagros.', 'Active'], ['Verification rejected', 'A verification is rejected', 'We could not verify your account. See the reason.', 'Active'], ['Request received', 'A request is submitted', 'We received your request.', 'Active'], ['Requirements needed', 'Status is Under Review', 'Please attach the missing document.', 'Active'], ['Mark to Release', 'Status is Mark to Release', 'Your document is ready for pickup.', 'Active'], ['Event reminder', 'An Interested event is near', 'Your event is coming up.', 'Active']],
     note: "Six of the twelve are shown. Wording is sample text.", action: "", rowAction: "Edit",
   },
   {
@@ -234,7 +234,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Recent sends", hint: "",
     cols: [{ head: "Message", key: "msg", type: "bold" }, { head: "Audience", key: "aud", type: "text" }, { head: "Sent", key: "when", type: "muted" }, { head: "Delivered", key: "del", type: "bar" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
-    rows: [['Fiesta Bazaar is now open', 'Whole LGU', 'Today 08:00', '98%', 'Delivered', 98], ['Coastal Cleanup this Saturday', 'Magsalangi, Tawad', 'Yesterday', '96%', 'Delivered', 96], ['Ready for release', '11 residents', 'Yesterday', '100%', 'Delivered', 100], ['Palit Basura schedule', 'Whole LGU', '1 Oct', '97%', 'Delivered', 97], ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow 07:00', 'Not sent yet', 'Scheduled', 0]],
+    rows: [['Fiesta Bazaar is now open', 'Whole LGU', 'Today 08:00', '98%', 'Delivered', 98], ['Coastal Cleanup this Saturday', 'Magsalangi, Tawad', 'Yesterday', '96%', 'Delivered', 96], ['Mark to Release', '11 residents', 'Yesterday', '100%', 'Delivered', 100], ['Palit Basura schedule', 'Whole LGU', '1 Oct', '97%', 'Delivered', 97], ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow 07:00', 'Not sent yet', 'Scheduled', 0]],
     note: "In the current app, notifications are local demos. Real push needs a messaging service to be connected.", action: "", rowAction: "",
   },
   {
@@ -275,7 +275,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Requests", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Request", key: "type", type: "text" }, { head: "Received", key: "when", type: "muted" }, { head: "Handled by", key: "by", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Sample Resident 16', 'Delete my account and data', '2 days ago', 'Unassigned', 'Pending review'], ['Sample Resident 17', 'Copy of my data', '1 week ago', 'Super Admin', 'Released'], ['Sample Resident 18', 'Correct my birthday', '2 weeks ago', 'MCR Staff 1', 'Released'], ['Sample Resident 19', 'Delete my account and data', '3 weeks ago', 'Super Admin', 'Released']],
+    rows: [['Sample Resident 16', 'Delete my account and data', '2 days ago', 'Unassigned', 'Pending Review'], ['Sample Resident 17', 'Copy of my data', '1 week ago', 'Super Admin', 'Released'], ['Sample Resident 18', 'Correct my birthday', '2 weeks ago', 'MCR Staff 1', 'Released'], ['Sample Resident 19', 'Delete my account and data', '3 weeks ago', 'Super Admin', 'Released']],
     note: "The LGU needs a Data Protection Officer to own these requests. None is named yet.", action: "", rowAction: "Open",
   },
   {
@@ -306,17 +306,17 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Recent activity", hint: "",
     cols: [{ head: "Who", key: "name", type: "name" }, { head: "What changed", key: "what", type: "text" }, { head: "Tab", key: "tab", type: "muted" }, { head: "When", key: "when", type: "muted" }],
     hasPct: false,
-    rows: [['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42'], ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '09:15'], ['MCR Staff 1', 'Moved DOK-1171 Live Birth copy to Ready for release', 'Dokyu', '08:58'], ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0007 Flooding', 'Sakuna', '08:20'], ['Brgy. Tawad Staff 1', 'Verified 6 residents', 'Residents', 'Yesterday'], ['Super Admin', 'Invited Brgy. Bangad Staff 2', 'Access control', 'Yesterday']],
+    rows: [['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42'], ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '09:15'], ['MCR Staff 1', 'Moved DOK-1171 Live Birth copy to Mark to Release', 'Dokyu', '08:58'], ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0007 Flooding', 'Sakuna', '08:20'], ['Brgy. Tawad Staff 1', 'Verified 6 residents', 'Residents', 'Yesterday'], ['Super Admin', 'Invited Brgy. Bangad Staff 2', 'Access control', 'Yesterday']],
     note: "", action: "Export log", rowAction: "",
   },
   {
     tab: "settings", sub: "Status labels",
     desc: "The one list of status words used by the app and this portal. A request reads the same to the resident and to staff.",
-    stats: [['Status labels', '16', 'tag', 'blue'], ['Used by Dokyu', '12', 'doc', 'green'], ['Used by Tulong', '12', 'heart', 'gold'], ['Locked', 'Yes', 'shield', 'slate']],
+    stats: [['Status labels', '18', 'tag', 'blue'], ['Used by Dokyu', '12', 'doc', 'green'], ['Used by Tulong', '12', 'heart', 'gold'], ['Locked', 'Yes', 'shield', 'slate']],
     title: "Labels", hint: "",
     cols: [{ head: "Label", key: "status", type: "pill" }, { head: "Meaning", key: "meaning", type: "text" }, { head: "Who sets it", key: "who", type: "muted" }],
     hasPct: false,
-    rows: [['Draft', 'Started by the resident, not sent', 'Resident'], ['Submitted', 'Sent and waiting to be opened', 'App'], ['Pending review', 'In the queue for staff', 'App'], ['Under verification', 'Identity or documents being checked', 'Staff'], ['Under review', 'Being assessed by the office', 'Staff'], ['Assigned', 'Given to a staff member', 'Staff'], ['Processing', 'Being prepared', 'Staff'], ['Waiting requirements', 'Resident must add something', 'Staff'], ['Resubmitted', 'Resident sent the missing item', 'App'], ['Approved', 'Accepted by the office', 'Staff'], ['Rejected', 'Not accepted, with a reason', 'Staff'], ['Ready for release', 'Can be picked up', 'Staff'], ['Released', 'Handed to the resident', 'Staff'], ['Completed', 'Closed with nothing left to do', 'App'], ['Cancelled', 'Withdrawn by the resident', 'Resident'], ['Archived', 'Kept for the record only', 'App']],
+    rows: [['Draft', 'Started by the resident, not sent', 'Resident'], ['Submitted', 'Sent and waiting to be opened', 'App'], ['Pending Review', 'Waiting for staff to look at it', 'App'], ['Under Verification', 'Being checked by staff', 'Staff'], ['Assigned', 'Given to a staff member', 'Staff'], ['Processing', 'Being prepared', 'Staff'], ['Waiting Requirements', 'Resident must add something', 'Staff'], ['Under Review', 'A requirement was flagged; the resident must fix it', 'Staff'], ['Resubmitted', 'Resident sent the fix', 'App'], ['Approved', 'Accepted by the office', 'Staff'], ['Rejected', 'Not accepted, with a reason and what to do next', 'Staff'], ['Mark to Release', 'Ready to be picked up or released', 'Staff'], ['Released', 'Handed to the resident', 'Staff'], ['Completed', 'Closed with nothing left to do', 'App'], ['Cancelled', 'Withdrawn by the resident', 'Resident'], ['Archived', 'Kept for the record only', 'App'], ['Verified', 'Account status: a verified resident', 'Staff'], ['Unverified', 'Account status: not yet verified', 'App']],
     note: "New labels cannot be invented here; the app checks this list.", action: "", rowAction: "",
   },
   {
@@ -336,7 +336,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "My queue", hint: "",
     cols: [{ head: "Item", key: "item", type: "bold" }, { head: "Tab", key: "tab", type: "text" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Waiting", key: "age", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Business Permit (New) · DOK-1190', 'Dokyu', 'Poblacion West', '5 days', 'Processing'], ['Medical AICS · TUL-0231', 'Tulong', 'Poblacion East', '3 days', 'Under review'], ['Resident verification · VER-0412', 'Residents', 'Tawad', '2 days', 'Pending review'], ['Barangay Clearance · DOK-1188', 'Dokyu', 'Bacolod', '1 day', 'Waiting requirements'], ['Duplicate account · DUP-0019', 'Residents', 'Matanglad', '1 day', 'Pending review'], ['Flooding report · INC-0007', 'Sakuna', 'Tawad', '4 hours', 'Submitted']],
+    rows: [['Business Permit (New) · DOK-1190', 'Dokyu', 'Poblacion West', '5 days', 'Under Verification'], ['Medical AICS · TUL-0231', 'Tulong', 'Poblacion East', '3 days', 'Under Review'], ['Resident verification · VER-0412', 'Residents', 'Tawad', '2 days', 'Pending Review'], ['Barangay Clearance · DOK-1188', 'Dokyu', 'Bacolod', '1 day', 'Under Review'], ['Duplicate account · DUP-0019', 'Residents', 'Matanglad', '1 day', 'Pending Review'], ['Flooding report · INC-0007', 'Sakuna', 'Tawad', '4 hours', 'Submitted']],
     note: "", action: "", rowAction: "Open",
   },
   {

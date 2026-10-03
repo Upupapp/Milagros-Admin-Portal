@@ -16,6 +16,8 @@ Owner requirement, 2026-10-03. Example used throughout: a **Municipal Scholarshi
 | [04-mobile-app.md](04-mobile-app.md) | How the mobile app shows a service, and what the app still needs |
 | [05-requests-payments-approval.md](05-requests-payments-approval.md) | What happens after a resident submits: statuses, payment, who can act |
 | [06-build-status.md](06-build-status.md) | What is built today, what is not, and the order to build the rest |
+| [07-user-flows.md](07-user-flows.md) | Every flow from the admin's side: add, change, pause, file a walk-in, work a request |
 
 Code: `src/app/core/service-def.ts` (definition, document reader, field detection), `core/service-store.ts`
-(publishing), `pages/service-builder.ts` (the stepper), `pages/service-detail.ts`, `pages/form-preview.ts`.
+(publishing), `pages/service-builder.ts` (the stepper), `pages/service-detail.ts`, `pages/form-preview.ts`, `core/request-store.ts`, `pages/walk-in.ts`,
+`pages/request-page.ts`.

@@ -164,8 +164,15 @@ export class Shell {
     { initialValue: this.router.url },
   );
   private readonly segments = computed(() => this.url().split('?')[0].split('/').filter(Boolean));
-  protected readonly activeTab = computed(() => this.segments()[0] ?? 'dashboard');
-  protected readonly activeSub = computed(() => this.segments()[1] ?? 'overview');
+  /** A request page and a service page belong to the Dokyu or Tulong tab they came from. */
+  private readonly place = computed(() => {
+    const [a, b] = this.segments();
+    if (a === 'requests' && (b === 'dokyu' || b === 'tulong')) return [b, b === 'dokyu' ? 'request-queue' : 'applications'];
+    if (a === 'services' && b) return b.startsWith('tulong') ? ['tulong', 'programs'] : ['dokyu', 'services-catalogue'];
+    return [a ?? 'dashboard', b ?? 'overview'];
+  });
+  protected readonly activeTab = computed(() => this.place()[0]);
+  protected readonly activeSub = computed(() => this.place()[1]);
 
   protected readonly clusters = computed(() => {
     const me = this.access.current();

@@ -1,0 +1,83 @@
+# 7. User flows: everything an admin can do with a service
+
+Written from the admin's side. Each flow names the screen and what can go wrong. Statuses and steps follow the
+mobile app (`lib/theme/app_status.dart`, `lib/models/service_request.dart`).
+
+## A. Adding a service or program
+
+Start: Dokyu > Services catalogue > **Add a service**, or Tulong > Programs > **Add a program**.
+
+| Step | What the admin does | Cases covered |
+|---|---|---|
+| 1 Start | Picks how to begin | From the form document (Word or text is read; a PDF or scan is kept as the source and the questions are typed); copy of a service already made; blank |
+| 2 Basics | Name, section or group, office, description | A name already used in the tab is refused |
+| 3 Form questions | Checks each question, type, choices, required | Add, remove, reorder steps and questions; "show only when" another answer is chosen; age worked out from a date; a service with no questions |
+| 4 Requirements | Documents to attach, one per line | None at all is allowed if there are questions |
+| 5 What they get | Dokyu: document, validity, pickup, time, fee. Tulong: cash, goods or a service, and the amount | Free, fixed, or assessed fee; payment methods. Tulong has no payment, ever |
+| 6 Who and when | Barangay or LGU handling; age range; barangays; once a year or once only; always open or between dates; slot limit | Any mix; all are optional |
+| 7 Staff and decisions | Steps the resident sees; who may Process, Approve, Release; rejection reasons | No staff ticked: Super Admin only |
+| 8 Review and publish | Reads the summary and the phone preview | **Save as draft** at any point of readiness; **Publish** only when the checks pass |
+
+On publish the service joins its catalogue, search, and the item list in Permissions, and the ticked staff are
+given it together with the queue and catalogue sub functions.
+
+## B. Looking after a service (its own page, `/services/<key>`)
+
+Tabs: Overview, Form, Requests, Staff, History.
+
+| Action | Result |
+|---|---|
+| Continue the draft / Change it | Opens the builder with everything filled. Publishing a change to a live service makes the next version; requests already filed keep theirs |
+| Pause new requests / Resume | Stays listed, takes no new requests; filed requests carry on |
+| Archive / Restore | Leaves the app; kept for its records |
+| Make a copy | A draft copy opens in the builder |
+| Delete | Only a draft, or an archived service with no requests |
+| Download definition (JSON) | The file the app team needs (file 2) |
+| New walk-in request | Flow C. Hidden while the service is closed |
+
+A service is closed when it is a draft, paused or archived, outside its dates, or out of slots. The page says which.
+
+## C. Filing a request for a resident at the counter
+
+Start: the service page > **New walk-in request**. Needs the Process action.
+
+1. Resident: a verified resident in the admin's barangays. Refused, with the reason, if the resident is outside
+   the service's barangays or has already applied within its once-a-year or once-only rule.
+2. One step per form step. Conditional questions appear only when their answer is chosen. Required answers are checked.
+3. Requirements: tick what was handed over.
+4. Payment (only if the service has a fee): paid now by a method, or not yet.
+5. Review, then submit. The reference is `WALKIN-DOK-0001` or `WALKIN-TUL-0001`, the source is "Barangay Encoder",
+   and it joins the same queue as requests from the app.
+
+## D. Working a request (`/requests/<tab>/<reference>`)
+
+Reached from the queue (**Open the full record**), the service's Requests tab, or after a walk-in filing.
+Tabs: Details, Requirements, Payment (if there is a fee), History.
+
+```
+Submitted ─▶ Under Verification ─▶ Approved ─▶ Mark to Release ─▶ Released
+                  │      ▲
+   flag a         ▼      │ resident resubmitted
+   requirement  Under Review ─▶ Resubmitted
+Any open step ─▶ Rejected (reason and what to do next are required)
+```
+
+| Step | Action needed | Held until |
+|---|---|---|
+| Start verification | Process | |
+| Approve | Approve | every requirement is ticked as received |
+| Flag a requirement | Process | the service has requirements; the admin says what is wrong |
+| Resident resubmitted | Process | |
+| Mark to release | Process | the payment is recorded, when there is a fee |
+| Release | Release | the admin names who received it |
+| Reject | Approve | a reason of at least a sentence; cannot be undone |
+
+Recording a payment adds a row to Payments > Transactions. A person without the needed action sees the step
+disabled and is told which action is missing. A request outside the person's barangays or items does not open.
+
+## E. Not covered yet
+
+- A resident cancelling, or the request arriving from the app (needs the backend).
+- An assessed fee being set per request.
+- Partial release, re-release, and reversing a recorded payment.
+- Appeals against a rejection: the app's rule is that the resident files a new request.

@@ -1,0 +1,126 @@
+import { Injectable, inject, signal } from '@angular/core';
+import { PageStore } from './page-store';
+import { pageFor } from './pages';
+import { WorkflowStore } from './workflow';
+
+export interface RequirementState { label: string; received: boolean; flag: string }
+export interface HistoryEntry { status: string; actor: string; remarks: string; at: string }
+
+/** One Dokyu request or Tulong application, in the shape of the app's ServiceRequest. */
+export interface RequestRecord {
+  id: string;
+  tab: 'dokyu' | 'tulong';
+  item: string;
+  resident: string;
+  barangay: string;
+  /** How it was filed: by the resident in the app, or by staff for a walk-in (the app's RecordSource). */
+  source: 'Mobile App' | 'Barangay Encoder';
+  serviceKey: string;
+  version: number;
+  answers: [string, string][];
+  requirements: RequirementState[];
+  payment: { required: boolean; fee: string; method: string; reference: string };
+  history: HistoryEntry[];
+  adminRemarks: string;
+  guidance: string;
+  claimedBy: string;
+  filedAt: string;
+}
+
+export const QUEUE_SLUG = { dokyu: 'request-queue', tulong: 'applications' } as const;
+const KEY = 'milagros-admin.requests.v1';
+const now = () => new Date().toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** Request records and what staff did to them. Kept in the browser until there is a backend. */
+@Injectable({ providedIn: 'root' })
+export class RequestStore {
+  private readonly flow = inject(WorkflowStore);
+  private readonly pages = inject(PageStore);
+  readonly all = signal<RequestRecord[]>(load());
+
+  private key(r: { tab: string; id: string }) {
+    return r.tab + '/' + QUEUE_SLUG[r.tab as 'dokyu' | 'tulong'] + '/' + r.id;
+  }
+  find(tab: string, id: string) {
+    return this.all().find((r) => r.tab === tab && r.id === id);
+  }
+  statusOf(r: RequestRecord) {
+    return this.flow.statusOf(this.key(r), r.history[r.history.length - 1]?.status ?? 'Submitted');
+  }
+  /** Requests filed in the portal, newest first, for the queue pages. */
+  filed(tab: string) {
+    return this.all().filter((r) => r.tab === tab && r.source === 'Barangay Encoder');
+  }
+  countFor(serviceKey: string, resident?: string) {
+    return this.all().filter((r) => r.serviceKey === serviceKey && (!resident || r.resident === resident) && !['Rejected', 'Cancelled'].includes(this.statusOf(r))).length;
+  }
+
+  /** The full record behind a sample row, made the first time someone opens it. */
+  ensure(tab: 'dokyu' | 'tulong', row: { id: string; item: string; resident: string; barangay: string; status: string }): RequestRecord {
+    const found = this.find(tab, row.id);
+    if (found) return found;
+    const paid = tab === 'dokyu' && !/Indigency|Senior|Job Seeker/.test(row.item);
+    const rec: RequestRecord = {
+      id: row.id, tab, item: row.item, resident: row.resident, barangay: row.barangay, source: 'Mobile App', serviceKey: '', version: 1,
+      answers: [['Purpose', 'Sample purpose given by the resident']],
+      requirements: [{ label: 'One (1) valid government-issued ID', received: true, flag: '' }, { label: tab === 'dokyu' ? 'Proof of residency' : 'Barangay Certificate of Indigency', received: true, flag: '' }],
+      payment: { required: paid, fee: paid ? 'Sample fee' : 'Free', method: '', reference: '' },
+      history: [{ status: 'Submitted', actor: 'Citizen', remarks: 'Request submitted via mobile app.', at: 'Sample date' }, ...(row.status !== 'Submitted' ? [{ status: row.status, actor: 'Sample officer', remarks: '', at: 'Sample date' }] : [])],
+      adminRemarks: '', guidance: '', claimedBy: '', filedAt: 'Sample date',
+    };
+    // Not stored until someone changes it: this is read inside a computed, which must not write.
+    return rec;
+  }
+
+  /** A walk-in request filed by staff. It joins the queue like one from the app. */
+  create(input: Omit<RequestRecord, 'id' | 'history' | 'adminRemarks' | 'guidance' | 'claimedBy' | 'filedAt' | 'source'>, actor: string): RequestRecord {
+    const prefix = input.tab === 'dokyu' ? 'WALKIN-DOK-' : 'WALKIN-TUL-';
+    const n = this.all().filter((r) => r.id.startsWith(prefix)).length + 1;
+    const rec: RequestRecord = {
+      ...input, id: prefix + String(n).padStart(4, '0'), source: 'Barangay Encoder', adminRemarks: '', guidance: '', claimedBy: '', filedAt: now(),
+      history: [{ status: 'Submitted', actor, remarks: 'Filed at the counter for a walk-in resident.', at: now() }],
+    };
+    this.put(rec);
+    this.flow.log.update((l) => [{ who: actor, text: 'filed ' + rec.id + ' ' + rec.item + ' for ' + rec.resident + '.' }, ...l].slice(0, 20));
+    return rec;
+  }
+
+  /** Changes a record and, when the status moves, writes the history and the queue's status. */
+  change(rec: RequestRecord, patch: Partial<RequestRecord>, move?: { to: string; actor: string; remarks: string }) {
+    const next: RequestRecord = { ...rec, ...patch };
+    if (move) {
+      next.history = [...next.history, { status: move.to, actor: move.actor, remarks: move.remarks, at: now() }];
+      this.flow.move(this.key(rec), move.to, move.actor, 'moved ' + rec.id + ' ' + rec.item + ' to ' + move.to + '.');
+    }
+    this.put(next);
+    return next;
+  }
+
+  /** A payment taken at the counter also appears under Payments › Transactions. */
+  recordPayment(rec: RequestRecord, method: string, actor: string) {
+    const n = this.all().filter((r) => r.payment.reference).length + 1;
+    const reference = 'WALKIN-PAY-' + String(n).padStart(4, '0');
+    const page = 'payments/transactions';
+    this.pages.setRows(page, [[reference, rec.item, rec.barangay, method, rec.payment.fee, 'Paid'], ...this.pages.rows(page, pageFor('payments', 'transactions')?.rows ?? [])]);
+    this.flow.log.update((l) => [{ who: actor, text: 'recorded payment ' + reference + ' for ' + rec.id + '.' }, ...l].slice(0, 20));
+    return this.change(rec, { payment: { ...rec.payment, method, reference } });
+  }
+
+  private put(rec: RequestRecord) {
+    this.all.update((list) => [rec, ...list.filter((r) => !(r.tab === rec.tab && r.id === rec.id))]);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.all()));
+    } catch {
+      // Without storage, records last for this visit only.
+    }
+  }
+}
+
+function load(): RequestRecord[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((r) => r?.id && r?.history) : [];
+  } catch {
+    return [];
+  }
+}

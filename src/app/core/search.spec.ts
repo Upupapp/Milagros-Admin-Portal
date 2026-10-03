@@ -4,9 +4,9 @@ const e = (type: Entry['type'], title: string, text = '', subtitle = ''): Entry 
 const IDX = index([
   e('page', 'Request queue', 'Every document request from the app', 'Services › Dokyu'),
   e('page', 'Fees', 'What each service costs', 'Services › Dokyu'),
-  e('record', 'Barangay Clearance', 'DOK-1188 Sample Resident 04 Bacolod Waiting requirements', 'Dokyu › Request queue'),
-  e('record', 'Medical AICS', 'TUL-0231 Sample Resident 04 Poblacion East Under review', 'Tulong › Applications'),
-  e('record', 'Burial AICS', 'TUL-0236 Sample Resident 08 Tawad Pending review', 'Tulong › Applications'),
+  e('record', 'Barangay Clearance', 'DOK-1188 Sample Resident 04 Bacolod Under Review', 'Dokyu › Request queue'),
+  e('record', 'Medical AICS', 'TUL-0231 Sample Resident 04 Poblacion East Under Review', 'Tulong › Applications'),
+  e('record', 'Burial AICS', 'TUL-0236 Sample Resident 08 Tawad Pending Review', 'Tulong › Applications'),
   e('barangay', 'Brgy. Moises R. Espinosa', '1,049 people'),
   e('person', 'MSWDO Staff 2', 'Office staff Tawad Bacolod'),
   e('service', 'Senior Citizen ID', 'Dokyu IDs'),

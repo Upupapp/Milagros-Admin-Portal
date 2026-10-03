@@ -236,7 +236,7 @@ export class Dashboard {
       { label: 'Awaiting verification', value: fmt(t.verif), note: 'Oldest waiting 2 days', icon: 'check', tone: 'gold', link: this.link('residents', 'verification-queue'), where: 'the verification queue' },
       { label: 'Open Dokyu requests', value: fmt(t.dokyu), note: '20 document services', icon: 'doc', tone: 'blue', link: this.link('dokyu', 'request-queue'), where: 'the Dokyu request queue' },
       { label: 'Open Tulong applications', value: fmt(t.tulong), note: '10 assistance programs', icon: 'heart', tone: 'blue', link: this.link('tulong', 'applications'), where: 'Tulong applications' },
-      { label: 'Ready for release', value: fmt(t.release), note: 'Waiting for pickup', icon: 'box', tone: 'green', link: this.link('dokyu', 'release-and-pickup'), where: 'release and pickup' },
+      { label: 'Mark to Release', value: fmt(t.release), note: 'Waiting for pickup', icon: 'box', tone: 'green', link: this.link('dokyu', 'release-and-pickup'), where: 'release and pickup' },
       { label: 'Open incident reports', value: fmt(t.incidents), note: t.incidents ? 'Needs MDRRMO' : 'None open', icon: 'alert', tone: t.incidents ? 'rose' : 'slate', link: this.link('sakuna', 'incident-reports'), where: 'incident reports' },
     ];
   });
@@ -249,7 +249,7 @@ export class Dashboard {
 
   protected readonly pipeline = computed(() => {
     const base = this.totals().dokyu + this.totals().tulong;
-    const stages: [string, number, string][] = [['Submitted', 0.22, '#8AB0FF'], ['Pending review', 0.2, '#D9A91B'], ['Processing', 0.24, '#2F62F5'], ['Waiting requirements', 0.12, '#D9A91B'], ['Ready for release', 0.14, '#1836A8'], ['Released this week', 0.3, '#047857']];
+    const stages: [string, number, string][] = [['Submitted', 0.22, '#8AB0FF'], ['Under Verification', 0.34, '#2F62F5'], ['Under Review', 0.12, '#D9A91B'], ['Approved', 0.1, '#1836A8'], ['Mark to Release', 0.14, '#047857'], ['Released this week', 0.3, '#047857']];
     const values = stages.map(([, f]) => Math.round(base * f));
     const max = Math.max(1, ...values);
     const queue = this.link('dokyu', 'request-queue');

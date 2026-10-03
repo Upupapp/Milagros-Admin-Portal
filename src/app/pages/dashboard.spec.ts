@@ -38,11 +38,11 @@ describe('the dashboard: nothing is a dead end', () => {
 
   it('links each pipeline stage to the queue filtered to that status', async () => {
     const { q, go } = await start();
-    const stage = q('a.stage').find((a) => text(a).startsWith('Processing'))!;
-    expect(stage.getAttribute('href')).toBe('/dokyu/request-queue?status=Processing');
+    const stage = q('a.stage').find((a) => text(a).startsWith('Under Verification'))!;
+    expect(stage.getAttribute('href')).toBe('/dokyu/request-queue?status=Under%20Verification');
     await go(stage.getAttribute('href')!);
-    expect(text(q('.filter.on')[0])).toBe('Processing');
-    expect(q('tbody tr').every((r) => text(r).includes('Processing'))).toBe(true);
+    expect(text(q('.filter.on')[0])).toBe('Under Verification');
+    expect(q('tbody tr').every((r) => text(r).includes('Under Verification'))).toBe(true);
   });
 
   it('keeps barangays in their own view, and choosing one filters the summary', async () => {

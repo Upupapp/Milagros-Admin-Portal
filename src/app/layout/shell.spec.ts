@@ -68,7 +68,7 @@ describe('the portal shell', () => {
     expect(body.querySelectorAll('main tbody .btn')).toHaveLength(0);
     expect(body.querySelector('.banner .btn')).toBeNull();
     // They can open a record, but every step on it is disabled.
-    const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] .btn'));
+    const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] button.btn'));
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((b) => b.disabled)).toBe(true);
   });
@@ -83,17 +83,17 @@ describe('working a request', () => {
     await go('/tulong/applications');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
-    const buttons = () => Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] .btn'));
-    // TUL-0236 Burial AICS, Tawad: Pending review. MSWDO Staff 2 holds View, Process and Approve.
+    const buttons = () => Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] button.btn'));
+    // TUL-0236 Burial AICS, Tawad: Pending Review. MSWDO Staff 2 holds View, Process and Approve.
     expect(body.querySelector('#d-h')!.textContent).toContain('Burial AICS');
-    expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Start processing', 'Ask for requirements', 'Reject']);
+    expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Start verification', 'Reject']);
     expect(buttons().every((b) => !b.disabled)).toBe(true);
     buttons()[0].click();
     harness.detectChanges();
-    expect(body.querySelector('[aria-labelledby="d-h"] .pill')!.textContent).toContain('Processing');
+    expect(body.querySelector('[aria-labelledby="d-h"] .pill')!.textContent).toContain('Under Verification');
     buttons().find((b) => b.textContent!.includes('Approve'))!.click();
     harness.detectChanges();
-    buttons()[0].click(); // Mark ready for release (Process)
+    buttons()[0].click(); // Mark to release (Process)
     harness.detectChanges();
     // Release is not in their access.
     const release = buttons()[0];

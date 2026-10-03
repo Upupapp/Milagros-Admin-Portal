@@ -43,7 +43,7 @@ is short text.
 - A question whose label and blank are on different lines is missed.
 - Choices written as a sentence ("please state whether public or private") are not recognised.
 - Conditional questions ("if yes, specify") become ordinary questions. The app supports showing a field only
-  for certain answers (`visibleWhenKey`); the builder does not set that yet.
+  for certain answers (`visibleWhenKey`); set it in the builder's "Show only when" column.
 - Nothing is uploaded anywhere. The file is read in the browser and only its name is kept.
 
 Reading PDFs and scans needs either a PDF text library in the browser or a server-side text-recognition

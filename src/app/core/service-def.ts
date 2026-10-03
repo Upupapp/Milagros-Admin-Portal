@@ -15,6 +15,9 @@ export interface FormField {
   options?: string[];
   /** For derivedAge: the key of the date field the age comes from. */
   derivedFromKey?: string;
+  /** Show this question only while another question holds one of these answers (the app's visibleWhen). */
+  visibleWhenKey?: string;
+  visibleWhenValueIn?: string[];
 }
 
 export interface FormStep {
@@ -41,8 +44,72 @@ export interface ServiceDefinition {
   handledBy: 'barangay' | 'lgu';
   formSpec: { steps: FormStep[] };
   source: { fileName: string; readAs: string } | null;
-  status: 'Draft' | 'Published';
+  /** Draft: only its author sees it. Published: open. Paused: listed but closed to new requests. Archived: gone from the app, kept for the record. */
+  status: 'Draft' | 'Published' | 'Paused' | 'Archived';
   createdBy: string;
+  /** Goes up each time a published service is changed. Requests keep the version they started with. */
+  version: number;
+  /** Dokyu: what the resident receives and where. */
+  output: { what: string; validity: string; pickup: string };
+  /** Tulong: what help is given. Residents never pay for Tulong. */
+  assistance: { form: 'Cash' | 'Goods' | 'Service'; amount: string };
+  /** When requests are accepted. */
+  window: { mode: 'always' | 'dates'; from: string; to: string; slots: number | null };
+  /** Who may apply, beyond being a verified resident. */
+  eligibility: { minAge: number | null; maxAge: number | null; barangays: string[]; oncePer: 'none' | 'year' | 'ever' };
+  /** Reasons staff can pick when rejecting, each shown to the resident. */
+  rejectionReasons: string[];
+  /** Staff given this service when it is published, with what they may do. */
+  staff: { personId: string; actions: string[] }[];
+  history: { version: number; by: string; note: string }[];
+}
+
+export const STATUS_IN_CATALOGUE: Record<ServiceDefinition['status'], string> = { Draft: 'Draft', Published: 'Open', Paused: 'Closed', Archived: 'Archived' };
+
+/** The app's fallback rejection reason, and a common one, as starting points. */
+export const DEFAULT_REJECTION_REASONS = [
+  'The information you submitted did not match the information shown on your valid ID. Please review your details and submit the correct information.',
+  'The stated purpose requires supporting documentation that was not included with your request. Please attach the required supporting document and resubmit.',
+];
+
+export function blankService(kind: 'dokyu' | 'tulong', by: string, group: string): ServiceDefinition {
+  return {
+    key: '', kind, name: '', group, office: kind === 'tulong' ? 'MSWDO' : 'Barangay hall', description: '', fee: 'Free',
+    payment: { required: false, amount: null, methods: ['GCash', 'Maya', 'Onsite'] }, days: '', requirements: [], process: ['Submit Request', 'Verification', 'Approval', 'Release'],
+    handledBy: kind === 'tulong' ? 'lgu' : 'barangay', formSpec: { steps: [] }, source: null, status: 'Draft', createdBy: by, version: 1,
+    output: { what: '', validity: '', pickup: kind === 'dokyu' ? 'Barangay hall' : 'Municipal office' }, assistance: { form: 'Cash', amount: '' },
+    window: { mode: 'always', from: '', to: '', slots: null }, eligibility: { minAge: null, maxAge: null, barangays: [], oncePer: 'none' },
+    rejectionReasons: [...DEFAULT_REJECTION_REASONS], staff: [], history: [],
+  };
+}
+
+/** Whether a question is shown, given the answers so far. */
+export function isVisible(f: FormField, answers: Record<string, string>): boolean {
+  return !f.visibleWhenKey || (f.visibleWhenValueIn ?? []).includes(answers[f.visibleWhenKey] ?? '');
+}
+
+/** Why a service cannot take a new request right now, or '' if it can. */
+export function closedReason(d: ServiceDefinition, today: string, openRequests: number): string {
+  if (d.status === 'Draft') return 'This is still a draft.';
+  if (d.status === 'Paused') return 'This is paused. Resume it to accept requests.';
+  if (d.status === 'Archived') return 'This is archived.';
+  if (d.window.mode === 'dates') {
+    if (d.window.from && today < d.window.from) return 'The window opens on ' + d.window.from + '.';
+    if (d.window.to && today > d.window.to) return 'The window closed on ' + d.window.to + '.';
+  }
+  if (d.window.slots !== null && openRequests >= d.window.slots) return 'All ' + d.window.slots + ' slots are taken.';
+  return '';
+}
+
+/** Why a resident may not apply, or '' if they may. Being a verified resident is always required. */
+export function ineligibleReason(d: ServiceDefinition, r: { barangay: string; age: number | null; verified: boolean; already: boolean }): string {
+  if (!r.verified) return 'Only verified residents can apply.';
+  const e = d.eligibility;
+  if (e.barangays.length && !e.barangays.includes(r.barangay)) return 'This is only for residents of ' + e.barangays.join(', ') + '.';
+  if (e.minAge !== null && r.age !== null && r.age < e.minAge) return 'Applicants must be at least ' + e.minAge + ' years old.';
+  if (e.maxAge !== null && r.age !== null && r.age > e.maxAge) return 'Applicants must be ' + e.maxAge + ' years old or younger.';
+  if (e.oncePer !== 'none' && r.already) return e.oncePer === 'year' ? 'This resident already applied this year.' : 'This resident already applied before.';
+  return '';
 }
 
 export const FIELD_TYPES: { type: FieldType; label: string }[] = [

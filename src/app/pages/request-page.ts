@@ -1,0 +1,263 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService, can, canOpenSub } from '../core/access';
+import { tabByKey } from '../core/nav';
+import { PageData } from '../core/page-data';
+import { pageFor } from '../core/pages';
+import { QUEUE_SLUG, RequestRecord, RequestStore } from '../core/request-store';
+import { DEFAULT_REJECTION_REASONS } from '../core/service-def';
+import { ServiceStore } from '../core/service-store';
+import { Icon, toneOf } from '../core/ui';
+import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
+
+type Panel = 'details' | 'requirements' | 'payment' | 'history';
+type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' };
+
+/** One request, on its own page: what was asked, what was attached, payment, history, and the next step. */
+@Component({
+  selector: 'app-request-page',
+  imports: [RouterLink, Icon],
+  template: `
+    @if (rec(); as r) {
+      <section class="banner rise">
+        <span class="chip"><app-icon [name]="tab()!.icon" [size]="24" /></span>
+        <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
+          <h1>{{ r.item }}</h1>
+          <p>{{ r.id }} · {{ r.resident }} · Brgy. {{ r.barangay }} · filed {{ r.source === 'Mobile App' ? 'in the mobile app' : 'at the counter' }}</p>
+        </div>
+        <span class="pill" [class]="'pill tone-' + tone(status())">{{ status() }}</span>
+        <a class="btn" [routerLink]="['/', r.tab, slug()]">Back to the queue</a>
+      </section>
+
+      <ol class="miles" aria-label="Progress">
+        @for (m of stages; track m; let i = $index) { <li [class.done]="i <= stage()" [class.now]="i === stage()"><span>{{ i + 1 }}</span>{{ m }}</li> }
+        @if (stage() < 0) { <li class="off"><span>!</span>{{ status() }}</li> }
+      </ol>
+
+      <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+        <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)">
+          <div class="tabs" role="tablist">
+            @for (p of panels(); track p.key) { <button type="button" role="tab" [attr.aria-selected]="panel() === p.key" [class.on]="panel() === p.key" (click)="panel.set(p.key)">{{ p.label }}</button> }
+          </div>
+
+          @switch (panel()) {
+            @case ('details') {
+              <dl class="facts">
+                <div><dt>Resident</dt><dd>{{ r.resident }}</dd></div>
+                <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div>
+                @for (a of r.answers; track a[0]) { <div><dt>{{ a[0] }}</dt><dd>{{ a[1] || 'Not answered' }}</dd></div> }
+              </dl>
+              @if (r.adminRemarks) {
+                <div class="note warn"><b>Reason given to the resident:</b> {{ r.adminRemarks }}@if (r.guidance) { <br /><b>What they can do:</b> {{ r.guidance }} }</div>
+              }
+              @if (r.claimedBy) { <div class="note ok">Released to {{ r.claimedBy }}.</div> }
+            }
+            @case ('requirements') {
+              @for (q of r.requirements; track q.label; let i = $index) {
+                <div class="req">
+                  <label><input type="checkbox" [checked]="q.received" [disabled]="!canDo('Process') || done()" (change)="toggleReceived(i)" /><span>{{ q.label }}</span></label>
+                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag }}</span> } @else { <span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span> }
+                </div>
+              }
+              @if (!r.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
+            }
+            @case ('payment') {
+              <dl class="facts">
+                <div><dt>Fee</dt><dd>{{ r.payment.fee }}</dd></div>
+                <div><dt>Status</dt><dd>{{ r.payment.reference ? 'Paid · ' + r.payment.method + ' · ' + r.payment.reference : 'Not yet paid' }}</dd></div>
+              </dl>
+              @if (!r.payment.reference && !done()) { <button type="button" class="btn primary" style="align-self: flex-start" [disabled]="!canDo('Process')" (click)="ask.set({ kind: 'pay' })">Record a payment</button> }
+              <p class="muted">Sample fees. Nothing is charged: the LGU has no payment provider connected yet.</p>
+            }
+            @case ('history') {
+              <ol class="hist">
+                @for (h of r.history; track $index) {
+                  <li><span class="pill" [class]="'pill tone-' + tone(h.status)">{{ h.status }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ h.remarks }} }</span><span class="muted">{{ h.at }}</span></li>
+                }
+              </ol>
+            }
+          }
+        </section>
+
+        <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="n-h" aria-live="polite">
+          <h2 id="n-h">Next step</h2>
+          @if (ask(); as a) {
+            @switch (a.kind) {
+              @case ('reject') {
+                <label class="field">Reason the resident will read
+                  <select (change)="reason.set($any($event.target).value)">
+                    <option value="">Choose a reason, or write one below</option>
+                    @for (x of reasons(); track x) { <option [value]="x">{{ x.slice(0, 70) }}…</option> }
+                  </select>
+                  <textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+                </label>
+                <label class="field">What they can do next
+                  <textarea rows="2" [value]="guidance()" (input)="guidance.set($any($event.target).value)" [placeholder]="'Submit a new ' + r.item + ' application.'"></textarea>
+                </label>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="reject()">Reject the request</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+                <span class="muted">A rejection cannot be undone. The resident may apply again.</span>
+              }
+              @case ('flag') {
+                <label class="field">Which requirement has a problem?
+                  <select (change)="flagIndex.set(+$any($event.target).value)">@for (q of r.requirements; track q.label; let i = $index) { <option [value]="i">{{ q.label }}</option> }</select>
+                </label>
+                <label class="field">What is wrong with it<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The photo is unclear or cropped."></textarea></label>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 5 || !r.requirements.length" (click)="flag()">Ask the resident to fix it</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
+              @case ('pay') {
+                <label class="field">How was it paid?
+                  <select (change)="method.set($any($event.target).value)"><option>Onsite</option><option>GCash</option><option>Maya</option></select>
+                </label>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" (click)="pay()">Record {{ r.payment.fee }}</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
+              @case ('release') {
+                <label class="field">Released to<input type="text" [value]="claimant()" (input)="claimant.set($any($event.target).value)" /></label>
+                <span class="muted">Check their Resident ID before handing it over.</span>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!claimant().trim()" (click)="release()">Mark as released</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
+            }
+          } @else {
+            @for (s of steps(); track s.label) {
+              <button type="button" class="btn" [class.primary]="$first && s.allowed && !s.blocked" [class.danger]="s.danger" [disabled]="!s.allowed || !!s.blocked" (click)="take(s)">{{ s.label }}</button>
+              @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
+            }
+            @if (!steps().length) { <p class="muted">Nothing more to do on this request.</p> }
+            @if (missing()) { <p class="muted">You can view this, but your access does not include: {{ missing() }}.</p> }
+          }
+        </section>
+      </div>
+    } @else {
+      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
+        <h1 style="font-size: var(--fs-xl); font-weight: 600">That request is not here</h1>
+        <p class="muted">It may be outside your barangays or items, or the reference may be wrong.</p>
+        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
+      </section>
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .miles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .miles li { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
+    .miles span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
+    .miles .done { color: var(--ink); } .miles .done span { background: var(--blue); color: var(--white); } .miles .now { border-color: var(--blue); background: var(--blue-50); font-weight: 500; } .miles .off { border-color: var(--gold-600); color: var(--gold-800); }
+    .tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); border-bottom: 1px solid var(--line); padding-bottom: var(--s-2); }
+    .tabs button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 0; background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tabs button.on { background: var(--navy); color: var(--white); font-weight: 500; }
+    .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+    .req { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--slate-50); } .req label { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); cursor: pointer; }
+    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); }
+    .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); } .hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .hist b { font-weight: 500; } .hist li span:nth-child(2) { flex: 1 1 200px; }
+    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
+    .field input, .field select, .field textarea { min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); width: 100%; } textarea { resize: vertical; line-height: 1.5; }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); } .note b { font-weight: 600; }
+  `,
+})
+export class RequestPage {
+  private readonly access = inject(AccessService);
+  private readonly data = inject(PageData);
+  private readonly requests = inject(RequestStore);
+  private readonly services = inject(ServiceStore);
+  private readonly params = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', id: '' } });
+  protected readonly stages = REQUEST_STAGES;
+  protected readonly panel = signal<Panel>('details');
+  protected readonly ask = signal<Ask>(null);
+  protected readonly reason = signal('');
+  protected readonly guidance = signal('');
+  protected readonly method = signal('Onsite');
+  protected readonly claimant = signal('');
+  protected readonly flagIndex = signal(0);
+
+  protected readonly tab = computed(() => tabByKey(this.params().tab));
+  protected readonly slug = computed(() => QUEUE_SLUG[this.params().tab as 'dokyu' | 'tulong'] ?? '');
+
+  /** The record, if this person can open its queue, its item and its barangay. */
+  protected readonly rec = computed<RequestRecord | null>(() => {
+    const { tab, id } = this.params();
+    if ((tab !== 'dokyu' && tab !== 'tulong') || !canOpenSub(this.access.current(), tab, this.slug())) return null;
+    const p = pageFor(tab, this.slug())!;
+    const col = (k: string) => p.cols!.findIndex((c) => c.key === k);
+    // PageData already limits rows to the person's barangays and items.
+    const row = this.data.rows(tab, this.slug()).find((r) => String(r.cells[col('ref')]) === id);
+    if (!row) return null;
+    const get = (k: string) => String(row.cells[col(k)]);
+    return this.requests.find(tab, id) ?? this.requests.ensure(tab, { id, item: get('item'), resident: get('resident'), barangay: get('barangay'), status: get('status') });
+  });
+
+  protected readonly status = computed(() => (this.rec() ? this.requests.statusOf(this.rec()!) : ''));
+  protected readonly stage = computed(() => stageOf(this.status()));
+  protected readonly done = computed(() => !nextSteps('dokyu', this.status()).length);
+  protected readonly panels = computed(() => {
+    const r = this.rec();
+    const list: { key: Panel; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements (' + (r?.requirements.length ?? 0) + ')' }];
+    if (r?.payment.required) list.push({ key: 'payment', label: 'Payment' });
+    list.push({ key: 'history', label: 'History (' + (r?.history.length ?? 0) + ')' });
+    return list;
+  });
+  protected readonly reasons = computed(() => this.services.byKey(this.rec()?.serviceKey ?? '')?.rejectionReasons ?? DEFAULT_REJECTION_REASONS);
+
+  protected canDo(action: string) {
+    const r = this.rec();
+    return !!r && can(this.access.current(), r.tab, r.item, action);
+  }
+
+  protected readonly steps = computed(() => {
+    const r = this.rec();
+    if (!r) return [];
+    return nextSteps(r.tab, this.status()).map((s) => {
+      let blocked = '';
+      if (s.to === 'Approved' && r.requirements.some((q) => !q.received)) blocked = 'Tick every requirement as received first.';
+      if (s.to === 'Mark to Release' && r.payment.required && !r.payment.reference) blocked = 'Record the payment first.';
+      if (s.to === 'Under Review' && !r.requirements.length) blocked = 'This service has no requirements to flag.';
+      return { ...s, allowed: this.canDo(s.action), blocked };
+    });
+  });
+  protected readonly missing = computed(() => Array.from(new Set(this.steps().filter((s) => !s.allowed).map((s) => s.action))).join(', '));
+
+  private actor() {
+    return this.access.current().name;
+  }
+
+  protected take(s: { label: string; to: string }) {
+    const r = this.rec()!;
+    this.reason.set('');
+    this.guidance.set('');
+    if (s.to === 'Rejected') return this.ask.set({ kind: 'reject' });
+    if (s.to === 'Under Review') return this.ask.set({ kind: 'flag' });
+    if (s.to === 'Released') { this.claimant.set(r.resident); return this.ask.set({ kind: 'release' }); }
+    const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => ({ ...q, flag: '', received: true })) } : {};
+    this.requests.change(r, patch, { to: s.to, actor: this.actor(), remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '' });
+  }
+
+  protected reject() {
+    const r = this.rec()!;
+    const guidance = this.guidance().trim() || 'Submit a new ' + r.item + ' application.';
+    this.requests.change(r, { adminRemarks: this.reason().trim(), guidance }, { to: 'Rejected', actor: this.actor(), remarks: this.reason().trim() });
+    this.ask.set(null);
+  }
+
+  protected flag() {
+    const r = this.rec()!;
+    const label = r.requirements[this.flagIndex()]?.label ?? '';
+    this.requests.change(r, { requirements: r.requirements.map((q, i) => (i === this.flagIndex() ? { ...q, received: false, flag: this.reason().trim() } : q)) }, { to: 'Under Review', actor: this.actor(), remarks: label + ': ' + this.reason().trim() });
+    this.ask.set(null);
+    this.panel.set('requirements');
+  }
+
+  protected pay() {
+    this.requests.recordPayment(this.rec()!, this.method(), this.actor());
+    this.ask.set(null);
+  }
+
+  protected release() {
+    this.requests.change(this.rec()!, { claimedBy: this.claimant().trim() }, { to: 'Released', actor: this.actor(), remarks: 'Released to ' + this.claimant().trim() + '.' });
+    this.ask.set(null);
+  }
+
+  protected toggleReceived(i: number) {
+    const r = this.rec()!;
+    this.requests.change(r, { requirements: r.requirements.map((q, j) => (j === i ? { ...q, received: !q.received, flag: '' } : q)) });
+  }
+
+  protected tone = toneOf;
+}

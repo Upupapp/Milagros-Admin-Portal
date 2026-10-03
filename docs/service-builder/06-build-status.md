@@ -2,11 +2,17 @@
 
 ## Built in the portal (2026-10-03)
 
-- The six-step builder for Dokyu services and Tulong programs.
+- The eight-step builder for Dokyu services and Tulong programs: start from a document, a copy, or blank.
 - Reading Word and text files, and proposing steps, questions, choices and required documents.
 - Checking and changing every question; adding steps and questions by hand.
 - Fee: free, fixed or assessed; payment methods.
 - A phone preview of the form in the app's wizard order.
+- Conditional questions, eligibility (age, barangays, how often), an application window and a slot limit.
+- What the resident gets: a document with validity and pickup, or cash, goods or a service.
+- Staff chosen in the builder get the service in their access when it is published.
+- Changing a published service makes a new version; pause, resume, archive, restore, copy, delete.
+- Walk-in requests filed by staff, and a request page with the app's milestones, flagged requirements,
+  payment, rejection with a reason, and release. See file 7.
 - Publish or save as draft. A published service is in its catalogue, in search, and grantable in Permissions.
 - Download of the definition as JSON.
 - Tests: the detection rules, reading a Word file, and the whole flow from upload to publish.
@@ -19,8 +25,6 @@ Everything is kept in the browser: there is no server yet.
 |---|---|---|
 | 1 | The service reaching the mobile app | Needs a backend and the app changes in file 4 |
 | 2 | Reading PDFs | Needs a PDF text library; scans need text recognition on a server |
-| 3 | Editing a published service | Needs versions, so requests in progress keep the form they started with |
-| 4 | Conditional questions ("if yes, specify") | The app supports it; the builder has no control for it yet |
 | 5 | Keeping the uploaded file itself | Needs file storage |
 | 6 | Real payments | Needs the LGU's payment-provider account |
 | 7 | Requests for the new service arriving in its queue | Needs the app to send requests to a server |
@@ -29,5 +33,5 @@ Everything is kept in the browser: there is no server yet.
 
 1. Backend: store definitions and requests; real sign-in.
 2. App: load definitions; send requests.
-3. Portal: edit with versions; conditional questions; PDF reading.
+3. Portal: PDF reading; assessed fees set per request.
 4. Payments, once the LGU has a provider.

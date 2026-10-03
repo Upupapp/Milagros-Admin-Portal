@@ -24,6 +24,8 @@ export const routes: Routes = [
       { path: 'notifications/broadcasts', canActivate: [subGuard], data: { tab: 'notifications', sub: 'broadcasts' }, title: 'Broadcasts · Milagros Admin', loadComponent: () => import('./pages/broadcasts').then((m) => m.Broadcasts) },
       { path: 'dokyu/add-service', canActivate: [subGuard], data: { tab: 'dokyu', sub: 'services-catalogue' }, title: 'Add a service · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
       { path: 'tulong/add-program', canActivate: [subGuard], data: { tab: 'tulong', sub: 'programs' }, title: 'Add a program · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
+      { path: 'services/:key/new-request', title: 'New walk-in request · Milagros Admin', loadComponent: () => import('./pages/walk-in').then((m) => m.WalkIn) },
+      { path: 'requests/:tab/:id', title: 'Request · Milagros Admin', loadComponent: () => import('./pages/request-page').then((m) => m.RequestPage) },
       { path: 'services/:key', title: 'Service · Milagros Admin', loadComponent: () => import('./pages/service-detail').then((m) => m.ServiceDetail) },
       { path: ':tab/:sub', canActivate: [subGuard], title: 'Milagros Admin', loadComponent: () => import('./pages/config-page').then((m) => m.ConfigPage) },
       { path: '**', component: NotFound, title: 'Not found · Milagros Admin' },

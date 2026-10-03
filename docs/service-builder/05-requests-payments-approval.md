@@ -8,12 +8,12 @@ The app's own list is used; the builder cannot invent a status.
 
 | Status | Set by | The step staff take next, and the access it needs |
 |---|---|---|
-| Submitted, Pending review | The app | Start processing, or ask for requirements (Process) |
-| Waiting requirements | Staff | Requirements received (Process) |
-| Processing | Staff | Approve or reject (Approve) |
-| Approved | Staff | Mark ready for release (Process) |
-| Ready for release | Staff | Release (Release) |
-| Released, Rejected | Staff | Nothing more |
+| Submitted, Pending Review, Resubmitted | The app, or staff for a walk-in | Start verification (Process) |
+| Under Verification | Staff | Approve (Approve), or flag a requirement (Process) |
+| Under Review | Staff, by flagging a requirement | Resident resubmitted (Process) |
+| Approved | Staff | Mark to release (Process); waits for the payment when there is a fee |
+| Mark to Release | Staff | Release (Release) |
+| Released, Rejected, Cancelled | Staff, or the resident for Cancelled | Nothing more |
 
 Rejecting always needs a reason, which the resident reads in the app.
 

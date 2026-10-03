@@ -9,18 +9,24 @@ export interface Step {
   danger?: boolean;
 }
 
-export const REQUEST_STAGES = ['Submitted', 'Pending review', 'Processing', 'Ready for release', 'Released'];
+/** The mobile app's request milestones, in order (lib/models/request_milestones.dart). */
+export const REQUEST_STAGES = ['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released'];
 const STAGE: Record<string, number> = {
-  Submitted: 0, 'Pending review': 1, 'Under review': 1, 'Waiting requirements': 1, Processing: 2, Approved: 2, 'Ready for release': 3, Released: 4,
+  Submitted: 0, Resubmitted: 0, 'Pending Review': 0, 'Under Verification': 1, 'Under Review': 1, Approved: 2, 'Mark to Release': 3, Released: 4,
 };
 export const stageOf = (status: string) => STAGE[status] ?? -1;
+/** Statuses after which nothing more happens. */
+export const FINISHED = ['Released', 'Rejected', 'Cancelled', 'Completed', 'Archived'];
 
 const REJECT: Step = { label: 'Reject', action: 'Approve', to: 'Rejected', danger: true };
 
-/** What can happen next. Statuses are the app's own list; none is invented here. */
+/**
+ * What can happen next. Statuses are the app's own list; none is invented here.
+ * "Under Review" is the app's branch for a flagged requirement: the resident fixes it and the request comes back as Resubmitted.
+ */
 export function nextSteps(tab: string, status: string): Step[] {
   if (tab === 'residents') {
-    return status === 'Pending review' || status === 'Resubmitted'
+    return status === 'Pending Review' || status === 'Resubmitted'
       ? [{ label: 'Approve', action: 'Verify', to: 'Verified' }, { label: 'Reject', action: 'Verify', to: 'Rejected', danger: true }]
       : [];
   }
@@ -31,17 +37,16 @@ export function nextSteps(tab: string, status: string): Step[] {
   }
   switch (status) {
     case 'Submitted':
-    case 'Pending review':
-    case 'Under review':
+    case 'Pending Review':
     case 'Resubmitted':
-      return [{ label: 'Start processing', action: 'Process', to: 'Processing' }, { label: 'Ask for requirements', action: 'Process', to: 'Waiting requirements' }, REJECT];
-    case 'Waiting requirements':
-      return [{ label: 'Requirements received', action: 'Process', to: 'Processing' }, REJECT];
-    case 'Processing':
-      return [{ label: 'Approve', action: 'Approve', to: 'Approved' }, REJECT];
+      return [{ label: 'Start verification', action: 'Process', to: 'Under Verification' }, REJECT];
+    case 'Under Verification':
+      return [{ label: 'Approve', action: 'Approve', to: 'Approved' }, { label: 'Flag a requirement', action: 'Process', to: 'Under Review' }, REJECT];
+    case 'Under Review':
+      return [{ label: 'Resident resubmitted', action: 'Process', to: 'Resubmitted' }, REJECT];
     case 'Approved':
-      return [{ label: 'Mark ready for release', action: 'Process', to: 'Ready for release' }];
-    case 'Ready for release':
+      return [{ label: 'Mark to release', action: 'Process', to: 'Mark to Release' }];
+    case 'Mark to Release':
       return [{ label: 'Release', action: 'Release', to: 'Released' }];
     default:
       return [];
