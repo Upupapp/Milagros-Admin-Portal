@@ -50,6 +50,17 @@ Both accounts' histories record the decision. Needs the **Verify** action on *Du
 A decision takes a second click to confirm. A settled pair can be **reopened** with a reason, unless the second
 sign-up has since been verified. The page reads both sides from the two accounts' own records.
 
+## Revoking a verification
+
+Verification tab of a verified resident, **Revoke verification**, with a reason (the resident moved away, or was
+verified by mistake). They become unverified, the Resident ID is withdrawn, the reason shows in the app, and they
+may submit again. Requests already filed are not changed. Needs the **Verify** action.
+
+## Moving a resident to another barangay
+
+Profile tab, **Correct details**, Barangay. Only someone who sees the whole LGU can do it, because the resident
+leaves the old barangay's view. Every list follows: registry, households, IDs, the scan log.
+
 ## Correcting a resident's details
 
 Profile tab, **Correct details**. The name is locked, as in the app. The app's own messages are used when a
@@ -63,6 +74,7 @@ required detail is missing. Needs the **Edit** action on *Resident registry*. Ea
 - **Reissue** gives a new validity (1, 3 or 5 years) and needs the **Issue** action. A suspended ID must be
   reinstated first: issuing again never lifts a suspension.
 - ID card templates is saved, and every ID's page shows exactly the details ticked there.
+- An ID past its "valid until" month reads **Expired** by itself; nobody has to mark it.
 - Wallet IDs are typed in by the resident and are never verified; numbers are masked.
 
 ## Who sees what

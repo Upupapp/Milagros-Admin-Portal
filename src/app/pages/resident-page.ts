@@ -2,7 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can, canOpenSub } from '../core/access';
+import { AccessService, can, canOpenSub, visibleBarangays } from '../core/access';
+import { BARANGAYS } from '../core/barangays';
+import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { DUPLICATE_PAIRS, OPTIONS, ResidentStore, ageOf, parseBirthdate, secondOf } from '../core/resident-store';
@@ -47,6 +49,10 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)">@for (o of options.civilStatus; track o) { <option [selected]="o === draft().civilStatus">{{ o }}</option> }</select></label>
                 <label class="field">Mobile number<input type="text" [value]="draft().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
                 <label class="field">Email address<input type="text" [value]="draft().email" (input)="set('email', $any($event.target).value)" /></label>
+                <label class="field">Barangay
+                  <select [disabled]="!canMove()" (change)="set('barangay', $any($event.target).value)">@for (b of barangays; track b) { <option [selected]="b === draft().barangay">{{ b }}</option> }</select>
+                  @if (!canMove()) { <span class="muted">Only someone who sees the whole LGU can move a resident to another barangay.</span> }
+                </label>
                 <label class="field">Sitio / Purok<input type="text" [value]="draft().purok" (input)="set('purok', $any($event.target).value)" /></label>
                 <label class="field">Occupation<input type="text" [value]="draft().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
                 <label class="field">Educational attainment<select (change)="set('education', $any($event.target).value)">@for (o of options.education; track o) { <option [selected]="o === draft().education">{{ o }}</option> }</select></label>
@@ -97,7 +103,17 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <h2 id="rv-h">Verification</h2>
               <span class="pill" style="align-self: flex-start" [class]="'pill tone-' + tone(r.queue)">{{ r.queue }}</span>
               @switch (r.queue) {
-                @case ('Verified') { <p class="muted" style="line-height: 1.5">Dokyu, Tulong and the Digital ID are unlocked for this resident.</p> }
+                @case ('Verified') {
+                  <p class="muted" style="line-height: 1.5">Dokyu, Tulong and the Digital ID are unlocked for this resident.</p>
+                  @if (revoking()) {
+                    <label class="field">Why is the verification being taken back?<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)" placeholder="Moved out of Milagros."></textarea></label>
+                    <span class="muted" style="line-height: 1.5">They become unverified, lose the Resident ID, and read this reason in the app. They may submit again. Requests already filed are not changed.</span>
+                    <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="why().trim().length < 10" (click)="revoke()">Revoke the verification</button><button type="button" class="btn" (click)="revoking.set(false)">Cancel</button></div>
+                  } @else {
+                    <button type="button" class="btn danger" [disabled]="!canVerify()" (click)="why.set(''); revoking.set(true)">Revoke verification</button>
+                    @if (!canVerify()) { <p class="muted">You can view this, but your access does not include: Verify.</p> }
+                  }
+                }
                 @case ('Under Review') {
                   <p class="muted" style="line-height: 1.5">On hold: this sign-up looks like an existing resident ({{ r.duplicateOf }}). Settle the pair first.</p>
                   @if (opens('duplicate-accounts')) { <a class="btn primary" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> } @else { <p class="muted">Duplicate accounts is not in your access. Someone who has it settles the pair.</p> }
@@ -193,7 +209,12 @@ export class ResidentPage {
   protected readonly editing = signal(false);
   protected readonly saved = signal('');
   protected readonly error = signal('');
-  protected readonly draft = signal({ birthdate: '', sex: '', civilStatus: '', mobile: '', email: '', purok: '', occupation: '', education: '', classes: [] as string[] });
+  protected readonly barangays = BARANGAYS.map((b) => b.name);
+  protected readonly revoking = signal(false);
+  protected readonly why = signal('');
+  /** Moving a resident out of a barangay takes them out of its staff's view, so it is for whole-LGU people. */
+  protected readonly canMove = computed(() => this.canEdit() && visibleBarangays(this.access.current(), tabByKey('residents')) === null);
+  protected readonly draft = signal({ barangay: '', birthdate: '', sex: '', civilStatus: '', mobile: '', email: '', purok: '', occupation: '', education: '', classes: [] as string[] });
 
   protected readonly rec = computed(() => this.store.forResidents().find((r) => r.id === this.id()) ?? null);
   protected readonly canEdit = computed(() => can(this.access.current(), 'residents', 'Resident registry', 'Edit'));
@@ -242,12 +263,12 @@ export class ResidentPage {
   protected startEdit() {
     if (!this.canEdit()) return;
     const r = this.rec()!;
-    this.draft.set({ birthdate: r.birthdate, sex: r.sex, civilStatus: r.civilStatus, mobile: r.mobile, email: r.email, purok: r.purok, occupation: r.occupation, education: r.education, classes: [...r.classes] });
+    this.draft.set({ barangay: r.barangay, birthdate: r.birthdate, sex: r.sex, civilStatus: r.civilStatus, mobile: r.mobile, email: r.email, purok: r.purok, occupation: r.occupation, education: r.education, classes: [...r.classes] });
     this.error.set('');
     this.saved.set('');
     this.editing.set(true);
   }
-  protected set(key: 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'purok' | 'occupation' | 'education', value: string) {
+  protected set(key: 'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'purok' | 'occupation' | 'education', value: string) {
     this.draft.update((d) => ({ ...d, [key]: value }));
   }
   protected toggleClass(c: string) {
@@ -265,10 +286,17 @@ export class ResidentPage {
     if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) return this.error.set('Please enter a valid email address, or leave it blank.');
     if (!d.purok.trim()) return this.error.set('Please enter your Sitio / Purok.');
     if (!d.occupation.trim()) return this.error.set('Please enter your occupation.');
+    if (d.barangay !== this.rec()!.barangay && (!this.canMove() || !this.barangays.includes(d.barangay))) return this.error.set('Only someone who sees the whole LGU can move a resident to another barangay.');
     this.store.edit(this.rec()!, { ...d, birthdate: d.birthdate.trim(), mobile: d.mobile.trim(), purok: d.purok.trim(), occupation: d.occupation.trim(), email: d.email.trim() }, this.access.actor());
     this.editing.set(false);
     this.saved.set('Saved. The correction is in the History tab.');
   }
+  protected revoke() {
+    if (!this.canVerify() || this.why().trim().length < 10) return;
+    this.store.revoke(this.rec()!, this.why().trim(), this.access.actor());
+    this.revoking.set(false);
+  }
+
   protected resubmitted() {
     if (this.canVerify() && !this.rec()!.blocked) this.store.decide(this.rec()!, 'Resubmitted', this.access.actor());
   }

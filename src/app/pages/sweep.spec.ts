@@ -7,7 +7,8 @@ import { toCsv } from '../core/csv';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { RequestStore } from '../core/request-store';
-import { DUPLICATE_PAIRS, ResidentStore, ageOf, parseBirthdate } from '../core/resident-store';
+import { DUPLICATE_PAIRS, ResidentStore, ageOf, isPast, parseBirthdate } from '../core/resident-store';
+import { SearchService } from '../core/search-service';
 import { ROLES, roleByKey } from '../core/roles';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
 import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
@@ -455,5 +456,159 @@ describe('previews of Balita posts and events (owner ruling)', () => {
     t.access.signIn('viewer');
     await t.go('/balita/balita-posts/' + encodeURIComponent('Milagros Fiesta Bazaar is now officially open'));
     expect(t.button('Take it back to draft').disabled).toBe(true);
+  });
+});
+
+describe('my work queue covers every list with open work (G32, G39)', () => {
+  it('lists problem reports, privacy requests, unmatched days, pending payments, pickups and open duplicates, each once', async () => {
+    const t = await start();
+    const work = t.data.workQueue();
+    const has = (slug: string, id: string) => work.some((w) => w.slug === slug && w.id === id);
+    expect(has('problem-reports', 'Perlita Quiambao')).toBe(true);
+    expect(has('privacy-requests', 'Sample Resident 16')).toBe(true);
+    expect(has('reconciliation', 'Yesterday')).toBe(true);
+    expect(has('transactions', 'PAY-3118')).toBe(true);
+    expect(has('duplicate-accounts', 'DUP-0019')).toBe(true);
+    expect(has('release-and-pickup', 'DOK-1160')).toBe(true);
+    // DOK-1171 is in the request queue and on the pickup list: it is counted once.
+    expect(work.filter((w) => w.id === 'DOK-1171')).toHaveLength(1);
+    // Finished or answered records are not work.
+    expect(has('problem-reports', 'Sample Resident 05')).toBe(false);
+    expect(has('reconciliation', 'Today')).toBe(false);
+    // Every one opens on a page.
+    await t.go('/dashboard/my-work-queue');
+    expect(t.q('tbody tr').every((r) => !!r.querySelector('a[href]'))).toBe(true);
+    expect(t.q('tbody tr')).toHaveLength(10); // ten to a page
+    // A settled pair leaves the queue.
+    t.residents.settleDuplicate(DUPLICATE_PAIRS[0], false, 'Super Admin');
+    expect(t.data.workQueue().some((w) => w.id === 'DUP-0019')).toBe(false);
+  });
+
+  it('shows the same "for me" number on the bell and the dashboard', async () => {
+    const t = await start();
+    await t.go('/dashboard/overview');
+    const mine = t.data.workQueue().filter((w) => w.canAct).length;
+    const page = t.harness.routeNativeElement!.ownerDocument.body;
+    expect(text(page.querySelector('header .bell span')!)).toBe(String(mine));
+    expect(text(t.q('a.more')[0])).toContain(mine + ' for me');
+  });
+});
+
+describe('revoking a verification and moving a resident (R20)', () => {
+  it('takes a verification back with a reason: unverified, no ID, and able to submit again', async () => {
+    const t = await start();
+    await t.go('/residents/resident/MM-RES-2025-0117?view=verification'); // Sample Resident 04, verified
+    t.click(t.button('Revoke verification'));
+    expect(t.button('Revoke the verification').disabled).toBe(true);
+    t.type(t.q('[aria-labelledby="rv-h"] textarea')[0], 'Moved out of Milagros in September.');
+    t.click(t.button('Revoke the verification'));
+    const r = t.residents.byName('Sample Resident 04')!;
+    expect(r).toMatchObject({ status: 'Rejected', queue: 'Rejected' });
+    expect(r.card.status).toBe('Not issued');
+    expect(r.rejection!.reason).toBe('Verification revoked: Moved out of Milagros in September.');
+    expect(rows(t, 'digital-id', 'resident-ids').some((x) => x[0] === 'Sample Resident 04')).toBe(false);
+    expect(rows(t, 'residents', 'rejected-and-appeals').find((x) => x[0] === 'Sample Resident 04')![4]).toBe('Rejected');
+    expect(t.button('Resident resubmitted')).toBeTruthy();
+    // Not a walk-in candidate any more.
+    expect(t.residents.forResidents().filter((x) => x.status === 'Verified').some((x) => x.name === 'Sample Resident 04')).toBe(false);
+  });
+
+  it('moves a resident to another barangay: every list follows, and the old barangay\'s staff no longer see them', async () => {
+    const t = await start();
+    await t.go('/residents/resident/MM-RES-2025-0412'); // Sample Resident 08, Tawad
+    t.click(t.button('Correct details'));
+    t.pick(t.q<HTMLSelectElement>('.field select').find((x) => Array.from(x.options).some((o) => o.value === 'Bangad'))!, 'Bangad');
+    t.click(t.button('Save the correction'));
+    expect(text(t.q('.banner')[0])).toContain('Brgy. Bangad');
+    expect(rows(t, 'residents', 'resident-registry').find((x) => x[0] === 'Sample Resident 08')![1]).toBe('Bangad');
+    expect(rows(t, 'digital-id', 'resident-ids').find((x) => x[0] === 'Sample Resident 08')![2]).toBe('Bangad');
+    expect(t.residents.byName('Sample Resident 08')!.history.at(-1)!.what).toContain('moved from Tawad to Bangad');
+    t.access.signIn('tawad1');
+    expect(rows(t, 'residents', 'resident-registry').some((x) => x[0] === 'Sample Resident 08')).toBe(false);
+    // A barangay-scoped person with Edit cannot move anyone.
+    t.access.update('tawad1', (p) => { p.tabs['residents'].items['Resident registry'] = ['View', 'Edit']; return p; });
+    await t.go('/residents/resident/' + t.residents.byName('Nicanor Sarmiento')!.id);
+    t.click(t.button('Correct details'));
+    expect(t.q<HTMLSelectElement>('.field select').find((x) => Array.from(x.options).some((o) => o.value === 'Bangad'))!.disabled).toBe(true);
+  });
+
+  it('treats an ID past its month as expired, and keeps only open verifications in the queue', async () => {
+    expect(isPast('Dec 2025')).toBe(true);
+    expect(isPast('Dec 2099')).toBe(false);
+    expect(isPast('Sample date')).toBe(false);
+    const t = await start();
+    t.residents.decide(t.residents.byName('Nicanor Sarmiento')!, 'Verified', 'Super Admin');
+    expect(rows(t, 'residents', 'verification-queue').some((x) => x[0] === 'Nicanor Sarmiento')).toBe(false);
+    expect(rows(t, 'residents', 'verification-queue').every((x) => ['Pending Review', 'Resubmitted', 'Under Review'].includes(x[4]))).toBe(true);
+  });
+});
+
+describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
+  it('ties a sample payment to its request both ways', async () => {
+    const t = await start();
+    await t.go('/requests/dokyu/DOK-1188'); // paid by PAY-3120
+    t.click(t.button('Payment'));
+    expect(text(t.q('.facts')[0])).toContain('Paid · GCash · PAY-3120');
+    await t.go('/payments/transactions/PAY-3120');
+    expect(t.q<HTMLAnchorElement>('a.line').map((a) => a.getAttribute('href'))).toContain('/requests/dokyu/DOK-1188');
+    // DOK-1185 waits on PAY-3118; marking it paid under Payments shows on the request.
+    await t.go('/requests/dokyu/DOK-1185');
+    t.click(t.button('Payment'));
+    expect(text(t.q('.facts')[0])).toContain('Not yet paid');
+    await t.go('/payments/transactions/PAY-3118');
+    t.click(t.button('Mark as paid'));
+    t.type(t.q('[aria-labelledby="rp-h"] textarea')[0], 'OR 0012345');
+    t.click(t.button('Mark as paid'));
+    await t.go('/requests/dokyu/DOK-1185');
+    t.click(t.button('Payment'));
+    expect(text(t.q('.facts')[0])).toContain('PAY-3118');
+  });
+
+  it('sends search results to a page that has the thing', async () => {
+    const t = await start();
+    const svc = TestBed.inject(SearchService);
+    const hit = (q: string, title: string) => svc.search(q).find((h) => h.title === title)!;
+    expect(hit('resident id', 'Milagros Resident ID').link).toEqual(['/digital-id/resident-ids']);
+    expect(hit('philsys', 'PhilSys').link).toEqual(['/digital-id/wallet', 'philsys']);
+    expect(hit('PAY-3120', 'PAY-3120').link).toEqual(['/', 'payments', 'transactions', 'PAY-3120']);
+    expect(svc.search('publish changes').some((h) => h.type === 'action' && h.title === 'Publish changes')).toBe(false);
+  });
+
+  it('says so when a link asks for a record that is not in the list', async () => {
+    const t = await start();
+    await t.go('/dokyu/request-queue?open=DOK-0000');
+    expect(text(t.q('.notice')[0])).toContain('DOK-0000 is not in this list');
+  });
+
+  it('keeps a draft out of Permissions, counts a program\'s applications, and asks before discarding', async () => {
+    const t = await start();
+    const key = t.services.uniqueKey('tulong', 'Sample Livelihood Grant');
+    t.services.save({ ...blankService('tulong', 'Super Admin', 'Livelihood & skills'), key, name: 'Sample Livelihood Grant', days: '5 days', status: 'Draft' });
+    expect(TAB_ITEMS['tulong'].flatMap((g) => g.items)).not.toContain('Sample Livelihood Grant');
+    t.services.save({ ...t.services.byKey(key)!, status: 'Published' });
+    expect(TAB_ITEMS['tulong'].flatMap((g) => g.items)).toContain('Sample Livelihood Grant');
+    t.requests.create({ tab: 'tulong', item: 'Sample Livelihood Grant', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: key, version: 1, answers: [], requirements: [], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    expect(rows(t, 'tulong', 'programs').find((r) => r[0] === 'Sample Livelihood Grant')![3]).toBe('1');
+
+    await t.go('/tulong/add-program');
+    t.click(t.q('.way')[2]);
+    t.click(t.q('.nav .btn.primary')[0]);
+    t.type(t.q('.field.wide input')[0], 'Something half typed');
+    t.click(t.button('Cancel'));
+    expect(t.router.url).toBe('/tulong/add-program'); // still here: it asked first
+    expect(text(t.q('.banner a.btn')[0])).toBe('Discard what I entered');
+    t.services.remove(key);
+  });
+
+  it('does not let a barangay role act on a service the municipal office handles', async () => {
+    const t = await start();
+    const key = t.services.uniqueKey('dokyu', 'Sample Municipal Permit');
+    t.services.save({ ...blankService('dokyu', 'Super Admin', 'Business & tax'), key, name: 'Sample Municipal Permit', days: '3 days', status: 'Published', handledBy: 'lgu', staff: [{ personId: 'tawad1', actions: ['Process', 'Approve'] }] }, { grant: true });
+    const rec = t.requests.create({ tab: 'dokyu', item: 'Sample Municipal Permit', resident: 'Sample Resident 08', barangay: 'Tawad', serviceKey: key, version: 1, answers: [], requirements: [], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    t.access.signIn('tawad1'); // a Barangay Secretary
+    await t.go('/requests/dokyu/' + rec.id);
+    expect(t.button('Start verification').disabled).toBe(true);
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('The municipal office handles this service');
+    t.services.remove(key);
   });
 });

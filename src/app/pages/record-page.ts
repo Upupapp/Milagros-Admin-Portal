@@ -7,7 +7,7 @@ import { PageData } from '../core/page-data';
 import { PageStore } from '../core/page-store';
 import { pageFor } from '../core/pages';
 import { RECORD_SPECS, RecordAction, RecordStore } from '../core/records';
-import { QUEUE_SLUG, RequestStore } from '../core/request-store';
+import { QUEUE_SLUG, RequestStore, SAMPLE_PAYMENT } from '../core/request-store';
 import { ResidentStore } from '../core/resident-store';
 import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
 
@@ -125,7 +125,9 @@ export class RecordPage {
     const related: { label: string; sub: string; path: (string | number)[]; query?: Record<string, string> }[] = [];
     const who = spec.resident ? this.residents.forResidents().find((x) => x.name === spec.resident!(g)) : undefined;
     if (who) related.push({ label: who.name, sub: 'Resident · Brgy. ' + who.barangay + ' · ' + who.status, path: ['/residents/resident', who.id] });
-    const req = spec.request?.(g);
+    // A payment belongs to the request it paid for: a walk-in's by its reference, a sample one by the sample list.
+    const paidFor = key === 'payments/transactions' ? (this.requests.all().find((x) => x.payment.reference === id)?.id ?? Object.keys(SAMPLE_PAYMENT).find((k) => SAMPLE_PAYMENT[k] === id)) : undefined;
+    const req = paidFor ? (['dokyu', paidFor] as [string, string]) : spec.request?.(g);
     if (req && canOpenSub(me, req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong'])) {
       const qp = pageFor(req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong'])!;
       const ref = qp.cols!.findIndex((c) => c.key === 'ref');
@@ -166,6 +168,7 @@ export class RecordPage {
     // A refund of a payment taken on a request also puts that request back to waiting for payment.
     const paid = r.key === 'payments/transactions' && step.to === 'Refunded' ? this.requests.all().find((x) => x.payment.reference === r.id) : undefined;
     if (paid) this.requests.reversePayment(paid, a, this.access.actor());
+    if (r.key === 'payments/transactions' && step.to === 'Paid') this.requests.paidOutside(r.id, r.facts.find((f) => f[0] === 'Receipt type')?.[1] ?? 'Onsite', this.access.actor());
     this.store.act(r.key + '/' + r.id, r.statusKey, r.status, step, a, this.access.actor(), r.title);
     this.asking.set(null);
   }

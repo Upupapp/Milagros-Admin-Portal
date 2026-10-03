@@ -105,7 +105,7 @@ const sample = (pop: number) => ({
 
     <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
       <section class="card stack rise d3" style="flex: 999 1 460px; min-width: 0; gap: var(--s-1)" aria-labelledby="q-h">
-        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: var(--s-2)"><h2 id="q-h">Needs action</h2>@if (canQueue()) { <a class="more" routerLink="/dashboard/my-work-queue">All {{ waiting() }} in my work queue</a> }</div>
+        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: var(--s-2)"><h2 id="q-h">Needs action</h2>@if (canQueue()) { <a class="more" routerLink="/dashboard/my-work-queue">{{ mine() }} for me, {{ waiting() }} open in my work queue</a> }</div>
         <div class="scroll-x">
           <table style="min-width: 500px">
             <thead class="sr-only"><tr><th>Record</th><th>Barangay</th><th>Status</th></tr></thead>
@@ -190,6 +190,8 @@ export class Dashboard {
   protected readonly canQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   private readonly work = computed(() => this.data.workQueue());
   protected readonly waiting = computed(() => this.work().length);
+  /** The same number the bell shows: what this person can act on. */
+  protected readonly mine = computed(() => this.work().filter((r) => r.canAct).length);
 
   /** A link only where the person can open the page. */
   private link(tab: string, sub: string): string[] | null {

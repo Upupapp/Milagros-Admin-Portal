@@ -126,9 +126,10 @@ export class ServiceStore {
   private apply(def: ServiceDefinition) {
     const groups = TAB_ITEMS[def.kind];
     for (const g of groups) g.items = g.items.filter((i) => i !== def.name);
-    let group = groups.find((g) => g.group.toLowerCase() === def.group.toLowerCase());
-    if (!group) { group = { group: def.group, items: [] }; groups.push(group); }
-    group.items.push(def.name);
+    // A draft is in the catalogue for whoever can see it, but is not yet something access can be given on.
+    let group = def.status === 'Draft' ? undefined : groups.find((g) => g.group.toLowerCase() === def.group.toLowerCase());
+    if (!group && def.status !== 'Draft') { group = { group: def.group, items: [] }; groups.push(group); }
+    group?.items.push(def.name);
 
     const page = def.kind + '/' + HOME[def.kind];
     const rows = this.pages.rows(page, pageFor(def.kind, HOME[def.kind])?.rows ?? []).filter((r) => r[0] !== def.name);

@@ -16,6 +16,7 @@
 ## Done
 
 - Service builder: add a Dokyu service or Tulong program from its form document, in eight steps (2026-10-03). Spec in `docs/service-builder/`.
+- Every sweep finding is closed (2026-10-03): the work queue covers every list with open work, a verification can be revoked, a resident can be moved to another barangay, and the last small items are fixed. `docs/SWEEP-2026-10-03.md` has none open.
 - Roles by office and position, an appeal against a rejected request, and preview pages for Balita posts and events (2026-10-03, owner rulings). See `docs/ROLES.md`. Open: the role-to-tab mapping is a proposal for the LGU to confirm; the mobile app has no appeal screen and its Help text still says there is no appeal; the LGU has not set a time limit for appeals.
 - Full sweep for missing conditions and user flows (2026-10-03): 106 findings, 84 fixed, 13 fixed in part, 8 open. Every finding and its status is in `docs/SWEEP-2026-10-03.md`; `walk.spec.ts` follows every link as each sample person, and `sweep.spec.ts` holds the fixes.
 - Duplicate decisions change the second account; assessed fees are set per request and payments can be reversed; PDFs with text are read in the service builder (2026-10-03). Adds the `pdfjs-dist` dependency (Apache-2.0), loaded only when a PDF is chosen.

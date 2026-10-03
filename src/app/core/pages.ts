@@ -78,7 +78,7 @@ const MAIN_PAGES: PageConfig[] = [
     stats: [['Collected this month', '₱18,450', 'peso', 'green'], ['Paid', '312', 'check', 'blue'], ['Pending', '14', 'clock', 'gold'], ['Refunded', '2', 'x', 'slate']],
     title: 'Transactions',
     cols: [{ head: 'Payment', key: 'ref', type: 'bold' }, { head: 'For', key: 'item', type: 'text' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Method', key: 'method', type: 'muted' }, { head: 'Amount', key: 'amount', type: 'text' }, { head: 'Status', key: 'status', type: 'pill' }],
-    rows: [['PAY-3120', 'Barangay Clearance', 'Bacolod', 'GCash', '₱50', 'Paid'], ['PAY-3119', 'Residency', 'Bangad', 'Maya', '₱50', 'Paid'], ['PAY-3118', 'Cedula', 'Bacolod', 'Onsite', 'Sample fee', 'Pending'], ['PAY-3115', 'Barangay Clearance', 'Tawad', 'GCash', '₱50', 'Paid'], ['PAY-3111', 'Residency', 'Jamorawon', 'GCash', '₱50', 'Refunded']],
+    rows: [['PAY-3120', 'Barangay Clearance', 'Bacolod', 'GCash', '₱50', 'Paid'], ['PAY-3119', 'Residency', 'Jamorawon', 'Maya', '₱50', 'Paid'], ['PAY-3118', 'Cedula', 'Bacolod', 'Onsite', 'Sample fee', 'Pending'], ['PAY-3115', 'Barangay Clearance', 'Tawad', 'GCash', '₱50', 'Paid'], ['PAY-3111', 'Residency', 'Jamorawon', 'GCash', '₱50', 'Refunded']],
     side: { title: 'By method', items: [['GCash', '58%', 58], ['Maya', '24%', 24], ['Onsite', '18%', 18]], note: "Fees are samples until the LGU confirms its Citizen's Charter." },
     action: 'Export CSV',
   },
@@ -171,7 +171,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'settings', sub: 'Barangays',
     desc: 'The 27 barangays every screen in the app and this portal share. Population is from the PSA 2020 census.',
-    stats: [['Barangays', '27', 'pin', 'blue'], ['People, 2020 census', '57,538', 'users', 'green'], ['Status labels', '16', 'tag', 'gold'], ['Land area', '565.30 km²', 'layout', 'slate']],
+    stats: [['Barangays', '27', 'pin', 'blue'], ['People, 2020 census', '57,538', 'users', 'green'], ['Status labels', '18', 'tag', 'gold'], ['Land area', '565.30 km²', 'layout', 'slate']],
     title: 'The 27 barangays', hint: 'Source: PhilAtlas and the LGU website',
     cols: [{ head: 'Barangay', key: 'barangay', type: 'bold' }, { head: 'Population 2020', key: 'pop', type: 'bar' }, { head: 'Status', key: 'status', type: 'pill' }],
     hasPct: true,

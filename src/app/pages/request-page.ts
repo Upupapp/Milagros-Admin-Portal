@@ -7,6 +7,7 @@ import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { QUEUE_SLUG, RequestRecord, RequestStore } from '../core/request-store';
+import { roleByKey } from '../core/roles';
 import { DEFAULT_REJECTION_REASONS } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
@@ -168,7 +169,8 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
               @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
             }
             @if (!steps().length) { <p class="muted">{{ r.appeal?.state === 'Denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
-            @if (missing()) { <p class="muted">You can view this, but your access does not include: {{ missing() }}.</p> }
+            @if (wrongLevel()) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
+            @else if (missing()) { <p class="muted">You can view this, but your access does not include: {{ missing() }}.</p> }
           }
         </section>
       </div>
@@ -243,8 +245,15 @@ export class RequestPage {
 
   protected canDo(action: string) {
     const r = this.rec();
-    return !!r && can(this.access.current(), r.tab, r.item, action);
+    return !!r && !this.wrongLevel() && can(this.access.current(), r.tab, r.item, action);
   }
+  /** A service the municipal office handles is not worked by barangay staff, who can still follow it. */
+  protected readonly wrongLevel = computed(() => {
+    const def = this.services.byKey(this.rec()?.serviceKey ?? '');
+    const me = this.access.current();
+    // Office staff may be assigned some barangays and still belong to the municipal office; what counts is a barangay role.
+    return def?.handledBy === 'lgu' && !me.superAdmin && roleByKey(me.roleKey ?? '')?.group === 'Barangay';
+  });
 
   protected readonly steps = computed(() => {
     const r = this.rec();

@@ -35,13 +35,14 @@ export const PDF_WORKER = 'pdf.worker.min.mjs';
  * The text of a PDF, page by page. A scanned PDF has no text and returns ''.
  * The library is loaded only when a PDF is chosen, so it costs nothing otherwise.
  */
-export async function pdfToText(data: ArrayBuffer, workerSrc: string = PDF_WORKER): Promise<string> {
+export async function pdfToText(data: ArrayBuffer, workerSrc: string = PDF_WORKER): Promise<{ text: string; pages: number; read: number }> {
   // The legacy build carries its own polyfills, so it also runs in browsers a few years old.
   const pdfjs = (await import('pdfjs-dist/legacy/build/pdf.mjs')) as typeof import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
   const task = pdfjs.getDocument({ data: new Uint8Array(data) });
   const doc = await task.promise;
   const lines: string[] = [];
+  const pages = doc.numPages;
   try {
     for (let n = 1; n <= Math.min(doc.numPages, 20); n++) {
       const page = await doc.getPage(n);
@@ -55,5 +56,5 @@ export async function pdfToText(data: ArrayBuffer, workerSrc: string = PDF_WORKE
   } finally {
     await task.destroy();
   }
-  return lines.join('\n');
+  return { text: lines.join('\n'), pages, read: Math.min(pages, 20) };
 }

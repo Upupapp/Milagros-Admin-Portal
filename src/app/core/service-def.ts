@@ -287,7 +287,8 @@ export function docxXmlToText(xml: string): string {
   }).join('\n');
 }
 
-export interface ReadResult { text: string; readAs: string; problem: string }
+/** `problem` means nothing could be read; `note` is something to know about what was read. */
+export interface ReadResult { text: string; readAs: string; problem: string; note?: string }
 
 /** Reads what it can from an uploaded form. Word and text files give text; others need typing in by hand. */
 export async function readDocument(file: File): Promise<ReadResult> {
@@ -303,10 +304,10 @@ export async function readDocument(file: File): Promise<ReadResult> {
     }
     if (name.endsWith('.pdf') || file.type === 'application/pdf') {
       const { pdfToText } = await import('./pdf-text');
-      const text = await pdfToText(await file.arrayBuffer());
+      const { text, pages, read } = await pdfToText(await file.arrayBuffer());
       // A scan is a picture of a page: it has no text to read.
       if (text.replace(/\s/g, '').length < 20) return { text: '', readAs: 'Scanned PDF', problem: 'This PDF is a scan, so it has no text to read. Only its name is kept, as the source. Upload the Word (.docx) version, or add the questions yourself in the Form questions step.' };
-      return { text, readAs: 'PDF', problem: '' };
+      return { text, readAs: 'PDF', problem: '', note: pages > read ? 'Only the first ' + read + ' of ' + pages + ' pages were read. Add any questions from the later pages yourself.' : '' };
     }
   } catch {
     if (name.endsWith('.pdf')) return { text: '', readAs: 'PDF', problem: 'This PDF could not be opened. It may be damaged or locked with a password. Only its name is kept, as the source; add the questions yourself in the Form questions step.' };

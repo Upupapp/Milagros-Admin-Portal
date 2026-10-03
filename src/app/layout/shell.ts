@@ -55,14 +55,19 @@ import { Icon, initials } from '../core/ui';
             <span>{{ crumb().cluster }}</span><app-icon name="chevron" [size]="14" /><span>{{ crumb().tab }}</span>
             @if (crumb().sub) { <app-icon name="chevron" [size]="14" /><b>{{ crumb().sub }}</b> }
           </div>
+          <!-- A tab with no barangay data has nothing to filter, so the selector steps aside. -->
+          @if (lguWide()) {
+            <span class="field" style="padding-right: var(--s-3)" title="This tab applies to the whole LGU"><app-icon name="pin" [size]="16" /><span style="font-size: var(--fs-sm); font-weight: 500">Whole LGU</span></span>
+          } @else {
           <label class="field">
             <span class="sr-only">Barangay filter</span>
             <app-icon name="pin" [size]="16" />
             <select [value]="access.scopeFilter()" (change)="access.scopeFilter.set($any($event.target).value)">
               <option value="ALL">{{ scopeAll() }}</option>
-              @for (b of barangays(); track b) { <option [value]="b">Brgy. {{ b }}</option> }
+              @for (b of barangays(); track b) { <option [value]="b" [selected]="b === access.scopeFilter()">Brgy. {{ b }}</option> }
             </select>
           </label>
+          }
           <form class="gsearch" role="search" (submit)="search($event, box.value)">
             <label class="sr-only" for="gsearch">Search the portal</label>
             <app-icon name="search" [size]="16" />
@@ -84,7 +89,7 @@ import { Icon, initials } from '../core/ui';
             }
           </form>
           @if (canSeeQueue()) {
-            <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() + ' records waiting in my work queue'">
+            <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() + ' records in my work queue that I can act on'" [title]="waiting() + ' you can act on'">
               <app-icon name="bell" />@if (waiting()) { <span>{{ waiting() }}</span> }
             </a>
           }
@@ -169,6 +174,10 @@ export class Shell {
     const [a, b] = this.segments();
     if (a === 'requests' && (b === 'dokyu' || b === 'tulong')) return [b, b === 'dokyu' ? 'request-queue' : 'applications'];
     if (a === 'services' && b) return b.startsWith('tulong') ? ['tulong', 'programs'] : ['dokyu', 'services-catalogue'];
+    // Inner pages belong to the sub function they were opened from.
+    if (a === 'residents' && b === 'resident' && this.segments()[3] === 'review') return [a, 'verification-queue'];
+    if (a === 'dokyu' && b === 'add-service') return [a, 'services-catalogue'];
+    if (a === 'tulong' && b === 'add-program') return [a, 'programs'];
     const inner: Record<string, string> = { 'residents/resident': 'resident-registry', 'residents/household': 'households', 'digital-id/card': 'resident-ids', 'digital-id/issue': 'resident-ids', 'digital-id/wallet': 'government-id-wallet', 'digital-id/scan': 'qr-scan-log' };
     if (inner[a + '/' + b]) return [a, inner[a + '/' + b]];
     return [a ?? 'dashboard', b ?? 'overview'];
@@ -188,9 +197,12 @@ export class Shell {
     })).filter((c) => c.tabs.length);
   });
 
+  protected readonly lguWide = computed(() => !!tabByKey(this.activeTab())?.lguOnly);
   protected readonly crumb = computed(() => {
     const t = tabByKey(this.activeTab());
     if (this.activeTab() === 'search') return { cluster: 'Portal', tab: 'Search', sub: '' };
+    if (this.activeTab() === 'no-access') return { cluster: 'Portal', tab: 'No access', sub: '' };
+    if (this.activeTab() === 'not-found') return { cluster: 'Portal', tab: 'Not found', sub: '' };
     return { cluster: t?.cluster ?? 'Portal', tab: t?.label ?? 'Page', sub: t?.subs.find((s) => s.slug === this.activeSub())?.label ?? '' };
   });
 

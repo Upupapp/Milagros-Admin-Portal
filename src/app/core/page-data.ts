@@ -6,7 +6,8 @@ import { PageStore } from './page-store';
 import { pageFor } from './pages';
 import { QUEUE_SLUG, RequestStore } from './request-store';
 import { RECORD_SPECS, RecordStore } from './records';
-import { ResidentStore } from './resident-store';
+import { DUPLICATE_PAIRS, ResidentStore, secondOf } from './resident-store';
+import { ServiceStore } from './service-store';
 import { WorkflowStore, nextSteps } from './workflow';
 
 type Row = (string | number)[];
@@ -29,6 +30,7 @@ export class PageData {
   private readonly requests = inject(RequestStore);
   private readonly residents = inject(ResidentStore);
   private readonly records = inject(RecordStore);
+  private readonly services = inject(ServiceStore);
 
   /** Pages whose rows are computed, so they cannot be added to or edited. */
   isDerived(key: string) {
@@ -56,6 +58,8 @@ export class PageData {
       source = [...this.requests.filed(tabKey).map((r): Row => [r.item, r.id, r.resident, r.barangay, r.filedAt, this.requests.statusOf(r)]), ...source];
     }
     source = this.withResidents(key, source, col);
+    // A program made in the portal shows how many applications it has.
+    if (key === 'tulong/programs') source = source.map((r) => { const made = this.services.byName('tulong', String(r[0])); if (!made) return r; const c = [...r]; c[col('apps')] = this.requests.countFor(made.key); return c; });
     source = this.withReleases(key, source);
     if (key === 'access/audit-log') {
       source = [...this.flow.log().map((e): Row => [e.who, e.text.replace(/\.$/, ''), 'This session', 'Just now']), ...source];
@@ -175,23 +179,25 @@ export class PageData {
     if (key === 'residents/resident-registry') {
       // Every account has a row here, including ones the sample registry did not list.
       const more = everyone.filter((r) => !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.joined, r.requests, r.status]);
-      return [...source.map((c) => live(c, (r) => ({ status: r.status }))), ...more];
+      return [...source.map((c) => live(c, (r) => ({ status: r.status, barangay: r.barangay }))), ...more];
     }
-    if (key === 'residents/households') return source.map((c) => live(c, (r) => ({ purok: r.purok })));
+    if (key === 'residents/households') return source.map((c) => live(c, (r) => ({ purok: r.purok, barangay: r.barangay })));
     if (key === 'residents/verification-queue') {
       // A resubmission comes back to the queue.
       // So does a second sign-up: on hold while its pair is open, waiting once cleared as a different person.
       const back = everyone.filter((r) => (r.queue === 'Resubmitted' || (r.duplicateOf && ['Under Review', 'Pending Review'].includes(r.queue))) && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.idShown.type, 'Today', r.queue]);
-      return [...back, ...source];
+      // The queue is what is waiting: a decided verification leaves it, whether it was a sample row or not.
+      const open = ['Pending Review', 'Resubmitted', 'Under Review'];
+      return [...back, ...source.filter((c) => open.includes(by(String(c[col('name')]))?.queue ?? String(c[col('status')]))).map((c) => live(c, (r) => ({ barangay: r.barangay })))];
     }
     if (key === 'residents/rejected-and-appeals') {
       // Anyone with a rejection on record that is still open: rejected, or resubmitted and waiting.
       const fresh = everyone.filter((r) => r.rejection && ['Rejected', 'Resubmitted'].includes(r.queue) && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.rejection!.reason, r.rejection!.when, r.queue]);
-      return [...fresh, ...source.map((c) => live(c, (r) => ({ status: r.queue, ...(r.rejection ? { reason: r.rejection.reason, when: r.rejection.when } : {}) })))];
+      return [...fresh, ...source.map((c) => live(c, (r) => ({ status: r.queue, barangay: r.barangay, ...(r.rejection ? { reason: r.rejection.reason, when: r.rejection.when } : {}) })))];
     }
     const issued = everyone.filter((r) => r.card.status !== 'Not issued' && !listed.has(r.name)).map((r): Row => [r.name, r.card.number, r.barangay, r.card.until, r.card.status]);
     // A resident no longer verified has no card, so their row goes.
-    return [...issued, ...source.filter((c) => by(String(c[col('name')]))?.card.status !== 'Not issued').map((c) => live(c, (r) => ({ status: r.card.status, until: r.card.until, no: r.card.number })))];
+    return [...issued, ...source.filter((c) => by(String(c[col('name')]))?.card.status !== 'Not issued').map((c) => live(c, (r) => ({ status: r.card.status, until: r.card.until, no: r.card.number, barangay: r.barangay })))];
   }
 
   /** Open records across every queue the person can open: what is waiting on them. */
@@ -214,6 +220,40 @@ export class PageData {
           tab: q.tab, tabLabel: tab.label, slug: q.slug, barangay: get('barangay'), status, canAct: steps.some((s) => can(me, q.tab, item, s.action)),
           ...this.pageOf(q.tab, q.slug, String(cells[col(p.queue!.id)])),
         });
+      }
+    }
+    // The other lists with open work, each on its record's own page.
+    const more: { tab: string; slug: string; open: string[] }[] = [
+      { tab: 'dokyu', slug: 'release-and-pickup', open: ['Mark to Release'] }, { tab: 'tulong', slug: 'payouts', open: ['Approved', 'Mark to Release'] },
+      { tab: 'payments', slug: 'transactions', open: ['Pending'] }, { tab: 'payments', slug: 'reconciliation', open: ['Unmatched'] },
+      { tab: 'support', slug: 'problem-reports', open: ['New'] }, { tab: 'support', slug: 'privacy-requests', open: ['Pending Review', 'Under Verification'] },
+    ];
+    for (const q of more) {
+      if (!canOpenSub(me, q.tab, q.slug)) continue;
+      const p = pageFor(q.tab, q.slug)!;
+      const spec = RECORD_SPECS[q.tab + '/' + q.slug];
+      const tab = tabByKey(q.tab)!;
+      const col = (k: string) => p.cols!.findIndex((c) => c.key === k);
+      for (const { cells } of this.rows(q.tab, q.slug)) {
+        const g = (k: string) => String(cells[col(k)] ?? '');
+        if (!q.open.includes(g('status'))) continue;
+        const id = g(spec.id);
+        const ref = id.includes(' · ') ? id.split(' · ')[1] : id;
+        // A request already listed from its queue is not listed a second time from the pickup or payout list.
+        if (id !== ref && out.some((o) => o.id === ref)) continue;
+        const item = spec.item?.(g) ?? p.sub;
+        out.push({
+          id: ref, what: spec.title(g), tab: q.tab, tabLabel: tab.label, slug: q.slug, barangay: g('barangay') || this.scopeOf(q.tab + '/' + q.slug, g).barangay || '', status: g('status'),
+          canAct: spec.steps(g('status'), g).some((s) => can(me, q.tab, item, s.action)), page: ['/', q.tab, q.slug, id],
+        });
+      }
+    }
+    // Possible duplicates that nobody has settled.
+    if (canOpenSub(me, 'residents', 'duplicate-accounts')) {
+      const allowed = this.access.barangaysFor(tabByKey('residents'));
+      for (const pair of DUPLICATE_PAIRS) {
+        if ((allowed && !allowed.includes(pair.barangay)) || this.residents.outcomeOf(pair) || this.residents.byName(secondOf(pair))?.queue !== 'Under Review') continue;
+        out.push({ id: pair.ref, what: 'Possible duplicate: ' + pair.name, tab: 'residents', tabLabel: 'Residents', slug: 'duplicate-accounts', barangay: pair.barangay, status: 'Under Review', canAct: can(me, 'residents', 'Duplicate accounts', 'Verify'), page: ['/residents/duplicate-accounts'] });
       }
     }
     return out;

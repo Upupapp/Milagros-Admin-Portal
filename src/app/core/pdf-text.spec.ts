@@ -42,7 +42,8 @@ describe('reading a PDF form', () => {
       [72, 630, 'Requirements:'], [72, 612, '1. Certificate of Enrollment'], [72, 594, '2. Copy of grades'],
     ]);
     const { pdfToText } = await import('./pdf-text');
-    const text = await pdfToText(pdf.buffer as ArrayBuffer, WORKER);
+    const { text, pages, read } = await pdfToText(pdf.buffer as ArrayBuffer, WORKER);
+    expect([pages, read]).toEqual([1, 1]);
     expect(text.split('\n')).toEqual([
       'MUNICIPAL SCHOLARSHIP PROGRAM APPLICATION FORM', 'Name of School:', 'Course: ____ Year Level:', 'Type of school: ( ) Public ( ) Private', 'Requirements:', '1. Certificate of Enrollment', '2. Copy of grades',
     ]);

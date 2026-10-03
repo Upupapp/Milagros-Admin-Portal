@@ -63,6 +63,7 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
         </div>
 
         @if (narrowed()) { <p class="notice rise">{{ narrowed() }}</p> }
+        @if (notHere()) { <p class="notice rise" role="status">{{ notHere() }} is not in this list: it may be finished, filtered out, or outside your barangays and items. The first record is shown instead.</p> }
         @if (saved()) { <p class="notice ok" role="status">{{ saved() }}</p> }
 
         @if (editor(); as e) {
@@ -428,6 +429,8 @@ export class ConfigPage {
 
   private optionsFor(c: Col): string[] | null {
     const tab = this.tab()!;
+    // The 27 barangays are fixed by law and the census: under Settings their name cannot be changed.
+    if (c.key === 'barangay' && this.key() === 'settings/barangays') return null;
     if (c.key === 'barangay') return this.access.barangaysFor(tab) ?? BARANGAYS.map((b) => b.name);
     if (c.key === 'item' && TAB_ITEMS[tab.key]) return TAB_ITEMS[tab.key].flatMap((g) => g.items).filter((i) => can(this.access.current(), tab.key, i, 'View'));
     if (c.type === 'pill') return Array.from(new Set((this.page()?.rows ?? []).map((r) => String(r[this.col(c.key)]))));
@@ -543,6 +546,10 @@ export class ConfigPage {
       if (p.hasPct) cells.push(e.idx >= 0 ? all[e.idx][all[e.idx].length - 1] : 0);
       if (e.idx >= 0) all[e.idx] = cells;
       else all.unshift(cells);
+      // A bar follows the number beside it: each is drawn against the largest in the list.
+      const bar = p.cols.findIndex((c) => c.type === 'bar');
+      const num = (v: string | number) => Number(String(v).replace(/[^0-9.]/g, '')) || 0;
+      if (p.hasPct && bar >= 0) { const max = Math.max(1, ...all.map((r) => num(r[bar]))); for (const r of all) r[r.length - 1] = String(r[bar]).includes('%') ? Math.min(100, num(r[bar])) : Math.round((num(r[bar]) / max) * 100); }
       this.pages.setRows(this.key(), all);
     } else {
       const all = [...this.cards()];
@@ -595,6 +602,8 @@ export class ConfigPage {
     const want = this.picked() ?? this.opened();
     return want && ids.includes(want) ? want : (ids[0] ?? '');
   });
+  /** Said when a link asked for a record that is not in this list for this person. */
+  protected readonly notHere = computed(() => { const o = this.opened(); return o && !this.picked() && this.page()?.queue && !this.rows().some((r) => this.idOf(r.cells) === o) ? o : ''; });
 
   protected pick(id: string) {
     this.picked.set(id);

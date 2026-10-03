@@ -40,6 +40,9 @@ export interface RequestRecord {
   filedAt: string;
 }
 
+/** The sample payment that belongs to each sample request, so the two pages agree. */
+export const SAMPLE_PAYMENT: Record<string, string> = { 'DOK-1188': 'PAY-3120', 'DOK-1193': 'PAY-3119', 'DOK-1185': 'PAY-3118' };
+
 export const QUEUE_SLUG = { dokyu: 'request-queue', tulong: 'applications' } as const;
 const KEY = 'milagros-admin.requests.v1';
 const now = () => new Date().toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -83,11 +86,14 @@ export class RequestStore {
     const found = this.find(tab, row.id);
     if (found) return found;
     const paid = tab === 'dokyu' && !/Indigency|Senior|Job Seeker/.test(row.item);
+    // A sample request with a sample payment is paid when that payment is.
+    const tx = this.pages.rows('payments/transactions', pageFor('payments', 'transactions')?.rows ?? []).find((r) => r[0] === SAMPLE_PAYMENT[row.id]);
+    const txPaid = !!tx && this.flow.statusOf('payments/transactions/' + tx[0], String(tx[5])) === 'Paid';
     const rec: RequestRecord = {
       id: row.id, tab, item: row.item, resident: row.resident, barangay: row.barangay, source: 'Mobile App', serviceKey: '', version: 1,
       answers: [['Purpose', 'Sample purpose given by the resident']],
       requirements: [{ label: 'One (1) valid government-issued ID', received: true, flag: '' }, { label: tab === 'dokyu' ? 'Proof of residency' : 'Barangay Certificate of Indigency', received: true, flag: '' }],
-      payment: { required: paid, fee: paid ? 'Sample fee' : 'Free', method: '', reference: '' },
+      payment: { required: paid, fee: !paid ? 'Free' : tx ? String(tx[4]) : 'Sample fee', method: txPaid ? String(tx![3]) : '', reference: txPaid ? String(tx![0]) : '' },
       history: [{ status: 'Submitted', actor: 'Citizen', remarks: 'Request submitted via mobile app.', at: 'Sample date' }, ...(row.status !== 'Submitted' ? [{ status: row.status, actor: 'Sample officer', remarks: '', at: 'Sample date' }] : [])],
       adminRemarks: '', guidance: '', claimedBy: '', filedAt: 'Sample date',
     };
@@ -144,6 +150,13 @@ export class RequestStore {
     const appeal: Appeal = { ...rec.appeal, state: grant ? 'Granted' : 'Denied', decision: decision.trim(), decidedBy: actor };
     return this.change(rec, grant ? { appeal, adminRemarks: '', guidance: '' } : { appeal, adminRemarks: 'Appeal denied: ' + decision.trim(), guidance: 'This decision is final. You may file a new request if your circumstances change.' },
       { to: grant ? 'Under Verification' : 'Rejected', actor, remarks: (grant ? 'Appeal granted: ' : 'Appeal denied: ') + decision.trim() });
+  }
+
+  /** A payment marked as paid under Payments reaches the request it pays for, once that request is on record. */
+  paidOutside(txId: string, method: string, actor: string) {
+    const id = Object.keys(SAMPLE_PAYMENT).find((k) => SAMPLE_PAYMENT[k] === txId);
+    const rec = this.all().find((r) => r.id === id);
+    if (rec && !rec.payment.reference) this.note(rec, { payment: { ...rec.payment, method, reference: txId } }, actor, 'Payment ' + txId + ' recorded under Payments.');
   }
 
   /** Writes something into the history without moving the status. */

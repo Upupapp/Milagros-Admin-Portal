@@ -64,7 +64,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
           <div class="cluster"><span>{{ c.label }}</span><small>{{ c.on }} of {{ c.tabs.length }} on</small></div>
           @for (t of c.tabs; track t.key) {
             <div class="tabrow" [class.sel]="t.key === selected()">
-              <input type="checkbox" [checked]="t.on" (change)="toggleTab(t.key)" [attr.aria-label]="'Let them open ' + t.label" />
+              <input type="checkbox" [checked]="t.on" (click)="$event.preventDefault(); toggleTab(t.key)" [attr.aria-label]="'Let them open ' + t.label" />
               <button type="button" (click)="selected.set(t.key)"><span>{{ t.label }}</span><small>{{ t.count }}</small></button>
             </div>
           }
@@ -160,6 +160,7 @@ export class AccessEditor {
   protected readonly canRevoke = computed(() => can(this.access.current(), 'access', 'Permissions', 'Revoke'));
   protected readonly isSuper = computed(() => this.access.current().superAdmin);
   protected readonly confirmReset = signal(false);
+  private readonly confirmTab = signal('');
   protected readonly notice = signal('');
 
   constructor() {
@@ -280,6 +281,10 @@ export class AccessEditor {
     this.selected.set(key);
     if (!this.may(!this.person().tabs[key])) return;
     const tab = tabByKey(key)!;
+    // Taking a tab away removes everything chosen inside it, so it asks first.
+    if (this.person().tabs[key] && this.confirmTab() !== key) { this.confirmTab.set(key); return void this.notice.set('Untick ' + tab.label + ' again to remove it and everything chosen inside it for ' + this.person().name + '.'); }
+    this.confirmTab.set('');
+    this.notice.set('');
     this.change((p) => {
       if (p.tabs[key]) delete p.tabs[key];
       // A tab with nothing inside cannot be opened, so it starts with its first sub function.

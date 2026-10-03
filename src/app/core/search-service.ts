@@ -2,6 +2,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccessService, can, canOpenSub } from './access';
 import { BARANGAYS } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
+import { idTypeByShort } from './id-types';
+import { RECORD_SPECS } from './records';
 import { PageData } from './page-data';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
@@ -40,7 +42,8 @@ export class SearchService {
 
         const writes = me.superAdmin || Object.values(me.tabs[t.key]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
         const action = EXTRA_ACTIONS[t.key + '/' + s.slug] ?? p?.action;
-        if (action && (writes || /^(Export|Download)/.test(action))) {
+        // "Publish changes" and "Run now" have no control on their pages, so they are not offered as things to do.
+        if (action && !/^(Publish changes|Run now)$/.test(action) && (writes || /^(Export|Download)/.test(action))) {
           out.push({ type: 'action', title: action, subtitle: 'In ' + t.label + ' › ' + s.label, text: s.label, icon: t.icon, link });
         }
 
@@ -48,11 +51,14 @@ export class SearchService {
         if (p?.cols && t.key + '/' + s.slug !== 'dashboard/my-work-queue') {
           const width = p.cols.length;
           const idCol = p.queue ? p.cols.findIndex((c) => c.key === p.queue!.id) : -1;
+          const spec = RECORD_SPECS[t.key + '/' + s.slug];
           for (const { cells } of this.data.rows(t.key, s.slug)) {
             const extras = Object.values(this.store.extras(t.key + '/' + s.slug, String(cells[0]))).join(' ');
             out.push({
-              type: 'record', title: String(cells[0]), subtitle: t.label + ' › ' + s.label, text: cells.slice(1, width).join(' · ') + (extras ? ' · ' + extras : ''), icon: t.icon, link,
-              params: idCol >= 0 ? { open: String(cells[idCol]) } : { q: String(cells[0]) },
+              type: 'record', title: String(cells[0]), subtitle: t.label + ' › ' + s.label, text: cells.slice(1, width).join(' · ') + (extras ? ' · ' + extras : ''), icon: t.icon,
+              // A record with a page of its own opens on it.
+              link: spec ? ['/', t.key, s.slug, String(cells[p.cols.findIndex((c) => c.key === spec.id)])] : link,
+              params: spec ? undefined : idCol >= 0 ? { open: String(cells[idCol]) } : { q: String(cells[0]) },
             });
           }
         }
@@ -68,7 +74,11 @@ export class SearchService {
         for (const g of TAB_ITEMS[t.key]) {
           for (const item of g.items) {
             if (!can(me, t.key, item, 'View')) continue;
-            out.push({ type: 'service', title: item, subtitle: t.label + ' · ' + g.group, text: t.label + ' ' + g.group, icon: t.icon, link: ['/', t.key, home.slug], params: { q: item } });
+            // The Resident ID is a list of its own; a wallet ID type has its own page.
+            const idType = t.key === 'digital-id' ? idTypeByShort(item) : undefined;
+            const to = idType ? { link: ['/digital-id/wallet', idType.key] } : item === 'Milagros Resident ID' ? { link: ['/digital-id/resident-ids'] } : { link: ['/', t.key, home.slug], params: { q: item } };
+            if (item === 'Milagros Resident ID' && !canOpenSub(me, 'digital-id', 'resident-ids')) continue;
+            out.push({ type: 'service', title: item, subtitle: t.label + ' · ' + g.group, text: t.label + ' ' + g.group, icon: t.icon, ...to });
           }
         }
       }

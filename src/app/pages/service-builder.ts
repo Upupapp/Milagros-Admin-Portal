@@ -27,7 +27,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
         <h1>{{ editing ? 'Change ' + original!.name : kind === 'dokyu' ? 'Add a Dokyu service' : 'Add a Tulong program' }}</h1>
         <p>{{ editing && original!.status !== 'Draft' ? 'Publishing makes version ' + (original!.version + 1) + '. Requests already filed keep the form they started with.' : 'Eight short steps. Nothing reaches residents until you publish.' }}</p>
       </div>
-      <a class="btn" [routerLink]="editing ? ['/services', original!.key] : ['/', kind, home]">Cancel</a>
+      @if (dirty() && !sureCancel()) { <button type="button" class="btn" (click)="sureCancel.set(true)">Cancel</button> }
+      @else { <a class="btn" [class.danger]="sureCancel()" [routerLink]="editing ? ['/services', original!.key] : ['/', kind, home]">{{ sureCancel() ? 'Discard what I entered' : 'Cancel' }}</a> }
     </section>
 
     <ol class="stepper" aria-label="Steps">
@@ -349,6 +350,10 @@ export class ServiceBuilder {
   });
   /** Giving people access is Access control's job; the staff step is theirs to fill. */
   protected readonly canGrant = computed(() => can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  private readonly first = JSON.stringify(this.def());
+  /** Something was entered that leaving would lose. */
+  protected readonly dirty = computed(() => JSON.stringify(this.def()) !== this.first);
+  protected readonly sureCancel = signal(false);
   protected readonly canDraft = computed(() => this.def().name.trim().length > 2 && !!this.def().group.trim() && !this.nameTaken());
   protected readonly copies = computed(() => this.store.all().filter((s) => s.kind === this.kind));
   protected readonly people = computed(() => this.access.all().filter((p) => !p.superAdmin && p.id !== this.access.current().id).map((p) => ({ id: p.id, name: p.name, role: p.role, scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ') })));
@@ -359,7 +364,8 @@ export class ServiceBuilder {
   protected readonly nameTaken = computed(() => {
     const name = this.def().name.trim().toLowerCase();
     if (this.editing && name === this.original!.name.toLowerCase()) return false;
-    return TAB_ITEMS[this.kind].some((g) => g.items.some((i) => i.toLowerCase() === name));
+    // Another service or a draft of the same name, published or not.
+    return TAB_ITEMS[this.kind].some((g) => g.items.some((i) => i.toLowerCase() === name)) || this.store.all().some((s) => s.kind === this.kind && s.key !== this.original?.key && s.name.toLowerCase() === name);
   });
 
   protected readonly stepValid = computed(() => {
@@ -491,6 +497,7 @@ export class ServiceBuilder {
     this.busy.set(false);
     this.def.update((d) => ({ ...d, source: { fileName: file.name, readAs: read.readAs } }));
     if (read.problem) { this.problem.set(read.problem); return; }
+    if (read.note) this.problem.set(read.note);
     const found = detectForm(read.text);
     if (!found.steps.length && !found.requirements.length) { this.problem.set('The file was read, but no questions were found in it. Add them yourself in the Form questions step.'); return; }
     this.found.set(found);

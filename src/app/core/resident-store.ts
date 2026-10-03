@@ -60,7 +60,7 @@ export interface ResidentRecord {
 
 export interface Scan { n: number; name: string; number: string; where: string; when: string; result: string }
 
-type Edits = Partial<Pick<ResidentRecord, 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'occupation' | 'education' | 'purok' | 'classes'>>;
+type Edits = Partial<Pick<ResidentRecord, 'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'occupation' | 'education' | 'purok' | 'classes'>>;
 /** `settled` records how a duplicate pair was decided; it is the decision itself, not something read off a reason. */
 interface Patch { settled?: 'same' | 'different'; edits?: Edits; rejection?: ResidentRecord['rejection']; card?: Partial<CardState>; history?: Happening[]; idType?: string }
 interface Seed {
@@ -119,6 +119,13 @@ const KNOWN: Record<string, { birthdate: string; sex: string; civilStatus: strin
   'Nicanor Sarmiento': { birthdate: '8 Jun 1990', sex: 'Male', civilStatus: 'Married', occupation: 'Fisherman', education: 'High School' },
   'Anacleto Dimaculangan': { birthdate: '27 Oct 1992', sex: 'Male', civilStatus: 'Single', occupation: 'Tricycle Driver', education: 'High School' },
 };
+
+/** True when "Dec 2025" is a month that has ended. Anything else, such as a sample date, is not past. */
+export function isPast(until: string): boolean {
+  const m = /^([A-Z][a-z]{2}) (\d{4})$/.exec(until.trim());
+  const month = m ? MONTHS.indexOf(m[1]) : -1;
+  return month >= 0 && new Date() >= new Date(Number(m![2]), month + 1, 1);
+}
 
 /** Reads "8 Jun 1990". Null when it is not a real date in that form. */
 export function parseBirthdate(text: string): Date | null {
@@ -210,6 +217,8 @@ export class ResidentStore {
     const n = s.name;
     // A second sign-up is the same person's details under another account.
     const n0 = s.like ?? n;
+    // A resident who moved is in their new barangay everywhere: lists, scope and address.
+    const barangay = patch.edits?.barangay ?? s.barangay;
     const baseQueue = s.dup ? 'Under Review' : s.inQueue ? 'Pending Review' : (s.rejStatus ?? (s.regStatus === 'Rejected' ? 'Rejected' : s.regStatus === 'Unverified' ? 'Pending Review' : 'Verified'));
     const queue = this.flow.statusOf(QUEUE_KEY + n, baseQueue);
     const status = queue === 'Verified' ? 'Verified' : queue === 'Rejected' ? 'Rejected' : 'Unverified';
@@ -226,9 +235,11 @@ export class ResidentStore {
     const last = n0.split(' ').slice(-1)[0];
     const verified = status === 'Verified';
 
-    const card: CardState = verified
+    const issued: CardState | null = verified
       ? { number: id, issued: s.joined ?? 'Sample date', until: s.until ?? 'Dec ' + (new Date().getFullYear() + 3), status: (s.cardStatus as CardState['status']) ?? 'Active', reason: s.cardStatus === 'Suspended' ? 'Reported as shown by someone other than the holder.' : '', ...patch.card }
-      : { number: '—', issued: '', until: '', status: 'Not issued', reason: '' };
+      : null;
+    // An active ID past its "valid until" month has expired; nobody has to mark it.
+    const card: CardState = !issued ? { number: '—', issued: '', until: '', status: 'Not issued', reason: '' } : issued.status === 'Active' && isPast(issued.until) ? { ...issued, status: 'Expired' } : issued;
 
     // Only verified residents carry a wallet here; what they added is typed in by them and never checked.
     const wallet: WalletItem[] = verified
@@ -245,7 +256,7 @@ export class ResidentStore {
     const rejection = patch.rejection !== undefined ? patch.rejection : s.rejReason ? { reason: s.rejReason, fixes: 'Fix the issue and submit again in the app.', when: s.rejWhen ?? 'Sample date' } : null;
 
     return {
-      id, name: n, barangay: s.barangay, purok, address: purok + ', Barangay ' + s.barangay + ', Milagros, Masbate',
+      id, name: n, barangay, purok, address: purok + ', Barangay ' + barangay + ', Milagros, Masbate',
       birthdate, age, sex, civilStatus: patch.edits?.civilStatus ?? known?.civilStatus ?? pick(OPTIONS.civilStatus.slice(0, 3), n0, 8),
       mobile: patch.edits?.mobile ?? s.dupMobile ?? '09XX XXX ' + String(1000 + (hash(n, 9) % 9000)), email: patch.edits?.email ?? n0.toLowerCase().replace(/[^a-z0-9]+/g, '.') + (s.dup ? '.2' : '') + '@example.com',
       occupation: patch.edits?.occupation ?? known?.occupation ?? pick(OCCUPATIONS, n0, 10), education: patch.edits?.education ?? known?.education ?? pick(OPTIONS.education.slice(1), n0, 11),
@@ -298,6 +309,16 @@ export class ResidentStore {
     this.flow.move(QUEUE_KEY + r.name, to, by, (to === 'Verified' ? 'verified ' : to === 'Rejected' ? 'rejected the verification of ' : 'took back the resubmission of ') + r.name + '.');
   }
 
+  /**
+   * Takes a verification back: the resident moved away, or was verified by mistake. They become unverified
+   * with the reason on record, lose the Resident ID, and may submit again.
+   */
+  revoke(r: ResidentRecord, reason: string, by: string) {
+    if (r.queue !== 'Verified' || reason.trim().length < 10) return;
+    this.patch(r.name, (p) => ({ ...p, rejection: { reason: 'Verification revoked: ' + reason.trim(), fixes: 'Submit your verification again in the app, or visit your barangay hall.', when: now() } }), { what: 'Verification revoked: ' + reason.trim() + ' Resident ID ' + r.id + ' withdrawn', by, at: now() });
+    this.flow.move(QUEUE_KEY + r.name, 'Rejected', by, 'revoked the verification of ' + r.name + '.');
+  }
+
   /** How a flagged pair was settled, or '' while it is still open. */
   outcomeOf(pair: DuplicatePair): '' | 'Same person: verified account kept' | 'Different people' {
     const settled = this.patches()[secondOf(pair)]?.settled;
@@ -338,7 +359,7 @@ export class ResidentStore {
     const changed = Object.keys(edits).filter((k) => String((edits as Record<string, unknown>)[k]) !== String((r as unknown as Record<string, unknown>)[k]));
     if (!changed.length) return;
     const only = Object.fromEntries(changed.map((k) => [k, (edits as Record<string, unknown>)[k]])) as Edits;
-    const words: Record<string, string> = { birthdate: 'birth date', civilStatus: 'civil status', mobile: 'mobile number', email: 'email address', purok: 'sitio / purok', education: 'educational attainment', classes: 'classifications' };
+    const words: Record<string, string> = { barangay: 'barangay (moved from ' + r.barangay + ' to ' + (edits.barangay ?? '') + ')', birthdate: 'birth date', civilStatus: 'civil status', mobile: 'mobile number', email: 'email address', purok: 'sitio / purok', education: 'educational attainment', classes: 'classifications' };
     this.patch(r.name, (p) => ({ ...p, edits: { ...p.edits, ...only } }), { what: 'Details corrected: ' + changed.map((k) => words[k] ?? k).join(', '), by, at: now() });
     this.flow.note(by, 'corrected the details of ' + r.name + '.');
   }

@@ -343,11 +343,11 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: "dash", sub: "Reports & exports",
     desc: "Monthly counts for the Mayor's office and each department, ready to download.",
-    stats: [['Reports', '6', 'doc', 'blue'], ['Last export', 'Today 07:30', 'clock', 'green'], ['Formats', 'CSV and PDF', 'copy', 'gold'], ['Scheduled', '2', 'calendar', 'slate']],
+    stats: [['Reports', '6', 'doc', 'blue'], ['Last export', 'Today 07:30', 'clock', 'green'], ['Format', 'CSV', 'copy', 'gold'], ['Scheduled', '2', 'calendar', 'slate']],
     title: "Reports", hint: "",
     cols: [{ head: "Report", key: "name", type: "bold" }, { head: "Covers", key: "covers", type: "text" }, { head: "Period", key: "period", type: "muted" }, { head: "Format", key: "fmt", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Residents by barangay', 'Sign-ups and verifications', 'Monthly', 'CSV, PDF', 'Scheduled'], ['Dokyu requests', 'Requests by service and status', 'Monthly', 'CSV, PDF', 'Scheduled'], ['Tulong applications', 'Applications by program', 'Monthly', 'CSV, PDF', 'Draft'], ['Incident reports', 'Reports by type and barangay', 'Monthly', 'PDF', 'Draft'], ['Payments', 'Collections by method', 'Monthly', 'CSV', 'Draft'], ['Admin activity', 'Audit log summary', 'Monthly', 'PDF', 'Draft']],
+    rows: [['Residents by barangay', 'Sign-ups and verifications', 'Monthly', 'CSV', 'Scheduled'], ['Dokyu requests', 'Requests by service and status', 'Monthly', 'CSV', 'Scheduled'], ['Tulong applications', 'Applications by program', 'Monthly', 'CSV', 'Draft'], ['Incident reports', 'Reports by type and barangay', 'Monthly', 'CSV', 'Draft'], ['Payments', 'Collections by method', 'Monthly', 'CSV', 'Draft'], ['Admin activity', 'Audit log summary', 'Monthly', 'CSV', 'Draft']],
     side: { title: "Exports respect access", items: [['Barangay staff', 'Own barangay only'], ['Office staff', 'Their services only'], ['Super Admin', 'Everything']], note: "A report never includes data its reader cannot open in the portal." },
     note: "", action: "New report", rowAction: "Download",
   },
