@@ -17,13 +17,13 @@ import { pageFor } from '../core/pages';
 import { ServiceStore } from '../core/service-store';
 import { Icon, initials, toneOf } from '../core/ui';
 import { WorkflowStore } from '../core/workflow';
+import { CardGrid } from './card-grid';
+import { Editor, Field, ListEditor } from './list-editor';
 import { PageFrame } from './page-frame';
 import { Pager, pageOf } from './pager';
 import { QueuePanel } from './queue-panel';
 
 type Row = (string | number)[];
-interface Field { key: string; label: string; value: string; options: string[] | null; type?: 'textarea' | 'date' | 'time' | 'text'; extra?: boolean }
-interface Editor { kind: 'row' | 'card'; idx: number; title: string; fields: Field[] }
 
 const PHOTOS = ['img/hero.jpg', 'img/banner1.jpg', 'img/banner2.jpg', 'img/banner3.jpg', 'img/pagdangan.jpg', 'img/parish.jpg', 'img/coast.jpg', 'img/park.jpg'];
 /** A report on the Reports page, and the page whose rows it downloads. */
@@ -32,11 +32,10 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
   'Incident reports': ['sakuna', 'incident-reports'], Payments: ['payments', 'transactions'], 'Admin activity': ['access', 'audit-log'],
 };
 
-
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
   selector: 'app-config-page',
-  imports: [PageFrame, Icon, RouterLink, Pager, QueuePanel],
+  imports: [PageFrame, Icon, RouterLink, Pager, QueuePanel, ListEditor, CardGrid],
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
@@ -66,35 +65,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
         @if (notHere()) { <p class="notice rise" role="status">{{ notHere() }} is not in this list: it may be finished, filtered out, or outside your barangays and items. The first record is shown instead.</p> }
         @if (saved()) { <p class="notice ok" role="status">{{ saved() }}</p> }
 
-        @if (editor(); as e) {
-          <section class="card stack editor rise" aria-labelledby="e-h">
-            <h2 id="e-h">{{ e.title }}</h2>
-            <div class="fields">
-              @for (f of e.fields; track f.key) {
-                <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}
-                  @if (f.options) {
-                    <select [value]="f.value" (change)="setField(f.key, $any($event.target).value)">
-                      @for (o of f.options; track o) { <option [value]="o" [selected]="o === f.value">{{ photoLabel(o) }}</option> }
-                    </select>
-                    @if (f.key === 'img') {
-                      <span class="upload">or upload a photo: <input type="file" accept="image/*" (change)="upload($event)" aria-label="Upload a photo" /></span>
-                    }
-                  } @else if (f.type === 'textarea') {
-                    <textarea rows="4" [value]="f.value" (input)="setField(f.key, $any($event.target).value)"></textarea>
-                  } @else {
-                    <input [type]="f.type ?? 'text'" [value]="f.value" (input)="setField(f.key, $any($event.target).value)" />
-                  }
-                </label>
-              }
-            </div>
-            <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn primary" [disabled]="!editorValid()" (click)="save()">Save</button>
-              <button type="button" class="btn" (click)="editor.set(null)">Cancel</button>
-              @if (e.idx >= 0) { <button type="button" class="btn danger" (click)="remove()">Remove</button> }
-            </div>
-            <span class="muted">Saved for this session only. There is no backend yet.</span>
-          </section>
-        }
+        <app-list-editor [(editor)]="editor" (save)="save()" (remove)="remove()" />
 
         @if (p.cols) {
           <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
@@ -183,34 +154,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
         }
 
         @if (p.cards) {
-          <section class="cards" [attr.aria-label]="p.sub">
-            @for (c of cards(); track $index; let i = $index) {
-              <article class="tile rise lift d2">
-                @if (c.img) { <div class="zoom"><img [src]="c.img" [alt]="c.alt ?? ''" loading="lazy" /></div> }
-                <div class="stack" style="gap: var(--s-2); padding: var(--s-3)">
-                  <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-                    @if (c.tag) { <span class="pill plain tone-blue" style="font-weight: 400">{{ c.tag }}</span> }
-                    @if (c.status) { <span class="pill" [class]="'pill tone-' + tone(c.status)">{{ c.status }}</span> }
-                  </div>
-                  <h2 style="font-size: var(--fs-md); font-weight: 500; line-height: 1.4">{{ c.title }}</h2>
-                  @if (c.sub) { <span style="font-size: var(--fs-sm); color: var(--slate)">{{ c.sub }}</span> }
-                  @if (c.extra?.['date']) { <span class="when"><app-icon name="calendar" [size]="14" />{{ dateOf(c) }}</span> }
-                  @if (c.extra?.['body']) { <p class="body">{{ c.extra?.['body'] }}</p> }
-                  @for (line of c.lines ?? []; track $index; let first = $first) {
-                    <span [style.font-weight]="first ? 500 : 400" [style.color]="first ? 'var(--ink)' : 'var(--slate)'" style="font-size: var(--fs-sm)">{{ line }}</span>
-                  }
-                  @if (previews()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/', t.key, slug(), c.title]">Preview in the app</a> }
-                  @if (canWrite()) {
-                    <div class="wrap" style="gap: var(--s-2)">
-                      <button type="button" class="btn small" (click)="startEditCard(i)">{{ p.rowAction || 'Edit' }}</button>
-                      <button type="button" class="btn small" [disabled]="i === 0" (click)="moveCard(i, -1)" [attr.aria-label]="'Move ' + c.title + ' earlier'">Earlier</button>
-                      <button type="button" class="btn small" [disabled]="i === cards().length - 1" (click)="moveCard(i, 1)" [attr.aria-label]="'Move ' + c.title + ' later'">Later</button>
-                    </div>
-                  }
-                </div>
-              </article>
-            }
-          </section>
+          <app-card-grid [cards]="cards()" [label]="p.sub" [editLabel]="p.rowAction || 'Edit'" [canWrite]="canWrite()" [previewBase]="previews() ? ['/', t.key, slug()] : null" (edit)="startEditCard($event)" (move)="moveCard($event.i, $event.by)" />
           @if (p.note) { <p class="muted">{{ p.note }}</p> }
         }
       } @else {
@@ -226,17 +170,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
     .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
     .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
     .empty { padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
-    .editor { gap: var(--s-3); border-color: var(--blue-100); box-shadow: 0 12px 28px rgba(11, 23, 48, .08); }
-    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-2); }
-    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field.wide { grid-column: 1 / -1; } .field textarea { padding: var(--s-2) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; color: var(--ink); font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
-    .when { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--blue-800); } .body { font-size: var(--fs-sm); line-height: 1.5; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .field input, .field select { min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
-    .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
-    .tile .zoom { aspect-ratio: 16 / 9; } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); } .facts div { display: flex; flex-direction: column; gap: var(--s-0); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
-    .upload { font-size: var(--fs-xs); color: var(--muted); }
     tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--blue-50); }
     .link { min-height: var(--ctl); padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; text-align: left; }
   `,
@@ -416,11 +350,6 @@ export class ConfigPage {
     return (this.page()?.form ?? []).map((f) => ({ key: f.key, label: f.label, value: values[f.key] ?? '', options: null, type: f.type, extra: true }));
   }
 
-  protected dateOf(c: Card) {
-    const e = c.extra ?? {};
-    return fmtDate(e['date']) + (e['time'] ? ', ' + e['time'] : '');
-  }
-
   /** A row's button: download a report, or open the edit form. */
   protected rowClick(row: { cells: Row; idx: number }) {
     const source = this.isReports() ? REPORT_SOURCE[String(row.cells[0])] : undefined;
@@ -456,32 +385,10 @@ export class ConfigPage {
     this.saved.set('');
   }
 
-  protected photoLabel(o: string) {
-    return o.startsWith('data:') ? 'Uploaded photo (this session)' : o.replace(/^img\//, '');
-  }
-
-  /** Reads a chosen image into the form. It stays in this browser tab; nothing is sent anywhere. */
-  protected upload(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = String(reader.result);
-      this.editor.update((e) => (e ? { ...e, fields: e.fields.map((f) => (f.key === 'img' ? { ...f, value: url, options: [url, ...(f.options ?? []).filter((o) => !o.startsWith('data:'))] } : f)) } : e));
-    };
-    reader.readAsDataURL(file);
-  }
-
-  protected setField(key: string, value: string) {
-    this.editor.update((e) => (e ? { ...e, fields: e.fields.map((f) => (f.key === key ? { ...f, value } : f)) } : e));
-  }
-
-  protected readonly editorValid = computed(() => !!this.editor()?.fields[0].value.trim());
-
   protected save() {
     const e = this.editor();
     const p = this.page();
-    if (!e || !p || !this.canWrite() || !this.editorValid()) return;
+    if (!e || !p || !this.canWrite() || !e.fields[0].value.trim()) return;
     if (e.kind === 'row' && e.idx >= 0 && !this.canEditRow({ cells: this.pages.rows(this.key(), p.rows ?? [])[e.idx] ?? [] })) return;
     // Two records on one list cannot share the name that identifies them.
     const idCol = RECORD_SPECS[this.key()] ? this.col(RECORD_SPECS[this.key()].id) : -1;

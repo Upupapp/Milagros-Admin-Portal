@@ -92,16 +92,17 @@ disabled and is told which action is missing. A request outside the person's bar
 
 ## Appeal against a rejection
 
-Owner ruling, 3 October 2026. The mobile app does not have an appeal yet, so today an appeal is recorded by
-staff for a resident who comes to the counter.
+Owner ruling, 3 October 2026. The resident has **30 days** from the rejection to appeal (owner ruling,
+3 October 2026). The mobile app has the same appeal screen (sample only: it stays on the phone), and staff can
+record one here for a resident who comes to the counter. After the 30 days the step is blocked and says when it ended.
 
 ```
-Rejected ─▶ Record an appeal ─▶ Pending Review ─▶ Grant ─▶ Under Verification (the normal flow again)
-                                              └▶ Deny  ─▶ Rejected, final
+Rejected ─▶ Record an appeal ─▶ Under Review ─▶ Grant ─▶ Under Verification (the normal flow again)
+                                            └▶ Deny  ─▶ Rejected, final
 ```
 
 - **Record an appeal** (Process): the resident's grounds, in their words. One appeal per request.
-- While it waits, the request reads Pending Review. No new status is invented.
+- While it waits, the request reads Under Review, the same as in the app. No new status is invented.
 - **Grant** or **Deny** (Approve), each with a reason. The person who rejected the request cannot decide its appeal.
 - Denied: the rejection is final and the resident may file a new request.
 - The Appeal tab shows the grounds, who rejected, who decided, and why.

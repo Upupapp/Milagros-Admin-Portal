@@ -26,7 +26,7 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
   such column: add it to `PageData.scopeOf`. Open findings are in `docs/SWEEP-2026-10-03.md`.
 - **Everything saved goes through `core/persist.ts`**, so a status never outlives its record or the reverse.
 - **Owner rulings (3 Oct 2026):** changes stay saved across a reload; dashboard and page figures stay large and
-  illustrative (do not count them from the sample rows); a rejection can be appealed once; roles follow real LGU
+  illustrative (do not count them from the sample rows); a rejection can be appealed once, within 30 days, and reads Under Review while it waits (the app does the same); roles follow real LGU
   offices and positions (`docs/ROLES.md`, sources cited, never invent a position's title).
 - **Reuse the shared pieces** listed in `docs/STYLE.md`: the `.detail` page styles, `app-not-here`, `app-pager`,
   `core/dates.ts`, `core/persist.ts`. Before changing shared styles, capture the screens and compare after.

@@ -11,9 +11,19 @@ export interface HistoryEntry { status: string; actor: string; remarks: string; 
 /** One Dokyu request or Tulong application, in the shape of the app's ServiceRequest. */
 /**
  * An appeal against a rejection (owner ruling, 3 October 2026). While it is open the request reads
- * "Pending Review": no new status is invented. Granted, it goes back to verification; denied, it is
+ * "Under Review", as it does in the mobile app: no new status is invented. Granted, it goes back to verification; denied, it is
  * rejected for good. Someone other than the person who rejected it decides.
  */
+/** Days a resident has to appeal a rejection, counted from the day it was rejected (owner ruling, 3 October 2026). */
+export const APPEAL_DAYS = 30;
+
+/** The last day an appeal can be filed, as YYYY-MM-DD; '' when the rejection has no date on record (a sample row). */
+export function appealDeadline(rec: { rejectedIso?: string }): string {
+  if (!rec.rejectedIso) return '';
+  const [y, m, d] = rec.rejectedIso.split('-').map(Number);
+  return todayIso(new Date(y, m - 1, d + APPEAL_DAYS));
+}
+
 export interface Appeal { grounds: string; at: string; by: string; rejectedBy: string; state: 'Open' | 'Granted' | 'Denied'; decision: string; decidedBy: string }
 
 export interface RequestRecord {
@@ -31,6 +41,8 @@ export interface RequestRecord {
   /** `assessed` is set once the office has put an amount on a fee it assesses per request. */
   payment: { required: boolean; fee: string; method: string; reference: string; assessed?: boolean };
   history: HistoryEntry[];
+  /** The day it was rejected, YYYY-MM-DD: the appeal period runs from here. */
+  rejectedIso?: string;
   /** The day it was filed, YYYY-MM-DD, for windows and once-a-year rules. Empty on sample rows. */
   filedIso?: string;
   adminRemarks: string;
@@ -120,6 +132,7 @@ export class RequestStore {
     const next: RequestRecord = { ...rec, ...patch };
     if (move) {
       next.history = [...next.history, { status: move.to, actor: move.actor, remarks: move.remarks, at: now() }];
+      if (move.to === 'Rejected') next.rejectedIso = todayIso();
       this.flow.move(this.key(rec), move.to, move.actor, 'moved ' + rec.id + ' ' + rec.item + ' to ' + move.to + '.');
     }
     this.put(next);
@@ -141,8 +154,11 @@ export class RequestStore {
   /** Records the resident's appeal against a rejection. One appeal per request. */
   fileAppeal(rec: RequestRecord, grounds: string, actor: string) {
     if (this.statusOf(rec) !== 'Rejected' || rec.appeal || grounds.trim().length < 10) return rec;
+    // Thirty days from the rejection, and no later.
+    const last = appealDeadline(rec);
+    if (last && todayIso() > last) return rec;
     const rejectedBy = [...rec.history].reverse().find((h) => h.status === 'Rejected')?.actor ?? '';
-    return this.change(rec, { appeal: { grounds: grounds.trim(), at: now(), by: actor, rejectedBy, state: 'Open', decision: '', decidedBy: '' } }, { to: 'Pending Review', actor, remarks: 'Appeal filed: ' + grounds.trim() });
+    return this.change(rec, { appeal: { grounds: grounds.trim(), at: now(), by: actor, rejectedBy, state: 'Open', decision: '', decidedBy: '' } }, { to: 'Under Review', actor, remarks: 'Appeal filed: ' + grounds.trim() });
   }
 
   /** Decides an open appeal. Granted: back to verification. Denied: rejected, with no further appeal. */

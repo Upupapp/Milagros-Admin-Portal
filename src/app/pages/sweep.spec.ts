@@ -6,7 +6,7 @@ import { AccessService, can } from '../core/access';
 import { toCsv } from '../core/csv';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
-import { RequestStore } from '../core/request-store';
+import { RequestStore, appealDeadline } from '../core/request-store';
 import { DUPLICATE_PAIRS, ResidentStore, ageOf, isPast, parseBirthdate } from '../core/resident-store';
 import { SearchService } from '../core/search-service';
 import { ROLES, roleByKey } from '../core/roles';
@@ -404,10 +404,10 @@ describe('appeal against a rejection (owner ruling)', () => {
     t.click(t.button('Record an appeal'));
     t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The certificate was for the current term; a clearer copy is attached.');
     t.click(t.button('Record the appeal'));
-    expect(text(t.q('.banner .pill')[0])).toBe('Pending Review');
+    expect(text(t.q('.banner .pill')[0])).toBe('Under Review');
     expect(text(t.q('.facts')[0])).toContain('Waiting for a decision');
     // It shows in the queue as waiting, and a second appeal cannot be filed.
-    expect(rows(t, 'tulong', 'applications').find((r) => r[1] === rec.id)![5]).toBe('Pending Review');
+    expect(rows(t, 'tulong', 'applications').find((r) => r[1] === rec.id)![5]).toBe('Under Review');
     expect(t.button('Record an appeal')).toBeUndefined();
     t.click(t.button('Grant the appeal'));
     t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The new copy shows the current term.');
@@ -433,6 +433,30 @@ describe('appeal against a rejection (owner ruling)', () => {
     expect(t.requests.fileAppeal(denied, 'Please look again at my papers.', 'Super Admin').appeal!.state).toBe('Denied'); // no second appeal
     t.harness.detectChanges();
     expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('the rejection is final');
+  });
+});
+
+describe('the 30 days to appeal (owner ruling)', () => {
+  it('takes an appeal up to the thirtieth day after the rejection, and refuses one after it', async () => {
+    const t = await start();
+    const make = (daysAgo: number) => {
+      const rec = t.requests.create({ tab: 'dokyu', item: 'Barangay Clearance', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: '', version: 1, answers: [], requirements: [], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+      const rejected = t.requests.change(rec, {}, { to: 'Rejected', actor: 'MSWDO Staff 2', remarks: 'Not a resident.' });
+      const d = new Date(); d.setDate(d.getDate() - daysAgo);
+      return t.requests.change(rejected, { rejectedIso: todayIso(d) });
+    };
+    expect(appealDeadline({ rejectedIso: '2026-10-03' })).toBe('2026-11-02');
+    expect(appealDeadline({})).toBe(''); // a sample row with no rejection date
+    expect(t.requests.fileAppeal(make(30), 'I have lived here since 2019.', 'Super Admin').appeal?.state).toBe('Open');
+    const late = make(31);
+    expect(t.requests.fileAppeal(late, 'I have lived here since 2019.', 'Super Admin').appeal).toBeUndefined();
+    await t.go('/requests/dokyu/' + late.id);
+    expect(t.button('Record an appeal').disabled).toBe(true);
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('The 30 days to appeal ended on');
+    const fresh = make(0);
+    await t.go('/requests/dokyu/' + fresh.id);
+    expect(text(t.q('.note')[0])).toContain('Can be appealed until');
+    expect(t.button('Record an appeal').disabled).toBe(false);
   });
 });
 

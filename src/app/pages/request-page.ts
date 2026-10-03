@@ -4,11 +4,12 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { tabByKey } from '../core/nav';
+import { fmtDate } from '../core/dates';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
-import { QUEUE_SLUG, RequestRecord, RequestStore } from '../core/request-store';
+import { QUEUE_SLUG, RequestRecord, RequestStore, APPEAL_DAYS, appealDeadline } from '../core/request-store';
 import { roleByKey } from '../core/roles';
-import { DEFAULT_REJECTION_REASONS } from '../core/service-def';
+import { DEFAULT_REJECTION_REASONS, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
@@ -52,6 +53,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
                 <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div>
                 @for (a of r.answers; track a[0]) { <div><dt>{{ a[0] }}</dt><dd>{{ a[1] || 'Not answered' }}</dd></div> }
               </dl>
+              @if (status() === 'Rejected' && !r.appeal && appealUntil()) { <p class="note">{{ appealClosed() ? 'The time to appeal has passed: it ended on ' + appealUntil() + '.' : 'Can be appealed until ' + appealUntil() + ' (' + appealDays + ' days from the rejection).' }}</p> }
               @if (r.adminRemarks) {
                 <div class="note warn"><b>Reason given to the resident:</b> {{ r.adminRemarks }}@if (r.guidance) { <br /><b>What they can do:</b> {{ r.guidance }} }</div>
               }
@@ -109,7 +111,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
             @switch (a.kind) {
               @case ('appeal') {
                 <label class="field">Why the resident says the rejection was wrong<textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
-                <span class="muted">Use the resident's own words. The request waits as Pending Review until someone else decides.</span>
+                <span class="muted">Use the resident's own words. The request waits as Under Review until someone else decides.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="fileAppeal()">Record the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('grant') {
@@ -260,7 +262,7 @@ export class RequestPage {
         { label: 'Deny the appeal', action: 'Approve', to: 'Rejected', danger: true, allowed: this.canDo('Approve'), blocked: same },
       ];
     }
-    if (this.status() === 'Rejected' && !r.appeal) return [{ label: 'Record an appeal', action: 'Process', to: 'Pending Review', allowed: this.canDo('Process'), blocked: '' }];
+    if (this.status() === 'Rejected' && !r.appeal) return [{ label: 'Record an appeal', action: 'Process', to: 'Under Review', allowed: this.canDo('Process'), blocked: this.appealClosed() ? 'The ' + APPEAL_DAYS + ' days to appeal ended on ' + fmtDate(appealDeadline(r)) + '. The resident may file a new request.' : '' }];
     return nextSteps(r.tab, this.status()).map((s) => {
       let blocked = '';
       if (s.to === 'Approved' && r.requirements.some((q) => !q.received)) blocked = 'Tick every requirement as received first.';
@@ -289,6 +291,11 @@ export class RequestPage {
     const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true } : q)) } : {};
     this.requests.change(r, patch, { to: s.to, actor: this.actor(), remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '' });
   }
+
+  protected readonly appealDays = APPEAL_DAYS;
+  /** The last day to appeal, as "2 Nov 2026"; '' for a sample row with no rejection date. */
+  protected readonly appealUntil = computed(() => { const d = this.rec() ? appealDeadline(this.rec()!) : ''; return d ? fmtDate(d) : ''; });
+  protected readonly appealClosed = computed(() => { const d = this.rec() ? appealDeadline(this.rec()!) : ''; return !!d && todayIso() > d; });
 
   protected fileAppeal() {
     if (!this.steps().some((x) => x.label === 'Record an appeal' && x.allowed)) return;
