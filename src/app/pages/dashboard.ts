@@ -32,14 +32,14 @@ const QUEUE = [
         <circle class="orbit" cx="520" cy="30" r="62" fill="none" stroke="#F2D24F" stroke-width="2" stroke-dasharray="6 12" opacity=".8" />
         <path d="M0 210 C 120 170, 220 240, 340 200 S 520 190, 600 215 L 600 240 L 0 240 Z" fill="#12203F" />
       </svg>
-      <div class="stack" style="flex: 1 1 360px; gap: 16px">
+      <div class="stack" style="flex: 1 1 360px; gap: var(--s-3)">
         <span class="pill plain note">Counts are samples. Barangay names and populations are real.</span>
-        <div class="stack" style="gap: 6px">
-          <span style="font-size: 14px; color: var(--gold)">Hamos sa Milagros!</span>
+        <div class="stack" style="gap: var(--s-1)">
+          <span style="font-size: var(--fs-md); color: var(--gold)">Hamos sa Milagros!</span>
           <h1>{{ title() }}</h1>
-          <span style="font-size: 14px; color: var(--blue-200)">{{ subtitle() }}</span>
+          <span style="font-size: var(--fs-md); color: var(--blue-200)">{{ subtitle() }}</span>
         </div>
-        <div class="wrap" style="gap: 8px">
+        <div class="wrap" style="gap: var(--s-2)">
           @for (a of actions(); track a.label) {
             <a class="btn" [class.gold]="$first" [class.ghost]="!$first" [routerLink]="a.link"><app-icon [name]="a.icon" [size]="16" />{{ a.label }}</a>
           }
@@ -60,9 +60,9 @@ const QUEUE = [
     <section class="stats" aria-label="Key figures">
       @for (k of kpis(); track k.label) {
         <div class="kpi rise lift d1">
-          <div class="wrap" style="align-items: center; gap: 10px; flex-wrap: nowrap">
-            <span class="chip" [class]="'chip tone-' + k.tone" style="width: 36px; height: 36px; border-radius: 11px"><app-icon [name]="k.icon" /></span>
-            <span style="font-size: 13px; color: var(--muted); line-height: 1.3">{{ k.label }}</span>
+          <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
+            <span class="chip" [class]="'chip tone-' + k.tone" style="width: var(--ctl); height: var(--ctl); border-radius: var(--r-md)"><app-icon [name]="k.icon" /></span>
+            <span style="font-size: var(--fs-sm); color: var(--muted); line-height: 1.3">{{ k.label }}</span>
           </div>
           <b>{{ k.value }}</b>
           <span class="muted">{{ k.note }}</span>
@@ -70,11 +70,11 @@ const QUEUE = [
       }
     </section>
 
-    <div class="wrap" style="gap: 16px">
-      <section class="card stack rise d2" style="flex: 999 1 460px; min-width: 0; gap: 12px" aria-labelledby="trend-h">
-        <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
+    <div class="wrap" style="gap: var(--s-3)">
+      <section class="card stack rise d2" style="flex: 999 1 460px; min-width: 0; gap: var(--s-2)" aria-labelledby="trend-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
           <h2 id="trend-h">Requests this week</h2>
-          <span class="wrap muted" style="gap: 14px"><span class="key" style="--c: var(--blue)">Dokyu</span><span class="key" style="--c: var(--gold-600)">Tulong</span></span>
+          <span class="wrap muted" style="gap: var(--s-3)"><span class="key" style="--c: var(--blue)">Dokyu</span><span class="key" style="--c: var(--gold-600)">Tulong</span></span>
         </div>
         <svg viewBox="0 0 700 180" preserveAspectRatio="none" role="img" aria-label="Line chart of Dokyu and Tulong requests per day this week, sample data" style="width: 100%; height: 180px; display: block">
           <path d="M0 45H700M0 90H700M0 135H700" stroke="#F1F5F9" fill="none" />
@@ -85,34 +85,34 @@ const QUEUE = [
         <div class="days muted"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       </section>
 
-      <section class="card stack rise d3" style="flex: 1 1 300px; gap: 14px" aria-labelledby="mix-h">
+      <section class="card stack rise d3" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="mix-h">
         <h2 id="mix-h">Open work by section</h2>
-        <div class="wrap" style="align-items: center; gap: 18px; flex-wrap: nowrap">
+        <div class="wrap" style="align-items: center; gap: var(--s-3); flex-wrap: nowrap">
           <svg width="120" height="120" viewBox="0 0 120 120" role="img" [attr.aria-label]="mixLabel()" style="flex: none">
             <circle cx="60" cy="60" r="44" fill="none" stroke="#F1F5F9" stroke-width="14" />
             @for (m of mix(); track m.label) {
               <circle cx="60" cy="60" r="44" fill="none" [attr.stroke]="m.color" stroke-width="14" [attr.stroke-dasharray]="m.dash" [attr.stroke-dashoffset]="m.offset" transform="rotate(-90 60 60)" />
             }
           </svg>
-          <div class="stack" style="gap: 10px; flex: 1">
+          <div class="stack" style="gap: var(--s-2); flex: 1">
             @for (m of mix(); track m.label) {
-              <div class="wrap" style="align-items: center; gap: 8px; font-size: 13px; flex-wrap: nowrap"><span class="sq" [style.background]="m.color"></span><span style="flex: 1; color: var(--text)">{{ m.label }}</span><span style="font-weight: 500">{{ m.value }}</span></div>
+              <div class="wrap" style="align-items: center; gap: var(--s-2); font-size: var(--fs-sm); flex-wrap: nowrap"><span class="sq" [style.background]="m.color"></span><span style="flex: 1; color: var(--text)">{{ m.label }}</span><span style="font-weight: 500">{{ m.value }}</span></div>
             }
           </div>
         </div>
       </section>
     </div>
 
-    <div class="wrap" style="gap: 16px; align-items: flex-start">
-      <section class="card stack rise d3" style="flex: 999 1 460px; min-width: 0; gap: 6px" aria-labelledby="q-h">
-        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: 8px"><h2 id="q-h">Needs action</h2><span class="muted">Oldest first</span></div>
+    <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+      <section class="card stack rise d3" style="flex: 999 1 460px; min-width: 0; gap: var(--s-1)" aria-labelledby="q-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: var(--s-2)"><h2 id="q-h">Needs action</h2><span class="muted">Oldest first</span></div>
         <div class="scroll-x">
           <table style="min-width: 500px">
             <thead class="sr-only"><tr><th>Item</th><th>Barangay</th><th>Age</th><th>Status</th></tr></thead>
             <tbody>
               @for (q of queue(); track q.ref) {
                 <tr>
-                  <td><div class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap"><span class="chip" [class]="'chip tone-' + tone(q.status)" style="width: 34px; height: 34px; border-radius: 10px"><app-icon [name]="q.icon" [size]="16" /></span><div class="stack" style="gap: 2px"><span style="font-weight: 500">{{ q.what }}</span><span class="muted">{{ q.ref }} · {{ q.owner }}</span></div></div></td>
+                  <td><div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="chip" [class]="'chip tone-' + tone(q.status)" style="width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-md)"><app-icon [name]="q.icon" [size]="16" /></span><div class="stack" style="gap: var(--s-0)"><span style="font-weight: 500">{{ q.what }}</span><span class="muted">{{ q.ref }} · {{ q.owner }}</span></div></div></td>
                   <td style="color: var(--slate)">{{ q.barangay }}</td>
                   <td style="color: var(--muted); white-space: nowrap">{{ q.age }}</td>
                   <td style="text-align: right"><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span></td>
@@ -124,27 +124,27 @@ const QUEUE = [
         @if (!queue().length) { <p class="ok"><app-icon name="check" /> Nothing waiting here right now.</p> }
       </section>
 
-      <section class="card stack rise d4" style="flex: 1 1 320px; gap: 16px" aria-labelledby="p-h">
+      <section class="card stack rise d4" style="flex: 1 1 320px; gap: var(--s-3)" aria-labelledby="p-h">
         <div class="wrap" style="justify-content: space-between; align-items: center"><h2 id="p-h">Request pipeline</h2><span class="muted">Dokyu and Tulong</span></div>
         @for (p of pipeline(); track p.label) {
-          <div class="stack" style="gap: 6px">
-            <div class="wrap" style="justify-content: space-between; font-size: 13px"><span style="color: var(--text)">{{ p.label }}</span><span style="font-weight: 500">{{ p.value }}</span></div>
+          <div class="stack" style="gap: var(--s-1)">
+            <div class="wrap" style="justify-content: space-between; font-size: var(--fs-sm)"><span style="color: var(--text)">{{ p.label }}</span><span style="font-weight: 500">{{ p.value }}</span></div>
             <div class="track"><span class="grow" [style.width.%]="p.pct" [style.background]="p.color"></span></div>
           </div>
         }
       </section>
     </div>
 
-    <section class="card stack rise d4" style="gap: 10px" aria-labelledby="b-h">
-      <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px"><h2 id="b-h">By barangay</h2><span class="muted">Choose a barangay to filter the whole portal to it</span></div>
+    <section class="card stack rise d4" style="gap: var(--s-2)" aria-labelledby="b-h">
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="b-h">By barangay</h2><span class="muted">Choose a barangay to filter the whole portal to it</span></div>
       <div class="scroll-x">
         <table style="min-width: 640px">
           <thead><tr><th>Barangay</th><th>Population 2020</th><th style="text-align: right">App residents</th><th style="text-align: right">Awaiting verification</th><th style="text-align: right">Open requests</th></tr></thead>
           <tbody>
             @for (b of rows(); track b.name) {
               <tr [class.on]="b.name === access.scopeFilter()">
-                <td style="padding: 4px 6px"><button type="button" class="pick" (click)="access.scopeFilter.set(b.name)"><app-icon name="pin" [size]="14" />{{ b.name }}</button></td>
-                <td><div class="wrap" style="align-items: center; gap: 10px; flex-wrap: nowrap"><span style="width: 44px; color: var(--text)">{{ b.pop }}</span><div class="track" style="flex: 1; max-width: 120px; height: 5px"><span class="grow" [style.width.%]="b.pct" style="background: var(--blue-300)"></span></div></div></td>
+                <td style="padding: var(--s-1) var(--s-1)"><button type="button" class="pick" (click)="access.scopeFilter.set(b.name)"><app-icon name="pin" [size]="14" />{{ b.name }}</button></td>
+                <td><div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span style="width: 44px; color: var(--text)">{{ b.pop }}</span><div class="track" style="flex: 1; max-width: 120px; height: 5px"><span class="grow" [style.width.%]="b.pct" style="background: var(--blue-300)"></span></div></div></td>
                 <td style="text-align: right; color: var(--text)">{{ b.residents }}</td>
                 <td style="text-align: right; color: var(--text)">{{ b.verif }}</td>
                 <td style="text-align: right; color: var(--text)">{{ b.open }}</td>
@@ -156,22 +156,22 @@ const QUEUE = [
     </section>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 20px; }
-    .hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 30px; border-radius: 24px; background: var(--navy); color: var(--white); }
+    :host { display: flex; flex-direction: column; gap: var(--s-4); }
+    .hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-lg); background: var(--navy); color: var(--white); }
     .hero > *:not(.rings) { position: relative; } .rings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .hero h1 { font-size: 32px; font-weight: 600; letter-spacing: -.8px; line-height: 1.15; }
+    .hero h1 { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1.15; }
     .note { align-self: flex-start; background: var(--navy-700); color: var(--blue-100); font-weight: 400; white-space: normal; }
     .hero > div { min-width: 0; }
-    @media (max-width: 760px) { .hero { padding: 20px; } .hero h1 { font-size: 26px; } .float { left: 8px; bottom: -10px; } }
+    @media (max-width: 760px) { .hero { padding: var(--s-4); } .hero h1 { font-size: var(--fs-2xl); } .float { left: 8px; bottom: -10px; } }
     .btn.ghost { border-color: var(--navy-600); background: var(--navy-800); color: var(--white); } .btn.ghost app-icon { color: var(--blue-300); }
-    .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: 18px; height: 210px; border: 3px solid var(--navy-600); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--white); color: var(--ink); box-shadow: 0 12px 28px rgba(0, 0, 0, .25); } .float b { display: block; font-size: 18px; font-weight: 600; }
-    .kpi { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); } .kpi b { font-size: 30px; font-weight: 600; letter-spacing: -.8px; line-height: 1; }
-    .key { display: flex; align-items: center; gap: 6px; } .key::before { content: ''; width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
+    .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: var(--r-lg); height: 168px; border: 3px solid var(--navy-600); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: 0 12px 28px rgba(0, 0, 0, .25); } .float b { display: block; font-size: var(--fs-lg); font-weight: 600; }
+    .kpi { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); } .kpi b { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1; }
+    .key { display: flex; align-items: center; gap: var(--s-1); } .key::before { content: ''; width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
     .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
     .sq { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-    .ok { display: flex; align-items: center; gap: 10px; padding: 16px; border-radius: 12px; background: var(--green-50); color: var(--green); font-size: 13px; }
-    .pick { min-height: 40px; padding: 0 6px; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; } .pick app-icon { color: var(--blue); }
+    .ok { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green); font-size: var(--fs-sm); }
+    .pick { min-height: var(--ctl); padding: 0 var(--s-1); border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: var(--s-2); } .pick app-icon { color: var(--blue); }
     tr.on { background: var(--blue-50); }
   `,
 })

@@ -13,6 +13,7 @@
 
 ## Done
 
+- One standard scale for spacing, type, control heights and corners, applied to every page and enforced by a check; layout tightened (2026-10-03). See `docs/STYLE.md`.
 - Search over everything a person can open, with typo tolerance, Filipino and English synonyms, ranking, highlights, kind filters, suggestions and recent searches (2026-10-03). See `docs/SEARCH.md`.
 - Sign-in screen and sign-out, "view as" for the Super Admin only, global search, an alerts link, a read panel on every table, photo upload (2026-10-03).
 - My work queue gathers open records across the queues; reports download real CSVs; Scopes reads the live access settings; extra form fields; a separate not-found page (2026-10-03).

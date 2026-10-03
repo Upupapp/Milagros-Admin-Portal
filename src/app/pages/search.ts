@@ -12,8 +12,8 @@ import { Icon } from '../core/ui';
   selector: 'app-search',
   imports: [RouterLink, Icon],
   template: `
-    <section class="card stack rise" style="gap: 14px">
-      <h1 style="font-size: 22px; font-weight: 600">Search</h1>
+    <section class="card stack rise" style="gap: var(--s-3)">
+      <h1 style="font-size: var(--fs-xl); font-weight: 600">Search</h1>
       <form class="big" role="search" (submit)="$event.preventDefault(); go(box.value)">
         <label class="sr-only" for="big">Search the portal</label>
         <app-icon name="search" />
@@ -22,7 +22,7 @@ import { Icon } from '../core/ui';
       @if (q()) {
         <p class="muted" role="status">{{ hits().length }} {{ hits().length === 1 ? 'result' : 'results' }} for "{{ q() }}", from the {{ size() }} things you can open.</p>
         @if (hits().length) {
-          <div class="wrap" style="gap: 6px" role="group" aria-label="Filter results by kind">
+          <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter results by kind">
             <button type="button" class="chipb" [class.on]="!only()" [attr.aria-pressed]="!only()" (click)="only.set(null)">All {{ hits().length }}</button>
             @for (g of counts(); track g.type) {
               <button type="button" class="chipb" [class.on]="only() === g.type" [attr.aria-pressed]="only() === g.type" (click)="only.set(g.type)">{{ g.label }} {{ g.n }}</button>
@@ -35,8 +35,8 @@ import { Icon } from '../core/ui';
     </section>
 
     @for (g of groups(); track g.type) {
-      <section class="card stack rise d1" style="gap: 4px" [attr.aria-labelledby]="'g-' + g.type">
-        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: 6px"><h2 [id]="'g-' + g.type">{{ g.label }}</h2><span class="muted">{{ g.hits.length }}</span></div>
+      <section class="card stack rise d1" style="gap: var(--s-1)" [attr.aria-labelledby]="'g-' + g.type">
+        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: var(--s-1)"><h2 [id]="'g-' + g.type">{{ g.label }}</h2><span class="muted">{{ g.hits.length }}</span></div>
         @for (h of g.shown; track $index) {
           @if (h.scope) {
             <button type="button" class="hit" (click)="choose(h)"><app-icon [name]="h.icon" /><span><b>@for (p of mark(h.title); track $index) {<span [class.m]="p.hit">{{ p.text }}</span>}</b><small>{{ h.subtitle }}</small></span></button>
@@ -45,35 +45,35 @@ import { Icon } from '../core/ui';
           }
         }
         @if (g.hits.length > g.shown.length) {
-          <button type="button" class="btn small" style="align-self: flex-start; margin-top: 6px" (click)="expand(g.type)">Show all {{ g.hits.length }}</button>
+          <button type="button" class="btn small" style="align-self: flex-start; margin-top: var(--s-1)" (click)="expand(g.type)">Show all {{ g.hits.length }}</button>
         }
       </section>
     }
 
     @if (q() && !hits().length) {
-      <section class="card stack rise" style="gap: 10px">
+      <section class="card stack rise" style="gap: var(--s-2)">
         <h2>Nothing matches "{{ q() }}"</h2>
-        @if (suggestion()) { <p style="font-size: 14px">Did you mean <a [routerLink]="['/search']" [queryParams]="{ q: suggestion() }">{{ suggestion() }}</a>?</p> }
+        @if (suggestion()) { <p style="font-size: var(--fs-md)">Did you mean <a [routerLink]="['/search']" [queryParams]="{ q: suggestion() }">{{ suggestion() }}</a>?</p> }
         <p class="muted" style="line-height: 1.6">Search only covers the tabs, items and barangays in your access. Try fewer words, a reference number, or a barangay name.</p>
       </section>
     }
 
     @if (!q() && svc.recent().length) {
-      <section class="card stack rise d1" style="gap: 8px" aria-labelledby="rec-h">
+      <section class="card stack rise d1" style="gap: var(--s-2)" aria-labelledby="rec-h">
         <div class="wrap" style="justify-content: space-between; align-items: center"><h2 id="rec-h">Recent searches</h2><button type="button" class="btn small" (click)="svc.clearRecent()">Clear</button></div>
-        <div class="wrap" style="gap: 6px">
+        <div class="wrap" style="gap: var(--s-1)">
           @for (r of svc.recent(); track r) { <a class="chipb" [routerLink]="['/search']" [queryParams]="{ q: r }">{{ r }}</a> }
         </div>
       </section>
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 18px; }
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .big { position: relative; display: flex; align-items: center; color: var(--muted); } .big app-icon { position: absolute; left: 14px; }
-    .big input { width: 100%; min-height: 52px; padding: 0 16px 0 44px; border-radius: 14px; border: 1px solid var(--blue-100); background: var(--paper); color: var(--ink); font-size: 16px; }
-    .chipb { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; } .chipb.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
-    .hit { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 14px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; text-decoration: none; color: var(--ink); cursor: pointer; transition: background .15s ease; } .hit:hover { background: var(--paper); }
-    .hit app-icon { color: var(--blue); } .hit b { display: block; font-size: 14px; font-weight: 500; } .hit small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .big input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-lg); border: 1px solid var(--blue-100); background: var(--paper); color: var(--ink); font-size: var(--fs-lg); }
+    .chipb { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; } .chipb.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
+    .hit { width: 100%; min-height: var(--ctl-lg); display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) var(--s-2); border: 0; border-radius: var(--r-md); background: transparent; text-align: left; text-decoration: none; color: var(--ink); cursor: pointer; transition: background .15s ease; } .hit:hover { background: var(--paper); }
+    .hit app-icon { color: var(--blue); } .hit b { display: block; font-size: var(--fs-md); font-weight: 500; } .hit small { display: block; font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
     .m { background: var(--gold-50); color: var(--gold-800); border-radius: 3px; }
   `,
 })

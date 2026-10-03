@@ -1,0 +1,60 @@
+# Style standard
+
+One scale for the whole portal. The values live in `:root` in `src/styles.css`.
+`scripts/style-check.test.mjs` (part of `npm run check` and the pre-push gate) fails if a raw px value is
+used for a font size, gap, padding, margin, control height or corner.
+
+## Spacing: gaps, padding, margins
+
+| Token | Size | Use |
+|---|---|---|
+| `--s-0` | 2px | Between a label and its caption |
+| `--s-1` | 4px | Inside tight groups, pill padding |
+| `--s-2` | 8px | Between related items; table cell padding; button gaps |
+| `--s-3` | 12px | Between sections inside a card; between cards in a grid |
+| `--s-4` | 16px | Card padding; page gutter on phones |
+| `--s-5` | 20px | Page gutter on desktop; banner side padding |
+| `--s-6` | 24px | Large panels (sign-in) |
+| `--s-7` | 32px | Bottom of a page; room for an icon inside an input |
+| `--s-8` | 40px | Room for a large icon inside an input |
+
+## Type
+
+| Token | Size | Use |
+|---|---|---|
+| `--fs-xs` | 12px | Captions, hints, table headers, pills |
+| `--fs-sm` | 13px | Table cells, secondary text |
+| `--fs-md` | 14px | Body text, buttons, inputs (the default) |
+| `--fs-lg` | 16px | Card headings |
+| `--fs-xl` | 20px | Figures on stat tiles, panel titles |
+| `--fs-2xl` | 22px | Page title in the banner |
+| `--fs-3xl` | 26px | Dashboard hero and large figures |
+
+Weights: 400 body, 500 emphasis, 600 only for headings and large figures. Line height 1.45.
+
+## Controls: heights of buttons, inputs, rows
+
+| Token | Mouse | Touch | Use |
+|---|---|---|---|
+| `--ctl-sm` | 32px | 40px | Small buttons, filter pills, sub-menu links, avatars |
+| `--ctl` | 36px | 44px | Buttons, inputs, selects, menu tabs, icon tiles |
+| `--ctl-lg` | 44px | 48px | Search results, large avatars, banner icon |
+| `--ctl-xl` | 52px | 56px | Sign-in accounts, large choices |
+
+Touch sizes apply on devices with a coarse pointer, so targets stay finger-sized on phones.
+
+## Corners
+
+| Token | Size | Use |
+|---|---|---|
+| `--r-sm` | 6px | Small tiles, highlights |
+| `--r-md` | 8px | Buttons, inputs, list rows |
+| `--r-lg` | 12px | Cards, banners, panels |
+
+Pills and avatars are fully round.
+
+## Layout rules
+
+- Cards are 16px inside, 12px apart.
+- A page is: banner, sub-function pills, four figures, toolbar, content, each 12px apart.
+- Colours are the tokens at the top of `src/styles.css`; do not add new ones.

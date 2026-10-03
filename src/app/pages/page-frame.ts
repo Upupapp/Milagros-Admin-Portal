@@ -17,11 +17,11 @@ import { Icon } from '../core/ui';
         <path d="M0 210 C 120 170, 220 240, 340 200 S 520 190, 600 215 L 600 240 L 0 240 Z" fill="#12203F" />
       </svg>
       <span class="chip"><app-icon [name]="tab().icon" [size]="24" /></span>
-      <div class="stack" style="flex: 1 1 320px; gap: 4px">
+      <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
         <h1>{{ title() }}</h1>
         <p>{{ desc() }}</p>
       </div>
-      <div class="wrap" style="gap: 10px; align-items: center">
+      <div class="wrap" style="gap: var(--s-2); align-items: center">
         <span class="pill plain" style="background: var(--navy-700); color: var(--blue-100); font-weight: 400">Sample data</span>
         @if (action()) {
           <button type="button" class="btn gold" (click)="act.emit()">{{ action() }}</button>
@@ -46,7 +46,7 @@ import { Icon } from '../core/ui';
       </section>
     }
   `,
-  styles: `:host { display: flex; flex-direction: column; gap: 18px; }`,
+  styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }`,
 })
 export class PageFrame {
   private readonly access = inject(AccessService);

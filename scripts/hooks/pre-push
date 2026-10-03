@@ -2,7 +2,7 @@
 # The local gate: there is no CI. Refuses the push if the tests or the build fail.
 set -e
 cd "$(git rev-parse --show-toplevel)"
-node --test scripts/netlify-ignore.test.mjs
+node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs
 npx ng test --watch=false
 npx ng build
 echo "pre-push: OK"

@@ -20,16 +20,16 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
     <app-page-frame [tab]="tab" active="permissions" title="Permissions"
       desc="Choose where a person works, which tabs they open, which sub functions and items inside each tab, and what they may do. Access is given tab by tab, never by cluster." />
 
-    <section class="card wrap rise d1" style="align-items: center; gap: 12px 20px">
-      <label class="stack" style="gap: 6px; font-size: 13px; color: var(--slate)">Person
+    <section class="card wrap rise d1" style="align-items: center; gap: var(--s-2) var(--s-4)">
+      <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Person
         <select class="select" [value]="person().id" (change)="personId.set($any($event.target).value)">
           @for (p of editable(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
         </select>
       </label>
-      <label class="stack" style="gap: 6px; font-size: 13px; color: var(--slate)">Name
+      <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Name
         <input class="select" type="text" [value]="person().name" (change)="rename($any($event.target).value)" />
       </label>
-      <label class="stack" style="gap: 6px; font-size: 13px; color: var(--slate)">Role label
+      <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Role label
         <input class="select" type="text" [value]="person().role" (change)="setRole($any($event.target).value)" />
       </label>
       @if (removable()) { <button type="button" class="btn small danger" (click)="removePerson()">Remove this person</button> }
@@ -37,15 +37,15 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
       <button type="button" class="btn small" (click)="reset()">Reset sample access</button>
     </section>
 
-    <section class="card stack rise d2" style="gap: 12px" aria-labelledby="w-h">
+    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="w-h">
       <h2 id="w-h"><span class="step">1</span>Where: level of access</h2>
-      <div class="wrap" style="gap: 10px">
+      <div class="wrap" style="gap: var(--s-2)">
         <button type="button" class="choice" [class.on]="!isBrgy()" [attr.aria-pressed]="!isBrgy()" (click)="setScope('lgu')"><b>Whole LGU</b><span>All 27 barangays, and LGU-wide tabs</span></button>
         <button type="button" class="choice" [class.on]="isBrgy()" [attr.aria-pressed]="isBrgy()" (click)="setScope([])"><b>Specific barangays</b><span>Only residents, requests and reports from the ones chosen</span></button>
       </div>
       @if (isBrgy()) {
         <span class="muted">{{ picked().length }} of 27 barangays chosen</span>
-        <div class="wrap" style="gap: 6px">
+        <div class="wrap" style="gap: var(--s-1)">
           @for (b of barangays; track b) {
             <button type="button" class="tag" [class.on]="picked().includes(b)" [attr.aria-pressed]="picked().includes(b)" (click)="toggleBarangay(b)">{{ b }}</button>
           }
@@ -53,10 +53,10 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
       }
     </section>
 
-    <div class="wrap" style="gap: 16px; align-items: flex-start">
-      <section class="card stack rise d3" style="flex: 1 1 280px; max-width: 360px; gap: 4px" aria-labelledby="t-h">
+    <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+      <section class="card stack rise d3" style="flex: 1 1 280px; max-width: 360px; gap: var(--s-1)" aria-labelledby="t-h">
         <h2 id="t-h"><span class="step">2</span>Which tabs</h2>
-        <p class="muted" style="margin: 6px 0">Tick a tab to let them open it, then choose it to set what is inside.</p>
+        <p class="muted" style="margin: var(--s-1) 0">Tick a tab to let them open it, then choose it to set what is inside.</p>
         @for (c of clusters(); track c.label) {
           <div class="cluster"><span>{{ c.label }}</span><small>{{ c.on }} of {{ c.tabs.length }} on</small></div>
           @for (t of c.tabs; track t.key) {
@@ -68,7 +68,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
         }
       </section>
 
-      <section class="card stack rise d3" style="flex: 999 1 520px; min-width: 0; gap: 12px" aria-labelledby="i-h">
+      <section class="card stack rise d3" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="i-h">
         <h2 id="i-h"><span class="step">3</span>Sub functions, items and actions: {{ current().label }}</h2>
         @if (!grant()) {
           <p class="hint">This tab is off for this person. Tick it on the left to choose what is inside.</p>
@@ -76,7 +76,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
           @if (isBrgy() && current().lguOnly) { <p class="hint warn">This tab has no barangay data, so it applies to the whole LGU even for a barangay-scoped person.</p> }
           <fieldset>
             <legend>Sub functions they can open</legend>
-            <div class="wrap" style="gap: 4px 20px">
+            <div class="wrap" style="gap: var(--s-1) var(--s-4)">
               @for (s of current().subs; track s.slug) {
                 <label class="check"><input type="checkbox" [checked]="grant()!.subs.includes(s.slug)" (change)="toggleSub(s.slug)" /><span>{{ s.label }}</span></label>
               }
@@ -118,28 +118,28 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
     </section>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 18px; }
-    h2 { display: flex; align-items: center; gap: 10px; }
-    .step { width: 24px; height: 24px; border-radius: 7px; background: var(--navy); color: var(--gold); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    h2 { display: flex; align-items: center; gap: var(--s-2); }
+    .step { width: 24px; height: 24px; border-radius: var(--r-sm); background: var(--navy); color: var(--gold); font-size: var(--fs-xs); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
     .step.gold { background: var(--gold); color: var(--navy); }
-    .select { min-height: 44px; min-width: 200px; padding: 0 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; }
-    .choice { flex: 1 1 240px; max-width: 380px; min-height: 64px; padding: 10px 16px; border-radius: 12px; border: 1px solid #cbd5e1; background: var(--white); color: var(--text); text-align: left; cursor: pointer; }
-    .choice b { display: block; font-size: 14px; font-weight: 500; color: var(--ink); } .choice span { font-size: 12px; }
+    .select { min-height: var(--ctl); min-width: 200px; padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+    .choice { flex: 1 1 240px; max-width: 380px; min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid #cbd5e1; background: var(--white); color: var(--text); text-align: left; cursor: pointer; }
+    .choice b { display: block; font-size: var(--fs-md); font-weight: 500; color: var(--ink); } .choice span { font-size: var(--fs-xs); }
     .choice.on { border: 2px solid var(--blue); background: var(--blue-50); }
-    .tag { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: var(--white); color: var(--text); font-size: 13px; cursor: pointer; }
+    .tag { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #cbd5e1; background: var(--white); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
     .tag.on { border-color: var(--blue); background: var(--blue); color: var(--white); }
-    .cluster { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 10px 4px; border-top: 1px solid #e2e8f0; margin-top: 6px; }
-    .cluster span { font-size: 11px; font-weight: 500; letter-spacing: 1.1px; text-transform: uppercase; color: var(--blue-800); } .cluster small { font-size: 11px; color: var(--muted); }
-    .tabrow { display: flex; align-items: center; gap: 10px; padding: 2px 10px; border-radius: 10px; } .tabrow.sel { background: var(--blue-50); box-shadow: inset 3px 0 0 var(--blue); }
-    .tabrow button { flex: 1; min-height: 40px; border: 0; background: transparent; text-align: left; font-size: 14px; color: var(--ink); cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .tabrow small { font-size: 12px; color: var(--blue-800); }
+    .cluster { display: flex; justify-content: space-between; align-items: baseline; padding: var(--s-2) var(--s-2) var(--s-1); border-top: 1px solid #e2e8f0; margin-top: var(--s-1); }
+    .cluster span { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 1.1px; text-transform: uppercase; color: var(--blue-800); } .cluster small { font-size: var(--fs-xs); color: var(--muted); }
+    .tabrow { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-0) var(--s-2); border-radius: var(--r-md); } .tabrow.sel { background: var(--blue-50); box-shadow: inset 3px 0 0 var(--blue); }
+    .tabrow button { flex: 1; min-height: var(--ctl); border: 0; background: transparent; text-align: left; font-size: var(--fs-md); color: var(--ink); cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
+    .tabrow small { font-size: var(--fs-xs); color: var(--blue-800); }
     input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); cursor: pointer; }
-    fieldset { margin: 0; padding: 10px 14px 12px; border: 1px solid #e2e8f0; border-radius: 12px; } legend { padding: 0 6px; font-size: 12px; color: var(--blue-800); }
-    .check { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; cursor: pointer; }
-    tr.group td { padding: 14px 8px 4px; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--blue-800); } tr.group:hover { background: transparent; }
-    .hint { padding: 12px 14px; border-radius: 12px; background: var(--paper); color: var(--slate); font-size: 13px; } .hint.warn { background: var(--gold-50); color: var(--gold-800); }
-    .summary { display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: var(--radius); background: var(--navy); color: var(--white); }
-    .summary h2 { font-size: 16px; font-weight: 600; } .summary p { font-size: 14px; line-height: 1.55; color: var(--blue-100); } .summary b { color: var(--gold); font-weight: 500; }
+    fieldset { margin: 0; padding: var(--s-2) var(--s-3) var(--s-2); border: 1px solid #e2e8f0; border-radius: var(--r-md); } legend { padding: 0 var(--s-1); font-size: var(--fs-xs); color: var(--blue-800); }
+    .check { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); font-size: var(--fs-sm); cursor: pointer; }
+    tr.group td { padding: var(--s-3) var(--s-2) var(--s-1); font-size: var(--fs-xs); letter-spacing: .8px; text-transform: uppercase; color: var(--blue-800); } tr.group:hover { background: transparent; }
+    .hint { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--slate); font-size: var(--fs-sm); } .hint.warn { background: var(--gold-50); color: var(--gold-800); }
+    .summary { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--radius); background: var(--navy); color: var(--white); }
+    .summary h2 { font-size: var(--fs-lg); font-weight: 600; } .summary p { font-size: var(--fs-md); line-height: 1.55; color: var(--blue-100); } .summary b { color: var(--gold); font-weight: 500; }
   `,
 })
 export class AccessEditor {

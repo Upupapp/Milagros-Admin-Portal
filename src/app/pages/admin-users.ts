@@ -12,7 +12,7 @@ import { PageFrame } from './page-frame';
   template: `
     <app-page-frame [tab]="tab" active="admin-users" title="Admin users" [stats]="stats()" action="Invite an admin" (act)="invite()"
       desc="Everyone who can sign in to this portal. Open a person to choose their tabs, sub functions, items, and whether they see the whole LGU or only some barangays." />
-    <section class="card stack rise d2" style="gap: 8px" aria-labelledby="u-h">
+    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="u-h">
       <h2 id="u-h">Admin users</h2>
       <div class="scroll-x">
         <table style="min-width: 720px">
@@ -20,10 +20,10 @@ import { PageFrame } from './page-frame';
           <tbody>
             @for (r of rows(); track r.id) {
               <tr>
-                <td><span class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap"><span class="avatar" [class]="'avatar tone-' + (r.superAdmin ? 'navy' : 'blue')">{{ r.initials }}</span><span style="font-weight: 500">{{ r.name }}</span></span></td>
+                <td><span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar" [class]="'avatar tone-' + (r.superAdmin ? 'navy' : 'blue')">{{ r.initials }}</span><span style="font-weight: 500">{{ r.name }}</span></span></td>
                 <td style="color: var(--slate)">{{ r.role }}</td>
                 <td><span class="pill plain" [class]="'pill plain tone-' + (r.lgu ? 'gold' : 'blue')"><app-icon name="pin" [size]="12" />{{ r.scope }}</span></td>
-                <td><span class="wrap" style="align-items: center; gap: 8px; flex-wrap: nowrap"><span class="track" style="width: 56px"><span class="grow" [style.width.%]="r.pct"></span></span><span style="color: var(--slate)">{{ r.tabs }} of 14</span></span></td>
+                <td><span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="track" style="width: 56px"><span class="grow" [style.width.%]="r.pct"></span></span><span style="color: var(--slate)">{{ r.tabs }} of 14</span></span></td>
                 <td style="text-align: right">
                   @if (r.superAdmin) { <span class="muted">Always full access</span> } @else { <button type="button" class="btn small" (click)="edit(r.id)">Edit access</button> }
                 </td>
@@ -35,7 +35,7 @@ import { PageFrame } from './page-frame';
       <p class="muted">Access is given tab by tab. Use "View the portal as" in the top bar to see exactly what a person sees.</p>
     </section>
   `,
-  styles: `:host { display: flex; flex-direction: column; gap: 18px; }`,
+  styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }`,
 })
 export class AdminUsers {
   private readonly access = inject(AccessService);

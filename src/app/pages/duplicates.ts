@@ -32,20 +32,20 @@ const PAIRS: Pair[] = [
   template: `
     <app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [desc]="config.desc" [stats]="config.stats" />
     @for (p of pairs(); track p.ref) {
-      <section class="card stack rise d2" style="gap: 14px" [attr.aria-label]="p.ref">
-        <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
+      <section class="card stack rise d2" style="gap: var(--s-3)" [attr.aria-label]="p.ref">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
           <h2>{{ p.ref }} · Brgy. {{ p.barangay }}</h2>
           <span class="pill" [class]="'pill tone-' + (p.outcome ? 'green' : 'gold')">{{ p.outcome || 'Possible duplicate' }}</span>
         </div>
         <div class="grid">
           @for (s of p.sides; track $index) {
             <div class="side lift">
-              <div class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap">
-                <span class="avatar" [class]="'avatar tone-' + (s.verified ? 'green' : 'gold')" style="width: 44px; height: 44px; font-size: 14px">{{ initialsOf(s.name) }}</span>
-                <div class="stack" style="gap: 2px"><span style="font-size: 15px; font-weight: 500">{{ s.name }}</span><span class="muted">{{ s.kind }}</span></div>
+              <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
+                <span class="avatar" [class]="'avatar tone-' + (s.verified ? 'green' : 'gold')" style="width: var(--ctl-lg); height: var(--ctl-lg); font-size: var(--fs-md)">{{ initialsOf(s.name) }}</span>
+                <div class="stack" style="gap: var(--s-0)"><span style="font-size: var(--fs-md); font-weight: 500">{{ s.name }}</span><span class="muted">{{ s.kind }}</span></div>
               </div>
               @for (f of s.fields; track f[0]; let i = $index) {
-                <div class="wrap" style="justify-content: space-between; gap: 10px; font-size: 13px; flex-wrap: nowrap">
+                <div class="wrap" style="justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); flex-wrap: nowrap">
                   <span style="color: var(--muted)">{{ f[0] }}</span>
                   <span [class.same]="p.same[i]" style="font-weight: 500; text-align: right">{{ f[1] }}@if (p.same[i]) { <span class="sr-only"> (matches)</span> }</span>
                 </div>
@@ -55,7 +55,7 @@ const PAIRS: Pair[] = [
         </div>
         <p class="muted">Details in green are the same on both accounts.</p>
         @if (!p.outcome) {
-          <div class="wrap" style="gap: 8px">
+          <div class="wrap" style="gap: var(--s-2)">
             <button type="button" class="btn primary" [disabled]="!canDecide()" (click)="decide(p.ref, 'Same person: verified account kept')">Same person: keep the verified account</button>
             <button type="button" class="btn" [disabled]="!canDecide()" (click)="decide(p.ref, 'Different people')">Different people</button>
           </div>
@@ -66,9 +66,9 @@ const PAIRS: Pair[] = [
     @if (!pairs().length) { <p class="card muted">No flagged pairs in your barangays.</p> }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 18px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-    .side { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--white); }
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s-2); }
+    .side { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); }
     .same { color: var(--green); }
   `,
 })

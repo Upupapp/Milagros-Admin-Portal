@@ -50,7 +50,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
               <input type="search" [value]="query()" (input)="query.set($any($event.target).value)" placeholder="Search this page" />
             </label>
             @if (statuses().length > 1) {
-              <div class="wrap" style="gap: 6px" role="group" aria-label="Filter by status">
+              <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
                 @for (s of ['All'].concat(statuses()); track s) {
                   <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button>
                 }
@@ -86,7 +86,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                 </label>
               }
             </div>
-            <div class="wrap" style="gap: 8px">
+            <div class="wrap" style="gap: var(--s-2)">
               <button type="button" class="btn primary" [disabled]="!editorValid()" (click)="save()">Save</button>
               <button type="button" class="btn" (click)="editor.set(null)">Cancel</button>
               @if (e.idx >= 0) { <button type="button" class="btn danger" (click)="remove()">Remove</button> }
@@ -96,9 +96,9 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
         }
 
         @if (p.cols) {
-          <div class="wrap" style="gap: 16px; align-items: flex-start">
-            <section class="card stack rise d2" style="flex: 999 1 520px; min-width: 0; gap: 8px" aria-labelledby="t-h">
-              <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
+          <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+            <section class="card stack rise d2" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="t-h">
+              <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
                 <h2 id="t-h">{{ p.title }}</h2>
                 <span class="muted">{{ rows().length }} shown · {{ p.hint }}</span>
               </div>
@@ -117,7 +117,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                           <td>
                             @switch (c.type) {
                               @case ('name') {
-                                <span class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(row.cells[i]) }}</span>
+                                <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(row.cells[i]) }}</span>
                                   @if (i === 0) { <button type="button" class="link" (click)="openRow(row); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
                                 </span>
                               }
@@ -127,7 +127,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                               @case ('muted') { <span style="color: var(--muted)">{{ row.cells[i] }}</span> }
                               @case ('pill') { <span class="pill" [class]="'pill tone-' + tone(row.cells[i])">{{ row.cells[i] }}</span> }
                               @case ('bar') {
-                                <span class="wrap" style="align-items: center; gap: 10px; flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="row.cells[row.cells.length - 1]" style="background: var(--blue-300)"></span></span><span style="color: var(--slate)">{{ row.cells[i] }}</span></span>
+                                <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="row.cells[row.cells.length - 1]" style="background: var(--blue-300)"></span></span><span style="color: var(--slate)">{{ row.cells[i] }}</span></span>
                               }
                               @default { <span style="color: var(--slate)">{{ row.cells[i] }}</span> }
                             }
@@ -142,15 +142,15 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                 </table>
               </div>
               @if (!rows().length) { <p class="empty">Nothing matches here. Clear the search or filter, or check your barangays and items.</p> }
-              @if (p.note) { <p class="muted" style="line-height: 1.5; margin-top: 6px">{{ p.note }}</p> }
+              @if (p.note) { <p class="muted" style="line-height: 1.5; margin-top: var(--s-1)">{{ p.note }}</p> }
             </section>
 
             @if (detail(); as d) {
-              <section class="card stack rise d3" style="flex: 1 1 320px; gap: 16px" aria-labelledby="d-h" aria-live="polite">
-                <div class="stack" style="gap: 4px">
+              <section class="card stack rise d3" style="flex: 1 1 320px; gap: var(--s-3)" aria-labelledby="d-h" aria-live="polite">
+                <div class="stack" style="gap: var(--s-1)">
                   <span class="muted">{{ d.id }}</span>
-                  <h2 id="d-h" style="font-size: 18px">{{ d.title }}</h2>
-                  <span style="font-size: 13px; color: var(--slate)">{{ d.meta }}</span>
+                  <h2 id="d-h" style="font-size: var(--fs-lg)">{{ d.title }}</h2>
+                  <span style="font-size: var(--fs-sm); color: var(--slate)">{{ d.meta }}</span>
                 </div>
                 <span class="pill" [class]="'pill tone-' + tone(d.status)" style="align-self: flex-start">{{ d.status }}</span>
                 @if (d.stage >= 0) {
@@ -159,17 +159,17 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                   </ol>
                 }
                 @if (d.checks.length) {
-                  <div class="stack" style="gap: 10px">
+                  <div class="stack" style="gap: var(--s-2)">
                     @for (c of d.checks; track c.label) {
-                      <div class="wrap" style="align-items: center; gap: 10px; font-size: 13px; flex-wrap: nowrap">
-                        <span class="chip" [class]="'chip tone-' + (c.ok ? 'green' : 'gold')" style="width: 26px; height: 26px; border-radius: 8px"><app-icon [name]="c.ok ? 'tick' : 'alert'" [size]="14" /></span>
+                      <div class="wrap" style="align-items: center; gap: var(--s-2); font-size: var(--fs-sm); flex-wrap: nowrap">
+                        <span class="chip" [class]="'chip tone-' + (c.ok ? 'green' : 'gold')" style="width: 26px; height: 26px; border-radius: var(--r-sm)"><app-icon [name]="c.ok ? 'tick' : 'alert'" [size]="14" /></span>
                         <span style="flex: 1; color: var(--text)">{{ c.label }}</span><span class="muted">{{ c.note }}</span>
                       </div>
                     }
                   </div>
                 }
                 @if (d.steps.length) {
-                  <div class="wrap" style="gap: 8px">
+                  <div class="wrap" style="gap: var(--s-2)">
                     @for (step of d.steps; track step.label) {
                       <button type="button" class="btn" [class.primary]="$first && step.allowed" [class.danger]="step.danger" [disabled]="!step.allowed" (click)="apply(d, step)">{{ step.label }}</button>
                     }
@@ -179,18 +179,18 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                   <p class="muted">Nothing more to do on this record.</p>
                 }
                 @if (store.log().length) {
-                  <div class="stack" style="gap: 6px; padding-top: 12px; border-top: 1px solid var(--line)">
+                  <div class="stack" style="gap: var(--s-1); padding-top: var(--s-2); border-top: 1px solid var(--line)">
                     <span class="muted">This session</span>
-                    @for (e of store.log().slice(0, 4); track $index) { <span style="font-size: 13px; color: var(--text)"><b style="font-weight: 500; color: var(--ink)">{{ e.who }}</b> {{ e.text }}</span> }
+                    @for (e of store.log().slice(0, 4); track $index) { <span style="font-size: var(--fs-sm); color: var(--text)"><b style="font-weight: 500; color: var(--ink)">{{ e.who }}</b> {{ e.text }}</span> }
                   </div>
                 }
               </section>
             }
 
             @if (record(); as v) {
-              <section class="card stack rise" style="flex: 1 1 300px; gap: 12px" aria-labelledby="v-h" aria-live="polite">
-                <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px; flex-wrap: nowrap">
-                  <h2 id="v-h" style="font-size: 18px">{{ v.title }}</h2>
+              <section class="card stack rise" style="flex: 1 1 300px; gap: var(--s-2)" aria-labelledby="v-h" aria-live="polite">
+                <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2); flex-wrap: nowrap">
+                  <h2 id="v-h" style="font-size: var(--fs-lg)">{{ v.title }}</h2>
                   <button type="button" class="btn small" (click)="viewing.set(null)">Close</button>
                 </div>
                 <dl class="facts">
@@ -201,11 +201,11 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
             }
 
             @if (p.side; as side) {
-              <section class="card stack rise d3" style="flex: 1 1 280px; gap: 12px" aria-labelledby="s-h">
+              <section class="card stack rise d3" style="flex: 1 1 280px; gap: var(--s-2)" aria-labelledby="s-h">
                 <h2 id="s-h">{{ side.title }}</h2>
                 @for (x of side.items; track x[0]) {
-                  <div class="stack" style="gap: 6px">
-                    <div class="wrap" style="justify-content: space-between; gap: 10px; font-size: 13px; flex-wrap: nowrap"><span style="color: var(--text)">{{ x[0] }}</span><span style="font-weight: 500; text-align: right">{{ x[1] }}</span></div>
+                  <div class="stack" style="gap: var(--s-1)">
+                    <div class="wrap" style="justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); flex-wrap: nowrap"><span style="color: var(--text)">{{ x[0] }}</span><span style="font-weight: 500; text-align: right">{{ x[1] }}</span></div>
                     @if (x.length > 2) { <div class="track"><span class="grow" [style.width.%]="x[2]"></span></div> }
                   </div>
                 }
@@ -220,20 +220,20 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
             @for (c of cards(); track $index; let i = $index) {
               <article class="tile rise lift d2">
                 @if (c.img) { <div class="zoom"><img [src]="c.img" [alt]="c.alt ?? ''" loading="lazy" /></div> }
-                <div class="stack" style="gap: 8px; padding: 16px">
-                  <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
+                <div class="stack" style="gap: var(--s-2); padding: var(--s-3)">
+                  <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
                     @if (c.tag) { <span class="pill plain tone-blue" style="font-weight: 400">{{ c.tag }}</span> }
                     @if (c.status) { <span class="pill" [class]="'pill tone-' + tone(c.status)">{{ c.status }}</span> }
                   </div>
-                  <h2 style="font-size: 15px; font-weight: 500; line-height: 1.4">{{ c.title }}</h2>
-                  @if (c.sub) { <span style="font-size: 13px; color: var(--slate)">{{ c.sub }}</span> }
+                  <h2 style="font-size: var(--fs-md); font-weight: 500; line-height: 1.4">{{ c.title }}</h2>
+                  @if (c.sub) { <span style="font-size: var(--fs-sm); color: var(--slate)">{{ c.sub }}</span> }
                   @if (c.extra?.['date']) { <span class="when"><app-icon name="calendar" [size]="14" />{{ dateOf(c) }}</span> }
                   @if (c.extra?.['body']) { <p class="body">{{ c.extra?.['body'] }}</p> }
                   @for (line of c.lines ?? []; track $index; let first = $first) {
-                    <span [style.font-weight]="first ? 500 : 400" [style.color]="first ? 'var(--ink)' : 'var(--slate)'" style="font-size: 13px">{{ line }}</span>
+                    <span [style.font-weight]="first ? 500 : 400" [style.color]="first ? 'var(--ink)' : 'var(--slate)'" style="font-size: var(--fs-sm)">{{ line }}</span>
                   }
                   @if (canWrite()) {
-                    <div class="wrap" style="gap: 8px">
+                    <div class="wrap" style="gap: var(--s-2)">
                       <button type="button" class="btn small" (click)="startEditCard(i)">{{ p.rowAction || 'Edit' }}</button>
                       <button type="button" class="btn small" [disabled]="i === 0" (click)="moveCard(i, -1)" [attr.aria-label]="'Move ' + c.title + ' earlier'">Earlier</button>
                       <button type="button" class="btn small" [disabled]="i === cards().length - 1" (click)="moveCard(i, 1)" [attr.aria-label]="'Move ' + c.title + ' later'">Later</button>
@@ -251,28 +251,28 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 18px; }
-    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
-    .search input { width: 100%; min-height: 40px; padding: 0 12px 0 36px; border-radius: 10px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 13px; }
-    .filter { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: 12px; cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
-    .notice { padding: 10px 14px; border-radius: 12px; background: var(--blue-50); color: var(--blue-800); font-size: 13px; } .notice.ok { background: var(--green-50); color: var(--green); }
-    .empty { padding: 14px; border-radius: 12px; background: var(--paper); color: var(--muted); font-size: 13px; }
-    .editor { gap: 14px; border-color: var(--blue-100); box-shadow: 0 12px 28px rgba(11, 23, 48, .08); }
-    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--slate); }
-    .field.wide { grid-column: 1 / -1; } .field textarea { padding: 10px 12px; border-radius: 10px; border: 1px solid #e2e8f0; color: var(--ink); font-size: 14px; line-height: 1.5; resize: vertical; }
-    .when { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--blue-800); } .body { font-size: 13px; line-height: 1.5; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .field input, .field select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
+    .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
+    .empty { padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
+    .editor { gap: var(--s-3); border-color: var(--blue-100); box-shadow: 0 12px 28px rgba(11, 23, 48, .08); }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-2); }
+    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
+    .field.wide { grid-column: 1 / -1; } .field textarea { padding: var(--s-2) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; color: var(--ink); font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
+    .when { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--blue-800); } .body { font-size: var(--fs-sm); line-height: 1.5; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .field input, .field select { min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
     .tile .zoom { aspect-ratio: 16 / 9; } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .facts { margin: 0; display: flex; flex-direction: column; gap: 10px; } .facts div { display: flex; flex-direction: column; gap: 2px; } .facts dt { font-size: 12px; color: var(--muted); } .facts dd { margin: 0; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
-    .upload { font-size: 12px; color: var(--muted); }
+    .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); } .facts div { display: flex; flex-direction: column; gap: var(--s-0); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
+    .upload { font-size: var(--fs-xs); color: var(--muted); }
     tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--blue-50); }
-    .link { min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; }
-    .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted); }
-    .steps li { display: flex; align-items: center; gap: 10px; } .steps .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #cbd5e1; flex: none; }
+    .link { min-height: var(--ctl); padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; text-align: left; }
+    .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+    .steps li { display: flex; align-items: center; gap: var(--s-2); } .steps .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #cbd5e1; flex: none; }
     .steps li.done .dot { background: var(--blue); border-color: var(--blue); } .steps li.now { color: var(--ink); font-weight: 500; }
   `,
 })

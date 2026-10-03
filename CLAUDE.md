@@ -9,6 +9,8 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
   cluster. Change the rules in `core/access.ts` and keep `access.spec.ts` and `shell.spec.ts` passing.
 - **Weights:** 400 body, 500 emphasis, 600 only for headings and large figures. Colours are the tokens in
   `src/styles.css`; do not add new ones.
+- **One scale** for spacing (`--s-*`), type (`--fs-*`), control heights (`--ctl-*`) and corners (`--r-*`), in
+  `src/styles.css` and `docs/STYLE.md`. Never write raw px for these; `scripts/style-check.test.mjs` fails if you do.
 - **Deploying costs credits.** Keep `netlify.toml`'s build command minimal and the build-skip defaulting to
   build. No CI workflows. Run `npm run check` before a push; the pre-push hook does it too.
 - The deploy protocol in `/Users/user/CLAUDE.md` applies to every push. Pushing needs the owner's approval.
