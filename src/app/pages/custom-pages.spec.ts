@@ -27,7 +27,7 @@ describe('duplicate accounts', () => {
 
   it('gives a view-only person no decision', async () => {
     const { body } = await open('/residents/duplicate-accounts', 'viewer');
-    const buttons = Array.from(body.querySelectorAll<HTMLButtonElement>('main section.card .btn'));
+    const buttons = Array.from(body.querySelectorAll<HTMLButtonElement>('main section.card button.btn'));
     expect(buttons.every((b) => b.disabled)).toBe(true);
   });
 });

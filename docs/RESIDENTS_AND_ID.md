@@ -1,0 +1,62 @@
+# Residents and Digital ID: inner pages and flows
+
+Tabs 2 and 3. Each list row opens a page of its own; nothing is edited in a side form any more.
+Fields, option lists and wording follow the mobile app (`lib/models/resident_profile.dart`,
+`lib/models/government_id_type.dart`, `lib/screens/auth/register_screen.dart`).
+
+## One record per resident
+
+`core/resident-store.ts` builds one record per resident from the sample rows of the registry, the
+verification queue, rejections, households and Resident IDs, so every list describes the same person.
+Decisions made on a resident's page flow back into those lists (`PageData.withResidents`).
+All values are samples; mobile numbers are masked and cannot be dialled.
+
+## Pages
+
+| Address | Reached from | What it holds |
+|---|---|---|
+| `/residents/resident/<id>` | Registry, verification queue, rejections, household, ID page | Tabs: Profile, Verification, Household, Requests, Digital ID, History |
+| `/residents/resident/<id>/review` | "Start the review" on the queue or the Verification tab | Five-step review: details, valid ID, face check, residency, decision |
+| `/residents/household/<id>` | Households list, a resident's Household tab | Tabs: Members, Residence and utilities, Families |
+| `/digital-id/card/<id>` | Resident IDs list, a resident's Digital ID tab, a QR check | Tabs: Card (front and back), Wallet, QR checks, History; suspend, reinstate, reissue |
+| `/digital-id/issue` | "Issue an ID" on Resident IDs, "Reissue" on an ID | Three-step stepper: resident, check the details, validity |
+| `/digital-id/wallet/<type>` | Government ID wallet list, a wallet row on an ID | What the app asks for that ID type, and the residents who added one |
+| `/digital-id/scan/<n>` | QR scan log, an ID's QR checks | Result and why, where and when, what the scanner read |
+
+## Verification
+
+```
+Pending Review ─▶ review ─▶ Verified   (Resident ID issued; Dokyu, Tulong and the Digital ID unlock)
+                     └────▶ Rejected ─▶ resident resubmits ─▶ Resubmitted ─▶ review again
+```
+
+- There is no one-click approval. The queue's side panel leads to the review.
+- Approve opens only when all six checks are ticked.
+- Reject needs a reason the resident reads and what to fix. The first standard reason is the app's own.
+- The app has no separate appeal: a rejected resident resubmits, and it is reviewed again.
+- Needs the **Verify** action on *Verification queue*.
+
+## Correcting a resident's details
+
+Profile tab, **Correct details**. The name is locked, as in the app. The app's own messages are used when a
+required detail is missing. Needs the **Edit** action on *Resident registry*. Each correction is in History.
+
+## Resident ID
+
+- Issued automatically on verification; the number is the resident's account number, as in the app.
+- **Suspend** needs a reason; the resident keeps their account and a QR check reads "Suspended". **Reinstate**
+  undoes it. Both need the **Suspend** action on *Milagros Resident ID*.
+- **Reissue** gives a new validity (1, 3 or 5 years) and needs the **Issue** action.
+- Wallet IDs are typed in by the resident and are never verified; numbers are masked.
+
+## Who sees what
+
+A resident, household or ID outside the person's barangays does not open. An ID type page needs View on
+that type. The scan page needs the QR scan log.
+
+## Not built
+
+- ID and face photos: the demo keeps none, so the review shows placeholders.
+- Editing a household from the portal: the resident owns it in the app.
+- Duplicate decisions do not yet change either account's status.
+- A change of name.

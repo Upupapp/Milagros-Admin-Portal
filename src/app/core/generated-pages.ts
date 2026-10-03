@@ -12,7 +12,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "All residents", hint: "Newest activity first",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Joined", key: "joined", type: "muted" }, { head: "Requests", key: "req", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Perlita Quiambao', 'Matanglad', 'Mar 2024', 4, 'Verified'], ['Nicanor Sarmiento', 'Tawad', 'Mar 2024', 2, 'Unverified'], ['Anacleto Dimaculangan', 'Bacolod', 'Apr 2024', 1, 'Rejected'], ['Sample Resident 04', 'Poblacion East', 'Jan 2025', 3, 'Verified'], ['Sample Resident 05', 'Jamorawon', 'Feb 2025', 2, 'Verified'], ['Sample Resident 06', 'Bangad', 'Sep 2026', 0, 'Unverified'], ['Sample Resident 07', 'Jamorawon', 'Jun 2025', 5, 'Verified'], ['Sample Resident 08', 'Tawad', 'Aug 2026', 1, 'Verified']],
+    rows: [['Perlita Quiambao', 'Matanglad', 'Mar 2024', 4, 'Verified'], ['Nicanor Sarmiento', 'Tawad', 'Mar 2024', 2, 'Unverified'], ['Anacleto Dimaculangan', 'Bacolod', 'Apr 2024', 1, 'Rejected'], ['Sample Resident 04', 'Poblacion East', 'Jan 2025', 3, 'Verified'], ['Sample Resident 05', 'Jamorawon', 'Feb 2025', 2, 'Verified'], ['Sample Resident 06', 'Bangad', 'Sep 2026', 0, 'Unverified'], ['Sample Resident 07', 'Jamorawon', 'Jun 2025', 5, 'Verified'], ['Sample Resident 08', 'Tawad', 'Aug 2026', 1, 'Verified'], ['Sample Resident 09', 'Bacolod', 'Jul 2025', 2, 'Verified'], ['Sample Resident 14', 'Poblacion West', 'Feb 2023', 1, 'Verified'], ['Sample Resident 15', 'Bacolod', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 16', 'Poblacion East', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 17', 'Jamorawon', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 18', 'Matanglad', 'Oct 2026', 0, 'Unverified']],
     side: { title: "By status", items: [['Verified', '10,103', 97], ['Unverified', '256', 3], ['Rejected', '6', 1]], note: "A barangay-scoped admin sees only residents of their barangays." },
     note: "", action: "Export list", rowAction: "Open",
   },
@@ -44,7 +44,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "ID type", key: "type", type: "bold" }, { head: "Agency", key: "agency", type: "text" }, { head: "Added by residents", key: "count", type: "bar" }, { head: "Shown as", key: "status", type: "pill" }],
     hasPct: true,
     rows: [['PhilSys', 'PSA', '1,480', 'Not verified', 100], ['PhilHealth', 'PhilHealth', '960', 'Not verified', 65], ["Voter's", 'COMELEC', '720', 'Not verified', 49], ["Driver's License", 'LTO', '510', 'Not verified', 34], ['Senior Citizen', 'OSCA', '450', 'Not verified', 30], ['TIN', 'BIR', '0', 'Not verified', 0], ['SSS', 'SSS', '0', 'Not verified', 0], ['Pag-IBIG', 'HDMF', '0', 'Not verified', 0], ['UMID', 'SSS / GSIS', '0', 'Not verified', 0], ['Postal', 'PHLPost', '0', 'Not verified', 0], ['PRC', 'PRC', '0', 'Not verified', 0], ['Passport', 'DFA', '0', 'Not verified', 0], ['PWD', 'LGU', '0', 'Not verified', 0], ['NBI Clearance', 'NBI', '0', 'Not verified', 0]],
-    note: "Counts are samples. The cards in the app carry a DEMO mark and no seals or security features.", action: "", rowAction: "",
+    note: "Counts are samples. The cards in the app carry a DEMO mark and no seals or security features.", action: "", rowAction: "Open",
   },
   {
     tab: "id", sub: "QR scan log",
@@ -53,8 +53,8 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Recent checks", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "ID number", key: "no", type: "text" }, { head: "Checked at", key: "where", type: "text" }, { head: "Time", key: "when", type: "muted" }, { head: "Result", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Perlita Quiambao', 'MM-RES-2024-9002', 'MSWDO counter', '10:41', 'Valid'], ['Sample Resident 04', 'MM-RES-2025-0117', 'Brgy. Poblacion East hall', '10:12', 'Valid'], ['Anacleto Dimaculangan', 'MM-RES-2024-9004', 'Civil Registrar', '09:50', 'Suspended'], ['Sample Resident 07', 'MM-RES-2025-0388', 'Brgy. Jamorawon hall', '09:22', 'Valid'], ['Sample Resident 14', 'MM-RES-2023-0041', "Treasurer's Office", '08:47', 'Expired'], ['Nicanor Sarmiento', 'MM-RES-2024-9003', 'Brgy. Tawad hall', '08:15', 'Valid']],
-    note: "In this demo the QR reads as plain text marked not valid. A live system would check a signed code against the municipal record.", action: "", rowAction: "",
+    rows: [['Perlita Quiambao', 'MM-RES-2024-9002', 'MSWDO counter', '10:41', 'Valid'], ['Sample Resident 04', 'MM-RES-2025-0117', 'Brgy. Poblacion East hall', '10:12', 'Valid'], ['Sample Resident 08', 'MM-RES-2025-0412', 'Civil Registrar', '09:50', 'Suspended'], ['Sample Resident 07', 'MM-RES-2025-0388', 'Brgy. Jamorawon hall', '09:22', 'Valid'], ['Sample Resident 14', 'MM-RES-2023-0041', "Treasurer's Office", '08:47', 'Expired'], ['Sample Resident 05', 'MM-RES-2025-0241', 'Brgy. Jamorawon hall', '08:15', 'Valid']],
+    note: "In this demo the QR reads as plain text marked not valid. A live system would check a signed code against the municipal record.", action: "", rowAction: "Open",
   },
   {
     tab: "dokyu", sub: "Services catalogue",

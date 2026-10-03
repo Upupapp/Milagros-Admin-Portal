@@ -1,0 +1,151 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService, can } from '../core/access';
+import { ResidentStore } from '../core/resident-store';
+import { DETAIL_CSS, Icon, initials, toneOf } from '../core/ui';
+
+type View = 'card' | 'wallet' | 'scans' | 'history';
+const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 'The resident asked for it after losing their phone.', 'The account is under review as a possible duplicate.', 'The resident has moved out of Milagros.'];
+
+/** One Milagros Resident ID: the card as the app shows it, the wallet, its QR checks, and suspend or reinstate. */
+@Component({
+  selector: 'app-id-page',
+  imports: [RouterLink, Icon],
+  template: `
+    @if (rec(); as r) {
+      <section class="banner rise">
+        <span class="chip"><app-icon name="id" [size]="24" /></span>
+        <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
+          <h1>{{ r.card.number }}</h1>
+          <p>{{ r.name }} · Brgy. {{ r.barangay }} · issued {{ r.card.issued }} · valid until {{ r.card.until }}</p>
+        </div>
+        <span class="pill" [class]="'pill tone-' + tone(r.card.status)">{{ r.card.status }}</span>
+        <a class="btn" routerLink="/digital-id/resident-ids">Back to Resident IDs</a>
+      </section>
+
+      <div class="tabs" role="tablist">
+        @for (v of views(); track v.key) { <button type="button" role="tab" [attr.aria-selected]="view() === v.key" [class.on]="view() === v.key" (click)="view.set(v.key)">{{ v.label }}</button> }
+      </div>
+
+      <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+        <section class="card stack" style="flex: 999 1 420px; min-width: 0; gap: var(--s-3)">
+          @switch (view()) {
+            @case ('card') {
+              <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+                <h2>The card in the app</h2>
+                <button type="button" class="btn small" (click)="back.set(!back())">Show the {{ back() ? 'front' : 'back' }}</button>
+              </div>
+              <div class="idcard" [class.dim]="r.card.status !== 'Active'" [attr.aria-label]="back() ? 'Back of the card' : 'Front of the card'">
+                <div class="head"><span>Municipality of Milagros, Masbate</span><b>Resident Digital ID</b></div>
+                @if (!back()) {
+                  <div class="wrap" style="gap: var(--s-3); align-items: center; flex-wrap: nowrap">
+                    <span class="avatar tone-navy" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(r.name) }}</span>
+                    <dl class="mini"><div><dt>Name</dt><dd>{{ r.name }}</dd></div><div><dt>Resident ID</dt><dd>{{ r.card.number }}</dd></div><div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div><div><dt>Valid until</dt><dd>{{ r.card.until }}</dd></div></dl>
+                  </div>
+                } @else {
+                  <div class="wrap" style="gap: var(--s-3); align-items: center; flex-wrap: nowrap">
+                    <span class="qr" aria-hidden="true"><app-icon name="qr" [size]="40" /></span>
+                    <dl class="mini"><div><dt>Address</dt><dd>{{ r.address }}</dd></div><div><dt>Emergency contact</dt><dd>{{ r.emergency.name }} · {{ r.emergency.relationship }}</dd></div><div><dt>Issued</dt><dd>{{ r.card.issued }}</dd></div></dl>
+                  </div>
+                }
+                <span class="foot">Sample ID. Not valid for official transactions.</span>
+              </div>
+              @if (r.card.status === 'Suspended') { <p class="note bad"><b>Suspended:</b> {{ r.card.reason }} A QR check on it reads "Suspended".</p> }
+              @if (r.card.status === 'Expired') { <p class="note warn">This ID has expired. Reissue it to give it a new validity.</p> }
+              <p class="muted">Which details the card shows is set under <a routerLink="/digital-id/id-card-templates">ID card templates</a>.</p>
+            }
+            @case ('wallet') {
+              <h2>Government IDs the resident added</h2>
+              @for (w of r.wallet; track w.key) {
+                <a class="line" [routerLink]="['/digital-id/wallet', w.key]"><span><b>{{ w.label }}</b><small>{{ w.agency }} · {{ w.masked }} · added {{ w.added }}{{ w.expires ? ' · valid until ' + w.expires : '' }}</small></span>
+                  <span class="wrap" style="gap: var(--s-1)">@if (w.state) { <span class="pill tone-gold">{{ w.state }}</span> }<span class="pill tone-slate">Not verified</span></span></a>
+              }
+              @if (!r.wallet.length) { <p class="muted">None added.</p> }
+              <p class="muted" style="line-height: 1.5">Typed in by the resident and kept on their phone. Numbers are masked here. The portal cannot check them with the issuing agency, so offices may still ask for the card.</p>
+            }
+            @case ('scans') {
+              <h2>QR checks of this ID</h2>
+              @for (s of scans(); track s.n) {
+                <a class="line" [routerLink]="['/digital-id/scan', s.n]"><span><b>{{ s.where }}</b><small>{{ s.when }} today</small></span><span class="pill" [class]="'pill tone-' + tone(s.result)">{{ s.result }}</span></a>
+              }
+              @if (!scans().length) { <p class="muted">No checks on record.</p> }
+            }
+            @case ('history') {
+              <h2>History</h2>
+              @for (h of r.history.slice().reverse(); track $index) { <div class="line"><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ h.at }}</span></div> }
+            }
+          }
+        </section>
+
+        <section class="card stack" style="flex: 1 1 300px; gap: var(--s-2)" aria-labelledby="ia-h" aria-live="polite">
+          <h2 id="ia-h">Actions</h2>
+          @if (asking()) {
+            <label class="field">Reason for suspending
+              <select (change)="reason.set($any($event.target).value)"><option value="">Choose a reason, or write one below</option>@for (x of reasons; track x) { <option>{{ x }}</option> }</select>
+              <textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+            </label>
+            <span class="muted">The resident keeps their account. The ID shows as suspended and a QR check fails.</span>
+            <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="suspend()">Suspend the ID</button><button type="button" class="btn" (click)="asking.set(false)">Cancel</button></div>
+          } @else {
+            <a class="btn" [routerLink]="['/residents/resident', r.id]">Open the resident</a>
+            @if (r.card.status === 'Active') { <button type="button" class="btn danger" [disabled]="!canSuspend()" (click)="asking.set(true); reason.set('')">Suspend</button> }
+            @if (r.card.status === 'Suspended') { <button type="button" class="btn primary" [disabled]="!canSuspend()" (click)="reinstate()">Reinstate</button> }
+            <a class="btn" [class.off]="!canIssue()" [routerLink]="canIssue() ? ['/digital-id/issue'] : null" [queryParams]="{ for: r.id }" [attr.aria-disabled]="!canIssue()">Reissue</a>
+            @if (missing()) { <p class="muted">You can view this, but your access does not include: {{ missing() }}.</p> }
+          }
+        </section>
+      </div>
+    } @else {
+      <section class="card stack" style="gap: var(--s-2); max-width: 560px">
+        <h1 style="font-size: var(--fs-xl); font-weight: 600">That ID is not here</h1>
+        <p class="muted">It may not be issued yet, or it may be outside your barangays.</p>
+        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
+      </section>
+    }
+  `,
+  styles: [DETAIL_CSS, `
+    .idcard { display: flex; flex-direction: column; gap: var(--s-3); max-width: 440px; padding: var(--s-4); border-radius: var(--r-lg); background: var(--navy); color: var(--white); }
+    .idcard.dim { opacity: .65; }
+    .head { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--blue-200); } .head b { font-size: var(--fs-lg); font-weight: 600; color: var(--gold); }
+    .mini { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-3); flex: 1; } .mini dt { font-size: var(--fs-xs); color: var(--blue-200); } .mini dd { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+    .qr { flex: none; display: flex; align-items: center; justify-content: center; width: var(--ctl-xl); height: var(--ctl-xl); border-radius: var(--r-md); background: var(--white); color: var(--navy); }
+    .foot { font-size: var(--fs-xs); color: var(--blue-200); }
+    .off { opacity: .5; pointer-events: none; }
+  `],
+})
+export class IdPage {
+  private readonly access = inject(AccessService);
+  private readonly store = inject(ResidentStore);
+  private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  protected readonly reasons = SUSPEND_REASONS;
+  protected readonly view = signal<View>('card');
+  protected readonly back = signal(false);
+  protected readonly asking = signal(false);
+  protected readonly reason = signal('');
+
+  /** Only an issued ID, in the person's barangays, and only with View on the Resident ID. */
+  protected readonly rec = computed(() => {
+    if (!can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'View')) return null;
+    return this.store.forIds().find((r) => r.id === this.id() && r.card.status !== 'Not issued') ?? null;
+  });
+  protected readonly scans = computed(() => this.store.scans().filter((s) => s.name === this.rec()?.name));
+  protected readonly views = computed<{ key: View; label: string }[]>(() => [
+    { key: 'card', label: 'Card' }, { key: 'wallet', label: 'Wallet (' + (this.rec()?.wallet.length ?? 0) + ')' }, { key: 'scans', label: 'QR checks (' + this.scans().length + ')' }, { key: 'history', label: 'History' },
+  ]);
+  protected readonly canSuspend = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Suspend'));
+  protected readonly canIssue = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Issue'));
+  protected readonly missing = computed(() => [...(this.canSuspend() ? [] : ['Suspend']), ...(this.canIssue() ? [] : ['Issue'])].join(', '));
+
+  protected suspend() {
+    if (!this.canSuspend() || this.reason().trim().length < 10) return;
+    this.store.setCard(this.rec()!, { status: 'Suspended', reason: this.reason().trim() }, 'Resident ID suspended: ' + this.reason().trim(), this.access.current().name);
+    this.asking.set(false);
+  }
+  protected reinstate() {
+    if (this.canSuspend()) this.store.setCard(this.rec()!, { status: 'Active', reason: '' }, 'Resident ID reinstated', this.access.current().name);
+  }
+  protected tone = toneOf;
+  protected initialsOf = initials;
+}

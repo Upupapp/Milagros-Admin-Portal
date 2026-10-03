@@ -9,6 +9,8 @@ import { TAB_ITEMS, tabByKey } from '../core/nav';
 import { Card, Col } from '../core/page-config';
 import { PageData } from '../core/page-data';
 import { PageStore } from '../core/page-store';
+import { idTypeByShort } from '../core/id-types';
+import { CHECKS, ResidentStore } from '../core/resident-store';
 import { pageFor } from '../core/pages';
 import { ServiceStore } from '../core/service-store';
 import { Icon, initials, toneOf } from '../core/ui';
@@ -29,10 +31,6 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** 2027-05-17 becomes 17 May 2027, the same on every device. */
 const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return m ? Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] + ' ' + m[1] : iso; };
 
-/** Sample checks shown when verifying a resident: [ID photo, address, duplicates]. */
-const CHECKS: Record<string, [boolean, boolean, boolean]> = {
-  'Nicanor Sarmiento': [true, true, false], 'Anacleto Dimaculangan': [true, false, true], 'Sample Resident 05': [false, true, true],
-};
 
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
@@ -108,7 +106,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                   <thead>
                     <tr>
                       @for (c of p.cols; track c.key) { <th>{{ c.head }}</th> }
-                      @if (p.rowAction && canWrite() && editable()) { <th><span class="sr-only">Actions</span></th> }
+                      @if (linked() || (p.rowAction && canWrite() && editable())) { <th><span class="sr-only">Actions</span></th> }
                     </tr>
                   </thead>
                   <tbody>
@@ -134,7 +132,9 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                             }
                           </td>
                         }
-                        @if (p.rowAction && canWrite() && editable()) {
+                        @if (linked()) {
+                          <td style="text-align: right">@if (linkOf(row); as to) { <a class="btn small" [routerLink]="to.path" [queryParams]="to.query" (click)="$event.stopPropagation()">{{ p.rowAction || 'Open' }}</a> }</td>
+                        } @else if (p.rowAction && canWrite() && editable()) {
                           <td style="text-align: right"><button type="button" class="btn small" (click)="rowClick(row); $event.stopPropagation()">{{ p.rowAction }}</button></td>
                         }
                       </tr>
@@ -178,7 +178,10 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                   </div>
                 }
                 @if (d.page) { <a class="btn small" [routerLink]="d.page" style="align-self: flex-start">Open the full record</a> }
-                @if (d.steps.length) {
+                @if (d.review && d.steps.length) {
+                  <p class="muted" style="line-height: 1.5">The review goes through the details, the ID, the face check and residency, then approves or rejects with a reason.</p>
+                  @if (d.blocked) { <p class="muted" style="line-height: 1.5">{{ d.blocked }}</p> } @else { <a class="btn primary" [routerLink]="d.review" style="align-self: flex-start">Start the review</a> }
+                } @else if (d.steps.length) {
                   <div class="wrap" style="gap: var(--s-2)">
                     @for (step of d.steps; track step.label) {
                       <button type="button" class="btn" [class.primary]="$first && step.allowed" [class.danger]="step.danger" [disabled]="!step.allowed" (click)="apply(d, step)">{{ step.label }}</button>
@@ -294,6 +297,7 @@ export class ConfigPage {
   private readonly data = inject(PageData);
   private readonly router = inject(Router);
   private readonly services = inject(ServiceStore);
+  private readonly residents = inject(ResidentStore);
   private readonly opened = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('open'))), { initialValue: null });
   private readonly asked = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('q') ?? '')), { initialValue: '' });
   private readonly askedStatus = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('status') ?? '')), { initialValue: '' });
@@ -406,6 +410,7 @@ export class ConfigPage {
     // New services and programs are built in the stepper, from their form document.
     if (this.key() === 'dokyu/services-catalogue') return void this.router.navigate(['/dokyu/add-service']);
     if (this.key() === 'tulong/programs') return void this.router.navigate(['/tulong/add-program']);
+    if (this.key() === 'digital-id/resident-ids') return void this.router.navigate(['/digital-id/issue']);
     const p = this.page()!;
     if (p.cols) {
       this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: [...p.cols.map((c) => { const options = this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }), ...this.extraFields({})] });
@@ -550,8 +555,26 @@ export class ConfigPage {
     this.picked.set(id);
   }
 
+  /** Pages whose rows open a page of their own. */
+  private static readonly LINKED = ['residents/resident-registry', 'residents/verification-queue', 'residents/rejected-and-appeals', 'residents/households', 'digital-id/resident-ids', 'digital-id/government-id-wallet', 'digital-id/qr-scan-log'];
+  protected readonly linked = computed(() => ConfigPage.LINKED.includes(this.key()));
+  /** Where a row of a Residents or Digital ID list leads. */
+  protected linkOf(row: { cells: Row; idx: number }): { path: (string | number)[]; query?: Record<string, string> } | null {
+    const key = this.key();
+    const first = String(row.cells[0]);
+    if (key === 'digital-id/government-id-wallet') { const t = idTypeByShort(first); return t ? { path: ['/digital-id/wallet', t.key] } : null; }
+    if (key === 'digital-id/qr-scan-log') return { path: ['/digital-id/scan', row.idx] };
+    const r = this.residents.byName(first);
+    if (!r) return null;
+    if (key === 'digital-id/resident-ids') return { path: ['/digital-id/card', r.id] };
+    if (key === 'residents/households') return { path: ['/residents/household', r.household.id] };
+    return { path: ['/residents/resident', r.id], query: key === 'residents/resident-registry' ? undefined : { view: 'verification' } };
+  }
+
   /** A queue row selects the record; any other row opens it to read. */
   protected openRow(row: { cells: Row; idx: number }) {
+    const to = this.linked() && !this.page()?.queue ? this.linkOf(row) : null;
+    if (to) return void this.router.navigate(to.path, { queryParams: to.query });
     const made = this.services.byName(this.params().tab, String(row.cells[0]));
     if (made && /catalogue|programs/.test(this.params().sub)) return void this.router.navigate(['/services', made.key]);
     if (this.page()?.queue) this.pick(this.idOf(row.cells));
@@ -589,7 +612,9 @@ export class ConfigPage {
     return {
       id: this.idOf(r),
       // Dokyu requests and Tulong applications have their own page.
-      page: tab.key === 'dokyu' || tab.key === 'tulong' ? ['/requests', tab.key, this.idOf(r)] : null,
+      page: tab.key === 'dokyu' || tab.key === 'tulong' ? ['/requests', tab.key, this.idOf(r)] : tab.key === 'residents' && this.residents.byName(get('name')) ? ['/residents/resident', this.residents.byName(get('name'))!.id] : null,
+      // A resident is verified through the review, never with one click.
+      review: tab.key === 'residents' && this.residents.byName(get('name')) ? ['/residents/resident', this.residents.byName(get('name'))!.id, 'review'] : null,
       title: get('item') || get('title') || get('name'),
       meta: [get('resident'), get('barangay') && 'Brgy. ' + get('barangay'), get('place'), get('idType')].filter(Boolean).join(' · '),
       status,

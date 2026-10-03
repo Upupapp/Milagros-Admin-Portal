@@ -16,6 +16,7 @@
 ## Done
 
 - Service builder: add a Dokyu service or Tulong program from its form document, in eight steps (2026-10-03). Spec in `docs/service-builder/`.
+- Residents and Digital ID inner pages (2026-10-03): resident page, five-step verification review, household page, Resident ID page with suspend, reinstate and reissue, ID type page, QR check page. See `docs/RESIDENTS_AND_ID.md`. Open: ID and face photos are placeholders; a duplicate decision does not change either account yet.
 - Service flows end to end (2026-10-03): versions, pause and archive, eligibility and windows, staff grants, walk-in filing, and a request page that follows the app's milestones. Flows in `docs/service-builder/07-user-flows.md`.
 - Dashboard: every figure, record and stage links to its page; summary and barangays are separate views; tables show ten rows a page.
 - One standard scale for spacing, type, control heights and corners, applied to every page and enforced by a check; layout tightened (2026-10-03). See `docs/STYLE.md`.

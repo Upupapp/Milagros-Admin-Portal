@@ -5,6 +5,7 @@ import { TAB_ITEMS, tabByKey } from './nav';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
 import { QUEUE_SLUG, RequestStore } from './request-store';
+import { ResidentStore } from './resident-store';
 import { WorkflowStore, nextSteps } from './workflow';
 
 type Row = (string | number)[];
@@ -25,6 +26,7 @@ export class PageData {
   private readonly pages = inject(PageStore);
   private readonly flow = inject(WorkflowStore);
   private readonly requests = inject(RequestStore);
+  private readonly residents = inject(ResidentStore);
 
   /** Pages whose rows are computed, so they cannot be added to or edited. */
   isDerived(key: string) {
@@ -50,6 +52,7 @@ export class PageData {
     if (key === 'dokyu/' + QUEUE_SLUG.dokyu || key === 'tulong/' + QUEUE_SLUG.tulong) {
       source = [...this.requests.filed(tabKey).map((r): Row => [r.item, r.id, r.resident, r.barangay, r.filedAt, this.requests.statusOf(r)]), ...source];
     }
+    source = this.withResidents(key, source, col);
     if (key === 'access/audit-log') {
       source = [...this.flow.log().map((e): Row => [e.who, e.text.replace(/\.$/, ''), 'This session', 'Just now']), ...source];
     }
@@ -76,6 +79,34 @@ export class PageData {
         copy[statusCol] = this.flow.statusOf(key + '/' + String(cells[idCol]), String(cells[statusCol]));
         return { cells: copy, idx };
       });
+  }
+
+  /** Keeps the Residents and Digital ID lists in step with what was decided on a resident's own page. */
+  private withResidents(key: string, source: Row[], col: (k: string) => number): Row[] {
+    if (!['residents/resident-registry', 'residents/verification-queue', 'residents/rejected-and-appeals', 'digital-id/resident-ids'].includes(key)) return source;
+    const everyone = this.residents.everyone();
+    const listed = new Set(source.map((r) => String(r[col('name')])));
+    const status = col('status');
+    const live = (cells: Row, value: (name: string) => string | undefined): Row => {
+      const next = value(String(cells[col('name')]));
+      if (!next) return cells;
+      const copy = [...cells];
+      copy[status] = next;
+      return copy;
+    };
+    const by = (name: string) => everyone.find((r) => r.name === name);
+    if (key === 'residents/resident-registry') return source.map((c) => live(c, (n) => by(n)?.status));
+    if (key === 'residents/verification-queue') {
+      // A resubmission comes back to the queue.
+      const back = everyone.filter((r) => r.queue === 'Resubmitted' && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.idShown.type, 'Today', r.queue]);
+      return [...back, ...source];
+    }
+    if (key === 'residents/rejected-and-appeals') {
+      const fresh = everyone.filter((r) => r.rejection && r.queue === 'Rejected' && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.rejection!.reason, r.rejection!.when, 'Rejected']);
+      return [...fresh, ...source.map((c) => live(c, (n) => by(n)?.queue))];
+    }
+    const issued = everyone.filter((r) => r.card.status !== 'Not issued' && !listed.has(r.name) && r.card.issued !== r.joined).map((r): Row => [r.name, r.card.number, r.barangay, r.card.until, r.card.status]);
+    return [...issued, ...source.map((c) => live(c, (n) => (by(n) ? (by(n)!.card.status === 'Not issued' ? 'Suspended' : by(n)!.card.status) : undefined)))];
   }
 
   /** Open records across every queue the person can open: what is waiting on them. */

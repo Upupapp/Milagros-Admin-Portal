@@ -169,6 +169,8 @@ export class Shell {
     const [a, b] = this.segments();
     if (a === 'requests' && (b === 'dokyu' || b === 'tulong')) return [b, b === 'dokyu' ? 'request-queue' : 'applications'];
     if (a === 'services' && b) return b.startsWith('tulong') ? ['tulong', 'programs'] : ['dokyu', 'services-catalogue'];
+    const inner: Record<string, string> = { 'residents/resident': 'resident-registry', 'residents/household': 'households', 'digital-id/card': 'resident-ids', 'digital-id/issue': 'resident-ids', 'digital-id/wallet': 'government-id-wallet', 'digital-id/scan': 'qr-scan-log' };
+    if (inner[a + '/' + b]) return [a, inner[a + '/' + b]];
     return [a ?? 'dashboard', b ?? 'overview'];
   });
   protected readonly activeTab = computed(() => this.place()[0]);

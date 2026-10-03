@@ -1,7 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { AccessService, can } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { pageFor } from '../core/pages';
+import { ResidentStore } from '../core/resident-store';
 import { initials } from '../core/ui';
 import { PageFrame } from './page-frame';
 
@@ -28,7 +30,7 @@ const PAIRS: Pair[] = [
 /** Two accounts that may be one person, side by side, with the matching details marked. */
 @Component({
   selector: 'app-duplicates',
-  imports: [PageFrame],
+  imports: [PageFrame, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [desc]="config.desc" [stats]="config.stats" />
     @for (p of pairs(); track p.ref) {
@@ -53,7 +55,11 @@ const PAIRS: Pair[] = [
             </div>
           }
         </div>
-        <p class="muted">Details in green are the same on both accounts.</p>
+        <p class="muted">Details in green are the same on both accounts. No password or ID photo from either account is shown.</p>
+        @if (p.outcome) {
+          <p class="note" role="status">{{ p.outcome.startsWith('Same') ? 'The verified account stays as it is. The new sign-up stays unverified and cannot be verified: Milagros allows one verified account per resident. It is not deleted.' : 'The new sign-up is treated as a different resident and goes on to the verification queue. Nothing is suspended.' }}</p>
+        }
+        @if (p.profile) { <a class="btn small" [routerLink]="['/residents/resident', p.profile]" style="align-self: flex-start">Open the verified resident</a> }
         @if (!p.outcome) {
           <div class="wrap" style="gap: var(--s-2)">
             <button type="button" class="btn primary" [disabled]="!canDecide()" (click)="decide(p.ref, 'Same person: verified account kept')">Same person: keep the verified account</button>
@@ -70,10 +76,12 @@ const PAIRS: Pair[] = [
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s-2); }
     .side { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); }
     .same { color: var(--green); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green); font-size: var(--fs-sm); line-height: 1.5; }
   `,
 })
 export class Duplicates {
   private readonly access = inject(AccessService);
+  private readonly residents = inject(ResidentStore);
   protected readonly tab = tabByKey('residents')!;
   protected readonly config = pageFor('residents', 'duplicate-accounts')!;
   private readonly outcomes = signal<Record<string, string>>({});
@@ -85,6 +93,7 @@ export class Duplicates {
       ...p,
       outcome: this.outcomes()[p.ref] ?? '',
       same: p.sides[0].fields.map((f, i) => f[1] === p.sides[1].fields[i][1]),
+      profile: this.residents.byName(p.sides[0].name)?.id ?? '',
     }));
   });
 

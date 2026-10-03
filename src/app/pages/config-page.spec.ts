@@ -76,10 +76,13 @@ describe('a table page', () => {
   });
 
   it('offers a barangay-scoped person only their barangays when adding', async () => {
-    const { q, click } = await open('/residents/resident-registry', 'tawad1');
+    const { q, click, go } = await open('/residents/resident-registry', 'tawad1');
     expect(q('tbody tr').every((r) => text(r).includes('Tawad'))).toBe(true);
-    click(q('tbody .btn')[0]);
-    const options = Array.from(q<HTMLSelectElement>('.editor select')[0].options).map((o) => o.value);
+    // Give them a page with an add form that asks for a barangay.
+    TestBed.inject(AccessService).update('tawad1', (p) => { p.tabs['sakuna'].subs.push('evacuation-centres'); p.tabs['sakuna'].items['Evacuation centres'] = ['View', 'Respond']; return p; });
+    await go('/sakuna/evacuation-centres');
+    click(q('.toolbar .btn.primary')[0]);
+    const options = q<HTMLSelectElement>('.editor select').map((sel) => Array.from(sel.options).map((o) => o.value)).find((o) => o.includes('Tawad'));
     expect(options).toEqual(['Tawad']);
   });
 
