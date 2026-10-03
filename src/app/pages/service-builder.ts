@@ -3,7 +3,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
-import { Detection, FIELD_TYPES, FieldType, FormField, ServiceDefinition, blankService, detectForm, linkProblems, readDocument } from '../core/service-def';
+import { Detection, FIELD_TYPES, ServiceDefinition, blankService, detectForm, readDocument, describeGets, describeWhen, describeWho } from '../core/service-def';
+import { FieldEdit, addField, conditionOf, conditionsFor, editField, publishIssues, removeField, removeStep } from '../core/form-edit';
 import { ServiceStore } from '../core/service-store';
 import { WorkflowStore } from '../core/workflow';
 import { Icon } from '../core/ui';
@@ -378,49 +379,11 @@ export class ServiceBuilder {
     }
   });
 
-  protected readonly issues = computed(() => {
-    const d = this.def();
-    const out: string[] = [];
-    if (d.name.trim().length < 3) out.push('Give it a name.');
-    if (this.nameTaken()) out.push('That name is already in use.');
-    if (!this.fieldCount() && !d.requirements.length) out.push('Add at least one question or one document to attach.');
-    const fields = d.formSpec.steps.flatMap((s) => s.fields);
-    if (fields.some((f) => (f.type === 'select' || f.type === 'multiselect') && (f.options?.length ?? 0) < 2)) out.push('Every "choose" question needs at least two choices.');
-    if (fields.some((f) => f.type === 'derivedAge' && !f.derivedFromKey)) out.push('Every age question needs the date it is worked out from.');
-    if (!d.days.trim()) out.push('Say how long processing takes.');
-    if (!d.group.trim()) out.push('Choose its section or group.');
-    if (this.kind === 'dokyu' && d.payment.required) {
-      if (!d.payment.methods.length) out.push('Choose at least one way to pay.');
-      if (this.feeKind() === 'fixed' && !((d.payment.amount ?? 0) > 0)) out.push('Set the fee amount.');
-    }
-    if (!d.process.length) out.push('List the steps the resident sees.');
-    if (!d.rejectionReasons.length) out.push('Give at least one reason staff can pick when rejecting.');
-    const labels = fields.map((f) => f.label.trim().toLowerCase());
-    if (new Set(labels).size !== labels.length) out.push('Two questions have the same wording. Give each its own.');
-    if (new Set(d.requirements.map((r) => r.toLowerCase())).size !== d.requirements.length) out.push('A document is listed twice.');
-    out.push(...linkProblems(d.formSpec.steps));
-    if (d.eligibility.minAge !== null && d.eligibility.maxAge !== null && d.eligibility.minAge > d.eligibility.maxAge) out.push('The youngest age is above the oldest age.');
-    if (d.window.mode === 'dates' && !(d.window.from && d.window.to && d.window.from <= d.window.to)) out.push('Set the opening and closing dates.');
-    return out;
-  });
+  protected readonly issues = computed(() => publishIssues(this.def(), this.nameTaken()));
 
-  protected readonly gets = computed(() => {
-    const d = this.def();
-    if (this.kind === 'tulong') return (d.assistance.form === 'Cash' ? 'Cash' : d.assistance.form === 'Goods' ? 'Goods' : 'A service') + (d.assistance.amount ? ': ' + d.assistance.amount : '') + ' · ' + (d.days || 'time not set');
-    return (d.output.what || d.name) + (d.output.validity ? ', valid ' + d.output.validity : '') + ' · pick up at ' + d.output.pickup.toLowerCase() + ' · ' + d.fee + (d.payment.required ? ' by ' + d.payment.methods.join(', ') : '') + ' · ' + (d.days || 'time not set');
-  });
-  protected readonly whoText = computed(() => {
-    const e = this.def().eligibility;
-    const parts = ['Verified residents'];
-    if (e.barangays.length) parts.push('of ' + e.barangays.join(', '));
-    if (e.minAge !== null || e.maxAge !== null) parts.push('aged ' + (e.minAge ?? 0) + (e.maxAge !== null ? ' to ' + e.maxAge : ' and above'));
-    if (e.oncePer !== 'none') parts.push(e.oncePer === 'year' ? 'once a year' : 'once only');
-    return parts.join(', ');
-  });
-  protected readonly whenText = computed(() => {
-    const w = this.def().window;
-    return (w.mode === 'always' ? 'Always open' : w.from + ' to ' + w.to) + (w.slots !== null ? ' · up to ' + w.slots + ' applicants' : '');
-  });
+  protected readonly gets = computed(() => describeGets(this.def()) + ' · ' + (this.def().days || 'time not set'));
+  protected readonly whoText = computed(() => describeWho(this.def()));
+  protected readonly whenText = computed(() => describeWhen(this.def()));
   protected readonly staffText = computed(() => {
     const names = this.def().staff.filter((s) => s.actions.length).map((s) => this.access.person(s.personId)?.name).filter(Boolean);
     return names.length ? names.join(', ') : 'Super Admin only, until staff are added';
@@ -518,58 +481,24 @@ export class ServiceBuilder {
     this.at.update((a) => a + by);
   }
   protected removeStep() {
-    this.steps((s) => {
-      const gone = new Set(s.splice(this.at(), 1)[0].fields.map((f) => f.key));
-      // Questions that depended on the removed ones are shown always, and ages lose their date.
-      for (const st of s) for (const f of st.fields) {
-        if (f.visibleWhenKey && gone.has(f.visibleWhenKey)) { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
-        if (f.derivedFromKey && gone.has(f.derivedFromKey)) delete f.derivedFromKey;
-      }
-    });
+    this.steps((s) => removeStep(s, this.at()));
     this.at.set(Math.max(0, this.at() - 1));
   }
   protected addField() {
-    this.steps((s) => { const used = new Set(s.flatMap((x) => x.fields.map((f) => f.key))); let key = 'question_' + (s[this.at()].fields.length + 1); while (used.has(key)) key += '_2'; s[this.at()].fields.push({ key, label: 'New question', type: 'text', required: true }); });
+    this.steps((s) => addField(s, this.at()));
   }
   protected removeField(i: number) {
-    this.steps((s) => {
-      const gone = s[this.at()].fields.splice(i, 1)[0];
-      // A question shown only for an answer to the removed one becomes always shown.
-      for (const st of s) for (const f of st.fields) if (f.visibleWhenKey === gone.key) { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
-    });
+    this.steps((s) => removeField(s, this.at(), i));
   }
   protected moveField(i: number, by: number) {
     this.steps((s) => { const f = s[this.at()].fields; [f[i], f[i + by]] = [f[i + by], f[i]]; });
   }
-
-  /** "Show only when": each choice of every earlier "choose one" question. */
   protected conditions(ownKey: string) {
-    const order = this.def().formSpec.steps.flatMap((s) => s.fields);
-    const own = order.findIndex((f) => f.key === ownKey);
-    return order.slice(0, Math.max(0, own)).filter((f) => f.type === 'select' && (f.options?.length ?? 0) > 0)
-      .flatMap((f) => f.options!.map((o) => ({ value: f.key + '=' + o, label: f.label + ' is ' + o })));
+    return conditionsFor(this.def().formSpec.steps, ownKey);
   }
-  protected whenOf(f: FormField) {
-    return f.visibleWhenKey ? f.visibleWhenKey + '=' + (f.visibleWhenValueIn?.[0] ?? '') : '';
-  }
-  protected editField(i: number, key: 'label' | 'type' | 'options' | 'required' | 'derivedFromKey' | 'when', value: string | boolean) {
-    this.steps((s) => {
-      const f: FormField = s[this.at()].fields[i];
-      if (key === 'label') f.label = String(value).trim() || f.label;
-      else if (key === 'required') f.required = !!value;
-      else if (key === 'options') f.options = String(value).split(',').map((o) => o.trim()).filter(Boolean);
-      else if (key === 'derivedFromKey') f.derivedFromKey = String(value) || undefined;
-      else if (key === 'when') {
-        // Keys never hold '=', choices may: split at the first one only.
-        const at = String(value).indexOf('=');
-        const [k, v] = at < 0 ? ['', ''] : [String(value).slice(0, at), String(value).slice(at + 1)];
-        if (k && v) { f.visibleWhenKey = k; f.visibleWhenValueIn = [v]; } else { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
-      } else {
-        f.type = value as FieldType;
-        if (f.type !== 'select' && f.type !== 'multiselect') delete f.options; else f.options ??= [];
-        if (f.type !== 'derivedAge') delete f.derivedFromKey; else f.required = false;
-      }
-    });
+  protected whenOf = conditionOf;
+  protected editField(i: number, key: FieldEdit, value: string | boolean) {
+    this.steps((s) => editField(s[this.at()].fields[i], key, value));
   }
 
   protected setFee(kind: 'free' | 'fixed' | 'assessed') {

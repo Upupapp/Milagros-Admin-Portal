@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { until } from '../../testing/until';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
 import { TAB_ITEMS } from '../core/nav';
@@ -63,7 +64,8 @@ describe('adding a Tulong program from its form document', () => {
     const input = t.q<HTMLInputElement>('.drop input')[0];
     Object.defineProperty(input, 'files', { value: [new File([FORM], 'Scholarship Form.txt', { type: 'text/plain' })] });
     input.dispatchEvent(new Event('change'));
-    await t.settle(80);
+    // The document is read asynchronously: wait for the result to show.
+    await until(() => t.q('.note.ok').length > 0, () => t.harness.detectChanges());
     expect(text(t.q('.note.ok')[0])).toContain('found 4 questions in 1 steps and 2 requirements');
     expect(text(t.q('main')[0] ?? document.body)).toContain('Left out on purpose');
     t.next();

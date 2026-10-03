@@ -6,7 +6,7 @@ import { AccessService, can, canOpenSub } from '../core/access';
 import { download } from '../core/csv';
 import { tabByKey } from '../core/nav';
 import { QUEUE_SLUG, RequestStore } from '../core/request-store';
-import { STATUS_IN_CATALOGUE, closedReason, todayIso } from '../core/service-def';
+import { STATUS_IN_CATALOGUE, closedReason, todayIso, describeGets, describeWhen, describeWho } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { FormPreview } from './form-preview';
@@ -156,23 +156,9 @@ export class ServiceDetail {
     return this.access.all().filter((p) => !p.superAdmin && p.tabs[d.kind]?.items[d.name]?.length).map((p) => ({ name: p.name, scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', '), actions: p.tabs[d.kind].items[d.name].join(', ') }));
   });
 
-  protected readonly gets = computed(() => {
-    const d = this.def()!;
-    if (d.kind === 'tulong') return (d.assistance.form === 'Cash' ? 'Cash' : d.assistance.form) + (d.assistance.amount ? ': ' + d.assistance.amount : '') + ' · no payment';
-    return (d.output.what || d.name) + (d.output.validity ? ', valid ' + d.output.validity : '') + ' · pick up at ' + d.output.pickup.toLowerCase() + ' · ' + d.fee + (d.payment.required ? ' by ' + d.payment.methods.join(', ') : '');
-  });
-  protected readonly who = computed(() => {
-    const e = this.def()!.eligibility;
-    const parts = ['Verified residents'];
-    if (e.barangays.length) parts.push('of ' + e.barangays.join(', '));
-    if (e.minAge !== null || e.maxAge !== null) parts.push('aged ' + (e.minAge ?? 0) + (e.maxAge !== null ? ' to ' + e.maxAge : ' and above'));
-    if (e.oncePer !== 'none') parts.push(e.oncePer === 'year' ? 'once a year' : 'once only');
-    return parts.join(', ');
-  });
-  protected readonly when = computed(() => {
-    const w = this.def()!.window;
-    return (w.mode === 'always' ? 'Always open' : w.from + ' to ' + w.to) + (w.slots !== null ? ' · up to ' + w.slots + ' applicants' : '');
-  });
+  protected readonly gets = computed(() => describeGets(this.def()!) + (this.def()!.kind === 'tulong' ? ' · no payment' : ''));
+  protected readonly who = computed(() => describeWho(this.def()!));
+  protected readonly when = computed(() => describeWhen(this.def()!));
 
   protected typeLabel(t: string) {
     return ({ text: 'Short text', textarea: 'Long text', number: 'Number', date: 'Date', select: 'Choose one', multiselect: 'Choose several', checkbox: 'Tick box', derivedAge: 'Age, worked out' } as Record<string, string>)[t] ?? t;

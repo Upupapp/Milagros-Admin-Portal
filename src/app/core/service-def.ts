@@ -85,6 +85,28 @@ export function blankService(kind: 'dokyu' | 'tulong', by: string, group: string
   };
 }
 
+/** What the resident gets, in a line: the document and its fee, or the kind of help. */
+export function describeGets(d: ServiceDefinition): string {
+  if (d.kind === 'tulong') return (d.assistance.form === 'Cash' ? 'Cash' : d.assistance.form === 'Goods' ? 'Goods' : 'A service') + (d.assistance.amount ? ': ' + d.assistance.amount : '');
+  return (d.output.what || d.name) + (d.output.validity ? ', valid ' + d.output.validity : '') + ' · pick up at ' + d.output.pickup.toLowerCase() + ' · ' + d.fee + (d.payment.required ? ' by ' + d.payment.methods.join(', ') : '');
+}
+
+/** Who can apply, in a line. Being a verified resident always comes first. */
+export function describeWho(d: ServiceDefinition): string {
+  const e = d.eligibility;
+  const parts = ['Verified residents'];
+  if (e.barangays.length) parts.push('of ' + e.barangays.join(', '));
+  if (e.minAge !== null || e.maxAge !== null) parts.push('aged ' + (e.minAge ?? 0) + (e.maxAge !== null ? ' to ' + e.maxAge : ' and above'));
+  if (e.oncePer !== 'none') parts.push(e.oncePer === 'year' ? 'once a year' : 'once only');
+  return parts.join(', ');
+}
+
+/** When requests are taken, in a line. */
+export function describeWhen(d: ServiceDefinition): string {
+  const w = d.window;
+  return (w.mode === 'always' ? 'Always open' : w.from + ' to ' + w.to) + (w.slots !== null ? ' · up to ' + w.slots + ' applicants' : '');
+}
+
 /** Today as YYYY-MM-DD in the browser's own time, not UTC: a window opens at local midnight. */
 export function todayIso(d = new Date()): string {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');

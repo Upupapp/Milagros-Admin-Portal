@@ -1,5 +1,5 @@
 import { Injectable, Signal, computed, inject } from '@angular/core';
-import { AccessService, can, canOpenSub } from './access';
+import { AccessService, Person, can, canOpenSub } from './access';
 import { BARANGAYS } from './barangays';
 import { TAB_ITEMS, tabByKey } from './nav';
 import { PageStore } from './page-store';
@@ -12,6 +12,9 @@ import { WorkflowStore, nextSteps } from './workflow';
 
 type Row = (string | number)[];
 export interface DataRow { cells: Row; idx: number }
+
+/** One open record in someone's work queue, and the page it opens on. */
+export interface Work { id: string; what: string; tab: string; tabLabel: string; slug: string; barangay: string; status: string; canAct: boolean; page: (string | number)[]; query?: Record<string, string> }
 
 /** The four pages whose rows are records that move through statuses. */
 export const QUEUES = [
@@ -213,10 +216,18 @@ export class PageData {
     return [...issued, ...source.filter((c) => by(String(c[col('name')]))?.card.status !== 'Not issued').map((c) => live(c, (r) => ({ status: r.card.status, until: r.card.until, no: r.card.number, barangay: r.barangay })))];
   }
 
-  /** Open records across every queue the person can open: what is waiting on them. */
-  workQueue() {
+  /** Open records across every list the person can open: what is waiting on them. */
+  workQueue(): Work[] {
     const me = this.access.current();
-    const out: { id: string; what: string; tab: string; tabLabel: string; slug: string; barangay: string; status: string; canAct: boolean; page: (string | number)[]; query?: Record<string, string> }[] = [];
+    const out: Work[] = [];
+    this.fromQueues(me, out);
+    this.fromLists(me, out);
+    this.fromDuplicates(me, out);
+    return out;
+  }
+
+  /** The four queues: verifications, requests, applications and incidents. */
+  private fromQueues(me: Person, out: Work[]) {
     for (const q of QUEUES) {
       if (!canOpenSub(me, q.tab, q.slug)) continue;
       const p = pageFor(q.tab, q.slug)!;
@@ -235,7 +246,10 @@ export class PageData {
         });
       }
     }
-    // The other lists with open work, each on its record's own page.
+  }
+
+  /** The other lists with open work, each on its record's own page. */
+  private fromLists(me: Person, out: Work[]) {
     const more: { tab: string; slug: string; open: string[] }[] = [
       { tab: 'dokyu', slug: 'release-and-pickup', open: ['Mark to Release'] }, { tab: 'tulong', slug: 'payouts', open: ['Approved', 'Mark to Release'] },
       { tab: 'payments', slug: 'transactions', open: ['Pending'] }, { tab: 'payments', slug: 'reconciliation', open: ['Unmatched'] },
@@ -261,7 +275,10 @@ export class PageData {
         });
       }
     }
-    // Possible duplicates that nobody has settled.
+  }
+
+  /** Possible duplicates that nobody has settled. */
+  private fromDuplicates(me: Person, out: Work[]) {
     if (canOpenSub(me, 'residents', 'duplicate-accounts')) {
       const allowed = this.access.barangaysFor(tabByKey('residents'));
       for (const pair of DUPLICATE_PAIRS) {
@@ -269,6 +286,5 @@ export class PageData {
         out.push({ id: pair.ref, what: 'Possible duplicate: ' + pair.name, tab: 'residents', tabLabel: 'Residents', slug: 'duplicate-accounts', barangay: pair.barangay, status: 'Under Review', canAct: can(me, 'residents', 'Duplicate accounts', 'Verify'), page: ['/residents/duplicate-accounts'] });
       }
     }
-    return out;
   }
 }

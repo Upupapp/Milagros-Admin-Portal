@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { until } from '../../testing/until';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
 import { TABS } from '../core/nav';
@@ -116,7 +117,8 @@ describe('inviting an admin', () => {
     const { q, click, body } = await open('/access/admin-users');
     const before = q('tbody tr').length;
     click(body.querySelector('.banner .btn')!);
-    await new Promise((r) => setTimeout(r));
+    // The permissions page loads lazily: wait for the navigation itself.
+    await until(() => TestBed.inject(Router).url.includes('/access/permissions'));
     expect(TestBed.inject(Router).url).toContain('/access/permissions?person=invited-');
     const access = TestBed.inject(AccessService);
     expect(access.all()).toHaveLength(before + 1);

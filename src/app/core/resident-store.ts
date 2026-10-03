@@ -152,6 +152,45 @@ const now = () => today();
 
 const load = () => read<Record<string, Patch>>(STORE_KEY, {});
 
+/**
+ * The sample government IDs a verified resident has in their wallet. Typed in by the resident and never checked,
+ * so the numbers are masked. Worked out from the name, so the same resident always has the same ones.
+ */
+function sampleWallet(n: string, age: number): WalletItem[] {
+  return ID_TYPES.filter((t, i) => hash(n, 20 + i) % 4 === 0 && (t.minAge === null || age >= t.minAge)).slice(0, 3).map((t, i) => {
+    const y = 2025 + (hash(n, 40 + i) % 5);
+    return {
+      key: t.key, short: t.short, label: t.label, agency: t.agency, masked: '•••• •••• ' + String(1000 + (hash(n, 60 + i) % 9000)),
+      added: MONTHS[hash(n, 80 + i) % 12] + ' 2026', expires: t.expires ? MONTHS[hash(n, 90 + i) % 12] + ' ' + y : '',
+      state: !t.expires ? '' : y < 2026 ? 'Expired' : y === 2026 ? 'Expires soon' : '',
+    };
+  });
+}
+
+/** The sample household behind a resident: who lives there and how. Stable for a name, whatever is corrected later. */
+function sampleHousehold(n: string, last: string, members: number, baseAge: number, record: string): ResidentRecord['household'] {
+  return {
+    id: 'HH-2026-' + (100 + (hash(n, 16) % 900)), familyId: 'FAM-2026-' + (100 + (hash(n, 16) % 900)), familyName: last + ' Family', record,
+    members: Array.from({ length: members - 1 }, (_, i) => {
+      const relationship = i === 0 && baseAge > 24 ? 'Spouse' : pick(OPTIONS.relationship.slice(1), n, 100 + i);
+      const memberAge = relationship === 'Spouse' ? Math.max(18, baseAge - 2) : /Son|Daughter|Grandchild/.test(relationship) ? Math.max(1, (hash(n, 120 + i) % Math.max(2, baseAge - 18)) + 1) : /Father|Mother/.test(relationship) ? baseAge + 24 : 12 + (hash(n, 120 + i) % 50);
+      return { name: 'Sample member ' + (i + 1) + ' of ' + last, relationship, age: memberAge, sex: /Son|Father/.test(relationship) ? 'Male' : /Daughter|Mother/.test(relationship) ? 'Female' : pick(OPTIONS.sex, n, 140 + i), hasAccount: memberAge >= 18 && hash(n, 160 + i) % 3 === 0 };
+    }),
+    ownership: pick(OPTIONS.ownership, n, 17), type: pick(OPTIONS.housing, n, 18), rooms: 1 + (hash(n, 19) % 4), water: pick(OPTIONS.water, n, 30), toilet: pick(OPTIONS.toilet, n, 31),
+    electricity: pick(OPTIONS.electricity, n, 32), internet: hash(n, 33) % 2 === 0, income: '₱' + (6 + (hash(n, 34) % 20)) + ',000',
+  };
+}
+
+/** What the sample lists say already happened to a resident, before anything done in the portal. */
+function seedHistory(s: Seed, baseQueue: string): Happening[] {
+  return [
+    { what: 'Registered in the app and submitted for verification', by: 'Resident', at: s.joined ?? 'Oct 2026' },
+    ...(baseQueue === 'Verified' ? [{ what: 'Verified. Resident ID issued', by: 'Sample officer', at: s.joined ?? 'Sample date' }] : []),
+    ...(s.rejReason ? [{ what: 'Rejected: ' + s.rejReason, by: 'Sample officer', at: s.rejWhen ?? 'Sample date' }] : []),
+    ...(s.rejStatus === 'Resubmitted' ? [{ what: 'Resubmitted for verification', by: 'Resident', at: 'Sample date' }] : []),
+  ];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ResidentStore {
   private readonly access = inject(AccessService);
@@ -238,17 +277,7 @@ export class ResidentStore {
     // An active ID past its "valid until" month has expired; nobody has to mark it.
     const card: CardState = !issued ? { number: '—', issued: '', until: '', status: 'Not issued', reason: '' } : issued.status === 'Active' && isPast(issued.until) ? { ...issued, status: 'Expired' } : issued;
 
-    // Only verified residents carry a wallet here; what they added is typed in by them and never checked.
-    const wallet: WalletItem[] = verified
-      ? ID_TYPES.filter((t, i) => hash(n, 20 + i) % 4 === 0 && (t.minAge === null || age >= t.minAge)).slice(0, 3).map((t, i) => {
-          const y = 2025 + (hash(n, 40 + i) % 5);
-          return {
-            key: t.key, short: t.short, label: t.label, agency: t.agency, masked: '•••• •••• ' + String(1000 + (hash(n, 60 + i) % 9000)),
-            added: MONTHS[hash(n, 80 + i) % 12] + ' 2026', expires: t.expires ? MONTHS[hash(n, 90 + i) % 12] + ' ' + y : '',
-            state: !t.expires ? '' : y < 2026 ? 'Expired' : y === 2026 ? 'Expires soon' : '',
-          };
-        })
-      : [];
+    const wallet = verified ? sampleWallet(n, age) : [];
 
     const rejection = patch.rejection !== undefined ? patch.rejection : s.rejReason ? { reason: s.rejReason, fixes: 'Fix the issue and submit again in the app.', when: s.rejWhen ?? 'Sample date' } : null;
 
@@ -262,25 +291,10 @@ export class ResidentStore {
       status, queue, waiting: s.waiting ?? '', idShown: { type: patch.idType ?? s.idType ?? pick(['PhilSys', "Driver's License", 'UMID'], n, 15), uploaded: s.joined ?? 'Oct 2026' },
       checks: CHECKS[n] ?? [true, true, true], rejection: status === 'Verified' ? null : rejection,
       duplicateOf: s.dup ?? '', blocked: !!s.dup && patch.settled === 'same',
-      household: {
-        id: 'HH-2026-' + (100 + (hash(n, 16) % 900)), familyId: 'FAM-2026-' + (100 + (hash(n, 16) % 900)), familyName: last + ' Family', record: s.record ?? (verified ? 'Verified' : 'Unverified'),
-        members: Array.from({ length: members - 1 }, (_, i) => {
-          const relationship = i === 0 && baseAge > 24 ? 'Spouse' : pick(OPTIONS.relationship.slice(1), n, 100 + i);
-          const memberAge = relationship === 'Spouse' ? Math.max(18, baseAge - 2) : /Son|Daughter|Grandchild/.test(relationship) ? Math.max(1, (hash(n, 120 + i) % Math.max(2, baseAge - 18)) + 1) : /Father|Mother/.test(relationship) ? baseAge + 24 : 12 + (hash(n, 120 + i) % 50);
-          return { name: 'Sample member ' + (i + 1) + ' of ' + last, relationship, age: memberAge, sex: /Son|Father/.test(relationship) ? 'Male' : /Daughter|Mother/.test(relationship) ? 'Female' : pick(OPTIONS.sex, n, 140 + i), hasAccount: memberAge >= 18 && hash(n, 160 + i) % 3 === 0 };
-        }),
-        ownership: pick(OPTIONS.ownership, n, 17), type: pick(OPTIONS.housing, n, 18), rooms: 1 + (hash(n, 19) % 4), water: pick(OPTIONS.water, n, 30), toilet: pick(OPTIONS.toilet, n, 31),
-        electricity: pick(OPTIONS.electricity, n, 32), internet: hash(n, 33) % 2 === 0, income: '₱' + (6 + (hash(n, 34) % 20)) + ',000',
-      },
+      household: sampleHousehold(n, last, members, baseAge, s.record ?? (verified ? 'Verified' : 'Unverified')),
       emergency: { name: 'Sample contact of ' + last, relationship: pick(['Spouse', 'Brother', 'Sister', 'Parent'], n, 35), phone: '09XX XXX ' + String(1000 + (hash(n, 36) % 9000)) },
       card, wallet,
-      history: [
-        { what: 'Registered in the app and submitted for verification', by: 'Resident', at: s.joined ?? 'Oct 2026' },
-        ...(baseQueue === 'Verified' ? [{ what: 'Verified. Resident ID issued', by: 'Sample officer', at: s.joined ?? 'Sample date' }] : []),
-        ...(s.rejReason ? [{ what: 'Rejected: ' + s.rejReason, by: 'Sample officer', at: s.rejWhen ?? 'Sample date' }] : []),
-        ...(s.rejStatus === 'Resubmitted' ? [{ what: 'Resubmitted for verification', by: 'Resident', at: 'Sample date' }] : []),
-        ...(patch.history ?? []),
-      ],
+      history: [...seedHistory(s, baseQueue), ...(patch.history ?? [])],
     };
   }
 

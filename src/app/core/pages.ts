@@ -215,4 +215,3 @@ export function pageFor(tab: string, slug: string): PageConfig | undefined {
   return PAGES.get(tab + '/' + slug);
 }
 
-export const ALL_PAGE_KEYS = Array.from(PAGES.keys());

@@ -15,4 +15,3 @@ export const BARANGAYS: Barangay[] = (
   ] as [string, number][]
 ).map(([name, population]) => ({ name, population }));
 
-export const TOTAL_POPULATION = BARANGAYS.reduce((t, b) => t + b.population, 0);

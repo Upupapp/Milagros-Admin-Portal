@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { until } from '../../testing/until';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
 
@@ -121,15 +122,15 @@ describe('alerts and uploads', () => {
   });
 
   it('takes an uploaded photo for a Home banner', async () => {
-    const { q, click, settle, go } = await start('sa');
+    const { q, click, go, harness } = await start('sa');
     await go('/app-content/home-banners');
     click(q('main .tile')[0].querySelector('.btn')!);
     const input = q<HTMLInputElement>('main .editor input[type=file]')[0];
     const file = new File([new Uint8Array([137, 80, 78, 71])], 'new.png', { type: 'image/png' });
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
-    await new Promise((r) => setTimeout(r, 30));
-    await settle();
+    // The photo is read asynchronously: wait for it to be in the form, however long that takes.
+    await until(() => q<HTMLSelectElement>('main .editor select').some((sel) => sel.value.startsWith('data:image/png')), () => harness.detectChanges());
     click(q('main .editor .btn.primary')[0]);
     expect(q<HTMLImageElement>('main .tile img')[0].getAttribute('src')).toMatch(/^data:image\/png/);
   });

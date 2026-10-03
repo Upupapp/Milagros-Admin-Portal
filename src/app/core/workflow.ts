@@ -16,8 +16,6 @@ const STAGE: Record<string, number> = {
   Submitted: 0, Resubmitted: 0, 'Pending Review': 0, 'Under Verification': 1, 'Under Review': 1, Approved: 2, 'Mark to Release': 3, Released: 4,
 };
 export const stageOf = (status: string) => STAGE[status] ?? -1;
-/** Statuses after which nothing more happens. */
-export const FINISHED = ['Released', 'Rejected', 'Cancelled', 'Completed', 'Archived'];
 
 const REJECT: Step = { label: 'Reject', action: 'Approve', to: 'Rejected', danger: true };
 

@@ -75,7 +75,6 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
       </section>
     }
   `,
-  styles: [`.choice { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid #e2e8f0; border-radius: var(--r-md); } .choice legend { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--slate); }`],
 })
 export class IdIssue {
   private readonly access = inject(AccessService);

@@ -124,3 +124,5 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
 .detail .stepper .now { border-color: var(--navy); background: var(--navy); color: var(--white); font-weight: 500; }
 .detail .stepper .now span { background: var(--gold); color: var(--navy); }
 .detail .nav { gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.detail .choice { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid #e2e8f0; border-radius: var(--r-md); }
+.detail .choice legend { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
