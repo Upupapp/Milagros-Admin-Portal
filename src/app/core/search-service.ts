@@ -1,0 +1,139 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { AccessService, can, canOpenSub } from './access';
+import { BARANGAYS } from './barangays';
+import { TABS, TAB_ITEMS, Tab } from './nav';
+import { PageData } from './page-data';
+import { PageStore } from './page-store';
+import { pageFor } from './pages';
+import { Entry, Hit, ResultType, didYouMean, index, search } from './search';
+
+const RECENT_KEY = 'milagros-admin.searches.v1';
+export const TYPE_LABEL: Record<ResultType, string> = { page: 'Pages', action: 'Things to do', record: 'Records', service: 'Services and programs', person: 'People', barangay: 'Barangays' };
+export const TYPE_ORDER: ResultType[] = ['page', 'action', 'record', 'service', 'person', 'barangay'];
+
+/** Actions on pages that have their own component rather than a PageConfig. */
+const EXTRA_ACTIONS: Record<string, string> = { 'access/admin-users': 'Invite an admin', 'access/permissions': 'Edit a person\'s access' };
+
+/** Builds the search index from what the current person can open, and searches it. */
+@Injectable({ providedIn: 'root' })
+export class SearchService {
+  private readonly access = inject(AccessService);
+  private readonly data = inject(PageData);
+  private readonly store = inject(PageStore);
+  readonly recent = signal<string[]>(loadRecent());
+
+  /** Every findable thing, for this person only. Rebuilt when their access or the data changes. */
+  private readonly entries = computed<Entry[]>(() => {
+    const me = this.access.current();
+    const out: Entry[] = [];
+    const firstOpen = (t: Tab) => t.subs.find((s) => canOpenSub(me, t.key, s.slug));
+
+    for (const t of TABS) {
+      for (const s of t.subs) {
+        if (!canOpenSub(me, t.key, s.slug)) continue;
+        const p = pageFor(t.key, s.slug);
+        const where = t.cluster + ' › ' + t.label;
+        const link = ['/', t.key, s.slug];
+        out.push({ type: 'page', title: s.label, subtitle: where, text: [t.label, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '), icon: t.icon, link });
+
+        const writes = me.superAdmin || Object.values(me.tabs[t.key]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
+        const action = EXTRA_ACTIONS[t.key + '/' + s.slug] ?? p?.action;
+        if (action && (writes || /^(Export|Download)/.test(action))) {
+          out.push({ type: 'action', title: action, subtitle: 'In ' + t.label + ' › ' + s.label, text: s.label, icon: t.icon, link });
+        }
+
+        // My work queue lists records that live on the four queues, so its own rows are not indexed twice.
+        if (p?.cols && t.key + '/' + s.slug !== 'dashboard/my-work-queue') {
+          const width = p.cols.length;
+          const idCol = p.queue ? p.cols.findIndex((c) => c.key === p.queue!.id) : -1;
+          for (const { cells } of this.data.rows(t.key, s.slug)) {
+            const extras = Object.values(this.store.extras(t.key + '/' + s.slug, String(cells[0]))).join(' ');
+            out.push({
+              type: 'record', title: String(cells[0]), subtitle: t.label + ' › ' + s.label, text: cells.slice(1, width).join(' · ') + (extras ? ' · ' + extras : ''), icon: t.icon, link,
+              params: idCol >= 0 ? { open: String(cells[idCol]) } : { q: String(cells[0]) },
+            });
+          }
+        }
+        for (const c of this.store.cards(t.key + '/' + s.slug, p?.cards ?? [])) {
+          out.push({ type: 'record', title: c.title, subtitle: t.label + ' › ' + s.label, text: [c.tag, c.sub, c.status, ...(c.lines ?? []), ...Object.values(c.extra ?? {})].filter(Boolean).join(' · '), icon: t.icon, link });
+        }
+      }
+
+      // The services, programs and ID types a grant can name.
+      const open = firstOpen(t);
+      if (open && TAB_ITEMS[t.key]) {
+        const home = t.subs.find((s) => /catalogue|programs|wallet/.test(s.slug) && canOpenSub(me, t.key, s.slug)) ?? open;
+        for (const g of TAB_ITEMS[t.key]) {
+          for (const item of g.items) {
+            if (!can(me, t.key, item, 'View')) continue;
+            out.push({ type: 'service', title: item, subtitle: t.label + ' · ' + g.group, text: t.label + ' ' + g.group, icon: t.icon, link: ['/', t.key, home.slug], params: { q: item } });
+          }
+        }
+      }
+    }
+
+    if (canOpenSub(me, 'access', 'admin-users')) {
+      const editor = canOpenSub(me, 'access', 'permissions');
+      for (const p of this.access.all()) {
+        const scope = p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ');
+        out.push({
+          type: 'person', title: p.name, subtitle: p.role + ' · ' + scope, text: Object.keys(p.tabs).join(' '), icon: 'users',
+          link: editor && !p.superAdmin ? ['/', 'access', 'permissions'] : ['/', 'access', 'admin-users'], params: editor && !p.superAdmin ? { person: p.id } : undefined,
+        });
+      }
+    }
+
+    // Barangays the person may work in. Choosing one filters the whole portal to it.
+    const scope = me.superAdmin || me.scope === 'lgu' ? null : me.scope;
+    for (const b of BARANGAYS) {
+      if (scope && !scope.includes(b.name)) continue;
+      out.push({ type: 'barangay', title: 'Brgy. ' + b.name, subtitle: b.population.toLocaleString('en-PH') + ' people (2020) · filter the portal to this barangay', text: 'barangay', icon: 'pin', link: ['/'], scope: b.name });
+    }
+    return out;
+  });
+
+  private readonly indexed = computed(() => index(this.entries()));
+
+  search(query: string): Hit[] {
+    return search(this.indexed(), query);
+  }
+
+  suggestion(query: string): string {
+    return didYouMean(this.indexed(), query);
+  }
+
+  /** How many things this person can search across. */
+  size() {
+    return this.entries().length;
+  }
+
+  remember(query: string) {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const next = [q, ...this.recent().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6);
+    this.recent.set(next);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch {
+      // Recent searches are a convenience only.
+    }
+  }
+
+  clearRecent() {
+    this.recent.set([]);
+    try {
+      localStorage.removeItem(RECENT_KEY);
+    } catch {
+      // Nothing to clear.
+    }
+  }
+}
+
+function loadRecent(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}

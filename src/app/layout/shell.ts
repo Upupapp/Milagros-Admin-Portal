@@ -6,11 +6,14 @@ import { AccessService, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
+import { Hit } from '../core/search';
+import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
 @Component({
   selector: 'app-shell',
+  host: { '(document:keydown)': 'shortcut($event)' },
   imports: [RouterOutlet, RouterLink, Icon],
   template: `
     <a class="skip" href="#main">Skip to content</a>
@@ -62,7 +65,22 @@ import { Icon, initials } from '../core/ui';
           <form class="gsearch" role="search" (submit)="search($event, box.value)">
             <label class="sr-only" for="gsearch">Search the portal</label>
             <app-icon name="search" [size]="16" />
-            <input #box id="gsearch" type="search" placeholder="Search pages and records" />
+            <input #box id="gsearch" type="search" placeholder="Search (Ctrl K)" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="gsuggest" [attr.aria-expanded]="open()" [attr.aria-activedescendant]="active() >= 0 ? 'gs-' + active() : null"
+              [value]="typed()" (input)="typed.set(box.value); active.set(-1); open.set(true)" (focus)="open.set(true)" (blur)="closeSoon()" (keydown)="key($event, box)" />
+            @if (open() && (suggestions().length || (!typed() && searchSvc.recent().length))) {
+              <ul id="gsuggest" class="suggest" role="listbox" aria-label="Suggestions">
+                @if (!typed()) {
+                  @for (r of searchSvc.recent(); track r; let i = $index) {
+                    <li [id]="'gs-' + i" role="option" [attr.aria-selected]="i === active()" [class.act]="i === active()" (mousedown)="pickRecent(r, box)"><app-icon name="clock" [size]="16" /><span><b>{{ r }}</b><small>Recent search</small></span></li>
+                  }
+                } @else {
+                  @for (h of suggestions(); track $index; let i = $index) {
+                    <li [id]="'gs-' + i" role="option" [attr.aria-selected]="i === active()" [class.act]="i === active()" (mousedown)="pickHit(h, box)"><app-icon [name]="h.icon" [size]="16" /><span><b>{{ h.title }}</b><small>{{ h.subtitle }}</small></span></li>
+                  }
+                  <li class="all" [id]="'gs-' + suggestions().length" role="option" [attr.aria-selected]="active() === suggestions().length" [class.act]="active() === suggestions().length" (mousedown)="search($event, box.value)">See all results for "{{ typed() }}"</li>
+                }
+              </ul>
+            }
           </form>
           @if (canSeeQueue()) {
             <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() + ' records waiting in my work queue'">
@@ -90,8 +108,12 @@ import { Icon, initials } from '../core/ui';
     </div>
   `,
   styles: `
-    .gsearch { position: relative; display: flex; align-items: center; flex: 1 1 200px; max-width: 300px; color: var(--muted); } .gsearch app-icon { position: absolute; left: 12px; }
+    .gsearch { position: relative; display: flex; align-items: center; flex: 1 1 160px; max-width: 220px; color: var(--muted); } .gsearch app-icon { position: absolute; left: 12px; }
     .gsearch input { width: 100%; min-height: 44px; padding: 0 12px 0 36px; border-radius: 12px; border: 1px solid #e2e8f0; background: var(--paper); color: var(--ink); font-size: 13px; }
+    .gsearch { z-index: 5; }
+    .suggest { position: absolute; top: 50px; left: 0; right: 0; min-width: 300px; margin: 0; padding: 6px; list-style: none; border-radius: 14px; border: 1px solid var(--line); background: var(--white); box-shadow: 0 16px 36px rgba(11, 23, 48, .16); display: flex; flex-direction: column; gap: 2px; border-left: 0; }
+    .suggest li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 10px; border-radius: 10px; cursor: pointer; color: var(--ink); } .suggest li.act, .suggest li:hover { background: var(--blue-50); }
+    .suggest app-icon { position: static; color: var(--blue); } .suggest b { display: block; font-size: 13px; font-weight: 500; } .suggest small { font-size: 12px; color: var(--muted); } .suggest .all { font-size: 13px; color: var(--blue); }
     .bell { position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid #e2e8f0; color: var(--text); display: flex; align-items: center; justify-content: center; }
     .bell span { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--gold); color: var(--ink); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
     .me { display: flex; align-items: center; gap: 10px; } .me b { display: block; font-size: 13px; font-weight: 500; } .me small { font-size: 12px; color: var(--muted); }
@@ -115,9 +137,9 @@ import { Icon, initials } from '../core/ui';
     .side-note { margin: 14px 4px 0; padding: 14px; border-radius: 14px; background: var(--navy-800); display: flex; gap: 10px; font-size: 12px; line-height: 1.55; color: var(--blue-200); } .side-note app-icon { color: var(--gold); }
     .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; }
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 28px; background: var(--white); border-bottom: 1px solid var(--line); }
-    .crumbs { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); } .crumbs b { color: var(--ink); font-weight: 500; }
+    .crumbs { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); } .crumbs b { color: var(--ink); font-weight: 500; }
     .field { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--blue-100); background: var(--blue-50); color: var(--blue-800); }
-    .field select { border: 0; background: transparent; color: inherit; font-size: 13px; font-weight: 500; min-height: 40px; max-width: 240px; cursor: pointer; }
+    .field select { border: 0; background: transparent; color: inherit; font-size: 13px; font-weight: 500; min-height: 40px; max-width: 190px; cursor: pointer; }
     .viewas { border-color: #e2e8f0; background: var(--white); color: var(--ink); padding-left: 6px; }
     .menu { display: none; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; align-items: center; gap: 8px; cursor: pointer; }
     @media (max-width: 760px) {
@@ -158,7 +180,8 @@ export class Shell {
 
   protected readonly crumb = computed(() => {
     const t = tabByKey(this.activeTab());
-    return { cluster: t?.cluster ?? 'Overview', tab: t?.label ?? 'Dashboard', sub: t?.subs.find((s) => s.slug === this.activeSub())?.label ?? '' };
+    if (this.activeTab() === 'search') return { cluster: 'Portal', tab: 'Search', sub: '' };
+    return { cluster: t?.cluster ?? 'Portal', tab: t?.label ?? 'Page', sub: t?.subs.find((s) => s.slug === this.activeSub())?.label ?? '' };
   });
 
   /** The barangays this person may filter to: their own scope, or all 27. */
@@ -180,9 +203,69 @@ export class Shell {
   protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   protected readonly waiting = computed(() => (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
 
+  protected readonly searchSvc = inject(SearchService);
+  protected readonly typed = signal('');
+  protected readonly open = signal(false);
+  protected readonly active = signal(-1);
+  protected readonly suggestions = computed(() => (this.typed().trim().length >= 2 ? this.searchSvc.search(this.typed()).slice(0, 6) : []));
+
+  /** Ctrl+K or Cmd+K jumps to the search box. */
+  protected shortcut(event: KeyboardEvent) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      document.getElementById('gsearch')?.focus();
+    }
+  }
+
   protected search(event: Event, q: string) {
     event.preventDefault();
-    if (q.trim()) void this.router.navigate(['/search'], { queryParams: { q: q.trim() } });
+    this.open.set(false);
+    if (!q.trim()) return;
+    this.searchSvc.remember(q);
+    void this.router.navigate(['/search'], { queryParams: { q: q.trim() } });
+  }
+
+  /** Arrow keys move through the suggestions, Enter opens one, Escape closes the list. */
+  protected key(event: KeyboardEvent, box: HTMLInputElement) {
+    const count = this.typed() ? this.suggestions().length + 1 : this.searchSvc.recent().length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.open.set(true);
+      if (count) this.active.update((a) => (a + (event.key === 'ArrowDown' ? 1 : -1) + count + (a < 0 && event.key === 'ArrowUp' ? 1 : 0)) % count);
+    } else if (event.key === 'Escape') {
+      this.open.set(false);
+      this.active.set(-1);
+    } else if (event.key === 'Enter' && this.active() >= 0) {
+      event.preventDefault();
+      if (!this.typed()) this.pickRecent(this.searchSvc.recent()[this.active()], box);
+      else if (this.active() < this.suggestions().length) this.pickHit(this.suggestions()[this.active()], box);
+      else this.search(event, box.value);
+    }
+  }
+
+  protected pickHit(h: Hit, box: HTMLInputElement) {
+    this.searchSvc.remember(this.typed());
+    this.open.set(false);
+    this.typed.set('');
+    box.value = '';
+    if (h.scope) {
+      this.access.scopeFilter.set(h.scope);
+      void this.router.navigateByUrl('/');
+    } else {
+      void this.router.navigate(h.link, { queryParams: h.params });
+    }
+  }
+
+  protected pickRecent(q: string, box: HTMLInputElement) {
+    box.value = q;
+    this.typed.set(q);
+    this.open.set(false);
+    void this.router.navigate(['/search'], { queryParams: { q } });
+  }
+
+  /** Lets a click on a suggestion land before the list closes. */
+  protected closeSoon() {
+    setTimeout(() => this.open.set(false), 120);
   }
 
   protected signOut() {

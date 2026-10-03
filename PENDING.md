@@ -13,6 +13,7 @@
 
 ## Done
 
+- Search over everything a person can open, with typo tolerance, Filipino and English synonyms, ranking, highlights, kind filters, suggestions and recent searches (2026-10-03). See `docs/SEARCH.md`.
 - Sign-in screen and sign-out, "view as" for the Super Admin only, global search, an alerts link, a read panel on every table, photo upload (2026-10-03).
 - My work queue gathers open records across the queues; reports download real CSVs; Scopes reads the live access settings; extra form fields; a separate not-found page (2026-10-03).
 - All 54 sub functions are working pages, each limited by the person's access; one test opens every page (2026-10-03).

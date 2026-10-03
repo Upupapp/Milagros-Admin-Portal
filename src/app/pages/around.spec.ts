@@ -83,8 +83,13 @@ describe('global search', () => {
     expect(hits).toEqual([]);
     await go('/search?q=Tawad');
     expect(q('main .hit').length).toBeGreaterThan(0);
-    expect(q('main .hit').every((h) => /Residents|Dokyu|Tulong/.test(text(h)))).toBe(true);
+    expect(q('main .hit').every((h) => /Residents|Dokyu|Tulong|Brgy\. Tawad/.test(text(h)))).toBe(true);
+    // A barangay outside their scope is not offered, nor a tab they lack.
+    await go('/search?q=Bangad');
+    expect(q('main .hit')).toHaveLength(0);
     await go('/search?q=permissions');
+    expect(q('main .hit')).toHaveLength(0);
+    await go('/search?q=banner');
     expect(q('main .hit')).toHaveLength(0);
   });
 });
@@ -121,5 +126,77 @@ describe('alerts and uploads', () => {
     await settle();
     click(q('main .editor .btn.primary')[0]);
     expect(q<HTMLImageElement>('main .tile img')[0].getAttribute('src')).toMatch(/^data:image\/png/);
+  });
+});
+
+describe('search, in depth', () => {
+  it('forgives spelling and understands Filipino or English words', async () => {
+    const { q, go } = await start('sa');
+    await go('/search?q=clearnace');
+    expect(q('main .hit').some((h) => text(h).includes('Barangay Clearance'))).toBe(true);
+    await go('/search?q=ayuda');
+    expect(q('main .hit').some((h) => text(h).includes('Tulong'))).toBe(true);
+    await go('/search?q=funeral');
+    expect(q('main .hit').some((h) => text(h).includes('Burial AICS'))).toBe(true);
+  });
+
+  it('finds people, services, barangays and things to do, grouped by kind', async () => {
+    const { q, go } = await start('sa');
+    await go('/search?q=mswdo');
+    expect(q('main .hit').some((h) => h.getAttribute('href') === '/access/permissions?person=mswdo2')).toBe(true);
+    await go('/search?q=cedula');
+    expect(q('main h2').map(text)).toContain('Services and programs');
+    await go('/search?q=invite');
+    expect(q('main h2').map(text)).toContain('Things to do');
+    expect(q('main .hit').some((h) => text(h).includes('Invite an admin'))).toBe(true);
+    await go('/search?q=pending review tawad');
+    expect(q('main .hit').length).toBeGreaterThan(0);
+    expect(q('main .hit').every((h) => /Tawad/.test(text(h)))).toBe(true);
+  });
+
+  it('filters results by kind and highlights the match', async () => {
+    const { q, click, go } = await start('sa');
+    await go('/search?q=tawad');
+    const all = q('main .hit').length;
+    click(q('main .chipb').find((b) => text(b).startsWith('Barangays'))!);
+    expect(q('main .hit')).toHaveLength(1);
+    expect(all).toBeGreaterThan(1);
+    expect(q('main .hit .m').map(text)).toContain('Tawad');
+  });
+
+  it('filters the whole portal when a barangay result is chosen', async () => {
+    const { q, click, settle, go, access, router } = await start('sa');
+    await go('/search?q=moises');
+    click(q('main button.hit')[0]);
+    await settle();
+    expect(access.scopeFilter()).toBe('Moises R. Espinosa');
+    expect(router.url).toBe('/dashboard/overview');
+  });
+
+  it('offers a correction when nothing matches', async () => {
+    const { q, go } = await start('sa');
+    await go('/search?q=cedola%20zzz');
+    expect(q('main .hit')).toHaveLength(0);
+    expect(text(q('main')[0])).toContain('Nothing matches');
+    await go('/search?q=indegancy');
+    expect(q('main .hit').length + q('main a[href*="q=indigency"]').length).toBeGreaterThan(0);
+  });
+
+  it('suggests as you type in the top bar, and remembers recent searches', async () => {
+    const { q, harness, settle, router } = await start('sa');
+    const box = q<HTMLInputElement>('#gsearch')[0];
+    box.value = 'dok-1188';
+    box.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    const options = q('#gsuggest li');
+    expect(text(options[0])).toContain('Barangay Clearance');
+    expect(text(options.at(-1)!)).toContain('See all results');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(router.url).toBe('/dokyu/request-queue?open=DOK-1188');
+    box.dispatchEvent(new Event('focus'));
+    harness.detectChanges();
+    expect(text(q('#gsuggest li')[0])).toContain('dok-1188');
   });
 });

@@ -1,82 +1,124 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, canOpenSub } from '../core/access';
-import { TABS } from '../core/nav';
-import { PageData } from '../core/page-data';
-import { pageFor } from '../core/pages';
+import { AccessService } from '../core/access';
+import { Hit, ResultType, highlight } from '../core/search';
+import { SearchService, TYPE_LABEL, TYPE_ORDER } from '../core/search-service';
 import { Icon } from '../core/ui';
 
-/** Finds pages and records by text, only among what the person can open. */
+/** The full results: grouped by kind, filterable, highlighted, and only what the person can open. */
 @Component({
   selector: 'app-search',
   imports: [RouterLink, Icon],
   template: `
-    <section class="card stack rise" style="gap: 6px">
-      <h1 style="font-size: 22px; font-weight: 600">Search results for "{{ q() }}"</h1>
-      <p class="muted">{{ pages().length }} pages and {{ records().length }} records, from the tabs you can open.</p>
+    <section class="card stack rise" style="gap: 14px">
+      <h1 style="font-size: 22px; font-weight: 600">Search</h1>
+      <form class="big" role="search" (submit)="$event.preventDefault(); go(box.value)">
+        <label class="sr-only" for="big">Search the portal</label>
+        <app-icon name="search" />
+        <input #box id="big" type="search" [value]="q()" (input)="go(box.value)" placeholder="A name, a reference like DOK-1188, a barangay, a service, a page" autocomplete="off" />
+      </form>
+      @if (q()) {
+        <p class="muted" role="status">{{ hits().length }} {{ hits().length === 1 ? 'result' : 'results' }} for "{{ q() }}", from the {{ size() }} things you can open.</p>
+        @if (hits().length) {
+          <div class="wrap" style="gap: 6px" role="group" aria-label="Filter results by kind">
+            <button type="button" class="chipb" [class.on]="!only()" [attr.aria-pressed]="!only()" (click)="only.set(null)">All {{ hits().length }}</button>
+            @for (g of counts(); track g.type) {
+              <button type="button" class="chipb" [class.on]="only() === g.type" [attr.aria-pressed]="only() === g.type" (click)="only.set(g.type)">{{ g.label }} {{ g.n }}</button>
+            }
+          </div>
+        }
+      } @else {
+        <p class="muted">Search everything you can open: pages, records, services and programs, people and barangays. Spelling slips and Filipino or English words both work, for example "ayuda", "docs" or "clearnace".</p>
+      }
     </section>
-    @if (pages().length) {
-      <section class="card stack rise d1" style="gap: 6px" aria-labelledby="p-h">
-        <h2 id="p-h">Pages</h2>
-        @for (p of pages(); track p.link.join('/')) {
-          <a class="hit" [routerLink]="p.link"><app-icon [name]="p.icon" /><span><b>{{ p.sub }}</b><small>{{ p.cluster }} › {{ p.tab }}</small></span></a>
+
+    @for (g of groups(); track g.type) {
+      <section class="card stack rise d1" style="gap: 4px" [attr.aria-labelledby]="'g-' + g.type">
+        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: 6px"><h2 [id]="'g-' + g.type">{{ g.label }}</h2><span class="muted">{{ g.hits.length }}</span></div>
+        @for (h of g.shown; track $index) {
+          @if (h.scope) {
+            <button type="button" class="hit" (click)="choose(h)"><app-icon [name]="h.icon" /><span><b>@for (p of mark(h.title); track $index) {<span [class.m]="p.hit">{{ p.text }}</span>}</b><small>{{ h.subtitle }}</small></span></button>
+          } @else {
+            <a class="hit" [routerLink]="h.link" [queryParams]="h.params" (click)="svc.remember(q())"><app-icon [name]="h.icon" /><span><b>@for (p of mark(h.title); track $index) {<span [class.m]="p.hit">{{ p.text }}</span>}</b><small>@for (p of mark(line(h)); track $index) {<span [class.m]="p.hit">{{ p.text }}</span>}</small></span></a>
+          }
+        }
+        @if (g.hits.length > g.shown.length) {
+          <button type="button" class="btn small" style="align-self: flex-start; margin-top: 6px" (click)="expand(g.type)">Show all {{ g.hits.length }}</button>
         }
       </section>
     }
-    @if (records().length) {
-      <section class="card stack rise d2" style="gap: 6px" aria-labelledby="r-h">
-        <h2 id="r-h">Records</h2>
-        @for (r of records(); track $index) {
-          <a class="hit" [routerLink]="r.link" [queryParams]="r.params"><app-icon [name]="r.icon" /><span><b>{{ r.title }}</b><small>{{ r.where }} · {{ r.line }}</small></span></a>
-        }
+
+    @if (q() && !hits().length) {
+      <section class="card stack rise" style="gap: 10px">
+        <h2>Nothing matches "{{ q() }}"</h2>
+        @if (suggestion()) { <p style="font-size: 14px">Did you mean <a [routerLink]="['/search']" [queryParams]="{ q: suggestion() }">{{ suggestion() }}</a>?</p> }
+        <p class="muted" style="line-height: 1.6">Search only covers the tabs, items and barangays in your access. Try fewer words, a reference number, or a barangay name.</p>
       </section>
     }
-    @if (!pages().length && !records().length) {
-      <p class="card muted">Nothing matches. Try a name, a reference such as DOK-1188, a barangay, or a page name.</p>
+
+    @if (!q() && svc.recent().length) {
+      <section class="card stack rise d1" style="gap: 8px" aria-labelledby="rec-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center"><h2 id="rec-h">Recent searches</h2><button type="button" class="btn small" (click)="svc.clearRecent()">Clear</button></div>
+        <div class="wrap" style="gap: 6px">
+          @for (r of svc.recent(); track r) { <a class="chipb" [routerLink]="['/search']" [queryParams]="{ q: r }">{{ r }}</a> }
+        </div>
+      </section>
     }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: 18px; }
-    .hit { min-height: 52px; display: flex; align-items: center; gap: 14px; padding: 6px 10px; border-radius: 12px; text-decoration: none; color: var(--ink); transition: background .15s ease; } .hit:hover { background: var(--paper); }
-    .hit app-icon { color: var(--blue); } .hit b { display: block; font-size: 14px; font-weight: 500; } .hit small { font-size: 12px; color: var(--muted); }
+    .big { position: relative; display: flex; align-items: center; color: var(--muted); } .big app-icon { position: absolute; left: 14px; }
+    .big input { width: 100%; min-height: 52px; padding: 0 16px 0 44px; border-radius: 14px; border: 1px solid var(--blue-100); background: var(--paper); color: var(--ink); font-size: 16px; }
+    .chipb { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; } .chipb.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
+    .hit { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 14px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; text-decoration: none; color: var(--ink); cursor: pointer; transition: background .15s ease; } .hit:hover { background: var(--paper); }
+    .hit app-icon { color: var(--blue); } .hit b { display: block; font-size: 14px; font-weight: 500; } .hit small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .m { background: var(--gold-50); color: var(--gold-800); border-radius: 3px; }
   `,
 })
 export class Search {
+  protected readonly svc = inject(SearchService);
   private readonly access = inject(AccessService);
-  private readonly data = inject(PageData);
+  private readonly router = inject(Router);
   protected readonly q = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((p) => (p.get('q') ?? '').trim())), { initialValue: '' });
+  protected readonly only = signal<ResultType | null>(null);
+  private readonly expanded = signal<Record<string, boolean>>({});
 
-  private readonly open = computed(() => {
-    const me = this.access.current();
-    return TABS.flatMap((t) => t.subs.filter((s) => canOpenSub(me, t.key, s.slug)).map((s) => ({ t, s })));
-  });
+  constructor() {
+    effect(() => { this.q(); this.only.set(null); this.expanded.set({}); });
+  }
 
-  protected readonly pages = computed(() => {
-    const q = this.q().toLowerCase();
-    if (!q) return [];
-    return this.open().filter(({ t, s }) => (s.label + ' ' + t.label).toLowerCase().includes(q)).map(({ t, s }) => ({ sub: s.label, tab: t.label, cluster: t.cluster, icon: t.icon, link: ['/', t.key, s.slug] }));
-  });
+  protected readonly hits = computed(() => this.svc.search(this.q()));
+  protected readonly size = computed(() => this.svc.size());
+  protected readonly suggestion = computed(() => (this.hits().length ? '' : this.svc.suggestion(this.q())));
+  protected readonly counts = computed(() => TYPE_ORDER.map((type) => ({ type, label: TYPE_LABEL[type], n: this.hits().filter((h) => h.type === type).length })).filter((g) => g.n));
+  protected readonly groups = computed(() =>
+    TYPE_ORDER.filter((t) => !this.only() || this.only() === t)
+      .map((type) => {
+        const hits = this.hits().filter((h) => h.type === type);
+        return { type, label: TYPE_LABEL[type], hits, shown: this.only() === type || this.expanded()[type] ? hits : hits.slice(0, 6) };
+      })
+      .filter((g) => g.hits.length),
+  );
 
-  protected readonly records = computed(() => {
-    const q = this.q().toLowerCase();
-    if (q.length < 2) return [];
-    const out: { title: string; where: string; line: string; icon: string; link: string[]; params: Record<string, string> }[] = [];
-    for (const { t, s } of this.open()) {
-      const p = pageFor(t.key, s.slug);
-      if (!p?.cols) continue;
-      const width = p.cols.length;
-      const idCol = p.queue ? p.cols.findIndex((c) => c.key === p.queue!.id) : -1;
-      for (const { cells } of this.data.rows(t.key, s.slug)) {
-        if (!cells.slice(0, width).some((c) => String(c).toLowerCase().includes(q))) continue;
-        out.push({
-          title: String(cells[0]), where: t.label + ' › ' + s.label, line: cells.slice(1, Math.min(width, 4)).join(' · '), icon: t.icon,
-          link: ['/', t.key, s.slug], params: idCol >= 0 ? { open: String(cells[idCol]) } : { q: this.q() },
-        });
-        if (out.length >= 40) return out;
-      }
-    }
-    return out;
-  });
+  protected go(value: string) {
+    void this.router.navigate(['/search'], { queryParams: { q: value.trim() || null }, replaceUrl: true });
+  }
+  protected expand(type: string) {
+    this.expanded.update((e) => ({ ...e, [type]: true }));
+  }
+  /** A barangay result filters the portal to it and goes to the person's first page. */
+  protected choose(h: Hit) {
+    this.svc.remember(this.q());
+    this.access.scopeFilter.set(h.scope!);
+    void this.router.navigateByUrl('/');
+  }
+  protected line(h: Hit) {
+    const more = h.type === 'record' && h.text.trim() ? ' · ' + h.text.trim().slice(0, 110) : '';
+    return h.subtitle + more;
+  }
+  protected mark(text: string) {
+    return highlight(text, this.q());
+  }
 }
