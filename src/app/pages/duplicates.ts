@@ -1,0 +1,95 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { AccessService, can } from '../core/access';
+import { tabByKey } from '../core/nav';
+import { pageFor } from '../core/pages';
+import { initials } from '../core/ui';
+import { PageFrame } from './page-frame';
+
+interface Side { name: string; kind: string; verified: boolean; fields: [string, string][] }
+interface Pair { ref: string; barangay: string; sides: [Side, Side] }
+
+const PAIRS: Pair[] = [
+  {
+    ref: 'DUP-0019', barangay: 'Matanglad',
+    sides: [
+      { name: 'Perlita Quiambao', kind: 'Verified since Mar 2024', verified: true, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 4412'], ['ID shown', 'PhilSys']] },
+      { name: 'Perlita Quiambao', kind: 'New sign-up, 1 day ago', verified: false, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 8830'], ['ID shown', 'None yet']] },
+    ],
+  },
+  {
+    ref: 'DUP-0020', barangay: 'Tawad',
+    sides: [
+      { name: 'Sample Resident 08', kind: 'Verified since Aug 2026', verified: true, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 3, Tawad'], ['Mobile', '09XX XXX 1077'], ['ID shown', "Voter's"]] },
+      { name: 'Sample Resident 08', kind: 'New sign-up, 3 hours ago', verified: false, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 5, Tawad'], ['Mobile', '09XX XXX 5521'], ['ID shown', 'PhilHealth']] },
+    ],
+  },
+];
+
+/** Two accounts that may be one person, side by side, with the matching details marked. */
+@Component({
+  selector: 'app-duplicates',
+  imports: [PageFrame],
+  template: `
+    <app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [desc]="config.desc" [stats]="config.stats" />
+    @for (p of pairs(); track p.ref) {
+      <section class="card stack rise d2" style="gap: 14px" [attr.aria-label]="p.ref">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
+          <h2>{{ p.ref }} · Brgy. {{ p.barangay }}</h2>
+          <span class="pill" [class]="'pill tone-' + (p.outcome ? 'green' : 'gold')">{{ p.outcome || 'Possible duplicate' }}</span>
+        </div>
+        <div class="grid">
+          @for (s of p.sides; track $index) {
+            <div class="side lift">
+              <div class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap">
+                <span class="avatar" [class]="'avatar tone-' + (s.verified ? 'green' : 'gold')" style="width: 44px; height: 44px; font-size: 14px">{{ initialsOf(s.name) }}</span>
+                <div class="stack" style="gap: 2px"><span style="font-size: 15px; font-weight: 500">{{ s.name }}</span><span class="muted">{{ s.kind }}</span></div>
+              </div>
+              @for (f of s.fields; track f[0]; let i = $index) {
+                <div class="wrap" style="justify-content: space-between; gap: 10px; font-size: 13px; flex-wrap: nowrap">
+                  <span style="color: var(--muted)">{{ f[0] }}</span>
+                  <span [class.same]="p.same[i]" style="font-weight: 500; text-align: right">{{ f[1] }}@if (p.same[i]) { <span class="sr-only"> (matches)</span> }</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+        <p class="muted">Details in green are the same on both accounts.</p>
+        @if (!p.outcome) {
+          <div class="wrap" style="gap: 8px">
+            <button type="button" class="btn primary" [disabled]="!canDecide()" (click)="decide(p.ref, 'Same person: verified account kept')">Same person: keep the verified account</button>
+            <button type="button" class="btn" [disabled]="!canDecide()" (click)="decide(p.ref, 'Different people')">Different people</button>
+          </div>
+          @if (!canDecide()) { <p class="muted">You can view this, but your access does not include: Verify.</p> }
+        }
+      </section>
+    }
+    @if (!pairs().length) { <p class="card muted">No flagged pairs in your barangays.</p> }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .side { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--white); }
+    .same { color: var(--green); }
+  `,
+})
+export class Duplicates {
+  private readonly access = inject(AccessService);
+  protected readonly tab = tabByKey('residents')!;
+  protected readonly config = pageFor('residents', 'duplicate-accounts')!;
+  private readonly outcomes = signal<Record<string, string>>({});
+
+  protected readonly canDecide = computed(() => can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
+  protected readonly pairs = computed(() => {
+    const allowed = this.access.barangaysFor(this.tab);
+    return PAIRS.filter((p) => !allowed || allowed.includes(p.barangay)).map((p) => ({
+      ...p,
+      outcome: this.outcomes()[p.ref] ?? '',
+      same: p.sides[0].fields.map((f, i) => f[1] === p.sides[1].fields[i][1]),
+    }));
+  });
+
+  protected decide(ref: string, outcome: string) {
+    if (this.canDecide()) this.outcomes.update((o) => ({ ...o, [ref]: outcome }));
+  }
+  protected initialsOf = initials;
+}
