@@ -36,6 +36,18 @@ Pending Review ─▶ review ─▶ Verified   (Resident ID issued; Dokyu, Tulon
 - The app has no separate appeal: a rejected resident resubmits, and it is reviewed again.
 - Needs the **Verify** action on *Verification queue*.
 
+## Possible duplicates
+
+The second sign-up of a flagged pair is an account of its own, named "<name> (second sign-up)". While the pair is
+open it sits in the verification queue as **Under Review** and cannot be reviewed.
+
+| Decision | What happens, as the app describes it |
+|---|---|
+| Same person | The second sign-up is rejected with "Duplicate of a verified account." and can never be verified or resubmitted: one verified account per resident. It is not deleted. The verified account is untouched |
+| Different people | The second sign-up becomes **Pending Review** and goes through the normal review. Nothing is suspended |
+
+Both accounts' histories record the decision. Needs the **Verify** action on *Duplicate accounts*.
+
 ## Correcting a resident's details
 
 Profile tab, **Correct details**. The name is locked, as in the app. The app's own messages are used when a
@@ -58,5 +70,4 @@ that type. The scan page needs the QR scan log.
 
 - ID and face photos: the demo keeps none, so the review shows placeholders.
 - Editing a household from the portal: the resident owns it in the app.
-- Duplicate decisions do not yet change either account's status.
 - A change of name.

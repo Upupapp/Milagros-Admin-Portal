@@ -147,6 +147,52 @@ describe('verifying a resident', () => {
   });
 });
 
+describe('a possible duplicate', () => {
+  it('keeps the second sign-up on hold, then blocks it for good when it is the same person', async () => {
+    const t = await start();
+    const second = t.residents.byName('Perlita Quiambao (second sign-up)')!;
+    expect(second.queue).toBe('Under Review');
+    // On hold: it is in the queue, but there is no review to start.
+    await t.go('/residents/verification-queue');
+    expect(text(t.row('Perlita Quiambao (second sign-up)'))).toContain('Under Review');
+    await t.go('/residents/resident/' + second.id + '/review');
+    expect(t.q('.stepper')).toHaveLength(0);
+    await t.go('/residents/resident/' + second.id + '?view=verification');
+    expect(text(t.q('[aria-labelledby="rv-h"]')[0])).toContain('On hold');
+
+    await t.go('/residents/duplicate-accounts');
+    t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-0019"] button.btn')[0]); // same person
+    expect(text(t.q('section[aria-label="DUP-0019"] .pill')[0])).toBe('Same person: verified account kept');
+    const after = t.residents.byName('Perlita Quiambao (second sign-up)')!;
+    expect(after).toMatchObject({ status: 'Rejected', blocked: true });
+    expect(after.rejection!.reason).toBe('Duplicate of a verified account.');
+    // The verified account is untouched, and both histories say what happened.
+    expect(t.residents.byName('Perlita Quiambao')!.status).toBe('Verified');
+    expect(t.residents.byName('Perlita Quiambao')!.history.at(-1)!.what).toContain('DUP-0019 settled');
+
+    // It is listed with the rejections, and cannot be resubmitted.
+    await t.go('/residents/rejected-and-appeals');
+    expect(text(t.row('Perlita Quiambao (second sign-up)'))).toContain('Duplicate of a verified account.');
+    await t.nav(t.row('Perlita Quiambao (second sign-up)').querySelector('a.btn')!);
+    expect(text(t.q('[aria-labelledby="rv-h"]')[0])).toContain('cannot be verified');
+    expect(t.button('Resident resubmitted')).toBeUndefined();
+  });
+
+  it('sends the second sign-up on to verification when they are different people', async () => {
+    const t = await start();
+    await t.go('/residents/duplicate-accounts');
+    t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-0020"] button.btn')[1]); // different people
+    expect(text(t.q('section[aria-label="DUP-0020"] .pill')[0])).toBe('Different people');
+    const second = t.residents.byName('Sample Resident 08 (second sign-up)')!;
+    expect(second.queue).toBe('Pending Review');
+    await t.go('/residents/verification-queue');
+    expect(text(t.row('Sample Resident 08 (second sign-up)'))).toContain('Pending Review');
+    // Now it can be reviewed like anyone else.
+    await t.go('/residents/resident/' + second.id + '/review');
+    expect(t.q('.stepper li')).toHaveLength(5);
+  });
+});
+
 describe('a Resident ID', () => {
   it('shows the card, wallet and QR checks, and can be suspended, reinstated and issued again', async () => {
     const t = await start();

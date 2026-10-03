@@ -1,31 +1,11 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, can } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { pageFor } from '../core/pages';
-import { ResidentStore } from '../core/resident-store';
+import { DUPLICATE_PAIRS, ResidentStore, secondOf } from '../core/resident-store';
 import { initials } from '../core/ui';
 import { PageFrame } from './page-frame';
-
-interface Side { name: string; kind: string; verified: boolean; fields: [string, string][] }
-interface Pair { ref: string; barangay: string; sides: [Side, Side] }
-
-const PAIRS: Pair[] = [
-  {
-    ref: 'DUP-0019', barangay: 'Matanglad',
-    sides: [
-      { name: 'Perlita Quiambao', kind: 'Verified since Mar 2024', verified: true, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 4412'], ['ID shown', 'PhilSys']] },
-      { name: 'Perlita Quiambao', kind: 'New sign-up, 1 day ago', verified: false, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 8830'], ['ID shown', 'None yet']] },
-    ],
-  },
-  {
-    ref: 'DUP-0020', barangay: 'Tawad',
-    sides: [
-      { name: 'Sample Resident 08', kind: 'Verified since Aug 2026', verified: true, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 3, Tawad'], ['Mobile', '09XX XXX 1077'], ['ID shown', "Voter's"]] },
-      { name: 'Sample Resident 08', kind: 'New sign-up, 3 hours ago', verified: false, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 5, Tawad'], ['Mobile', '09XX XXX 5521'], ['ID shown', 'PhilHealth']] },
-    ],
-  },
-];
 
 /** Two accounts that may be one person, side by side, with the matching details marked. */
 @Component({
@@ -59,11 +39,14 @@ const PAIRS: Pair[] = [
         @if (p.outcome) {
           <p class="note" role="status">{{ p.outcome.startsWith('Same') ? 'The verified account stays as it is. The new sign-up stays unverified and cannot be verified: Milagros allows one verified account per resident. It is not deleted.' : 'The new sign-up is treated as a different resident and goes on to the verification queue. Nothing is suspended.' }}</p>
         }
-        @if (p.profile) { <a class="btn small" [routerLink]="['/residents/resident', p.profile]" style="align-self: flex-start">Open the verified resident</a> }
+        <div class="wrap" style="gap: var(--s-2)">
+          @if (p.profile) { <a class="btn small" [routerLink]="['/residents/resident', p.profile]">Open the verified resident</a> }
+          @if (p.second) { <a class="btn small" [routerLink]="['/residents/resident', p.second]" [queryParams]="{ view: 'verification' }">Open the second sign-up</a> }
+        </div>
         @if (!p.outcome) {
           <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" [disabled]="!canDecide()" (click)="decide(p.ref, 'Same person: verified account kept')">Same person: keep the verified account</button>
-            <button type="button" class="btn" [disabled]="!canDecide()" (click)="decide(p.ref, 'Different people')">Different people</button>
+            <button type="button" class="btn primary" [disabled]="!canDecide()" (click)="decide(p.ref, true)">Same person: keep the verified account</button>
+            <button type="button" class="btn" [disabled]="!canDecide()" (click)="decide(p.ref, false)">Different people</button>
           </div>
           @if (!canDecide()) { <p class="muted">You can view this, but your access does not include: Verify.</p> }
         }
@@ -84,21 +67,22 @@ export class Duplicates {
   private readonly residents = inject(ResidentStore);
   protected readonly tab = tabByKey('residents')!;
   protected readonly config = pageFor('residents', 'duplicate-accounts')!;
-  private readonly outcomes = signal<Record<string, string>>({});
 
   protected readonly canDecide = computed(() => can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
   protected readonly pairs = computed(() => {
     const allowed = this.access.barangaysFor(this.tab);
-    return PAIRS.filter((p) => !allowed || allowed.includes(p.barangay)).map((p) => ({
+    return DUPLICATE_PAIRS.filter((p) => !allowed || allowed.includes(p.barangay)).map((p) => ({
       ...p,
-      outcome: this.outcomes()[p.ref] ?? '',
+      outcome: this.residents.outcomeOf(p),
       same: p.sides[0].fields.map((f, i) => f[1] === p.sides[1].fields[i][1]),
       profile: this.residents.byName(p.sides[0].name)?.id ?? '',
+      second: this.residents.byName(secondOf(p))?.id ?? '',
     }));
   });
 
-  protected decide(ref: string, outcome: string) {
-    if (this.canDecide()) this.outcomes.update((o) => ({ ...o, [ref]: outcome }));
+  protected decide(ref: string, same: boolean) {
+    const pair = DUPLICATE_PAIRS.find((p) => p.ref === ref);
+    if (pair && this.canDecide()) this.residents.settleDuplicate(pair, same, this.access.current().name);
   }
   protected initialsOf = initials;
 }

@@ -78,8 +78,9 @@ import { Icon } from '../core/ui';
             <p style="font-size: var(--fs-md)">Fee: <b style="font-weight: 600">{{ d.fee }}</b></p>
             <fieldset class="checks col"><legend class="muted">Paid now?</legend>
               <label><input type="radio" name="pay" [checked]="payNow() === ''" (change)="payNow.set('')" /> Not yet: the resident will pay later</label>
-              @for (m of d.payment.methods; track m) { <label><input type="radio" name="pay" [checked]="payNow() === m" (change)="payNow.set(m)" /> Paid by {{ m }}</label> }
+              @if (d.fee !== 'Assessed by the office') { @for (m of d.payment.methods; track m) { <label><input type="radio" name="pay" [checked]="payNow() === m" (change)="payNow.set(m)" /> Paid by {{ m }}</label> } }
             </fieldset>
+            @if (d.fee === 'Assessed by the office') { <p class="muted">The office sets the amount while verifying the request, so it cannot be paid yet.</p> }
           } @else {
             <dl class="facts">
               <div><dt>Resident</dt><dd>{{ resident() }}</dd></div>

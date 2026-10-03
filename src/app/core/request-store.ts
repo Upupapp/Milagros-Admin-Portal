@@ -98,12 +98,39 @@ export class RequestStore {
 
   /** A payment taken at the counter also appears under Payments › Transactions. */
   recordPayment(rec: RequestRecord, method: string, actor: string) {
-    const n = this.all().filter((r) => r.payment.reference).length + 1;
-    const reference = 'WALKIN-PAY-' + String(n).padStart(4, '0');
     const page = 'payments/transactions';
-    this.pages.setRows(page, [[reference, rec.item, rec.barangay, method, rec.payment.fee, 'Paid'], ...this.pages.rows(page, pageFor('payments', 'transactions')?.rows ?? [])]);
+    const rows = this.pages.rows(page, pageFor('payments', 'transactions')?.rows ?? []);
+    // Counted from the transactions, so a reversed payment's number is never used again.
+    const n = rows.filter((r) => String(r[0]).startsWith('WALKIN-PAY-')).length + 1;
+    const reference = 'WALKIN-PAY-' + String(n).padStart(4, '0');
+    this.pages.setRows(page, [[reference, rec.item, rec.barangay, method, rec.payment.fee, 'Paid'], ...rows]);
     this.flow.log.update((l) => [{ who: actor, text: 'recorded payment ' + reference + ' for ' + rec.id + '.' }, ...l].slice(0, 20));
     return this.change(rec, { payment: { ...rec.payment, method, reference } });
+  }
+
+  /** Writes something into the history without moving the status. */
+  private note(rec: RequestRecord, patch: Partial<RequestRecord>, actor: string, remarks: string) {
+    return this.change(rec, { ...patch, history: [...rec.history, { status: this.statusOf(rec), actor, remarks, at: now() }] });
+  }
+
+  /** Sets the fee for a service whose fee the office assesses request by request. */
+  setFee(rec: RequestRecord, amount: number, actor: string) {
+    const fee = '₱' + amount.toLocaleString('en-PH');
+    this.flow.log.update((l) => [{ who: actor, text: 'assessed the fee for ' + rec.id + ' at ' + fee + '.' }, ...l].slice(0, 20));
+    return this.note(rec, { payment: { ...rec.payment, fee } }, actor, 'Fee assessed at ' + fee + '.');
+  }
+
+  /**
+   * Undoes a payment recorded by mistake. The transaction stays in Payments, marked Refunded, and the
+   * request goes back to waiting for payment; one already marked for release returns to Approved.
+   */
+  reversePayment(rec: RequestRecord, reason: string, actor: string) {
+    const { reference } = rec.payment;
+    const page = 'payments/transactions';
+    this.pages.setRows(page, this.pages.rows(page, pageFor('payments', 'transactions')?.rows ?? []).map((r) => (r[0] === reference ? [...r.slice(0, 5), 'Refunded'] : r)));
+    this.flow.log.update((l) => [{ who: actor, text: 'reversed payment ' + reference + ' for ' + rec.id + '.' }, ...l].slice(0, 20));
+    const next = this.note(rec, { payment: { ...rec.payment, method: '', reference: '' } }, actor, 'Payment ' + reference + ' reversed: ' + reason);
+    return this.statusOf(next) === 'Mark to Release' ? this.change(next, {}, { to: 'Approved', actor, remarks: 'Back to Approved until the payment is recorded again.' }) : next;
   }
 
   private put(rec: RequestRecord) {

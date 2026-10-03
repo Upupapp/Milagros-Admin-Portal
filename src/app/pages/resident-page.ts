@@ -97,9 +97,17 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <span class="pill" style="align-self: flex-start" [class]="'pill tone-' + tone(r.queue)">{{ r.queue }}</span>
               @switch (r.queue) {
                 @case ('Verified') { <p class="muted" style="line-height: 1.5">Dokyu, Tulong and the Digital ID are unlocked for this resident.</p> }
+                @case ('Under Review') {
+                  <p class="muted" style="line-height: 1.5">On hold: this sign-up looks like an existing resident ({{ r.duplicateOf }}). Settle the pair first.</p>
+                  <a class="btn primary" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a>
+                }
                 @case ('Rejected') {
+                  @if (r.blocked) {
+                    <p class="muted" style="line-height: 1.5">Confirmed as a second account of a verified resident ({{ r.duplicateOf }}). Milagros allows one verified account per resident, so this one cannot be verified. It is not deleted.</p>
+                  } @else {
                   <p class="muted" style="line-height: 1.5">The resident sees the reason in the app and can resubmit. There is no separate appeal: a resubmission is reviewed again.</p>
                   <button type="button" class="btn primary" [disabled]="!canVerify()" (click)="resubmitted()">Resident resubmitted</button>
+                  }
                 }
                 @default {
                   <p class="muted" style="line-height: 1.5">{{ r.waiting ? 'Waiting ' + r.waiting + '. ' : '' }}Go through the review, then approve or reject with a reason.</p>
@@ -242,7 +250,7 @@ export class ResidentPage {
     this.saved.set('Saved. The correction is in the History tab.');
   }
   protected resubmitted() {
-    if (this.canVerify()) this.store.decide(this.rec()!, 'Resubmitted', this.access.current().name);
+    if (this.canVerify() && !this.rec()!.blocked) this.store.decide(this.rec()!, 'Resubmitted', this.access.current().name);
   }
   protected tone = toneOf;
   protected initialsOf = initials;

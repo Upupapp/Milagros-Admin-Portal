@@ -272,9 +272,17 @@ export async function readDocument(file: File): Promise<ReadResult> {
     if (name.endsWith('.txt') || name.endsWith('.md') || name.endsWith('.csv') || file.type.startsWith('text/')) {
       return { text: await file.text(), readAs: 'Text file', problem: '' };
     }
+    if (name.endsWith('.pdf') || file.type === 'application/pdf') {
+      const { pdfToText } = await import('./pdf-text');
+      const text = await pdfToText(await file.arrayBuffer());
+      // A scan is a picture of a page: it has no text to read.
+      if (text.replace(/\s/g, '').length < 20) return { text: '', readAs: 'Scanned PDF', problem: 'This PDF is a scan, so it has no text to read. It is kept as the reference copy. Upload the Word (.docx) version, or add the questions yourself in the Form questions step.' };
+      return { text, readAs: 'PDF', problem: '' };
+    }
   } catch {
+    if (name.endsWith('.pdf')) return { text: '', readAs: 'PDF', problem: 'This PDF could not be opened. It may be damaged or locked with a password. It is kept as the reference copy; add the questions yourself in the Form questions step.' };
     return { text: '', readAs: 'File', problem: 'The file could not be read. Try another copy.' };
   }
-  const kind = name.endsWith('.pdf') ? 'PDF' : file.type.startsWith('image/') ? 'Photo or scan' : name.endsWith('.doc') ? 'Old Word format (.doc)' : 'File';
+  const kind = file.type.startsWith('image/') ? 'Photo or scan' : name.endsWith('.doc') ? 'Old Word format (.doc)' : 'File';
   return { text: '', readAs: kind, problem: kind + ' files are kept as the reference copy, but the portal cannot read their text yet. Upload the Word (.docx) version to build the form automatically, or add the fields by hand in the next step.' };
 }

@@ -13,7 +13,7 @@ import { Icon, toneOf } from '../core/ui';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'history';
-type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' };
+type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'reverse' };
 
 /** One request, on its own page: what was asked, what was attached, payment, history, and the next step. */
 @Component({
@@ -65,10 +65,17 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' };
             }
             @case ('payment') {
               <dl class="facts">
-                <div><dt>Fee</dt><dd>{{ r.payment.fee }}</dd></div>
+                <div><dt>Fee</dt><dd>{{ r.payment.fee }}{{ needsFee() ? ' · not set yet' : '' }}</dd></div>
                 <div><dt>Status</dt><dd>{{ r.payment.reference ? 'Paid · ' + r.payment.method + ' · ' + r.payment.reference : 'Not yet paid' }}</dd></div>
               </dl>
-              @if (!r.payment.reference && !done()) { <button type="button" class="btn primary" style="align-self: flex-start" [disabled]="!canDo('Process')" (click)="ask.set({ kind: 'pay' })">Record a payment</button> }
+              @if (!done()) {
+                <div class="wrap" style="gap: var(--s-2)">
+                  @if (needsFee()) { <button type="button" class="btn primary" [disabled]="!canDo('Process')" (click)="amount.set(''); ask.set({ kind: 'fee' })">Set the fee</button> }
+                  @else if (!r.payment.reference) { <button type="button" class="btn primary" [disabled]="!canDo('Process')" (click)="ask.set({ kind: 'pay' })">Record a payment</button> }
+                  @else { <button type="button" class="btn danger" [disabled]="!canDo('Approve')" (click)="reason.set(''); ask.set({ kind: 'reverse' })">Reverse the payment</button> }
+                </div>
+                @if (needsFee()) { <p class="muted">The office assesses this fee for each request. Set it before the resident pays.</p> }
+              }
               <p class="muted">Sample fees. Nothing is charged: the LGU has no payment provider connected yet.</p>
             }
             @case ('history') {
@@ -111,6 +118,16 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' };
                   <select (change)="method.set($any($event.target).value)"><option>Onsite</option><option>GCash</option><option>Maya</option></select>
                 </label>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" (click)="pay()">Record {{ r.payment.fee }}</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
+              @case ('fee') {
+                <label class="field">Fee for this request, in pesos<input type="number" min="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
+                <span class="muted">The resident sees the amount in the app and pays it before release.</span>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!(+amount() > 0)" (click)="setFee()">Set the fee</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
+              @case ('reverse') {
+                <label class="field">Why is the payment being reversed?<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+                <span class="muted">The transaction stays in Payments, marked Refunded. The request waits for payment again.</span>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="reverse()">Reverse the payment</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('release') {
                 <label class="field">Released to<input type="text" [value]="claimant()" (input)="claimant.set($any($event.target).value)" /></label>
@@ -207,7 +224,7 @@ export class RequestPage {
     return nextSteps(r.tab, this.status()).map((s) => {
       let blocked = '';
       if (s.to === 'Approved' && r.requirements.some((q) => !q.received)) blocked = 'Tick every requirement as received first.';
-      if (s.to === 'Mark to Release' && r.payment.required && !r.payment.reference) blocked = 'Record the payment first.';
+      if (s.to === 'Mark to Release' && r.payment.required && !r.payment.reference) blocked = this.needsFee() ? 'Set the fee and record the payment first.' : 'Record the payment first.';
       if (s.to === 'Under Review' && !r.requirements.length) blocked = 'This service has no requirements to flag.';
       return { ...s, allowed: this.canDo(s.action), blocked };
     });
@@ -242,6 +259,22 @@ export class RequestPage {
     this.requests.change(r, { requirements: r.requirements.map((q, i) => (i === this.flagIndex() ? { ...q, received: false, flag: this.reason().trim() } : q)) }, { to: 'Under Review', actor: this.actor(), remarks: label + ': ' + this.reason().trim() });
     this.ask.set(null);
     this.panel.set('requirements');
+  }
+
+  /** True while a fee the office assesses per request has no amount yet. */
+  protected readonly needsFee = computed(() => !!this.rec()?.payment.required && !/^₱\s?\d/.test(this.rec()!.payment.fee) && this.rec()!.payment.fee === 'Assessed by the office');
+  protected readonly amount = signal('');
+
+  protected setFee() {
+    if (!this.canDo('Process') || !(Number(this.amount()) > 0)) return;
+    this.requests.setFee(this.rec()!, Math.round(Number(this.amount())), this.actor());
+    this.ask.set(null);
+  }
+
+  protected reverse() {
+    if (!this.canDo('Approve') || this.reason().trim().length < 10) return;
+    this.requests.reversePayment(this.rec()!, this.reason().trim(), this.actor());
+    this.ask.set(null);
   }
 
   protected pay() {

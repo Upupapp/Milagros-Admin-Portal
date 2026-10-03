@@ -53,7 +53,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
             @if (start() === 'document') {
               <label class="drop">
                 <app-icon name="doc" [size]="24" />
-                <span>{{ def().source ? def().source!.fileName : 'Choose the form file (Word .docx or text is read automatically)' }}</span>
+                <span>{{ def().source ? def().source!.fileName : 'Choose the form file (Word .docx, PDF or text is read automatically)' }}</span>
                 <input type="file" accept=".docx,.txt,.md,.pdf,.doc,image/*" (change)="upload($event)" aria-label="Upload the form document" />
               </label>
               @if (busy()) { <p class="muted" role="status">Reading the document…</p> }

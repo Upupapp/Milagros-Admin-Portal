@@ -44,6 +44,10 @@ export interface ResidentRecord {
   /** Sample findings: [ID photo matches the selfie, address is in the barangay, no duplicate account]. */
   checks: [boolean, boolean, boolean];
   rejection: { reason: string; fixes: string; when: string } | null;
+  /** Set on a second sign-up that looks like an existing resident: the reference of the flagged pair. */
+  duplicateOf: string;
+  /** True when it was confirmed as the same person, so it can never be verified. */
+  blocked: boolean;
   household: {
     id: string; familyId: string; familyName: string; members: Member[]; record: string;
     ownership: string; type: string; rooms: number; water: string; toilet: string; electricity: string; internet: boolean; income: string;
@@ -60,7 +64,7 @@ type Edits = Partial<Pick<ResidentRecord, 'birthdate' | 'sex' | 'civilStatus' | 
 interface Patch { edits?: Edits; rejection?: ResidentRecord['rejection']; card?: Partial<CardState>; history?: Happening[]; idType?: string }
 interface Seed {
   name: string; barangay: string; joined?: string; requests?: number; regStatus?: string; inQueue?: boolean; idType?: string; waiting?: string;
-  rejReason?: string; rejStatus?: string; rejWhen?: string; cardNo?: string; until?: string; cardStatus?: string; purok?: string; members?: number; record?: string;
+  dup?: string; rejReason?: string; rejStatus?: string; rejWhen?: string; cardNo?: string; until?: string; cardStatus?: string; purok?: string; members?: number; record?: string;
 }
 
 /** The app's own option lists. */
@@ -89,6 +93,29 @@ export const VERIFY_REJECTIONS: { reason: string; fixes: string }[] = [
 ];
 
 const QUEUE_KEY = 'residents/verification-queue/';
+
+/** Two accounts that may be one person. The first is the verified resident; the second is the new sign-up. */
+export interface DuplicateSide { name: string; kind: string; verified: boolean; fields: [string, string][] }
+export interface DuplicatePair { ref: string; barangay: string; sides: [DuplicateSide, DuplicateSide] }
+export const DUPLICATE_PAIRS: DuplicatePair[] = [
+  {
+    ref: 'DUP-0019', barangay: 'Matanglad',
+    sides: [
+      { name: 'Perlita Quiambao', kind: 'Verified since Mar 2024', verified: true, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 4412'], ['ID shown', 'PhilSys']] },
+      { name: 'Perlita Quiambao', kind: 'New sign-up, 1 day ago', verified: false, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 8830'], ['ID shown', 'None yet']] },
+    ],
+  },
+  {
+    ref: 'DUP-0020', barangay: 'Tawad',
+    sides: [
+      { name: 'Sample Resident 08', kind: 'Verified since Aug 2026', verified: true, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 3, Tawad'], ['Mobile', '09XX XXX 1077'], ['ID shown', "Voter's"]] },
+      { name: 'Sample Resident 08', kind: 'New sign-up, 3 hours ago', verified: false, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 5, Tawad'], ['Mobile', '09XX XXX 5521'], ['ID shown', 'PhilHealth']] },
+    ],
+  },
+];
+/** The name the second sign-up goes by in the portal, so the two accounts can be told apart. */
+export const secondOf = (pair: DuplicatePair) => pair.sides[1].name + ' (second sign-up)';
+const DUPLICATE_REASON = VERIFY_REJECTIONS[4];
 const STORE_KEY = 'milagros-admin.residents.v1';
 /** Residents whose sample review has a finding: [ID photo, address, duplicates]. */
 export const CHECKS: Record<string, [boolean, boolean, boolean]> = {
@@ -138,6 +165,8 @@ export class ResidentStore {
     for (const g of this.rowsOf('residents', 'verification-queue')) Object.assign(seed(g('name'), g('barangay')), { inQueue: true, idType: g('idType'), waiting: g('wait') });
     for (const g of this.rowsOf('residents', 'rejected-and-appeals')) Object.assign(seed(g('name'), g('barangay')), { rejReason: g('reason'), rejStatus: g('status'), rejWhen: g('when') });
     for (const g of this.rowsOf('residents', 'households')) Object.assign(seed(g('name'), g('barangay')), { purok: g('purok'), members: Number(g('members')) || 1, record: g('status') });
+    // The second sign-up of each flagged pair is an account of its own, on hold until the pair is settled.
+    for (const p of DUPLICATE_PAIRS) Object.assign(seed(secondOf(p), p.barangay), { dup: p.ref, regStatus: 'Unverified', joined: 'Oct 2026' });
     for (const g of this.rowsOf('digital-id', 'resident-ids')) Object.assign(seed(g('name'), g('barangay')), { cardNo: g('no'), until: g('until'), cardStatus: g('status') });
     return out;
   });
@@ -169,7 +198,7 @@ export class ResidentStore {
 
   private build(s: Seed, patch: Patch): ResidentRecord {
     const n = s.name;
-    const baseQueue = s.inQueue ? 'Pending Review' : (s.rejStatus ?? (s.regStatus === 'Rejected' ? 'Rejected' : s.regStatus === 'Unverified' ? 'Pending Review' : 'Verified'));
+    const baseQueue = s.dup ? 'Under Review' : s.inQueue ? 'Pending Review' : (s.rejStatus ?? (s.regStatus === 'Rejected' ? 'Rejected' : s.regStatus === 'Unverified' ? 'Pending Review' : 'Verified'));
     const queue = this.flow.statusOf(QUEUE_KEY + n, baseQueue);
     const status = queue === 'Verified' ? 'Verified' : queue === 'Rejected' ? 'Rejected' : 'Unverified';
     const id = s.cardNo ?? 'MM-RES-2026-' + (1000 + (hash(n, 1) % 9000));
@@ -210,6 +239,7 @@ export class ResidentStore {
       joined: s.joined ?? 'Oct 2026', requests: s.requests ?? 0, completeness: verified ? 90 + (hash(n, 14) % 11) : 35 + (hash(n, 14) % 45),
       status, queue, waiting: s.waiting ?? '', idShown: { type: patch.idType ?? s.idType ?? pick(['PhilSys', "Driver's License", 'UMID'], n, 15), uploaded: s.joined ?? 'Oct 2026' },
       checks: CHECKS[n] ?? [true, true, true], rejection: status === 'Verified' ? null : rejection,
+      duplicateOf: s.dup ?? '', blocked: !!s.dup && queue === 'Rejected' && rejection?.reason === DUPLICATE_REASON.reason,
       household: {
         id: 'HH-2026-' + (100 + (hash(n, 16) % 900)), familyId: 'FAM-2026-' + (100 + (hash(n, 16) % 900)), familyName: last + ' Family', record: s.record ?? (verified ? 'Verified' : 'Unverified'),
         members: Array.from({ length: members - 1 }, (_, i) => {
@@ -249,6 +279,32 @@ export class ResidentStore {
     const what = to === 'Verified' ? 'Verified. Resident ID ' + r.id + ' issued' : to === 'Rejected' ? 'Rejected: ' + why!.reason : 'Resubmitted for verification';
     this.patch(r.name, (p) => ({ ...p, rejection: to === 'Rejected' ? { ...why!, when: now() } : to === 'Verified' ? null : p.rejection, card: to === 'Verified' ? { status: 'Active', issued: now(), until: 'Oct 2029', reason: '' } : p.card }), { what, by, at: now() });
     this.flow.move(QUEUE_KEY + r.name, to, by, (to === 'Verified' ? 'verified ' : to === 'Rejected' ? 'rejected the verification of ' : 'took back the resubmission of ') + r.name + '.');
+  }
+
+  /** How a flagged pair was settled, or '' while it is still open. */
+  outcomeOf(pair: DuplicatePair): '' | 'Same person: verified account kept' | 'Different people' {
+    const second = this.byName(secondOf(pair));
+    if (!second || second.queue === 'Under Review') return '';
+    return second.blocked ? 'Same person: verified account kept' : 'Different people';
+  }
+
+  /**
+   * Settles a flagged pair, as the app describes it. Same person: the second sign-up is kept but can never be
+   * verified (one verified account per resident). Different people: it goes on to the verification queue.
+   * Neither account is deleted or suspended.
+   */
+  settleDuplicate(pair: DuplicatePair, same: boolean, by: string) {
+    const first = this.byName(pair.sides[0].name);
+    const second = this.byName(secondOf(pair));
+    if (!second || second.queue !== 'Under Review') return;
+    if (same) {
+      this.patch(second.name, (p) => ({ ...p, rejection: { ...DUPLICATE_REASON, when: now() } }), { what: 'Confirmed as a second account of a verified resident (' + pair.ref + '). It cannot be verified', by, at: now() });
+      this.flow.move(QUEUE_KEY + second.name, 'Rejected', by, 'settled ' + pair.ref + ' as the same person; the second sign-up cannot be verified.');
+    } else {
+      this.patch(second.name, (p) => p, { what: 'Cleared as a different person (' + pair.ref + '). Sent on to the verification queue', by, at: now() });
+      this.flow.move(QUEUE_KEY + second.name, 'Pending Review', by, 'settled ' + pair.ref + ' as different people; the second sign-up goes on to verification.');
+    }
+    if (first) this.patch(first.name, (p) => p, { what: pair.ref + ' settled: ' + (same ? 'the second sign-up is the same person and stays unverified' : 'the second sign-up is a different person'), by, at: now() });
   }
 
   /** Corrects details. The name is locked, as in the app. */

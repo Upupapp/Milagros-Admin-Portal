@@ -9,7 +9,9 @@ result is predictable, and the admin always checks it in step 3 before publishin
 |---|---|
 | Word, `.docx` | Read automatically |
 | Text, `.txt` or `.md` | Read automatically |
-| PDF | Kept as the reference copy. **Not read yet**: add the fields by hand |
+| PDF with text | Read in the browser with pdf.js (`core/pdf-text.ts`), up to 20 pages. A blank drawn as a rule is read as a blank |
+| Scanned PDF | It is a picture, so it has no text. Kept as the reference copy; the admin is told to add the questions by hand |
+| Locked or damaged PDF | Kept as the reference copy, with a message saying it could not be opened |
 | Photo or scan | Kept as the reference copy. **Not read**: needs a text-recognition service |
 | Old Word, `.doc` | Not read: save it as `.docx` |
 
@@ -46,5 +48,7 @@ is short text.
   for certain answers (`visibleWhenKey`); set it in the builder's "Show only when" column.
 - Nothing is uploaded anywhere. The file is read in the browser and only its name is kept.
 
-Reading PDFs and scans needs either a PDF text library in the browser or a server-side text-recognition
-service. That is listed in file 6.
+Reading a scan or a photo needs a text-recognition service on a server. PDFs with text are read in the browser:
+the library loads only when a PDF is chosen, and its worker file (`pdf.worker.min.mjs`) is copied into the build
+by `angular.json`. A PDF form whose tick boxes are drawn shapes rather than characters comes through as plain
+questions; the admin changes the answer type in the Form questions step.

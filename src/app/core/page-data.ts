@@ -122,7 +122,8 @@ export class PageData {
     if (key === 'residents/resident-registry') return source.map((c) => live(c, (n) => by(n)?.status));
     if (key === 'residents/verification-queue') {
       // A resubmission comes back to the queue.
-      const back = everyone.filter((r) => r.queue === 'Resubmitted' && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.idShown.type, 'Today', r.queue]);
+      // So does a second sign-up: on hold while its pair is open, waiting once cleared as a different person.
+      const back = everyone.filter((r) => (r.queue === 'Resubmitted' || (r.duplicateOf && ['Under Review', 'Pending Review'].includes(r.queue))) && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.idShown.type, 'Today', r.queue]);
       return [...back, ...source];
     }
     if (key === 'residents/rejected-and-appeals') {

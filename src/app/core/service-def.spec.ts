@@ -91,7 +91,9 @@ describe('reading a form document', () => {
   it('says plainly when a file type cannot be read', async () => {
     const pdf = await readDocument(new File([new Uint8Array([37, 80, 68, 70])], 'form.pdf', { type: 'application/pdf' }));
     expect(pdf.text).toBe('');
-    expect(pdf.problem).toContain('cannot read their text yet');
+    expect(pdf.problem).toContain('This PDF could not be opened');
+    const photo = await readDocument(new File([new Uint8Array([1, 2, 3])], 'form.jpg', { type: 'image/jpeg' }));
+    expect(photo.problem).toContain('cannot read their text yet');
     const txt = await readDocument(new File(['Course: ____'], 'form.txt', { type: 'text/plain' }));
     expect(txt.text).toBe('Course: ____');
   });

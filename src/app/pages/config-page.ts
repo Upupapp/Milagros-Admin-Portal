@@ -190,7 +190,7 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
                   </div>
                   @if (d.blocked) { <p class="muted" style="line-height: 1.5">{{ d.blocked }}</p> }
                 } @else {
-                  <p class="muted">Nothing more to do on this record.</p>
+                  <p class="muted">{{ d.review && d.status === 'Under Review' ? 'On hold as a possible duplicate. Settle it under Duplicate accounts.' : 'Nothing more to do on this record.' }}</p>
                 }
                 @if (store.log().length) {
                   <div class="stack" style="gap: var(--s-1); padding-top: var(--s-2); border-top: 1px solid var(--line)">

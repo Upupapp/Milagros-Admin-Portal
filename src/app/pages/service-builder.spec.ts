@@ -273,6 +273,61 @@ describe('adding a Dokyu service with a fee', () => {
     t.store.remove(key);
   });
 
+  it('sets an assessed fee on the request before payment, and can reverse a payment', async () => {
+    const t = await start();
+    const def = { ...blankService('dokyu', 'Super Admin', 'Business & tax'), key: 'dokyu_sample_assessed_permit', name: 'Sample Assessed Permit', status: 'Published' as const, days: '3 days',
+      fee: 'Assessed by the office', payment: { required: true, amount: null, methods: ['GCash', 'Onsite'] }, requirements: ['One (1) valid government-issued ID'] };
+    t.store.save(def);
+    await t.go('/services/' + def.key + '/new-request');
+    const resident = t.q<HTMLSelectElement>('.field select')[0];
+    t.pick(resident, resident.options[1].value);
+    t.click(t.button('Next'));
+    t.click(t.q('.tick input')[0]);
+    t.click(t.button('Next'));
+    // It cannot be paid at the counter yet: the amount is not known.
+    expect(t.q('input[name=pay]')).toHaveLength(1);
+    t.click(t.button('Next'));
+    t.click(t.button('Submit the request'));
+    await t.settle();
+    t.click(t.button('Start verification'));
+    t.click(t.button('Approve'));
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Set the fee and record the payment first.');
+
+    t.click(t.button('Payment'));
+    expect(text(t.q('.facts')[0])).toContain('Assessed by the office · not set yet');
+    expect(t.button('Record a payment')).toBeUndefined();
+    const side = (label: string) => t.q<HTMLButtonElement>('[aria-labelledby="n-h"] button').find((b) => text(b).startsWith(label))!;
+    t.click(t.button('Set the fee'));
+    expect(side('Set the fee').disabled).toBe(true);
+    t.type(t.q('[aria-labelledby="n-h"] input[type=number]')[0], '350');
+    t.click(side('Set the fee'));
+    expect(text(t.q('.facts')[0])).toContain('₱350');
+    t.click(t.button('Record a payment'));
+    t.click(t.button('Record ₱350'));
+    t.click(t.button('Mark to release'));
+    expect(text(t.q('.banner .pill')[0])).toBe('Mark to Release');
+
+    // Reversing needs a reason, puts the request back to Approved, and keeps the transaction as Refunded.
+    t.click(t.button('Reverse the payment'));
+    expect(side('Reverse the payment').disabled).toBe(true);
+    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'Recorded on the wrong request.');
+    t.click(side('Reverse the payment'));
+    expect(text(t.q('.banner .pill')[0])).toBe('Approved');
+    expect(text(t.q('.facts')[0])).toContain('Not yet paid');
+    expect(side('Mark to release').disabled).toBe(true);
+    await t.go('/payments/transactions');
+    expect(text(t.q('tbody tr').find((r) => text(r).includes('WALKIN-PAY-0001'))!)).toContain('Refunded');
+
+    // Paying again gets a new number; the reversed one is never reused.
+    await t.go('/requests/dokyu/WALKIN-DOK-0001');
+    t.click(t.button('Payment'));
+    t.click(t.button('Record a payment'));
+    t.click(t.button('Record ₱350'));
+    expect(text(t.q('.facts')[0])).toContain('WALKIN-PAY-0002');
+    expect(t.requests.all()[0].history.map((h) => h.remarks).filter((r) => /Fee|reversed/.test(r))).toEqual(['Fee assessed at ₱350.', 'Payment WALKIN-PAY-0001 reversed: Recorded on the wrong request.']);
+    t.store.remove(def.key);
+  });
+
   it('keeps a view-only person out of the builder', async () => {
     const t = await start('viewer');
     await t.go('/dokyu/add-service');

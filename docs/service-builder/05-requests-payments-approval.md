@@ -30,7 +30,7 @@ Rejecting always needs a reason, which the resident reads in the app.
 |---|---|---|
 | Free | No Payment step | Nothing |
 | A fixed amount | A Payment step with the amount, and GCash, Maya or Onsite as allowed | A transaction under Payments, tied to the request |
-| Assessed by the office | "Assessed by the office"; staff set the amount while processing, then the resident pays | The same, once assessed |
+| Assessed by the office | "Assessed by the office"; staff set the amount on the request's Payment tab, then the resident pays | The same, once assessed |
 
 Real payment needs a payment-provider account that only the LGU can open. Until then the app records the
 choice of method and nothing is charged.

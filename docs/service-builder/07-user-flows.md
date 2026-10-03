@@ -9,7 +9,7 @@ Start: Dokyu > Services catalogue > **Add a service**, or Tulong > Programs > **
 
 | Step | What the admin does | Cases covered |
 |---|---|---|
-| 1 Start | Picks how to begin | From the form document (Word or text is read; a PDF or scan is kept as the source and the questions are typed); copy of a service already made; blank |
+| 1 Start | Picks how to begin | From the form document (Word, PDF with text, or plain text is read; a scan is kept as the source and the questions are typed); copy of a service already made; blank |
 | 2 Basics | Name, section or group, office, description | A name already used in the tab is refused |
 | 3 Form questions | Checks each question, type, choices, required | Add, remove, reorder steps and questions; "show only when" another answer is chosen; age worked out from a date; a service with no questions |
 | 4 Requirements | Documents to attach, one per line | None at all is allowed if there are questions |
@@ -72,12 +72,19 @@ Any open step ─▶ Rejected (reason and what to do next are required)
 | Release | Release | the admin names who received it |
 | Reject | Approve | a reason of at least a sentence; cannot be undone |
 
+**Assessed fee.** When the service's fee is "Assessed by the office", the Payment tab shows **Set the fee**
+(Process). It cannot be paid, at the counter or later, until the amount is set.
+
+**Reversing a payment.** A recorded payment can be reversed with a reason (Approve) until the request is
+released. The transaction stays in Payments, marked Refunded; the request waits for payment again, and one
+already marked for release goes back to Approved. A new payment gets a new number.
+
 Recording a payment adds a row to Payments > Transactions. A person without the needed action sees the step
 disabled and is told which action is missing. A request outside the person's barangays or items does not open.
 
 ## E. Not covered yet
 
 - A resident cancelling, or the request arriving from the app (needs the backend).
-- An assessed fee being set per request.
-- Partial release, re-release, and reversing a recorded payment.
+- Partial release and re-release.
+- A refund made on the Payments page does not yet change the request it paid for.
 - Appeals against a rejection: the app's rule is that the resident files a new request.
