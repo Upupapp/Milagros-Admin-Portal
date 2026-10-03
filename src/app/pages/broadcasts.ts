@@ -4,6 +4,8 @@ import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
 import { pageFor } from '../core/pages';
 import { toneOf } from '../core/ui';
+import { PageStore } from '../core/page-store';
+import { WorkflowStore } from '../core/workflow';
 import { PageFrame } from './page-frame';
 
 /** Write a message, choose who gets it, and see it as the app shows it. */
@@ -90,7 +92,8 @@ export class Broadcasts {
   protected readonly message = signal('');
   protected readonly everyone = signal(true);
   protected readonly picked = signal<string[]>([]);
-  private readonly sent = signal<(string | number)[][]>([]);
+  private readonly pages = inject(PageStore);
+  private readonly flow = inject(WorkflowStore);
 
   /** A barangay-scoped person can only reach their own barangays. */
   protected readonly options = computed(() => this.access.barangaysFor(this.tab) ?? BARANGAYS.map((b) => b.name));
@@ -108,14 +111,18 @@ export class Broadcasts {
     if (!this.everyone() && !this.picked().length) return 'Choose at least one barangay.';
     return 'Goes to: ' + this.audience();
   });
-  protected readonly rows = computed(() => [...this.sent(), ...(this.config.rows ?? [])]);
+  protected readonly rows = computed(() => this.pages.rows('notifications/broadcasts', this.config.rows ?? []));
 
   protected toggle(b: string) {
     this.picked.update((p) => (p.includes(b) ? p.filter((x) => x !== b) : [...p, b]));
   }
   protected send() {
     if (!this.ready()) return;
-    this.sent.update((s) => [[this.title().trim(), this.audience(), 'Just now', 'Sent'], ...s]);
+    const title = this.title().trim();
+    this.pages.setRows('notifications/broadcasts', [[title, this.audience(), 'Just now', 'Sent'], ...this.rows()]);
+    const log = 'notifications/delivery-log';
+    this.pages.setRows(log, [[title, this.audience(), 'Just now', 'Sending', 'Sent', 0], ...this.pages.rows(log, pageFor('notifications', 'delivery-log')?.rows ?? [])]);
+    this.flow.note(this.access.actor(), 'sent the broadcast "' + title + '" to ' + this.audience() + '.');
     this.title.set('');
     this.message.set('');
   }

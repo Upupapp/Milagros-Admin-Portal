@@ -56,6 +56,7 @@ export class PageData {
       source = [...this.requests.filed(tabKey).map((r): Row => [r.item, r.id, r.resident, r.barangay, r.filedAt, this.requests.statusOf(r)]), ...source];
     }
     source = this.withResidents(key, source, col);
+    source = this.withReleases(key, source);
     if (key === 'access/audit-log') {
       source = [...this.flow.log().map((e): Row => [e.who, e.text.replace(/\.$/, ''), 'This session', 'Just now']), ...source];
     }
@@ -74,6 +75,10 @@ export class PageData {
       .filter(({ cells }) => {
         if (allowed && brgyCol >= 0 && !allowed.includes(String(cells[brgyCol]))) return false;
         if (hasItems && itemCol >= 0 && !can(person, tab.key, String(cells[itemCol]), 'View')) return false;
+        // Lists without those two columns still belong to a barangay and an item.
+        const where = this.scopeOf(key, (k) => String(cells[col(k)] ?? ''));
+        if (allowed && where.barangay !== undefined && !allowed.includes(where.barangay)) return false;
+        if (where.item !== undefined && !can(person, tab.key, where.item, 'View')) return false;
         return true;
       })
       .map(({ cells, idx }) => {
@@ -95,6 +100,54 @@ export class PageData {
       });
   }
 
+  /**
+   * The barangay and the access item of a row on a list that has no `barangay` or `item` column.
+   * A row about a resident belongs to that resident's barangay; one whose resident is unknown is shown
+   * only to people who see the whole LGU.
+   */
+  private scopeOf(key: string, g: (k: string) => string): { barangay?: string; item?: string } {
+    const home = (name: string) => this.residents.byName(name)?.barangay ?? '';
+    switch (key) {
+      case 'dokyu/release-and-pickup': return { barangay: home(g('name')), item: g('doc').split(' · ')[0] };
+      case 'tulong/payouts': return { item: g('program').split(' · ')[0] };
+      case 'digital-id/qr-scan-log': return { barangay: home(g('name')) };
+      case 'support/privacy-requests': return { barangay: home(g('name')) };
+      case 'digital-id/government-id-wallet': return { item: g('type') };
+      case 'digital-id/resident-ids': return { item: 'Milagros Resident ID' };
+      case 'dokyu/services-catalogue': case 'dokyu/requirements-and-forms': case 'dokyu/fees': return { item: g('service') };
+      case 'tulong/programs': case 'tulong/windows-and-eligibility': return { item: g('program') };
+      default: return {};
+    }
+  }
+
+  /**
+   * A request marked for release belongs on Release & pickup, and an approved application on Payouts,
+   * even when the sample list did not have it. Only those statuses are listed there.
+   */
+  private withReleases(key: string, source: Row[]): Row[] {
+    const tab = key === 'dokyu/release-and-pickup' ? 'dokyu' : key === 'tulong/payouts' ? 'tulong' : '';
+    if (!tab) return source;
+    const qp = pageFor(tab, QUEUE_SLUG[tab as 'dokyu' | 'tulong'])!;
+    const qc = (k: string) => qp.cols!.findIndex((c) => c.key === k);
+    const stages = tab === 'dokyu' ? ['Mark to Release', 'Released'] : ['Approved', 'Mark to Release', 'Released'];
+    const refOf = (r: Row) => String(r[tab === 'dokyu' ? 1 : 1]).split(' · ')[1] ?? '';
+    const listed = new Set(source.map(refOf));
+    const queue: Row[] = [
+      ...this.requests.filed(tab).map((r): Row => [r.item, r.id, r.resident, r.barangay, r.filedAt, this.requests.statusOf(r)]),
+      ...this.pages.rows(tab + '/' + QUEUE_SLUG[tab as 'dokyu' | 'tulong'], qp.rows ?? []),
+    ];
+    const extra = queue
+      .map((r) => ({ r, ref: String(r[qc('ref')]), status: this.flow.statusOf(tab + '/' + QUEUE_SLUG[tab as 'dokyu' | 'tulong'] + '/' + String(r[qc('ref')]), String(r[qc('status')])) }))
+      .filter((x) => stages.includes(x.status) && !listed.has(x.ref))
+      .map(({ r, ref, status }): Row => {
+        const name = String(r[qc('resident')]);
+        const item = String(r[qc('item')]);
+        const brgy = String(r[qc('barangay')]);
+        return tab === 'dokyu' ? [name, item + ' · ' + ref, 'Brgy. ' + brgy + ' hall', 'Today', status] : [name, item + ' · ' + ref, brgy, 'Sample amount', status];
+      });
+    return [...extra, ...source];
+  }
+
   /** The page a waiting record opens on: its request, its resident, or its own record page. */
   private pageOf(tab: string, slug: string, id: string): { page: (string | number)[]; query?: Record<string, string> } {
     if (tab === 'dokyu' || tab === 'tulong') return { page: ['/requests', tab, id] };
@@ -107,19 +160,24 @@ export class PageData {
 
   /** Keeps the Residents and Digital ID lists in step with what was decided on a resident's own page. */
   private withResidents(key: string, source: Row[], col: (k: string) => number): Row[] {
-    if (!['residents/resident-registry', 'residents/verification-queue', 'residents/rejected-and-appeals', 'digital-id/resident-ids'].includes(key)) return source;
+    if (!['residents/resident-registry', 'residents/verification-queue', 'residents/rejected-and-appeals', 'residents/households', 'digital-id/resident-ids'].includes(key)) return source;
     const everyone = this.residents.everyone();
     const listed = new Set(source.map((r) => String(r[col('name')])));
-    const status = col('status');
-    const live = (cells: Row, value: (name: string) => string | undefined): Row => {
-      const next = value(String(cells[col('name')]));
-      if (!next) return cells;
+    const by = (name: string) => everyone.find((r) => r.name === name);
+    /** A seed row with some of its cells taken from the live record. */
+    const live = (cells: Row, change: (r: NonNullable<ReturnType<typeof by>>) => Record<string, string | number>): Row => {
+      const r = by(String(cells[col('name')]));
+      if (!r) return cells;
       const copy = [...cells];
-      copy[status] = next;
+      for (const [k, v] of Object.entries(change(r))) if (col(k) >= 0) copy[col(k)] = v;
       return copy;
     };
-    const by = (name: string) => everyone.find((r) => r.name === name);
-    if (key === 'residents/resident-registry') return source.map((c) => live(c, (n) => by(n)?.status));
+    if (key === 'residents/resident-registry') {
+      // Every account has a row here, including ones the sample registry did not list.
+      const more = everyone.filter((r) => !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.joined, r.requests, r.status]);
+      return [...source.map((c) => live(c, (r) => ({ status: r.status }))), ...more];
+    }
+    if (key === 'residents/households') return source.map((c) => live(c, (r) => ({ purok: r.purok })));
     if (key === 'residents/verification-queue') {
       // A resubmission comes back to the queue.
       // So does a second sign-up: on hold while its pair is open, waiting once cleared as a different person.
@@ -127,11 +185,13 @@ export class PageData {
       return [...back, ...source];
     }
     if (key === 'residents/rejected-and-appeals') {
-      const fresh = everyone.filter((r) => r.rejection && r.queue === 'Rejected' && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.rejection!.reason, r.rejection!.when, 'Rejected']);
-      return [...fresh, ...source.map((c) => live(c, (n) => by(n)?.queue))];
+      // Anyone with a rejection on record that is still open: rejected, or resubmitted and waiting.
+      const fresh = everyone.filter((r) => r.rejection && ['Rejected', 'Resubmitted'].includes(r.queue) && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.rejection!.reason, r.rejection!.when, r.queue]);
+      return [...fresh, ...source.map((c) => live(c, (r) => ({ status: r.queue, ...(r.rejection ? { reason: r.rejection.reason, when: r.rejection.when } : {}) })))];
     }
-    const issued = everyone.filter((r) => r.card.status !== 'Not issued' && !listed.has(r.name) && r.card.issued !== r.joined).map((r): Row => [r.name, r.card.number, r.barangay, r.card.until, r.card.status]);
-    return [...issued, ...source.map((c) => live(c, (n) => (by(n) ? (by(n)!.card.status === 'Not issued' ? 'Suspended' : by(n)!.card.status) : undefined)))];
+    const issued = everyone.filter((r) => r.card.status !== 'Not issued' && !listed.has(r.name)).map((r): Row => [r.name, r.card.number, r.barangay, r.card.until, r.card.status]);
+    // A resident no longer verified has no card, so their row goes.
+    return [...issued, ...source.filter((c) => by(String(c[col('name')]))?.card.status !== 'Not issued').map((c) => live(c, (r) => ({ status: r.card.status, until: r.card.until, no: r.card.number })))];
   }
 
   /** Open records across every queue the person can open: what is waiting on them. */

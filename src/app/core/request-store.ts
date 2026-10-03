@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
+import { todayIso } from './service-def';
 import { WorkflowStore } from './workflow';
 
 export interface RequirementState { label: string; received: boolean; flag: string }
@@ -19,8 +20,11 @@ export interface RequestRecord {
   version: number;
   answers: [string, string][];
   requirements: RequirementState[];
-  payment: { required: boolean; fee: string; method: string; reference: string };
+  /** `assessed` is set once the office has put an amount on a fee it assesses per request. */
+  payment: { required: boolean; fee: string; method: string; reference: string; assessed?: boolean };
   history: HistoryEntry[];
+  /** The day it was filed, YYYY-MM-DD, for windows and once-a-year rules. Empty on sample rows. */
+  filedIso?: string;
   adminRemarks: string;
   guidance: string;
   claimedBy: string;
@@ -51,8 +55,18 @@ export class RequestStore {
   filed(tab: string) {
     return this.all().filter((r) => r.tab === tab && r.source === 'Barangay Encoder');
   }
-  countFor(serviceKey: string, resident?: string) {
-    return this.all().filter((r) => r.serviceKey === serviceKey && (!resident || r.resident === resident) && !['Rejected', 'Cancelled'].includes(this.statusOf(r))).length;
+  /**
+   * Requests for a service that still count: not rejected or cancelled, optionally one resident's, and
+   * optionally only those filed on or after a day (the start of a window, or of the year).
+   */
+  countFor(serviceKey: string, resident?: string, since = '') {
+    return this.all().filter((r) => r.serviceKey === serviceKey && (!resident || r.resident === resident) && (!since || (r.filedIso ?? '') >= since) && !['Rejected', 'Cancelled'].includes(this.statusOf(r))).length;
+  }
+
+  /** A renamed service's requests follow the new name, so the same staff still see them. */
+  renameItem(serviceKey: string, name: string) {
+    this.all.update((list) => list.map((r) => (r.serviceKey === serviceKey ? { ...r, item: name } : r)));
+    this.store();
   }
 
   /** The full record behind a sample row, made the first time someone opens it. */
@@ -73,15 +87,15 @@ export class RequestStore {
   }
 
   /** A walk-in request filed by staff. It joins the queue like one from the app. */
-  create(input: Omit<RequestRecord, 'id' | 'history' | 'adminRemarks' | 'guidance' | 'claimedBy' | 'filedAt' | 'source'>, actor: string): RequestRecord {
+  create(input: Omit<RequestRecord, 'id' | 'history' | 'adminRemarks' | 'guidance' | 'claimedBy' | 'filedAt' | 'filedIso' | 'source'>, actor: string): RequestRecord {
     const prefix = input.tab === 'dokyu' ? 'WALKIN-DOK-' : 'WALKIN-TUL-';
     const n = this.all().filter((r) => r.id.startsWith(prefix)).length + 1;
     const rec: RequestRecord = {
-      ...input, id: prefix + String(n).padStart(4, '0'), source: 'Barangay Encoder', adminRemarks: '', guidance: '', claimedBy: '', filedAt: now(),
+      ...input, id: prefix + String(n).padStart(4, '0'), source: 'Barangay Encoder', adminRemarks: '', guidance: '', claimedBy: '', filedAt: now(), filedIso: todayIso(),
       history: [{ status: 'Submitted', actor, remarks: 'Filed at the counter for a walk-in resident.', at: now() }],
     };
     this.put(rec);
-    this.flow.log.update((l) => [{ who: actor, text: 'filed ' + rec.id + ' ' + rec.item + ' for ' + rec.resident + '.' }, ...l].slice(0, 20));
+    this.flow.note(actor, 'filed ' + rec.id + ' ' + rec.item + ' for ' + rec.resident + '.');
     return rec;
   }
 
@@ -104,7 +118,7 @@ export class RequestStore {
     const n = rows.filter((r) => String(r[0]).startsWith('WALKIN-PAY-')).length + 1;
     const reference = 'WALKIN-PAY-' + String(n).padStart(4, '0');
     this.pages.setRows(page, [[reference, rec.item, rec.barangay, method, rec.payment.fee, 'Paid'], ...rows]);
-    this.flow.log.update((l) => [{ who: actor, text: 'recorded payment ' + reference + ' for ' + rec.id + '.' }, ...l].slice(0, 20));
+    this.flow.note(actor, 'recorded payment ' + reference + ' for ' + rec.id + '.');
     return this.change(rec, { payment: { ...rec.payment, method, reference } });
   }
 
@@ -115,9 +129,11 @@ export class RequestStore {
 
   /** Sets the fee for a service whose fee the office assesses request by request. */
   setFee(rec: RequestRecord, amount: number, actor: string) {
+    // Whole pesos, at least one, and not once it is paid.
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000 || rec.payment.reference) return rec;
     const fee = '₱' + amount.toLocaleString('en-PH');
-    this.flow.log.update((l) => [{ who: actor, text: 'assessed the fee for ' + rec.id + ' at ' + fee + '.' }, ...l].slice(0, 20));
-    return this.note(rec, { payment: { ...rec.payment, fee } }, actor, 'Fee assessed at ' + fee + '.');
+    this.flow.note(actor, 'assessed the fee for ' + rec.id + ' at ' + fee + '.');
+    return this.note(rec, { payment: { ...rec.payment, fee, assessed: true } }, actor, (rec.payment.assessed ? 'Fee corrected to ' : 'Fee assessed at ') + fee + '.');
   }
 
   /**
@@ -128,13 +144,17 @@ export class RequestStore {
     const { reference } = rec.payment;
     const page = 'payments/transactions';
     this.pages.setRows(page, this.pages.rows(page, pageFor('payments', 'transactions')?.rows ?? []).map((r) => (r[0] === reference ? [...r.slice(0, 5), 'Refunded'] : r)));
-    this.flow.log.update((l) => [{ who: actor, text: 'reversed payment ' + reference + ' for ' + rec.id + '.' }, ...l].slice(0, 20));
+    this.flow.note(actor, 'reversed payment ' + reference + ' for ' + rec.id + '.');
     const next = this.note(rec, { payment: { ...rec.payment, method: '', reference: '' } }, actor, 'Payment ' + reference + ' reversed: ' + reason);
     return this.statusOf(next) === 'Mark to Release' ? this.change(next, {}, { to: 'Approved', actor, remarks: 'Back to Approved until the payment is recorded again.' }) : next;
   }
 
   private put(rec: RequestRecord) {
     this.all.update((list) => [rec, ...list.filter((r) => !(r.tab === rec.tab && r.id === rec.id))]);
+    this.store();
+  }
+
+  private store() {
     try {
       localStorage.setItem(KEY, JSON.stringify(this.all()));
     } catch {

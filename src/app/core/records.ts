@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { load, save } from './persist';
 import { WorkflowStore } from './workflow';
 
 /** Reads a row's cell by its column key. */
@@ -16,6 +17,8 @@ export interface RecordAction {
   ask?: { label: string; min: number; placeholder?: string; number?: boolean };
   /** Column the typed answer is stored in. */
   set?: string;
+  /** Other columns the step sets, so the row does not contradict its new status. */
+  also?: Record<string, string>;
   /** How the step reads in the record's activity. */
   says: (answer: string) => string;
 }
@@ -71,10 +74,10 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     title: (g) => g('centre'), subtitle: (g) => 'Brgy. ' + g('barangay') + ' · room for ' + g('cap') + ' people · ' + g('occ') + ' occupied',
     facts: (g) => [['Centre', g('centre')], ['Barangay', g('barangay')], ['Capacity', g('cap') + ' people'], ['Occupied', g('occ')], ['Shown in the app as', g('status')]],
     steps: (s) => {
-      const count: RecordAction = { label: 'Update how full it is', to: s, action: 'Respond', set: 'occ', ask: { label: 'Percent occupied, 0 to 100', min: 1, number: true }, says: (a) => 'Occupancy updated to ' + a + '%' };
+      const count: RecordAction = { label: 'Update how full it is', to: s === 'Full' ? 'Open' : s, action: 'Respond', set: 'occ', ask: { label: 'Percent occupied, 0 to 100', min: 1, number: true }, says: (a) => 'Occupancy updated to ' + a + '%' };
       if (s === 'Standby') return [{ label: 'Open the centre', to: 'Open', action: 'Respond', ask: { label: 'Why it is being opened', min: 5, placeholder: 'Flood watch in Tawad' }, says: (a) => 'Opened. ' + a }];
-      if (s === 'Open') return [count, { label: 'Mark as full', to: 'Full', action: 'Respond', says: () => 'Marked as full' }, { label: 'Close the centre', to: 'Standby', action: 'Respond', danger: true, ask: { label: 'Why it is being closed', min: 5 }, says: (a) => 'Closed, back on standby. ' + a }];
-      if (s === 'Full') return [count, { label: 'Reopen with space', to: 'Open', action: 'Respond', says: () => 'Reopened with space' }, { label: 'Close the centre', to: 'Standby', action: 'Respond', danger: true, ask: { label: 'Why it is being closed', min: 5 }, says: (a) => 'Closed, back on standby. ' + a }];
+      if (s === 'Open') return [count, { label: 'Mark as full', to: 'Full', action: 'Respond', also: { occ: '100' }, says: () => 'Marked as full' }, { label: 'Close the centre', to: 'Standby', action: 'Respond', danger: true, also: { occ: '0' }, ask: { label: 'Why it is being closed', min: 5 }, says: (a) => 'Closed, back on standby. ' + a }];
+      if (s === 'Full') return [count, { label: 'Reopen with space', to: 'Open', action: 'Respond', says: () => 'Reopened with space' }, { label: 'Close the centre', to: 'Standby', action: 'Respond', danger: true, also: { occ: '0' }, ask: { label: 'Why it is being closed', min: 5 }, says: (a) => 'Closed, back on standby. ' + a }];
       return [];
     },
     links: [{ label: 'Incident reports', path: '/sakuna/incident-reports' }],
@@ -86,7 +89,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     title: (g) => g('title'), subtitle: (g) => 'To ' + g('aud') + ' · ' + (g('status') === 'Sent' ? 'sent ' + g('when') : 'not sent yet'),
     stages: ['Draft', 'Sent'],
     facts: (g) => [['Advisory', g('title')], ['Sent to', g('aud')], ['When', g('when')], ['How residents get it', 'A notification they cannot mute, and a banner in the Sakuna tab']],
-    steps: (s) => s === 'Draft' ? [{ label: 'Send it now', to: 'Sent', action: 'Publish', ask: { label: 'Type SEND to confirm', min: 4, placeholder: 'SEND' }, says: () => 'Sent to residents' }] : [],
+    steps: (s) => s === 'Draft' ? [{ label: 'Send it now', to: 'Sent', action: 'Publish', also: { when: 'Just now' }, ask: { label: 'Type SEND to confirm', min: 4, placeholder: 'SEND' }, says: () => 'Sent to residents' }] : [],
     links: [{ label: 'Delivery log', path: '/notifications/delivery-log' }],
     first: () => 'Written as a draft',
     note: 'Every advisory is written to the audit log with its sender. A sent advisory cannot be taken back.',
@@ -109,7 +112,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     id: 'day', noun: 'Reconciliation', icon: 'check',
     title: (g) => 'Reconciliation: ' + g('day'), subtitle: (g) => g('n') + ' payments · ' + g('matched') + ' matched',
     facts: (g) => [['Day', g('day')], ['Payments', g('n')], ['Matched to a request', g('matched')], ['Unmatched', g('un')], ['Result', g('status')]],
-    steps: (s) => s === 'Unmatched' ? [{ label: 'Record what was found', to: 'Matched', action: 'Reconcile', ask: { label: 'What the unmatched payment was', min: 10, placeholder: 'Paid onsite and encoded a day late under DOK-1160.' }, says: (a) => 'Resolved. ' + a }] : [],
+    steps: (s, g) => s === 'Unmatched' ? [{ label: 'Record what was found', to: 'Matched', action: 'Reconcile', also: { un: '0', matched: g('n') + ' of ' + g('n') }, ask: { label: 'What the unmatched payment was', min: 10, placeholder: 'Paid onsite and encoded a day late under DOK-1160.' }, says: (a) => 'Resolved. ' + a }] : [],
     links: [{ label: 'Transactions', path: '/payments/transactions' }],
     first: () => 'Compared the payments received with the requests paid for',
     note: 'A payment is unmatched when money was received with no paid request to pair it with, or the other way round.',
@@ -119,7 +122,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     title: (g) => nameOf(g('doc')), subtitle: (g) => refOf(g('doc')) + ' · ' + g('name') + ' · pickup at ' + g('where'),
     item: (g) => nameOf(g('doc')), statusKey: (g) => 'dokyu/request-queue/' + refOf(g('doc')),
     stages: ['Mark to Release', 'Released'],
-    facts: (g) => [['Document', nameOf(g('doc'))], ['Request', refOf(g('doc'))], ['Resident', g('name')], ['Pickup at', g('where')], [g('status') === 'Released' ? 'Released' : 'Waiting since', g('since')]],
+    facts: (g) => [['Document', nameOf(g('doc'))], ['Request', refOf(g('doc'))], ['Resident', g('name')], ['Pickup at', g('where')], [g('status') === 'Released' ? 'Released' : 'Waiting', g('since')]],
     steps: (s) => s === 'Mark to Release' ? [{ label: 'Release', to: 'Released', action: 'Release', ask: { label: 'Released to', min: 3, placeholder: 'Name of the person who received it' }, says: (a) => 'Released to ' + a }] : [],
     resident: (g) => g('name'), request: (g) => ['dokyu', refOf(g('doc'))],
     first: () => 'Approved and marked for release',
@@ -169,7 +172,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     stages: ['Pending Review', 'Under Verification', 'Released'],
     facts: (g) => [['Resident', g('name')], ['Request', g('type')], ['Received', g('when')], ['Handled by', g('by')]],
     steps: (s) => s === 'Pending Review'
-      ? [{ label: "Confirm the resident's identity", to: 'Under Verification', action: 'Reply', ask: { label: 'How it was confirmed', min: 5, placeholder: 'Resident ID checked at the municipal hall' }, says: (a) => 'Identity confirmed. ' + a }]
+      ? [{ label: "Confirm the resident's identity", to: 'Under Verification', action: 'Reply', also: { by: 'In progress' }, ask: { label: 'How it was confirmed', min: 5, placeholder: 'Resident ID checked at the municipal hall' }, says: (a) => 'Identity confirmed. ' + a }]
       : s === 'Under Verification'
         ? [{ label: 'Record what was done', to: 'Released', action: 'Close', ask: { label: 'What was done and how the resident was told', min: 10 }, says: (a) => 'Completed. ' + a }, { label: 'Decline', to: 'Rejected', action: 'Close', danger: true, ask: { label: 'Reason the resident will read', min: 10 }, says: (a) => 'Declined. ' + a }]
         : [],
@@ -182,12 +185,12 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
 
 export interface Note { what: string; by: string; at: string }
 
-/** What was done on each record in this visit. Like the statuses, it is lost on reload: there is no backend. */
+/** What was done on each record. Kept in the browser with the statuses (see persist.ts). */
 @Injectable({ providedIn: 'root' })
 export class RecordStore {
   private readonly flow = inject(WorkflowStore);
-  private readonly notes = signal<Record<string, Note[]>>({});
-  private readonly fields = signal<Record<string, Record<string, string>>>({});
+  private readonly notes = signal<Record<string, Note[]>>(load('record-notes.v1', {}));
+  private readonly fields = signal<Record<string, Record<string, string>>>(load('record-fields.v1', {}));
 
   notesOf(key: string) {
     return this.notes()[key] ?? [];
@@ -200,9 +203,11 @@ export class RecordStore {
   act(key: string, statusKey: string, from: string, step: RecordAction, answer: string, by: string, title: string) {
     const what = step.says(answer);
     this.notes.update((n) => ({ ...n, [key]: [...(n[key] ?? []), { what, by, at: 'Just now' }] }));
-    if (step.set) this.fields.update((f) => ({ ...f, [key]: { ...(f[key] ?? {}), [step.set!]: answer } }));
+    if (step.set || step.also) this.fields.update((f) => ({ ...f, [key]: { ...(f[key] ?? {}), ...(step.set ? { [step.set]: answer } : {}), ...step.also } }));
+    save('record-notes.v1', this.notes());
+    save('record-fields.v1', this.fields());
     const text = what.charAt(0).toLowerCase() + what.slice(1).replace(/\.$/, '') + ' (' + title + ').';
     if (step.to !== from) this.flow.move(statusKey, step.to, by, text);
-    else this.flow.log.update((l) => [{ who: by, text }, ...l].slice(0, 20));
+    else this.flow.note(by, text);
   }
 }

@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can } from '../core/access';
+import { AccessService, can, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { download, toCsv } from '../core/csv';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
@@ -58,7 +58,7 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
             }
           }
           <span style="flex: 1"></span>
-          @if (p.cols) { <button type="button" class="btn small" (click)="exportCsv()"><app-icon name="doc" [size]="16" />Export CSV</button> }
+          @if (p.cols && canExport()) { <button type="button" class="btn small" (click)="exportCsv()"><app-icon name="doc" [size]="16" />Export CSV</button> }
           @if (canWrite() && addLabel()) { <button type="button" class="btn small primary" (click)="startAdd()">{{ addLabel() }}</button> }
         </div>
 
@@ -107,7 +107,7 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
                   <thead>
                     <tr>
                       @for (c of p.cols; track c.key) { <th>{{ c.head }}</th> }
-                      @if (linked() || (p.rowAction && canWrite() && editable())) { <th><span class="sr-only">Actions</span></th> }
+                      @if (linked() || isReports() || (p.rowAction && canWrite() && editable())) { <th><span class="sr-only">Actions</span></th> }
                     </tr>
                   </thead>
                   <tbody>
@@ -134,9 +134,12 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
                           </td>
                         }
                         @if (linked()) {
-                          <td style="text-align: right">@if (linkOf(row); as to) { <a class="btn small" [routerLink]="to.path" [queryParams]="to.query" (click)="$event.stopPropagation()">{{ p.rowAction || 'Open' }}</a> }</td>
+                          <td style="text-align: right; white-space: nowrap">@if (linkOf(row); as to) { <a class="btn small" [routerLink]="to.path" [queryParams]="to.query" (click)="$event.stopPropagation()">{{ p.rowAction || 'Open' }}</a> }
+                            @if (addLabel() && canEditRow(row)) { <button type="button" class="btn small" (click)="startEdit(row.idx); $event.stopPropagation()">Edit</button> }</td>
+                        } @else if (isReports()) {
+                          <td style="text-align: right">@if (canExport()) { <button type="button" class="btn small" (click)="rowClick(row); $event.stopPropagation()">{{ p.rowAction }}</button> }</td>
                         } @else if (p.rowAction && canWrite() && editable()) {
-                          <td style="text-align: right"><button type="button" class="btn small" (click)="rowClick(row); $event.stopPropagation()">{{ p.rowAction }}</button></td>
+                          <td style="text-align: right">@if (canEditRow(row)) { <button type="button" class="btn small" (click)="rowClick(row); $event.stopPropagation()">{{ p.rowAction }}</button> }</td>
                         }
                       </tr>
                     }
@@ -146,9 +149,9 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
               @if (pageCount() > 1) {
                 <nav class="pager" aria-label="Pages of rows">
                   <span class="muted">{{ pageStart() + 1 }} to {{ pageEnd() }} of {{ rows().length }}</span>
-                  <button type="button" class="btn small" [disabled]="pageNo() === 0" (click)="pageNo.set(pageNo() - 1)">Previous</button>
-                  <span class="muted">Page {{ pageNo() + 1 }} of {{ pageCount() }}</span>
-                  <button type="button" class="btn small" [disabled]="pageNo() >= pageCount() - 1" (click)="pageNo.set(pageNo() + 1)">Next</button>
+                  <button type="button" class="btn small" [disabled]="pageStart() === 0" (click)="pageNo.set(pageStart() / pageSize - 1)">Previous</button>
+                  <span class="muted">Page {{ pageStart() / pageSize + 1 }} of {{ pageCount() }}</span>
+                  <button type="button" class="btn small" [disabled]="pageStart() / pageSize >= pageCount() - 1" (click)="pageNo.set(pageStart() / pageSize + 1)">Next</button>
                 </nav>
               }
               @if (!rows().length) { <p class="empty">Nothing matches here. Clear the search or filter, or check your barangays and items.</p> }
@@ -178,25 +181,17 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
                     }
                   </div>
                 }
-                @if (d.page) { <a class="btn small" [routerLink]="d.page" style="align-self: flex-start">Open the full record</a> }
                 @if (d.review && d.steps.length) {
                   <p class="muted" style="line-height: 1.5">The review goes through the details, the ID, the face check and residency, then approves or rejects with a reason.</p>
                   @if (d.blocked) { <p class="muted" style="line-height: 1.5">{{ d.blocked }}</p> } @else { <a class="btn primary" [routerLink]="d.review" style="align-self: flex-start">Start the review</a> }
-                } @else if (d.steps.length) {
-                  <div class="wrap" style="gap: var(--s-2)">
-                    @for (step of d.steps; track step.label) {
-                      <button type="button" class="btn" [class.primary]="$first && step.allowed" [class.danger]="step.danger" [disabled]="!step.allowed" (click)="apply(d, step)">{{ step.label }}</button>
-                    }
-                  </div>
+                  @if (d.page) { <a class="btn small" [routerLink]="d.page" style="align-self: flex-start">Open the full record</a> }
+                } @else if (d.page) {
+                  <!-- Every step is taken on the record's own page, where its checks and questions are. -->
+                  <p class="muted" style="line-height: 1.5">{{ d.review && d.status === 'Under Review' ? 'On hold as a possible duplicate. It is settled under Duplicate accounts.' : d.steps.length ? 'Next: ' + d.next + '.' : 'Nothing more to do on this record.' }}</p>
+                  <a class="btn" [class.primary]="d.steps.length > 0" [routerLink]="d.page" style="align-self: flex-start">Open the full record</a>
                   @if (d.blocked) { <p class="muted" style="line-height: 1.5">{{ d.blocked }}</p> }
                 } @else {
-                  <p class="muted">{{ d.review && d.status === 'Under Review' ? 'On hold as a possible duplicate. Settle it under Duplicate accounts.' : 'Nothing more to do on this record.' }}</p>
-                }
-                @if (store.log().length) {
-                  <div class="stack" style="gap: var(--s-1); padding-top: var(--s-2); border-top: 1px solid var(--line)">
-                    <span class="muted">This session</span>
-                    @for (e of store.log().slice(0, 4); track $index) { <span style="font-size: var(--fs-sm); color: var(--text)"><b style="font-weight: 500; color: var(--ink)">{{ e.who }}</b> {{ e.text }}</span> }
-                  </div>
+                  <p class="muted">Nothing more to do on this record.</p>
                 }
               </section>
             }
@@ -329,19 +324,48 @@ export class ConfigPage {
       this.viewing.set(null);
       this.editor.set(null);
       this.saved.set('');
+      this.picked.set(null);
+    });
+    // A link that names a record (from search or elsewhere) wins over the row clicked before.
+    effect(() => {
+      this.opened();
+      this.picked.set(null);
     });
   }
 
-  /** True when the person has any action beyond View on this tab. */
+  /** A non-View action on this sub function, or, where access is per item, on any item of the tab. */
   protected readonly canWrite = computed(() => {
     const p = this.access.current();
     if (p.superAdmin) return true;
-    return Object.values(p.tabs[this.params().tab]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
+    const items = p.tabs[this.params().tab]?.items ?? {};
+    if (TAB_ITEMS[this.params().tab]) return Object.values(items).some((a) => a.some((x) => x !== 'View'));
+    return (items[this.page()?.sub ?? ''] ?? []).some((x) => x !== 'View');
+  });
+
+  /** A row that names a service, program or ID type can be changed only by someone with an action on that one. */
+  protected canEditRow(row: { cells: Row }) {
+    const p = this.access.current();
+    if (p.superAdmin) return true;
+    const tab = this.params().tab;
+    const item = String(row.cells[0]);
+    if (TAB_ITEMS[tab]?.some((g) => g.items.includes(item))) return (p.tabs[tab]?.items[item] ?? []).some((x) => x !== 'View');
+    return this.canWrite();
+  }
+
+  protected readonly isReports = computed(() => this.key() === 'dashboard/reports-and-exports');
+  /** Where a tab has an Export action, taking rows out needs it. */
+  protected readonly canExport = computed(() => {
+    const tab = this.tab();
+    const me = this.access.current();
+    if (!tab || !tab.actions.includes('Export') || me.superAdmin) return true;
+    return (me.tabs[tab.key]?.items[this.page()?.sub ?? ''] ?? []).includes('Export');
   });
 
   /** The banner action becomes "add" unless it is an export or a one-off. */
   protected readonly addLabel = computed(() => {
     if (this.key() === 'tulong/programs') return 'Add a program';
+    // An advisory is written under Advisories & alerts; this button goes there.
+    if (this.key() === 'sakuna/incident-reports') return canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') ? 'Send advisory' : '';
     const a = this.page()?.action ?? '';
     return /^(Export|Download|Run|Publish)/.test(a) || !a || !this.editable() ? '' : a;
   });
@@ -412,9 +436,13 @@ export class ConfigPage {
     if (this.key() === 'dokyu/services-catalogue') return void this.router.navigate(['/dokyu/add-service']);
     if (this.key() === 'tulong/programs') return void this.router.navigate(['/tulong/add-program']);
     if (this.key() === 'digital-id/resident-ids') return void this.router.navigate(['/digital-id/issue']);
+    if (this.key() === 'sakuna/incident-reports') return void this.router.navigate(['/sakuna/advisories-and-alerts']);
     const p = this.page()!;
     if (p.cols) {
-      this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: [...p.cols.map((c) => { const options = this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }), ...this.extraFields({})] });
+      const spec = RECORD_SPECS[this.key()];
+      // A new record starts at its first stage; its status is moved on its own page, with that page's checks.
+      const first = spec?.stages?.[0] ?? (spec ? 'Standby' : '');
+      this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: [...p.cols.map((c) => { const options = c.key === 'status' && spec ? [first] : this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }), ...this.extraFields({})] });
     } else {
       this.editor.set({ kind: 'card', idx: -1, title: this.addLabel(), fields: this.cardFields({ title: '', status: this.cards()[0]?.status }) });
     }
@@ -425,7 +453,7 @@ export class ConfigPage {
     const p = this.page()!;
     const cells = this.pages.rows(this.key(), p.rows ?? [])[idx];
     if (!cells || !p.cols) return;
-    this.editor.set({ kind: 'row', idx, title: (p.rowAction ?? 'Edit') + ': ' + cells[0], fields: [...p.cols.map((c, i) => ({ key: c.key, label: c.head, value: String(cells[i]), options: this.optionsFor(c) })), ...this.extraFields(this.pages.extras(this.key(), String(cells[0])))] });
+    this.editor.set({ kind: 'row', idx, title: (p.rowAction ?? 'Edit') + ': ' + cells[0], fields: [...p.cols.map((c, i) => ({ key: c.key, label: c.head, value: String(cells[i]), options: c.key === 'status' && RECORD_SPECS[this.key()] ? [String(cells[i])] : this.optionsFor(c) })), ...this.extraFields(this.pages.extras(this.key(), String(cells[0])))] });
     this.saved.set('');
   }
 
@@ -440,7 +468,15 @@ export class ConfigPage {
 
   /** A row's button: download a report, or open the edit form. */
   protected rowClick(row: { cells: Row; idx: number }) {
-    const source = this.key() === 'dashboard/reports-and-exports' ? REPORT_SOURCE[String(row.cells[0])] : undefined;
+    const source = this.isReports() ? REPORT_SOURCE[String(row.cells[0])] : undefined;
+    if (this.isReports()) {
+      if (!this.canExport()) return;
+      if (!source) return void this.saved.set('"' + row.cells[0] + '" has no data behind it yet in this demo.');
+      if (!canOpenSub(this.access.current(), source[0], source[1])) return void this.saved.set('"' + row.cells[0] + '" comes from a page that is not in your access, so there is nothing to download.');
+    }
+    // A service or program made in the portal is changed in the builder, not in a one-line form.
+    const made = this.services.byName(this.params().tab, String(row.cells[0]));
+    if (made && /catalogue|programs/.test(this.params().sub)) return void this.router.navigate(['/services', made.key]);
     if (!source) return this.startEdit(row.idx);
     const p = pageFor(source[0], source[1])!;
     const rows = this.data.rows(source[0], source[1]).map((r) => r.cells.slice(0, p.cols!.length));
@@ -491,7 +527,11 @@ export class ConfigPage {
     const e = this.editor();
     const p = this.page();
     if (!e || !p || !this.canWrite() || !this.editorValid()) return;
-    const who = this.access.current().name;
+    if (e.kind === 'row' && e.idx >= 0 && !this.canEditRow({ cells: this.pages.rows(this.key(), p.rows ?? [])[e.idx] ?? [] })) return;
+    // Two records on one list cannot share the name that identifies them.
+    const idCol = RECORD_SPECS[this.key()] ? this.col(RECORD_SPECS[this.key()].id) : -1;
+    if (e.kind === 'row' && idCol >= 0 && this.pages.rows(this.key(), p.rows ?? []).some((r, i) => i !== e.idx && String(r[idCol]).trim().toLowerCase() === e.fields[idCol].value.trim().toLowerCase())) return void this.saved.set('There is already a ' + RECORD_SPECS[this.key()].noun.toLowerCase() + ' called "' + e.fields[idCol].value.trim() + '". Give this one a different name.');
+    const who = this.access.actor();
     const name = e.fields[0].value.trim();
     if (e.kind === 'row' && p.cols) {
       const all = [...this.pages.rows(this.key(), p.rows ?? [])];
@@ -513,7 +553,7 @@ export class ConfigPage {
       else all.unshift(card);
       this.pages.setCards(this.key(), all);
     }
-    this.store.log.update((l) => [{ who, text: (e.idx >= 0 ? 'changed ' : 'added ') + name + ' in ' + p.sub + '.' }, ...l].slice(0, 20));
+    this.store.note(who, (e.idx >= 0 ? 'changed ' : 'added ') + name + ' in ' + p.sub + '.');
     this.saved.set((e.idx >= 0 ? 'Saved ' : 'Added ') + name + '.');
     this.editor.set(null);
   }
@@ -522,10 +562,11 @@ export class ConfigPage {
     const e = this.editor();
     const p = this.page();
     if (!e || !p || e.idx < 0 || !this.canWrite()) return;
+    if (e.kind === 'row' && !this.canEditRow({ cells: this.pages.rows(this.key(), p.rows ?? [])[e.idx] ?? [] })) return;
     const name = e.fields[0].value;
     if (e.kind === 'row') this.pages.setRows(this.key(), this.pages.rows(this.key(), p.rows ?? []).filter((_, i) => i !== e.idx));
     else this.pages.setCards(this.key(), this.cards().filter((_, i) => i !== e.idx));
-    this.store.log.update((l) => [{ who: this.access.current().name, text: 'removed ' + name + ' from ' + p.sub + '.' }, ...l].slice(0, 20));
+    this.store.note(this.access.actor(), 'removed ' + name + ' from ' + p.sub + '.');
     this.saved.set('Removed ' + name + '.');
     this.editor.set(null);
   }
@@ -626,14 +667,10 @@ export class ConfigPage {
         ? [{ label: 'ID photo matches the selfie', ok: c[0], note: c[0] ? 'Matches' : 'Blurry photo' }, { label: 'Address is in the barangay', ok: c[1], note: c[1] ? 'Confirmed' : 'Purok unclear' }, { label: 'No duplicate account', ok: c[2], note: c[2] ? 'None found' : 'Possible duplicate' }]
         : [],
       steps,
+      next: steps.filter((x) => !x.danger).map((x) => x.label.toLowerCase()).join(', or '),
       blocked: missing.length ? 'You can view this, but your access does not include: ' + missing.join(', ') + '.' : '',
     };
   });
-
-  protected apply(d: { id: string; title: string }, step: { label: string; to: string; allowed: boolean }) {
-    if (!step.allowed) return;
-    this.store.move(this.key() + '/' + d.id, step.to, this.access.current().name, 'moved ' + d.id + ' ' + d.title + ' to ' + step.to + '.');
-  }
 
   protected tone = (v: string | number) => toneOf(String(v));
   protected initialsOf = (v: string | number) => initials(String(v));

@@ -35,11 +35,11 @@ describe('signing in', () => {
     const accounts = q('.acct').map(text);
     expect(accounts).toHaveLength(5);
     expect(accounts[1]).toContain('MSWDO Staff 2');
-    expect(accounts[1]).toContain('3 of 14 tabs');
+    expect(accounts[1]).toContain('4 of 14 tabs');
     click(q('.acct')[1]);
     await settle();
     expect(access.signedIn()!.id).toBe('mswdo2');
-    expect(router.url).toBe('/residents/resident-registry');
+    expect(router.url).toBe('/dashboard/my-work-queue');
   });
 
   it('signs out back to the sign-in screen', async () => {

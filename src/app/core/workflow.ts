@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { load, save } from './persist';
 
 /** One thing a person can do to a record in its current status. */
 export interface Step {
@@ -43,11 +44,13 @@ export function nextSteps(tab: string, status: string): Step[] {
     case 'Under Verification':
       return [{ label: 'Approve', action: 'Approve', to: 'Approved' }, { label: 'Flag a requirement', action: 'Process', to: 'Under Review' }, REJECT];
     case 'Under Review':
-      return [{ label: 'Resident resubmitted', action: 'Process', to: 'Resubmitted' }, REJECT];
+      // More than one document can be wrong: another can be flagged while the first is waited on.
+      return [{ label: 'Resident resubmitted', action: 'Process', to: 'Resubmitted' }, { label: 'Flag a requirement', action: 'Process', to: 'Under Review' }, REJECT];
+    // An approved request can still fall through: never paid, never claimed, or approved by mistake.
     case 'Approved':
-      return [{ label: 'Mark to release', action: 'Process', to: 'Mark to Release' }];
+      return [{ label: 'Mark to release', action: 'Process', to: 'Mark to Release' }, REJECT];
     case 'Mark to Release':
-      return [{ label: 'Release', action: 'Release', to: 'Released' }];
+      return [{ label: 'Release', action: 'Release', to: 'Released' }, REJECT];
     default:
       return [];
   }
@@ -58,11 +61,11 @@ export interface LogEntry {
   text: string;
 }
 
-/** Status changes made in this session. There is no backend, so they are lost on reload. */
+/** Status changes and the activity log. Kept in the browser with everything else (see persist.ts). */
 @Injectable({ providedIn: 'root' })
 export class WorkflowStore {
-  private readonly status = signal<Record<string, string>>({});
-  readonly log = signal<LogEntry[]>([]);
+  private readonly status = signal<Record<string, string>>(load('status.v1', {}));
+  readonly log = signal<LogEntry[]>(load('log.v1', []));
 
   statusOf(key: string, fallback: string) {
     return this.status()[key] ?? fallback;
@@ -71,5 +74,13 @@ export class WorkflowStore {
   move(key: string, to: string, who: string, text: string) {
     this.status.update((s) => ({ ...s, [key]: to }));
     this.log.update((l) => [{ who, text }, ...l].slice(0, 20));
+    save('status.v1', this.status());
+    save('log.v1', this.log());
+  }
+
+  /** Writes to the activity log without moving a status. */
+  note(who: string, text: string) {
+    this.log.update((l) => [{ who, text }, ...l].slice(0, 20));
+    save('log.v1', this.log());
   }
 }

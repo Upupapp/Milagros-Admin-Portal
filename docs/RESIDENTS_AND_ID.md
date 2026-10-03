@@ -47,6 +47,8 @@ open it sits in the verification queue as **Under Review** and cannot be reviewe
 | Different people | The second sign-up becomes **Pending Review** and goes through the normal review. Nothing is suspended |
 
 Both accounts' histories record the decision. Needs the **Verify** action on *Duplicate accounts*.
+A decision takes a second click to confirm. A settled pair can be **reopened** with a reason, unless the second
+sign-up has since been verified. The page reads both sides from the two accounts' own records.
 
 ## Correcting a resident's details
 
@@ -58,7 +60,9 @@ required detail is missing. Needs the **Edit** action on *Resident registry*. Ea
 - Issued automatically on verification; the number is the resident's account number, as in the app.
 - **Suspend** needs a reason; the resident keeps their account and a QR check reads "Suspended". **Reinstate**
   undoes it. Both need the **Suspend** action on *Milagros Resident ID*.
-- **Reissue** gives a new validity (1, 3 or 5 years) and needs the **Issue** action.
+- **Reissue** gives a new validity (1, 3 or 5 years) and needs the **Issue** action. A suspended ID must be
+  reinstated first: issuing again never lifts a suspension.
+- ID card templates is saved, and every ID's page shows exactly the details ticked there.
 - Wallet IDs are typed in by the resident and are never verified; numbers are masked.
 
 ## Who sees what

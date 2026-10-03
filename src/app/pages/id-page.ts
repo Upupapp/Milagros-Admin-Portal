@@ -2,7 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can } from '../core/access';
+import { AccessService, can, canOpenSub } from '../core/access';
+import { IdTemplateStore } from '../core/id-template-store';
 import { ResidentStore } from '../core/resident-store';
 import { DETAIL_CSS, Icon, initials, toneOf } from '../core/ui';
 
@@ -22,7 +23,7 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
           <p>{{ r.name }} · Brgy. {{ r.barangay }} · issued {{ r.card.issued }} · valid until {{ r.card.until }}</p>
         </div>
         <span class="pill" [class]="'pill tone-' + tone(r.card.status)">{{ r.card.status }}</span>
-        <a class="btn" routerLink="/digital-id/resident-ids">Back to Resident IDs</a>
+        @if (opens('resident-ids')) { <a class="btn" routerLink="/digital-id/resident-ids">Back to Resident IDs</a> }
       </section>
 
       <div class="tabs" role="tablist">
@@ -42,11 +43,11 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
                 @if (!back()) {
                   <div class="wrap" style="gap: var(--s-3); align-items: center; flex-wrap: nowrap">
                     <span class="avatar tone-navy" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(r.name) }}</span>
-                    <dl class="mini"><div><dt>Name</dt><dd>{{ r.name }}</dd></div><div><dt>Resident ID</dt><dd>{{ r.card.number }}</dd></div><div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div><div><dt>Valid until</dt><dd>{{ r.card.until }}</dd></div></dl>
+                    <dl class="mini"><div><dt>Name</dt><dd>{{ r.name }}</dd></div><div><dt>Resident ID</dt><dd>{{ r.card.number }}</dd></div>@if (template.on('barangay')) { <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div> }@if (template.on('until')) { <div><dt>Valid until</dt><dd>{{ r.card.until }}</dd></div> }@if (template.on('birthday')) { <div><dt>Birthday</dt><dd>{{ r.birthdate }}</dd></div> }@if (template.on('blood')) { <div><dt>Blood type</dt><dd>Chosen by the resident</dd></div> }</dl>
                   </div>
                 } @else {
                   <div class="wrap" style="gap: var(--s-3); align-items: center; flex-wrap: nowrap">
-                    <span class="qr" aria-hidden="true"><app-icon name="qr" [size]="40" /></span>
+                    @if (template.on('qr')) { <span class="qr" aria-hidden="true"><app-icon name="qr" [size]="40" /></span> }
                     <dl class="mini"><div><dt>Address</dt><dd>{{ r.address }}</dd></div><div><dt>Emergency contact</dt><dd>{{ r.emergency.name }} · {{ r.emergency.relationship }}</dd></div><div><dt>Issued</dt><dd>{{ r.card.issued }}</dd></div></dl>
                   </div>
                 }
@@ -54,21 +55,22 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
               </div>
               @if (r.card.status === 'Suspended') { <p class="note bad"><b>Suspended:</b> {{ r.card.reason }} A QR check on it reads "Suspended".</p> }
               @if (r.card.status === 'Expired') { <p class="note warn">This ID has expired. Reissue it to give it a new validity.</p> }
-              <p class="muted">Which details the card shows is set under <a routerLink="/digital-id/id-card-templates">ID card templates</a>.</p>
+              <p class="muted">Which details the card shows is set under @if (opens('id-card-templates')) { <a routerLink="/digital-id/id-card-templates">ID card templates</a> } @else { ID card templates }.</p>
             }
             @case ('wallet') {
               <h2>Government IDs the resident added</h2>
-              @for (w of r.wallet; track w.key) {
+              @for (w of wallet(); track w.key) {
                 <a class="line" [routerLink]="['/digital-id/wallet', w.key]"><span><b>{{ w.label }}</b><small>{{ w.agency }} · {{ w.masked }} · added {{ w.added }}{{ w.expires ? ' · valid until ' + w.expires : '' }}</small></span>
                   <span class="wrap" style="gap: var(--s-1)">@if (w.state) { <span class="pill tone-gold">{{ w.state }}</span> }<span class="pill tone-slate">Not verified</span></span></a>
               }
-              @if (!r.wallet.length) { <p class="muted">None added.</p> }
+              @if (!wallet().length) { <p class="muted">{{ r.wallet.length ? 'None of the ID types in your access.' : 'None added.' }}</p> }
               <p class="muted" style="line-height: 1.5">Typed in by the resident and kept on their phone. Numbers are masked here. The portal cannot check them with the issuing agency, so offices may still ask for the card.</p>
             }
             @case ('scans') {
               <h2>QR checks of this ID</h2>
               @for (s of scans(); track s.n) {
-                <a class="line" [routerLink]="['/digital-id/scan', s.n]"><span><b>{{ s.where }}</b><small>{{ s.when }} today</small></span><span class="pill" [class]="'pill tone-' + tone(s.result)">{{ s.result }}</span></a>
+                @if (opens('qr-scan-log')) { <a class="line" [routerLink]="['/digital-id/scan', s.n]"><span><b>{{ s.where }}</b><small>{{ s.when }} today</small></span><span class="pill" [class]="'pill tone-' + tone(s.result)">{{ s.result }}</span></a> }
+                @else { <div class="line"><span><b>{{ s.where }}</b><small>{{ s.when }} today</small></span><span class="pill" [class]="'pill tone-' + tone(s.result)">{{ s.result }}</span></div> }
               }
               @if (!scans().length) { <p class="muted">No checks on record.</p> }
             }
@@ -89,10 +91,11 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
             <span class="muted">The resident keeps their account. The ID shows as suspended and a QR check fails.</span>
             <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="suspend()">Suspend the ID</button><button type="button" class="btn" (click)="asking.set(false)">Cancel</button></div>
           } @else {
-            <a class="btn" [routerLink]="['/residents/resident', r.id]">Open the resident</a>
+            @if (canSeeResident()) { <a class="btn" [routerLink]="['/residents/resident', r.id]">Open the resident</a> }
             @if (r.card.status === 'Active') { <button type="button" class="btn danger" [disabled]="!canSuspend()" (click)="asking.set(true); reason.set('')">Suspend</button> }
             @if (r.card.status === 'Suspended') { <button type="button" class="btn primary" [disabled]="!canSuspend()" (click)="reinstate()">Reinstate</button> }
-            <a class="btn" [class.off]="!canIssue()" [routerLink]="canIssue() ? ['/digital-id/issue'] : null" [queryParams]="{ for: r.id }" [attr.aria-disabled]="!canIssue()">Reissue</a>
+            @if (r.card.status !== 'Suspended') { <a class="btn" [class.off]="!canIssue()" [routerLink]="canIssue() ? ['/digital-id/issue'] : null" [queryParams]="{ for: r.id }" [attr.aria-disabled]="!canIssue()">{{ r.card.status === 'Expired' ? 'Renew' : 'Reissue' }}</a> }
+            @else { <p class="muted">Reinstate it before issuing it again.</p> }
             @if (missing()) { <p class="muted">You can view this, but your access does not include: {{ missing() }}.</p> }
           }
         </section>
@@ -130,21 +133,28 @@ export class IdPage {
     if (!can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'View')) return null;
     return this.store.forIds().find((r) => r.id === this.id() && r.card.status !== 'Not issued') ?? null;
   });
+  protected readonly template = inject(IdTemplateStore);
+  /** Wallet access is granted per ID type. */
+  protected readonly wallet = computed(() => (this.rec()?.wallet ?? []).filter((w) => can(this.access.current(), 'digital-id', w.short, 'View')));
+  protected readonly canSeeResident = computed(() => !!this.rec() && this.store.forResidents().some((r) => r.id === this.rec()!.id));
+  protected opens(slug: string) {
+    return canOpenSub(this.access.current(), 'digital-id', slug);
+  }
   protected readonly scans = computed(() => this.store.scans().filter((s) => s.name === this.rec()?.name));
   protected readonly views = computed<{ key: View; label: string }[]>(() => [
-    { key: 'card', label: 'Card' }, { key: 'wallet', label: 'Wallet (' + (this.rec()?.wallet.length ?? 0) + ')' }, { key: 'scans', label: 'QR checks (' + this.scans().length + ')' }, { key: 'history', label: 'History' },
+    { key: 'card', label: 'Card' }, { key: 'wallet', label: 'Wallet (' + this.wallet().length + ')' }, { key: 'scans', label: 'QR checks (' + this.scans().length + ')' }, { key: 'history', label: 'History' },
   ]);
   protected readonly canSuspend = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Suspend'));
   protected readonly canIssue = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Issue'));
   protected readonly missing = computed(() => [...(this.canSuspend() ? [] : ['Suspend']), ...(this.canIssue() ? [] : ['Issue'])].join(', '));
 
   protected suspend() {
-    if (!this.canSuspend() || this.reason().trim().length < 10) return;
-    this.store.setCard(this.rec()!, { status: 'Suspended', reason: this.reason().trim() }, 'Resident ID suspended: ' + this.reason().trim(), this.access.current().name);
+    if (!this.canSuspend() || this.reason().trim().length < 10 || this.rec()!.card.status !== 'Active') return;
+    this.store.setCard(this.rec()!, { status: 'Suspended', reason: this.reason().trim() }, 'Resident ID suspended: ' + this.reason().trim(), this.access.actor());
     this.asking.set(false);
   }
   protected reinstate() {
-    if (this.canSuspend()) this.store.setCard(this.rec()!, { status: 'Active', reason: '' }, 'Resident ID reinstated', this.access.current().name);
+    if (this.canSuspend() && this.rec()!.card.status === 'Suspended') this.store.setCard(this.rec()!, { status: 'Active', reason: '' }, 'Resident ID reinstated', this.access.actor());
   }
   protected tone = toneOf;
   protected initialsOf = initials;

@@ -19,7 +19,11 @@ record has stages, Details and Activity tabs, and a "Next step" card. Statuses a
 
 Rules:
 
+- The queue's side panel never moves a record. It shows what is next and opens the record's page, where the
+  checks and the questions are.
 - A step that changes something for a resident asks for the detail first: who responded, why, who received it.
+- A new record always starts at its first stage. An advisory is written as a draft, with its message, and sent
+  from its own page.
 - The list shows the same status and values as the page. A release or payout shares its status with the
   request, so the request page agrees.
 - A record outside the person's barangays or items does not open; a list they cannot open sends them to
@@ -40,6 +44,5 @@ cards with an edit form. Status labels and the audit log are read only.
 
 ## Not built
 
-- Activity on a record lasts for the visit only, like every status change: there is no backend.
 - Incident photos and the resident's location map.
 - Nothing is charged, refunded or sent for real.

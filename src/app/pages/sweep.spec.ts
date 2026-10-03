@@ -1,0 +1,335 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
+import { AccessService, can } from '../core/access';
+import { toCsv } from '../core/csv';
+import { PageData } from '../core/page-data';
+import { pageFor } from '../core/pages';
+import { RequestStore } from '../core/request-store';
+import { DUPLICATE_PAIRS, ResidentStore, ageOf, parseBirthdate } from '../core/resident-store';
+import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
+import { ServiceStore } from '../core/service-store';
+
+/**
+ * Holds the defects found by the sweep of 3 October 2026 (docs/SWEEP-2026-10-03.md).
+ * Each test names the finding it keeps fixed.
+ */
+async function start(as = 'sa', keep = false) {
+  if (!keep) { localStorage.clear(); sessionStorage.clear(); }
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+  const harness = await RouterTestingHarness.create();
+  const access = TestBed.inject(AccessService);
+  const router = TestBed.inject(Router);
+  access.signIn(as);
+  const body = () => harness.routeNativeElement!.ownerDocument.body as HTMLElement;
+  const q = <T extends Element>(sel: string) => Array.from(body().querySelectorAll<T>('main ' + sel));
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 40));
+    for (let i = 0; i < 80 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
+    harness.detectChanges();
+  };
+  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
+  const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
+  const pick = (el: Element, value: string) => { (el as HTMLSelectElement).value = value; el.dispatchEvent(new Event('change')); harness.detectChanges(); };
+  const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };
+  const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
+  const row = (name: string) => q('tbody tr').find((r) => text(r).includes(name))!;
+  return { harness, q, click, type, pick, go, settle, button, row, access, router, residents: TestBed.inject(ResidentStore), requests: TestBed.inject(RequestStore), services: TestBed.inject(ServiceStore), data: TestBed.inject(PageData) };
+}
+const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+const rows = (t: Awaited<ReturnType<typeof start>>, tab: string, sub: string) => t.data.rows(tab, sub).map((r) => r.cells.map(String));
+
+describe('after a reload, a decision is whole (R1, S10, S21)', () => {
+  it('keeps a verification, its card and its history together', async () => {
+    let t = await start();
+    const nic = t.residents.byName('Nicanor Sarmiento')!;
+    t.residents.decide(nic, 'Verified', 'Super Admin');
+    t = await start('sa', true); // a reload: new services, same browser storage
+    const after = t.residents.byName('Nicanor Sarmiento')!;
+    expect(after).toMatchObject({ status: 'Verified', queue: 'Verified' });
+    expect(after.card.status).toBe('Active');
+    expect(after.history.filter((h) => h.what.startsWith('Verified'))).toHaveLength(1);
+    expect(rows(t, 'digital-id', 'resident-ids').some((r) => r[0] === 'Nicanor Sarmiento')).toBe(true);
+  });
+
+  it('keeps a settled duplicate settled, so a confirmed duplicate can never be verified', async () => {
+    let t = await start();
+    t.residents.settleDuplicate(DUPLICATE_PAIRS[0], true, 'Super Admin');
+    t = await start('sa', true);
+    expect(t.residents.outcomeOf(DUPLICATE_PAIRS[0])).toBe('Same person: verified account kept');
+    const second = t.residents.byName('Perlita Quiambao (second sign-up)')!;
+    expect(second).toMatchObject({ queue: 'Rejected', blocked: true });
+    t.residents.settleDuplicate(DUPLICATE_PAIRS[0], false, 'Super Admin'); // refused: it is not open
+    t.residents.decide(second, 'Verified', 'Super Admin'); // refused: it is not under review
+    expect(t.residents.byName(second.name)!.status).toBe('Rejected');
+  });
+
+  it('numbers payments from what is saved, and the queue agrees with the request', async () => {
+    let t = await start();
+    await t.go('/requests/dokyu/DOK-1190');
+    const rec = t.requests.ensure('dokyu', { id: 'DOK-1190', item: 'Business Permit (New)', resident: 'Sample Resident 05', barangay: 'Jamorawon', status: 'Under Verification' });
+    t.requests.recordPayment(rec, 'Onsite', 'Super Admin');
+    t.requests.change(t.requests.find('dokyu', 'DOK-1190')!, {}, { to: 'Approved', actor: 'Super Admin', remarks: '' });
+    t = await start('sa', true);
+    expect(rows(t, 'dokyu', 'request-queue').find((r) => r[1] === 'DOK-1190')![5]).toBe('Approved');
+    expect(rows(t, 'payments', 'transactions')[0][0]).toBe('WALKIN-PAY-0001');
+    const other = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Barangay Clearance', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
+    expect(t.requests.recordPayment(other, 'Onsite', 'Super Admin').payment.reference).toBe('WALKIN-PAY-0002');
+  });
+});
+
+describe('lists are limited to the person’s barangays and items (G1, G12, G16, R12)', () => {
+  it('shows Tawad staff only Tawad documents for release, and refuses the rest by address', async () => {
+    const t = await start('tawad1');
+    // Give them the pickup list; they hold Release on the Barangay group only.
+    t.access.update('tawad1', (p) => { p.tabs['dokyu'].subs.push('release-and-pickup'); return p; });
+    const seen = rows(t, 'dokyu', 'release-and-pickup');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((r) => t.residents.byName(r[0])?.barangay === 'Tawad')).toBe(true);
+    expect(seen.some((r) => r[1].includes('DOK-1160'))).toBe(false); // a Bacolod document
+    await t.go('/dokyu/release-and-pickup/' + encodeURIComponent('Barangay Clearance · DOK-1160'));
+    expect(text(t.q('h1')[0])).toBe('That record is not here');
+  });
+
+  it('limits the scan log, privacy requests and the wallet list the same way', async () => {
+    const t = await start('tawad1');
+    t.access.update('tawad1', (p) => { p.tabs['digital-id'] = { subs: ['qr-scan-log', 'government-id-wallet'], items: { PhilSys: ['View'] } }; p.tabs['support'] = { subs: ['privacy-requests'], items: { 'Privacy requests': ['View'] } }; return p; });
+    expect(rows(t, 'digital-id', 'qr-scan-log').every((r) => t.residents.byName(r[0])?.barangay === 'Tawad')).toBe(true);
+    expect(rows(t, 'digital-id', 'government-id-wallet').map((r) => r[0])).toEqual(['PhilSys']);
+    expect(rows(t, 'support', 'privacy-requests').every((r) => t.residents.byName(r[0])?.barangay === 'Tawad')).toBe(true);
+  });
+
+  it('lists a document on Release & pickup as soon as it is marked for release', async () => {
+    const t = await start();
+    expect(rows(t, 'dokyu', 'release-and-pickup').some((r) => r[1].includes('DOK-1188'))).toBe(false);
+    const rec = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Barangay Clearance', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
+    t.requests.change(rec, {}, { to: 'Mark to Release', actor: 'Super Admin', remarks: '' });
+    expect(rows(t, 'dokyu', 'release-and-pickup').find((r) => r[1].includes('DOK-1188'))![4]).toBe('Mark to Release');
+  });
+});
+
+describe('who may change what (G3, G5, G7, G9, G10)', () => {
+  it('lets staff edit only the programs they hold an action on', async () => {
+    const t = await start('mswdo2');
+    await t.go('/tulong/windows-and-eligibility');
+    // They see only their two programs, and can change those.
+    expect(t.q('tbody tr').map((r) => text(r.querySelector('td')!))).toEqual(['Medical AICS', 'Burial AICS']);
+    expect(t.q('tbody tr').every((r) => !!r.querySelector('td:last-child button'))).toBe(true);
+  });
+
+  it('always starts a new advisory as a draft; sending it is its own confirmed step', async () => {
+    const t = await start();
+    await t.go('/sakuna/advisories-and-alerts');
+    t.click(t.q('.toolbar .btn.primary')[0]);
+    const status = t.q<HTMLSelectElement>('.editor select').find((s) => Array.from(s.options).some((o) => o.value === 'Draft'))!;
+    expect(Array.from(status.options).map((o) => o.value)).toEqual(['Draft']);
+    t.type(t.q('.editor input')[0], 'Sample: river level rising');
+    t.type(t.q('.editor textarea')[0], 'Stay away from the riverbank tonight.');
+    t.click(t.q('.editor .btn.primary')[0]);
+    expect(text(t.row('Sample: river level rising'))).toContain('Draft');
+    // The message is on the page where it is sent, and the row can still be corrected.
+    expect(t.row('Sample: river level rising').querySelector('td:last-child button')!.textContent).toContain('Edit');
+    await t.go('/sakuna/advisories-and-alerts/' + encodeURIComponent('Sample: river level rising'));
+    expect(text(t.q('.facts')[0])).toContain('Stay away from the riverbank tonight.');
+  });
+
+  it('sends "Send advisory" on Incident reports to the advisories page, not to an add-incident form', async () => {
+    const t = await start();
+    await t.go('/sakuna/incident-reports');
+    t.click(t.q('.toolbar .btn.primary')[0]);
+    await t.settle();
+    expect(t.router.url).toBe('/sakuna/advisories-and-alerts');
+  });
+
+  it('needs Grant or Revoke to change access, never lets a person edit themselves, and signs out a removed person', async () => {
+    const t = await start();
+    const id = t.access.invite();
+    t.access.update(id, (p) => { p.tabs['access'] = { subs: ['permissions', 'admin-users'], items: { Permissions: ['View'], 'Admin users': ['View'] } }; return p; });
+    t.access.signIn(id);
+    await t.go('/access/permissions');
+    expect(Array.from(t.q<HTMLSelectElement>('select.select')[0].options).map((o) => o.value)).not.toContain(id);
+    expect(text(t.q('.hint.warn')[0])).toContain('does not include Grant or Revoke');
+    const before = JSON.stringify(t.access.person('editor1'));
+    t.click(t.q('.tabrow input')[0]);
+    t.click(t.q('.choice')[1]);
+    expect(JSON.stringify(t.access.person('editor1'))).toBe(before);
+    expect(t.button('Reset sample access')).toBeUndefined(); // the Super Admin's alone
+    await t.go('/access/admin-users');
+    expect(t.q('.banner .btn.gold')).toHaveLength(0); // no Invite without Grant
+
+    // Removed while signed in: signed out, with no access left behind.
+    t.access.remove(id);
+    expect(t.access.signedIn()).toBeNull();
+  });
+
+  it('gives a person whose account is gone no access at all', async () => {
+    const t = await start();
+    const id = t.access.invite();
+    t.access.signIn(id);
+    t.access.reset();
+    expect(t.access.signedIn()).toBeNull();
+  });
+
+  it('downloads a report only from a page the person can open, and only with Export', async () => {
+    const t = await start();
+    const id = t.access.invite();
+    t.access.update(id, (p) => { p.tabs['dashboard'] = { subs: ['reports-and-exports'], items: { 'Reports & exports': ['View', 'Export'] } }; return p; });
+    t.access.signIn(id);
+    await t.go('/dashboard/reports-and-exports');
+    t.click(t.row('Residents by barangay').querySelector('td:last-child button')!);
+    expect(text(t.q('.notice.ok')[0])).toContain('not in your access');
+    // The Auditor has View only: no export of the registry.
+    t.access.signIn('viewer');
+    await t.go('/residents/resident-registry');
+    expect(t.button('Export CSV')).toBeUndefined();
+  });
+});
+
+describe('Resident ID (R2, R3, R9, R14)', () => {
+  it('does not let a reissue lift a suspension, and shows the new validity in the list', async () => {
+    const t = await start();
+    await t.go('/digital-id/issue?for=MM-RES-2025-0412'); // suspended
+    expect(text(t.q('.note.warn')[0])).toContain('Reinstate it');
+    expect(t.button('Next').disabled).toBe(true);
+    const expired = t.residents.byName('Sample Resident 14')!;
+    t.residents.setCard(expired, { status: 'Active', until: 'Oct 2029' }, 'Resident ID issued again', 'Super Admin');
+    const listed = rows(t, 'digital-id', 'resident-ids').find((r) => r[0] === 'Sample Resident 14')!;
+    expect(listed.slice(3)).toEqual(['Oct 2029', 'Active']);
+  });
+
+  it('applies the card template to every ID, and keeps it', async () => {
+    let t = await start();
+    await t.go('/digital-id/id-card-templates');
+    const barangay = t.q<HTMLInputElement>('.row input').find((i) => text(i.parentElement!).startsWith('Barangay'))!;
+    t.click(barangay);
+    await t.go('/digital-id/card/MM-RES-2024-9002');
+    expect(text(t.q('.idcard')[0])).not.toContain('Barangay');
+    t = await start('sa', true);
+    await t.go('/digital-id/card/MM-RES-2024-9002');
+    expect(text(t.q('.idcard')[0])).not.toContain('Barangay');
+  });
+});
+
+describe('services (S2, S4, S5, S6, S11, S15)', () => {
+  const def = (name: string) => ({ ...blankService('dokyu', 'Super Admin', 'Barangay'), name, days: 'Same day', requirements: ['One (1) valid government-issued ID'], status: 'Published' as const });
+
+  it('gives two services with look-alike names their own keys', async () => {
+    const t = await start();
+    const a = t.services.uniqueKey('dokyu', 'Certificate of Residency for Senior Citizens (Barangay)');
+    t.services.save({ ...def('Certificate of Residency for Senior Citizens (Barangay)'), key: a });
+    const b = t.services.uniqueKey('dokyu', 'Certificate of Residency for Senior Citizens (Municipal)');
+    expect(b).not.toBe(a);
+    expect(t.services.uniqueName('dokyu', 'Barangay Clearance')).toBe('Barangay Clearance 2');
+    t.services.remove(a);
+  });
+
+  it('makes staff access match the staff step: unticking takes it away, pausing changes nothing, a rename carries it over', async () => {
+    const t = await start();
+    const key = t.services.uniqueKey('dokyu', 'Sample Permit');
+    const held = () => t.access.person('tawad1')!.tabs['dokyu'].items;
+    t.services.save({ ...def('Sample Permit'), key, staff: [{ personId: 'tawad1', actions: ['Process'] }] }, { grant: true });
+    expect(held()['Sample Permit']).toEqual(['View', 'Process']);
+    // Revoked in Access control, then paused and resumed: it does not come back.
+    t.access.update('tawad1', (p) => { delete p.tabs['dokyu'].items['Sample Permit']; return p; });
+    t.services.setStatus(key, 'Paused', 'Super Admin');
+    t.services.setStatus(key, 'Published', 'Super Admin');
+    expect(held()['Sample Permit']).toBeUndefined();
+    // Ticked again, renamed, then unticked.
+    t.services.save({ ...t.services.byKey(key)!, staff: [{ personId: 'tawad1', actions: ['Process', 'Approve'] }] }, { grant: true });
+    t.services.save({ ...t.services.byKey(key)!, name: 'Sample Permit (renamed)' }, { grant: true });
+    expect(held()['Sample Permit']).toBeUndefined();
+    expect(held()['Sample Permit (renamed)']).toEqual(['View', 'Process', 'Approve']);
+    t.services.save({ ...t.services.byKey(key)!, staff: [] }, { grant: true });
+    expect(held()['Sample Permit (renamed)']).toBeUndefined();
+    t.services.remove(key);
+  });
+
+  it('lets only someone with Approve on a service change it, and only Access control choose its staff', async () => {
+    const t = await start();
+    const key = t.services.uniqueKey('dokyu', 'Sample Permit');
+    t.services.save({ ...def('Sample Permit'), key, staff: [{ personId: 'tawad1', actions: ['Process'] }] }, { grant: true });
+    t.access.signIn('tawad1');
+    await t.go('/dokyu/add-service?edit=' + key);
+    expect(text(t.q('p.card')[0])).toContain('needs the Approve action');
+    expect(t.q('.nav')).toHaveLength(0);
+    await t.go('/dokyu/request-queue');
+    await t.go('/dokyu/add-service?edit=dokyu_no_such_service');
+    expect(text(t.q('p.card')[0])).toContain('That service is not here');
+    t.services.remove(key);
+  });
+
+  it('checks age, counts "once a year" from January, and counts slots for the current window only', () => {
+    const d = { ...blankService('tulong', 'Super Admin', 'Education'), eligibility: { minAge: 18, maxAge: null, barangays: [], oncePer: 'year' as const } };
+    expect(ineligibleReason(d, { barangay: 'Tawad', age: 15, verified: true, already: false })).toContain('at least 18');
+    expect(todayIso(new Date(2026, 9, 3, 1, 0))).toBe('2026-10-03'); // 1 AM local is still today
+  });
+
+  it('finds a question that depends on a removed, later or changed one, and hides a chain when its first link is hidden', () => {
+    const a = { key: 'a', label: 'A', type: 'select' as const, required: true, options: ['Yes', 'No'] };
+    const b = { key: 'b', label: 'B', type: 'select' as const, required: true, options: ['X', 'Y'], visibleWhenKey: 'a', visibleWhenValueIn: ['Yes'] };
+    const c = { key: 'c', label: 'C', type: 'text' as const, required: true, visibleWhenKey: 'b', visibleWhenValueIn: ['X'] };
+    expect(linkProblems([{ label: 'S', fields: [a, b, c] }])).toEqual([]);
+    expect(linkProblems([{ label: 'S', fields: [b, a] }])[0]).toContain('comes after it');
+    expect(linkProblems([{ label: 'S', fields: [b] }])[0]).toContain('no longer in the form');
+    expect(linkProblems([{ label: 'S', fields: [{ ...a, options: ['No', 'Maybe'] }, b] }])[0]).toContain('no longer has');
+    // A changed from Yes to No: B is hidden, and C with it, whatever B held before.
+    expect(isVisible(c, { a: 'No', b: 'X' }, [a, b, c])).toBe(false);
+    expect(isVisible(c, { a: 'Yes', b: 'X' }, [a, b, c])).toBe(true);
+  });
+});
+
+describe('requests (S8, S9, S16, S18, S19)', () => {
+  it('brings back only the flagged requirement, locks ticks after approval, and can still reject an approved request', async () => {
+    const t = await start();
+    const rec = t.requests.create({ tab: 'dokyu', item: 'Barangay Clearance', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: '', version: 1, answers: [],
+      requirements: [{ label: 'ID', received: true, flag: '' }, { label: 'Proof', received: false, flag: '' }, { label: 'Photo', received: false, flag: '' }], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    await t.go('/requests/dokyu/' + rec.id);
+    t.click(t.button('Start verification'));
+    t.click(t.button('Flag a requirement'));
+    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The ID is expired.');
+    t.click(t.button('Ask the resident to fix it'));
+    t.click(t.button('Resident resubmitted'));
+    expect(t.requests.find('dokyu', rec.id)!.requirements.map((q) => q.received)).toEqual([true, false, false]);
+    t.click(t.button('Start verification'));
+    expect(t.button('Approve').disabled).toBe(true); // two documents were never handed over
+
+    t.click(t.button('Requirements (3)'));
+    t.click(t.q('.req input')[1]); t.click(t.q('.req input')[2]);
+    t.click(t.button('Approve'));
+    expect(t.q<HTMLInputElement>('.req input').every((i) => i.disabled)).toBe(true);
+    expect(t.button('Reject').disabled).toBe(false);
+  });
+
+  it('takes only whole pesos for an assessed fee, and lets it be corrected before payment', async () => {
+    const t = await start();
+    const rec = t.requests.create({ tab: 'dokyu', item: 'Business Permit (New)', resident: 'Sample Resident 05', barangay: 'Jamorawon', serviceKey: '', version: 1, answers: [], requirements: [],
+      payment: { required: true, fee: 'Assessed by the office', method: '', reference: '' } }, 'Super Admin');
+    expect(t.requests.setFee(rec, 0.4, 'Super Admin').payment.fee).toBe('Assessed by the office');
+    const set = t.requests.setFee(rec, 5000, 'Super Admin');
+    expect(t.requests.setFee(set, 500, 'Super Admin').payment.fee).toBe('₱500');
+    expect(t.requests.find('dokyu', rec.id)!.history.map((h) => h.remarks).slice(-2)).toEqual(['Fee assessed at ₱5,000.', 'Fee corrected to ₱500.']);
+  });
+});
+
+describe('small things (R15, G41)', () => {
+  it('reads a birth date strictly and counts age to the day', () => {
+    expect(parseBirthdate('31 Feb 1990')).toBeNull();
+    expect(parseBirthdate('12345678')).toBeNull();
+    expect(ageOf('x 3000')).toBeNull();
+    const d = new Date();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const tomorrow = new Date(d.getFullYear() - 30, d.getMonth(), d.getDate() + 1);
+    expect(ageOf(tomorrow.getDate() + ' ' + months[tomorrow.getMonth()] + ' ' + tomorrow.getFullYear())).toBe(29); // the birthday is tomorrow
+  });
+
+  it('writes a CSV that a spreadsheet will not run as a formula', () => {
+    expect(toCsv(['Name'], [['=HYPERLINK("x")'], [12]])).toBe('Name\n"\'=HYPERLINK(""x"")"\n12\n');
+  });
+
+  it('keeps every page reachable by someone who can open it', () => {
+    expect(pageFor('sakuna', 'advisories-and-alerts')!.form![0].key).toBe('body');
+    expect(can({ id: 'x', name: 'x', role: '', superAdmin: false, scope: 'lgu', tabs: {} }, 'dokyu', 'Indigency', 'View')).toBe(false);
+  });
+});

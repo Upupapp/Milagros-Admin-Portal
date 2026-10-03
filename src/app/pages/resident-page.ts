@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
-import { OPTIONS, ResidentStore } from '../core/resident-store';
+import { DUPLICATE_PAIRS, OPTIONS, ResidentStore, ageOf, parseBirthdate, secondOf } from '../core/resident-store';
 import { DETAIL_CSS, Icon, initials, toneOf } from '../core/ui';
 
 type View = 'profile' | 'verification' | 'household' | 'requests' | 'id' | 'history';
@@ -24,8 +24,9 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
           <p>{{ r.status === 'Verified' ? r.id : 'No Resident ID yet' }} · Brgy. {{ r.barangay }} · joined {{ r.joined }} · profile {{ r.completeness }}% complete</p>
         </div>
         <span class="pill" [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span>
-        <a class="btn" routerLink="/residents/resident-registry">Back to the registry</a>
+        @if (opens('resident-registry')) { <a class="btn" routerLink="/residents/resident-registry">Back to the registry</a> }
       </section>
+      @if (openPair(); as ref) { <p class="note warn" role="status">A second sign-up looks like this resident ({{ ref }}) and is on hold. @if (opens('duplicate-accounts')) { <a routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> to settle it. } @else { Someone with Duplicate accounts in their access settles it. }</p> }
 
       <div class="tabs" role="tablist">
         @for (v of views(); track v.key) { <button type="button" role="tab" [attr.aria-selected]="view() === v.key" [class.on]="view() === v.key" (click)="view.set(v.key); editing.set(false)">{{ v.label }}</button> }
@@ -99,7 +100,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 @case ('Verified') { <p class="muted" style="line-height: 1.5">Dokyu, Tulong and the Digital ID are unlocked for this resident.</p> }
                 @case ('Under Review') {
                   <p class="muted" style="line-height: 1.5">On hold: this sign-up looks like an existing resident ({{ r.duplicateOf }}). Settle the pair first.</p>
-                  <a class="btn primary" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a>
+                  @if (opens('duplicate-accounts')) { <a class="btn primary" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> } @else { <p class="muted">Duplicate accounts is not in your access. Someone who has it settles the pair.</p> }
                 }
                 @case ('Rejected') {
                   @if (r.blocked) {
@@ -157,7 +158,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <dl class="facts">
                 <div><dt>ID number</dt><dd>{{ r.card.number }}</dd></div>
                 <div><dt>Issued · Valid until</dt><dd>{{ r.card.issued }} · {{ r.card.until }}</dd></div>
-                <div><dt>Government IDs in the wallet</dt><dd>{{ r.wallet.length ? walletText() : 'None added' }}</dd></div>
+                @if (canSeeId()) { <div><dt>Government IDs in the wallet</dt><dd>{{ walletText() }}</dd></div> }
               </dl>
               @if (canSeeId()) { <a class="btn primary" style="align-self: flex-start" [routerLink]="['/digital-id/card', r.id]">Open the ID</a> }
               @else { <p class="muted">Opening the ID needs access to the Digital ID tab.</p> }
@@ -223,9 +224,23 @@ export class ResidentPage {
       return this.data.rows(tab, slug).filter((x) => String(x.cells[col('resident')]) === r.name).map((x) => ({ tab, id: String(x.cells[col('ref')]), item: String(x.cells[col('item')]), status: String(x.cells[col('status')]) }));
     });
   });
-  protected readonly walletText = computed(() => this.rec()!.wallet.map((w) => w.short).join(', ') + ' · added by the resident, not verified');
+  /** Only the ID types in the person's access are named. */
+  protected readonly walletText = computed(() => {
+    const mine = this.rec()!.wallet.filter((w) => can(this.access.current(), 'digital-id', w.short, 'View')).map((w) => w.short);
+    return mine.length ? mine.join(', ') + ' · added by the resident, not verified' : 'None added that you can see';
+  });
+  protected opens(slug: string) {
+    return canOpenSub(this.access.current(), 'residents', slug);
+  }
+  /** The reference of an open duplicate pair this verified resident is part of. */
+  protected readonly openPair = computed(() => {
+    const r = this.rec();
+    const pair = DUPLICATE_PAIRS.find((p) => p.name === r?.name);
+    return pair && !this.store.outcomeOf(pair) && this.store.byName(secondOf(pair))?.queue === 'Under Review' ? pair.ref : '';
+  });
 
   protected startEdit() {
+    if (!this.canEdit()) return;
     const r = this.rec()!;
     this.draft.set({ birthdate: r.birthdate, sex: r.sex, civilStatus: r.civilStatus, mobile: r.mobile, email: r.email, purok: r.purok, occupation: r.occupation, education: r.education, classes: [...r.classes] });
     this.error.set('');
@@ -240,17 +255,22 @@ export class ResidentPage {
   }
   protected save() {
     const d = this.draft();
-    // The app's own messages.
-    if (!/\d{4}$/.test(d.birthdate.trim())) return this.error.set('Please enter the birth date with its year, for example 8 Jun 1990.');
+    if (!this.canEdit()) return;
+    const born = parseBirthdate(d.birthdate);
+    const age = ageOf(d.birthdate);
+    if (!born || age === null || age < 0 || age > 120) return this.error.set('Please enter a real birth date as day, month and year, for example 8 Jun 1990.');
+    // The app's own messages and its mobile number rule. Sample numbers are masked with X.
     if (!d.mobile.trim()) return this.error.set('Please enter your mobile number.');
+    if (!/^(09[\dX]{9}|\+639[\dX]{9})$/.test(d.mobile.replace(/[\s-]/g, ''))) return this.error.set('Please enter a valid mobile number (e.g. 09XX XXX XXXX).');
+    if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) return this.error.set('Please enter a valid email address, or leave it blank.');
     if (!d.purok.trim()) return this.error.set('Please enter your Sitio / Purok.');
     if (!d.occupation.trim()) return this.error.set('Please enter your occupation.');
-    this.store.edit(this.rec()!, { ...d, birthdate: d.birthdate.trim(), mobile: d.mobile.trim(), purok: d.purok.trim(), occupation: d.occupation.trim(), email: d.email.trim() }, this.access.current().name);
+    this.store.edit(this.rec()!, { ...d, birthdate: d.birthdate.trim(), mobile: d.mobile.trim(), purok: d.purok.trim(), occupation: d.occupation.trim(), email: d.email.trim() }, this.access.actor());
     this.editing.set(false);
     this.saved.set('Saved. The correction is in the History tab.');
   }
   protected resubmitted() {
-    if (this.canVerify() && !this.rec()!.blocked) this.store.decide(this.rec()!, 'Resubmitted', this.access.current().name);
+    if (this.canVerify() && !this.rec()!.blocked) this.store.decide(this.rec()!, 'Resubmitted', this.access.actor());
   }
   protected tone = toneOf;
   protected initialsOf = initials;

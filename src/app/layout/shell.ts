@@ -184,7 +184,7 @@ export class Shell {
       tabs: this.access.tabs().filter((t) => t.cluster === label).map((t) => {
         const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug));
         return { key: t.key, label: t.label, icon: t.icon, subs, first: subs[0]?.slug ?? t.subs[0].slug };
-      }),
+      }).filter((t) => t.subs.length),
     })).filter((c) => c.tabs.length);
   });
 

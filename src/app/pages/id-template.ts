@@ -1,19 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { AccessService, can } from '../core/access';
+import { IdTemplateStore } from '../core/id-template-store';
 import { tabByKey } from '../core/nav';
 import { pageFor } from '../core/pages';
 import { PageFrame } from './page-frame';
-
-const FIELDS: { key: string; label: string; note: string; locked?: boolean; on: boolean }[] = [
-  { key: 'name', label: 'Full name', note: 'Always shown', locked: true, on: true },
-  { key: 'photo', label: 'Photo', note: 'Always shown', locked: true, on: true },
-  { key: 'number', label: 'Resident ID number', note: 'Always shown', locked: true, on: true },
-  { key: 'barangay', label: 'Barangay', note: '', on: true },
-  { key: 'until', label: 'Valid until', note: '', on: true },
-  { key: 'qr', label: 'QR code', note: 'On the back', on: true },
-  { key: 'birthday', label: 'Birthday', note: '', on: false },
-  { key: 'blood', label: 'Blood type', note: 'Resident chooses', on: false },
-];
 
 /** The Resident ID as it appears in the app, changing as details are switched on or off. */
 @Component({
@@ -53,6 +43,7 @@ const FIELDS: { key: string; label: string; note: string; locked?: boolean; on: 
         @for (f of fields(); track f.key) {
           <label class="row"><input type="checkbox" [checked]="f.on" [disabled]="f.locked || !canEdit()" (change)="toggle(f.key)" /><span style="flex: 1">{{ f.label }}</span><span class="muted">{{ f.note }}</span></label>
         }
+        <p class="muted" style="padding-top: var(--s-2)">Saved as you tick. Every Resident ID in the portal shows these details straight away.</p>
         @if (!canEdit()) { <p class="muted" style="padding-top: var(--s-2)">You can view this, but your access does not include: Issue.</p> }
       </section>
     </div>
@@ -73,17 +64,18 @@ export class IdTemplate {
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('digital-id')!;
   protected readonly config = pageFor('digital-id', 'id-card-templates')!;
-  protected readonly fields = signal(FIELDS.map((f) => ({ ...f })));
+  private readonly template = inject(IdTemplateStore);
+  protected readonly fields = this.template.fields;
 
   protected readonly canEdit = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Issue'));
   protected readonly shownLabels = computed(() => this.fields().filter((f) => f.on).map((f) => f.label.toLowerCase()).join(', '));
   protected readonly stats = computed(() => this.config.stats.map((s) => (s[0] === 'Fields shown' ? [s[0], String(this.fields().filter((f) => f.on).length), s[2], s[3]] : s)));
 
   protected on(key: string) {
-    return this.fields().find((f) => f.key === key)?.on ?? false;
+    return this.template.on(key);
   }
   protected toggle(key: string) {
     if (!this.canEdit()) return;
-    this.fields.update((list) => list.map((f) => (f.key === key && !f.locked ? { ...f, on: !f.on } : f)));
+    this.template.toggle(key);
   }
 }

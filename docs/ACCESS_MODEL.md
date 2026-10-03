@@ -29,3 +29,22 @@ Rules:
 
 **This is not security yet.** The checks run in the browser against sample people. A real deployment must
 enforce the same rules on a server, with sign-in, before any real resident data is shown.
+
+## Rules added by the sweep of 3 October 2026
+
+- **Changing access needs Grant or Revoke** on Permissions: giving needs Grant, taking away needs Revoke.
+  Nobody edits their own access. Only the Super Admin can reset the sample access.
+- **A removed person is signed out.** An id that matches nobody has no access; it never falls back to the Super Admin.
+- **Editing a row needs an action on that row's item** where access is per item (a service, a program, an ID
+  type), or on that sub function elsewhere. Any non-View action on the tab is no longer enough.
+- **Export needs the Export action** on tabs that have one (Dashboard, Residents). A report is downloaded only
+  from a page the person can open.
+- **Every list is limited to the person's barangays and items**, including lists with no barangay or item column
+  (Release & pickup, Payouts, QR scan log, Privacy requests, the wallet, Resident IDs). A row about a resident
+  belongs to that resident's barangay.
+- **A tab opens with at least one sub function.** For tabs granted per sub function, opening a sub function and
+  View on it are the same tick.
+- **Staff of a service** are chosen in the builder only by someone with Grant; on publish their access is made to
+  match exactly, so unticking takes it away. Pausing and resuming never change anyone's access.
+- **What a person does while "viewing as" someone** is logged under their own name, with who they were viewing as.
+

@@ -61,10 +61,11 @@ export interface ResidentRecord {
 export interface Scan { n: number; name: string; number: string; where: string; when: string; result: string }
 
 type Edits = Partial<Pick<ResidentRecord, 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'occupation' | 'education' | 'purok' | 'classes'>>;
-interface Patch { edits?: Edits; rejection?: ResidentRecord['rejection']; card?: Partial<CardState>; history?: Happening[]; idType?: string }
+/** `settled` records how a duplicate pair was decided; it is the decision itself, not something read off a reason. */
+interface Patch { settled?: 'same' | 'different'; edits?: Edits; rejection?: ResidentRecord['rejection']; card?: Partial<CardState>; history?: Happening[]; idType?: string }
 interface Seed {
   name: string; barangay: string; joined?: string; requests?: number; regStatus?: string; inQueue?: boolean; idType?: string; waiting?: string;
-  dup?: string; rejReason?: string; rejStatus?: string; rejWhen?: string; cardNo?: string; until?: string; cardStatus?: string; purok?: string; members?: number; record?: string;
+  dup?: string; like?: string; dupMobile?: string; dupPurok?: string; rejReason?: string; rejStatus?: string; rejWhen?: string; cardNo?: string; until?: string; cardStatus?: string; purok?: string; members?: number; record?: string;
 }
 
 /** The app's own option lists. */
@@ -94,32 +95,22 @@ export const VERIFY_REJECTIONS: { reason: string; fixes: string }[] = [
 
 const QUEUE_KEY = 'residents/verification-queue/';
 
-/** Two accounts that may be one person. The first is the verified resident; the second is the new sign-up. */
-export interface DuplicateSide { name: string; kind: string; verified: boolean; fields: [string, string][] }
-export interface DuplicatePair { ref: string; barangay: string; sides: [DuplicateSide, DuplicateSide] }
+/**
+ * Two accounts that may be one person. `name` is the verified resident; the second sign-up is an account of
+ * its own that shares the same person's details except where `second` says otherwise.
+ */
+export interface DuplicatePair { ref: string; barangay: string; name: string; when: string; second: { mobile: string; idType: string; purok?: string } }
 export const DUPLICATE_PAIRS: DuplicatePair[] = [
-  {
-    ref: 'DUP-0019', barangay: 'Matanglad',
-    sides: [
-      { name: 'Perlita Quiambao', kind: 'Verified since Mar 2024', verified: true, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 4412'], ['ID shown', 'PhilSys']] },
-      { name: 'Perlita Quiambao', kind: 'New sign-up, 1 day ago', verified: false, fields: [['Birthday', '4 Feb 2001'], ['Address', 'Purok 2, Matanglad'], ['Mobile', '09XX XXX 8830'], ['ID shown', 'None yet']] },
-    ],
-  },
-  {
-    ref: 'DUP-0020', barangay: 'Tawad',
-    sides: [
-      { name: 'Sample Resident 08', kind: 'Verified since Aug 2026', verified: true, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 3, Tawad'], ['Mobile', '09XX XXX 1077'], ['ID shown', "Voter's"]] },
-      { name: 'Sample Resident 08', kind: 'New sign-up, 3 hours ago', verified: false, fields: [['Birthday', 'Sample date'], ['Address', 'Purok 5, Tawad'], ['Mobile', '09XX XXX 5521'], ['ID shown', 'PhilHealth']] },
-    ],
-  },
+  { ref: 'DUP-0019', barangay: 'Matanglad', name: 'Perlita Quiambao', when: '1 day ago', second: { mobile: '09XX XXX 8830', idType: 'None yet' } },
+  { ref: 'DUP-0020', barangay: 'Tawad', name: 'Sample Resident 08', when: '3 hours ago', second: { mobile: '09XX XXX 5521', idType: 'PhilHealth', purok: 'Purok 5' } },
 ];
 /** The name the second sign-up goes by in the portal, so the two accounts can be told apart. */
-export const secondOf = (pair: DuplicatePair) => pair.sides[1].name + ' (second sign-up)';
+export const secondOf = (pair: DuplicatePair) => pair.name + ' (second sign-up)';
 const DUPLICATE_REASON = VERIFY_REJECTIONS[4];
 const STORE_KEY = 'milagros-admin.residents.v1';
 /** Residents whose sample review has a finding: [ID photo, address, duplicates]. */
 export const CHECKS: Record<string, [boolean, boolean, boolean]> = {
-  'Nicanor Sarmiento': [true, true, false], 'Sample Resident 15': [true, false, true], 'Sample Resident 17': [false, true, true],
+  'Sample Resident 15': [true, false, true], 'Sample Resident 17': [false, true, true],
 };
 
 /** The app's three demo residents keep the details the app gives them (lib/services/mock_catalog.dart). */
@@ -128,6 +119,24 @@ const KNOWN: Record<string, { birthdate: string; sex: string; civilStatus: strin
   'Nicanor Sarmiento': { birthdate: '8 Jun 1990', sex: 'Male', civilStatus: 'Married', occupation: 'Fisherman', education: 'High School' },
   'Anacleto Dimaculangan': { birthdate: '27 Oct 1992', sex: 'Male', civilStatus: 'Single', occupation: 'Tricycle Driver', education: 'High School' },
 };
+
+/** Reads "8 Jun 1990". Null when it is not a real date in that form. */
+export function parseBirthdate(text: string): Date | null {
+  const m = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[2]);
+  const d = new Date(Number(m[3]), month, Number(m[1]));
+  return month >= 0 && d.getDate() === Number(m[1]) && d.getMonth() === month ? d : null;
+}
+/** Full years since the birth date, counted to today. */
+export function ageOf(birthdate: string): number | null {
+  const born = parseBirthdate(birthdate);
+  if (!born) return null;
+  const today = new Date();
+  let years = today.getFullYear() - born.getFullYear();
+  if (today < new Date(today.getFullYear(), born.getMonth(), born.getDate())) years--;
+  return years;
+}
 
 const hash = (s: string, salt = 0) => { let x = 7 + salt; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
 const pick = <T>(list: T[], name: string, salt: number) => list[hash(name, salt) % list.length];
@@ -166,7 +175,7 @@ export class ResidentStore {
     for (const g of this.rowsOf('residents', 'rejected-and-appeals')) Object.assign(seed(g('name'), g('barangay')), { rejReason: g('reason'), rejStatus: g('status'), rejWhen: g('when') });
     for (const g of this.rowsOf('residents', 'households')) Object.assign(seed(g('name'), g('barangay')), { purok: g('purok'), members: Number(g('members')) || 1, record: g('status') });
     // The second sign-up of each flagged pair is an account of its own, on hold until the pair is settled.
-    for (const p of DUPLICATE_PAIRS) Object.assign(seed(secondOf(p), p.barangay), { dup: p.ref, regStatus: 'Unverified', joined: 'Oct 2026' });
+    for (const p of DUPLICATE_PAIRS) Object.assign(seed(secondOf(p), p.barangay), { dup: p.ref, like: p.name, regStatus: 'Unverified', joined: 'Oct 2026', idType: p.second.idType, dupMobile: p.second.mobile, dupPurok: p.second.purok ?? out.get(p.name)?.purok });
     for (const g of this.rowsOf('digital-id', 'resident-ids')) Object.assign(seed(g('name'), g('barangay')), { cardNo: g('no'), until: g('until'), cardStatus: g('status') });
     return out;
   });
@@ -181,7 +190,8 @@ export class ResidentStore {
 
   private scoped(tabKey: string) {
     const p = this.access.current();
-    if (!p.superAdmin && !p.tabs[tabKey]) return [];
+    // The tab alone is not enough: with no sub function inside it, nothing of it can be opened.
+    if (!p.superAdmin && !p.tabs[tabKey]?.subs.length) return [];
     const allowed = this.access.barangaysFor(tabByKey(tabKey));
     return this.everyone().filter((r) => !allowed || allowed.includes(r.barangay));
   }
@@ -198,22 +208,26 @@ export class ResidentStore {
 
   private build(s: Seed, patch: Patch): ResidentRecord {
     const n = s.name;
+    // A second sign-up is the same person's details under another account.
+    const n0 = s.like ?? n;
     const baseQueue = s.dup ? 'Under Review' : s.inQueue ? 'Pending Review' : (s.rejStatus ?? (s.regStatus === 'Rejected' ? 'Rejected' : s.regStatus === 'Unverified' ? 'Pending Review' : 'Verified'));
     const queue = this.flow.statusOf(QUEUE_KEY + n, baseQueue);
     const status = queue === 'Verified' ? 'Verified' : queue === 'Rejected' ? 'Rejected' : 'Unverified';
     const id = s.cardNo ?? 'MM-RES-2026-' + (1000 + (hash(n, 1) % 9000));
-    const year = 1958 + (hash(n, 2) % 46);
-    const known = KNOWN[n];
-    const birthdate = patch.edits?.birthdate ?? known?.birthdate ?? (1 + (hash(n, 3) % 28)) + ' ' + MONTHS[hash(n, 4) % 12] + ' ' + year;
-    const age = 2026 - (Number(birthdate.slice(-4)) || year);
-    const purok = patch.edits?.purok ?? s.purok ?? 'Purok ' + (1 + (hash(n, 5) % 6));
-    const sex = patch.edits?.sex ?? known?.sex ?? pick(OPTIONS.sex, n, 6);
+    const year = 1958 + (hash(n0, 2) % 46);
+    const known = KNOWN[n0];
+    const birthdate = patch.edits?.birthdate ?? known?.birthdate ?? (1 + (hash(n0, 3) % 28)) + ' ' + MONTHS[hash(n0, 4) % 12] + ' ' + year;
+    const age = ageOf(birthdate) ?? new Date().getFullYear() - year;
+    // The sample household is built from the unedited age, so a correction does not reshuffle it.
+    const baseAge = ageOf(known?.birthdate ?? '1 Jan ' + year) ?? age;
+    const purok = patch.edits?.purok ?? s.dupPurok ?? s.purok ?? 'Purok ' + (1 + (hash(n0, 5) % 6));
+    const sex = patch.edits?.sex ?? known?.sex ?? pick(OPTIONS.sex, n0, 6);
     const members = Math.max(1, s.members ?? 1 + (hash(n, 7) % 5));
-    const last = n.split(' ').slice(-1)[0];
+    const last = n0.split(' ').slice(-1)[0];
     const verified = status === 'Verified';
 
     const card: CardState = verified
-      ? { number: id, issued: s.joined ?? 'Sample date', until: s.until ?? 'Dec 2029', status: (s.cardStatus as CardState['status']) ?? 'Active', reason: s.cardStatus === 'Suspended' ? 'Reported as shown by someone other than the holder.' : '', ...patch.card }
+      ? { number: id, issued: s.joined ?? 'Sample date', until: s.until ?? 'Dec ' + (new Date().getFullYear() + 3), status: (s.cardStatus as CardState['status']) ?? 'Active', reason: s.cardStatus === 'Suspended' ? 'Reported as shown by someone other than the holder.' : '', ...patch.card }
       : { number: '—', issued: '', until: '', status: 'Not issued', reason: '' };
 
     // Only verified residents carry a wallet here; what they added is typed in by them and never checked.
@@ -232,19 +246,19 @@ export class ResidentStore {
 
     return {
       id, name: n, barangay: s.barangay, purok, address: purok + ', Barangay ' + s.barangay + ', Milagros, Masbate',
-      birthdate, age, sex, civilStatus: patch.edits?.civilStatus ?? known?.civilStatus ?? pick(OPTIONS.civilStatus.slice(0, 3), n, 8),
-      mobile: patch.edits?.mobile ?? '09XX XXX ' + String(1000 + (hash(n, 9) % 9000)), email: patch.edits?.email ?? n.toLowerCase().replace(/[^a-z0-9]+/g, '.') + '@example.com',
-      occupation: patch.edits?.occupation ?? known?.occupation ?? pick(OCCUPATIONS, n, 10), education: patch.edits?.education ?? known?.education ?? pick(OPTIONS.education.slice(1), n, 11),
+      birthdate, age, sex, civilStatus: patch.edits?.civilStatus ?? known?.civilStatus ?? pick(OPTIONS.civilStatus.slice(0, 3), n0, 8),
+      mobile: patch.edits?.mobile ?? s.dupMobile ?? '09XX XXX ' + String(1000 + (hash(n, 9) % 9000)), email: patch.edits?.email ?? n0.toLowerCase().replace(/[^a-z0-9]+/g, '.') + (s.dup ? '.2' : '') + '@example.com',
+      occupation: patch.edits?.occupation ?? known?.occupation ?? pick(OCCUPATIONS, n0, 10), education: patch.edits?.education ?? known?.education ?? pick(OPTIONS.education.slice(1), n0, 11),
       classes: patch.edits?.classes ?? [...(age >= 60 ? ['Senior Citizen'] : []), ...(age >= 18 && hash(n, 12) % 2 ? ['Registered Voter'] : []), ...(hash(n, 13) % 7 === 0 ? ['4Ps Beneficiary'] : [])],
       joined: s.joined ?? 'Oct 2026', requests: s.requests ?? 0, completeness: verified ? 90 + (hash(n, 14) % 11) : 35 + (hash(n, 14) % 45),
       status, queue, waiting: s.waiting ?? '', idShown: { type: patch.idType ?? s.idType ?? pick(['PhilSys', "Driver's License", 'UMID'], n, 15), uploaded: s.joined ?? 'Oct 2026' },
       checks: CHECKS[n] ?? [true, true, true], rejection: status === 'Verified' ? null : rejection,
-      duplicateOf: s.dup ?? '', blocked: !!s.dup && queue === 'Rejected' && rejection?.reason === DUPLICATE_REASON.reason,
+      duplicateOf: s.dup ?? '', blocked: !!s.dup && patch.settled === 'same',
       household: {
         id: 'HH-2026-' + (100 + (hash(n, 16) % 900)), familyId: 'FAM-2026-' + (100 + (hash(n, 16) % 900)), familyName: last + ' Family', record: s.record ?? (verified ? 'Verified' : 'Unverified'),
         members: Array.from({ length: members - 1 }, (_, i) => {
-          const relationship = i === 0 && age > 24 ? 'Spouse' : pick(OPTIONS.relationship.slice(1), n, 100 + i);
-          const memberAge = relationship === 'Spouse' ? Math.max(18, age - 2) : /Son|Daughter|Grandchild/.test(relationship) ? Math.max(1, (hash(n, 120 + i) % Math.max(2, age - 18)) + 1) : /Father|Mother/.test(relationship) ? age + 24 : 12 + (hash(n, 120 + i) % 50);
+          const relationship = i === 0 && baseAge > 24 ? 'Spouse' : pick(OPTIONS.relationship.slice(1), n, 100 + i);
+          const memberAge = relationship === 'Spouse' ? Math.max(18, baseAge - 2) : /Son|Daughter|Grandchild/.test(relationship) ? Math.max(1, (hash(n, 120 + i) % Math.max(2, baseAge - 18)) + 1) : /Father|Mother/.test(relationship) ? baseAge + 24 : 12 + (hash(n, 120 + i) % 50);
           return { name: 'Sample member ' + (i + 1) + ' of ' + last, relationship, age: memberAge, sex: /Son|Father/.test(relationship) ? 'Male' : /Daughter|Mother/.test(relationship) ? 'Female' : pick(OPTIONS.sex, n, 140 + i), hasAccount: memberAge >= 18 && hash(n, 160 + i) % 3 === 0 };
         }),
         ownership: pick(OPTIONS.ownership, n, 17), type: pick(OPTIONS.housing, n, 18), rooms: 1 + (hash(n, 19) % 4), water: pick(OPTIONS.water, n, 30), toilet: pick(OPTIONS.toilet, n, 31),
@@ -276,16 +290,18 @@ export class ResidentStore {
 
   /** Approves, rejects, or takes back a resubmission. A rejection always carries a reason the resident reads. */
   decide(r: ResidentRecord, to: 'Verified' | 'Rejected' | 'Resubmitted', by: string, why?: { reason: string; fixes: string }) {
+    // Only an open verification can be decided, and only a rejection can be resubmitted.
+    const open = ['Pending Review', 'Resubmitted'].includes(r.queue);
+    if ((to === 'Resubmitted' ? r.queue !== 'Rejected' || r.blocked : !open) || (to === 'Rejected' && !why?.reason.trim())) return;
     const what = to === 'Verified' ? 'Verified. Resident ID ' + r.id + ' issued' : to === 'Rejected' ? 'Rejected: ' + why!.reason : 'Resubmitted for verification';
-    this.patch(r.name, (p) => ({ ...p, rejection: to === 'Rejected' ? { ...why!, when: now() } : to === 'Verified' ? null : p.rejection, card: to === 'Verified' ? { status: 'Active', issued: now(), until: 'Oct 2029', reason: '' } : p.card }), { what, by, at: now() });
+    this.patch(r.name, (p) => ({ ...p, rejection: to === 'Rejected' ? { ...why!, when: now() } : to === 'Verified' ? null : p.rejection, card: to === 'Verified' ? { status: 'Active', issued: now(), until: MONTHS[new Date().getMonth()] + ' ' + (new Date().getFullYear() + 3), reason: '' } : p.card }), { what, by, at: now() });
     this.flow.move(QUEUE_KEY + r.name, to, by, (to === 'Verified' ? 'verified ' : to === 'Rejected' ? 'rejected the verification of ' : 'took back the resubmission of ') + r.name + '.');
   }
 
   /** How a flagged pair was settled, or '' while it is still open. */
   outcomeOf(pair: DuplicatePair): '' | 'Same person: verified account kept' | 'Different people' {
-    const second = this.byName(secondOf(pair));
-    if (!second || second.queue === 'Under Review') return '';
-    return second.blocked ? 'Same person: verified account kept' : 'Different people';
+    const settled = this.patches()[secondOf(pair)]?.settled;
+    return settled === 'same' ? 'Same person: verified account kept' : settled === 'different' ? 'Different people' : '';
   }
 
   /**
@@ -294,30 +310,44 @@ export class ResidentStore {
    * Neither account is deleted or suspended.
    */
   settleDuplicate(pair: DuplicatePair, same: boolean, by: string) {
-    const first = this.byName(pair.sides[0].name);
+    const first = this.byName(pair.name);
     const second = this.byName(secondOf(pair));
     if (!second || second.queue !== 'Under Review') return;
     if (same) {
-      this.patch(second.name, (p) => ({ ...p, rejection: { ...DUPLICATE_REASON, when: now() } }), { what: 'Confirmed as a second account of a verified resident (' + pair.ref + '). It cannot be verified', by, at: now() });
+      this.patch(second.name, (p) => ({ ...p, settled: 'same' as const, rejection: { ...DUPLICATE_REASON, when: now() } }), { what: 'Confirmed as a second account of a verified resident (' + pair.ref + '). It cannot be verified', by, at: now() });
       this.flow.move(QUEUE_KEY + second.name, 'Rejected', by, 'settled ' + pair.ref + ' as the same person; the second sign-up cannot be verified.');
     } else {
-      this.patch(second.name, (p) => p, { what: 'Cleared as a different person (' + pair.ref + '). Sent on to the verification queue', by, at: now() });
+      this.patch(second.name, (p) => ({ ...p, settled: 'different' as const }), { what: 'Cleared as a different person (' + pair.ref + '). Sent on to the verification queue', by, at: now() });
       this.flow.move(QUEUE_KEY + second.name, 'Pending Review', by, 'settled ' + pair.ref + ' as different people; the second sign-up goes on to verification.');
     }
     if (first) this.patch(first.name, (p) => p, { what: pair.ref + ' settled: ' + (same ? 'the second sign-up is the same person and stays unverified' : 'the second sign-up is a different person'), by, at: now() });
+  }
+
+  /** Puts a settled pair back on hold, when the decision was a mistake. A second sign-up already verified stays verified. */
+  reopenDuplicate(pair: DuplicatePair, why: string, by: string) {
+    const second = this.byName(secondOf(pair));
+    if (!second || !this.outcomeOf(pair) || second.status === 'Verified') return;
+    this.patch(second.name, (p) => ({ ...p, settled: undefined, rejection: null }), { what: pair.ref + ' reopened: ' + why, by, at: now() });
+    this.flow.move(QUEUE_KEY + second.name, 'Under Review', by, 'reopened ' + pair.ref + '.');
+    const first = this.byName(pair.name);
+    if (first) this.patch(first.name, (p) => p, { what: pair.ref + ' reopened: ' + why, by, at: now() });
   }
 
   /** Corrects details. The name is locked, as in the app. */
   edit(r: ResidentRecord, edits: Edits, by: string) {
     const changed = Object.keys(edits).filter((k) => String((edits as Record<string, unknown>)[k]) !== String((r as unknown as Record<string, unknown>)[k]));
     if (!changed.length) return;
-    this.patch(r.name, (p) => ({ ...p, edits: { ...p.edits, ...edits } }), { what: 'Details corrected: ' + changed.join(', '), by, at: now() });
-    this.flow.log.update((l) => [{ who: by, text: 'corrected the details of ' + r.name + '.' }, ...l].slice(0, 20));
+    const only = Object.fromEntries(changed.map((k) => [k, (edits as Record<string, unknown>)[k]])) as Edits;
+    const words: Record<string, string> = { birthdate: 'birth date', civilStatus: 'civil status', mobile: 'mobile number', email: 'email address', purok: 'sitio / purok', education: 'educational attainment', classes: 'classifications' };
+    this.patch(r.name, (p) => ({ ...p, edits: { ...p.edits, ...only } }), { what: 'Details corrected: ' + changed.map((k) => words[k] ?? k).join(', '), by, at: now() });
+    this.flow.note(by, 'corrected the details of ' + r.name + '.');
   }
 
   /** Suspends, reinstates or reissues the Resident ID. */
   setCard(r: ResidentRecord, change: Partial<CardState>, what: string, by: string) {
+    // There is no card to change until the resident is verified.
+    if (r.card.status === 'Not issued') return;
     this.patch(r.name, (p) => ({ ...p, card: { ...p.card, ...change } }), { what, by, at: now() });
-    this.flow.log.update((l) => [{ who: by, text: what.charAt(0).toLowerCase() + what.slice(1) + ' for ' + r.name + '.' }, ...l].slice(0, 20));
+    this.flow.note(by, what.charAt(0).toLowerCase() + what.slice(1) + ' for ' + r.name + '.');
   }
 }

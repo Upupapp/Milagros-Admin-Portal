@@ -1,9 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService } from '../core/access';
+import { AccessService, can } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
-import { Detection, FIELD_TYPES, FieldType, FormField, ServiceDefinition, blankService, detectForm, readDocument, toKey } from '../core/service-def';
+import { Detection, FIELD_TYPES, FieldType, FormField, ServiceDefinition, blankService, detectForm, linkProblems, readDocument } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { WorkflowStore } from '../core/workflow';
 import { Icon } from '../core/ui';
@@ -38,17 +38,19 @@ type Start = '' | 'document' | 'copy' | 'blank';
       }
     </ol>
 
-    @if (!canAdd()) {
-      <p class="card muted">You can view this tab, but your access does not let you add to it.</p>
+    @if (missing) {
+      <p class="card muted">That service is not here. It may have been removed. Go back and open it from the catalogue.</p>
+    } @else if (!canAdd()) {
+      <p class="card muted">{{ editing ? 'You can view this, but changing it needs the Approve action on it.' : 'You can view this tab, but your access does not let you add to it. Adding needs the Approve action on a service here.' }}</p>
     } @else {
       <section class="card stack" style="gap: var(--s-4)" [attr.aria-label]="names[step()]">
         @switch (step()) {
           @case (0) {
             <h2>How do you want to start?</h2>
             <div class="ways">
-              <button type="button" class="way" [class.on]="start() === 'document'" [attr.aria-pressed]="start() === 'document'" (click)="start.set('document')"><app-icon name="doc" [size]="24" /><b>From the form document</b><span>Upload the form residents fill in today. The portal builds the questions from it.</span></button>
-              <button type="button" class="way" [class.on]="start() === 'copy'" [attr.aria-pressed]="start() === 'copy'" [disabled]="!copies().length" (click)="start.set('copy')"><app-icon name="copy" [size]="24" /><b>Copy another one</b><span>{{ copies().length ? 'Start from a service already made in the portal and change what differs.' : 'Nothing made in the portal yet to copy.' }}</span></button>
-              <button type="button" class="way" [class.on]="start() === 'blank'" [attr.aria-pressed]="start() === 'blank'" (click)="start.set('blank')"><app-icon name="layout" [size]="24" /><b>Start blank</b><span>Type the questions yourself. Use this when there is no document, or only a scan.</span></button>
+              <button type="button" class="way" [class.on]="start() === 'document'" [attr.aria-pressed]="start() === 'document'" (click)="pick('document')"><app-icon name="doc" [size]="24" /><b>From the form document</b><span>Upload the form residents fill in today. The portal builds the questions from it.</span></button>
+              <button type="button" class="way" [class.on]="start() === 'copy'" [attr.aria-pressed]="start() === 'copy'" [disabled]="!copies().length" (click)="pick('copy')"><app-icon name="copy" [size]="24" /><b>Copy another one</b><span>{{ copies().length ? 'Start from a service already made in the portal and change what differs.' : 'Nothing made in the portal yet to copy.' }}</span></button>
+              <button type="button" class="way" [class.on]="start() === 'blank'" [attr.aria-pressed]="start() === 'blank'" (click)="pick('blank')"><app-icon name="layout" [size]="24" /><b>Start blank</b><span>Type the questions yourself. Use this when there is no document, or only a scan.</span></button>
             </div>
             @if (start() === 'document') {
               <label class="drop">
@@ -69,7 +71,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
             }
             @if (start() === 'copy') {
               <label class="field" style="max-width: 420px">Copy from
-                <select (change)="copy($any($event.target).value)"><option value="">Choose one</option>@for (c of copies(); track c.key) { <option [value]="c.key">{{ c.name }} ({{ c.status }})</option> }</select>
+                <select (change)="copy($any($event.target).value)"><option value="">Choose one</option>@for (c of copies(); track c.key) { <option [value]="c.key" [selected]="c.key === copiedFrom()">{{ c.name }} ({{ c.status }})</option> }</select>
               </label>
             }
           }
@@ -220,6 +222,9 @@ type Start = '' | 'document' | 'copy' | 'blank';
             <label class="field">Steps the resident sees on their request, one per line
               <textarea rows="4" [value]="def().process.join('\\n')" (input)="setLines('process', $any($event.target).value)"></textarea>
             </label>
+            @if (!canGrant()) {
+              <p class="note">Choosing who works on it is done by someone with Grant under Access control. {{ editing ? 'The staff it has now are kept.' : 'Until then only you and the Super Admin can work on it.' }}</p>
+            } @else {
             <div class="scroll-x">
               <table style="min-width: 620px">
                 <thead><tr><th>Staff who will work on it</th>@for (a of actions; track a) { <th style="text-align: center">{{ a }}</th> }</tr></thead>
@@ -232,7 +237,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
                 </tbody>
               </table>
             </div>
-            <p class="muted">Process starts verification and marks for release; Approve approves or rejects; Release hands it over. Leave everyone unticked and only the Super Admin can work on it.</p>
+            <p class="muted">Process starts verification and marks for release; Approve approves or rejects; Release hands it over. On publish, access to it is set to exactly what is ticked here: unticking someone takes it away. Leave everyone unticked and only the Super Admin can work on it.</p>
+            }
             <label class="field">Reasons staff can pick when rejecting, one per line. The resident reads the reason.
               <textarea rows="4" [value]="def().rejectionReasons.join('\\n')" (input)="setLines('rejectionReasons', $any($event.target).value)"></textarea>
             </label>
@@ -259,11 +265,12 @@ type Start = '' | 'document' | 'copy' | 'blank';
         <div class="wrap nav">
           <button type="button" class="btn" [disabled]="step() === 0" (click)="step.set(step() - 1)">Back</button>
           <span style="flex: 1"></span>
+          <!-- A draft can be saved from any step once it has a name. A live service is never half-saved. -->
+          @if (!live && step() > 0) { <button type="button" class="btn" [disabled]="!canDraft()" (click)="finish('Draft')">Save as draft</button> }
           @if (step() < names.length - 1) {
             <button type="button" class="btn primary" [disabled]="!stepValid()" (click)="next()">Next: {{ names[step() + 1] }}</button>
           } @else {
-            <button type="button" class="btn" (click)="finish('Draft')">Save as draft</button>
-            <button type="button" class="btn primary" [disabled]="issues().length > 0" (click)="finish('Published')">{{ editing && original!.status !== 'Draft' ? 'Publish version ' + (original!.version + 1) : 'Publish' }}</button>
+            <button type="button" class="btn primary" [disabled]="issues().length > 0" (click)="finish('Published')">{{ live ? 'Publish version ' + (original!.version + 1) + (original!.status !== 'Published' ? ' (stays ' + original!.status.toLowerCase() + ')' : '') : 'Publish' }}</button>
           }
         </div>
       </section>
@@ -312,25 +319,39 @@ export class ServiceBuilder {
   protected readonly barangays = BARANGAYS.map((b) => b.name);
   protected readonly groups = TAB_ITEMS[this.kind].map((g) => g.group);
 
+  private readonly asked = this.route.snapshot.queryParamMap;
   /** Set when changing an existing service (`?edit=key`). */
-  protected readonly original = this.store.byKey(this.route.snapshot.queryParamMap.get('edit') ?? '') ?? null;
+  protected readonly original = this.store.byKey(this.asked.get('edit') ?? '') ?? null;
   protected readonly editing = !!this.original && this.original.kind === this.kind;
+  /** `?edit=` named something that is not there: say so, rather than quietly starting a new one. */
+  protected readonly missing = !!this.asked.get('edit') && !this.editing;
+  /** Changing something residents can already see. */
+  protected readonly live = this.editing && this.original!.status !== 'Draft';
+  /** `?copy=key` opens on an unsaved copy of another service of this tab. */
+  private readonly copied = !this.editing && this.store.byKey(this.asked.get('copy') ?? '')?.kind === this.kind ? this.store.copyOf(this.asked.get('copy')!, this.access.actor()) : null;
+  protected readonly copiedFrom = signal(this.copied ? this.asked.get('copy')! : '');
 
-  protected readonly step = signal(this.editing ? 1 : 0);
-  protected readonly reached = signal(this.editing ? STEPS.length - 1 : 0);
-  protected readonly start = signal<Start>(this.editing ? 'blank' : '');
+  protected readonly step = signal(this.editing || this.copied ? 1 : 0);
+  protected readonly reached = signal(this.editing ? STEPS.length - 1 : this.copied ? 1 : 0);
+  protected readonly start = signal<Start>(this.editing ? 'blank' : this.copied ? 'copy' : '');
   protected readonly at = signal(0);
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
   protected readonly found = signal<Detection | null>(null);
-  protected readonly def = signal<ServiceDefinition>(this.editing ? structuredClone(this.original!) : blankService(this.kind, this.access.current().name, this.groups[0]));
+  protected readonly def = signal<ServiceDefinition>(this.editing ? structuredClone(this.original!) : (this.copied ?? blankService(this.kind, this.access.actor(), this.groups[0])));
 
+  /** Adding needs Approve on something in the tab; changing needs Approve on that very service. */
   protected readonly canAdd = computed(() => {
     const p = this.access.current();
-    return p.superAdmin || Object.values(p.tabs[this.kind]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
+    if (p.superAdmin) return true;
+    if (this.editing) return can(p, this.kind, this.original!.name, 'Approve');
+    return Object.values(p.tabs[this.kind]?.items ?? {}).some((a) => a.includes('Approve'));
   });
+  /** Giving people access is Access control's job; the staff step is theirs to fill. */
+  protected readonly canGrant = computed(() => can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  protected readonly canDraft = computed(() => this.def().name.trim().length > 2 && !!this.def().group.trim() && !this.nameTaken());
   protected readonly copies = computed(() => this.store.all().filter((s) => s.kind === this.kind));
-  protected readonly people = computed(() => this.access.all().filter((p) => !p.superAdmin).map((p) => ({ id: p.id, name: p.name, role: p.role, scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ') })));
+  protected readonly people = computed(() => this.access.all().filter((p) => !p.superAdmin && p.id !== this.access.current().id).map((p) => ({ id: p.id, name: p.name, role: p.role, scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ') })));
   protected readonly current = computed(() => this.def().formSpec.steps[Math.min(this.at(), this.def().formSpec.steps.length - 1)] ?? null);
   protected readonly fieldCount = computed(() => this.def().formSpec.steps.reduce((n, s) => n + s.fields.length, 0));
   protected readonly dates = computed(() => this.def().formSpec.steps.flatMap((s) => s.fields).filter((f) => f.type === 'date'));
@@ -363,6 +384,17 @@ export class ServiceBuilder {
     if (fields.some((f) => (f.type === 'select' || f.type === 'multiselect') && (f.options?.length ?? 0) < 2)) out.push('Every "choose" question needs at least two choices.');
     if (fields.some((f) => f.type === 'derivedAge' && !f.derivedFromKey)) out.push('Every age question needs the date it is worked out from.');
     if (!d.days.trim()) out.push('Say how long processing takes.');
+    if (!d.group.trim()) out.push('Choose its section or group.');
+    if (this.kind === 'dokyu' && d.payment.required) {
+      if (!d.payment.methods.length) out.push('Choose at least one way to pay.');
+      if (this.feeKind() === 'fixed' && !((d.payment.amount ?? 0) > 0)) out.push('Set the fee amount.');
+    }
+    if (!d.process.length) out.push('List the steps the resident sees.');
+    if (!d.rejectionReasons.length) out.push('Give at least one reason staff can pick when rejecting.');
+    const labels = fields.map((f) => f.label.trim().toLowerCase());
+    if (new Set(labels).size !== labels.length) out.push('Two questions have the same wording. Give each its own.');
+    if (new Set(d.requirements.map((r) => r.toLowerCase())).size !== d.requirements.length) out.push('A document is listed twice.');
+    out.push(...linkProblems(d.formSpec.steps));
     if (d.eligibility.minAge !== null && d.eligibility.maxAge !== null && d.eligibility.minAge > d.eligibility.maxAge) out.push('The youngest age is above the oldest age.');
     if (d.window.mode === 'dates' && !(d.window.from && d.window.to && d.window.from <= d.window.to)) out.push('Set the opening and closing dates.');
     return out;
@@ -429,9 +461,24 @@ export class ServiceBuilder {
     this.reached.update((r) => Math.max(r, this.step()));
   }
 
+  /** Choosing another way to start begins again from nothing, so one way's content never leaks into another. */
+  protected pick(mode: Start) {
+    if (mode === this.start()) return;
+    this.start.set(mode);
+    this.def.set(blankService(this.kind, this.access.actor(), this.groups[0]));
+    this.copiedFrom.set('');
+    this.found.set(null);
+    this.problem.set('');
+    this.at.set(0);
+    this.reached.set(0);
+  }
+
   protected copy(key: string) {
-    const c = this.store.copyOf(key, this.access.current().name);
-    if (c) this.def.set(c);
+    const c = this.store.copyOf(key, this.access.actor());
+    if (!c) return;
+    this.def.set(c);
+    this.copiedFrom.set(key);
+    this.at.set(0);
   }
 
   protected async upload(event: Event) {
@@ -466,7 +513,14 @@ export class ServiceBuilder {
     this.at.update((a) => a + by);
   }
   protected removeStep() {
-    this.steps((s) => s.splice(this.at(), 1));
+    this.steps((s) => {
+      const gone = new Set(s.splice(this.at(), 1)[0].fields.map((f) => f.key));
+      // Questions that depended on the removed ones are shown always, and ages lose their date.
+      for (const st of s) for (const f of st.fields) {
+        if (f.visibleWhenKey && gone.has(f.visibleWhenKey)) { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
+        if (f.derivedFromKey && gone.has(f.derivedFromKey)) delete f.derivedFromKey;
+      }
+    });
     this.at.set(Math.max(0, this.at() - 1));
   }
   protected addField() {
@@ -485,7 +539,9 @@ export class ServiceBuilder {
 
   /** "Show only when": each choice of every earlier "choose one" question. */
   protected conditions(ownKey: string) {
-    return this.def().formSpec.steps.flatMap((s) => s.fields).filter((f) => f.key !== ownKey && f.type === 'select' && (f.options?.length ?? 0) > 0)
+    const order = this.def().formSpec.steps.flatMap((s) => s.fields);
+    const own = order.findIndex((f) => f.key === ownKey);
+    return order.slice(0, Math.max(0, own)).filter((f) => f.type === 'select' && (f.options?.length ?? 0) > 0)
       .flatMap((f) => f.options!.map((o) => ({ value: f.key + '=' + o, label: f.label + ' is ' + o })));
   }
   protected whenOf(f: FormField) {
@@ -499,7 +555,9 @@ export class ServiceBuilder {
       else if (key === 'options') f.options = String(value).split(',').map((o) => o.trim()).filter(Boolean);
       else if (key === 'derivedFromKey') f.derivedFromKey = String(value) || undefined;
       else if (key === 'when') {
-        const [k, v] = String(value).split('=');
+        // Keys never hold '=', choices may: split at the first one only.
+        const at = String(value).indexOf('=');
+        const [k, v] = at < 0 ? ['', ''] : [String(value).slice(0, at), String(value).slice(at + 1)];
         if (k && v) { f.visibleWhenKey = k; f.visibleWhenValueIn = [v]; } else { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
       } else {
         f.type = value as FieldType;
@@ -521,23 +579,27 @@ export class ServiceBuilder {
   }
 
   protected finish(status: 'Draft' | 'Published') {
+    if (!this.canAdd() || this.missing) return;
     if (status === 'Published' && this.issues().length) return;
+    // A live service is changed only by publishing a checked new version.
+    if (status === 'Draft' && (this.live || !this.canDraft())) return;
     const d = this.def();
-    const by = this.access.current().name;
-    const live = this.editing && this.original!.status !== 'Draft';
-    const version = live && status === 'Published' ? this.original!.version + 1 : this.editing ? this.original!.version : 1;
+    const by = this.access.actor();
+    const version = this.live ? this.original!.version + 1 : this.editing ? this.original!.version : 1;
     const tulong = this.kind === 'tulong';
     const def: ServiceDefinition = {
-      ...d, name: d.name.trim(), group: d.group.trim(), status: live && status === 'Draft' ? this.original!.status : status, version,
-      key: this.editing ? this.original!.key : this.kind + '_' + toKey(d.name),
+      ...d, name: d.name.trim(), group: d.group.trim(), version,
+      // Publishing a change keeps a paused or archived service as it was; reopening it is its own step.
+      status: this.live ? this.original!.status : status,
+      key: this.editing ? this.original!.key : this.store.uniqueKey(this.kind, d.name),
+      // Only someone who may grant access changes who works on it.
+      staff: this.canGrant() ? d.staff : (this.original?.staff ?? []),
       // Residents never pay for Tulong.
       fee: tulong ? 'Free' : d.fee, payment: tulong ? { ...d.payment, required: false, amount: null } : d.payment,
-      history: [...d.history, { version, by, note: status === 'Published' ? (live ? 'Published version ' + version : 'Published') : 'Saved as a draft' }],
+      history: [...d.history, { version, by, note: status === 'Published' ? (this.live ? 'Published version ' + version : 'Published') : 'Saved as a draft' }],
     };
-    // A renamed service leaves its old name behind in the catalogue and grants.
-    if (this.editing && this.original!.name !== def.name) this.store.remove(this.original!.key);
-    this.store.save(def);
-    this.flow.log.update((l) => [{ who: by, text: (status === 'Published' ? 'published ' : 'saved a draft of ') + def.name + (live ? ' (version ' + version + ')' : '') + ' in ' + this.tab.label + '.' }, ...l].slice(0, 20));
+    this.store.save(def, { grant: status === 'Published' && this.canGrant(), author: this.editing ? undefined : this.access.current().id });
+    this.flow.note(by, (status === 'Published' ? 'published ' : 'saved a draft of ') + def.name + (this.live ? ' (version ' + version + ')' : '') + ' in ' + this.tab.label + '.');
     void this.router.navigate(['/services', def.key]);
   }
 }

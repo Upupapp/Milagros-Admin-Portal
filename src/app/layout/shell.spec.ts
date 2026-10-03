@@ -26,8 +26,9 @@ describe('the portal shell', () => {
     await go('/');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
-    expect(tabs(body)).toEqual(['Residents', 'Dokyu', 'Tulong']);
-    expect(router.url).toBe('/residents/resident-registry');
+    expect(tabs(body)).toEqual(['Dashboard', 'Residents', 'Dokyu', 'Tulong']);
+    // Staff land on what is waiting for them.
+    expect(router.url).toBe('/dashboard/my-work-queue');
     await go('/tulong/applications');
     harness.detectChanges();
     const pills = Array.from(body.querySelectorAll('.subtabs a')).map((a) => a.textContent!.trim());
@@ -67,8 +68,13 @@ describe('the portal shell', () => {
     expect(body.querySelectorAll('main tbody tr').length).toBeGreaterThan(0);
     expect(body.querySelectorAll('main tbody .btn')).toHaveLength(0);
     expect(body.querySelector('.banner .btn')).toBeNull();
-    // They can open a record, but every step on it is disabled.
-    const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] button.btn'));
+    // The queue never moves a record by itself: it leads to the record's own page, where every step is disabled for them.
+    expect(body.querySelectorAll('[aria-labelledby="d-h"] button.btn')).toHaveLength(0);
+    const full = body.querySelector<HTMLAnchorElement>('[aria-labelledby="d-h"] a.btn')!;
+    expect(full.textContent).toContain('Open the full record');
+    await go(full.getAttribute('href')!);
+    harness.detectChanges();
+    const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((b) => b.disabled)).toBe(true);
   });
@@ -80,26 +86,27 @@ describe('working a request', () => {
   it('lets staff take only the steps their access includes, and updates the status', async () => {
     const { harness, access, go } = await open('/');
     access.signIn('mswdo2');
-    await go('/tulong/applications');
+    // TUL-0236 Burial AICS, Tawad: Pending Review. MSWDO Staff 2 holds View, Process and Approve.
+    await go('/requests/tulong/TUL-0236');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
-    const buttons = () => Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] button.btn'));
-    // TUL-0236 Burial AICS, Tawad: Pending Review. MSWDO Staff 2 holds View, Process and Approve.
-    expect(body.querySelector('#d-h')!.textContent).toContain('Burial AICS');
+    const buttons = () => Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
+    const press = (label: string) => { buttons().find((b) => b.textContent!.trim().startsWith(label))!.click(); harness.detectChanges(); };
+    expect(body.querySelector('main .banner h1')!.textContent).toContain('Burial AICS');
     expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Start verification', 'Reject']);
     expect(buttons().every((b) => !b.disabled)).toBe(true);
-    buttons()[0].click();
-    harness.detectChanges();
-    expect(body.querySelector('[aria-labelledby="d-h"] .pill')!.textContent).toContain('Under Verification');
-    buttons().find((b) => b.textContent!.includes('Approve'))!.click();
-    harness.detectChanges();
-    buttons()[0].click(); // Mark to release (Process)
-    harness.detectChanges();
+    press('Start verification');
+    expect(body.querySelector('main .banner .pill')!.textContent).toContain('Under Verification');
+    press('Approve');
+    press('Mark to release');
     // Release is not in their access.
-    const release = buttons()[0];
-    expect(release.textContent).toContain('Release');
+    const release = buttons().find((b) => b.textContent!.trim() === 'Release')!;
     expect(release.disabled).toBe(true);
-    expect(body.querySelector('[aria-labelledby="d-h"]')!.textContent).toContain('does not include: Release');
+    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toContain('does not include: Release');
+    // The queue shows the same status.
+    await go('/tulong/applications');
+    harness.detectChanges();
+    expect(Array.from(body.querySelectorAll('main tbody tr')).find((r) => r.textContent!.includes('TUL-0236'))!.textContent).toContain('Mark to Release');
   });
 
   it('keeps access edits after a reload, and can reset them', async () => {

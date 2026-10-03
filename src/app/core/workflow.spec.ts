@@ -15,7 +15,9 @@ describe('request workflow', () => {
   });
 
   it('asks for the right action at each step', () => {
-    expect(nextSteps('dokyu', 'Mark to Release').map((s) => s.action)).toEqual(['Release']);
+    // An approved request can still be rejected: never paid, never claimed, or approved by mistake.
+    expect(nextSteps('dokyu', 'Mark to Release').map((s) => s.action)).toEqual(['Release', 'Approve']);
+    expect(nextSteps('dokyu', 'Under Review').map((s) => s.label)).toEqual(['Resident resubmitted', 'Flag a requirement', 'Reject']);
     expect(nextSteps('dokyu', 'Under Verification').map((s) => s.action)).toEqual(['Approve', 'Process', 'Approve']);
     // A flagged requirement waits for the resident, as in the app.
     expect(nextSteps('dokyu', 'Under Verification').find((s) => s.label === 'Flag a requirement')!.to).toBe('Under Review');

@@ -16,7 +16,12 @@ Start: Dokyu > Services catalogue > **Add a service**, or Tulong > Programs > **
 | 5 What they get | Dokyu: document, validity, pickup, time, fee. Tulong: cash, goods or a service, and the amount | Free, fixed, or assessed fee; payment methods. Tulong has no payment, ever |
 | 6 Who and when | Barangay or LGU handling; age range; barangays; once a year or once only; always open or between dates; slot limit | Any mix; all are optional |
 | 7 Staff and decisions | Steps the resident sees; who may Process, Approve, Release; rejection reasons | No staff ticked: Super Admin only |
-| 8 Review and publish | Reads the summary and the phone preview | **Save as draft** at any point of readiness; **Publish** only when the checks pass |
+| 8 Review and publish | Reads the summary and the phone preview | **Publish** only when every check passes, including ones from earlier steps |
+
+**Save as draft** is on every step once the service has a name. A service that is already live has no draft:
+it changes only by publishing a checked new version, and a paused or archived one stays paused or archived.
+Changing a service needs the Approve action on it; choosing its staff (step 7) needs Grant under Access control.
+A question can depend only on an earlier "choose one" question; a broken link stops the publish and says which.
 
 On publish the service joins its catalogue, search, and the item list in Permissions, and the ticked staff are
 given it together with the queue and catalogue sub functions.
@@ -59,7 +64,7 @@ Submitted ─▶ Under Verification ─▶ Approved ─▶ Mark to Release ─�
                   │      ▲
    flag a         ▼      │ resident resubmitted
    requirement  Under Review ─▶ Resubmitted
-Any open step ─▶ Rejected (reason and what to do next are required)
+Any open step ─▶ Rejected (reason and what to do next are required), also after approval
 ```
 
 | Step | Action needed | Held until |
@@ -75,9 +80,12 @@ Any open step ─▶ Rejected (reason and what to do next are required)
 **Assessed fee.** When the service's fee is "Assessed by the office", the Payment tab shows **Set the fee**
 (Process). It cannot be paid, at the counter or later, until the amount is set.
 
+**Correcting the fee.** An assessed fee can be changed until it is paid. It is whole pesos, at least 1.
+
 **Reversing a payment.** A recorded payment can be reversed with a reason (Approve) until the request is
 released. The transaction stays in Payments, marked Refunded; the request waits for payment again, and one
-already marked for release goes back to Approved. A new payment gets a new number.
+already marked for release goes back to Approved. A new payment gets a new number. A refund made under
+Payments does the same to the request it paid for. A rejected request that was paid can still be reversed.
 
 Recording a payment adds a row to Payments > Transactions. A person without the needed action sees the step
 disabled and is told which action is missing. A request outside the person's barangays or items does not open.

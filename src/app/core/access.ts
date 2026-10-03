@@ -78,6 +78,7 @@ export const PEOPLE: Person[] = [
       tulong: grant('tulong', ['Applications', 'Windows & eligibility'], each(['Medical AICS', 'Burial AICS'], ['View', 'Process', 'Approve'])),
       dokyu: grant('dokyu', ['Request queue'], each(['Indigency'], ['View'])),
       residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
+      dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },
   },
   {
@@ -86,6 +87,7 @@ export const PEOPLE: Person[] = [
       residents: grant('residents', ['Resident registry', 'Verification queue', 'Households'], each(['Resident registry', 'Verification queue', 'Households'], ['View', 'Verify'])),
       dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(TAB_ITEMS['dokyu'][0].items, ['View', 'Process', 'Release'])),
       sakuna: grant('sakuna', ['Incident reports'], each(['Incident reports'], ['View', 'Respond'])),
+      dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },
   },
   {
@@ -99,6 +101,7 @@ export const PEOPLE: Person[] = [
 ];
 
 const STORE_KEY = 'milagros-admin.people.v1';
+const NOBODY: Person = { id: '', name: 'Signed out', role: '', superAdmin: false, scope: [], tabs: {} };
 const SESSION_KEY = 'milagros-admin.session.v1';
 
 function loadSession(): string | null {
@@ -145,7 +148,9 @@ export class AccessService {
 
   /** Adds a person with no access yet, and returns their id. */
   invite(): string {
-    const n = this.people().length - PEOPLE.length + 1;
+    // A name not already taken, even after someone was removed.
+    let n = this.people().length - PEOPLE.length + 1;
+    while (this.people().some((p) => p.name === 'New admin ' + n)) n++;
     const id = 'invited-' + Date.now().toString(36) + n;
     this.people.update((list) => [...list, { id, name: 'New admin ' + n, role: 'Custom', superAdmin: false, scope: 'lgu', tabs: {} }]);
     return id;
@@ -155,11 +160,20 @@ export class AccessService {
     if (PEOPLE.some((p) => p.id === id)) return; // the sample people stay
     if (this.currentId() === id) this.currentId.set(this.signedInId() ?? 'sa');
     this.people.update((list) => list.filter((p) => p.id !== id));
+    this.dropMissing();
   }
 
   /** Puts every sample person back to their starting access. */
   reset() {
     this.people.set(structuredClone(PEOPLE));
+    this.dropMissing();
+  }
+
+  /** Someone whose account no longer exists is signed out; they never fall through to another person's access. */
+  private dropMissing() {
+    const exists = (id: string | null) => !!id && this.people().some((p) => p.id === id);
+    if (this.signedInId() && !exists(this.signedInId())) this.signOut();
+    else if (!exists(this.currentId())) this.currentId.set(this.signedInId() ?? 'sa');
   }
 
   /** Who signed in. `null` shows the sign-in screen. Kept for the browser tab's session. */
@@ -169,12 +183,19 @@ export class AccessService {
   readonly scopeFilter = signal<string>('ALL');
 
   readonly all = this.people.asReadonly();
-  readonly current = computed(() => this.people().find((p) => p.id === this.currentId()) ?? this.people()[0]);
+  /** The person whose access applies. An id that matches nobody gets no access at all, never the Super Admin's. */
+  readonly current = computed(() => this.people().find((p) => p.id === this.currentId()) ?? NOBODY);
   readonly tabs = computed(() => TABS.filter((tab) => canOpenTab(this.current(), tab.key)));
 
   readonly signedIn = computed(() => this.people().find((p) => p.id === this.signedInId()) ?? null);
   /** True while the Super Admin is looking at the portal as someone else. */
   readonly viewingAs = computed(() => !!this.signedInId() && this.signedInId() !== this.currentId());
+
+  /** Who is acting, for histories and the audit log: the person signed in, even while they view the portal as someone else. */
+  actor() {
+    const me = this.signedIn();
+    return me && this.viewingAs() ? me.name + ' (viewing as ' + this.current().name + ')' : this.current().name;
+  }
 
   signIn(id: string) {
     if (!this.people().some((p) => p.id === id)) return;

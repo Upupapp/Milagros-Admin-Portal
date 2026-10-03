@@ -4,9 +4,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../core/access';
 import { tabByKey } from '../core/nav';
-import { PageData } from '../core/page-data';
+import { ResidentStore } from '../core/resident-store';
 import { RequestStore } from '../core/request-store';
-import { FormField, closedReason, ineligibleReason, isVisible } from '../core/service-def';
+import { FormField, closedReason, ineligibleReason, isVisible, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon } from '../core/ui';
 
@@ -121,7 +121,7 @@ export class WalkIn {
   private readonly access = inject(AccessService);
   private readonly services = inject(ServiceStore);
   private readonly requests = inject(RequestStore);
-  private readonly data = inject(PageData);
+  private readonly people = inject(ResidentStore);
   private readonly router = inject(Router);
   private readonly key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('key') ?? '')), { initialValue: '' });
 
@@ -138,15 +138,19 @@ export class WalkIn {
   });
   protected readonly tab = computed(() => tabByKey(this.def()?.kind ?? 'dokyu'));
   protected readonly canFile = computed(() => !!this.def() && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Process'));
-  protected readonly closed = computed(() => (this.def() ? closedReason(this.def()!, new Date().toISOString().slice(0, 10), this.requests.countFor(this.def()!.key)) : ''));
+  /** Slots are counted for the current window only, so a new round does not open already full. */
+  protected readonly closed = computed(() => { const d = this.def(); return d ? closedReason(d, todayIso(), this.requests.countFor(d.key, undefined, d.window.mode === 'dates' ? d.window.from : '')) : ''; });
 
   /** Verified residents the person may see. */
-  protected readonly residents = computed(() => this.data.rows('residents', 'resident-registry').filter((r) => r.cells[4] === 'Verified').map((r) => ({ name: String(r.cells[0]), barangay: String(r.cells[1]) })));
+  protected readonly residents = computed(() => this.people.forResidents().filter((r) => r.status === 'Verified').map((r) => ({ name: r.name, barangay: r.barangay, age: r.age })));
   private readonly chosen = computed(() => this.residents().find((r) => r.name === this.resident()));
   protected readonly blocked = computed(() => {
     const d = this.def();
     const r = this.chosen();
-    return d && r ? ineligibleReason(d, { barangay: r.barangay, age: null, verified: true, already: this.requests.countFor(d.key, r.name) > 0 }) : '';
+    if (!d || !r) return '';
+    // Once a year counts from 1 January; once only counts every request ever filed.
+    const since = d.eligibility.oncePer === 'year' ? todayIso().slice(0, 4) + '-01-01' : '';
+    return ineligibleReason(d, { barangay: r.barangay, age: r.age, verified: true, already: this.requests.countFor(d.key, r.name, since) > 0 });
   });
 
   protected readonly names = computed(() => {
@@ -160,7 +164,8 @@ export class WalkIn {
   protected readonly answerList = computed<[string, string][]>(() => (this.def()?.formSpec.steps ?? []).flatMap((s) => this.visible(s.fields).map((f): [string, string] => [f.label, f.type === 'derivedAge' ? this.age(f) : (this.answers()[f.key] ?? '')])));
 
   protected visible(fields: FormField[]) {
-    return fields.filter((f) => isVisible(f, this.answers()));
+    const all = (this.def()?.formSpec.steps ?? []).flatMap((s) => s.fields);
+    return fields.filter((f) => isVisible(f, this.answers(), all));
   }
   protected set(key: string, value: string) {
     this.answers.update((a) => ({ ...a, [key]: value }));
@@ -198,23 +203,27 @@ export class WalkIn {
     }
     const fs = this.formStep();
     if (fs) {
-      const missing = this.visible(fs.fields).filter((f) => f.required && f.type !== 'derivedAge' && f.type !== 'checkbox' && !(this.answers()[f.key] ?? '').trim());
+      const missing = this.visible(fs.fields).filter((f) => f.required && f.type !== 'derivedAge' && !(this.answers()[f.key] ?? '').trim());
       if (missing.length) return this.error.set('Please answer: ' + missing.map((f) => f.label).join(', ') + '.');
     }
     this.error.set('');
     this.step.update((s) => s + 1);
   }
 
+  private sent = false;
   protected submit() {
+    // Checked again at the moment of filing, and only once.
+    if (this.sent || !this.canFile() || this.closed() || this.blocked() || !this.chosen()) return;
+    this.sent = true;
     const d = this.def()!;
     const r = this.chosen()!;
-    const actor = this.access.current().name;
+    const actor = this.access.actor();
     let rec = this.requests.create({
       tab: d.kind, item: d.name, resident: r.name, barangay: r.barangay, serviceKey: d.key, version: d.version, answers: this.answerList(),
       requirements: d.requirements.map((label, i) => ({ label, received: !!this.received()[i], flag: '' })),
       payment: { required: d.payment.required, fee: d.fee, method: '', reference: '' },
     }, actor);
-    if (this.payNow()) rec = this.requests.recordPayment(rec, this.payNow(), actor);
+    if (this.payNow() && d.fee !== 'Assessed by the office' && d.payment.methods.includes(this.payNow())) rec = this.requests.recordPayment(rec, this.payNow(), actor);
     void this.router.navigate(['/requests', rec.tab, rec.id]);
   }
 }

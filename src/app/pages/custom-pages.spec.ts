@@ -22,6 +22,10 @@ describe('duplicate accounts', () => {
     expect(body.querySelectorAll('.same').length).toBeGreaterThan(0);
     (body.querySelector('main .btn.primary') as HTMLButtonElement).click();
     harness.detectChanges();
+    // A decision waits for a second click: it changes what the resident can do.
+    expect(body.querySelector('main section.card .pill')!.textContent).toContain('Possible duplicate');
+    (body.querySelector('main [role=group] .btn.primary') as HTMLButtonElement).click();
+    harness.detectChanges();
     expect(body.querySelector('main section.card .pill')!.textContent).toContain('Same person');
   });
 

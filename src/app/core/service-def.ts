@@ -61,6 +61,8 @@ export interface ServiceDefinition {
   rejectionReasons: string[];
   /** Staff given this service when it is published, with what they may do. */
   staff: { personId: string; actions: string[] }[];
+  /** People the last publish gave this service to, so a later publish can take it back from those dropped. */
+  granted?: string[];
   history: { version: number; by: string; note: string }[];
 }
 
@@ -83,9 +85,36 @@ export function blankService(kind: 'dokyu' | 'tulong', by: string, group: string
   };
 }
 
+/** Today as YYYY-MM-DD in the browser's own time, not UTC: a window opens at local midnight. */
+export function todayIso(d = new Date()): string {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/** What is wrong with a form's "show only when" and "age from a date" links, in plain words. Empty when all are sound. */
+export function linkProblems(steps: FormStep[]): string[] {
+  const out: string[] = [];
+  const order = steps.flatMap((s) => s.fields);
+  order.forEach((f, i) => {
+    if (f.visibleWhenKey) {
+      const j = order.findIndex((x) => x.key === f.visibleWhenKey);
+      const on = order[j];
+      if (j < 0) out.push('"' + f.label + '" is shown only for an answer to a question that is no longer in the form.');
+      else if (j >= i) out.push('"' + f.label + '" depends on "' + on.label + '", which comes after it. Move it later, or change "Show only when".');
+      else if (on.type !== 'select') out.push('"' + f.label + '" depends on "' + on.label + '", which is no longer a "choose one" question.');
+      else if (!(f.visibleWhenValueIn ?? []).every((v) => on.options?.includes(v))) out.push('"' + f.label + '" is shown for a choice that "' + on.label + '" no longer has.');
+    }
+    if (f.type === 'derivedAge' && f.derivedFromKey && !order.some((x) => x.key === f.derivedFromKey && x.type === 'date')) out.push('"' + f.label + '" is worked out from a date question that is no longer in the form.');
+  });
+  return out;
+}
+
 /** Whether a question is shown, given the answers so far. */
-export function isVisible(f: FormField, answers: Record<string, string>): boolean {
-  return !f.visibleWhenKey || (f.visibleWhenValueIn ?? []).includes(answers[f.visibleWhenKey] ?? '');
+export function isVisible(f: FormField, answers: Record<string, string>, all: FormField[] = []): boolean {
+  if (!f.visibleWhenKey) return true;
+  // The question it depends on must itself be showing: an answer left behind in a hidden question does not count.
+  const on = all.find((x) => x.key === f.visibleWhenKey);
+  if (on && on !== f && !isVisible(on, answers, all.filter((x) => x !== f))) return false;
+  return (f.visibleWhenValueIn ?? []).includes(answers[f.visibleWhenKey] ?? '');
 }
 
 /** Why a service cannot take a new request right now, or '' if it can. */
@@ -276,13 +305,13 @@ export async function readDocument(file: File): Promise<ReadResult> {
       const { pdfToText } = await import('./pdf-text');
       const text = await pdfToText(await file.arrayBuffer());
       // A scan is a picture of a page: it has no text to read.
-      if (text.replace(/\s/g, '').length < 20) return { text: '', readAs: 'Scanned PDF', problem: 'This PDF is a scan, so it has no text to read. It is kept as the reference copy. Upload the Word (.docx) version, or add the questions yourself in the Form questions step.' };
+      if (text.replace(/\s/g, '').length < 20) return { text: '', readAs: 'Scanned PDF', problem: 'This PDF is a scan, so it has no text to read. Only its name is kept, as the source. Upload the Word (.docx) version, or add the questions yourself in the Form questions step.' };
       return { text, readAs: 'PDF', problem: '' };
     }
   } catch {
-    if (name.endsWith('.pdf')) return { text: '', readAs: 'PDF', problem: 'This PDF could not be opened. It may be damaged or locked with a password. It is kept as the reference copy; add the questions yourself in the Form questions step.' };
+    if (name.endsWith('.pdf')) return { text: '', readAs: 'PDF', problem: 'This PDF could not be opened. It may be damaged or locked with a password. Only its name is kept, as the source; add the questions yourself in the Form questions step.' };
     return { text: '', readAs: 'File', problem: 'The file could not be read. Try another copy.' };
   }
   const kind = file.type.startsWith('image/') ? 'Photo or scan' : name.endsWith('.doc') ? 'Old Word format (.doc)' : 'File';
-  return { text: '', readAs: kind, problem: kind + ' files are kept as the reference copy, but the portal cannot read their text yet. Upload the Word (.docx) version to build the form automatically, or add the fields by hand in the next step.' };
+  return { text: '', readAs: kind, problem: kind + ' files cannot be read by the portal yet; only the name of the file is kept, as the source. Upload the Word (.docx) version to build the form automatically, or add the fields by hand in the next step.' };
 }

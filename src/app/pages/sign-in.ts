@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { resetAll } from '../core/persist';
 import { AccessService } from '../core/access';
 import { TABS } from '../core/nav';
 import { initials } from '../core/ui';
@@ -36,6 +37,10 @@ import { initials } from '../core/ui';
           }
         </ul>
         <p class="muted" style="line-height: 1.5">Real sign-in, with passwords and a server that enforces each person's access, is still to be built. Do not enter real resident data here.</p>
+        <div class="wrap" style="align-items: center; gap: var(--s-2)">
+          <button type="button" class="btn small" [class.danger]="sure" (click)="reset()">{{ sure ? 'Click again to clear every change' : 'Reset sample data' }}</button>
+          <span class="muted">Everything changed in this browser is kept here until it is reset.</span>
+        </div>
       </main>
     </div>
   `,
@@ -63,6 +68,14 @@ export class SignIn {
       scope: p.scope === 'lgu' ? 'Whole LGU' : p.scope.length ? 'Brgy. ' + p.scope.join(', ') : 'No barangay yet',
       tabs: p.superAdmin ? TABS.length : Object.keys(p.tabs).length,
     }));
+
+  protected sure = false;
+  /** Clears every saved change and starts again from the sample data. */
+  protected reset() {
+    if (!this.sure) { this.sure = true; return; }
+    resetAll();
+    location.reload();
+  }
 
   protected enter(id: string) {
     this.access.signIn(id);

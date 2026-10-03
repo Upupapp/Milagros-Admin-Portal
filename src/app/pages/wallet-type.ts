@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can } from '../core/access';
+import { AccessService, can, canOpenSub } from '../core/access';
 import { idTypeByKey } from '../core/id-types';
 import { ResidentStore } from '../core/resident-store';
 import { DETAIL_CSS, Icon } from '../core/ui';
@@ -19,14 +19,14 @@ import { DETAIL_CSS, Icon } from '../core/ui';
           <h1>{{ t.label }}</h1>
           <p>Issued by {{ t.agency }}. Residents add it to their wallet themselves, so it always shows as not verified.</p>
         </div>
-        <a class="btn" routerLink="/digital-id/government-id-wallet">Back to the wallet</a>
+        @if (canList()) { <a class="btn" routerLink="/digital-id/government-id-wallet">Back to the wallet</a> }
       </section>
 
       <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
         <section class="card stack" style="flex: 999 1 420px; min-width: 0; gap: var(--s-2)">
           <div class="wrap" style="justify-content: space-between; align-items: center"><h2>Residents who added one</h2><span class="muted">{{ holders().length }} in your barangays · sample</span></div>
           @for (h of holders(); track h.id) {
-            <a class="line" [routerLink]="['/digital-id/card', h.id]"><span><b>{{ h.name }}</b><small>Brgy. {{ h.barangay }} · {{ h.item.masked }} · added {{ h.item.added }}{{ h.item.expires ? ' · valid until ' + h.item.expires : '' }}</small></span>
+            <a class="line" [routerLink]="canSeeCard() ? ['/digital-id/card', h.id] : null" [class.flat]="!canSeeCard()"><span><b>{{ h.name }}</b><small>Brgy. {{ h.barangay }} · {{ h.item.masked }} · added {{ h.item.added }}{{ h.item.expires ? ' · valid until ' + h.item.expires : '' }}</small></span>
               <span class="wrap" style="gap: var(--s-1)">@if (h.item.state) { <span class="pill tone-gold">{{ h.item.state }}</span> }<span class="pill tone-slate">Not verified</span></span></a>
           }
           @if (!holders().length) { <p class="muted">Nobody in your barangays has added this ID.</p> }
@@ -51,7 +51,7 @@ import { DETAIL_CSS, Icon } from '../core/ui';
       </section>
     }
   `,
-  styles: [DETAIL_CSS],
+  styles: [DETAIL_CSS, `.flat { pointer-events: none; }`],
 })
 export class WalletType {
   private readonly access = inject(AccessService);
@@ -62,5 +62,7 @@ export class WalletType {
     const t = idTypeByKey(this.key());
     return t && can(this.access.current(), 'digital-id', t.short, 'View') ? t : null;
   });
+  protected readonly canList = computed(() => canOpenSub(this.access.current(), 'digital-id', 'government-id-wallet'));
+  protected readonly canSeeCard = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'View'));
   protected readonly holders = computed(() => this.store.forIds().flatMap((r) => r.wallet.filter((w) => w.key === this.key()).map((item) => ({ id: r.id, name: r.name, barangay: r.barangay, item }))));
 }

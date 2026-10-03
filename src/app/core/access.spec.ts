@@ -22,7 +22,7 @@ describe('access model', () => {
 
   it('grants per tab, then per sub function, then per item and action', () => {
     const p = by('mswdo2');
-    expect(TABS.filter((t) => canOpenTab(p, t.key)).map((t) => t.key).sort()).toEqual(['dokyu', 'residents', 'tulong']);
+    expect(TABS.filter((t) => canOpenTab(p, t.key)).map((t) => t.key).sort()).toEqual(['dashboard', 'dokyu', 'residents', 'tulong']);
     expect(canOpenSub(p, 'tulong', 'applications')).toBe(true);
     expect(canOpenSub(p, 'tulong', 'payouts')).toBe(false);
     expect(can(p, 'tulong', 'Medical AICS', 'Approve')).toBe(true);

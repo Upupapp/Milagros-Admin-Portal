@@ -1,8 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, Person, itemsOf, toggleAction } from '../core/access';
+import { AccessService, Person, can, itemsOf, toggleAction } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, TABS, TAB_ITEMS, Tab, tabByKey } from '../core/nav';
 import { PageFrame } from './page-frame';
@@ -23,19 +23,21 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
     <section class="card wrap rise d1" style="align-items: center; gap: var(--s-2) var(--s-4)">
       <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Person
         <select class="select" [value]="person().id" (change)="personId.set($any($event.target).value)">
-          @for (p of editable(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
+          @for (p of editable(); track p.id) { <option [value]="p.id" [selected]="p.id === person().id">{{ p.name }} · {{ p.role }}</option> }
         </select>
       </label>
       <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Name
-        <input class="select" type="text" [value]="person().name" (change)="rename($any($event.target).value)" />
+        <input class="select" type="text" [value]="person().name" [disabled]="!canGrant()" (change)="rename($any($event.target).value)" />
       </label>
       <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Role label
-        <input class="select" type="text" [value]="person().role" (change)="setRole($any($event.target).value)" />
+        <input class="select" type="text" [value]="person().role" [disabled]="!canGrant()" (change)="setRole($any($event.target).value)" />
       </label>
-      @if (removable()) { <button type="button" class="btn small danger" (click)="removePerson()">Remove this person</button> }
+      @if (removable()) { <button type="button" class="btn small danger" [disabled]="!canRevoke()" (click)="removePerson()">Remove this person</button> }
       <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Changes are saved in this browser only, until there is a backend.</p>
-      <button type="button" class="btn small" (click)="reset()">Reset sample access</button>
+      @if (isSuper()) { <button type="button" class="btn small" [class.danger]="confirmReset()" (click)="reset()">{{ confirmReset() ? 'Click again: this removes invited people and every change' : 'Reset sample access' }}</button> }
     </section>
+    @if (notice()) { <p class="hint" role="status">{{ notice() }}</p> }
+    @if (!canGrant() || !canRevoke()) { <p class="hint warn">{{ !canGrant() && !canRevoke() ? 'You can view access, but your own access does not include Grant or Revoke, so nothing here can be changed.' : !canGrant() ? 'Your access includes Revoke but not Grant: you can take access away, not give it.' : 'Your access includes Grant but not Revoke: you can give access, not take it away.' }} You cannot change your own access.</p> }
 
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="w-h">
       <h2 id="w-h"><span class="step">1</span>Where: level of access</h2>
@@ -149,8 +151,24 @@ export class AccessEditor {
   protected readonly barangays = BARANGAYS.map((b) => b.name);
 
   private readonly fromQuery = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('person'))), { initialValue: null });
-  protected readonly editable = computed(() => this.access.all().filter((p) => !p.superAdmin));
+  private readonly router = inject(Router);
+  /** Nobody edits the Super Admin, and nobody edits themselves. */
+  protected readonly editable = computed(() => this.access.all().filter((p) => !p.superAdmin && p.id !== this.access.current().id));
   protected readonly personId = signal<string | null>(null);
+  protected readonly canGrant = computed(() => can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  protected readonly canRevoke = computed(() => can(this.access.current(), 'access', 'Permissions', 'Revoke'));
+  protected readonly isSuper = computed(() => this.access.current().superAdmin);
+  protected readonly confirmReset = signal(false);
+  protected readonly notice = signal('');
+
+  constructor() {
+    // A link to a person (from Admin users or search) wins over whoever was picked before.
+    effect(() => {
+      this.fromQuery();
+      untracked(() => this.personId.set(null));
+    });
+  }
+
   protected readonly person = computed<Person>(() => {
     const id = this.personId() ?? this.fromQuery();
     return this.editable().find((p) => p.id === id) ?? this.editable()[0];
@@ -199,24 +217,34 @@ export class AccessEditor {
   });
 
   protected reset() {
+    if (!this.isSuper()) return;
+    if (!this.confirmReset()) return this.confirmReset.set(true);
+    this.confirmReset.set(false);
     this.access.reset();
     this.personId.set(null);
+    this.notice.set('Access is back to the sample set. Invited people were removed.');
   }
 
   protected readonly removable = computed(() => this.person().id.startsWith('invited-'));
 
   protected rename(name: string) {
-    if (name.trim()) this.change((p) => { p.name = name.trim(); });
+    const next = name.trim();
+    if (!next || !this.canGrant()) return;
+    if (this.access.all().some((p) => p.id !== this.person().id && p.name.toLowerCase() === next.toLowerCase())) return this.notice.set('Someone is already called ' + next + '. Names must differ so the audit log is clear.');
+    this.notice.set('');
+    this.change((p) => { p.name = next; });
   }
 
   protected setRole(role: string) {
-    if (role.trim()) this.change((p) => { p.role = role.trim(); });
+    if (role.trim() && this.canGrant()) this.change((p) => { p.role = role.trim(); });
   }
 
   protected removePerson() {
+    if (!this.canRevoke()) return;
     const id = this.person().id;
     this.personId.set(null);
     this.access.remove(id);
+    if (!this.access.signedIn()) void this.router.navigate(['/sign-in']);
   }
 
   protected has(item: string, action: string) {
@@ -227,11 +255,20 @@ export class AccessEditor {
     this.access.update(this.person().id, (p) => { fn(p); return p; });
   }
 
+  /** Giving needs Grant; taking away needs Revoke. */
+  private may(adding: boolean) {
+    return adding ? this.canGrant() : this.canRevoke();
+  }
+
   protected setScope(scope: 'lgu' | string[]) {
+    // Choosing the card already chosen changes nothing; it must not wipe the barangays.
+    if ((scope === 'lgu') === !this.isBrgy()) return;
+    if (!this.may(scope === 'lgu')) return;
     this.change((p) => { p.scope = scope; });
   }
 
   protected toggleBarangay(name: string) {
+    if (!this.may(!this.picked().includes(name))) return;
     this.change((p) => {
       const cur = p.scope === 'lgu' ? [] : p.scope;
       p.scope = cur.includes(name) ? cur.filter((b) => b !== name) : [...cur, name];
@@ -240,26 +277,42 @@ export class AccessEditor {
 
   protected toggleTab(key: string) {
     this.selected.set(key);
+    if (!this.may(!this.person().tabs[key])) return;
+    const tab = tabByKey(key)!;
     this.change((p) => {
       if (p.tabs[key]) delete p.tabs[key];
-      else p.tabs[key] = { subs: [], items: {} };
+      // A tab with nothing inside cannot be opened, so it starts with its first sub function.
+      else p.tabs[key] = { subs: [tab.subs[0].slug], items: TAB_ITEMS[key] ? {} : { [tab.subs[0].label]: ['View'] } };
     });
   }
 
   protected toggleSub(slug: string) {
     const key = this.current().key;
+    const on = this.grant()!.subs.includes(slug);
+    if (!this.may(!on)) return;
+    const label = this.current().subs.find((s) => s.slug === slug)!.label;
+    const perSub = !TAB_ITEMS[key];
     this.change((p) => {
       const g = p.tabs[key];
-      g.subs = g.subs.includes(slug) ? g.subs.filter((s) => s !== slug) : [...g.subs, slug];
+      g.subs = on ? g.subs.filter((s) => s !== slug) : [...g.subs, slug];
+      // Where access is given per sub function, opening it and viewing it are the same thing.
+      if (perSub && on) delete g.items[label];
+      if (perSub && !on && !g.items[label]?.length) g.items[label] = ['View'];
     });
   }
 
   protected toggleCell(item: string, action: string) {
     const key = this.current().key;
+    if (!this.may(!this.has(item, action))) return;
+    const slug = TAB_ITEMS[key] ? '' : (this.current().subs.find((s) => s.label === item)?.slug ?? '');
     this.change((p) => {
-      const next = toggleAction(p.tabs[key].items[item] ?? [], action);
-      if (next.length) p.tabs[key].items[item] = next;
-      else delete p.tabs[key].items[item];
+      const g = p.tabs[key];
+      const next = toggleAction(g.items[item] ?? [], action);
+      if (next.length) g.items[item] = next;
+      else delete g.items[item];
+      // An action on a sub function is no use unless that sub function can be opened.
+      if (slug && next.length && !g.subs.includes(slug)) g.subs.push(slug);
+      if (slug && !next.length) g.subs = g.subs.filter((s) => s !== slug);
     });
   }
 }

@@ -1,12 +1,13 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { PageData } from '../core/page-data';
+import { PageStore } from '../core/page-store';
 import { pageFor } from '../core/pages';
 import { RECORD_SPECS, RecordAction, RecordStore } from '../core/records';
-import { QUEUE_SLUG } from '../core/request-store';
+import { QUEUE_SLUG, RequestStore } from '../core/request-store';
 import { ResidentStore } from '../core/resident-store';
 import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
 
@@ -67,15 +68,15 @@ import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
             }
             @if (!r.steps.length) { <p class="muted">Nothing more to do on this {{ r.spec.noun.toLowerCase() }}.</p> }
             @if (r.missing) { <p class="muted">You can view this, but your access does not include: {{ r.missing }}.</p> }
-            @for (l of r.spec.links ?? []; track l.path) { <a class="btn" [routerLink]="l.path">{{ l.label }}</a> }
+            @for (l of r.links; track l.path) { <a class="btn" [routerLink]="l.path">{{ l.label }}</a> }
           }
         </section>
       </div>
     } @else {
       <section class="card stack" style="gap: var(--s-2); max-width: 560px">
         <h1 style="font-size: var(--fs-xl); font-weight: 600">That record is not here</h1>
-        <p class="muted">It may be outside your barangays or items, or the link may be wrong.</p>
-        <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
+        <p class="muted">{{ filtered() ? 'The portal is filtered to Brgy. ' + filtered() + '. Choose "Whole LGU" in the top bar, or the record may be in another barangay.' : 'It may be outside your barangays or items, or the link may be wrong.' }}</p>
+        <a class="btn primary" [routerLink]="['/', params().tab, params().sub]" style="align-self: flex-start">Back to the list</a>
       </section>
     }
   `,
@@ -86,10 +87,24 @@ export class RecordPage {
   private readonly data = inject(PageData);
   private readonly store = inject(RecordStore);
   private readonly residents = inject(ResidentStore);
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', sub: '', id: '' } });
+  private readonly pages = inject(PageStore);
+  private readonly requests = inject(RequestStore);
+  protected readonly params = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', sub: '', id: '' } });
   protected readonly view = signal<'details' | 'activity'>('details');
   protected readonly asking = signal<RecordAction | null>(null);
   protected readonly answer = signal('');
+
+  protected readonly filtered = computed(() => (this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter()));
+
+  constructor() {
+    // Another record starts clean: no half-typed answer carried over.
+    effect(() => {
+      this.params();
+      this.asking.set(null);
+      this.answer.set('');
+      this.view.set('details');
+    });
+  }
 
   /** The record, if this person can open its list and it is among the rows they may see. */
   protected readonly rec = computed(() => {
@@ -120,7 +135,9 @@ export class RecordPage {
     return {
       spec, key, id, tab, sub, back: page.sub.toLowerCase(), title: spec.title(g), subtitle: spec.subtitle(g), status,
       statusKey: spec.statusKey?.(g) ?? key + '/' + id, stage: spec.stages ? spec.stages.indexOf(status) : -1,
-      facts: spec.facts(g), steps, related,
+      // What was typed in the page's own form fields (an advisory's message) is part of the record.
+      facts: [...spec.facts(g), ...(page.form ?? []).map((f): [string, string] => [f.label, this.pages.extras(key, String(row.cells[0]))[f.key] || 'Not written yet'])], steps, related,
+      links: (spec.links ?? []).filter((l) => { const [, t, sl] = l.path.split('/'); return canOpenSub(me, t, sl); }),
       missing: Array.from(new Set(steps.filter((s) => !s.allowed).map((s) => s.action))).join(', '),
       activity: [{ what: spec.first(g), by: 'Sample record', at: 'Sample date' }, ...this.store.notesOf(key + '/' + id)],
     };
@@ -146,7 +163,10 @@ export class RecordPage {
     // Checked again here: the button is not the only way in.
     if (!this.answerOk() || !r.steps.find((s) => s.label === step.label)?.allowed) return;
     const a = step.ask?.number ? String(Math.round(Number(this.answer()))) : this.answer().trim();
-    this.store.act(r.key + '/' + r.id, r.statusKey, r.status, step, a, this.access.current().name, r.title);
+    // A refund of a payment taken on a request also puts that request back to waiting for payment.
+    const paid = r.key === 'payments/transactions' && step.to === 'Refunded' ? this.requests.all().find((x) => x.payment.reference === r.id) : undefined;
+    if (paid) this.requests.reversePayment(paid, a, this.access.actor());
+    this.store.act(r.key + '/' + r.id, r.statusKey, r.status, step, a, this.access.actor(), r.title);
     this.asking.set(null);
   }
   protected tone = toneOf;

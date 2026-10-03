@@ -2,11 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can } from '../core/access';
+import { AccessService, can, canOpenSub } from '../core/access';
 import { download } from '../core/csv';
 import { tabByKey } from '../core/nav';
-import { RequestStore } from '../core/request-store';
-import { STATUS_IN_CATALOGUE, closedReason } from '../core/service-def';
+import { QUEUE_SLUG, RequestStore } from '../core/request-store';
+import { STATUS_IN_CATALOGUE, closedReason, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { FormPreview } from './form-preview';
@@ -57,7 +57,7 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
                 <button type="button" class="btn" (click)="duplicate()">Make a copy</button>
                 <button type="button" class="btn" (click)="exportJson()">Download definition (JSON)</button>
                 @if (d.status !== 'Archived' && d.status !== 'Draft') { <button type="button" class="btn danger" (click)="set('Archived')">Archive</button> }
-                @if (d.status === 'Draft' || (d.status === 'Archived' && !requests().length)) { <button type="button" class="btn danger" (click)="remove()">Delete</button> }
+                @if (d.status === 'Draft' || (d.status === 'Archived' && !hasRequests())) { <button type="button" class="btn danger" (click)="remove()">Delete</button> }
               </div>
               <p class="muted">Pausing keeps it listed but closed; requests already filed carry on. Archiving takes it out of the app. A service with requests cannot be deleted, only archived.</p>
             }
@@ -136,9 +136,18 @@ export class ServiceDetail {
     return d && can(this.access.current(), d.kind, d.name, 'View') ? d : null;
   });
   protected readonly tab = computed(() => tabByKey(this.def()?.kind ?? 'dokyu'));
-  protected readonly shown = computed(() => STATUS_IN_CATALOGUE[this.def()?.status ?? 'Draft']);
-  protected readonly requests = computed(() => this.reqs.all().filter((r) => r.serviceKey === this.def()?.key));
-  protected readonly closed = computed(() => (this.def() ? closedReason(this.def()!, new Date().toISOString().slice(0, 10), this.reqs.countFor(this.def()!.key)) : ''));
+  /** A published service outside its window or out of slots reads as closed, the same as the note below it. */
+  protected readonly shown = computed(() => (this.def()?.status === 'Published' && this.closed() ? 'Closed' : STATUS_IN_CATALOGUE[this.def()?.status ?? 'Draft']));
+  /** Only the requests this person could open from the queue: their barangays, and the queue in their access. */
+  protected readonly requests = computed(() => {
+    const d = this.def();
+    if (!d || !canOpenSub(this.access.current(), d.kind, QUEUE_SLUG[d.kind])) return [];
+    const allowed = this.access.barangaysFor(tabByKey(d.kind));
+    return this.reqs.all().filter((r) => r.serviceKey === d.key && (!allowed || allowed.includes(r.barangay)));
+  });
+  /** Whether any request exists at all, seen or not: a service with requests is archived, never deleted. */
+  protected readonly hasRequests = computed(() => this.reqs.all().some((r) => r.serviceKey === this.def()?.key));
+  protected readonly closed = computed(() => (this.def() ? closedReason(this.def()!, todayIso(), this.reqs.countFor(this.def()!.key, undefined, this.def()!.window.mode === 'dates' ? this.def()!.window.from : '')) : ''));
   protected readonly canManage = computed(() => this.access.current().superAdmin || (!!this.def() && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Approve')));
   protected readonly canFile = computed(() => !!this.def() && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Process'));
   protected readonly views = computed<{ key: View; label: string }[]>(() => [
@@ -177,14 +186,14 @@ export class ServiceDetail {
     return this.def()!.formSpec.steps.flatMap((s) => s.fields).find((f) => f.key === key)?.label ?? key;
   }
   protected set(status: 'Published' | 'Paused' | 'Archived') {
-    this.store.setStatus(this.def()!.key, status, this.access.current().name);
+    if (!this.canManage()) return;
+    this.store.setStatus(this.def()!.key, status, this.access.actor());
   }
   protected duplicate() {
     const d = this.def()!;
-    const copy = this.store.copyOf(d.key, this.access.current().name)!;
-    copy.key = d.key + '_copy' + Date.now().toString(36).slice(-3);
-    this.store.save(copy);
-    void this.router.navigate(['/', d.kind, d.kind === 'dokyu' ? 'add-service' : 'add-program'], { queryParams: { edit: copy.key } });
+    if (!this.canManage()) return;
+    // The builder opens on a copy; nothing is saved until it is saved there.
+    void this.router.navigate(['/', d.kind, d.kind === 'dokyu' ? 'add-service' : 'add-program'], { queryParams: { copy: d.key } });
   }
   protected exportJson() {
     const d = this.def()!;
@@ -192,6 +201,7 @@ export class ServiceDetail {
   }
   protected remove() {
     const d = this.def()!;
+    if (!this.canManage() || !(d.status === 'Draft' || (d.status === 'Archived' && !this.hasRequests()))) return;
     this.store.remove(d.key);
     void this.router.navigate(['/', d.kind, d.kind === 'tulong' ? 'programs' : 'services-catalogue']);
   }

@@ -2,7 +2,8 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, canOpenSub } from '../core/access';
+import { AccessService, can, canOpenSub } from '../core/access';
+import { tabByKey } from '../core/nav';
 import { ResidentStore } from '../core/resident-store';
 import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
 
@@ -31,9 +32,9 @@ import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
             <div><dt>Checked at</dt><dd>{{ s.where }}</dd></div>
             <div><dt>Time</dt><dd>{{ s.when }} today</dd></div>
           </dl>
-          @if (holder(); as h) {
+          @if (holder(); as h) { @if (canSeeCard()) {
             <a class="line" [routerLink]="['/digital-id/card', h.id]"><span><b>{{ h.name }}</b><small>Brgy. {{ h.barangay }} · ID {{ h.card.status.toLowerCase() }} · valid until {{ h.card.until }}</small></span><span class="btn small">Open the ID</span></a>
-          } @else { <p class="muted">The holder is outside your barangays, so their ID cannot be opened from here.</p> }
+          } @else { <div class="line"><span><b>{{ h.name }}</b><small>Brgy. {{ h.barangay }}</small></span></div> } }
         </section>
         <section class="card stack" style="flex: 1 1 300px; gap: var(--s-2)">
           <h2>What the scanner read</h2>
@@ -55,7 +56,15 @@ export class ScanPage {
   private readonly access = inject(AccessService);
   private readonly store = inject(ResidentStore);
   private readonly n = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => Number(p.get('n') ?? -1))), { initialValue: -1 });
-  protected readonly scan = computed(() => (canOpenSub(this.access.current(), 'digital-id', 'qr-scan-log') ? (this.store.scans().find((s) => s.n === this.n()) ?? null) : null));
+  /** A check is shown only when the scan log is in the person's access and the holder is in their barangays. */
+  protected readonly scan = computed(() => {
+    if (!canOpenSub(this.access.current(), 'digital-id', 'qr-scan-log')) return null;
+    const s = this.store.scans().find((x) => x.n === this.n());
+    const allowed = this.access.barangaysFor(tabByKey('digital-id'));
+    const brgy = s ? this.store.byName(s.name)?.barangay : undefined;
+    return s && (!allowed || (!!brgy && allowed.includes(brgy))) ? s : null;
+  });
+  protected readonly canSeeCard = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'View'));
   protected readonly holder = computed(() => this.store.forIds().find((r) => r.name === this.scan()?.name && r.card.status !== 'Not issued') ?? null);
   protected readonly why = computed(() => {
     const s = this.scan()!;

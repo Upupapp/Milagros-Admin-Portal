@@ -57,7 +57,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
             @case ('requirements') {
               @for (q of r.requirements; track q.label; let i = $index) {
                 <div class="req">
-                  <label><input type="checkbox" [checked]="q.received" [disabled]="!canDo('Process') || done()" (change)="toggleReceived(i)" /><span>{{ q.label }}</span></label>
+                  <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag" (change)="toggleReceived(i)" /><span>{{ q.label }}</span></label>
                   @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag }}</span> } @else { <span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span> }
                 </div>
               }
@@ -68,14 +68,15 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
                 <div><dt>Fee</dt><dd>{{ r.payment.fee }}{{ needsFee() ? ' · not set yet' : '' }}</dd></div>
                 <div><dt>Status</dt><dd>{{ r.payment.reference ? 'Paid · ' + r.payment.method + ' · ' + r.payment.reference : 'Not yet paid' }}</dd></div>
               </dl>
-              @if (!done()) {
-                <div class="wrap" style="gap: var(--s-2)">
-                  @if (needsFee()) { <button type="button" class="btn primary" [disabled]="!canDo('Process')" (click)="amount.set(''); ask.set({ kind: 'fee' })">Set the fee</button> }
-                  @else if (!r.payment.reference) { <button type="button" class="btn primary" [disabled]="!canDo('Process')" (click)="ask.set({ kind: 'pay' })">Record a payment</button> }
-                  @else { <button type="button" class="btn danger" [disabled]="!canDo('Approve')" (click)="reason.set(''); ask.set({ kind: 'reverse' })">Reverse the payment</button> }
-                </div>
-                @if (needsFee()) { <p class="muted">The office assesses this fee for each request. Set it before the resident pays.</p> }
-              }
+              <div class="wrap" style="gap: var(--s-2)">
+                @if (!done() && needsFee()) { <button type="button" class="btn primary" [disabled]="!canDo('Process')" (click)="amount.set(''); ask.set({ kind: 'fee' })">Set the fee</button> }
+                @if (!done() && !needsFee() && !r.payment.reference) { <button type="button" class="btn primary" [disabled]="!canDo('Process')" (click)="openPay()">Record a payment</button> }
+                @if (!done() && r.payment.assessed && !r.payment.reference) { <button type="button" class="btn" [disabled]="!canDo('Process')" (click)="amount.set(''); ask.set({ kind: 'fee' })">Change the fee</button> }
+                <!-- Money taken can be given back until the document is released, also after a rejection. -->
+                @if (r.payment.reference && status() !== 'Released') { <button type="button" class="btn danger" [disabled]="!canDo('Approve')" (click)="reason.set(''); ask.set({ kind: 'reverse' })">Reverse the payment</button> }
+              </div>
+              @if (needsFee()) { <p class="muted">The office assesses this fee for each request. Set it before the resident pays.</p> }
+              @if (r.payment.reference && status() === 'Rejected') { <p class="note warn">This request was rejected after it was paid. Reverse the payment so the money is returned.</p> }
               <p class="muted">Sample fees. Nothing is charged: the LGU has no payment provider connected yet.</p>
             }
             @case ('history') {
@@ -108,21 +109,21 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
               }
               @case ('flag') {
                 <label class="field">Which requirement has a problem?
-                  <select (change)="flagIndex.set(+$any($event.target).value)">@for (q of r.requirements; track q.label; let i = $index) { <option [value]="i">{{ q.label }}</option> }</select>
+                  <select (change)="flagIndex.set(+$any($event.target).value)">@for (q of r.requirements; track $index; let i = $index) { <option [value]="i" [selected]="i === flagIndex()" [disabled]="!!q.flag">{{ q.label }}{{ q.flag ? ' (already flagged)' : '' }}</option> }</select>
                 </label>
                 <label class="field">What is wrong with it<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The photo is unclear or cropped."></textarea></label>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 5 || !r.requirements.length" (click)="flag()">Ask the resident to fix it</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('pay') {
                 <label class="field">How was it paid?
-                  <select (change)="method.set($any($event.target).value)"><option>Onsite</option><option>GCash</option><option>Maya</option></select>
+                  <select (change)="method.set($any($event.target).value)">@for (m of methods(); track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
                 </label>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" (click)="pay()">Record {{ r.payment.fee }}</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('fee') {
-                <label class="field">Fee for this request, in pesos<input type="number" min="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
+                <label class="field">Fee for this request, in pesos<input type="number" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
                 <span class="muted">The resident sees the amount in the app and pays it before release.</span>
-                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!(+amount() > 0)" (click)="setFee()">Set the fee</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!feeOk()" (click)="setFee()">Set the fee</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('reverse') {
                 <label class="field">Why is the payment being reversed?<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
@@ -225,28 +226,30 @@ export class RequestPage {
       let blocked = '';
       if (s.to === 'Approved' && r.requirements.some((q) => !q.received)) blocked = 'Tick every requirement as received first.';
       if (s.to === 'Mark to Release' && r.payment.required && !r.payment.reference) blocked = this.needsFee() ? 'Set the fee and record the payment first.' : 'Record the payment first.';
-      if (s.to === 'Under Review' && !r.requirements.length) blocked = 'This service has no requirements to flag.';
+      if (s.to === 'Under Review' && !r.requirements.some((q) => !q.flag)) blocked = r.requirements.length ? 'Every requirement is already flagged.' : 'This service has no requirements to flag.';
       return { ...s, allowed: this.canDo(s.action), blocked };
     });
   });
   protected readonly missing = computed(() => Array.from(new Set(this.steps().filter((s) => !s.allowed).map((s) => s.action))).join(', '));
 
   private actor() {
-    return this.access.current().name;
+    return this.access.actor();
   }
 
-  protected take(s: { label: string; to: string }) {
+  protected take(s: { label: string; to: string; allowed?: boolean; blocked?: string }) {
     const r = this.rec()!;
+    if (!this.steps().some((x) => x.label === s.label && x.allowed && !x.blocked)) return;
     this.reason.set('');
     this.guidance.set('');
     if (s.to === 'Rejected') return this.ask.set({ kind: 'reject' });
-    if (s.to === 'Under Review') return this.ask.set({ kind: 'flag' });
+    if (s.to === 'Under Review') { this.flagIndex.set(Math.max(0, r.requirements.findIndex((q) => !q.flag))); return this.ask.set({ kind: 'flag' }); }
     if (s.to === 'Released') { this.claimant.set(r.resident); return this.ask.set({ kind: 'release' }); }
-    const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => ({ ...q, flag: '', received: true })) } : {};
+    const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true } : q)) } : {};
     this.requests.change(r, patch, { to: s.to, actor: this.actor(), remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '' });
   }
 
   protected reject() {
+    if (!this.steps().some((x) => x.to === 'Rejected' && x.allowed) || this.reason().trim().length < 10) return;
     const r = this.rec()!;
     const guidance = this.guidance().trim() || 'Submit a new ' + r.item + ' application.';
     this.requests.change(r, { adminRemarks: this.reason().trim(), guidance }, { to: 'Rejected', actor: this.actor(), remarks: this.reason().trim() });
@@ -254,6 +257,7 @@ export class RequestPage {
   }
 
   protected flag() {
+    if (!this.steps().some((x) => x.to === 'Under Review' && x.allowed && !x.blocked) || this.reason().trim().length < 5 || this.rec()!.requirements[this.flagIndex()]?.flag) return;
     const r = this.rec()!;
     const label = r.requirements[this.flagIndex()]?.label ?? '';
     this.requests.change(r, { requirements: r.requirements.map((q, i) => (i === this.flagIndex() ? { ...q, received: false, flag: this.reason().trim() } : q)) }, { to: 'Under Review', actor: this.actor(), remarks: label + ': ' + this.reason().trim() });
@@ -262,12 +266,22 @@ export class RequestPage {
   }
 
   /** True while a fee the office assesses per request has no amount yet. */
-  protected readonly needsFee = computed(() => !!this.rec()?.payment.required && !/^₱\s?\d/.test(this.rec()!.payment.fee) && this.rec()!.payment.fee === 'Assessed by the office');
+  protected readonly needsFee = computed(() => !!this.rec()?.payment.required && this.rec()!.payment.fee === 'Assessed by the office');
+  /** Whole pesos, from 1 to 1,000,000. */
+  protected readonly feeOk = computed(() => { const n = Number(this.amount()); return Number.isInteger(n) && n >= 1 && n <= 1_000_000; });
+  /** The ways this service takes payment; a request from the app's own catalogue takes all three. */
+  protected readonly methods = computed(() => { const m = this.services.byKey(this.rec()?.serviceKey ?? '')?.payment.methods; return m?.length ? m : ['Onsite', 'GCash', 'Maya']; });
+  /** Requirements are ticked while the request is being checked, not after the approval they gated. */
+  protected readonly canTick = computed(() => this.canDo('Process') && ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Under Review'].includes(this.status()));
+  protected openPay() {
+    this.method.set(this.methods()[0]);
+    this.ask.set({ kind: 'pay' });
+  }
   protected readonly amount = signal('');
 
   protected setFee() {
-    if (!this.canDo('Process') || !(Number(this.amount()) > 0)) return;
-    this.requests.setFee(this.rec()!, Math.round(Number(this.amount())), this.actor());
+    if (!this.canDo('Process') || !this.feeOk()) return;
+    this.requests.setFee(this.rec()!, Number(this.amount()), this.actor());
     this.ask.set(null);
   }
 
@@ -278,16 +292,19 @@ export class RequestPage {
   }
 
   protected pay() {
+    if (!this.canDo('Process') || this.needsFee() || this.rec()!.payment.reference || this.done() || !this.methods().includes(this.method())) return;
     this.requests.recordPayment(this.rec()!, this.method(), this.actor());
     this.ask.set(null);
   }
 
   protected release() {
+    if (!this.steps().some((x) => x.to === 'Released' && x.allowed) || !this.claimant().trim()) return;
     this.requests.change(this.rec()!, { claimedBy: this.claimant().trim() }, { to: 'Released', actor: this.actor(), remarks: 'Released to ' + this.claimant().trim() + '.' });
     this.ask.set(null);
   }
 
   protected toggleReceived(i: number) {
+    if (!this.canTick() || this.rec()!.requirements[i]?.flag) return;
     const r = this.rec()!;
     this.requests.change(r, { requirements: r.requirements.map((q, j) => (j === i ? { ...q, received: !q.received, flag: '' } : q)) });
   }

@@ -12,7 +12,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "All residents", hint: "Newest activity first",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Joined", key: "joined", type: "muted" }, { head: "Requests", key: "req", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Perlita Quiambao', 'Matanglad', 'Mar 2024', 4, 'Verified'], ['Nicanor Sarmiento', 'Tawad', 'Mar 2024', 2, 'Unverified'], ['Anacleto Dimaculangan', 'Bacolod', 'Apr 2024', 1, 'Rejected'], ['Sample Resident 04', 'Poblacion East', 'Jan 2025', 3, 'Verified'], ['Sample Resident 05', 'Jamorawon', 'Feb 2025', 2, 'Verified'], ['Sample Resident 06', 'Bangad', 'Sep 2026', 0, 'Unverified'], ['Sample Resident 07', 'Jamorawon', 'Jun 2025', 5, 'Verified'], ['Sample Resident 08', 'Tawad', 'Aug 2026', 1, 'Verified'], ['Sample Resident 09', 'Bacolod', 'Jul 2025', 2, 'Verified'], ['Sample Resident 14', 'Poblacion West', 'Feb 2023', 1, 'Verified'], ['Sample Resident 15', 'Bacolod', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 16', 'Poblacion East', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 17', 'Jamorawon', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 18', 'Matanglad', 'Oct 2026', 0, 'Unverified']],
+    rows: [['Perlita Quiambao', 'Matanglad', 'Mar 2024', 4, 'Verified'], ['Nicanor Sarmiento', 'Tawad', 'Sep 2026', 0, 'Unverified'], ['Anacleto Dimaculangan', 'Bacolod', 'Apr 2024', 1, 'Rejected'], ['Sample Resident 04', 'Poblacion East', 'Jan 2025', 3, 'Verified'], ['Sample Resident 05', 'Jamorawon', 'Feb 2025', 2, 'Verified'], ['Sample Resident 06', 'Bangad', 'Sep 2026', 0, 'Unverified'], ['Sample Resident 07', 'Jamorawon', 'Jun 2025', 5, 'Verified'], ['Sample Resident 08', 'Tawad', 'Aug 2026', 1, 'Verified'], ['Sample Resident 09', 'Bacolod', 'Jul 2025', 2, 'Verified'], ['Sample Resident 14', 'Poblacion West', 'Feb 2023', 1, 'Verified'], ['Sample Resident 15', 'Bacolod', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 16', 'Poblacion East', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 17', 'Jamorawon', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 18', 'Matanglad', 'Oct 2026', 0, 'Unverified']],
     side: { title: "By status", items: [['Verified', '10,103', 97], ['Unverified', '256', 3], ['Rejected', '6', 1]], note: "A barangay-scoped admin sees only residents of their barangays." },
     note: "", action: "Export list", rowAction: "Open",
   },
@@ -43,7 +43,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "By ID type", hint: "",
     cols: [{ head: "ID type", key: "type", type: "bold" }, { head: "Agency", key: "agency", type: "text" }, { head: "Added by residents", key: "count", type: "bar" }, { head: "Shown as", key: "status", type: "pill" }],
     hasPct: true,
-    rows: [['PhilSys', 'PSA', '1,480', 'Not verified', 100], ['PhilHealth', 'PhilHealth', '960', 'Not verified', 65], ["Voter's", 'COMELEC', '720', 'Not verified', 49], ["Driver's License", 'LTO', '510', 'Not verified', 34], ['Senior Citizen', 'OSCA', '450', 'Not verified', 30], ['TIN', 'BIR', '0', 'Not verified', 0], ['SSS', 'SSS', '0', 'Not verified', 0], ['Pag-IBIG', 'HDMF', '0', 'Not verified', 0], ['UMID', 'SSS / GSIS', '0', 'Not verified', 0], ['Postal', 'PHLPost', '0', 'Not verified', 0], ['PRC', 'PRC', '0', 'Not verified', 0], ['Passport', 'DFA', '0', 'Not verified', 0], ['PWD', 'LGU', '0', 'Not verified', 0], ['NBI Clearance', 'NBI', '0', 'Not verified', 0]],
+    rows: [['PhilSys', 'PSA', '1,480', 'Not verified', 100], ['PhilHealth', 'PhilHealth', '960', 'Not verified', 65], ["Voter's", 'COMELEC', '720', 'Not verified', 49], ["Driver's License", 'LTO', '510', 'Not verified', 34], ['Senior Citizen', 'OSCA', '450', 'Not verified', 30], ['TIN', 'BIR', '380', 'Not verified', 26], ['SSS', 'SSS', '340', 'Not verified', 23], ['Pag-IBIG', 'HDMF', '300', 'Not verified', 20], ['UMID', 'SSS / GSIS', '260', 'Not verified', 18], ['Postal', 'PHLPost', '220', 'Not verified', 15], ['PRC', 'PRC', '180', 'Not verified', 12], ['Passport', 'DFA', '140', 'Not verified', 9], ['PWD', 'LGU', '110', 'Not verified', 7], ['NBI Clearance', 'NBI', '90', 'Not verified', 6]],
     note: "Counts are samples. The cards in the app carry a DEMO mark and no seals or security features.", action: "", rowAction: "Open",
   },
   {
@@ -93,7 +93,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Ready and released", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Document", key: "doc", type: "text" }, { head: "Pickup at", key: "where", type: "text" }, { head: "Since", key: "since", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'], ['Sample Resident 07', 'Senior Citizen ID · DOK-1169', 'Municipal Hall', '2 days', 'Mark to Release'], ['Sample Resident 04', 'Barangay Clearance · DOK-1160', 'Brgy. Bacolod hall', '8 days', 'Mark to Release'], ['Sample Resident 05', 'Residency · DOK-1158', 'Brgy. Jamorawon hall', 'Today 09:30', 'Released'], ['Sample Resident 08', 'Indigency · DOK-1151', 'Brgy. Tawad hall', 'Today 08:40', 'Released']],
+    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'], ['Sample Resident 07', 'Senior Citizen ID · DOK-1169', 'Municipal Hall', '2 days', 'Mark to Release'], ['Sample Resident 09', 'Barangay Clearance · DOK-1160', 'Brgy. Bacolod hall', '8 days', 'Mark to Release'], ['Sample Resident 05', 'Residency · DOK-1158', 'Brgy. Jamorawon hall', 'Today 09:30', 'Released'], ['Sample Resident 08', 'Indigency · DOK-1151', 'Brgy. Tawad hall', 'Today 08:40', 'Released']],
     note: "", action: "", rowAction: "Release",
   },
   {
@@ -123,7 +123,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Releases", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Program", key: "program", type: "text" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Amount", key: "amount", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Sample Resident 08', 'Medical AICS · TUL-0225', 'Tawad', 'Sample amount', 'Mark to Release'], ['Sample Resident 05', 'Educational AICS · TUL-0229', 'Jamorawon', 'Sample amount', 'Approved'], ['Sample Resident 09', 'Social Pension · TUL-0210', 'Bacolod', 'Sample amount', 'Released'], ['Sample Resident 04', 'Medical AICS · TUL-0204', 'Poblacion East', 'Sample amount', 'Released'], ['Sample Resident 15', 'Burial AICS · TUL-0198', 'Tigbao', 'Sample amount', 'Released']],
+    rows: [['Sample Resident 08', 'Medical AICS · TUL-0225', 'Tawad', 'Sample amount', 'Mark to Release'], ['Sample Resident 05', 'Educational AICS · TUL-0229', 'Jamorawon', 'Sample amount', 'Approved'], ['Sample Resident 09', 'Social Pension · TUL-0210', 'Bacolod', 'Sample amount', 'Released'], ['Sample Resident 04', 'Medical AICS · TUL-0204', 'Poblacion East', 'Sample amount', 'Released'], ['Sample Resident 09', 'Burial AICS · TUL-0198', 'Bacolod', 'Sample amount', 'Released']],
     note: "Amounts are not shown in this mockup. They are set by each program.", action: "", rowAction: "Record",
   },
   {
@@ -156,6 +156,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     rows: [['Sample: heavy rainfall warning', 'Whole LGU', 'Draft', 'Draft'], ['Sample: coastal barangays, strong waves', 'Magsalangi, Tawad, Bara', '12 Sep 2026', 'Sent'], ['Sample: class suspension', 'Whole LGU', '3 Sep 2026', 'Sent'], ['Sample: flood watch', 'Tawad, Calumpang', '21 Aug 2026', 'Sent']],
     side: { title: "Before sending", items: [['Who can send', 'MDRRMO and Super Admin'], ['Audience', 'Whole LGU or barangays'], ['Mutable by residents', 'No']], note: "Every advisory is written to the audit log with its sender." },
     note: "", action: "New advisory", rowAction: "Open",
+    form: [{ key: "body", label: "Message residents will read", type: "textarea" }],
   },
   {
     tab: "pay", sub: "Payment methods",
@@ -275,7 +276,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Requests", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Request", key: "type", type: "text" }, { head: "Received", key: "when", type: "muted" }, { head: "Handled by", key: "by", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Sample Resident 16', 'Delete my account and data', '2 days ago', 'Unassigned', 'Pending Review'], ['Sample Resident 17', 'Copy of my data', '1 week ago', 'Super Admin', 'Released'], ['Sample Resident 18', 'Correct my birthday', '2 weeks ago', 'MCR Staff 1', 'Released'], ['Sample Resident 19', 'Delete my account and data', '3 weeks ago', 'Super Admin', 'Released']],
+    rows: [['Sample Resident 16', 'Delete my account and data', '2 days ago', 'Unassigned', 'Pending Review'], ['Sample Resident 17', 'Copy of my data', '1 week ago', 'Super Admin', 'Released'], ['Sample Resident 18', 'Correct my birthday', '2 weeks ago', 'MCR Staff 1', 'Released'], ['Sample Resident 14', 'Delete my account and data', '3 weeks ago', 'Super Admin', 'Released']],
     note: "The LGU needs a Data Protection Officer to own these requests. None is named yet.", action: "", rowAction: "Open",
   },
   {
@@ -291,7 +292,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: "access", sub: "Scopes",
     desc: "Who can see which barangay. A person scoped to a barangay sees only its residents, requests and reports.",
-    stats: [['Whole-LGU admins', '13', 'building', 'gold'], ['Barangay-scoped admins', '36', 'pin', 'blue'], ['Barangays covered', '27 of 27', 'check', 'green'], ['Without staff', '0', 'alert', 'slate']],
+    stats: [['Whole-LGU admins', '3', 'building', 'gold'], ['Barangay-scoped admins', '2', 'pin', 'blue'], ['Barangays covered', '2 of 27', 'check', 'green'], ['Without staff', '25', 'alert', 'slate']],
     title: "By barangay", hint: "",
     cols: [{ head: "Barangay", key: "barangay", type: "bold" }, { head: "Population 2020", key: "pop", type: "bar" }, { head: "Scoped staff", key: "staff", type: "text" }, { head: "Coverage", key: "status", type: "pill" }],
     hasPct: true,
@@ -306,7 +307,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Recent activity", hint: "",
     cols: [{ head: "Who", key: "name", type: "name" }, { head: "What changed", key: "what", type: "text" }, { head: "Tab", key: "tab", type: "muted" }, { head: "When", key: "when", type: "muted" }],
     hasPct: false,
-    rows: [['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42'], ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '09:15'], ['MCR Staff 1', 'Moved DOK-1171 Live Birth copy to Mark to Release', 'Dokyu', '08:58'], ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0007 Flooding', 'Sakuna', '08:20'], ['Brgy. Tawad Staff 1', 'Verified 6 residents', 'Residents', 'Yesterday'], ['Super Admin', 'Invited Brgy. Bangad Staff 2', 'Access control', 'Yesterday']],
+    rows: [['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42'], ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '09:15'], ['MCR Staff 1', 'Moved DOK-1171 Live Birth copy to Mark to Release', 'Dokyu', '08:58'], ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0005 Medical emergency', 'Sakuna', '08:20'], ['Brgy. Tawad Staff 1', 'Verified 6 residents', 'Residents', 'Yesterday'], ['Super Admin', 'Invited Brgy. Bangad Staff 2', 'Access control', 'Yesterday']],
     note: "", action: "Export log", rowAction: "",
   },
   {
@@ -336,7 +337,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "My queue", hint: "",
     cols: [{ head: "Item", key: "item", type: "bold" }, { head: "Tab", key: "tab", type: "text" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Waiting", key: "age", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Business Permit (New) · DOK-1190', 'Dokyu', 'Poblacion West', '5 days', 'Under Verification'], ['Medical AICS · TUL-0231', 'Tulong', 'Poblacion East', '3 days', 'Under Review'], ['Resident verification · VER-0412', 'Residents', 'Tawad', '2 days', 'Pending Review'], ['Barangay Clearance · DOK-1188', 'Dokyu', 'Bacolod', '1 day', 'Under Review'], ['Duplicate account · DUP-0019', 'Residents', 'Matanglad', '1 day', 'Pending Review'], ['Flooding report · INC-0007', 'Sakuna', 'Tawad', '4 hours', 'Submitted']],
+    rows: [['Business Permit (New) · DOK-1190', 'Dokyu', 'Jamorawon', '5 days', 'Under Verification'], ['Medical AICS · TUL-0231', 'Tulong', 'Poblacion East', '3 days', 'Under Review'], ['Resident verification · VER-0412', 'Residents', 'Tawad', '2 days', 'Pending Review'], ['Barangay Clearance · DOK-1188', 'Dokyu', 'Bacolod', '1 day', 'Under Review'], ['Duplicate account · DUP-0019', 'Residents', 'Matanglad', '1 day', 'Pending Review'], ['Flooding report · INC-0007', 'Sakuna', 'Tawad', '4 hours', 'Submitted']],
     note: "", action: "", rowAction: "Open",
   },
   {

@@ -45,7 +45,7 @@ describe('a resident', () => {
 
     // Correcting details: the name is locked, and the app's own checks apply.
     t.click(t.button('Correct details'));
-    expect(text(t.q('.note')[0])).toContain('The name is locked');
+    expect(text(t.q('section.card .note')[0])).toContain('The name is locked');
     const mobile = t.q<HTMLInputElement>('.field input')[1];
     t.type(mobile, '');
     t.click(t.button('Save the correction'));
@@ -162,6 +162,8 @@ describe('a possible duplicate', () => {
 
     await t.go('/residents/duplicate-accounts');
     t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-0019"] button.btn')[0]); // same person
+    expect(text(t.q('section[aria-label="DUP-0019"] .pill')[0])).toBe('Possible duplicate'); // not yet: it asks first
+    t.click(t.button('Yes, same person'));
     expect(text(t.q('section[aria-label="DUP-0019"] .pill')[0])).toBe('Same person: verified account kept');
     const after = t.residents.byName('Perlita Quiambao (second sign-up)')!;
     expect(after).toMatchObject({ status: 'Rejected', blocked: true });
@@ -182,6 +184,7 @@ describe('a possible duplicate', () => {
     const t = await start();
     await t.go('/residents/duplicate-accounts');
     t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-0020"] button.btn')[1]); // different people
+    t.click(t.button('Yes, different people'));
     expect(text(t.q('section[aria-label="DUP-0020"] .pill')[0])).toBe('Different people');
     const second = t.residents.byName('Sample Resident 08 (second sign-up)')!;
     expect(second.queue).toBe('Pending Review');

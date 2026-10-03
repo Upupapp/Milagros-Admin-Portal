@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { AccessService, canOpenSub } from '../core/access';
 import { ResidentStore } from '../core/resident-store';
 import { DETAIL_CSS, Icon, toneOf } from '../core/ui';
 
@@ -20,7 +21,7 @@ type View = 'members' | 'residence' | 'families';
           <p>{{ r.household.id }} · {{ r.address }} · {{ r.household.members.length + 1 }} people</p>
         </div>
         <span class="pill" [class]="'pill tone-' + tone(r.household.record)">{{ r.household.record }}</span>
-        <a class="btn" routerLink="/residents/households">Back to households</a>
+        @if (canList()) { <a class="btn" routerLink="/residents/households">Back to households</a> }
       </section>
 
       <div class="tabs" role="tablist">
@@ -79,5 +80,7 @@ export class HouseholdPage {
   protected readonly view = signal<View>('members');
   protected readonly views: { key: View; label: string }[] = [{ key: 'members', label: 'Members' }, { key: 'residence', label: 'Residence and utilities' }, { key: 'families', label: 'Families' }];
   protected readonly rec = computed(() => this.store.forResidents().find((r) => r.household.id === this.id()) ?? null);
+  private readonly access = inject(AccessService);
+  protected readonly canList = computed(() => canOpenSub(this.access.current(), 'residents', 'households'));
   protected tone = toneOf;
 }

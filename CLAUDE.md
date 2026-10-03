@@ -21,4 +21,8 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
   `docs/RESIDENTS_AND_ID.md`. A `computed` must never call a store method that writes: the page renders blank.
 - **Record pages:** a new list whose rows are records gets a spec in `core/records.ts`, not a new component.
   See `docs/RECORD_PAGES.md`. `records.spec.ts` opens every row of every spec'd list.
+- **A link or button is shown only if the person can open where it leads.** `walk.spec.ts` follows every link as
+  each sample person and fails on a dead end. A list row belongs to a barangay and an item even when it has no
+  such column: add it to `PageData.scopeOf`. Open findings are in `docs/SWEEP-2026-10-03.md`.
+- **Everything saved goes through `core/persist.ts`**, so a status never outlives its record or the reverse.
 - **Mobile app is the source for details.** Fields, options, statuses and copy come from `Upupapp/Milagros-Mobile`.

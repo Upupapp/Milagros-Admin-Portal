@@ -1,9 +1,9 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, can } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { pageFor } from '../core/pages';
-import { DUPLICATE_PAIRS, ResidentStore, secondOf } from '../core/resident-store';
+import { DUPLICATE_PAIRS, ResidentRecord, ResidentStore, secondOf } from '../core/resident-store';
 import { initials } from '../core/ui';
 import { PageFrame } from './page-frame';
 
@@ -32,24 +32,32 @@ import { PageFrame } from './page-frame';
                   <span [class.same]="p.same[i]" style="font-weight: 500; text-align: right">{{ f[1] }}@if (p.same[i]) { <span class="sr-only"> (matches)</span> }</span>
                 </div>
               }
+              @if (s.id) { <a class="btn small" [routerLink]="['/residents/resident', s.id]" [queryParams]="s.verified ? null : { view: 'verification' }" style="align-self: flex-start">{{ s.verified ? 'Open the verified resident' : 'Open the second sign-up' }}</a> }
             </div>
           }
         </div>
         <p class="muted">Details in green are the same on both accounts. No password or ID photo from either account is shown.</p>
-        @if (p.outcome) {
-          <p class="note" role="status">{{ p.outcome.startsWith('Same') ? 'The verified account stays as it is. The new sign-up stays unverified and cannot be verified: Milagros allows one verified account per resident. It is not deleted.' : 'The new sign-up is treated as a different resident and goes on to the verification queue. Nothing is suspended.' }}</p>
-        }
-        <div class="wrap" style="gap: var(--s-2)">
-          @if (p.profile) { <a class="btn small" [routerLink]="['/residents/resident', p.profile]">Open the verified resident</a> }
-          @if (p.second) { <a class="btn small" [routerLink]="['/residents/resident', p.second]" [queryParams]="{ view: 'verification' }">Open the second sign-up</a> }
-        </div>
-        @if (!p.outcome) {
-          <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" [disabled]="!canDecide()" (click)="decide(p.ref, true)">Same person: keep the verified account</button>
-            <button type="button" class="btn" [disabled]="!canDecide()" (click)="decide(p.ref, false)">Different people</button>
+
+        @if (asking()?.ref === p.ref) {
+          <div class="note warn stack" style="gap: var(--s-2)" role="group" [attr.aria-label]="'Confirm ' + p.ref">
+            @if (asking()!.kind === 'reopen') {
+              <label class="field">Why is this pair being reopened?<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
+              <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="why().trim().length < 10" (click)="confirm(p.ref)">Reopen the pair</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
+            } @else {
+              <span>{{ asking()!.kind === 'same' ? 'The second sign-up will be rejected as a duplicate and can never be verified. The verified account is untouched. Neither account is deleted.' : 'The second sign-up will be treated as a different resident and sent on to the verification queue.' }}</span>
+              <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" (click)="confirm(p.ref)">{{ asking()!.kind === 'same' ? 'Yes, same person' : 'Yes, different people' }}</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
+            }
           </div>
-          @if (!canDecide()) { <p class="muted">You can view this, but your access does not include: Verify.</p> }
+        } @else if (p.outcome) {
+          <p class="note" role="status">{{ p.outcome.startsWith('Same') ? 'The verified account stays as it is. The new sign-up stays unverified and cannot be verified: Milagros allows one verified account per resident. It is not deleted.' : 'The new sign-up is treated as a different resident and goes through the verification queue. Nothing is suspended.' }}</p>
+          @if (p.canReopen) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="!canDecide()" (click)="ask(p.ref, 'reopen')">Reopen this pair</button> }
+        } @else {
+          <div class="wrap" style="gap: var(--s-2)">
+            <button type="button" class="btn primary" [disabled]="!canDecide()" (click)="ask(p.ref, 'same')">Same person: keep the verified account</button>
+            <button type="button" class="btn" [disabled]="!canDecide()" (click)="ask(p.ref, 'different')">Different people</button>
+          </div>
         }
+        @if (!canDecide()) { <p class="muted">You can view this, but your access does not include: Verify.</p> }
       </section>
     }
     @if (!pairs().length) { <p class="card muted">No flagged pairs in your barangays.</p> }
@@ -60,6 +68,8 @@ import { PageFrame } from './page-frame';
     .side { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); }
     .same { color: var(--green); }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green); font-size: var(--fs-sm); line-height: 1.5; }
+    .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .field { display: flex; flex-direction: column; gap: var(--s-1); } .field textarea { padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; font-size: var(--fs-md); width: 100%; }
   `,
 })
 export class Duplicates {
@@ -67,22 +77,40 @@ export class Duplicates {
   private readonly residents = inject(ResidentStore);
   protected readonly tab = tabByKey('residents')!;
   protected readonly config = pageFor('residents', 'duplicate-accounts')!;
+  /** A decision waits for a second click: it changes what the resident can do. */
+  protected readonly asking = signal<{ ref: string; kind: 'same' | 'different' | 'reopen' } | null>(null);
+  protected readonly why = signal('');
 
   protected readonly canDecide = computed(() => can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
+  /** Both sides are read from the two accounts' own records, so this page and their pages always agree. */
   protected readonly pairs = computed(() => {
     const allowed = this.access.barangaysFor(this.tab);
-    return DUPLICATE_PAIRS.filter((p) => !allowed || allowed.includes(p.barangay)).map((p) => ({
-      ...p,
-      outcome: this.residents.outcomeOf(p),
-      same: p.sides[0].fields.map((f, i) => f[1] === p.sides[1].fields[i][1]),
-      profile: this.residents.byName(p.sides[0].name)?.id ?? '',
-      second: this.residents.byName(secondOf(p))?.id ?? '',
-    }));
+    return DUPLICATE_PAIRS.filter((p) => !allowed || allowed.includes(p.barangay)).map((p) => {
+      const first = this.residents.byName(p.name);
+      const second = this.residents.byName(secondOf(p));
+      const side = (r: ResidentRecord | undefined, kind: string, verified: boolean) => ({
+        id: r?.id ?? '', name: p.name, kind, verified,
+        fields: [['Birthday', r?.birthdate ?? ''], ['Address', r ? r.purok + ', ' + r.barangay : ''], ['Mobile', r?.mobile ?? ''], ['ID shown', r?.idShown.type ?? '']] as [string, string][],
+      });
+      const sides = [side(first, 'Verified since ' + (first?.joined ?? ''), true), side(second, 'New sign-up, ' + p.when, false)];
+      return { ref: p.ref, barangay: p.barangay, sides, outcome: this.residents.outcomeOf(p), canReopen: second?.status !== 'Verified', same: sides[0].fields.map((f, i) => f[1] === sides[1].fields[i][1]) };
+    });
   });
 
-  protected decide(ref: string, same: boolean) {
-    const pair = DUPLICATE_PAIRS.find((p) => p.ref === ref);
-    if (pair && this.canDecide()) this.residents.settleDuplicate(pair, same, this.access.current().name);
+  protected ask(ref: string, kind: 'same' | 'different' | 'reopen') {
+    if (!this.canDecide()) return;
+    this.why.set('');
+    this.asking.set({ ref, kind });
+  }
+  protected confirm(ref: string) {
+    const a = this.asking();
+    // Checked again here: the pair must be one this person can see, and the action one they hold.
+    const pair = this.pairs().find((p) => p.ref === ref) && DUPLICATE_PAIRS.find((p) => p.ref === ref);
+    if (!a || a.ref !== ref || !pair || !this.canDecide()) return;
+    const by = this.access.actor();
+    if (a.kind === 'reopen') { if (this.why().trim().length < 10) return; this.residents.reopenDuplicate(pair, this.why().trim(), by); }
+    else this.residents.settleDuplicate(pair, a.kind === 'same', by);
+    this.asking.set(null);
   }
   protected initialsOf = initials;
 }

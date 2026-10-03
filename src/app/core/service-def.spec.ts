@@ -93,7 +93,7 @@ describe('reading a form document', () => {
     expect(pdf.text).toBe('');
     expect(pdf.problem).toContain('This PDF could not be opened');
     const photo = await readDocument(new File([new Uint8Array([1, 2, 3])], 'form.jpg', { type: 'image/jpeg' }));
-    expect(photo.problem).toContain('cannot read their text yet');
+    expect(photo.problem).toContain('cannot be read by the portal yet');
     const txt = await readDocument(new File(['Course: ____'], 'form.txt', { type: 'text/plain' }));
     expect(txt.text).toBe('Course: ____');
   });

@@ -75,7 +75,11 @@ describe('adding a Tulong program from its form document', () => {
     // Step 3: the questions can be checked and changed; one is shown only for private schools.
     const labels = t.q<HTMLInputElement>('tbody td:first-child input').map((i) => i.value);
     expect(labels).toEqual(['Name of School', 'Course', 'Year Level', 'Type of school']);
-    t.pick(t.q('tbody tr')[1].querySelectorAll('select')[1], 'type_of_school=Private');
+    // A question can depend only on an earlier one, so "Type of school" moves to the top first.
+    expect(Array.from(t.q('tbody tr')[1].querySelectorAll('select')[1].options).map((o) => o.value)).toEqual(['']);
+    for (let i = 3; i > 0; i--) t.click(t.q('tbody tr')[i].querySelector('button')!); // Up
+    expect(t.q<HTMLInputElement>('tbody td:first-child input').map((i) => i.value)).toEqual(['Type of school', 'Name of School', 'Course', 'Year Level']);
+    t.pick(t.q('tbody tr')[2].querySelectorAll('select')[1], 'type_of_school=Private');
     t.next();
 
     // Step 4: requirements came from the document.
@@ -108,7 +112,7 @@ describe('adding a Tulong program from its form document', () => {
     const def = t.store.byKey('tulong_municipal_scholarship_program')!;
     expect(def).toMatchObject({ status: 'Published', version: 1, fee: 'Free' });
     expect(def.formSpec.steps[0].fields.find((f) => f.label === 'Type of school')).toMatchObject({ type: 'select', options: ['Public', 'Private'] });
-    expect(def.formSpec.steps[0].fields[1]).toMatchObject({ visibleWhenKey: 'type_of_school', visibleWhenValueIn: ['Private'] });
+    expect(def.formSpec.steps[0].fields.find((f) => f.label === 'Course')).toMatchObject({ visibleWhenKey: 'type_of_school', visibleWhenValueIn: ['Private'] });
 
     // It is in the catalogue, searchable, and an item access can be granted on.
     await t.go('/tulong/programs');
@@ -134,9 +138,9 @@ describe('adding a Tulong program from its form document', () => {
     t.pick(resident, resident.options[1].value);
     t.click(t.button('Next'));
     // Course is hidden until the school is private.
-    expect(t.q('.grid .field').map((f) => text(f).split(' *')[0])).toEqual(['Name of School', 'Year Level', 'Type of school']);
+    expect(t.q('.grid .field').map((f) => text(f).split(' *')[0])).toEqual(['Type of school', 'Name of School', 'Year Level']);
     t.click(t.button('Next'));
-    expect(text(t.q('[role=alert]')[0])).toContain('Please answer: Name of School, Year Level, Type of school.');
+    expect(text(t.q('[role=alert]')[0])).toContain('Please answer: Type of school, Name of School, Year Level.');
     t.type(t.q('.grid .field input')[0], 'Sample College');
     t.type(t.q('.grid .field input')[1], '2'); // a number question
     t.pick(t.q('.grid .field select')[0], 'Private');
@@ -257,7 +261,7 @@ describe('adding a Dokyu service with a fee', () => {
     t.click(t.button('Payment'));
     t.click(t.button('Record a payment'));
     t.click(t.button('Record ₱75'));
-    expect(text(t.q('.facts')[0])).toContain('Paid · Onsite · WALKIN-PAY-0001');
+    expect(text(t.q('.facts')[0])).toContain('Paid · GCash · WALKIN-PAY-0001'); // the first way this service takes payment
     expect(t.button('Mark to release').disabled).toBe(false);
     await t.go('/payments/transactions');
     expect(text(t.q('tbody tr')[0])).toContain('WALKIN-PAY-0001');

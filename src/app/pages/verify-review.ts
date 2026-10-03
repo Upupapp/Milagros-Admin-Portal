@@ -27,7 +27,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
       </section>
 
       @if (!open()) {
-        <p class="card muted">{{ r.queue === 'Verified' ? 'This resident is already verified.' : r.queue === 'Rejected' ? 'This verification was rejected. It can be reviewed again once the resident resubmits.' : 'You can view this, but your access does not include: Verify.' }}</p>
+        <p class="card muted">{{ r.queue === 'Verified' ? 'This resident is already verified.' : r.queue === 'Rejected' ? 'This verification was rejected. It can be reviewed again once the resident resubmits.' : r.queue === 'Under Review' ? 'On hold: this sign-up looks like an existing resident. The pair must be settled under Duplicate accounts first.' : 'You can view this, but your access does not include: Verify.' }}</p>
       } @else {
         <ol class="stepper" aria-label="Steps">
           @for (s of names; track s; let i = $index) { <li [class.done]="i < step()" [class.now]="i === step()" [attr.aria-current]="i === step() ? 'step' : null"><span>{{ i + 1 }}</span>{{ s }}</li> }
@@ -67,7 +67,6 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
                 <div><dt>Sitio / Purok</dt><dd>{{ r.purok }}</dd></div>
               </dl>
               @if (!r.checks[1]) { <p class="note warn">Sample finding: the purok is unclear.</p> }
-              @if (!r.checks[2]) { <p class="note warn">A possible duplicate account was flagged. <a routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> and settle it before approving.</p> }
               <label class="tick"><input type="checkbox" [checked]="ticks()[4]" (change)="tick(4)" /> Lives in Brgy. {{ r.barangay }} at this address</label>
               <label class="tick"><input type="checkbox" [checked]="ticks()[5]" (change)="tick(5)" /> No other account belongs to this person</label>
             }
@@ -94,7 +93,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
             <button type="button" class="btn" [disabled]="step() === 0" (click)="step.set(step() - 1)">Back</button>
             <span style="flex: 1"></span>
             @if (step() < names.length - 1) { <button type="button" class="btn primary" (click)="step.set(step() + 1)">Next: {{ names[step() + 1] }}</button> }
-            @else if (decision() === 'reject') { <button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="finish()">Reject the verification</button> }
+            @else if (decision() === 'reject') { <button type="button" class="btn danger" [disabled]="reason().trim().length < 10 || fixes().trim().length < 10" (click)="finish()">Reject the verification</button> }
             @else { <button type="button" class="btn primary" [disabled]="decision() !== 'approve' || !allTicked()" (click)="finish()">Approve and issue the Resident ID</button> }
           </div>
         </section>
@@ -148,9 +147,9 @@ export class VerifyReview {
   protected finish() {
     const r = this.rec()!;
     if (!this.open()) return;
-    const by = this.access.current().name;
+    const by = this.access.actor();
     if (this.decision() === 'approve' && this.allTicked()) this.store.decide(r, 'Verified', by);
-    else if (this.decision() === 'reject' && this.reason().trim().length >= 10) this.store.decide(r, 'Rejected', by, { reason: this.reason().trim(), fixes: this.fixes().trim() || 'Fix the issue and submit again in the app.' });
+    else if (this.decision() === 'reject' && this.reason().trim().length >= 10 && this.fixes().trim().length >= 10) this.store.decide(r, 'Rejected', by, { reason: this.reason().trim(), fixes: this.fixes().trim() });
     else return;
     void this.router.navigate(['/residents/resident', r.id], { queryParams: { view: 'verification' } });
   }

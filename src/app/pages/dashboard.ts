@@ -96,7 +96,7 @@ const sample = (pop: number) => ({
           </svg>
           <div class="stack" style="gap: var(--s-2); flex: 1">
             @for (m of mix(); track m.label) {
-              <a class="legend" [routerLink]="m.link"><span class="sq" [style.background]="m.color"></span><span style="flex: 1">{{ m.label }}</span><b>{{ m.value }}</b></a>
+              <a class="legend" [routerLink]="m.link" [class.plain]="!m.link"><span class="sq" [style.background]="m.color"></span><span style="flex: 1">{{ m.label }}</span><b>{{ m.value }}</b></a>
             }
           </div>
         </div>
@@ -126,7 +126,7 @@ const sample = (pop: number) => ({
       <section class="card stack rise d4" style="flex: 1 1 320px; gap: var(--s-3)" aria-labelledby="p-h">
         <div class="wrap" style="justify-content: space-between; align-items: center"><h2 id="p-h">Request pipeline</h2><span class="muted">Dokyu and Tulong</span></div>
         @for (p of pipeline(); track p.label) {
-          <a class="stage" [routerLink]="p.link" [queryParams]="p.params">
+          <a class="stage" [routerLink]="p.link" [queryParams]="p.link ? p.params : null" [class.plain]="!p.link">
             <div class="wrap" style="justify-content: space-between; font-size: var(--fs-sm)"><span>{{ p.label }}</span><b>{{ p.value }}</b></div>
             <div class="track"><span class="grow" [style.width.%]="p.pct" [style.background]="p.color"></span></div>
           </a>
@@ -165,7 +165,7 @@ const sample = (pop: number) => ({
     .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
     .views button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; }
     .views button.on { background: var(--navy); border-color: var(--navy); color: var(--white); font-weight: 500; } .views .clear { border-color: var(--blue-100); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); }
-    a.kpi { text-decoration: none; color: var(--ink); } a.kpi.plain { pointer-events: none; }
+    a.kpi { text-decoration: none; color: var(--ink); } a.kpi.plain, .legend.plain, .stage.plain { pointer-events: none; }
     .legend, .stage, .rec { text-decoration: none; color: var(--ink); } .legend { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl-sm); padding: 0 var(--s-1); border-radius: var(--r-md); } .legend b { font-weight: 500; }
     .legend:hover, .stage:hover, .rec:hover { background: var(--paper); }
     .stage { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-md); } .stage b { font-weight: 500; }
@@ -226,7 +226,7 @@ export class Dashboard {
       { label: 'Send a broadcast', icon: 'send', link: ['/', 'notifications', 'broadcasts'], tab: 'notifications' },
       { label: 'Send advisory', icon: 'alert', link: ['/', 'sakuna', 'advisories-and-alerts'], tab: 'sakuna' },
       { label: 'Add admin user', icon: 'users', link: ['/', 'access', 'admin-users'], tab: 'access' },
-    ].filter((a) => canOpenTab(me, a.tab));
+    ].filter((a) => canOpenSub(me, a.tab, a.link[2]));
   });
 
   protected readonly kpis = computed(() => {
@@ -256,7 +256,9 @@ export class Dashboard {
     const pickup = this.link('dokyu', 'release-and-pickup');
     return stages.map(([label, , color], i) => ({
       label, color, value: fmt(values[i]), pct: Math.round((values[i] / max) * 100),
-      link: label === 'Released this week' ? pickup : queue, params: label === 'Released this week' ? { status: 'Released' } : { status: label },
+      // The Dokyu queue's first status is Pending Review; approved work waits under Tulong applications.
+      link: label === 'Released this week' ? pickup : label === 'Approved' ? (this.link('tulong', 'applications') ?? queue) : queue,
+      params: label === 'Released this week' ? { status: 'Released' } : label === 'Submitted' ? { status: 'Pending Review' } : label === 'Approved' && !this.link('tulong', 'applications') ? {} : { status: label },
     }));
   });
 
