@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
@@ -10,6 +10,7 @@ import { Card, Col } from '../core/page-config';
 import { PageData } from '../core/page-data';
 import { PageStore } from '../core/page-store';
 import { pageFor } from '../core/pages';
+import { ServiceStore } from '../core/service-store';
 import { Icon, initials, toneOf } from '../core/ui';
 import { REQUEST_STAGES, WorkflowStore, nextSteps, stageOf } from '../core/workflow';
 import { PageFrame } from './page-frame';
@@ -47,12 +48,12 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
             <label class="search">
               <span class="sr-only">Search this page</span>
               <app-icon name="search" [size]="16" />
-              <input type="search" [value]="query()" (input)="query.set($any($event.target).value)" placeholder="Search this page" />
+              <input type="search" [value]="query()" (input)="query.set($any($event.target).value); pageNo.set(0)" placeholder="Search this page" />
             </label>
             @if (statuses().length > 1) {
               <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
                 @for (s of ['All'].concat(statuses()); track s) {
-                  <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button>
+                  <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); pageNo.set(0)">{{ s }}</button>
                 }
               </div>
             }
@@ -111,7 +112,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                     </tr>
                   </thead>
                   <tbody>
-                    @for (row of rows(); track row.idx) {
+                    @for (row of pageRows(); track row.idx) {
                       <tr [class.sel]="p.queue && idOf(row.cells) === selectedId()" [class.pick]="!!p.queue" (click)="p.queue && pick(idOf(row.cells))">
                         @for (c of p.cols; track c.key; let i = $index) {
                           <td>
@@ -141,6 +142,14 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                   </tbody>
                 </table>
               </div>
+              @if (pageCount() > 1) {
+                <nav class="pager" aria-label="Pages of rows">
+                  <span class="muted">{{ pageStart() + 1 }} to {{ pageEnd() }} of {{ rows().length }}</span>
+                  <button type="button" class="btn small" [disabled]="pageNo() === 0" (click)="pageNo.set(pageNo() - 1)">Previous</button>
+                  <span class="muted">Page {{ pageNo() + 1 }} of {{ pageCount() }}</span>
+                  <button type="button" class="btn small" [disabled]="pageNo() >= pageCount() - 1" (click)="pageNo.set(pageNo() + 1)">Next</button>
+                </nav>
+              }
               @if (!rows().length) { <p class="empty">Nothing matches here. Clear the search or filter, or check your barangays and items.</p> }
               @if (p.note) { <p class="muted" style="line-height: 1.5; margin-top: var(--s-1)">{{ p.note }}</p> }
             </section>
@@ -269,6 +278,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
     .tile .zoom { aspect-ratio: 16 / 9; } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); } .facts div { display: flex; flex-direction: column; gap: var(--s-0); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
     .upload { font-size: var(--fs-xs); color: var(--muted); }
+    .pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); }
     tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--blue-50); }
     .link { min-height: var(--ctl); padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; text-align: left; }
     .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
@@ -281,8 +291,11 @@ export class ConfigPage {
   private readonly access = inject(AccessService);
   private readonly pages = inject(PageStore);
   private readonly data = inject(PageData);
+  private readonly router = inject(Router);
+  private readonly services = inject(ServiceStore);
   private readonly opened = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('open'))), { initialValue: null });
   private readonly asked = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('q') ?? '')), { initialValue: '' });
+  private readonly askedStatus = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('status') ?? '')), { initialValue: '' });
   /** The row being read in the side panel, on pages that are not queues. */
   protected readonly viewing = signal<number | null>(null);
   protected readonly store = inject(WorkflowStore);
@@ -305,8 +318,9 @@ export class ConfigPage {
     effect(() => {
       this.key();
       this.query.set(this.asked());
+      this.pageNo.set(0);
+      this.status.set(this.askedStatus() || 'All');
       this.viewing.set(null);
-      this.status.set('All');
       this.editor.set(null);
       this.saved.set('');
     });
@@ -321,6 +335,7 @@ export class ConfigPage {
 
   /** The banner action becomes "add" unless it is an export or a one-off. */
   protected readonly addLabel = computed(() => {
+    if (this.key() === 'tulong/programs') return 'Add a program';
     const a = this.page()?.action ?? '';
     return /^(Export|Download|Run|Publish)/.test(a) || !a || !this.editable() ? '' : a;
   });
@@ -349,6 +364,14 @@ export class ConfigPage {
       return !q || cells.slice(0, width).some((c) => String(c).toLowerCase().includes(q));
     });
   });
+
+  /** One scroll per page: tables show ten rows at a time. */
+  protected readonly pageNo = signal(0);
+  protected readonly pageSize = 10;
+  protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.rows().length / this.pageSize)));
+  protected readonly pageStart = computed(() => Math.min(this.pageNo(), this.pageCount() - 1) * this.pageSize);
+  protected readonly pageEnd = computed(() => Math.min(this.pageStart() + this.pageSize, this.rows().length));
+  protected readonly pageRows = computed(() => this.rows().slice(this.pageStart(), this.pageEnd()));
 
   protected readonly cards = computed(() => this.pages.cards(this.key(), this.page()?.cards ?? []));
 
@@ -379,6 +402,9 @@ export class ConfigPage {
   }
 
   protected startAdd() {
+    // New services and programs are built in the stepper, from their form document.
+    if (this.key() === 'dokyu/services-catalogue') return void this.router.navigate(['/dokyu/add-service']);
+    if (this.key() === 'tulong/programs') return void this.router.navigate(['/tulong/add-program']);
     const p = this.page()!;
     if (p.cols) {
       this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: [...p.cols.map((c) => { const options = this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }), ...this.extraFields({})] });
@@ -525,6 +551,8 @@ export class ConfigPage {
 
   /** A queue row selects the record; any other row opens it to read. */
   protected openRow(row: { cells: Row; idx: number }) {
+    const made = this.services.byName(this.params().tab, String(row.cells[0]));
+    if (made && /catalogue|programs/.test(this.params().sub)) return void this.router.navigate(['/services', made.key]);
     if (this.page()?.queue) this.pick(this.idOf(row.cells));
     else this.viewing.set(row.idx);
   }

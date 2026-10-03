@@ -8,6 +8,7 @@ import { CLUSTERS, tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
+import { ServiceStore } from '../core/service-store';
 import { Icon, initials } from '../core/ui';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
@@ -204,6 +205,8 @@ export class Shell {
   protected readonly waiting = computed(() => (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
 
   protected readonly searchSvc = inject(SearchService);
+  /** Started here so services added earlier are back in the catalogue as soon as the portal opens. */
+  private readonly services = inject(ServiceStore);
   protected readonly typed = signal('');
   protected readonly open = signal(false);
   protected readonly active = signal(-1);

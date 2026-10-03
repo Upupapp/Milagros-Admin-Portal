@@ -35,6 +35,7 @@ Node 24 (`.nvmrc`).
 - `pages/config-page.ts` renders any sub function from its content, narrowed to what the person may see.
 - `pages/config-page.ts` also gives every page search, status filters, add, edit, remove and CSV export, and the
   record detail on the four queues (`core/workflow.ts`). Edits are held in `core/page-store.ts` for the session.
+- `pages/service-builder.ts` adds a Dokyu service or Tulong program from its form document (`docs/service-builder/`).
 - Custom pages: `dashboard`, `admin-users`, `access-editor`, `duplicates`, `id-template`, `broadcasts`.
 - `layout/shell.ts` is the sidebar and top bar.
 

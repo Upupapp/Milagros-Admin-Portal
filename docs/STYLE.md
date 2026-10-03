@@ -58,3 +58,12 @@ Pills and avatars are fully round.
 - Cards are 16px inside, 12px apart.
 - A page is: banner, sub-function pills, four figures, toolbar, content, each 12px apart.
 - Colours are the tokens at the top of `src/styles.css`; do not add new ones.
+
+## Page rules (owner, 2026-10-03)
+
+1. **Nothing is a dead end.** Every figure, tile, row and button leads to its landing page or the next step.
+2. **One scroll.** A page should fit in about one scroll at desktop size. If it would run past two scrolls,
+   make it a stepper, or split it into clusters: tabs inside the page, a separate page, or pagination.
+   Tables show 10 rows a page.
+3. **Steppers for tasks with several parts**, one part per step, with Back and Next and a summary at the end.
+4. **Do not clutter.** One purpose per page; secondary detail goes in a side panel or its own page.

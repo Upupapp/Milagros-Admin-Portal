@@ -75,8 +75,8 @@ describe('purpose-built form fields', () => {
 
 describe('computed pages', () => {
   it('counts scoped staff per barangay from the live access settings', async () => {
-    const { q, go } = await open('/access/scopes');
-    const tawad = () => text(q('tbody tr').find((r) => text(r).startsWith('Tawad'))!);
+    const { q, go, type } = await open('/access/scopes');
+    const tawad = () => { type(q('.search input')[0], 'Tawad'); return text(q('tbody tr').find((r) => text(r).startsWith('Tawad'))!); };
     expect(tawad()).toContain('2'); // MSWDO Staff 2 and Brgy. Tawad Staff 1
     expect(q('tbody .btn')).toHaveLength(0); // computed rows cannot be edited
     TestBed.inject(AccessService).update('tawad1', (p) => ({ ...p, scope: ['Bangad'] }));

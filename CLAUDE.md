@@ -14,3 +14,7 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
 - **Deploying costs credits.** Keep `netlify.toml`'s build command minimal and the build-skip defaulting to
   build. No CI workflows. Run `npm run check` before a push; the pre-push hook does it too.
 - The deploy protocol in `/Users/user/CLAUDE.md` applies to every push. Pushing needs the owner's approval.
+- **Owner's UI rules.** Every widget and button leads to its landing or next page: no dead controls. Keep a
+  page to about one scroll; if it would pass two scrolls, make it a stepper or split it into clusters (tabs,
+  pages, pagination). Prefer steppers for multi-part tasks. See `docs/STYLE.md`.
+- **Mobile app is the source for details.** Fields, options, statuses and copy come from `Upupapp/Milagros-Mobile`.

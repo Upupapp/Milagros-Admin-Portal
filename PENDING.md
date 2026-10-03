@@ -10,9 +10,13 @@
 | 5 | **Phone width below 500px unchecked** | Checked in a browser at 1440 and 500 wide. Headless Chrome cannot go narrower, so a real phone check is still needed. |
 | 6 | **LGU decisions** | Fees, evacuation centres, retention periods, a Data Protection Officer (RA 10173), and approval to use the LGU's photos and seal. |
 | 7 | **Access changes are saved in the browser only** | Edits in Permissions are kept in this browser's storage and can be reset there. They are not shared between people or devices. |
+| 9 | **Tabs 2 and 3 need their inner pages** | Owner, 2026-10-03: the pages behind each row are not complete. Tab 1 (Dashboard) is done. Residents and Digital ID still need a resident profile page, a verification review, household and ID detail pages, built from the mobile app's fields. |
+| 10 | **Service builder: the app cannot show a new service yet** | The portal builds and publishes it; the mobile app has no server to read it from. See `docs/service-builder/06-build-status.md`. PDFs and scans are not read; published services cannot be edited. |
 
 ## Done
 
+- Service builder: add a Dokyu service or Tulong program from its form document, in six steps (2026-10-03). Spec in `docs/service-builder/`.
+- Dashboard: every figure, record and stage links to its page; summary and barangays are separate views; tables show ten rows a page.
 - One standard scale for spacing, type, control heights and corners, applied to every page and enforced by a check; layout tightened (2026-10-03). See `docs/STYLE.md`.
 - Search over everything a person can open, with typo tolerance, Filipino and English synonyms, ranking, highlights, kind filters, suggestions and recent searches (2026-10-03). See `docs/SEARCH.md`.
 - Sign-in screen and sign-out, "view as" for the Super Admin only, global search, an alerts link, a read panel on every table, photo upload (2026-10-03).

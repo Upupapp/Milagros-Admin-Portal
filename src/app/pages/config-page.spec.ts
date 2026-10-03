@@ -37,8 +37,13 @@ describe('every sub function page', () => {
 
 describe('a table page', () => {
   it('searches the rows', async () => {
-    const { q, type } = await open('/dokyu/services-catalogue');
-    expect(q('tbody tr')).toHaveLength(20);
+    const { q, type, click } = await open('/dokyu/services-catalogue');
+    // Ten rows a page, so the page stays within one scroll.
+    expect(q('tbody tr')).toHaveLength(10);
+    expect(text(q('.pager')[0])).toContain('1 to 10 of 20');
+    click(q('.pager .btn')[1]);
+    expect(text(q('.pager')[0])).toContain('11 to 20 of 20');
+    expect(text(q('tbody tr')[0])).toContain('Delayed Death');
     type(q('.search input')[0], 'cedula');
     expect(q('tbody tr')).toHaveLength(1);
     expect(text(q('tbody tr')[0])).toContain('Cedula');

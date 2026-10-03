@@ -1,8 +1,9 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, canOpenTab } from '../core/access';
+import { AccessService, canOpenSub, canOpenTab } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
+import { PageData } from '../core/page-data';
 import { Icon, toneOf } from '../core/ui';
 
 const fmt = (n: number) => n.toLocaleString('en-PH');
@@ -12,14 +13,6 @@ const sample = (pop: number) => ({
   tulong: Math.round(pop * 0.003), release: Math.round(pop * 0.002), incidents: pop > 3500 ? 1 : 0,
 });
 
-const QUEUE = [
-  { ref: 'VER-0412', what: 'Resident verification', owner: 'Unassigned', barangay: 'Tawad', age: '2 days', status: 'Pending review', icon: 'users', tab: 'residents' },
-  { ref: 'DOK-1188', what: 'Barangay Clearance', owner: 'Brgy. Bacolod staff', barangay: 'Bacolod', age: '1 day', status: 'Waiting requirements', icon: 'doc', tab: 'dokyu' },
-  { ref: 'TUL-0231', what: 'Medical AICS', owner: 'MSWDO', barangay: 'Poblacion East', age: '3 days', status: 'Under review', icon: 'heart', tab: 'tulong' },
-  { ref: 'INC-0007', what: 'Flooding report', owner: 'MDRRMO', barangay: 'Tawad', age: '4 hours', status: 'New', icon: 'alert', tab: 'sakuna' },
-  { ref: 'DOK-1190', what: 'Business Permit (New)', owner: "Treasurer's Office", barangay: 'Poblacion West', age: '5 days', status: 'Processing', icon: 'doc', tab: 'dokyu' },
-  { ref: 'DUP-0019', what: 'Duplicate account', owner: 'Unassigned', barangay: 'Matanglad', age: '1 day', status: 'Pending review', icon: 'copy', tab: 'residents' },
-];
 
 @Component({
   selector: 'app-dashboard',
@@ -57,16 +50,23 @@ const QUEUE = [
       </div>
     </section>
 
+    <div class="views" role="tablist" aria-label="Dashboard views">
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'barangays'" [class.on]="view() === 'barangays'" (click)="view.set('barangays')">By barangay</button>
+      @if (access.scopeFilter() !== 'ALL') { <button type="button" class="clear" (click)="access.scopeFilter.set('ALL')">Showing Brgy. {{ access.scopeFilter() }} · show all</button> }
+    </div>
+
+    @if (view() === 'summary') {
     <section class="stats" aria-label="Key figures">
       @for (k of kpis(); track k.label) {
-        <div class="kpi rise lift d1">
+        <a class="kpi rise lift d1" [routerLink]="k.link" [class.plain]="!k.link" [attr.aria-label]="k.label + ': ' + k.value + '. Open ' + k.where">
           <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
-            <span class="chip" [class]="'chip tone-' + k.tone" style="width: var(--ctl); height: var(--ctl); border-radius: var(--r-md)"><app-icon [name]="k.icon" /></span>
+            <span class="chip" [class]="'chip tone-' + k.tone"><app-icon [name]="k.icon" /></span>
             <span style="font-size: var(--fs-sm); color: var(--muted); line-height: 1.3">{{ k.label }}</span>
           </div>
           <b>{{ k.value }}</b>
           <span class="muted">{{ k.note }}</span>
-        </div>
+        </a>
       }
     </section>
 
@@ -96,7 +96,7 @@ const QUEUE = [
           </svg>
           <div class="stack" style="gap: var(--s-2); flex: 1">
             @for (m of mix(); track m.label) {
-              <div class="wrap" style="align-items: center; gap: var(--s-2); font-size: var(--fs-sm); flex-wrap: nowrap"><span class="sq" [style.background]="m.color"></span><span style="flex: 1; color: var(--text)">{{ m.label }}</span><span style="font-weight: 500">{{ m.value }}</span></div>
+              <a class="legend" [routerLink]="m.link"><span class="sq" [style.background]="m.color"></span><span style="flex: 1">{{ m.label }}</span><b>{{ m.value }}</b></a>
             }
           </div>
         </div>
@@ -105,16 +105,15 @@ const QUEUE = [
 
     <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
       <section class="card stack rise d3" style="flex: 999 1 460px; min-width: 0; gap: var(--s-1)" aria-labelledby="q-h">
-        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: var(--s-2)"><h2 id="q-h">Needs action</h2><span class="muted">Oldest first</span></div>
+        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: var(--s-2)"><h2 id="q-h">Needs action</h2>@if (canQueue()) { <a class="more" routerLink="/dashboard/my-work-queue">All {{ waiting() }} in my work queue</a> }</div>
         <div class="scroll-x">
           <table style="min-width: 500px">
-            <thead class="sr-only"><tr><th>Item</th><th>Barangay</th><th>Age</th><th>Status</th></tr></thead>
+            <thead class="sr-only"><tr><th>Record</th><th>Barangay</th><th>Status</th></tr></thead>
             <tbody>
-              @for (q of queue(); track q.ref) {
+              @for (q of queue(); track q.tab + q.id) {
                 <tr>
-                  <td><div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="chip" [class]="'chip tone-' + tone(q.status)" style="width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-md)"><app-icon [name]="q.icon" [size]="16" /></span><div class="stack" style="gap: var(--s-0)"><span style="font-weight: 500">{{ q.what }}</span><span class="muted">{{ q.ref }} · {{ q.owner }}</span></div></div></td>
+                  <td><a class="rec" [routerLink]="['/', q.tab, q.slug]" [queryParams]="{ open: q.id }"><span class="chip" [class]="'chip tone-' + tone(q.status)" style="width: var(--ctl-sm); height: var(--ctl-sm)"><app-icon [name]="q.icon" [size]="16" /></span><span class="stack" style="gap: var(--s-0)"><span style="font-weight: 500">{{ q.what }}</span><span class="muted">{{ q.id }} · {{ q.tabLabel }}</span></span></a></td>
                   <td style="color: var(--slate)">{{ q.barangay }}</td>
-                  <td style="color: var(--muted); white-space: nowrap">{{ q.age }}</td>
                   <td style="text-align: right"><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span></td>
                 </tr>
               }
@@ -127,33 +126,30 @@ const QUEUE = [
       <section class="card stack rise d4" style="flex: 1 1 320px; gap: var(--s-3)" aria-labelledby="p-h">
         <div class="wrap" style="justify-content: space-between; align-items: center"><h2 id="p-h">Request pipeline</h2><span class="muted">Dokyu and Tulong</span></div>
         @for (p of pipeline(); track p.label) {
-          <div class="stack" style="gap: var(--s-1)">
-            <div class="wrap" style="justify-content: space-between; font-size: var(--fs-sm)"><span style="color: var(--text)">{{ p.label }}</span><span style="font-weight: 500">{{ p.value }}</span></div>
+          <a class="stage" [routerLink]="p.link" [queryParams]="p.params">
+            <div class="wrap" style="justify-content: space-between; font-size: var(--fs-sm)"><span>{{ p.label }}</span><b>{{ p.value }}</b></div>
             <div class="track"><span class="grow" [style.width.%]="p.pct" [style.background]="p.color"></span></div>
-          </div>
+          </a>
         }
       </section>
     </div>
 
-    <section class="card stack rise d4" style="gap: var(--s-2)" aria-labelledby="b-h">
-      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="b-h">By barangay</h2><span class="muted">Choose a barangay to filter the whole portal to it</span></div>
-      <div class="scroll-x">
-        <table style="min-width: 640px">
-          <thead><tr><th>Barangay</th><th>Population 2020</th><th style="text-align: right">App residents</th><th style="text-align: right">Awaiting verification</th><th style="text-align: right">Open requests</th></tr></thead>
-          <tbody>
-            @for (b of rows(); track b.name) {
-              <tr [class.on]="b.name === access.scopeFilter()">
-                <td style="padding: var(--s-1) var(--s-1)"><button type="button" class="pick" (click)="access.scopeFilter.set(b.name)"><app-icon name="pin" [size]="14" />{{ b.name }}</button></td>
-                <td><div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span style="width: 44px; color: var(--text)">{{ b.pop }}</span><div class="track" style="flex: 1; max-width: 120px; height: 5px"><span class="grow" [style.width.%]="b.pct" style="background: var(--blue-300)"></span></div></div></td>
-                <td style="text-align: right; color: var(--text)">{{ b.residents }}</td>
-                <td style="text-align: right; color: var(--text)">{{ b.verif }}</td>
-                <td style="text-align: right; color: var(--text)">{{ b.open }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
+    }
+
+    @if (view() === 'barangays') {
+      <section class="card stack rise" style="gap: var(--s-3)" aria-labelledby="b-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="b-h">By barangay</h2><span class="muted">Choose one to see the whole portal for that barangay</span></div>
+        <div class="brgys">
+          @for (b of rows(); track b.name) {
+            <button type="button" class="brgy lift" [class.on]="b.name === access.scopeFilter()" (click)="choose(b.name)">
+              <span class="wrap" style="align-items: center; gap: var(--s-1); flex-wrap: nowrap"><app-icon name="pin" [size]="14" /><b>{{ b.name }}</b></span>
+              <span class="track"><span class="grow" [style.width.%]="b.pct" style="background: var(--blue-300)"></span></span>
+              <span class="muted">{{ b.pop }} people · {{ b.residents }} on the app · {{ b.open }} open</span>
+            </button>
+          }
+        </div>
+      </section>
+    }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-4); }
@@ -166,6 +162,17 @@ const QUEUE = [
     .btn.ghost { border-color: var(--navy-600); background: var(--navy-800); color: var(--white); } .btn.ghost app-icon { color: var(--blue-300); }
     .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: var(--r-lg); height: 168px; border: 3px solid var(--navy-600); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: 0 12px 28px rgba(0, 0, 0, .25); } .float b { display: block; font-size: var(--fs-lg); font-weight: 600; }
+    .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
+    .views button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; }
+    .views button.on { background: var(--navy); border-color: var(--navy); color: var(--white); font-weight: 500; } .views .clear { border-color: var(--blue-100); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); }
+    a.kpi { text-decoration: none; color: var(--ink); } a.kpi.plain { pointer-events: none; }
+    .legend, .stage, .rec { text-decoration: none; color: var(--ink); } .legend { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl-sm); padding: 0 var(--s-1); border-radius: var(--r-md); } .legend b { font-weight: 500; }
+    .legend:hover, .stage:hover, .rec:hover { background: var(--paper); }
+    .stage { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-md); } .stage b { font-weight: 500; }
+    .rec { display: flex; align-items: center; gap: var(--s-2); border-radius: var(--r-md); }
+    .more { font-size: var(--fs-sm); text-decoration: none; }
+    .brgys { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s-2); }
+    .brgy { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-align: left; cursor: pointer; } .brgy b { font-size: var(--fs-md); font-weight: 500; } .brgy app-icon { color: var(--blue); } .brgy.on { border-color: var(--blue); background: var(--blue-50); }
     .kpi { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); } .kpi b { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1; }
     .key { display: flex; align-items: center; gap: var(--s-1); } .key::before { content: ''; width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
     .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
@@ -177,7 +184,21 @@ const QUEUE = [
 })
 export class Dashboard {
   protected readonly access = inject(AccessService);
+  private readonly data = inject(PageData);
   private readonly tab = tabByKey('dashboard')!;
+  protected readonly view = signal<'summary' | 'barangays'>('summary');
+  protected readonly canQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
+  private readonly work = computed(() => this.data.workQueue());
+  protected readonly waiting = computed(() => this.work().length);
+
+  /** A link only where the person can open the page. */
+  private link(tab: string, sub: string): string[] | null {
+    return canOpenSub(this.access.current(), tab, sub) ? ['/', tab, sub] : null;
+  }
+  protected choose(name: string) {
+    this.access.scopeFilter.set(name);
+    this.view.set('summary');
+  }
 
   private readonly inScope = computed(() => {
     const allowed = this.access.barangaysFor(this.tab);
@@ -211,19 +232,19 @@ export class Dashboard {
   protected readonly kpis = computed(() => {
     const t = this.totals();
     return [
-      { label: 'Residents on the app', value: fmt(t.residents), note: this.share() + '% of ' + fmt(t.pop) + ' people', icon: 'users', tone: 'blue' },
-      { label: 'Awaiting verification', value: fmt(t.verif), note: 'Oldest waiting 2 days', icon: 'check', tone: 'gold' },
-      { label: 'Open Dokyu requests', value: fmt(t.dokyu), note: '20 document services', icon: 'doc', tone: 'blue' },
-      { label: 'Open Tulong applications', value: fmt(t.tulong), note: '10 assistance programs', icon: 'heart', tone: 'blue' },
-      { label: 'Ready for release', value: fmt(t.release), note: 'Waiting for pickup', icon: 'box', tone: 'green' },
-      { label: 'Open incident reports', value: fmt(t.incidents), note: t.incidents ? 'Needs MDRRMO' : 'None open', icon: 'alert', tone: t.incidents ? 'rose' : 'slate' },
+      { label: 'Residents on the app', value: fmt(t.residents), note: this.share() + '% of ' + fmt(t.pop) + ' people', icon: 'users', tone: 'blue', link: this.link('residents', 'resident-registry'), where: 'the resident registry' },
+      { label: 'Awaiting verification', value: fmt(t.verif), note: 'Oldest waiting 2 days', icon: 'check', tone: 'gold', link: this.link('residents', 'verification-queue'), where: 'the verification queue' },
+      { label: 'Open Dokyu requests', value: fmt(t.dokyu), note: '20 document services', icon: 'doc', tone: 'blue', link: this.link('dokyu', 'request-queue'), where: 'the Dokyu request queue' },
+      { label: 'Open Tulong applications', value: fmt(t.tulong), note: '10 assistance programs', icon: 'heart', tone: 'blue', link: this.link('tulong', 'applications'), where: 'Tulong applications' },
+      { label: 'Ready for release', value: fmt(t.release), note: 'Waiting for pickup', icon: 'box', tone: 'green', link: this.link('dokyu', 'release-and-pickup'), where: 'release and pickup' },
+      { label: 'Open incident reports', value: fmt(t.incidents), note: t.incidents ? 'Needs MDRRMO' : 'None open', icon: 'alert', tone: t.incidents ? 'rose' : 'slate', link: this.link('sakuna', 'incident-reports'), where: 'incident reports' },
     ];
   });
 
+  /** The five records waiting longest, from the live queues, each linking to its record. */
   protected readonly queue = computed(() => {
-    const names = this.inScope().map((b) => b.name);
-    const me = this.access.current();
-    return QUEUE.filter((q) => names.includes(q.barangay) && canOpenTab(me, q.tab));
+    const icon: Record<string, string> = { residents: 'users', dokyu: 'doc', tulong: 'heart', sakuna: 'alert' };
+    return this.work().slice(0, 5).map((r) => ({ ...r, icon: icon[r.tab] ?? 'doc' }));
   });
 
   protected readonly pipeline = computed(() => {
@@ -231,7 +252,12 @@ export class Dashboard {
     const stages: [string, number, string][] = [['Submitted', 0.22, '#8AB0FF'], ['Pending review', 0.2, '#D9A91B'], ['Processing', 0.24, '#2F62F5'], ['Waiting requirements', 0.12, '#D9A91B'], ['Ready for release', 0.14, '#1836A8'], ['Released this week', 0.3, '#047857']];
     const values = stages.map(([, f]) => Math.round(base * f));
     const max = Math.max(1, ...values);
-    return stages.map(([label, , color], i) => ({ label, color, value: fmt(values[i]), pct: Math.round((values[i] / max) * 100) }));
+    const queue = this.link('dokyu', 'request-queue');
+    const pickup = this.link('dokyu', 'release-and-pickup');
+    return stages.map(([label, , color], i) => ({
+      label, color, value: fmt(values[i]), pct: Math.round((values[i] / max) * 100),
+      link: label === 'Released this week' ? pickup : queue, params: label === 'Released this week' ? { status: 'Released' } : { status: label },
+    }));
   });
 
   protected readonly trend = computed(() => {
@@ -250,7 +276,8 @@ export class Dashboard {
     let acc = 0;
     return this.parts().map(([label, v, color]) => {
       const len = (v / whole) * c;
-      const m = { label, color, value: fmt(v), dash: len.toFixed(1) + ' ' + (c - len).toFixed(1), offset: (-acc).toFixed(1) };
+      const to: Record<string, string[] | null> = { Dokyu: this.link('dokyu', 'request-queue'), Tulong: this.link('tulong', 'applications'), Verification: this.link('residents', 'verification-queue') };
+      const m = { label, color, link: to[label], value: fmt(v), dash: len.toFixed(1) + ' ' + (c - len).toFixed(1), offset: (-acc).toFixed(1) };
       acc += len;
       return m;
     });
