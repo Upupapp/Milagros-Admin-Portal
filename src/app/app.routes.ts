@@ -1,15 +1,19 @@
 import { Routes } from '@angular/router';
-import { homeRedirect, subGuard } from './core/guards';
+import { authGuard, guestGuard, homeRedirect, subGuard } from './core/guards';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
 
 export const routes: Routes = [
+  { path: 'sign-in', canActivate: [guestGuard], title: 'Sign in · Milagros Admin', loadComponent: () => import('./pages/sign-in').then((m) => m.SignIn) },
   {
     path: '',
     component: Shell,
+    canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', canActivate: [homeRedirect], component: NoAccess },
+      { path: 'search', title: 'Search · Milagros Admin', loadComponent: () => import('./pages/search').then((m) => m.Search) },
+      { path: 'not-found', component: NotFound, title: 'Not found · Milagros Admin' },
       { path: 'no-access', component: NoAccess, title: 'No access · Milagros Admin' },
       { path: 'dashboard/overview', canActivate: [subGuard], data: { tab: 'dashboard', sub: 'overview' }, title: 'Dashboard · Milagros Admin', loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard) },
       { path: 'dashboard/my-work-queue', canActivate: [subGuard], data: { tab: 'dashboard', sub: 'my-work-queue' }, title: 'My work queue · Milagros Admin', loadComponent: () => import('./pages/work-queue').then((m) => m.WorkQueue) },

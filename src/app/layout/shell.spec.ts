@@ -7,6 +7,7 @@ import { AccessService } from '../core/access';
 async function open(url: string) {
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   const harness = await RouterTestingHarness.create();
+  TestBed.inject(AccessService).signIn('sa');
   return { harness, router: TestBed.inject(Router), access: TestBed.inject(AccessService), go: (u: string) => harness.navigateByUrl(u), start: await harness.navigateByUrl(url) };
 }
 const tabs = (el: HTMLElement) => Array.from(el.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim());
@@ -21,7 +22,7 @@ describe('the portal shell', () => {
 
   it('shows a scoped person only their tabs and sub functions', async () => {
     const { harness, router, access, go } = await open('/');
-    access.viewAs('mswdo2');
+    access.signIn('mswdo2');
     await go('/');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
@@ -35,7 +36,7 @@ describe('the portal shell', () => {
 
   it('blocks a typed address the person was not given', async () => {
     const { router, access, go } = await open('/');
-    access.viewAs('mswdo2');
+    access.signIn('mswdo2');
     await go('/tulong/payouts');
     expect(router.url).toBe('/no-access');
     await go('/access/permissions');
@@ -46,7 +47,7 @@ describe('the portal shell', () => {
 
   it('narrows rows to the person’s barangays and granted items', async () => {
     const { harness, access, go } = await open('/');
-    access.viewAs('mswdo2');
+    access.signIn('mswdo2');
     await go('/tulong/applications');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
@@ -59,7 +60,7 @@ describe('the portal shell', () => {
 
   it('gives a view-only person no action buttons', async () => {
     const { harness, access, go } = await open('/');
-    access.viewAs('viewer');
+    access.signIn('viewer');
     await go('/dokyu/request-queue');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
@@ -78,7 +79,7 @@ describe('working a request', () => {
 
   it('lets staff take only the steps their access includes, and updates the status', async () => {
     const { harness, access, go } = await open('/');
-    access.viewAs('mswdo2');
+    access.signIn('mswdo2');
     await go('/tulong/applications');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;

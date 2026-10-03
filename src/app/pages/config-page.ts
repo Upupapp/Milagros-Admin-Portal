@@ -73,8 +73,11 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                 <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}
                   @if (f.options) {
                     <select [value]="f.value" (change)="setField(f.key, $any($event.target).value)">
-                      @for (o of f.options; track o) { <option [value]="o" [selected]="o === f.value">{{ o }}</option> }
+                      @for (o of f.options; track o) { <option [value]="o" [selected]="o === f.value">{{ photoLabel(o) }}</option> }
                     </select>
+                    @if (f.key === 'img') {
+                      <span class="upload">or upload a photo: <input type="file" accept="image/*" (change)="upload($event)" aria-label="Upload a photo" /></span>
+                    }
                   } @else if (f.type === 'textarea') {
                     <textarea rows="4" [value]="f.value" (input)="setField(f.key, $any($event.target).value)"></textarea>
                   } @else {
@@ -115,11 +118,11 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                             @switch (c.type) {
                               @case ('name') {
                                 <span class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(row.cells[i]) }}</span>
-                                  @if (p.queue && i === 0) { <button type="button" class="link" (click)="pick(idOf(row.cells)); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
+                                  @if (i === 0) { <button type="button" class="link" (click)="openRow(row); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
                                 </span>
                               }
                               @case ('bold') {
-                                @if (p.queue && i === 0) { <button type="button" class="link" (click)="pick(idOf(row.cells)); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
+                                @if (i === 0) { <button type="button" class="link" (click)="openRow(row); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
                               }
                               @case ('muted') { <span style="color: var(--muted)">{{ row.cells[i] }}</span> }
                               @case ('pill') { <span class="pill" [class]="'pill tone-' + tone(row.cells[i])">{{ row.cells[i] }}</span> }
@@ -181,6 +184,19 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                     @for (e of store.log().slice(0, 4); track $index) { <span style="font-size: 13px; color: var(--text)"><b style="font-weight: 500; color: var(--ink)">{{ e.who }}</b> {{ e.text }}</span> }
                   </div>
                 }
+              </section>
+            }
+
+            @if (record(); as v) {
+              <section class="card stack rise" style="flex: 1 1 300px; gap: 12px" aria-labelledby="v-h" aria-live="polite">
+                <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px; flex-wrap: nowrap">
+                  <h2 id="v-h" style="font-size: 18px">{{ v.title }}</h2>
+                  <button type="button" class="btn small" (click)="viewing.set(null)">Close</button>
+                </div>
+                <dl class="facts">
+                  @for (f of v.facts; track f[0]) { <div><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div> }
+                </dl>
+                @if (p.rowAction && canWrite() && editable()) { <button type="button" class="btn small primary" style="align-self: flex-start" (click)="startEdit(v.idx)">{{ p.rowAction }}</button> }
               </section>
             }
 
@@ -251,6 +267,8 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
     .tile .zoom { aspect-ratio: 16 / 9; } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .facts { margin: 0; display: flex; flex-direction: column; gap: 10px; } .facts div { display: flex; flex-direction: column; gap: 2px; } .facts dt { font-size: 12px; color: var(--muted); } .facts dd { margin: 0; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+    .upload { font-size: 12px; color: var(--muted); }
     tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--blue-50); }
     .link { min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; }
     .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted); }
@@ -264,6 +282,9 @@ export class ConfigPage {
   private readonly pages = inject(PageStore);
   private readonly data = inject(PageData);
   private readonly opened = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('open'))), { initialValue: null });
+  private readonly asked = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('q') ?? '')), { initialValue: '' });
+  /** The row being read in the side panel, on pages that are not queues. */
+  protected readonly viewing = signal<number | null>(null);
   protected readonly store = inject(WorkflowStore);
   protected readonly stages = REQUEST_STAGES;
   private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '' }))), { initialValue: { tab: '', sub: '' } });
@@ -283,7 +304,8 @@ export class ConfigPage {
     // A different page starts clean.
     effect(() => {
       this.key();
-      this.query.set('');
+      this.query.set(this.asked());
+      this.viewing.set(null);
       this.status.set('All');
       this.editor.set(null);
       this.saved.set('');
@@ -400,7 +422,7 @@ export class ConfigPage {
     else fields.push({ key: 'sub', label: 'Caption', value: c.sub ?? '', options: null });
     if ((this.page()?.cards ?? []).some((x) => x.tag)) fields.push({ key: 'tag', label: 'Category', value: c.tag ?? '', options: null });
     if (statuses.length) fields.push({ key: 'status', label: 'Status', value: c.status ?? statuses[0], options: Array.from(new Set([...statuses, 'Draft'])) });
-    if ((this.page()?.cards ?? []).every((x) => !x.img || PHOTOS.includes(x.img))) fields.push({ key: 'img', label: 'Photo (LGU photos)', value: c.img ?? PHOTOS[0], options: PHOTOS });
+    if ((this.page()?.cards ?? []).some((x) => x.img)) fields.push({ key: 'img', label: 'Photo', value: c.img ?? PHOTOS[0], options: c.img && !PHOTOS.includes(c.img) ? [c.img, ...PHOTOS] : PHOTOS });
     return [...fields, ...this.extraFields(c.extra ?? {})];
   }
 
@@ -408,6 +430,22 @@ export class ConfigPage {
     const c = this.cards()[idx];
     this.editor.set({ kind: 'card', idx, title: (this.page()?.rowAction ?? 'Edit') + ': ' + c.title, fields: this.cardFields(c) });
     this.saved.set('');
+  }
+
+  protected photoLabel(o: string) {
+    return o.startsWith('data:') ? 'Uploaded photo (this session)' : o.replace(/^img\//, '');
+  }
+
+  /** Reads a chosen image into the form. It stays in this browser tab; nothing is sent anywhere. */
+  protected upload(event: Event) {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      this.editor.update((e) => (e ? { ...e, fields: e.fields.map((f) => (f.key === 'img' ? { ...f, value: url, options: [url, ...(f.options ?? []).filter((o) => !o.startsWith('data:'))] } : f)) } : e));
+    };
+    reader.readAsDataURL(file);
   }
 
   protected setField(key: string, value: string) {
@@ -484,6 +522,25 @@ export class ConfigPage {
   protected pick(id: string) {
     this.picked.set(id);
   }
+
+  /** A queue row selects the record; any other row opens it to read. */
+  protected openRow(row: { cells: Row; idx: number }) {
+    if (this.page()?.queue) this.pick(this.idOf(row.cells));
+    else this.viewing.set(row.idx);
+  }
+
+  /** Every field of the row being read, with its extra form values. */
+  protected readonly record = computed(() => {
+    const p = this.page();
+    const idx = this.viewing();
+    if (idx === null || !p?.cols || p.queue) return null;
+    const row = this.scoped().find((r) => r.idx === idx);
+    if (!row) return null;
+    const extras = this.pages.extras(this.key(), String(row.cells[0]));
+    const facts: [string, string][] = p.cols.map((c, i): [string, string] => [c.head, String(row.cells[i])]);
+    for (const f of p.form ?? []) if (extras[f.key]) facts.push([f.label, f.type === 'date' ? fmtDate(extras[f.key]) : extras[f.key]]);
+    return { idx, title: String(row.cells[0]), facts: facts.slice(1) };
+  });
 
   /** The selected record, with the steps this person may take on it. */
   protected readonly detail = computed(() => {

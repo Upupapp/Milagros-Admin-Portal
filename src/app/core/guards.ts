@@ -3,6 +3,12 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AccessService, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
 
+/** The portal needs a signed-in person. */
+export const authGuard: CanActivateFn = () => (inject(AccessService).signedIn() ? true : inject(Router).createUrlTree(['/sign-in']));
+
+/** Someone already signed in skips the sign-in screen. */
+export const guestGuard: CanActivateFn = () => (inject(AccessService).signedIn() ? inject(Router).createUrlTree(['/']) : true);
+
 /** Sends a person to the first sub function they were given. */
 export const homeRedirect: CanActivateFn = () => {
   const access = inject(AccessService);

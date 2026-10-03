@@ -38,7 +38,7 @@ Node 24 (`.nvmrc`).
 - Custom pages: `dashboard`, `admin-users`, `access-editor`, `duplicates`, `id-template`, `broadcasts`.
 - `layout/shell.ts` is the sidebar and top bar.
 
-**Try the access model:** "View the portal as" in the top bar switches to a sample staff member. The
+**Try the access model:** sign in as any sample account, or sign in as the Super Admin and use "View the portal as" in the top bar. The
 sidebar, the sub function pills, the table rows and the buttons all change to what that person was given.
 Edit a person under Access control › Permissions and switch to them to see the result.
 

@@ -9,7 +9,7 @@ async function open(url: string, as = 'sa') {
   localStorage.clear();
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   const harness = await RouterTestingHarness.create();
-  TestBed.inject(AccessService).viewAs(as);
+  TestBed.inject(AccessService).signIn(as);
   await harness.navigateByUrl(url);
   harness.detectChanges();
   const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;

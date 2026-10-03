@@ -8,7 +8,7 @@ async function open(url: string, as = 'sa') {
   localStorage.clear();
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   const harness = await RouterTestingHarness.create();
-  TestBed.inject(AccessService).viewAs(as);
+  TestBed.inject(AccessService).signIn(as);
   await harness.navigateByUrl(url);
   harness.detectChanges();
   const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;
@@ -103,7 +103,7 @@ describe('addresses', () => {
     const { go } = await open('/dokyu/no-such-page');
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/not-found');
-    TestBed.inject(AccessService).viewAs('editor1');
+    TestBed.inject(AccessService).signIn('editor1');
     await go('/dokyu/request-queue');
     expect(router.url).toBe('/no-access');
   });

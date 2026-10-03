@@ -1,0 +1,125 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
+import { AccessService } from '../core/access';
+
+async function start(as: string | null, url = '/') {
+  localStorage.clear();
+  sessionStorage.clear();
+  TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+  const harness = await RouterTestingHarness.create();
+  const access = TestBed.inject(AccessService);
+  if (as) access.signIn(as);
+  else access.signOut();
+  await harness.navigateByUrl(url);
+  harness.detectChanges();
+  const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;
+  const q = <T extends Element>(sel: string) => Array.from(body.querySelectorAll<T>(sel));
+  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
+  const settle = async () => { await new Promise((r) => setTimeout(r, 60)); harness.detectChanges(); };
+  return { harness, body, q, click, settle, access, router: TestBed.inject(Router), go: async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); } };
+}
+const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+
+describe('signing in', () => {
+  it('sends anyone not signed in to the sign-in screen, whatever address they type', async () => {
+    const { router, go } = await start(null, '/dokyu/request-queue');
+    expect(router.url).toBe('/sign-in');
+    await go('/access/permissions');
+    expect(router.url).toBe('/sign-in');
+  });
+
+  it('lists the sample accounts and enters as the chosen one', async () => {
+    const { q, click, settle, router, access } = await start(null);
+    const accounts = q('.acct').map(text);
+    expect(accounts).toHaveLength(5);
+    expect(accounts[1]).toContain('MSWDO Staff 2');
+    expect(accounts[1]).toContain('3 of 14 tabs');
+    click(q('.acct')[1]);
+    await settle();
+    expect(access.signedIn()!.id).toBe('mswdo2');
+    expect(router.url).toBe('/residents/resident-registry');
+  });
+
+  it('signs out back to the sign-in screen', async () => {
+    const { q, click, settle, router, access } = await start('sa');
+    click(q('header.top .btn').find((b) => text(b) === 'Sign out')!);
+    await settle();
+    expect(access.signedIn()).toBeNull();
+    expect(router.url).toBe('/sign-in');
+  });
+
+  it('lets only the Super Admin view the portal as someone else', async () => {
+    const staff = await start('mswdo2');
+    expect(staff.q('.viewas select')).toHaveLength(0);
+    staff.access.viewAs('sa');
+    expect(staff.access.current().id).toBe('mswdo2');
+    TestBed.resetTestingModule();
+    const sa = await start('sa');
+    expect(sa.q('.viewas select')).toHaveLength(1);
+    sa.access.viewAs('viewer');
+    sa.harness.detectChanges();
+    expect(text(sa.q('.viewing')[0])).toContain('viewing the portal as Auditor');
+  });
+});
+
+describe('global search', () => {
+  it('finds pages and records, and links a queue record straight to it', async () => {
+    const { q, go } = await start('sa');
+    await go('/search?q=DOK-1188');
+    const hits = q('main .hit');
+    expect(hits.some((h) => text(h).includes('Barangay Clearance') && text(h).includes('Dokyu › Request queue'))).toBe(true);
+    expect(hits.find((h) => text(h).includes('Request queue'))!.getAttribute('href')).toBe('/dokyu/request-queue?open=DOK-1188');
+    await go('/search?q=fees');
+    expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/fees')).toBe(true);
+  });
+
+  it('never shows what the person cannot open', async () => {
+    const { q, go } = await start('mswdo2');
+    await go('/search?q=Perlita');
+    const hits = q('main .hit').map(text);
+    // Perlita is in Matanglad; MSWDO Staff 2 sees only Tawad and Bacolod.
+    expect(hits).toEqual([]);
+    await go('/search?q=Tawad');
+    expect(q('main .hit').length).toBeGreaterThan(0);
+    expect(q('main .hit').every((h) => /Residents|Dokyu|Tulong/.test(text(h)))).toBe(true);
+    await go('/search?q=permissions');
+    expect(q('main .hit')).toHaveLength(0);
+  });
+});
+
+describe('reading a record', () => {
+  it('opens any row in a side panel, for a view-only person too', async () => {
+    const { q, click, go } = await start('viewer');
+    await go('/tulong/programs');
+    click(q('main tbody .link')[0]);
+    const panel = q('main [aria-labelledby="v-h"]')[0];
+    expect(text(panel)).toContain('Medical AICS');
+    expect(text(panel)).toContain('Hospital bill, medicine or lab costs');
+    expect(panel.querySelector('.btn.primary')).toBeNull(); // no edit for view-only
+  });
+});
+
+describe('alerts and uploads', () => {
+  it('shows how many records are waiting, linking to the work queue', async () => {
+    const { q } = await start('sa');
+    const bell = q('header.top .bell')[0];
+    expect(bell.getAttribute('href')).toBe('/dashboard/my-work-queue');
+    expect(Number(text(bell))).toBeGreaterThan(0);
+  });
+
+  it('takes an uploaded photo for a Home banner', async () => {
+    const { q, click, settle, go } = await start('sa');
+    await go('/app-content/home-banners');
+    click(q('main .tile')[0].querySelector('.btn')!);
+    const input = q<HTMLInputElement>('main .editor input[type=file]')[0];
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'new.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 30));
+    await settle();
+    click(q('main .editor .btn.primary')[0]);
+    expect(q<HTMLImageElement>('main .tile img')[0].getAttribute('src')).toMatch(/^data:image\/png/);
+  });
+});

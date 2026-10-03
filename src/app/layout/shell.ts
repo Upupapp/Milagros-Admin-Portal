@@ -5,6 +5,7 @@ import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
+import { PageData } from '../core/page-data';
 import { Icon, initials } from '../core/ui';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
@@ -58,19 +59,44 @@ import { Icon, initials } from '../core/ui';
               @for (b of barangays(); track b) { <option [value]="b">Brgy. {{ b }}</option> }
             </select>
           </label>
-          <label class="field viewas">
-            <span class="sr-only">View the portal as</span>
-            <span class="avatar tone-navy">{{ myInitials() }}</span>
-            <select [value]="access.current().id" (change)="viewAs($any($event.target).value)">
-              @for (p of access.all(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
-            </select>
-          </label>
+          <form class="gsearch" role="search" (submit)="search($event, box.value)">
+            <label class="sr-only" for="gsearch">Search the portal</label>
+            <app-icon name="search" [size]="16" />
+            <input #box id="gsearch" type="search" placeholder="Search pages and records" />
+          </form>
+          @if (canSeeQueue()) {
+            <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() + ' records waiting in my work queue'">
+              <app-icon name="bell" />@if (waiting()) { <span>{{ waiting() }}</span> }
+            </a>
+          }
+          @if (access.signedIn()?.superAdmin) {
+            <label class="field viewas">
+              <span class="sr-only">View the portal as</span>
+              <span class="avatar tone-navy">{{ myInitials() }}</span>
+              <select [value]="access.current().id" (change)="viewAs($any($event.target).value)">
+                @for (p of access.all(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
+              </select>
+            </label>
+          } @else {
+            <div class="me"><span class="avatar tone-navy">{{ myInitials() }}</span><div><b>{{ access.current().name }}</b><small>{{ access.current().role }}</small></div></div>
+          }
+          <button type="button" class="btn small" (click)="signOut()">Sign out</button>
         </header>
+        @if (access.viewingAs()) {
+          <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. <button type="button" (click)="viewAs(access.signedIn()!.id)">Back to my own view</button></p>
+        }
         <main id="main" tabindex="-1"><router-outlet /></main>
       </div>
     </div>
   `,
   styles: `
+    .gsearch { position: relative; display: flex; align-items: center; flex: 1 1 200px; max-width: 300px; color: var(--muted); } .gsearch app-icon { position: absolute; left: 12px; }
+    .gsearch input { width: 100%; min-height: 44px; padding: 0 12px 0 36px; border-radius: 12px; border: 1px solid #e2e8f0; background: var(--paper); color: var(--ink); font-size: 13px; }
+    .bell { position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid #e2e8f0; color: var(--text); display: flex; align-items: center; justify-content: center; }
+    .bell span { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--gold); color: var(--ink); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+    .me { display: flex; align-items: center; gap: 10px; } .me b { display: block; font-size: 13px; font-weight: 500; } .me small { font-size: 12px; color: var(--muted); }
+    .viewing { padding: 10px 28px; background: var(--gold-50); color: var(--gold-800); font-size: 13px; } .viewing button { min-height: 32px; border: 0; background: transparent; color: var(--blue); font-size: 13px; text-decoration: underline; cursor: pointer; }
+
     .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 10; padding: 10px 14px; border-radius: 10px; background: var(--white); }
     .shell { min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; }
     .side { flex: 1 1 248px; max-width: 280px; padding: 20px 14px 24px; background: var(--navy); color: var(--white); display: flex; flex-direction: column; gap: 6px; }
@@ -148,6 +174,20 @@ export class Shell {
 
   protected toggle(label: string) {
     this.shut.update((s) => ({ ...s, [label]: !s[label] }));
+  }
+
+  private readonly data = inject(PageData);
+  protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
+  protected readonly waiting = computed(() => (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
+
+  protected search(event: Event, q: string) {
+    event.preventDefault();
+    if (q.trim()) void this.router.navigate(['/search'], { queryParams: { q: q.trim() } });
+  }
+
+  protected signOut() {
+    this.access.signOut();
+    void this.router.navigateByUrl('/sign-in');
   }
 
   protected viewAs(id: string) {

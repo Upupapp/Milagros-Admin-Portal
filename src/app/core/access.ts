@@ -99,6 +99,23 @@ export const PEOPLE: Person[] = [
 ];
 
 const STORE_KEY = 'milagros-admin.people.v1';
+const SESSION_KEY = 'milagros-admin.session.v1';
+
+function loadSession(): string | null {
+  try {
+    return sessionStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveSession(id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(SESSION_KEY, id);
+    else sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Blocked storage only means signing in again after a reload.
+  }
+}
 
 function loadPeople(): Person[] {
   try {
@@ -136,7 +153,7 @@ export class AccessService {
 
   remove(id: string) {
     if (PEOPLE.some((p) => p.id === id)) return; // the sample people stay
-    if (this.currentId() === id) this.viewAs('sa');
+    if (this.currentId() === id) this.currentId.set(this.signedInId() ?? 'sa');
     this.people.update((list) => list.filter((p) => p.id !== id));
   }
 
@@ -145,7 +162,9 @@ export class AccessService {
     this.people.set(structuredClone(PEOPLE));
   }
 
-  private readonly currentId = signal('sa');
+  /** Who signed in. `null` shows the sign-in screen. Kept for the browser tab's session. */
+  private readonly signedInId = signal<string | null>(loadSession());
+  private readonly currentId = signal(this.signedInId() ?? 'sa');
   /** The Super Admin's own dashboard filter: 'ALL' or one barangay. */
   readonly scopeFilter = signal<string>('ALL');
 
@@ -153,7 +172,28 @@ export class AccessService {
   readonly current = computed(() => this.people().find((p) => p.id === this.currentId()) ?? this.people()[0]);
   readonly tabs = computed(() => TABS.filter((tab) => canOpenTab(this.current(), tab.key)));
 
+  readonly signedIn = computed(() => this.people().find((p) => p.id === this.signedInId()) ?? null);
+  /** True while the Super Admin is looking at the portal as someone else. */
+  readonly viewingAs = computed(() => !!this.signedInId() && this.signedInId() !== this.currentId());
+
+  signIn(id: string) {
+    if (!this.people().some((p) => p.id === id)) return;
+    this.signedInId.set(id);
+    this.currentId.set(id);
+    this.scopeFilter.set('ALL');
+    saveSession(id);
+  }
+
+  signOut() {
+    this.signedInId.set(null);
+    this.currentId.set('sa');
+    this.scopeFilter.set('ALL');
+    saveSession(null);
+  }
+
+  /** Only the Super Admin may look at the portal as another person. */
   viewAs(id: string) {
+    if (!this.signedIn()?.superAdmin) return;
     this.currentId.set(id);
     this.scopeFilter.set('ALL');
   }

@@ -17,6 +17,8 @@ Rules:
 - Balita & Events, App content, Directory, Access control and System settings hold no barangay data, so a
   barangay scope does not narrow them.
 - The Super Admin always has everything and cannot be edited.
+- Nobody reaches the portal without signing in. Only the Super Admin can view the portal as someone else.
+- Search returns only pages and records the person can open.
 - A person only sees their tabs in the sidebar and their sub functions as pills; a typed address they were
   not given goes to "No access".
 - Table rows are limited to the person's barangays and, for Dokyu, Tulong and Digital ID, to items they can View.
