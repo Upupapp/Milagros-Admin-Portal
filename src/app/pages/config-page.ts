@@ -1,25 +1,83 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../core/access';
+import { BARANGAYS } from '../core/barangays';
+import { download, toCsv } from '../core/csv';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
+import { Card, Col } from '../core/page-config';
+import { PageStore } from '../core/page-store';
 import { pageFor } from '../core/pages';
-import { initials, toneOf } from '../core/ui';
+import { Icon, initials, toneOf } from '../core/ui';
 import { REQUEST_STAGES, WorkflowStore, nextSteps, stageOf } from '../core/workflow';
 import { PageFrame } from './page-frame';
 
-/** Renders any sub function from its PageConfig, narrowed to what the current person may see. */
+type Row = (string | number)[];
+interface Field { key: string; label: string; value: string; options: string[] | null }
+interface Editor { kind: 'row' | 'card'; idx: number; title: string; fields: Field[] }
+
+const PHOTOS = ['img/hero.jpg', 'img/banner1.jpg', 'img/banner2.jpg', 'img/banner3.jpg', 'img/pagdangan.jpg', 'img/parish.jpg', 'img/coast.jpg', 'img/park.jpg'];
+/** Sample checks shown when verifying a resident: [ID photo, address, duplicates]. */
+const CHECKS: Record<string, [boolean, boolean, boolean]> = {
+  'Nicanor Sarmiento': [true, true, false], 'Anacleto Dimaculangan': [true, false, true], 'Sample Resident 05': [false, true, true],
+};
+
+/** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
   selector: 'app-config-page',
-  imports: [PageFrame],
+  imports: [PageFrame, Icon],
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
-        <app-page-frame [tab]="t" [active]="slug()" [title]="p.sub" [desc]="p.desc" [stats]="p.stats" [action]="canWrite() ? (p.action ?? '') : ''" />
+        <app-page-frame [tab]="t" [active]="slug()" [title]="p.sub" [desc]="p.desc" [stats]="p.stats" />
 
-        @if (narrowed()) {
-          <p class="notice rise">{{ narrowed() }}</p>
+        <div class="toolbar rise">
+          @if (p.cols) {
+            <label class="search">
+              <span class="sr-only">Search this page</span>
+              <app-icon name="search" [size]="16" />
+              <input type="search" [value]="query()" (input)="query.set($any($event.target).value)" placeholder="Search this page" />
+            </label>
+            @if (statuses().length > 1) {
+              <div class="wrap" style="gap: 6px" role="group" aria-label="Filter by status">
+                @for (s of ['All'].concat(statuses()); track s) {
+                  <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button>
+                }
+              </div>
+            }
+          }
+          <span style="flex: 1"></span>
+          @if (p.cols) { <button type="button" class="btn small" (click)="exportCsv()"><app-icon name="doc" [size]="16" />Export CSV</button> }
+          @if (canWrite() && addLabel()) { <button type="button" class="btn small primary" (click)="startAdd()">{{ addLabel() }}</button> }
+        </div>
+
+        @if (narrowed()) { <p class="notice rise">{{ narrowed() }}</p> }
+        @if (saved()) { <p class="notice ok" role="status">{{ saved() }}</p> }
+
+        @if (editor(); as e) {
+          <section class="card stack editor rise" aria-labelledby="e-h">
+            <h2 id="e-h">{{ e.title }}</h2>
+            <div class="fields">
+              @for (f of e.fields; track f.key) {
+                <label class="field">{{ f.label }}
+                  @if (f.options) {
+                    <select [value]="f.value" (change)="setField(f.key, $any($event.target).value)">
+                      @for (o of f.options; track o) { <option [value]="o" [selected]="o === f.value">{{ o }}</option> }
+                    </select>
+                  } @else {
+                    <input type="text" [value]="f.value" (input)="setField(f.key, $any($event.target).value)" />
+                  }
+                </label>
+              }
+            </div>
+            <div class="wrap" style="gap: 8px">
+              <button type="button" class="btn primary" [disabled]="!editorValid()" (click)="save()">Save</button>
+              <button type="button" class="btn" (click)="editor.set(null)">Cancel</button>
+              @if (e.idx >= 0) { <button type="button" class="btn danger" (click)="remove()">Remove</button> }
+            </div>
+            <span class="muted">Saved for this session only. There is no backend yet.</span>
+          </section>
         }
 
         @if (p.cols) {
@@ -27,7 +85,7 @@ import { PageFrame } from './page-frame';
             <section class="card stack rise d2" style="flex: 999 1 520px; min-width: 0; gap: 8px" aria-labelledby="t-h">
               <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
                 <h2 id="t-h">{{ p.title }}</h2>
-                <span class="muted">{{ p.hint }}</span>
+                <span class="muted">{{ rows().length }} shown · {{ p.hint }}</span>
               </div>
               <div class="scroll-x">
                 <table style="min-width: 640px">
@@ -38,37 +96,37 @@ import { PageFrame } from './page-frame';
                     </tr>
                   </thead>
                   <tbody>
-                    @for (r of rows(); track $index) {
-                      <tr [class.sel]="p.queue && idOf(r) === selectedId()" [class.pick]="!!p.queue" (click)="p.queue && pick(idOf(r))">
+                    @for (row of rows(); track row.idx) {
+                      <tr [class.sel]="p.queue && idOf(row.cells) === selectedId()" [class.pick]="!!p.queue" (click)="p.queue && pick(idOf(row.cells))">
                         @for (c of p.cols; track c.key; let i = $index) {
                           <td>
                             @switch (c.type) {
                               @case ('name') {
-                                <span class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(r[i]) }}</span><span style="font-weight: 500">{{ r[i] }}</span></span>
+                                <span class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(row.cells[i]) }}</span>
+                                  @if (p.queue && i === 0) { <button type="button" class="link" (click)="pick(idOf(row.cells)); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
+                                </span>
                               }
                               @case ('bold') {
-                                @if (p.queue && i === 0) { <button type="button" class="link" (click)="pick(idOf(r)); $event.stopPropagation()">{{ r[i] }}</button> } @else { <span style="font-weight: 500">{{ r[i] }}</span> }
+                                @if (p.queue && i === 0) { <button type="button" class="link" (click)="pick(idOf(row.cells)); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
                               }
-                              @case ('muted') { <span style="color: var(--muted)">{{ r[i] }}</span> }
-                              @case ('pill') { <span class="pill" [class]="'pill tone-' + tone(r[i])">{{ r[i] }}</span> }
+                              @case ('muted') { <span style="color: var(--muted)">{{ row.cells[i] }}</span> }
+                              @case ('pill') { <span class="pill" [class]="'pill tone-' + tone(row.cells[i])">{{ row.cells[i] }}</span> }
                               @case ('bar') {
-                                <span class="wrap" style="align-items: center; gap: 10px; flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="r[r.length - 1]" style="background: var(--blue-300)"></span></span><span style="color: var(--slate)">{{ r[i] }}</span></span>
+                                <span class="wrap" style="align-items: center; gap: 10px; flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="row.cells[row.cells.length - 1]" style="background: var(--blue-300)"></span></span><span style="color: var(--slate)">{{ row.cells[i] }}</span></span>
                               }
-                              @default { <span style="color: var(--slate)">{{ r[i] }}</span> }
+                              @default { <span style="color: var(--slate)">{{ row.cells[i] }}</span> }
                             }
                           </td>
                         }
                         @if (p.rowAction && canWrite()) {
-                          <td style="text-align: right"><button type="button" class="btn small">{{ p.rowAction }}</button></td>
+                          <td style="text-align: right"><button type="button" class="btn small" (click)="startEdit(row.idx); $event.stopPropagation()">{{ p.rowAction }}</button></td>
                         }
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
-              @if (!rows().length) {
-                <p class="empty">Nothing here for your barangays and items.</p>
-              }
+              @if (!rows().length) { <p class="empty">Nothing matches here. Clear the search or filter, or check your barangays and items.</p> }
               @if (p.note) { <p class="muted" style="line-height: 1.5; margin-top: 6px">{{ p.note }}</p> }
             </section>
 
@@ -82,10 +140,18 @@ import { PageFrame } from './page-frame';
                 <span class="pill" [class]="'pill tone-' + tone(d.status)" style="align-self: flex-start">{{ d.status }}</span>
                 @if (d.stage >= 0) {
                   <ol class="steps">
-                    @for (st of stages; track st; let i = $index) {
-                      <li [class.done]="i <= d.stage" [class.now]="i === d.stage"><span class="dot"></span>{{ st }}</li>
-                    }
+                    @for (st of stages; track st; let i = $index) { <li [class.done]="i <= d.stage" [class.now]="i === d.stage"><span class="dot"></span>{{ st }}</li> }
                   </ol>
+                }
+                @if (d.checks.length) {
+                  <div class="stack" style="gap: 10px">
+                    @for (c of d.checks; track c.label) {
+                      <div class="wrap" style="align-items: center; gap: 10px; font-size: 13px; flex-wrap: nowrap">
+                        <span class="chip" [class]="'chip tone-' + (c.ok ? 'green' : 'gold')" style="width: 26px; height: 26px; border-radius: 8px"><app-icon [name]="c.ok ? 'tick' : 'alert'" [size]="14" /></span>
+                        <span style="flex: 1; color: var(--text)">{{ c.label }}</span><span class="muted">{{ c.note }}</span>
+                      </div>
+                    }
+                  </div>
                 }
                 @if (d.steps.length) {
                   <div class="wrap" style="gap: 8px">
@@ -111,9 +177,7 @@ import { PageFrame } from './page-frame';
                 <h2 id="s-h">{{ side.title }}</h2>
                 @for (x of side.items; track x[0]) {
                   <div class="stack" style="gap: 6px">
-                    <div class="wrap" style="justify-content: space-between; gap: 10px; font-size: 13px; flex-wrap: nowrap">
-                      <span style="color: var(--text)">{{ x[0] }}</span><span style="font-weight: 500; text-align: right">{{ x[1] }}</span>
-                    </div>
+                    <div class="wrap" style="justify-content: space-between; gap: 10px; font-size: 13px; flex-wrap: nowrap"><span style="color: var(--text)">{{ x[0] }}</span><span style="font-weight: 500; text-align: right">{{ x[1] }}</span></div>
                     @if (x.length > 2) { <div class="track"><span class="grow" [style.width.%]="x[2]"></span></div> }
                   </div>
                 }
@@ -125,11 +189,9 @@ import { PageFrame } from './page-frame';
 
         @if (p.cards) {
           <section class="cards" [attr.aria-label]="p.sub">
-            @for (c of p.cards; track c.title) {
+            @for (c of cards(); track $index; let i = $index) {
               <article class="tile rise lift d2">
-                @if (c.img) {
-                  <div class="zoom" [class.round]="!c.tag || c.lines"><img [src]="c.img" [alt]="c.alt ?? ''" loading="lazy" /></div>
-                }
+                @if (c.img) { <div class="zoom"><img [src]="c.img" [alt]="c.alt ?? ''" loading="lazy" /></div> }
                 <div class="stack" style="gap: 8px; padding: 16px">
                   <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
                     @if (c.tag) { <span class="pill plain tone-blue" style="font-weight: 400">{{ c.tag }}</span> }
@@ -137,10 +199,16 @@ import { PageFrame } from './page-frame';
                   </div>
                   <h2 style="font-size: 15px; font-weight: 500; line-height: 1.4">{{ c.title }}</h2>
                   @if (c.sub) { <span style="font-size: 13px; color: var(--slate)">{{ c.sub }}</span> }
-                  @for (line of c.lines ?? []; track line; let first = $first) {
+                  @for (line of c.lines ?? []; track $index; let first = $first) {
                     <span [style.font-weight]="first ? 500 : 400" [style.color]="first ? 'var(--ink)' : 'var(--slate)'" style="font-size: 13px">{{ line }}</span>
                   }
-                  @if (p.rowAction && canWrite()) { <button type="button" class="btn small" style="align-self: flex-start">{{ p.rowAction }}</button> }
+                  @if (canWrite()) {
+                    <div class="wrap" style="gap: 8px">
+                      <button type="button" class="btn small" (click)="startEditCard(i)">{{ p.rowAction || 'Edit' }}</button>
+                      <button type="button" class="btn small" [disabled]="i === 0" (click)="moveCard(i, -1)" [attr.aria-label]="'Move ' + c.title + ' earlier'">Earlier</button>
+                      <button type="button" class="btn small" [disabled]="i === cards().length - 1" (click)="moveCard(i, 1)" [attr.aria-label]="'Move ' + c.title + ' later'">Later</button>
+                    </div>
+                  }
                 </div>
               </article>
             }
@@ -154,12 +222,19 @@ import { PageFrame } from './page-frame';
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: 18px; }
-    .notice { padding: 10px 14px; border-radius: 12px; background: var(--blue-50); color: var(--blue-800); font-size: 13px; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
+    .search input { width: 100%; min-height: 40px; padding: 0 12px 0 36px; border-radius: 10px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 13px; }
+    .filter { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: 12px; cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
+    .notice { padding: 10px 14px; border-radius: 12px; background: var(--blue-50); color: var(--blue-800); font-size: 13px; } .notice.ok { background: var(--green-50); color: var(--green); }
     .empty { padding: 14px; border-radius: 12px; background: var(--paper); color: var(--muted); font-size: 13px; }
+    .editor { gap: 14px; border-color: var(--blue-100); box-shadow: 0 12px 28px rgba(11, 23, 48, .08); }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--slate); }
+    .field input, .field select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
-    .tile .zoom { aspect-ratio: 16 / 9; }
-    .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tile .zoom { aspect-ratio: 16 / 9; } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
     tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--blue-50); }
     .link { min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; }
     .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted); }
@@ -170,14 +245,32 @@ import { PageFrame } from './page-frame';
 export class ConfigPage {
   private readonly route = inject(ActivatedRoute);
   private readonly access = inject(AccessService);
+  private readonly pages = inject(PageStore);
   protected readonly store = inject(WorkflowStore);
   protected readonly stages = REQUEST_STAGES;
-  private readonly picked = signal<string | null>(null);
   private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '' }))), { initialValue: { tab: '', sub: '' } });
 
   protected readonly tab = computed(() => tabByKey(this.params().tab));
   protected readonly slug = computed(() => this.params().sub);
   protected readonly page = computed(() => pageFor(this.params().tab, this.params().sub));
+  private readonly key = computed(() => this.params().tab + '/' + this.params().sub);
+
+  protected readonly query = signal('');
+  protected readonly status = signal('All');
+  protected readonly editor = signal<Editor | null>(null);
+  protected readonly saved = signal('');
+  private readonly picked = signal<string | null>(null);
+
+  constructor() {
+    // A different page starts clean.
+    effect(() => {
+      this.key();
+      this.query.set('');
+      this.status.set('All');
+      this.editor.set(null);
+      this.saved.set('');
+    });
+  }
 
   /** True when the person has any action beyond View on this tab. */
   protected readonly canWrite = computed(() => {
@@ -186,47 +279,189 @@ export class ConfigPage {
     return Object.values(p.tabs[this.params().tab]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
   });
 
-  /** Rows the person may see: their barangays, and the items they were granted. */
-  protected readonly rows = computed(() => {
-    const p = this.page();
-    const tab = this.tab();
-    if (!p?.cols || !tab) return [];
-    const person = this.access.current();
-    const brgyCol = p.cols.findIndex((c) => c.key === 'barangay');
-    const itemCol = p.cols.findIndex((c) => c.key === 'item');
-    const allowed = this.access.barangaysFor(tab);
-    const hasItems = !!TAB_ITEMS[tab.key];
-    const statusCol = p.cols.findIndex((c) => c.key === 'status');
-    const idCol = p.queue ? p.cols.findIndex((c) => c.key === p.queue!.id) : -1;
-    return (p.rows ?? [])
-      .filter((r) => {
-        if (allowed && brgyCol >= 0 && !allowed.includes(String(r[brgyCol]))) return false;
-        if (hasItems && itemCol >= 0 && !can(person, tab.key, String(r[itemCol]), 'View')) return false;
-        return true;
-      })
-      .map((r) => {
-        if (idCol < 0 || statusCol < 0) return r;
-        const copy = [...r];
-        copy[statusCol] = this.store.statusOf(this.recordKey(String(r[idCol])), String(r[statusCol]));
-        return copy;
-      });
+  /** The banner action becomes "add" unless it is an export or a one-off. */
+  protected readonly addLabel = computed(() => {
+    const a = this.page()?.action ?? '';
+    return /^(Export|Download|Run|Publish)/.test(a) || !a ? '' : a;
   });
-
-  private recordKey(id: string) {
-    return this.params().tab + '/' + this.params().sub + '/' + id;
-  }
 
   private col(key: string) {
     return this.page()?.cols?.findIndex((c) => c.key === key) ?? -1;
   }
 
-  protected idOf(r: (string | number)[]) {
+  /** Rows the person may see (their barangays and items), with this session's edits and status changes. */
+  private readonly scoped = computed(() => {
     const p = this.page();
-    return p?.queue ? String(r[this.col(p.queue.id)]) : '';
+    const tab = this.tab();
+    if (!p?.cols || !tab) return [];
+    const person = this.access.current();
+    const brgyCol = this.col('barangay');
+    const itemCol = this.col('item');
+    const statusCol = this.col('status');
+    const idCol = p.queue ? this.col(p.queue.id) : -1;
+    const allowed = this.access.barangaysFor(tab);
+    const hasItems = !!TAB_ITEMS[tab.key];
+    let source = this.pages.rows(this.key(), p.rows ?? []);
+    if (this.key() === 'access/audit-log') source = [...this.store.log().map((e): Row => [e.who, e.text.replace(/\.$/, ''), 'This session', 'Just now']), ...source];
+    return source
+      .map((cells, idx) => ({ cells, idx }))
+      .filter(({ cells }) => {
+        if (allowed && brgyCol >= 0 && !allowed.includes(String(cells[brgyCol]))) return false;
+        if (hasItems && itemCol >= 0 && !can(person, tab.key, String(cells[itemCol]), 'View')) return false;
+        return true;
+      })
+      .map(({ cells, idx }) => {
+        if (idCol < 0 || statusCol < 0) return { cells, idx };
+        const copy = [...cells];
+        copy[statusCol] = this.store.statusOf(this.key() + '/' + String(cells[idCol]), String(cells[statusCol]));
+        return { cells: copy, idx };
+      });
+  });
+
+  protected readonly statuses = computed(() => {
+    const i = this.col('status');
+    return i < 0 ? [] : Array.from(new Set(this.scoped().map((r) => String(r.cells[i]))));
+  });
+
+  protected readonly rows = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const want = this.status();
+    const i = this.col('status');
+    const width = this.page()?.cols?.length ?? 0;
+    return this.scoped().filter(({ cells }) => {
+      if (want !== 'All' && i >= 0 && String(cells[i]) !== want) return false;
+      return !q || cells.slice(0, width).some((c) => String(c).toLowerCase().includes(q));
+    });
+  });
+
+  protected readonly cards = computed(() => this.pages.cards(this.key(), this.page()?.cards ?? []));
+
+  protected readonly narrowed = computed(() => {
+    const tab = this.tab();
+    const p = this.page();
+    if (!tab || !p?.cols) return '';
+    const allowed = this.access.barangaysFor(tab);
+    if (allowed && this.col('barangay') >= 0) return allowed.length ? 'Showing only Brgy. ' + allowed.join(', ') + '.' : 'This barangay is outside your scope.';
+    return '';
+  });
+
+  protected exportCsv() {
+    const p = this.page();
+    if (!p?.cols) return;
+    download(this.key().replace('/', '-') + '.csv', toCsv(p.cols.map((c) => c.head), this.rows().map((r) => r.cells.slice(0, p.cols!.length))));
+    this.saved.set('Exported ' + this.rows().length + ' rows. The file holds only what you can see here.');
+  }
+
+  // ----- adding and editing
+
+  private optionsFor(c: Col): string[] | null {
+    const tab = this.tab()!;
+    if (c.key === 'barangay') return this.access.barangaysFor(tab) ?? BARANGAYS.map((b) => b.name);
+    if (c.key === 'item' && TAB_ITEMS[tab.key]) return TAB_ITEMS[tab.key].flatMap((g) => g.items).filter((i) => can(this.access.current(), tab.key, i, 'View'));
+    if (c.type === 'pill') return Array.from(new Set((this.page()?.rows ?? []).map((r) => String(r[this.col(c.key)]))));
+    return null;
+  }
+
+  protected startAdd() {
+    const p = this.page()!;
+    if (p.cols) {
+      this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: p.cols.map((c) => { const options = this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }) });
+    } else {
+      this.editor.set({ kind: 'card', idx: -1, title: this.addLabel(), fields: this.cardFields({ title: '', status: this.cards()[0]?.status }) });
+    }
+    this.saved.set('');
+  }
+
+  protected startEdit(idx: number) {
+    const p = this.page()!;
+    const cells = this.pages.rows(this.key(), p.rows ?? [])[idx];
+    if (!cells || !p.cols) return;
+    this.editor.set({ kind: 'row', idx, title: (p.rowAction ?? 'Edit') + ': ' + cells[0], fields: p.cols.map((c, i) => ({ key: c.key, label: c.head, value: String(cells[i]), options: this.optionsFor(c) })) });
+    this.saved.set('');
+  }
+
+  private cardFields(c: Card): Field[] {
+    const statuses = Array.from(new Set((this.page()?.cards ?? []).map((x) => x.status).filter((x): x is string => !!x)));
+    const fields: Field[] = [{ key: 'title', label: 'Title', value: c.title, options: null }];
+    if (c.lines) c.lines.forEach((line, i) => fields.push({ key: 'line' + i, label: i === 0 ? 'Name' : 'Role or detail', value: line, options: null }));
+    else fields.push({ key: 'sub', label: 'Caption', value: c.sub ?? '', options: null });
+    if ((this.page()?.cards ?? []).some((x) => x.tag)) fields.push({ key: 'tag', label: 'Category', value: c.tag ?? '', options: null });
+    if (statuses.length) fields.push({ key: 'status', label: 'Status', value: c.status ?? statuses[0], options: Array.from(new Set([...statuses, 'Draft'])) });
+    if ((this.page()?.cards ?? []).every((x) => !x.img || PHOTOS.includes(x.img))) fields.push({ key: 'img', label: 'Photo (LGU photos)', value: c.img ?? PHOTOS[0], options: PHOTOS });
+    return fields;
+  }
+
+  protected startEditCard(idx: number) {
+    const c = this.cards()[idx];
+    this.editor.set({ kind: 'card', idx, title: (this.page()?.rowAction ?? 'Edit') + ': ' + c.title, fields: this.cardFields(c) });
+    this.saved.set('');
+  }
+
+  protected setField(key: string, value: string) {
+    this.editor.update((e) => (e ? { ...e, fields: e.fields.map((f) => (f.key === key ? { ...f, value } : f)) } : e));
+  }
+
+  protected readonly editorValid = computed(() => !!this.editor()?.fields[0].value.trim());
+
+  protected save() {
+    const e = this.editor();
+    const p = this.page();
+    if (!e || !p || !this.canWrite() || !this.editorValid()) return;
+    const who = this.access.current().name;
+    const name = e.fields[0].value.trim();
+    if (e.kind === 'row' && p.cols) {
+      const all = [...this.pages.rows(this.key(), p.rows ?? [])];
+      const cells: Row = e.fields.map((f) => f.value.trim());
+      if (p.hasPct) cells.push(e.idx >= 0 ? all[e.idx][all[e.idx].length - 1] : 0);
+      if (e.idx >= 0) all[e.idx] = cells;
+      else all.unshift(cells);
+      this.pages.setRows(this.key(), all);
+    } else {
+      const all = [...this.cards()];
+      const get = (k: string) => e.fields.find((f) => f.key === k)?.value.trim();
+      const base: Card = e.idx >= 0 ? { ...all[e.idx] } : { title: '' };
+      const lines = e.fields.filter((f) => f.key.startsWith('line')).map((f) => f.value.trim());
+      const card: Card = { ...base, title: name, sub: get('sub') ?? base.sub, tag: get('tag') ?? base.tag, status: get('status') ?? base.status, img: get('img') ?? base.img, lines: lines.length ? lines : base.lines };
+      if (get('img') && get('img') !== base.img) card.alt = 'LGU photo for ' + name;
+      if (e.idx >= 0) all[e.idx] = card;
+      else all.unshift(card);
+      this.pages.setCards(this.key(), all);
+    }
+    this.store.log.update((l) => [{ who, text: (e.idx >= 0 ? 'changed ' : 'added ') + name + ' in ' + p.sub + '.' }, ...l].slice(0, 20));
+    this.saved.set((e.idx >= 0 ? 'Saved ' : 'Added ') + name + '.');
+    this.editor.set(null);
+  }
+
+  protected remove() {
+    const e = this.editor();
+    const p = this.page();
+    if (!e || !p || e.idx < 0 || !this.canWrite()) return;
+    const name = e.fields[0].value;
+    if (e.kind === 'row') this.pages.setRows(this.key(), this.pages.rows(this.key(), p.rows ?? []).filter((_, i) => i !== e.idx));
+    else this.pages.setCards(this.key(), this.cards().filter((_, i) => i !== e.idx));
+    this.store.log.update((l) => [{ who: this.access.current().name, text: 'removed ' + name + ' from ' + p.sub + '.' }, ...l].slice(0, 20));
+    this.saved.set('Removed ' + name + '.');
+    this.editor.set(null);
+  }
+
+  protected moveCard(i: number, by: number) {
+    const all = [...this.cards()];
+    const j = i + by;
+    if (j < 0 || j >= all.length || !this.canWrite()) return;
+    [all[i], all[j]] = [all[j], all[i]];
+    this.pages.setCards(this.key(), all);
+    this.saved.set('Moved ' + all[j].title + '. Residents see this order.');
+  }
+
+  // ----- the queue detail
+
+  protected idOf(cells: Row) {
+    const p = this.page();
+    return p?.queue ? String(cells[this.col(p.queue.id)]) : '';
   }
 
   protected readonly selectedId = computed(() => {
-    const ids = this.rows().map((r) => this.idOf(r));
+    const ids = this.rows().map((r) => this.idOf(r.cells));
     const want = this.picked();
     return want && ids.includes(want) ? want : (ids[0] ?? '');
   });
@@ -240,7 +475,7 @@ export class ConfigPage {
     const p = this.page();
     const tab = this.tab();
     if (!p?.queue || !tab) return null;
-    const r = this.rows().find((x) => this.idOf(x) === this.selectedId());
+    const r = this.rows().find((x) => this.idOf(x.cells) === this.selectedId())?.cells;
     if (!r) return null;
     const get = (k: string) => (this.col(k) >= 0 ? String(r[this.col(k)]) : '');
     const person = this.access.current();
@@ -249,12 +484,16 @@ export class ConfigPage {
     const item = TAB_ITEMS[tab.key] ? get('item') : p.sub;
     const steps = nextSteps(tab.key, status).map((s) => ({ ...s, allowed: can(person, tab.key, item, s.action) }));
     const missing = Array.from(new Set(steps.filter((s) => !s.allowed).map((s) => s.action)));
+    const c = CHECKS[get('name')] ?? [true, true, true];
     return {
       id: this.idOf(r),
       title: get('item') || get('title') || get('name'),
       meta: [get('resident'), get('barangay') && 'Brgy. ' + get('barangay'), get('place'), get('idType')].filter(Boolean).join(' · '),
       status,
       stage: tab.key === 'dokyu' || tab.key === 'tulong' ? stageOf(status) : -1,
+      checks: tab.key === 'residents'
+        ? [{ label: 'ID photo matches the selfie', ok: c[0], note: c[0] ? 'Matches' : 'Blurry photo' }, { label: 'Address is in the barangay', ok: c[1], note: c[1] ? 'Confirmed' : 'Purok unclear' }, { label: 'No duplicate account', ok: c[2], note: c[2] ? 'None found' : 'Possible duplicate' }]
+        : [],
       steps,
       blocked: missing.length ? 'You can view this, but your access does not include: ' + missing.join(', ') + '.' : '',
     };
@@ -262,18 +501,8 @@ export class ConfigPage {
 
   protected apply(d: { id: string; title: string }, step: { label: string; to: string; allowed: boolean }) {
     if (!step.allowed) return;
-    this.store.move(this.recordKey(d.id), step.to, this.access.current().name, 'moved ' + d.id + ' ' + d.title + ' to ' + step.to + '.');
+    this.store.move(this.key() + '/' + d.id, step.to, this.access.current().name, 'moved ' + d.id + ' ' + d.title + ' to ' + step.to + '.');
   }
-
-  protected readonly narrowed = computed(() => {
-    const tab = this.tab();
-    const p = this.page();
-    if (!tab || !p?.cols) return '';
-    const allowed = this.access.barangaysFor(tab);
-    const hasBrgy = p.cols.some((c) => c.key === 'barangay');
-    if (allowed && hasBrgy) return allowed.length ? 'Showing only Brgy. ' + allowed.join(', ') + '.' : 'This barangay is outside your scope.';
-    return '';
-  });
 
   protected tone = (v: string | number) => toneOf(String(v));
   protected initialsOf = (v: string | number) => initials(String(v));

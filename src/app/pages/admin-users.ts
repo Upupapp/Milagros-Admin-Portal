@@ -10,7 +10,7 @@ import { PageFrame } from './page-frame';
   selector: 'app-admin-users',
   imports: [PageFrame, Icon],
   template: `
-    <app-page-frame [tab]="tab" active="admin-users" title="Admin users" [stats]="stats()" action="Invite an admin"
+    <app-page-frame [tab]="tab" active="admin-users" title="Admin users" [stats]="stats()" action="Invite an admin" (act)="invite()"
       desc="Everyone who can sign in to this portal. Open a person to choose their tabs, sub functions, items, and whether they see the whole LGU or only some barangays." />
     <section class="card stack rise d2" style="gap: 8px" aria-labelledby="u-h">
       <h2 id="u-h">Admin users</h2>
@@ -53,6 +53,10 @@ export class AdminUsers {
     const lgu = all.filter((p) => p.scope === 'lgu').length;
     return [['Admin users', String(all.length), 'users', 'blue'], ['Whole-LGU access', String(lgu), 'building', 'gold'], ['Barangay-scoped', String(all.length - lgu), 'pin', 'green'], ['Roles in use', String(new Set(all.map((p) => p.role)).size), 'shield', 'slate']];
   });
+
+  protected invite() {
+    this.edit(this.access.invite());
+  }
 
   protected edit(id: string) {
     void this.router.navigate(['/', 'access', 'permissions'], { queryParams: { person: id } });

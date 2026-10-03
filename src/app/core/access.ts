@@ -104,7 +104,7 @@ function loadPeople(): Person[] {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Person[] | null;
     // Keep saved access only if it still describes the same sample people.
-    if (Array.isArray(saved) && saved.length === PEOPLE.length && saved.every((p, i) => p?.id === PEOPLE[i].id && p.tabs)) return saved;
+    if (Array.isArray(saved) && saved.length >= PEOPLE.length && PEOPLE.every((p, i) => saved[i]?.id === p.id) && saved.every((p) => p?.id && p.tabs)) return saved;
   } catch {
     // Unreadable or blocked storage falls back to the samples.
   }
@@ -124,6 +124,20 @@ export class AccessService {
         // Private windows may refuse storage; the session copy still works.
       }
     });
+  }
+
+  /** Adds a person with no access yet, and returns their id. */
+  invite(): string {
+    const n = this.people().length - PEOPLE.length + 1;
+    const id = 'invited-' + Date.now().toString(36) + n;
+    this.people.update((list) => [...list, { id, name: 'New admin ' + n, role: 'Custom', superAdmin: false, scope: 'lgu', tabs: {} }]);
+    return id;
+  }
+
+  remove(id: string) {
+    if (PEOPLE.some((p) => p.id === id)) return; // the sample people stay
+    if (this.currentId() === id) this.viewAs('sa');
+    this.people.update((list) => list.filter((p) => p.id !== id));
   }
 
   /** Puts every sample person back to their starting access. */

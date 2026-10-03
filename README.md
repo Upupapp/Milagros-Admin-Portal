@@ -33,7 +33,9 @@ Node 24 (`.nvmrc`).
 - `core/access.ts` is the access model (see `docs/ACCESS_MODEL.md`).
 - `core/pages.ts` and `core/generated-pages.ts` hold each sub function's content.
 - `pages/config-page.ts` renders any sub function from its content, narrowed to what the person may see.
-- `pages/dashboard.ts`, `pages/admin-users.ts` and `pages/access-editor.ts` are the three custom pages.
+- `pages/config-page.ts` also gives every page search, status filters, add, edit, remove and CSV export, and the
+  record detail on the four queues (`core/workflow.ts`). Edits are held in `core/page-store.ts` for the session.
+- Custom pages: `dashboard`, `admin-users`, `access-editor`, `duplicates`, `id-template`, `broadcasts`.
 - `layout/shell.ts` is the sidebar and top bar.
 
 **Try the access model:** "View the portal as" in the top bar switches to a sample staff member. The

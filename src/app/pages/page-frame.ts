@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../core/access';
 import { Tab } from '../core/nav';
@@ -24,7 +24,7 @@ import { Icon } from '../core/ui';
       <div class="wrap" style="gap: 10px; align-items: center">
         <span class="pill plain" style="background: var(--navy-700); color: var(--blue-100); font-weight: 400">Sample data</span>
         @if (action()) {
-          <button type="button" class="btn gold">{{ action() }}</button>
+          <button type="button" class="btn gold" (click)="act.emit()">{{ action() }}</button>
         }
       </div>
     </section>
@@ -56,6 +56,7 @@ export class PageFrame {
   readonly desc = input.required<string>();
   readonly stats = input<string[][]>([]);
   readonly action = input('');
+  readonly act = output<void>();
   /** Only the sub functions this person was given. */
   protected readonly subs = computed(() => this.tab().subs.filter((s) => canOpenSub(this.access.current(), this.tab().key, s.slug)));
 }

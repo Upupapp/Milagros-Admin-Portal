@@ -26,6 +26,13 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
           @for (p of editable(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
         </select>
       </label>
+      <label class="stack" style="gap: 6px; font-size: 13px; color: var(--slate)">Name
+        <input class="select" type="text" [value]="person().name" (change)="rename($any($event.target).value)" />
+      </label>
+      <label class="stack" style="gap: 6px; font-size: 13px; color: var(--slate)">Role label
+        <input class="select" type="text" [value]="person().role" (change)="setRole($any($event.target).value)" />
+      </label>
+      @if (removable()) { <button type="button" class="btn small danger" (click)="removePerson()">Remove this person</button> }
       <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Changes are saved in this browser only, until there is a backend.</p>
       <button type="button" class="btn small" (click)="reset()">Reset sample access</button>
     </section>
@@ -115,7 +122,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
     h2 { display: flex; align-items: center; gap: 10px; }
     .step { width: 24px; height: 24px; border-radius: 7px; background: var(--navy); color: var(--gold); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
     .step.gold { background: var(--gold); color: var(--navy); }
-    .select { min-height: 44px; min-width: 260px; padding: 0 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; }
+    .select { min-height: 44px; min-width: 200px; padding: 0 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; }
     .choice { flex: 1 1 240px; max-width: 380px; min-height: 64px; padding: 10px 16px; border-radius: 12px; border: 1px solid #cbd5e1; background: var(--white); color: var(--text); text-align: left; cursor: pointer; }
     .choice b { display: block; font-size: 14px; font-weight: 500; color: var(--ink); } .choice span { font-size: 12px; }
     .choice.on { border: 2px solid var(--blue); background: var(--blue-50); }
@@ -193,6 +200,23 @@ export class AccessEditor {
 
   protected reset() {
     this.access.reset();
+    this.personId.set(null);
+  }
+
+  protected readonly removable = computed(() => this.person().id.startsWith('invited-'));
+
+  protected rename(name: string) {
+    if (name.trim()) this.change((p) => { p.name = name.trim(); });
+  }
+
+  protected setRole(role: string) {
+    if (role.trim()) this.change((p) => { p.role = role.trim(); });
+  }
+
+  protected removePerson() {
+    const id = this.person().id;
+    this.personId.set(null);
+    this.access.remove(id);
   }
 
   protected has(item: string, action: string) {
