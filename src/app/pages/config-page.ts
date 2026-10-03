@@ -10,6 +10,7 @@ import { Card, Col } from '../core/page-config';
 import { PageData } from '../core/page-data';
 import { PageStore } from '../core/page-store';
 import { idTypeByShort } from '../core/id-types';
+import { RECORD_SPECS } from '../core/records';
 import { CHECKS, ResidentStore } from '../core/resident-store';
 import { pageFor } from '../core/pages';
 import { ServiceStore } from '../core/service-store';
@@ -557,11 +558,13 @@ export class ConfigPage {
 
   /** Pages whose rows open a page of their own. */
   private static readonly LINKED = ['residents/resident-registry', 'residents/verification-queue', 'residents/rejected-and-appeals', 'residents/households', 'digital-id/resident-ids', 'digital-id/government-id-wallet', 'digital-id/qr-scan-log'];
-  protected readonly linked = computed(() => ConfigPage.LINKED.includes(this.key()));
+  protected readonly linked = computed(() => ConfigPage.LINKED.includes(this.key()) || (!!RECORD_SPECS[this.key()] && !this.page()?.queue));
   /** Where a row of a Residents or Digital ID list leads. */
   protected linkOf(row: { cells: Row; idx: number }): { path: (string | number)[]; query?: Record<string, string> } | null {
     const key = this.key();
     const first = String(row.cells[0]);
+    const spec = RECORD_SPECS[key];
+    if (spec) return { path: ['/', this.params().tab, this.params().sub, String(row.cells[this.col(spec.id)])] };
     if (key === 'digital-id/government-id-wallet') { const t = idTypeByShort(first); return t ? { path: ['/digital-id/wallet', t.key] } : null; }
     if (key === 'digital-id/qr-scan-log') return { path: ['/digital-id/scan', row.idx] };
     const r = this.residents.byName(first);
@@ -612,7 +615,7 @@ export class ConfigPage {
     return {
       id: this.idOf(r),
       // Dokyu requests and Tulong applications have their own page.
-      page: tab.key === 'dokyu' || tab.key === 'tulong' ? ['/requests', tab.key, this.idOf(r)] : tab.key === 'residents' && this.residents.byName(get('name')) ? ['/residents/resident', this.residents.byName(get('name'))!.id] : null,
+      page: tab.key === 'dokyu' || tab.key === 'tulong' ? ['/requests', tab.key, this.idOf(r)] : tab.key === 'residents' && this.residents.byName(get('name')) ? ['/residents/resident', this.residents.byName(get('name'))!.id] : RECORD_SPECS[this.key()] ? ['/', tab.key, this.params().sub, this.idOf(r)] : null,
       // A resident is verified through the review, never with one click.
       review: tab.key === 'residents' && this.residents.byName(get('name')) ? ['/residents/resident', this.residents.byName(get('name'))!.id, 'review'] : null,
       title: get('item') || get('title') || get('name'),

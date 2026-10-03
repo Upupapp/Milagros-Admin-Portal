@@ -34,6 +34,7 @@ export const routes: Routes = [
       { path: 'services/:key/new-request', title: 'New walk-in request · Milagros Admin', loadComponent: () => import('./pages/walk-in').then((m) => m.WalkIn) },
       { path: 'requests/:tab/:id', title: 'Request · Milagros Admin', loadComponent: () => import('./pages/request-page').then((m) => m.RequestPage) },
       { path: 'services/:key', title: 'Service · Milagros Admin', loadComponent: () => import('./pages/service-detail').then((m) => m.ServiceDetail) },
+      { path: ':tab/:sub/:id', canActivate: [subGuard], title: 'Record · Milagros Admin', loadComponent: () => import('./pages/record-page').then((m) => m.RecordPage) },
       { path: ':tab/:sub', canActivate: [subGuard], title: 'Milagros Admin', loadComponent: () => import('./pages/config-page').then((m) => m.ConfigPage) },
       { path: '**', component: NotFound, title: 'Not found · Milagros Admin' },
     ],

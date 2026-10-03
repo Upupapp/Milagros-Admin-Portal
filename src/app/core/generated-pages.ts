@@ -93,7 +93,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Ready and released", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Document", key: "doc", type: "text" }, { head: "Pickup at", key: "where", type: "text" }, { head: "Since", key: "since", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'], ['Sample Resident 07', 'Senior Citizen ID · DOK-1169', 'Municipal Hall', '2 days', 'Mark to Release'], ['Sample Resident 04', 'Barangay Clearance · DOK-1160', 'Brgy. Bacolod hall', '8 days', 'Mark to Release'], ['Sample Resident 05', 'Residency · DOK-1158', 'Brgy. Jamorawon hall', 'Today 09:30', 'Released'], ['Nicanor Sarmiento', 'Indigency · DOK-1151', 'Brgy. Tawad hall', 'Today 08:40', 'Released']],
+    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'], ['Sample Resident 07', 'Senior Citizen ID · DOK-1169', 'Municipal Hall', '2 days', 'Mark to Release'], ['Sample Resident 04', 'Barangay Clearance · DOK-1160', 'Brgy. Bacolod hall', '8 days', 'Mark to Release'], ['Sample Resident 05', 'Residency · DOK-1158', 'Brgy. Jamorawon hall', 'Today 09:30', 'Released'], ['Sample Resident 08', 'Indigency · DOK-1151', 'Brgy. Tawad hall', 'Today 08:40', 'Released']],
     note: "", action: "", rowAction: "Release",
   },
   {
@@ -123,7 +123,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Releases", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Program", key: "program", type: "text" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Amount", key: "amount", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Nicanor Sarmiento', 'Medical AICS · TUL-0225', 'Tawad', 'Sample amount', 'Mark to Release'], ['Sample Resident 05', 'Educational AICS · TUL-0229', 'Jamorawon', 'Sample amount', 'Approved'], ['Sample Resident 09', 'Social Pension · TUL-0210', 'Bacolod', 'Sample amount', 'Released'], ['Sample Resident 04', 'Medical AICS · TUL-0204', 'Poblacion East', 'Sample amount', 'Released'], ['Sample Resident 15', 'Burial AICS · TUL-0198', 'Tigbao', 'Sample amount', 'Released']],
+    rows: [['Sample Resident 08', 'Medical AICS · TUL-0225', 'Tawad', 'Sample amount', 'Mark to Release'], ['Sample Resident 05', 'Educational AICS · TUL-0229', 'Jamorawon', 'Sample amount', 'Approved'], ['Sample Resident 09', 'Social Pension · TUL-0210', 'Bacolod', 'Sample amount', 'Released'], ['Sample Resident 04', 'Medical AICS · TUL-0204', 'Poblacion East', 'Sample amount', 'Released'], ['Sample Resident 15', 'Burial AICS · TUL-0198', 'Tigbao', 'Sample amount', 'Released']],
     note: "Amounts are not shown in this mockup. They are set by each program.", action: "", rowAction: "Record",
   },
   {
@@ -235,7 +235,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Message", key: "msg", type: "bold" }, { head: "Audience", key: "aud", type: "text" }, { head: "Sent", key: "when", type: "muted" }, { head: "Delivered", key: "del", type: "bar" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
     rows: [['Fiesta Bazaar is now open', 'Whole LGU', 'Today 08:00', '98%', 'Delivered', 98], ['Coastal Cleanup this Saturday', 'Magsalangi, Tawad', 'Yesterday', '96%', 'Delivered', 96], ['Mark to Release', '11 residents', 'Yesterday', '100%', 'Delivered', 100], ['Palit Basura schedule', 'Whole LGU', '1 Oct', '97%', 'Delivered', 97], ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow 07:00', 'Not sent yet', 'Scheduled', 0]],
-    note: "In the current app, notifications are local demos. Real push needs a messaging service to be connected.", action: "", rowAction: "",
+    note: "In the current app, notifications are local demos. Real push needs a messaging service to be connected.", action: "", rowAction: "Open",
   },
   {
     tab: "dir", sub: "Office hours",

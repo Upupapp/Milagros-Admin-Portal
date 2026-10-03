@@ -30,9 +30,12 @@ describe('my work queue', () => {
     // Finished records are not work.
     expect(rows.some((r) => r.includes('SAMPLE-INC-0002'))).toBe(false);
     const href = q('tbody tr').find((r) => text(r).includes('TUL-0229'))!.querySelector('a')!.getAttribute('href')!;
-    expect(href).toBe('/tulong/applications?open=TUL-0229');
+    expect(href).toBe('/requests/tulong/TUL-0229');
     await go(href);
-    expect(text(body.querySelector('#d-h')!)).toBe('Educational AICS');
+    expect(text(body.querySelector('main .banner h1')!)).toBe('Educational AICS');
+    // An incident opens on its own page too.
+    await go('/dashboard/my-work-queue');
+    expect(q('tbody tr').find((r) => text(r).includes('SAMPLE-INC-0007'))!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/incident-reports/SAMPLE-INC-0007');
   });
 
   it('shows a scoped person only their own work', async () => {

@@ -5,6 +5,7 @@ import { TAB_ITEMS, tabByKey } from './nav';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
 import { QUEUE_SLUG, RequestStore } from './request-store';
+import { RECORD_SPECS, RecordStore } from './records';
 import { ResidentStore } from './resident-store';
 import { WorkflowStore, nextSteps } from './workflow';
 
@@ -27,6 +28,7 @@ export class PageData {
   private readonly flow = inject(WorkflowStore);
   private readonly requests = inject(RequestStore);
   private readonly residents = inject(ResidentStore);
+  private readonly records = inject(RecordStore);
 
   /** Pages whose rows are computed, so they cannot be added to or edited. */
   isDerived(key: string) {
@@ -46,6 +48,7 @@ export class PageData {
     const idCol = p.queue ? col(p.queue.id) : -1;
     const allowed = this.access.barangaysFor(tab);
     const hasItems = !!TAB_ITEMS[tab.key];
+    const spec = RECORD_SPECS[key];
 
     let source = this.pages.rows(key, p.rows ?? []);
     // Walk-in requests filed in the portal join the queue above the sample rows.
@@ -74,11 +77,32 @@ export class PageData {
         return true;
       })
       .map(({ cells, idx }) => {
+        // A record with its own page: what was typed there replaces the sample value, and its status may live with another page.
+        if (spec) {
+          const copy = [...cells];
+          const g = (k: string) => String(cells[col(k)] ?? '');
+          for (const [k, v] of Object.entries(this.records.fieldsOf(key + '/' + g(spec.id)))) {
+            if (col(k) >= 0) copy[col(k)] = k === 'occ' ? v + '%' : v;
+            if (k === 'occ') copy[copy.length - 1] = Number(v);
+          }
+          if (statusCol >= 0) copy[statusCol] = this.flow.statusOf(spec.statusKey?.(g) ?? key + '/' + g(spec.id), String(cells[statusCol]));
+          return { cells: copy, idx };
+        }
         if (idCol < 0 || statusCol < 0) return { cells, idx };
         const copy = [...cells];
         copy[statusCol] = this.flow.statusOf(key + '/' + String(cells[idCol]), String(cells[statusCol]));
         return { cells: copy, idx };
       });
+  }
+
+  /** The page a waiting record opens on: its request, its resident, or its own record page. */
+  private pageOf(tab: string, slug: string, id: string): { page: (string | number)[]; query?: Record<string, string> } {
+    if (tab === 'dokyu' || tab === 'tulong') return { page: ['/requests', tab, id] };
+    if (tab === 'residents') {
+      const r = this.residents.byName(id);
+      return r ? { page: ['/residents/resident', r.id], query: { view: 'verification' } } : { page: ['/', tab, slug] };
+    }
+    return { page: ['/', tab, slug, id] };
   }
 
   /** Keeps the Residents and Digital ID lists in step with what was decided on a resident's own page. */
@@ -112,7 +136,7 @@ export class PageData {
   /** Open records across every queue the person can open: what is waiting on them. */
   workQueue() {
     const me = this.access.current();
-    const out: { id: string; what: string; tab: string; tabLabel: string; slug: string; barangay: string; status: string; canAct: boolean }[] = [];
+    const out: { id: string; what: string; tab: string; tabLabel: string; slug: string; barangay: string; status: string; canAct: boolean; page: (string | number)[]; query?: Record<string, string> }[] = [];
     for (const q of QUEUES) {
       if (!canOpenSub(me, q.tab, q.slug)) continue;
       const p = pageFor(q.tab, q.slug)!;
@@ -127,6 +151,7 @@ export class PageData {
         out.push({
           id: String(cells[col(p.queue!.id)]), what: get('item') || get('title') || 'Resident verification: ' + get('name'),
           tab: q.tab, tabLabel: tab.label, slug: q.slug, barangay: get('barangay'), status, canAct: steps.some((s) => can(me, q.tab, item, s.action)),
+          ...this.pageOf(q.tab, q.slug, String(cells[col(p.queue!.id)])),
         });
       }
     }

@@ -19,4 +19,6 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
   pages, pagination). Prefer steppers for multi-part tasks. See `docs/STYLE.md`.
 - **Residents and Digital ID** share one record per resident in `core/resident-store.ts`; the flows are in
   `docs/RESIDENTS_AND_ID.md`. A `computed` must never call a store method that writes: the page renders blank.
+- **Record pages:** a new list whose rows are records gets a spec in `core/records.ts`, not a new component.
+  See `docs/RECORD_PAGES.md`. `records.spec.ts` opens every row of every spec'd list.
 - **Mobile app is the source for details.** Fields, options, statuses and copy come from `Upupapp/Milagros-Mobile`.

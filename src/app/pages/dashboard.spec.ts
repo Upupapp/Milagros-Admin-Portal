@@ -32,7 +32,8 @@ describe('the dashboard: nothing is a dead end', () => {
     const { q } = await start();
     const recs = q('a.rec');
     expect(recs).toHaveLength(5);
-    expect(recs.every((a) => /\?open=/.test(a.getAttribute('href')!))).toBe(true);
+    // Each goes straight to the record's own page: a request, a resident, or an incident.
+    expect(recs.every((a) => /^\/(requests\/(dokyu|tulong)\/|residents\/resident\/|sakuna\/incident-reports\/)/.test(a.getAttribute('href')!))).toBe(true);
     expect(q('a.more')[0].getAttribute('href')).toBe('/dashboard/my-work-queue');
   });
 

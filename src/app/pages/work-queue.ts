@@ -25,7 +25,7 @@ import { PageFrame } from './page-frame';
                 <td style="color: var(--slate)">{{ r.barangay }}</td>
                 <td><span class="pill" [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></td>
                 <td style="text-align: right">
-                  <a class="btn small" [class.primary]="r.canAct" [routerLink]="['/', r.tab, r.slug]" [queryParams]="{ open: r.id }">{{ r.canAct ? 'Open' : 'View' }}</a>
+                  <a class="btn small" [class.primary]="r.canAct" [routerLink]="r.page" [queryParams]="r.query">{{ r.canAct ? 'Open' : 'View' }}</a>
                 </td>
               </tr>
             }
