@@ -361,7 +361,8 @@ describe('a request from the app', () => {
     t.click(t.button('Reject the request'));
     expect(text(t.q('.banner .pill')[0])).toBe('Rejected');
     expect(text(t.q('.note.warn')[0])).toContain('What they can do: Submit a new');
-    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Nothing more to do');
+    // A rejection can be appealed once.
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Record an appeal');
 
     // Someone whose barangays do not include it cannot open it.
     const id = t.router.url.split('/').pop()!;

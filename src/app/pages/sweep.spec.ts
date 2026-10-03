@@ -8,6 +8,8 @@ import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { RequestStore } from '../core/request-store';
 import { DUPLICATE_PAIRS, ResidentStore, ageOf, parseBirthdate } from '../core/resident-store';
+import { ROLES, roleByKey } from '../core/roles';
+import { TAB_ITEMS, tabByKey } from '../core/nav';
 import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 
@@ -331,5 +333,127 @@ describe('small things (R15, G41)', () => {
   it('keeps every page reachable by someone who can open it', () => {
     expect(pageFor('sakuna', 'advisories-and-alerts')!.form![0].key).toBe('body');
     expect(can({ id: 'x', name: 'x', role: '', superAdmin: false, scope: 'lgu', tabs: {} }, 'dokyu', 'Indigency', 'View')).toBe(false);
+  });
+});
+
+describe('roles by office and position (G34)', () => {
+  it('names only tabs, sub functions, items and actions that exist', () => {
+    expect(ROLES.length).toBeGreaterThan(40);
+    expect(new Set(ROLES.map((r) => r.key)).size).toBe(ROLES.length);
+    for (const r of ROLES) {
+      for (const [key, g] of Object.entries(r.grant)) {
+        const tab = tabByKey(key)!;
+        expect(tab, r.key + ' ' + key).toBeTruthy();
+        expect(g.subs.length, r.key + ' ' + key).toBeGreaterThan(0);
+        expect(g.subs.every((s) => tab.subs.some((x) => x.slug === s)), r.key + ' ' + key + ' subs').toBe(true);
+        const items = TAB_ITEMS[key] ? TAB_ITEMS[key].flatMap((x) => x.items) : tab.subs.map((x) => x.label);
+        for (const [item, actions] of Object.entries(g.items)) {
+          expect(items, r.key + ' ' + key).toContain(item);
+          expect(actions[0], r.key + ' ' + item).toBe('View');
+          expect(actions.every((a) => tab.actions.includes(a)), r.key + ' ' + item + ' ' + actions.join()).toBe(true);
+        }
+        // Where access is per sub function, every opened sub function has View and nothing else is granted.
+        if (!TAB_ITEMS[key]) expect(Object.keys(g.items).sort()).toEqual(tab.subs.filter((x) => g.subs.includes(x.slug)).map((x) => x.label).sort());
+      }
+    }
+    // The staff of an office never decide: no Approve, Refund or Publish.
+    expect(Object.values(roleByKey('mswdo-staff')!.grant['tulong'].items).every((a) => !a.includes('Approve') && a.includes('Process'))).toBe(true);
+    expect(roleByKey('mswdo')!.grant['tulong'].items['Medical AICS']).toContain('Approve');
+    expect(roleByKey('punong-barangay')!.scope).toBe('barangay');
+  });
+
+  it('lists the roles by kind of office, opens one, and gives it to a person', async () => {
+    const t = await start();
+    await t.go('/access/roles');
+    t.click(t.q<HTMLButtonElement>('.filter').find((b) => text(b) === 'Finance')!);
+    expect(t.q('tbody tr').map((r) => text(r.querySelector('a.name')!))).toContain('Municipal Treasurer');
+    t.type(t.q('input[type=search]')[0], 'punong');
+    expect(t.q('tbody tr')).toHaveLength(1);
+    await t.go('/access/roles/punong-barangay');
+    expect(text(t.q('.banner')[0])).toContain('RA 7160, Sec. 387');
+    const id = t.access.invite();
+    t.harness.detectChanges();
+    t.pick(t.q('[aria-labelledby="g-h"] select')[0], id);
+    t.click(t.button('Give this role'));
+    expect(t.access.person(id)!.roleKey).toBeUndefined(); // it asks first: it replaces their access
+    t.click(t.button('Click again'));
+    const p = t.access.person(id)!;
+    expect(p).toMatchObject({ role: 'Punong Barangay', roleKey: 'punong-barangay', scope: [] });
+    expect(can(p, 'dokyu', 'Barangay Clearance', 'Approve')).toBe(true);
+    expect(can(p, 'tulong', 'Medical AICS', 'View')).toBe(false);
+    expect(text(t.q('[aria-labelledby="g-h"]')[0])).toContain('New admin 1');
+
+    // Without both Grant and Revoke a role cannot be given.
+    t.access.signIn('viewer');
+    t.access.update('viewer', (x) => { x.tabs['access'] = { subs: ['roles'], items: { Roles: ['View'] } }; return x; });
+    await t.go('/access/roles/municipal-treasurer-x');
+    expect(text(t.q('h1')[0])).toBe('That role is not here');
+    await t.go('/access/roles/treasurer');
+    expect(text(t.q('[aria-labelledby="g-h"]')[0])).toContain('needs both Grant and Revoke');
+  });
+});
+
+describe('appeal against a rejection (owner ruling)', () => {
+  it('records one appeal, has someone else decide it, and reopens the request when granted', async () => {
+    const t = await start();
+    const rec = t.requests.create({ tab: 'tulong', item: 'Educational AICS', resident: 'Sample Resident 05', barangay: 'Jamorawon', serviceKey: '', version: 1, answers: [],
+      requirements: [{ label: 'Certificate of Enrollment', received: true, flag: '' }], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    t.requests.change(rec, { adminRemarks: 'The certificate is for last term.' }, { to: 'Rejected', actor: 'MSWDO Staff 2', remarks: 'The certificate is for last term.' });
+    await t.go('/requests/tulong/' + rec.id);
+    t.click(t.button('Record an appeal'));
+    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The certificate was for the current term; a clearer copy is attached.');
+    t.click(t.button('Record the appeal'));
+    expect(text(t.q('.banner .pill')[0])).toBe('Pending Review');
+    expect(text(t.q('.facts')[0])).toContain('Waiting for a decision');
+    // It shows in the queue as waiting, and a second appeal cannot be filed.
+    expect(rows(t, 'tulong', 'applications').find((r) => r[1] === rec.id)![5]).toBe('Pending Review');
+    expect(t.button('Record an appeal')).toBeUndefined();
+    t.click(t.button('Grant the appeal'));
+    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The new copy shows the current term.');
+    t.click(t.q<HTMLButtonElement>('[aria-labelledby="n-h"] button').find((b) => text(b) === 'Grant the appeal')!);
+    expect(text(t.q('.banner .pill')[0])).toBe('Under Verification');
+    expect(t.requests.find('tulong', rec.id)!.appeal).toMatchObject({ state: 'Granted', decidedBy: 'Super Admin', rejectedBy: 'MSWDO Staff 2' });
+    expect(t.button('Approve')).toBeTruthy();
+  });
+
+  it('does not let the person who rejected it decide the appeal, and a denied appeal is final', async () => {
+    const t = await start();
+    const rec = t.requests.create({ tab: 'dokyu', item: 'Barangay Clearance', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: '', version: 1, answers: [], requirements: [],
+      payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    const rejected = t.requests.change(rec, {}, { to: 'Rejected', actor: 'Super Admin', remarks: 'Not a resident.' });
+    const appealed = t.requests.fileAppeal(rejected, 'I have lived in Matanglad since 2019.', 'Super Admin');
+    await t.go('/requests/dokyu/' + rec.id);
+    expect(t.button('Grant the appeal').disabled).toBe(true);
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('cannot decide its appeal');
+    expect(t.requests.decideAppeal(appealed, true, 'Granting my own rejection.', 'Super Admin').appeal!.state).toBe('Open');
+    const denied = t.requests.decideAppeal(appealed, false, 'Barangay records show no residency.', 'Municipal Administrator');
+    expect(denied.appeal!.state).toBe('Denied');
+    expect(t.requests.statusOf(denied)).toBe('Rejected');
+    expect(t.requests.fileAppeal(denied, 'Please look again at my papers.', 'Super Admin').appeal!.state).toBe('Denied'); // no second appeal
+    t.harness.detectChanges();
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('the rejection is final');
+  });
+});
+
+describe('previews of Balita posts and events (owner ruling)', () => {
+  it('shows a post as residents see it, publishes a draft, and shows an event only once it has a date', async () => {
+    const t = await start();
+    await t.go('/balita/balita-posts');
+    const draft = t.q('article').find((a) => text(a).includes('Nutrition Month'))!;
+    const link = Array.from(draft.querySelectorAll('a')).find((a) => text(a) === 'Preview in the app')!;
+    t.click(link);
+    await t.settle();
+    expect(decodeURIComponent(t.router.url)).toBe('/balita/balita-posts/Nutrition Month celebration at Park Naton');
+    expect(text(t.q('.phone')[0])).toContain('Nutrition Month celebration at Park Naton');
+    expect(text(t.q('.banner .pill')[0])).toBe('Draft');
+    t.click(t.button('Publish'));
+    expect(text(t.q('.banner .pill')[0])).toBe('Published');
+    await t.go('/balita/events/' + encodeURIComponent('Fiesta Bazaar'));
+    expect(text(t.q('.phone')[0])).toContain('Date to be announced');
+    expect(text(t.q('.facts')[0])).toContain('Not yet: it has no date');
+    // A view-only person sees the preview but cannot publish.
+    t.access.signIn('viewer');
+    await t.go('/balita/balita-posts/' + encodeURIComponent('Milagros Fiesta Bazaar is now officially open'));
+    expect(t.button('Take it back to draft').disabled).toBe(true);
   });
 });

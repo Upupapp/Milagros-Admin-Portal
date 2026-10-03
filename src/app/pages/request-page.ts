@@ -12,8 +12,8 @@ import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
 
-type Panel = 'details' | 'requirements' | 'payment' | 'history';
-type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'reverse' };
+type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
+type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'reverse' | 'appeal' | 'grant' | 'deny' };
 
 /** One request, on its own page: what was asked, what was attached, payment, history, and the next step. */
 @Component({
@@ -79,6 +79,17 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
               @if (r.payment.reference && status() === 'Rejected') { <p class="note warn">This request was rejected after it was paid. Reverse the payment so the money is returned.</p> }
               <p class="muted">Sample fees. Nothing is charged: the LGU has no payment provider connected yet.</p>
             }
+            @case ('appeal') {
+              @if (r.appeal; as a) {
+                <dl class="facts">
+                  <div><dt>Grounds given by the resident</dt><dd>{{ a.grounds }}</dd></div>
+                  <div><dt>Recorded</dt><dd>{{ a.at }} · by {{ a.by }}</dd></div>
+                  <div><dt>Rejected by</dt><dd>{{ a.rejectedBy || 'Not recorded' }}</dd></div>
+                  <div><dt>Outcome</dt><dd>{{ a.state === 'Open' ? 'Waiting for a decision' : a.state + ' by ' + a.decidedBy + ': ' + a.decision }}</dd></div>
+                </dl>
+                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
+              }
+            }
             @case ('history') {
               <ol class="hist">
                 @for (h of r.history; track $index) {
@@ -93,6 +104,21 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
           <h2 id="n-h">Next step</h2>
           @if (ask(); as a) {
             @switch (a.kind) {
+              @case ('appeal') {
+                <label class="field">Why the resident says the rejection was wrong<textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+                <span class="muted">Use the resident's own words. The request waits as Pending Review until someone else decides.</span>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="fileAppeal()">Record the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
+              @case ('grant') {
+                <label class="field">Why the appeal is granted<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label>
+                <span class="muted">The request goes back to Under Verification.</span>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="decideAppeal(true)">Grant the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
+              @case ('deny') {
+                <label class="field">Why the appeal is denied. The resident reads this.<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label>
+                <span class="muted">The rejection becomes final. There is no second appeal.</span>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="decideAppeal(false)">Deny the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+              }
               @case ('reject') {
                 <label class="field">Reason the resident will read
                   <select (change)="reason.set($any($event.target).value)">
@@ -141,7 +167,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
               <button type="button" class="btn" [class.primary]="$first && s.allowed && !s.blocked" [class.danger]="s.danger" [disabled]="!s.allowed || !!s.blocked" (click)="take(s)">{{ s.label }}</button>
               @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
             }
-            @if (!steps().length) { <p class="muted">Nothing more to do on this request.</p> }
+            @if (!steps().length) { <p class="muted">{{ r.appeal?.state === 'Denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (missing()) { <p class="muted">You can view this, but your access does not include: {{ missing() }}.</p> }
           }
         </section>
@@ -209,6 +235,7 @@ export class RequestPage {
     const r = this.rec();
     const list: { key: Panel; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements (' + (r?.requirements.length ?? 0) + ')' }];
     if (r?.payment.required) list.push({ key: 'payment', label: 'Payment' });
+    if (r?.appeal) list.push({ key: 'appeal', label: 'Appeal' });
     list.push({ key: 'history', label: 'History (' + (r?.history.length ?? 0) + ')' });
     return list;
   });
@@ -222,6 +249,15 @@ export class RequestPage {
   protected readonly steps = computed(() => {
     const r = this.rec();
     if (!r) return [];
+    // An appeal has its own two steps, decided by someone other than the person who rejected the request.
+    if (r.appeal?.state === 'Open') {
+      const same = this.actor() === r.appeal.rejectedBy ? 'The person who rejected it cannot decide its appeal.' : '';
+      return [
+        { label: 'Grant the appeal', action: 'Approve', to: 'Under Verification', allowed: this.canDo('Approve'), blocked: same },
+        { label: 'Deny the appeal', action: 'Approve', to: 'Rejected', danger: true, allowed: this.canDo('Approve'), blocked: same },
+      ];
+    }
+    if (this.status() === 'Rejected' && !r.appeal) return [{ label: 'Record an appeal', action: 'Process', to: 'Pending Review', allowed: this.canDo('Process'), blocked: '' }];
     return nextSteps(r.tab, this.status()).map((s) => {
       let blocked = '';
       if (s.to === 'Approved' && r.requirements.some((q) => !q.received)) blocked = 'Tick every requirement as received first.';
@@ -241,11 +277,27 @@ export class RequestPage {
     if (!this.steps().some((x) => x.label === s.label && x.allowed && !x.blocked)) return;
     this.reason.set('');
     this.guidance.set('');
+    if (s.label === 'Record an appeal') return this.ask.set({ kind: 'appeal' });
+    if (s.label === 'Grant the appeal') return this.ask.set({ kind: 'grant' });
+    if (s.label === 'Deny the appeal') return this.ask.set({ kind: 'deny' });
     if (s.to === 'Rejected') return this.ask.set({ kind: 'reject' });
     if (s.to === 'Under Review') { this.flagIndex.set(Math.max(0, r.requirements.findIndex((q) => !q.flag))); return this.ask.set({ kind: 'flag' }); }
     if (s.to === 'Released') { this.claimant.set(r.resident); return this.ask.set({ kind: 'release' }); }
     const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true } : q)) } : {};
     this.requests.change(r, patch, { to: s.to, actor: this.actor(), remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '' });
+  }
+
+  protected fileAppeal() {
+    if (!this.steps().some((x) => x.label === 'Record an appeal' && x.allowed)) return;
+    this.requests.fileAppeal(this.rec()!, this.reason(), this.actor());
+    this.ask.set(null);
+    this.panel.set('appeal');
+  }
+
+  protected decideAppeal(grant: boolean) {
+    if (!this.steps().some((x) => x.label === (grant ? 'Grant the appeal' : 'Deny the appeal') && x.allowed && !x.blocked)) return;
+    this.requests.decideAppeal(this.rec()!, grant, this.reason(), this.actor());
+    this.ask.set(null);
   }
 
   protected reject() {

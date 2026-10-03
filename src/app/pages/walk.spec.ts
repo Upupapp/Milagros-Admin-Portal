@@ -51,6 +51,8 @@ async function walk(as: string) {
     const h1 = body().querySelector('main h1')?.textContent?.trim() ?? '';
     if (/^\/(no-access|not-found)/.test(router.url) || DEAD.test(h1)) { dead.push(url + ' -> "' + (h1 || router.url) + '" (shown on ' + from + ')'); continue; }
     if (!h1) dead.push(url + ' -> no heading (shown on ' + from + ')');
+    // Template code showing as text means a binding did not compile as intended.
+    if ((body().querySelector('main')?.textContent ?? '').includes('{{')) errors.push(url + ': raw template text on the page');
     collect(url);
     // Each tab of a record page can show more links.
     const tabs = Array.from(body().querySelectorAll<HTMLButtonElement>('main [role=tab]'));

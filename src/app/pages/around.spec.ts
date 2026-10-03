@@ -17,7 +17,13 @@ async function start(as: string | null, url = '/') {
   const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body.querySelectorAll<T>(sel));
   const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
-  const settle = async () => { await new Promise((r) => setTimeout(r, 60)); harness.detectChanges(); };
+  // Waits for a navigation to finish rather than a fixed time: lazy pages load at their own pace.
+  const settle = async () => {
+    const nav = TestBed.inject(Router);
+    await new Promise((r) => setTimeout(r, 60));
+    for (let i = 0; i < 120 && nav.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
+    harness.detectChanges();
+  };
   return { harness, body, q, click, settle, access, router: TestBed.inject(Router), go: async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); } };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();

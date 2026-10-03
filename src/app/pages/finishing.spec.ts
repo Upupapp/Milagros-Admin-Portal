@@ -56,7 +56,7 @@ describe('my work queue', () => {
 describe('purpose-built form fields', () => {
   it('saves an event date and details, and shows them on the card', async () => {
     const { q, click, type } = await open('/balita/events');
-    click(q('.tile')[0].querySelector('.btn')!);
+    click(q('.tile')[0].querySelector('button.btn')!);
     const date = q<HTMLInputElement>('.editor input[type=date]')[0];
     expect(date).toBeTruthy();
     type(date, '2027-05-17');

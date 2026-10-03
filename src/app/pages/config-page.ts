@@ -241,6 +241,7 @@ const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
                   @for (line of c.lines ?? []; track $index; let first = $first) {
                     <span [style.font-weight]="first ? 500 : 400" [style.color]="first ? 'var(--ink)' : 'var(--slate)'" style="font-size: var(--fs-sm)">{{ line }}</span>
                   }
+                  @if (previews()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/', t.key, slug(), c.title]">Preview in the app</a> }
                   @if (canWrite()) {
                     <div class="wrap" style="gap: var(--s-2)">
                       <button type="button" class="btn small" (click)="startEditCard(i)">{{ p.rowAction || 'Edit' }}</button>
@@ -352,6 +353,8 @@ export class ConfigPage {
     return this.canWrite();
   }
 
+  /** Balita posts and events open on a preview of how residents see them. */
+  protected readonly previews = computed(() => this.key() === 'balita/balita-posts' || this.key() === 'balita/events');
   protected readonly isReports = computed(() => this.key() === 'dashboard/reports-and-exports');
   /** Where a tab has an Export action, taking rows out needs it. */
   protected readonly canExport = computed(() => {

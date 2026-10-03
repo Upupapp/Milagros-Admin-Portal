@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, itemsOf, toggleAction } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
@@ -15,7 +15,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
  */
 @Component({
   selector: 'app-access-editor',
-  imports: [PageFrame],
+  imports: [PageFrame, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="permissions" title="Permissions"
       desc="Choose where a person works, which tabs they open, which sub functions and items inside each tab, and what they may do. Access is given tab by tab, never by cluster." />
@@ -32,6 +32,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
       <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Role label
         <input class="select" type="text" [value]="person().role" [disabled]="!canGrant()" (change)="setRole($any($event.target).value)" />
       </label>
+      <a class="btn small" [routerLink]="person().roleKey ? ['/access/roles', person().roleKey] : ['/access/roles']">{{ person().roleKey ? 'Their role' : 'Give a role' }}</a>
       @if (removable()) { <button type="button" class="btn small danger" [disabled]="!canRevoke()" (click)="removePerson()">Remove this person</button> }
       <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Changes are saved in this browser only, until there is a backend.</p>
       @if (isSuper()) { <button type="button" class="btn small" [class.danger]="confirmReset()" (click)="reset()">{{ confirmReset() ? 'Click again: this removes invited people and every change' : 'Reset sample access' }}</button> }

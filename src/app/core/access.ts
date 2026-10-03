@@ -19,6 +19,8 @@ export interface Person {
   id: string;
   name: string;
   role: string;
+  /** The role last applied to them (see roles.ts). Their access may have been adjusted since. */
+  roleKey?: string;
   superAdmin: boolean;
   scope: Scope;
   tabs: Record<string, TabGrant>;
@@ -73,7 +75,7 @@ const each = (names: string[], actions: string[]) => Object.fromEntries(names.ma
 export const PEOPLE: Person[] = [
   { id: 'sa', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: 'lgu', tabs: {} },
   {
-    id: 'mswdo2', name: 'MSWDO Staff 2', role: 'Office staff', superAdmin: false, scope: ['Tawad', 'Bacolod'],
+    id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', roleKey: 'mswdo-staff', superAdmin: false, scope: ['Tawad', 'Bacolod'],
     tabs: {
       tulong: grant('tulong', ['Applications', 'Windows & eligibility'], each(['Medical AICS', 'Burial AICS'], ['View', 'Process', 'Approve'])),
       dokyu: grant('dokyu', ['Request queue'], each(['Indigency'], ['View'])),
@@ -82,7 +84,7 @@ export const PEOPLE: Person[] = [
     },
   },
   {
-    id: 'tawad1', name: 'Brgy. Tawad Staff 1', role: 'Barangay staff', superAdmin: false, scope: ['Tawad'],
+    id: 'tawad1', name: 'Brgy. Tawad Staff 1', role: 'Barangay Secretary', roleKey: 'barangay-secretary', superAdmin: false, scope: ['Tawad'],
     tabs: {
       residents: grant('residents', ['Resident registry', 'Verification queue', 'Households'], each(['Resident registry', 'Verification queue', 'Households'], ['View', 'Verify'])),
       dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(TAB_ITEMS['dokyu'][0].items, ['View', 'Process', 'Release'])),
@@ -91,11 +93,11 @@ export const PEOPLE: Person[] = [
     },
   },
   {
-    id: 'editor1', name: 'Content Editor 1', role: 'Content editor', superAdmin: false, scope: 'lgu',
+    id: 'editor1', name: 'Content Editor 1', role: 'Content editor', roleKey: 'information-staff', superAdmin: false, scope: 'lgu',
     tabs: { balita: all(t('balita')), 'app-content': all(t('app-content')) },
   },
   {
-    id: 'viewer', name: 'Auditor', role: 'View-only', superAdmin: false, scope: 'lgu',
+    id: 'viewer', name: 'Auditor', role: 'View-only auditor', roleKey: 'auditor', superAdmin: false, scope: 'lgu',
     tabs: Object.fromEntries(TABS.filter((x) => x.key !== 'access').map((x) => [x.key, all(x, ['View'])])),
   },
 ];
@@ -217,6 +219,14 @@ export class AccessService {
     if (!this.signedIn()?.superAdmin) return;
     this.currentId.set(id);
     this.scopeFilter.set('ALL');
+  }
+
+  /**
+   * Gives a person a role: its title, its access, and its level of access. A barangay role keeps the barangays
+   * the person already had, and otherwise starts with none chosen. It replaces what they had before.
+   */
+  applyRole(id: string, role: { key: string; title: string; scope: 'lgu' | 'barangay'; grant: Record<string, TabGrant> }) {
+    this.update(id, (p) => ({ ...p, role: role.title, roleKey: role.key, tabs: structuredClone(role.grant), scope: role.scope === 'lgu' ? 'lgu' : p.scope === 'lgu' ? [] : p.scope }));
   }
 
   person(id: string) {

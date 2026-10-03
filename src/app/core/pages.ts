@@ -119,7 +119,7 @@ const MAIN_PAGES: PageConfig[] = [
     cards: [
       { img: 'img/banner1.jpg', alt: 'The MILAGROS letters landmark', title: 'Home banner 1', sub: 'The MILAGROS letters landmark', status: 'Live' },
       { img: 'img/banner2.jpg', alt: 'Hamos sa Milagros, with the Mayor and the Government Center', title: 'Home banner 2', sub: 'Hamos sa Milagros! with the Mayor', status: 'Live' },
-      { img: 'img/banner3.jpg', alt: 'The Fiesta Bazaar on Milagros Boulevard at night', title: 'Home banner 3', sub: 'Fiesta Bazaar on Milagros Boulevard', status: 'Live' },
+      { img: 'img/park.jpg', alt: 'Aerial view of Park Naton and the Municipal Government Center', title: 'Home banner 3', sub: 'Park Naton and the Municipal Government Center', status: 'Live' },
     ],
     action: 'Publish changes', rowAction: 'Replace image',
   },

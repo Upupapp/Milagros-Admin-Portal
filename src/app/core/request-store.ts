@@ -8,6 +8,13 @@ export interface RequirementState { label: string; received: boolean; flag: stri
 export interface HistoryEntry { status: string; actor: string; remarks: string; at: string }
 
 /** One Dokyu request or Tulong application, in the shape of the app's ServiceRequest. */
+/**
+ * An appeal against a rejection (owner ruling, 3 October 2026). While it is open the request reads
+ * "Pending Review": no new status is invented. Granted, it goes back to verification; denied, it is
+ * rejected for good. Someone other than the person who rejected it decides.
+ */
+export interface Appeal { grounds: string; at: string; by: string; rejectedBy: string; state: 'Open' | 'Granted' | 'Denied'; decision: string; decidedBy: string }
+
 export interface RequestRecord {
   id: string;
   tab: 'dokyu' | 'tulong';
@@ -26,6 +33,8 @@ export interface RequestRecord {
   /** The day it was filed, YYYY-MM-DD, for windows and once-a-year rules. Empty on sample rows. */
   filedIso?: string;
   adminRemarks: string;
+  /** One appeal against a rejection: the resident's grounds, and how it was decided. */
+  appeal?: Appeal;
   guidance: string;
   claimedBy: string;
   filedAt: string;
@@ -120,6 +129,21 @@ export class RequestStore {
     this.pages.setRows(page, [[reference, rec.item, rec.barangay, method, rec.payment.fee, 'Paid'], ...rows]);
     this.flow.note(actor, 'recorded payment ' + reference + ' for ' + rec.id + '.');
     return this.change(rec, { payment: { ...rec.payment, method, reference } });
+  }
+
+  /** Records the resident's appeal against a rejection. One appeal per request. */
+  fileAppeal(rec: RequestRecord, grounds: string, actor: string) {
+    if (this.statusOf(rec) !== 'Rejected' || rec.appeal || grounds.trim().length < 10) return rec;
+    const rejectedBy = [...rec.history].reverse().find((h) => h.status === 'Rejected')?.actor ?? '';
+    return this.change(rec, { appeal: { grounds: grounds.trim(), at: now(), by: actor, rejectedBy, state: 'Open', decision: '', decidedBy: '' } }, { to: 'Pending Review', actor, remarks: 'Appeal filed: ' + grounds.trim() });
+  }
+
+  /** Decides an open appeal. Granted: back to verification. Denied: rejected, with no further appeal. */
+  decideAppeal(rec: RequestRecord, grant: boolean, decision: string, actor: string) {
+    if (rec.appeal?.state !== 'Open' || decision.trim().length < 10 || actor === rec.appeal.rejectedBy) return rec;
+    const appeal: Appeal = { ...rec.appeal, state: grant ? 'Granted' : 'Denied', decision: decision.trim(), decidedBy: actor };
+    return this.change(rec, grant ? { appeal, adminRemarks: '', guidance: '' } : { appeal, adminRemarks: 'Appeal denied: ' + decision.trim(), guidance: 'This decision is final. You may file a new request if your circumstances change.' },
+      { to: grant ? 'Under Verification' : 'Rejected', actor, remarks: (grant ? 'Appeal granted: ' : 'Appeal denied: ') + decision.trim() });
   }
 
   /** Writes something into the history without moving the status. */

@@ -1,0 +1,54 @@
+# Roles: by office and position
+
+Access control › Roles lists a ready-made role for each office and position of a Philippine municipality and its
+barangays. Giving a person a role sets their title, their tabs, sub functions, items and actions, and whether
+they see the whole LGU or one barangay. It can be adjusted afterwards under Permissions.
+
+Code: `src/app/core/roles.ts` (the list), `pages/roles.ts` (the list page), `pages/role-page.ts` (one role and
+"Give this role"), `AccessService.applyRole`.
+
+## What comes from a source
+
+| What | Source |
+|---|---|
+| Municipal positions the law requires: mayor, vice-mayor, sangguniang bayan members, secretary to the sanggunian, treasurer, assessor, accountant, budget officer, planning and development coordinator, engineer/building official, health officer, civil registrar | Local Government Code (RA 7160), Sec. 443(a). https://chanrobles.com/localgov3.htm |
+| Municipal positions the mayor may appoint: administrator, legal officer, agriculturist, environment and natural resources officer, social welfare and development officer, architect, information officer | RA 7160, Sec. 443(b), same page |
+| Barangay positions: punong barangay, seven sangguniang barangay members, sangguniang kabataan chairman, barangay secretary, barangay treasurer; and the lupong tagapamayapa | RA 7160, Sec. 387, same page |
+| Positions created by later laws: Local Disaster Risk Reduction and Management Officer (RA 10121), PESO Manager (RA 10691), Disability Affairs Officer (RA 10070), Tourism Officer (RA 9593), Agricultural and Biosystems Engineer (RA 10915) | Civil Service Commission, "QS for Department Head and Assistant Department Head positions created under Special laws: Municipalities" (2023). https://www.csc.gov.ph/phocadownload/userupload/irmo/mc/2023/ANNEX-C-3-MUNICIPALITIES-QS-for-DH-and-ADH-found-in-special-laws-11.01.2023.pdf |
+| The offices of the Municipality of Milagros (24, named without their heads) | https://milagrosmasbate.gov.ph/department-offices/ read on 3 October 2026 |
+
+Office names are written as the LGU writes them. Where the LGU lists an office whose head has no title in the
+law, the role is called "Head, <office>" rather than given an invented title.
+
+## What does NOT come from a source
+
+**Which tabs each position opens in this portal.** The law says what an office is for, not what it may do in an
+app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoning, briefly:
+
+- A frontline office opens the services that are its own: the Civil Registrar the civil registry documents, the
+  MSWDO every Tulong program and the Senior Citizen ID, the Treasurer payments and the tax documents, the
+  MDRRMO all of Sakuna, the PESO the livelihood programs, the PDAO the PWD registration, the barangay its six
+  barangay documents and its own residents.
+- **The head of an office decides; its staff do the work up to the decision.** A staff role is the head's role
+  without Approve, Refund, Publish, Grant, Revoke, Suspend, Issue and Close.
+- A barangay role sees only its own barangay. It keeps the barangays the person already had, and otherwise
+  starts with none, to be chosen under Permissions.
+- The Municipal Administrator sees every tab and manages access. The Mayor sees every tab, view only.
+- Three roles are for positions the LGU does not list as offices: the Municipal Information Officer, the
+  Tourism Officer and a Data Protection Officer (RA 10173). The page marks them as not on the LGU's list.
+- Offices with nothing of their own in the app yet (for example the Agricultural and Biosystems Engineer) get
+  the least: they can read Balita.
+
+## Rules
+
+- Giving a role **replaces** the person's access, so it needs both Grant and Revoke, and a second click.
+- Nobody gives a role to the Super Admin or to themselves.
+- A test checks that every role names only tabs, sub functions, items and actions that exist
+  (`sweep.spec.ts`).
+
+## Not covered
+
+- The lupong tagapamayapa has no role: nothing in the app belongs to it.
+- Roles are not yet editable in the portal; they are changed in `roles.ts`.
+- The Municipal Legal Officer and Municipal Architect (Sec. 443(b)) have no role: neither is on the LGU's list
+  and nothing in the app belongs to them.

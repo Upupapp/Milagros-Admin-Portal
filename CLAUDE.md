@@ -25,4 +25,7 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
   each sample person and fails on a dead end. A list row belongs to a barangay and an item even when it has no
   such column: add it to `PageData.scopeOf`. Open findings are in `docs/SWEEP-2026-10-03.md`.
 - **Everything saved goes through `core/persist.ts`**, so a status never outlives its record or the reverse.
+- **Owner rulings (3 Oct 2026):** changes stay saved across a reload; dashboard and page figures stay large and
+  illustrative (do not count them from the sample rows); a rejection can be appealed once; roles follow real LGU
+  offices and positions (`docs/ROLES.md`, sources cited, never invent a position's title).
 - **Mobile app is the source for details.** Fields, options, statuses and copy come from `Upupapp/Milagros-Mobile`.

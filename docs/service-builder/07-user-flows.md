@@ -90,9 +90,26 @@ Payments does the same to the request it paid for. A rejected request that was p
 Recording a payment adds a row to Payments > Transactions. A person without the needed action sees the step
 disabled and is told which action is missing. A request outside the person's barangays or items does not open.
 
+## Appeal against a rejection
+
+Owner ruling, 3 October 2026. The mobile app does not have an appeal yet, so today an appeal is recorded by
+staff for a resident who comes to the counter.
+
+```
+Rejected ─▶ Record an appeal ─▶ Pending Review ─▶ Grant ─▶ Under Verification (the normal flow again)
+                                              └▶ Deny  ─▶ Rejected, final
+```
+
+- **Record an appeal** (Process): the resident's grounds, in their words. One appeal per request.
+- While it waits, the request reads Pending Review. No new status is invented.
+- **Grant** or **Deny** (Approve), each with a reason. The person who rejected the request cannot decide its appeal.
+- Denied: the rejection is final and the resident may file a new request.
+- The Appeal tab shows the grounds, who rejected, who decided, and why.
+
 ## E. Not covered yet
 
 - A resident cancelling, or the request arriving from the app (needs the backend).
 - Partial release and re-release.
 - A refund made on the Payments page does not yet change the request it paid for.
-- Appeals against a rejection: the app's rule is that the resident files a new request.
+- A time limit for filing an appeal: the LGU has not set one.
+- The appeal screen in the mobile app: its Help text still says there is no formal appeal.
