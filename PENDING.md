@@ -3,7 +3,8 @@
 | # | Item | Why it is open |
 |---|---|---|
 | 1 | **No backend, no sign-in** | The portal runs on sample data in the browser. Access rules are a demonstration, not security. Needs a server, a database and authentication before real data. |
-| 2 | **GitHub repository and Netlify site** | Not created. Creating a repo and linking Netlify needs the owner's go-ahead; Netlify charges credits. |
+| 2 | **Netlify is not linked to GitHub** | The site https://milagros-admin.netlify.app is live from a manual upload of a local build, which uses no build minutes. A push does not deploy. To deploy: `npm run build`, then `npx netlify-cli deploy --prod --no-build --dir dist/milagros-admin-portal/browser`. Link the repo only if automatic deploys are worth the credits. |
+| 8 | **The site is public** | Anyone with the address can open it; it is marked noindex. It holds sample data and public LGU information only. Add sign-in before any real data. |
 | 3 | **Buttons do nothing** | Approve, Edit, Export and the rest are placeholders until there is a backend. |
 | 4 | **Simplified pages** | The design canvas has richer layouts for the verification queue, the Dokyu and Tulong request detail, duplicate comparison, ID card preview and the broadcast composer. Here they are tables. |
 | 5 | **Phone width below 500px unchecked** | Checked in a browser at 1440 and 500 wide. Headless Chrome cannot go narrower, so a real phone check is still needed. |
@@ -12,5 +13,6 @@
 
 ## Done
 
+- Private repo `Upupapp/Milagros-Admin-Portal` created and pushed; first manual deploy of `39c1857` to Netlify (2026-10-03).
 - Scaffold, shell, dashboard, all 54 sub functions, the access model and its editor (2026-10-03).
 - Netlify cost controls and the local pre-push gate.

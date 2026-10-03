@@ -42,7 +42,9 @@ Edit a person under Access control › Permissions and switch to them to see the
 
 ## Deploying
 
-Netlify builds on a push to `main` once the site is linked. Netlify bills build minutes, so `netlify.toml`:
+Live at https://milagros-admin.netlify.app. The site is **not** linked to GitHub, so a push does not deploy.
+Deploy by hand with `npm run build` then `npx netlify-cli deploy --prod --no-build --dir dist/milagros-admin-portal/browser`,
+which uploads the local build and uses no build minutes. If the repo is ever linked, Netlify would build on a push to `main`. Netlify bills build minutes, so `netlify.toml`:
 runs only `npm run build`; cancels deploy previews and branch deploys; skips a build when only
 documentation changed (`scripts/netlify-ignore.mjs`, which builds whenever it is unsure); and caches the
 hashed files for good while keeping `index.html` fresh.
