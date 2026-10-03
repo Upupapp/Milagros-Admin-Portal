@@ -1,4 +1,4 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, effect, signal } from '@angular/core';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
 
 /**
@@ -98,9 +98,39 @@ export const PEOPLE: Person[] = [
   },
 ];
 
+const STORE_KEY = 'milagros-admin.people.v1';
+
+function loadPeople(): Person[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Person[] | null;
+    // Keep saved access only if it still describes the same sample people.
+    if (Array.isArray(saved) && saved.length === PEOPLE.length && saved.every((p, i) => p?.id === PEOPLE[i].id && p.tabs)) return saved;
+  } catch {
+    // Unreadable or blocked storage falls back to the samples.
+  }
+  return structuredClone(PEOPLE);
+}
+
 @Injectable({ providedIn: 'root' })
 export class AccessService {
-  private readonly people = signal<Person[]>(structuredClone(PEOPLE));
+  private readonly people = signal<Person[]>(loadPeople());
+
+  constructor() {
+    // Access edits are kept in this browser only, until there is a backend.
+    effect(() => {
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(this.people()));
+      } catch {
+        // Private windows may refuse storage; the session copy still works.
+      }
+    });
+  }
+
+  /** Puts every sample person back to their starting access. */
+  reset() {
+    this.people.set(structuredClone(PEOPLE));
+  }
+
   private readonly currentId = signal('sa');
   /** The Super Admin's own dashboard filter: 'ALL' or one barangay. */
   readonly scopeFilter = signal<string>('ALL');

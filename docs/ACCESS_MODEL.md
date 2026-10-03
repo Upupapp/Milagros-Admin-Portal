@@ -21,6 +21,9 @@ Rules:
   not given goes to "No access".
 - Table rows are limited to the person's barangays and, for Dokyu, Tulong and Digital ID, to items they can View.
 - A person with only View sees no action buttons.
+- On a queue, each step needs its action on that record's item: Process to start or mark ready, Approve to approve
+  or reject, Release to release, Verify for residents, Respond for incident reports (`core/workflow.ts`).
+  A step the person lacks is shown disabled, with the missing action named.
 
 **This is not security yet.** The checks run in the browser against sample people. A real deployment must
 enforce the same rules on a server, with sign-in, before any real resident data is shown.

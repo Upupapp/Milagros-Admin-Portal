@@ -64,7 +64,51 @@ describe('the portal shell', () => {
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
     expect(body.querySelectorAll('main tbody tr').length).toBeGreaterThan(0);
-    expect(body.querySelectorAll('main tbody button')).toHaveLength(0);
+    expect(body.querySelectorAll('main tbody .btn')).toHaveLength(0);
     expect(body.querySelector('.banner .btn')).toBeNull();
+    // They can open a record, but every step on it is disabled.
+    const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] .btn'));
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.every((b) => b.disabled)).toBe(true);
+  });
+});
+
+describe('working a request', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('lets staff take only the steps their access includes, and updates the status', async () => {
+    const { harness, access, go } = await open('/');
+    access.viewAs('mswdo2');
+    await go('/tulong/applications');
+    harness.detectChanges();
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const buttons = () => Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="d-h"] .btn'));
+    // TUL-0236 Burial AICS, Tawad: Pending review. MSWDO Staff 2 holds View, Process and Approve.
+    expect(body.querySelector('#d-h')!.textContent).toContain('Burial AICS');
+    expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Start processing', 'Ask for requirements', 'Reject']);
+    expect(buttons().every((b) => !b.disabled)).toBe(true);
+    buttons()[0].click();
+    harness.detectChanges();
+    expect(body.querySelector('[aria-labelledby="d-h"] .pill')!.textContent).toContain('Processing');
+    buttons().find((b) => b.textContent!.includes('Approve'))!.click();
+    harness.detectChanges();
+    buttons()[0].click(); // Mark ready for release (Process)
+    harness.detectChanges();
+    // Release is not in their access.
+    const release = buttons()[0];
+    expect(release.textContent).toContain('Release');
+    expect(release.disabled).toBe(true);
+    expect(body.querySelector('[aria-labelledby="d-h"]')!.textContent).toContain('does not include: Release');
+  });
+
+  it('keeps access edits after a reload, and can reset them', async () => {
+    const first = await open('/');
+    first.access.update('editor1', (p) => ({ ...p, scope: ['Tawad'] }));
+    TestBed.tick();
+    TestBed.resetTestingModule();
+    const second = await open('/');
+    expect(second.access.person('editor1')!.scope).toEqual(['Tawad']);
+    second.access.reset();
+    expect(second.access.person('editor1')!.scope).toBe('lgu');
   });
 });

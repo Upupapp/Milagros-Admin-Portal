@@ -26,7 +26,8 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
           @for (p of editable(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
         </select>
       </label>
-      <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Every change here would be written to the audit log.</p>
+      <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Changes are saved in this browser only, until there is a backend.</p>
+      <button type="button" class="btn small" (click)="reset()">Reset sample access</button>
     </section>
 
     <section class="card stack rise d2" style="gap: 12px" aria-labelledby="w-h">
@@ -189,6 +190,10 @@ export class AccessEditor {
       return { tab: t.label, text: (subs.length ? 'opens ' + list(subs) : 'no sub functions yet') + '; ' + (items || 'no items yet') + '.' };
     });
   });
+
+  protected reset() {
+    this.access.reset();
+  }
 
   protected has(item: string, action: string) {
     return this.grant()?.items[item]?.includes(action) ?? false;

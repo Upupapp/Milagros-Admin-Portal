@@ -34,4 +34,6 @@ export interface PageConfig {
   action?: string;
   rowAction?: string;
   cards?: Card[];
+  /** Makes rows selectable records with a detail panel; `id` is the column key that names a record. */
+  queue?: { id: string };
 }

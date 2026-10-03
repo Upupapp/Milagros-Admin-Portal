@@ -15,7 +15,7 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Waiting for a check', hint: 'Oldest first',
     cols: [{ head: 'Resident', key: 'name', type: 'name' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'ID shown', key: 'idType', type: 'text' }, { head: 'Waiting', key: 'wait', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],
     rows: [['Perlita Quiambao', 'Matanglad', 'PhilSys', '2 days', 'Pending review'], ['Nicanor Sarmiento', 'Tawad', "Voter's", '2 days', 'Pending review'], ['Anacleto Dimaculangan', 'Bacolod', "Driver's License", '1 day', 'Pending review'], ['Sample Resident 04', 'Poblacion East', 'PhilHealth', '1 day', 'Pending review'], ['Sample Resident 05', 'Jamorawon', 'Postal', '5 hours', 'Pending review'], ['Sample Resident 06', 'Bangad', 'PhilSys', '2 hours', 'Pending review']],
-    note: 'The resident is told the result in the app, with the reason if rejected.', rowAction: 'Review', action: 'Export list',
+    note: 'The resident is told the result in the app, with the reason if rejected.', action: 'Export list', queue: { id: 'name' },
   },
   {
     tab: 'residents', sub: 'Duplicate accounts',
@@ -51,7 +51,7 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Document requests', hint: 'Oldest first',
     cols: [{ head: 'Service', key: 'item', type: 'bold' }, { head: 'Reference', key: 'ref', type: 'muted' }, { head: 'Resident', key: 'resident', type: 'text' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Age', key: 'age', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],
     rows: [['Barangay Clearance', 'DOK-1188', 'Sample Resident 04', 'Bacolod', '1 day', 'Waiting requirements'], ['Business Permit (New)', 'DOK-1190', 'Sample Resident 05', 'Poblacion West', '5 days', 'Processing'], ['Live Birth copy', 'DOK-1171', 'Perlita Quiambao', 'Matanglad', '3 days', 'Ready for release'], ['Indigency', 'DOK-1192', 'Nicanor Sarmiento', 'Tawad', '6 hours', 'Pending review'], ['Residency', 'DOK-1193', 'Sample Resident 06', 'Bangad', '4 hours', 'Pending review'], ['Cedula', 'DOK-1185', 'Anacleto Dimaculangan', 'Bacolod', '2 days', 'Processing'], ['Senior Citizen ID', 'DOK-1169', 'Sample Resident 07', 'Jamorawon', '4 days', 'Ready for release'], ['Indigency', 'DOK-1194', 'Sample Resident 09', 'Bacolod', '3 hours', 'Pending review']],
-    rowAction: 'Open', action: 'Export queue',
+    action: 'Export queue', queue: { id: 'ref' },
   },
   {
     tab: 'tulong', sub: 'Applications',
@@ -60,7 +60,7 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Applications', hint: 'Oldest first',
     cols: [{ head: 'Program', key: 'item', type: 'bold' }, { head: 'Reference', key: 'ref', type: 'muted' }, { head: 'Resident', key: 'resident', type: 'text' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Age', key: 'age', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],
     rows: [['Medical AICS', 'TUL-0231', 'Sample Resident 04', 'Poblacion East', '3 days', 'Under review'], ['Burial AICS', 'TUL-0236', 'Sample Resident 08', 'Tawad', '1 day', 'Pending review'], ['Educational AICS', 'TUL-0229', 'Sample Resident 05', 'Jamorawon', '4 days', 'Approved'], ['Social Pension', 'TUL-0238', 'Sample Resident 09', 'Bacolod', '5 hours', 'Pending review'], ['Medical AICS', 'TUL-0225', 'Nicanor Sarmiento', 'Tawad', '6 days', 'Ready for release'], ['Solo Parent', 'TUL-0240', 'Sample Resident 06', 'Bangad', '2 hours', 'Pending review'], ['Medical AICS', 'TUL-0241', 'Sample Resident 09', 'Bacolod', '1 hour', 'Pending review']],
-    note: 'Sample windows and eligibility, not an official call for applications.', rowAction: 'Open', action: 'Export applications',
+    note: 'Sample windows and eligibility, not an official call for applications.', action: 'Export applications', queue: { id: 'ref' },
   },
   {
     tab: 'sakuna', sub: 'Incident reports',
@@ -70,7 +70,7 @@ const MAIN_PAGES: PageConfig[] = [
     cols: [{ head: 'Report', key: 'title', type: 'bold' }, { head: 'Reference', key: 'ref', type: 'muted' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Where', key: 'place', type: 'text' }, { head: 'When', key: 'when', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],
     rows: [['Flooding', 'SAMPLE-INC-0007', 'Tawad', 'Near the covered court, Purok 3', 'Today, 3:58 AM', 'New'], ['Medical emergency', 'SAMPLE-INC-0005', 'Calumpang', 'Purok 2', 'Mon 21 Sep', 'Acknowledged'], ['Road accident', 'SAMPLE-INC-0002', 'Poblacion East', 'Milagros Boulevard', '10 Sep 2026', 'Closed']],
     side: { title: 'Hotlines in the app', items: [['National emergency', '911'], ['MDRRMO Milagros', 'From the LGU page'], ['LGU main line', 'From the LGU page']], note: 'Only numbers the LGU publishes are shown to residents.' },
-    rowAction: 'Acknowledge', action: 'Send advisory',
+    action: 'Send advisory', queue: { id: 'ref' },
   },
   {
     tab: 'payments', sub: 'Transactions',
