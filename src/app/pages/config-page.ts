@@ -7,6 +7,7 @@ import { BARANGAYS } from '../core/barangays';
 import { download, toCsv } from '../core/csv';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
 import { Card, Col } from '../core/page-config';
+import { PageData } from '../core/page-data';
 import { PageStore } from '../core/page-store';
 import { pageFor } from '../core/pages';
 import { Icon, initials, toneOf } from '../core/ui';
@@ -14,10 +15,19 @@ import { REQUEST_STAGES, WorkflowStore, nextSteps, stageOf } from '../core/workf
 import { PageFrame } from './page-frame';
 
 type Row = (string | number)[];
-interface Field { key: string; label: string; value: string; options: string[] | null }
+interface Field { key: string; label: string; value: string; options: string[] | null; type?: 'textarea' | 'date' | 'time' | 'text'; extra?: boolean }
 interface Editor { kind: 'row' | 'card'; idx: number; title: string; fields: Field[] }
 
 const PHOTOS = ['img/hero.jpg', 'img/banner1.jpg', 'img/banner2.jpg', 'img/banner3.jpg', 'img/pagdangan.jpg', 'img/parish.jpg', 'img/coast.jpg', 'img/park.jpg'];
+/** A report on the Reports page, and the page whose rows it downloads. */
+const REPORT_SOURCE: Record<string, [string, string]> = {
+  'Residents by barangay': ['residents', 'resident-registry'], 'Dokyu requests': ['dokyu', 'request-queue'], 'Tulong applications': ['tulong', 'applications'],
+  'Incident reports': ['sakuna', 'incident-reports'], Payments: ['payments', 'transactions'], 'Admin activity': ['access', 'audit-log'],
+};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 2027-05-17 becomes 17 May 2027, the same on every device. */
+const fmtDate = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return m ? Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] + ' ' + m[1] : iso; };
+
 /** Sample checks shown when verifying a resident: [ID photo, address, duplicates]. */
 const CHECKS: Record<string, [boolean, boolean, boolean]> = {
   'Nicanor Sarmiento': [true, true, false], 'Anacleto Dimaculangan': [true, false, true], 'Sample Resident 05': [false, true, true],
@@ -60,13 +70,15 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
             <h2 id="e-h">{{ e.title }}</h2>
             <div class="fields">
               @for (f of e.fields; track f.key) {
-                <label class="field">{{ f.label }}
+                <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}
                   @if (f.options) {
                     <select [value]="f.value" (change)="setField(f.key, $any($event.target).value)">
                       @for (o of f.options; track o) { <option [value]="o" [selected]="o === f.value">{{ o }}</option> }
                     </select>
+                  } @else if (f.type === 'textarea') {
+                    <textarea rows="4" [value]="f.value" (input)="setField(f.key, $any($event.target).value)"></textarea>
                   } @else {
-                    <input type="text" [value]="f.value" (input)="setField(f.key, $any($event.target).value)" />
+                    <input [type]="f.type ?? 'text'" [value]="f.value" (input)="setField(f.key, $any($event.target).value)" />
                   }
                 </label>
               }
@@ -92,7 +104,7 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                   <thead>
                     <tr>
                       @for (c of p.cols; track c.key) { <th>{{ c.head }}</th> }
-                      @if (p.rowAction && canWrite()) { <th><span class="sr-only">Actions</span></th> }
+                      @if (p.rowAction && canWrite() && editable()) { <th><span class="sr-only">Actions</span></th> }
                     </tr>
                   </thead>
                   <tbody>
@@ -118,8 +130,8 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                             }
                           </td>
                         }
-                        @if (p.rowAction && canWrite()) {
-                          <td style="text-align: right"><button type="button" class="btn small" (click)="startEdit(row.idx); $event.stopPropagation()">{{ p.rowAction }}</button></td>
+                        @if (p.rowAction && canWrite() && editable()) {
+                          <td style="text-align: right"><button type="button" class="btn small" (click)="rowClick(row); $event.stopPropagation()">{{ p.rowAction }}</button></td>
                         }
                       </tr>
                     }
@@ -199,6 +211,8 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
                   </div>
                   <h2 style="font-size: 15px; font-weight: 500; line-height: 1.4">{{ c.title }}</h2>
                   @if (c.sub) { <span style="font-size: 13px; color: var(--slate)">{{ c.sub }}</span> }
+                  @if (c.extra?.['date']) { <span class="when"><app-icon name="calendar" [size]="14" />{{ dateOf(c) }}</span> }
+                  @if (c.extra?.['body']) { <p class="body">{{ c.extra?.['body'] }}</p> }
                   @for (line of c.lines ?? []; track $index; let first = $first) {
                     <span [style.font-weight]="first ? 500 : 400" [style.color]="first ? 'var(--ink)' : 'var(--slate)'" style="font-size: 13px">{{ line }}</span>
                   }
@@ -231,6 +245,8 @@ const CHECKS: Record<string, [boolean, boolean, boolean]> = {
     .editor { gap: 14px; border-color: var(--blue-100); box-shadow: 0 12px 28px rgba(11, 23, 48, .08); }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--slate); }
+    .field.wide { grid-column: 1 / -1; } .field textarea { padding: 10px 12px; border-radius: 10px; border: 1px solid #e2e8f0; color: var(--ink); font-size: 14px; line-height: 1.5; resize: vertical; }
+    .when { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--blue-800); } .body { font-size: 13px; line-height: 1.5; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .field input, .field select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
@@ -246,6 +262,8 @@ export class ConfigPage {
   private readonly route = inject(ActivatedRoute);
   private readonly access = inject(AccessService);
   private readonly pages = inject(PageStore);
+  private readonly data = inject(PageData);
+  private readonly opened = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('open'))), { initialValue: null });
   protected readonly store = inject(WorkflowStore);
   protected readonly stages = REQUEST_STAGES;
   private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '' }))), { initialValue: { tab: '', sub: '' } });
@@ -282,7 +300,7 @@ export class ConfigPage {
   /** The banner action becomes "add" unless it is an export or a one-off. */
   protected readonly addLabel = computed(() => {
     const a = this.page()?.action ?? '';
-    return /^(Export|Download|Run|Publish)/.test(a) || !a ? '' : a;
+    return /^(Export|Download|Run|Publish)/.test(a) || !a || !this.editable() ? '' : a;
   });
 
   private col(key: string) {
@@ -290,33 +308,9 @@ export class ConfigPage {
   }
 
   /** Rows the person may see (their barangays and items), with this session's edits and status changes. */
-  private readonly scoped = computed(() => {
-    const p = this.page();
-    const tab = this.tab();
-    if (!p?.cols || !tab) return [];
-    const person = this.access.current();
-    const brgyCol = this.col('barangay');
-    const itemCol = this.col('item');
-    const statusCol = this.col('status');
-    const idCol = p.queue ? this.col(p.queue.id) : -1;
-    const allowed = this.access.barangaysFor(tab);
-    const hasItems = !!TAB_ITEMS[tab.key];
-    let source = this.pages.rows(this.key(), p.rows ?? []);
-    if (this.key() === 'access/audit-log') source = [...this.store.log().map((e): Row => [e.who, e.text.replace(/\.$/, ''), 'This session', 'Just now']), ...source];
-    return source
-      .map((cells, idx) => ({ cells, idx }))
-      .filter(({ cells }) => {
-        if (allowed && brgyCol >= 0 && !allowed.includes(String(cells[brgyCol]))) return false;
-        if (hasItems && itemCol >= 0 && !can(person, tab.key, String(cells[itemCol]), 'View')) return false;
-        return true;
-      })
-      .map(({ cells, idx }) => {
-        if (idCol < 0 || statusCol < 0) return { cells, idx };
-        const copy = [...cells];
-        copy[statusCol] = this.store.statusOf(this.key() + '/' + String(cells[idCol]), String(cells[statusCol]));
-        return { cells: copy, idx };
-      });
-  });
+  private readonly scoped = computed(() => this.data.rows(this.params().tab, this.params().sub));
+  /** Computed pages (Scopes, Audit log) cannot be added to or edited. */
+  protected readonly editable = computed(() => !this.data.isDerived(this.key()));
 
   protected readonly statuses = computed(() => {
     const i = this.col('status');
@@ -365,7 +359,7 @@ export class ConfigPage {
   protected startAdd() {
     const p = this.page()!;
     if (p.cols) {
-      this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: p.cols.map((c) => { const options = this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }) });
+      this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: [...p.cols.map((c) => { const options = this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }), ...this.extraFields({})] });
     } else {
       this.editor.set({ kind: 'card', idx: -1, title: this.addLabel(), fields: this.cardFields({ title: '', status: this.cards()[0]?.status }) });
     }
@@ -376,8 +370,27 @@ export class ConfigPage {
     const p = this.page()!;
     const cells = this.pages.rows(this.key(), p.rows ?? [])[idx];
     if (!cells || !p.cols) return;
-    this.editor.set({ kind: 'row', idx, title: (p.rowAction ?? 'Edit') + ': ' + cells[0], fields: p.cols.map((c, i) => ({ key: c.key, label: c.head, value: String(cells[i]), options: this.optionsFor(c) })) });
+    this.editor.set({ kind: 'row', idx, title: (p.rowAction ?? 'Edit') + ': ' + cells[0], fields: [...p.cols.map((c, i) => ({ key: c.key, label: c.head, value: String(cells[i]), options: this.optionsFor(c) })), ...this.extraFields(this.pages.extras(this.key(), String(cells[0])))] });
     this.saved.set('');
+  }
+
+  private extraFields(values: Record<string, string>): Field[] {
+    return (this.page()?.form ?? []).map((f) => ({ key: f.key, label: f.label, value: values[f.key] ?? '', options: null, type: f.type, extra: true }));
+  }
+
+  protected dateOf(c: Card) {
+    const e = c.extra ?? {};
+    return fmtDate(e['date']) + (e['time'] ? ', ' + e['time'] : '');
+  }
+
+  /** A row's button: download a report, or open the edit form. */
+  protected rowClick(row: { cells: Row; idx: number }) {
+    const source = this.key() === 'dashboard/reports-and-exports' ? REPORT_SOURCE[String(row.cells[0])] : undefined;
+    if (!source) return this.startEdit(row.idx);
+    const p = pageFor(source[0], source[1])!;
+    const rows = this.data.rows(source[0], source[1]).map((r) => r.cells.slice(0, p.cols!.length));
+    download(source.join('-') + '.csv', toCsv(p.cols!.map((c) => c.head), rows));
+    this.saved.set('Downloaded "' + row.cells[0] + '": ' + rows.length + ' rows, limited to what you can open.');
   }
 
   private cardFields(c: Card): Field[] {
@@ -388,7 +401,7 @@ export class ConfigPage {
     if ((this.page()?.cards ?? []).some((x) => x.tag)) fields.push({ key: 'tag', label: 'Category', value: c.tag ?? '', options: null });
     if (statuses.length) fields.push({ key: 'status', label: 'Status', value: c.status ?? statuses[0], options: Array.from(new Set([...statuses, 'Draft'])) });
     if ((this.page()?.cards ?? []).every((x) => !x.img || PHOTOS.includes(x.img))) fields.push({ key: 'img', label: 'Photo (LGU photos)', value: c.img ?? PHOTOS[0], options: PHOTOS });
-    return fields;
+    return [...fields, ...this.extraFields(c.extra ?? {})];
   }
 
   protected startEditCard(idx: number) {
@@ -411,7 +424,8 @@ export class ConfigPage {
     const name = e.fields[0].value.trim();
     if (e.kind === 'row' && p.cols) {
       const all = [...this.pages.rows(this.key(), p.rows ?? [])];
-      const cells: Row = e.fields.map((f) => f.value.trim());
+      const cells: Row = e.fields.filter((f) => !f.extra).map((f) => f.value.trim());
+      this.pages.setExtras(this.key(), name, Object.fromEntries(e.fields.filter((f) => f.extra).map((f) => [f.key, f.value.trim()])));
       if (p.hasPct) cells.push(e.idx >= 0 ? all[e.idx][all[e.idx].length - 1] : 0);
       if (e.idx >= 0) all[e.idx] = cells;
       else all.unshift(cells);
@@ -421,7 +435,8 @@ export class ConfigPage {
       const get = (k: string) => e.fields.find((f) => f.key === k)?.value.trim();
       const base: Card = e.idx >= 0 ? { ...all[e.idx] } : { title: '' };
       const lines = e.fields.filter((f) => f.key.startsWith('line')).map((f) => f.value.trim());
-      const card: Card = { ...base, title: name, sub: get('sub') ?? base.sub, tag: get('tag') ?? base.tag, status: get('status') ?? base.status, img: get('img') ?? base.img, lines: lines.length ? lines : base.lines };
+      const extra = Object.fromEntries(e.fields.filter((f) => f.extra).map((f) => [f.key, f.value.trim()]));
+      const card: Card = { ...base, extra: { ...base.extra, ...extra }, title: name, sub: get('sub') ?? base.sub, tag: get('tag') ?? base.tag, status: get('status') ?? base.status, img: get('img') ?? base.img, lines: lines.length ? lines : base.lines };
       if (get('img') && get('img') !== base.img) card.alt = 'LGU photo for ' + name;
       if (e.idx >= 0) all[e.idx] = card;
       else all.unshift(card);
@@ -462,7 +477,7 @@ export class ConfigPage {
 
   protected readonly selectedId = computed(() => {
     const ids = this.rows().map((r) => this.idOf(r.cells));
-    const want = this.picked();
+    const want = this.picked() ?? this.opened();
     return want && ids.includes(want) ? want : (ids[0] ?? '');
   });
 

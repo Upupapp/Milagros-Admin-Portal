@@ -95,6 +95,7 @@ const MAIN_PAGES: PageConfig[] = [
       { img: 'img/park.jpg', alt: 'Aerial view of Park Naton', tag: 'Health', title: 'Nutrition Month celebration at Park Naton', status: 'Draft' },
     ],
     note: "Titles are adapted from the LGU's 2026 news and shown as samples. Photos: Municipality of Milagros, Masbate.", action: 'Write a post', rowAction: 'Edit',
+    form: [{ key: 'body', label: 'Body text', type: 'textarea' }, { key: 'date', label: 'Publish date', type: 'date' }],
   },
   {
     tab: 'balita', sub: 'Events',
@@ -108,7 +109,8 @@ const MAIN_PAGES: PageConfig[] = [
       { img: 'img/park.jpg', alt: 'Aerial view of Park Naton', tag: 'Youth', title: 'Youth Leadership Summit', sub: 'Park Naton' },
       { img: 'img/hero.jpg', alt: 'The Municipal Government Center', tag: 'Health', title: 'Eye and Hearing Screening', sub: 'Municipal Government Center' },
     ],
-    note: 'No source confirms the event dates, so none are shown.', action: 'New event', rowAction: 'Edit',
+    note: 'No source confirms the event dates, so none are shown until you set one.', action: 'New event', rowAction: 'Edit',
+    form: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'time', label: 'Starts at', type: 'time' }, { key: 'body', label: 'Details', type: 'textarea' }],
   },
   {
     tab: 'app-content', sub: 'Home banners',
@@ -192,6 +194,22 @@ const key = (tab: string, sub: string) => tab + '/' + subSlug(sub);
 const PAGES = new Map<string, PageConfig>();
 for (const p of GENERATED_PAGES) PAGES.set(key(SPEC_TAB[p.tab] ?? p.tab, p.sub), { ...p, tab: SPEC_TAB[p.tab] ?? p.tab });
 for (const p of MAIN_PAGES) PAGES.set(key(p.tab, p.sub), p);
+
+/** Extra form fields for generated pages, where the columns alone are not enough to describe the record. */
+const FORMS: Record<string, PageConfig['form']> = {
+  'sakuna/advisories-and-alerts': [{ key: 'body', label: 'Advisory text residents will read', type: 'textarea' }],
+  'support/help-and-faq': [{ key: 'body', label: 'Answer', type: 'textarea' }],
+  'dokyu/services-catalogue': [{ key: 'body', label: 'Description shown in the app', type: 'textarea' }],
+  'dokyu/requirements-and-forms': [{ key: 'body', label: 'Requirements, one per line', type: 'textarea' }],
+  'tulong/programs': [{ key: 'body', label: 'Requirements, one per line', type: 'textarea' }],
+  'tulong/windows-and-eligibility': [{ key: 'date', label: 'Window opens', type: 'date' }, { key: 'until', label: 'Window closes', type: 'date' }],
+  'notifications/templates': [{ key: 'body', label: 'Full message', type: 'textarea' }],
+  'directory/offices-and-heads': [{ key: 'body', label: 'What this office does', type: 'textarea' }],
+};
+for (const [k, form] of Object.entries(FORMS)) {
+  const p = PAGES.get(k);
+  if (p) PAGES.set(k, { ...p, form });
+}
 
 export function pageFor(tab: string, slug: string): PageConfig | undefined {
   return PAGES.get(tab + '/' + slug);

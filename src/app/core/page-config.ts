@@ -14,6 +14,15 @@ export interface Card {
   sub?: string;
   status?: string;
   lines?: string[];
+  /** Values of the page's extra form fields. */
+  extra?: Record<string, string>;
+}
+
+/** A form field beyond the page's columns or card basics. */
+export interface FormField {
+  key: string;
+  label: string;
+  type: 'textarea' | 'date' | 'time' | 'text';
 }
 
 /** One sub function's page: a banner, four figures, then a table or a grid of cards. */
@@ -36,4 +45,6 @@ export interface PageConfig {
   cards?: Card[];
   /** Makes rows selectable records with a detail panel; `id` is the column key that names a record. */
   queue?: { id: string };
+  /** Extra fields in the add and edit form. */
+  form?: FormField[];
 }

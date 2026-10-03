@@ -22,6 +22,7 @@ export const subGuard: CanActivateFn = (route) => {
   const tab = route.paramMap.get('tab') ?? (route.data['tab'] as string);
   const sub = route.paramMap.get('sub') ?? (route.data['sub'] as string);
   const known = tabByKey(tab)?.subs.some((s) => s.slug === sub);
-  if (known && canOpenSub(access.current(), tab, sub)) return true;
+  if (!known) return router.createUrlTree(['/not-found']);
+  if (canOpenSub(access.current(), tab, sub)) return true;
   return router.createUrlTree(['/no-access']);
 };

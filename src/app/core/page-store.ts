@@ -18,6 +18,15 @@ export class PageStore {
   cards(key: string, fallback: Card[]): Card[] {
     return this.cardsBy()[key] ?? fallback;
   }
+  private readonly extrasBy = signal<Record<string, Record<string, string>>>({});
+
+  /** Extra form values for one row, named by its page and first cell. */
+  extras(key: string, id: string): Record<string, string> {
+    return this.extrasBy()[key + '/' + id] ?? {};
+  }
+  setExtras(key: string, id: string, values: Record<string, string>) {
+    this.extrasBy.update((m) => ({ ...m, [key + '/' + id]: values }));
+  }
   setCards(key: string, cards: Card[]) {
     this.cardsBy.update((m) => ({ ...m, [key]: cards }));
   }
