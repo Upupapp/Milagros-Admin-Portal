@@ -1,0 +1,236 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService, Person, itemsOf, toggleAction } from '../core/access';
+import { BARANGAYS } from '../core/barangays';
+import { CLUSTERS, TABS, TAB_ITEMS, Tab, tabByKey } from '../core/nav';
+import { PageFrame } from './page-frame';
+
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
+
+/**
+ * Edits one person's access in four layers: scope, tabs, sub functions and items, actions.
+ * Changes apply at once, so "View the portal as" shows the result.
+ */
+@Component({
+  selector: 'app-access-editor',
+  imports: [PageFrame],
+  template: `
+    <app-page-frame [tab]="tab" active="permissions" title="Permissions"
+      desc="Choose where a person works, which tabs they open, which sub functions and items inside each tab, and what they may do. Access is given tab by tab, never by cluster." />
+
+    <section class="card wrap rise d1" style="align-items: center; gap: 12px 20px">
+      <label class="stack" style="gap: 6px; font-size: 13px; color: var(--slate)">Person
+        <select class="select" [value]="person().id" (change)="personId.set($any($event.target).value)">
+          @for (p of editable(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
+        </select>
+      </label>
+      <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Every change here would be written to the audit log.</p>
+    </section>
+
+    <section class="card stack rise d2" style="gap: 12px" aria-labelledby="w-h">
+      <h2 id="w-h"><span class="step">1</span>Where: level of access</h2>
+      <div class="wrap" style="gap: 10px">
+        <button type="button" class="choice" [class.on]="!isBrgy()" [attr.aria-pressed]="!isBrgy()" (click)="setScope('lgu')"><b>Whole LGU</b><span>All 27 barangays, and LGU-wide tabs</span></button>
+        <button type="button" class="choice" [class.on]="isBrgy()" [attr.aria-pressed]="isBrgy()" (click)="setScope([])"><b>Specific barangays</b><span>Only residents, requests and reports from the ones chosen</span></button>
+      </div>
+      @if (isBrgy()) {
+        <span class="muted">{{ picked().length }} of 27 barangays chosen</span>
+        <div class="wrap" style="gap: 6px">
+          @for (b of barangays; track b) {
+            <button type="button" class="tag" [class.on]="picked().includes(b)" [attr.aria-pressed]="picked().includes(b)" (click)="toggleBarangay(b)">{{ b }}</button>
+          }
+        </div>
+      }
+    </section>
+
+    <div class="wrap" style="gap: 16px; align-items: flex-start">
+      <section class="card stack rise d3" style="flex: 1 1 280px; max-width: 360px; gap: 4px" aria-labelledby="t-h">
+        <h2 id="t-h"><span class="step">2</span>Which tabs</h2>
+        <p class="muted" style="margin: 6px 0">Tick a tab to let them open it, then choose it to set what is inside.</p>
+        @for (c of clusters(); track c.label) {
+          <div class="cluster"><span>{{ c.label }}</span><small>{{ c.on }} of {{ c.tabs.length }} on</small></div>
+          @for (t of c.tabs; track t.key) {
+            <div class="tabrow" [class.sel]="t.key === selected()">
+              <input type="checkbox" [checked]="t.on" (change)="toggleTab(t.key)" [attr.aria-label]="'Let them open ' + t.label" />
+              <button type="button" (click)="selected.set(t.key)"><span>{{ t.label }}</span><small>{{ t.count }}</small></button>
+            </div>
+          }
+        }
+      </section>
+
+      <section class="card stack rise d3" style="flex: 999 1 520px; min-width: 0; gap: 12px" aria-labelledby="i-h">
+        <h2 id="i-h"><span class="step">3</span>Sub functions, items and actions: {{ current().label }}</h2>
+        @if (!grant()) {
+          <p class="hint">This tab is off for this person. Tick it on the left to choose what is inside.</p>
+        } @else {
+          @if (isBrgy() && current().lguOnly) { <p class="hint warn">This tab has no barangay data, so it applies to the whole LGU even for a barangay-scoped person.</p> }
+          <fieldset>
+            <legend>Sub functions they can open</legend>
+            <div class="wrap" style="gap: 4px 20px">
+              @for (s of current().subs; track s.slug) {
+                <label class="check"><input type="checkbox" [checked]="grant()!.subs.includes(s.slug)" (change)="toggleSub(s.slug)" /><span>{{ s.label }}</span></label>
+              }
+            </div>
+          </fieldset>
+          <div class="scroll-x">
+            <table style="min-width: 520px">
+              <thead>
+                <tr>
+                  <th>{{ hasItems() ? 'Item' : 'Sub function' }}</th>
+                  @for (a of current().actions; track a) { <th style="text-align: center">{{ a }}</th> }
+                </tr>
+              </thead>
+              <tbody>
+                @for (g of groups(); track g.group) {
+                  @if (g.group) { <tr class="group"><td [attr.colspan]="current().actions.length + 1">{{ g.group }}</td></tr> }
+                  @for (item of g.items; track item) {
+                    <tr>
+                      <td style="font-weight: 500">{{ item }}</td>
+                      @for (a of current().actions; track a) {
+                        <td style="text-align: center"><input type="checkbox" [checked]="has(item, a)" (change)="toggleCell(item, a)" [attr.aria-label]="a + ' ' + item" /></td>
+                      }
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="muted">Giving any action also gives View. Taking View away takes the rest away.</p>
+        }
+      </section>
+    </div>
+
+    <section class="summary rise d4" aria-labelledby="s-h">
+      <h2 id="s-h"><span class="step gold">4</span>In plain words</h2>
+      <p>{{ scopeSentence() }}</p>
+      @for (s of summary(); track s.tab) { <p><b>{{ s.tab }}:</b> {{ s.text }}</p> }
+      @if (!summary().length) { <p style="color: var(--gold)">No tabs yet: this person would see an empty portal.</p> }
+    </section>
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: 18px; }
+    h2 { display: flex; align-items: center; gap: 10px; }
+    .step { width: 24px; height: 24px; border-radius: 7px; background: var(--navy); color: var(--gold); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+    .step.gold { background: var(--gold); color: var(--navy); }
+    .select { min-height: 44px; min-width: 260px; padding: 0 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: 14px; }
+    .choice { flex: 1 1 240px; max-width: 380px; min-height: 64px; padding: 10px 16px; border-radius: 12px; border: 1px solid #cbd5e1; background: var(--white); color: var(--text); text-align: left; cursor: pointer; }
+    .choice b { display: block; font-size: 14px; font-weight: 500; color: var(--ink); } .choice span { font-size: 12px; }
+    .choice.on { border: 2px solid var(--blue); background: var(--blue-50); }
+    .tag { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: var(--white); color: var(--text); font-size: 13px; cursor: pointer; }
+    .tag.on { border-color: var(--blue); background: var(--blue); color: var(--white); }
+    .cluster { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 10px 4px; border-top: 1px solid #e2e8f0; margin-top: 6px; }
+    .cluster span { font-size: 11px; font-weight: 500; letter-spacing: 1.1px; text-transform: uppercase; color: var(--blue-800); } .cluster small { font-size: 11px; color: var(--muted); }
+    .tabrow { display: flex; align-items: center; gap: 10px; padding: 2px 10px; border-radius: 10px; } .tabrow.sel { background: var(--blue-50); box-shadow: inset 3px 0 0 var(--blue); }
+    .tabrow button { flex: 1; min-height: 40px; border: 0; background: transparent; text-align: left; font-size: 14px; color: var(--ink); cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .tabrow small { font-size: 12px; color: var(--blue-800); }
+    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); cursor: pointer; }
+    fieldset { margin: 0; padding: 10px 14px 12px; border: 1px solid #e2e8f0; border-radius: 12px; } legend { padding: 0 6px; font-size: 12px; color: var(--blue-800); }
+    .check { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; cursor: pointer; }
+    tr.group td { padding: 14px 8px 4px; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--blue-800); } tr.group:hover { background: transparent; }
+    .hint { padding: 12px 14px; border-radius: 12px; background: var(--paper); color: var(--slate); font-size: 13px; } .hint.warn { background: var(--gold-50); color: var(--gold-800); }
+    .summary { display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: var(--radius); background: var(--navy); color: var(--white); }
+    .summary h2 { font-size: 16px; font-weight: 600; } .summary p { font-size: 14px; line-height: 1.55; color: var(--blue-100); } .summary b { color: var(--gold); font-weight: 500; }
+  `,
+})
+export class AccessEditor {
+  private readonly access = inject(AccessService);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly tab = tabByKey('access')!;
+  protected readonly barangays = BARANGAYS.map((b) => b.name);
+
+  private readonly fromQuery = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('person'))), { initialValue: null });
+  protected readonly editable = computed(() => this.access.all().filter((p) => !p.superAdmin));
+  protected readonly personId = signal<string | null>(null);
+  protected readonly person = computed<Person>(() => {
+    const id = this.personId() ?? this.fromQuery();
+    return this.editable().find((p) => p.id === id) ?? this.editable()[0];
+  });
+  protected readonly selected = signal('dokyu');
+
+  protected readonly isBrgy = computed(() => this.person().scope !== 'lgu');
+  protected readonly picked = computed(() => (this.person().scope === 'lgu' ? [] : (this.person().scope as string[])));
+  protected readonly current = computed<Tab>(() => tabByKey(this.selected()) ?? TABS[0]);
+  protected readonly grant = computed(() => this.person().tabs[this.current().key]);
+  protected readonly hasItems = computed(() => !!TAB_ITEMS[this.current().key]);
+  protected readonly groups = computed(() => TAB_ITEMS[this.current().key] ?? [{ group: '', items: this.current().subs.map((s) => s.label) }]);
+
+  protected readonly clusters = computed(() => {
+    const p = this.person();
+    return CLUSTERS.map((label) => {
+      const tabs = TABS.filter((t) => t.cluster === label).map((t) => {
+        const g = p.tabs[t.key];
+        const n = g ? Object.values(g.items).filter((a) => a.includes('View')).length : 0;
+        return { key: t.key, label: t.label, on: !!g, count: g ? n + ' of ' + itemsOf(t).length : '' };
+      });
+      return { label, tabs, on: tabs.filter((t) => t.on).length };
+    });
+  });
+
+  protected readonly scopeSentence = computed(() => {
+    if (!this.isBrgy()) return 'Sees residents, requests and reports from all 27 barangays.';
+    return this.picked().length ? 'Sees residents, requests and reports from Brgy. ' + list(this.picked()) + ' only.' : 'Limited to barangays, but none chosen yet, so they would see no resident data.';
+  });
+
+  protected readonly summary = computed(() => {
+    const p = this.person();
+    return TABS.filter((t) => p.tabs[t.key]).map((t) => {
+      const g = p.tabs[t.key];
+      const subs = t.subs.filter((s) => g.subs.includes(s.slug)).map((s) => s.label);
+      const byActions = new Map<string, string[]>();
+      for (const item of itemsOf(t)) {
+        const acts = t.actions.filter((a) => g.items[item]?.includes(a)).map((a) => a.toLowerCase());
+        if (!acts.length) continue;
+        const k = list(acts);
+        byActions.set(k, [...(byActions.get(k) ?? []), item]);
+      }
+      const items = Array.from(byActions, ([acts, names]) => (names.length === itemsOf(t).length ? 'all ' + names.length + ' items' : list(names)) + ' (' + acts + ')').join('; ');
+      return { tab: t.label, text: (subs.length ? 'opens ' + list(subs) : 'no sub functions yet') + '; ' + (items || 'no items yet') + '.' };
+    });
+  });
+
+  protected has(item: string, action: string) {
+    return this.grant()?.items[item]?.includes(action) ?? false;
+  }
+
+  private change(fn: (p: Person) => void) {
+    this.access.update(this.person().id, (p) => { fn(p); return p; });
+  }
+
+  protected setScope(scope: 'lgu' | string[]) {
+    this.change((p) => { p.scope = scope; });
+  }
+
+  protected toggleBarangay(name: string) {
+    this.change((p) => {
+      const cur = p.scope === 'lgu' ? [] : p.scope;
+      p.scope = cur.includes(name) ? cur.filter((b) => b !== name) : [...cur, name];
+    });
+  }
+
+  protected toggleTab(key: string) {
+    this.selected.set(key);
+    this.change((p) => {
+      if (p.tabs[key]) delete p.tabs[key];
+      else p.tabs[key] = { subs: [], items: {} };
+    });
+  }
+
+  protected toggleSub(slug: string) {
+    const key = this.current().key;
+    this.change((p) => {
+      const g = p.tabs[key];
+      g.subs = g.subs.includes(slug) ? g.subs.filter((s) => s !== slug) : [...g.subs, slug];
+    });
+  }
+
+  protected toggleCell(item: string, action: string) {
+    const key = this.current().key;
+    this.change((p) => {
+      const next = toggleAction(p.tabs[key].items[item] ?? [], action);
+      if (next.length) p.tabs[key].items[item] = next;
+      else delete p.tabs[key].items[item];
+    });
+  }
+}

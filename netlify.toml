@@ -1,0 +1,41 @@
+# Netlify bills build minutes. Keep the build command minimal: the checks run locally before a push.
+[build]
+  command = "npm run build"
+  publish = "dist/milagros-admin-portal/browser"
+  ignore = "node scripts/netlify-ignore.mjs"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Previews and branch deploys cost the same as production. `npm start` is the free preview.
+[context.deploy-preview]
+  ignore = "exit 0"
+[context.branch-deploy]
+  ignore = "exit 0"
+
+# Single-page app: every address is served by index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Angular's output files are content-hashed, so they can be cached for good. HTML must always be fresh.
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/*.css"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

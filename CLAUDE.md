@@ -1,0 +1,14 @@
+# Milagros Admin: agent rules
+
+Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `docs/ACCESS_MODEL.md` first.
+
+- **Sample data only.** Never add a real person's data. Staff are named by role ("MSWDO Staff 2").
+  Officials, office heads and barangays come from the LGU website and the PSA census; anything else about
+  Milagros needs a source or must read as a sample.
+- **Access is per tab**, then sub function, item and action, with an LGU or barangay scope. Never grant per
+  cluster. Change the rules in `core/access.ts` and keep `access.spec.ts` and `shell.spec.ts` passing.
+- **Weights:** 400 body, 500 emphasis, 600 only for headings and large figures. Colours are the tokens in
+  `src/styles.css`; do not add new ones.
+- **Deploying costs credits.** Keep `netlify.toml`'s build command minimal and the build-skip defaulting to
+  build. No CI workflows. Run `npm run check` before a push; the pre-push hook does it too.
+- The deploy protocol in `/Users/user/CLAUDE.md` applies to every push. Pushing needs the owner's approval.

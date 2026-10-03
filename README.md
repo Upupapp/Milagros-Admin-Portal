@@ -1,59 +1,52 @@
-# MilagrosAdminPortal
+# Milagros Admin
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.4.
+The super admin portal for the **Milagros, Masbate** citizen app. It manages everything a resident sees in
+the mobile app (`Upupapp/Milagros-Mobile`), and decides which staff member can open which part.
 
-## Development server
+Angular 22, hosted on Netlify. There is **no backend yet**: every count, reference and "Sample Resident"
+is sample data held in `src/app/core/`. Barangays, office heads, office hours, and the service, program
+and ID names are real.
 
-To start a local development server, run:
+## Run it
 
-```bash
-ng serve
+```sh
+sh scripts/install-hooks.sh   # once per clone: the pre-push gate
+npm install
+npm start                     # http://localhost:4200
+npm run check                 # the build-skip test, the unit tests, then the build
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Node 24 (`.nvmrc`).
 
-## Code scaffolding
+## How it is organised
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+14 tabs in 5 clusters, 54 sub functions. `src/app/core/nav.ts` is the one list.
 
-```bash
-ng generate component component-name
-```
+| Cluster | Tabs |
+|---|---|
+| Overview | Dashboard |
+| People | Residents, Digital ID |
+| Services | Dokyu, Tulong, Sakuna, Payments |
+| Communication | Balita & Events, App content, Notifications, Directory, Support |
+| Administration | Access control, System settings |
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+- `core/access.ts` is the access model (see `docs/ACCESS_MODEL.md`).
+- `core/pages.ts` and `core/generated-pages.ts` hold each sub function's content.
+- `pages/config-page.ts` renders any sub function from its content, narrowed to what the person may see.
+- `pages/dashboard.ts`, `pages/admin-users.ts` and `pages/access-editor.ts` are the three custom pages.
+- `layout/shell.ts` is the sidebar and top bar.
 
-```bash
-ng generate --help
-```
+**Try the access model:** "View the portal as" in the top bar switches to a sample staff member. The
+sidebar, the sub function pills, the table rows and the buttons all change to what that person was given.
+Edit a person under Access control › Permissions and switch to them to see the result.
 
-## Building
+## Deploying
 
-To build the project run:
+Netlify builds on a push to `main` once the site is linked. Netlify bills build minutes, so `netlify.toml`:
+runs only `npm run build`; cancels deploy previews and branch deploys; skips a build when only
+documentation changed (`scripts/netlify-ignore.mjs`, which builds whenever it is unsure); and caches the
+hashed files for good while keeping `index.html` fresh.
 
-```bash
-ng build
-```
+There is no CI. `scripts/hooks/pre-push` is the gate.
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Open items: [PENDING.md](PENDING.md).

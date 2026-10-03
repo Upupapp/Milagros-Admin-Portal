@@ -1,0 +1,133 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
+
+/**
+ * A person's access, in the owner's four layers:
+ * scope (whole LGU or chosen barangays) → tabs → sub functions and items → actions.
+ * Access is granted per tab only; a cluster is a heading, never a grant.
+ */
+export type Scope = 'lgu' | string[];
+
+export interface TabGrant {
+  /** Sub function slugs the person may open. */
+  subs: string[];
+  /** Item name → actions. For tabs without items, the key is the sub function label. */
+  items: Record<string, string[]>;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  role: string;
+  superAdmin: boolean;
+  scope: Scope;
+  tabs: Record<string, TabGrant>;
+}
+
+/** Any action also gives View; removing View removes everything. */
+export function toggleAction(current: string[], action: string): string[] {
+  const has = current.includes(action);
+  if (has) return action === 'View' ? [] : current.filter((a) => a !== action);
+  return Array.from(new Set([...current, action, 'View']));
+}
+
+export function canOpenTab(p: Person, tabKey: string): boolean {
+  return p.superAdmin || tabKey in p.tabs;
+}
+
+export function canOpenSub(p: Person, tabKey: string, slug: string): boolean {
+  if (p.superAdmin) return true;
+  return p.tabs[tabKey]?.subs.includes(slug) ?? false;
+}
+
+export function can(p: Person, tabKey: string, item: string, action: string): boolean {
+  if (p.superAdmin) return true;
+  return p.tabs[tabKey]?.items[item]?.includes(action) ?? false;
+}
+
+/** Barangays whose data the person may see; `null` means all 27. */
+export function visibleBarangays(p: Person, tab?: Tab): string[] | null {
+  if (p.superAdmin || p.scope === 'lgu') return null;
+  if (tab?.lguOnly) return null;
+  return p.scope;
+}
+
+/** Items of a tab that a grant can name: its item groups, or its sub functions. */
+export function itemsOf(tab: Tab): string[] {
+  const groups = TAB_ITEMS[tab.key];
+  return groups ? groups.flatMap((g) => g.items) : tab.subs.map((s) => s.label);
+}
+
+const all = (tab: Tab, actions = tab.actions): TabGrant => ({
+  subs: tab.subs.map((s) => s.slug),
+  items: Object.fromEntries(itemsOf(tab).map((i) => [i, [...actions]])),
+});
+const t = (key: string) => tabByKey(key)!;
+const grant = (key: string, subs: string[], items: Record<string, string[]>): TabGrant => {
+  const tab = t(key);
+  return { subs: tab.subs.filter((s) => subs.includes(s.label)).map((s) => s.slug), items };
+};
+const each = (names: string[], actions: string[]) => Object.fromEntries(names.map((n) => [n, actions]));
+
+/** Sample admin users. Names are roles, not real people. */
+export const PEOPLE: Person[] = [
+  { id: 'sa', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: 'lgu', tabs: {} },
+  {
+    id: 'mswdo2', name: 'MSWDO Staff 2', role: 'Office staff', superAdmin: false, scope: ['Tawad', 'Bacolod'],
+    tabs: {
+      tulong: grant('tulong', ['Applications', 'Windows & eligibility'], each(['Medical AICS', 'Burial AICS'], ['View', 'Process', 'Approve'])),
+      dokyu: grant('dokyu', ['Request queue'], each(['Indigency'], ['View'])),
+      residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
+    },
+  },
+  {
+    id: 'tawad1', name: 'Brgy. Tawad Staff 1', role: 'Barangay staff', superAdmin: false, scope: ['Tawad'],
+    tabs: {
+      residents: grant('residents', ['Resident registry', 'Verification queue', 'Households'], each(['Resident registry', 'Verification queue', 'Households'], ['View', 'Verify'])),
+      dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(TAB_ITEMS['dokyu'][0].items, ['View', 'Process', 'Release'])),
+      sakuna: grant('sakuna', ['Incident reports'], each(['Incident reports'], ['View', 'Respond'])),
+    },
+  },
+  {
+    id: 'editor1', name: 'Content Editor 1', role: 'Content editor', superAdmin: false, scope: 'lgu',
+    tabs: { balita: all(t('balita')), 'app-content': all(t('app-content')) },
+  },
+  {
+    id: 'viewer', name: 'Auditor', role: 'View-only', superAdmin: false, scope: 'lgu',
+    tabs: Object.fromEntries(TABS.filter((x) => x.key !== 'access').map((x) => [x.key, all(x, ['View'])])),
+  },
+];
+
+@Injectable({ providedIn: 'root' })
+export class AccessService {
+  private readonly people = signal<Person[]>(structuredClone(PEOPLE));
+  private readonly currentId = signal('sa');
+  /** The Super Admin's own dashboard filter: 'ALL' or one barangay. */
+  readonly scopeFilter = signal<string>('ALL');
+
+  readonly all = this.people.asReadonly();
+  readonly current = computed(() => this.people().find((p) => p.id === this.currentId()) ?? this.people()[0]);
+  readonly tabs = computed(() => TABS.filter((tab) => canOpenTab(this.current(), tab.key)));
+
+  viewAs(id: string) {
+    this.currentId.set(id);
+    this.scopeFilter.set('ALL');
+  }
+
+  person(id: string) {
+    return this.people().find((p) => p.id === id);
+  }
+
+  update(id: string, change: (p: Person) => Person) {
+    this.people.update((list) => list.map((p) => (p.id === id ? change(structuredClone(p)) : p)));
+  }
+
+  /** Barangays the current view is limited to, combining the person's scope and the filter. */
+  barangaysFor(tab?: Tab): string[] | null {
+    const scope = visibleBarangays(this.current(), tab);
+    const filter = this.scopeFilter();
+    if (tab?.lguOnly) return null;
+    if (filter !== 'ALL') return scope && !scope.includes(filter) ? [] : [filter];
+    return scope;
+  }
+}

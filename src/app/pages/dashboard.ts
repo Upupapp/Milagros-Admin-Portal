@@ -1,0 +1,266 @@
+import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService, canOpenTab } from '../core/access';
+import { BARANGAYS } from '../core/barangays';
+import { tabByKey } from '../core/nav';
+import { Icon, toneOf } from '../core/ui';
+
+const fmt = (n: number) => n.toLocaleString('en-PH');
+/** Sample activity derived from a barangay's population, so the layout has plausible numbers. */
+const sample = (pop: number) => ({
+  residents: Math.round(pop * 0.18), verif: Math.round(pop * 0.004) + 1, dokyu: Math.round(pop * 0.006) + 1,
+  tulong: Math.round(pop * 0.003), release: Math.round(pop * 0.002), incidents: pop > 3500 ? 1 : 0,
+});
+
+const QUEUE = [
+  { ref: 'VER-0412', what: 'Resident verification', owner: 'Unassigned', barangay: 'Tawad', age: '2 days', status: 'Pending review', icon: 'users', tab: 'residents' },
+  { ref: 'DOK-1188', what: 'Barangay Clearance', owner: 'Brgy. Bacolod staff', barangay: 'Bacolod', age: '1 day', status: 'Waiting requirements', icon: 'doc', tab: 'dokyu' },
+  { ref: 'TUL-0231', what: 'Medical AICS', owner: 'MSWDO', barangay: 'Poblacion East', age: '3 days', status: 'Under review', icon: 'heart', tab: 'tulong' },
+  { ref: 'INC-0007', what: 'Flooding report', owner: 'MDRRMO', barangay: 'Tawad', age: '4 hours', status: 'New', icon: 'alert', tab: 'sakuna' },
+  { ref: 'DOK-1190', what: 'Business Permit (New)', owner: "Treasurer's Office", barangay: 'Poblacion West', age: '5 days', status: 'Processing', icon: 'doc', tab: 'dokyu' },
+  { ref: 'DUP-0019', what: 'Duplicate account', owner: 'Unassigned', barangay: 'Matanglad', age: '1 day', status: 'Pending review', icon: 'copy', tab: 'residents' },
+];
+
+@Component({
+  selector: 'app-dashboard',
+  imports: [RouterLink, Icon],
+  template: `
+    <section class="hero rise">
+      <svg class="rings" viewBox="0 0 600 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+        <circle cx="520" cy="30" r="150" fill="none" stroke="#1D47D6" stroke-width="1.2" opacity=".55" />
+        <circle cx="520" cy="30" r="105" fill="none" stroke="#2F62F5" stroke-width="1.2" opacity=".45" />
+        <circle class="orbit" cx="520" cy="30" r="62" fill="none" stroke="#F2D24F" stroke-width="2" stroke-dasharray="6 12" opacity=".8" />
+        <path d="M0 210 C 120 170, 220 240, 340 200 S 520 190, 600 215 L 600 240 L 0 240 Z" fill="#12203F" />
+      </svg>
+      <div class="stack" style="flex: 1 1 360px; gap: 16px">
+        <span class="pill plain note">Counts are samples. Barangay names and populations are real.</span>
+        <div class="stack" style="gap: 6px">
+          <span style="font-size: 14px; color: var(--gold)">Hamos sa Milagros!</span>
+          <h1>{{ title() }}</h1>
+          <span style="font-size: 14px; color: var(--blue-200)">{{ subtitle() }}</span>
+        </div>
+        <div class="wrap" style="gap: 8px">
+          @for (a of actions(); track a.label) {
+            <a class="btn" [class.gold]="$first" [class.ghost]="!$first" [routerLink]="a.link"><app-icon [name]="a.icon" [size]="16" />{{ a.label }}</a>
+          }
+        </div>
+      </div>
+      <div class="photo">
+        <figure class="zoom"><img src="img/hero.jpg" alt="Aerial view of the Municipal Government Center of Milagros among green hills" /></figure>
+        <div class="float rise d3">
+          <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
+            <circle cx="23" cy="23" r="18" fill="none" stroke="#E2E8F0" stroke-width="6" />
+            <circle cx="23" cy="23" r="18" fill="none" stroke="#1D47D6" stroke-width="6" stroke-linecap="round" [attr.stroke-dasharray]="ring()" transform="rotate(-90 23 23)" />
+          </svg>
+          <div><b>{{ share() }}%</b><span class="muted">of residents use the app</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats" aria-label="Key figures">
+      @for (k of kpis(); track k.label) {
+        <div class="kpi rise lift d1">
+          <div class="wrap" style="align-items: center; gap: 10px; flex-wrap: nowrap">
+            <span class="chip" [class]="'chip tone-' + k.tone" style="width: 36px; height: 36px; border-radius: 11px"><app-icon [name]="k.icon" /></span>
+            <span style="font-size: 13px; color: var(--muted); line-height: 1.3">{{ k.label }}</span>
+          </div>
+          <b>{{ k.value }}</b>
+          <span class="muted">{{ k.note }}</span>
+        </div>
+      }
+    </section>
+
+    <div class="wrap" style="gap: 16px">
+      <section class="card stack rise d2" style="flex: 999 1 460px; min-width: 0; gap: 12px" aria-labelledby="trend-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px">
+          <h2 id="trend-h">Requests this week</h2>
+          <span class="wrap muted" style="gap: 14px"><span class="key" style="--c: var(--blue)">Dokyu</span><span class="key" style="--c: var(--gold-600)">Tulong</span></span>
+        </div>
+        <svg viewBox="0 0 700 180" preserveAspectRatio="none" role="img" aria-label="Line chart of Dokyu and Tulong requests per day this week, sample data" style="width: 100%; height: 180px; display: block">
+          <path d="M0 45H700M0 90H700M0 135H700" stroke="#F1F5F9" fill="none" />
+          <path [attr.d]="trend().area" fill="#EEF4FF" />
+          <path class="draw" [attr.d]="trend().dokyu" fill="none" stroke="#1D47D6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+          <path class="draw" [attr.d]="trend().tulong" fill="none" stroke="#D9A91B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+        </svg>
+        <div class="days muted"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      </section>
+
+      <section class="card stack rise d3" style="flex: 1 1 300px; gap: 14px" aria-labelledby="mix-h">
+        <h2 id="mix-h">Open work by section</h2>
+        <div class="wrap" style="align-items: center; gap: 18px; flex-wrap: nowrap">
+          <svg width="120" height="120" viewBox="0 0 120 120" role="img" [attr.aria-label]="mixLabel()" style="flex: none">
+            <circle cx="60" cy="60" r="44" fill="none" stroke="#F1F5F9" stroke-width="14" />
+            @for (m of mix(); track m.label) {
+              <circle cx="60" cy="60" r="44" fill="none" [attr.stroke]="m.color" stroke-width="14" [attr.stroke-dasharray]="m.dash" [attr.stroke-dashoffset]="m.offset" transform="rotate(-90 60 60)" />
+            }
+          </svg>
+          <div class="stack" style="gap: 10px; flex: 1">
+            @for (m of mix(); track m.label) {
+              <div class="wrap" style="align-items: center; gap: 8px; font-size: 13px; flex-wrap: nowrap"><span class="sq" [style.background]="m.color"></span><span style="flex: 1; color: var(--text)">{{ m.label }}</span><span style="font-weight: 500">{{ m.value }}</span></div>
+            }
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="wrap" style="gap: 16px; align-items: flex-start">
+      <section class="card stack rise d3" style="flex: 999 1 460px; min-width: 0; gap: 6px" aria-labelledby="q-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: 8px"><h2 id="q-h">Needs action</h2><span class="muted">Oldest first</span></div>
+        <div class="scroll-x">
+          <table style="min-width: 500px">
+            <thead class="sr-only"><tr><th>Item</th><th>Barangay</th><th>Age</th><th>Status</th></tr></thead>
+            <tbody>
+              @for (q of queue(); track q.ref) {
+                <tr>
+                  <td><div class="wrap" style="align-items: center; gap: 12px; flex-wrap: nowrap"><span class="chip" [class]="'chip tone-' + tone(q.status)" style="width: 34px; height: 34px; border-radius: 10px"><app-icon [name]="q.icon" [size]="16" /></span><div class="stack" style="gap: 2px"><span style="font-weight: 500">{{ q.what }}</span><span class="muted">{{ q.ref }} · {{ q.owner }}</span></div></div></td>
+                  <td style="color: var(--slate)">{{ q.barangay }}</td>
+                  <td style="color: var(--muted); white-space: nowrap">{{ q.age }}</td>
+                  <td style="text-align: right"><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (!queue().length) { <p class="ok"><app-icon name="check" /> Nothing waiting here right now.</p> }
+      </section>
+
+      <section class="card stack rise d4" style="flex: 1 1 320px; gap: 16px" aria-labelledby="p-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center"><h2 id="p-h">Request pipeline</h2><span class="muted">Dokyu and Tulong</span></div>
+        @for (p of pipeline(); track p.label) {
+          <div class="stack" style="gap: 6px">
+            <div class="wrap" style="justify-content: space-between; font-size: 13px"><span style="color: var(--text)">{{ p.label }}</span><span style="font-weight: 500">{{ p.value }}</span></div>
+            <div class="track"><span class="grow" [style.width.%]="p.pct" [style.background]="p.color"></span></div>
+          </div>
+        }
+      </section>
+    </div>
+
+    <section class="card stack rise d4" style="gap: 10px" aria-labelledby="b-h">
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: 8px"><h2 id="b-h">By barangay</h2><span class="muted">Choose a barangay to filter the whole portal to it</span></div>
+      <div class="scroll-x">
+        <table style="min-width: 640px">
+          <thead><tr><th>Barangay</th><th>Population 2020</th><th style="text-align: right">App residents</th><th style="text-align: right">Awaiting verification</th><th style="text-align: right">Open requests</th></tr></thead>
+          <tbody>
+            @for (b of rows(); track b.name) {
+              <tr [class.on]="b.name === access.scopeFilter()">
+                <td style="padding: 4px 6px"><button type="button" class="pick" (click)="access.scopeFilter.set(b.name)"><app-icon name="pin" [size]="14" />{{ b.name }}</button></td>
+                <td><div class="wrap" style="align-items: center; gap: 10px; flex-wrap: nowrap"><span style="width: 44px; color: var(--text)">{{ b.pop }}</span><div class="track" style="flex: 1; max-width: 120px; height: 5px"><span class="grow" [style.width.%]="b.pct" style="background: var(--blue-300)"></span></div></div></td>
+                <td style="text-align: right; color: var(--text)">{{ b.residents }}</td>
+                <td style="text-align: right; color: var(--text)">{{ b.verif }}</td>
+                <td style="text-align: right; color: var(--text)">{{ b.open }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: 20px; }
+    .hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 30px; border-radius: 24px; background: var(--navy); color: var(--white); }
+    .hero > *:not(.rings) { position: relative; } .rings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .hero h1 { font-size: 32px; font-weight: 600; letter-spacing: -.8px; line-height: 1.15; }
+    .note { align-self: flex-start; background: var(--navy-700); color: var(--blue-100); font-weight: 400; white-space: normal; }
+    .hero > div { min-width: 0; }
+    @media (max-width: 760px) { .hero { padding: 20px; } .hero h1 { font-size: 26px; } .float { left: 8px; bottom: -10px; } }
+    .btn.ghost { border-color: var(--navy-600); background: var(--navy-800); color: var(--white); } .btn.ghost app-icon { color: var(--blue-300); }
+    .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: 18px; height: 210px; border: 3px solid var(--navy-600); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--white); color: var(--ink); box-shadow: 0 12px 28px rgba(0, 0, 0, .25); } .float b { display: block; font-size: 18px; font-weight: 600; }
+    .kpi { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); } .kpi b { font-size: 30px; font-weight: 600; letter-spacing: -.8px; line-height: 1; }
+    .key { display: flex; align-items: center; gap: 6px; } .key::before { content: ''; width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
+    .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
+    .sq { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+    .ok { display: flex; align-items: center; gap: 10px; padding: 16px; border-radius: 12px; background: var(--green-50); color: var(--green); font-size: 13px; }
+    .pick { min-height: 40px; padding: 0 6px; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; } .pick app-icon { color: var(--blue); }
+    tr.on { background: var(--blue-50); }
+  `,
+})
+export class Dashboard {
+  protected readonly access = inject(AccessService);
+  private readonly tab = tabByKey('dashboard')!;
+
+  private readonly inScope = computed(() => {
+    const allowed = this.access.barangaysFor(this.tab);
+    return BARANGAYS.filter((b) => !allowed || allowed.includes(b.name)).map((b) => ({ ...b, s: sample(b.population) }));
+  });
+  private readonly totals = computed(() => {
+    const sum = (k: keyof ReturnType<typeof sample>) => this.inScope().reduce((t, b) => t + b.s[k], 0);
+    return { pop: this.inScope().reduce((t, b) => t + b.population, 0), residents: sum('residents'), verif: sum('verif'), dokyu: sum('dokyu'), tulong: sum('tulong'), release: sum('release'), incidents: sum('incidents') };
+  });
+
+  protected readonly title = computed(() => {
+    const names = this.inScope().map((b) => b.name);
+    if (names.length === BARANGAYS.length) return 'Whole LGU';
+    return names.length === 1 ? 'Barangay ' + names[0] : names.length + ' barangays';
+  });
+  protected readonly subtitle = computed(() => this.inScope().length + (this.inScope().length === 1 ? ' barangay · ' : ' barangays · ') + fmt(this.totals().pop) + ' people (PSA 2020)');
+  protected readonly share = computed(() => (this.totals().pop ? Math.round((this.totals().residents / this.totals().pop) * 100) : 0));
+  protected readonly ring = computed(() => { const c = 2 * Math.PI * 18; return ((this.share() / 100) * c).toFixed(1) + ' ' + c.toFixed(1); });
+
+  /** Quick actions, limited to the tabs this person can open. */
+  protected readonly actions = computed(() => {
+    const me = this.access.current();
+    return [
+      { label: 'Post Balita', icon: 'news', link: ['/', 'balita', 'balita-posts'], tab: 'balita' },
+      { label: 'Send a broadcast', icon: 'send', link: ['/', 'notifications', 'broadcasts'], tab: 'notifications' },
+      { label: 'Send advisory', icon: 'alert', link: ['/', 'sakuna', 'advisories-and-alerts'], tab: 'sakuna' },
+      { label: 'Add admin user', icon: 'users', link: ['/', 'access', 'admin-users'], tab: 'access' },
+    ].filter((a) => canOpenTab(me, a.tab));
+  });
+
+  protected readonly kpis = computed(() => {
+    const t = this.totals();
+    return [
+      { label: 'Residents on the app', value: fmt(t.residents), note: this.share() + '% of ' + fmt(t.pop) + ' people', icon: 'users', tone: 'blue' },
+      { label: 'Awaiting verification', value: fmt(t.verif), note: 'Oldest waiting 2 days', icon: 'check', tone: 'gold' },
+      { label: 'Open Dokyu requests', value: fmt(t.dokyu), note: '20 document services', icon: 'doc', tone: 'blue' },
+      { label: 'Open Tulong applications', value: fmt(t.tulong), note: '10 assistance programs', icon: 'heart', tone: 'blue' },
+      { label: 'Ready for release', value: fmt(t.release), note: 'Waiting for pickup', icon: 'box', tone: 'green' },
+      { label: 'Open incident reports', value: fmt(t.incidents), note: t.incidents ? 'Needs MDRRMO' : 'None open', icon: 'alert', tone: t.incidents ? 'rose' : 'slate' },
+    ];
+  });
+
+  protected readonly queue = computed(() => {
+    const names = this.inScope().map((b) => b.name);
+    const me = this.access.current();
+    return QUEUE.filter((q) => names.includes(q.barangay) && canOpenTab(me, q.tab));
+  });
+
+  protected readonly pipeline = computed(() => {
+    const base = this.totals().dokyu + this.totals().tulong;
+    const stages: [string, number, string][] = [['Submitted', 0.22, '#8AB0FF'], ['Pending review', 0.2, '#D9A91B'], ['Processing', 0.24, '#2F62F5'], ['Waiting requirements', 0.12, '#D9A91B'], ['Ready for release', 0.14, '#1836A8'], ['Released this week', 0.3, '#047857']];
+    const values = stages.map(([, f]) => Math.round(base * f));
+    const max = Math.max(1, ...values);
+    return stages.map(([label, , color], i) => ({ label, color, value: fmt(values[i]), pct: Math.round((values[i] / max) * 100) }));
+  });
+
+  protected readonly trend = computed(() => {
+    const w = [0.13, 0.17, 0.15, 0.19, 0.18, 0.11, 0.07];
+    const dk = w.map((x, i) => this.totals().dokyu * x * (1 + (i % 2 ? 0.08 : -0.05)));
+    const tl = w.map((x, i) => this.totals().tulong * x * (1 + (i % 3 ? -0.06 : 0.12)));
+    const top = Math.max(1, ...dk, ...tl) * 1.15;
+    const line = (arr: number[]) => arr.map((v, i) => (i ? 'L' : 'M') + (50 + i * 100) + ' ' + (170 - (v / top) * 160).toFixed(1)).join(' ');
+    return { dokyu: line(dk), tulong: line(tl), area: line(dk) + ' L650 180 L50 180 Z' };
+  });
+
+  private readonly parts = computed<[string, number, string][]>(() => [['Dokyu', this.totals().dokyu, '#1D47D6'], ['Tulong', this.totals().tulong, '#D9A91B'], ['Verification', this.totals().verif, '#8AB0FF']]);
+  protected readonly mix = computed(() => {
+    const c = 2 * Math.PI * 44;
+    const whole = Math.max(1, this.parts().reduce((t, p) => t + p[1], 0));
+    let acc = 0;
+    return this.parts().map(([label, v, color]) => {
+      const len = (v / whole) * c;
+      const m = { label, color, value: fmt(v), dash: len.toFixed(1) + ' ' + (c - len).toFixed(1), offset: (-acc).toFixed(1) };
+      acc += len;
+      return m;
+    });
+  });
+  protected readonly mixLabel = computed(() => 'Open work: ' + this.parts().map((p) => p[0] + ' ' + p[1]).join(', '));
+
+  protected readonly rows = computed(() => {
+    const max = Math.max(...BARANGAYS.map((b) => b.population));
+    return this.inScope().map((b) => ({ name: b.name, pop: fmt(b.population), pct: Math.round((b.population / max) * 100), residents: fmt(b.s.residents), verif: fmt(b.s.verif), open: fmt(b.s.dokyu + b.s.tulong) }));
+  });
+
+  protected tone = toneOf;
+}
