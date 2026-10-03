@@ -24,6 +24,8 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
 - **A link or button is shown only if the person can open where it leads.** `walk.spec.ts` follows every link as
   each sample person and fails on a dead end. A list row belongs to a barangay and an item even when it has no
   such column: add it to `PageData.scopeOf`. Open findings are in `docs/SWEEP-2026-10-03.md`.
+- **Tests wait for a condition, never a fixed time** (`src/testing/until.ts`). The time limit is in
+  `vitest-base.config.ts`; a gate that fails only on a busy machine is a timing wait. Keep a failed push's full output.
 - **Everything saved goes through `core/persist.ts`**, so a status never outlives its record or the reverse.
 - **Owner rulings (3 Oct 2026):** changes stay saved across a reload; dashboard and page figures stay large and
   illustrative (do not count them from the sample rows); a rejection can be appealed once, within 30 days, and reads Under Review while it waits (the app does the same); roles follow real LGU

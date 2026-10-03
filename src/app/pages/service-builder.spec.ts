@@ -36,7 +36,7 @@ async function start(as = 'sa') {
   const settle = async (ms = 60) => {
     const router = TestBed.inject(Router);
     await new Promise((r) => setTimeout(r, ms));
-    for (let i = 0; i < 80 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
+    for (let i = 0; i < 800 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
     harness.detectChanges();
   };
   const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };

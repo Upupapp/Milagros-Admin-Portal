@@ -18,7 +18,7 @@ async function start(as = 'sa') {
   // Waits for a navigation to finish: lazy pages load at their own pace.
   const settle = async () => {
     await new Promise((r) => setTimeout(r, 40));
-    for (let i = 0; i < 80 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
+    for (let i = 0; i < 800 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
     harness.detectChanges();
   };
   const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };

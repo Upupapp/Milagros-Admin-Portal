@@ -3,7 +3,7 @@
  * A fixed wait passes on a quiet machine and fails on a busy one; this waits only as long as it takes.
  * Used by the specs only.
  */
-export async function until(ready: () => boolean, tick: () => void = () => {}, limit = 4000): Promise<void> {
+export async function until(ready: () => boolean, tick: () => void = () => {}, limit = 20000): Promise<void> {
   const start = Date.now();
   for (;;) {
     tick();

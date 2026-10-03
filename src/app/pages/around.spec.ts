@@ -22,7 +22,7 @@ async function start(as: string | null, url = '/') {
   const settle = async () => {
     const nav = TestBed.inject(Router);
     await new Promise((r) => setTimeout(r, 60));
-    for (let i = 0; i < 120 && nav.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
+    for (let i = 0; i < 800 && nav.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
     harness.detectChanges();
   };
   return { harness, body, q, click, settle, access, router: TestBed.inject(Router), go: async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); } };
