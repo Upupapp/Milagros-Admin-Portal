@@ -272,6 +272,11 @@ describe('A4 review fixes (Ericson)', () => {
     expect(body.querySelector('td .pill.tone-gold')!.textContent!.trim()).toBe('Warning');
     expect(text()).toContain('Draft · 1');
     click('Gale warning');
+    click('Edit');
+    const level = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.trim().startsWith('Level'))!.querySelector('select')!;
+    expect(Array.from(level.options).map((o) => [o.value, o.text])).toEqual([['info', 'Information advisory'], ['warning', 'Warning'], ['danger', 'Danger alert']]);
+    expect(level.value).toBe('warning');
+    click('Cancel');
     click('Publish');
     const dlg = body.querySelector('[role=alertdialog]')!;
     expect(dlg.textContent).toContain("Send a Warning to every resident in the Whole LGU? Residents can't mute advisories.");

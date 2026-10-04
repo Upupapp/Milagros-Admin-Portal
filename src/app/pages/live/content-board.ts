@@ -290,7 +290,7 @@ export class LiveContentBoard {
       // A category the list no longer offers stays selectable, so saving does not silently drop it.
       return [...blank, ...known, ...(cur && !known.some((k) => k.value === cur) ? [{ value: cur, label: cur }] : [])];
     }
-    return [...blank, ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: o || 'None' }))];
+    return [...blank, ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') }))];
   }
 
   protected img(x: ContentItem, copy: 'live' | 'draft' = 'draft') {

@@ -12,6 +12,8 @@ export interface Field {
   label: string;
   type: 'text' | 'textarea' | 'select' | 'number' | 'date' | 'check' | 'lines';
   options?: readonly string[];
+  /** Friendly text for a raw option value (the value itself is what is sent). */
+  optionLabel?: (value: string) => string;
   /** Label of the empty option of a select ('' value). */
   blank?: string;
   /** Options come from the server: the Balita categories (`GET /staff/categories`). */
@@ -93,7 +95,8 @@ const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
 const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
 /** The backend's advisory levels, in words. */
-export const levelLabel = (x: ContentItem) => ({ info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' })[s(x['level'])] ?? s(x['level']);
+export const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
+export const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
 const audienceOf = (x: ContentItem) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ') : 'the Whole LGU');
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const BRGY = BARANGAYS.map((b) => b.name);
@@ -382,7 +385,7 @@ export const AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 140 },
-      { key: 'level', label: 'Level', type: 'select', options: ['info', 'warning', 'danger'] },
+      { key: 'level', label: 'Level', type: 'select', options: ['info', 'warning', 'danger'], optionLabel: (v) => LEVEL_LABELS[v] ?? v },
       { key: 'expires_at', label: 'Shown until (optional)', type: 'date' },
       { key: 'audience_barangays', label: 'Barangays (one per line; blank for the whole LGU)', type: 'lines' },
       { key: 'body', label: 'Text', type: 'textarea', required: true, min: 10, max: 4000 },
