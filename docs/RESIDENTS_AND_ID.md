@@ -14,11 +14,11 @@ filter in the top bar is sent as `barangay`.
 | Page | Server calls | Actions (and the access that shows them) |
 |---|---|---|
 | Resident registry | `GET /staff/residents` (search, status, 20 a page with the server's cursors) | none |
-| Resident page `residents/resident/:id` | `GET /staff/residents/:id` | Correct details (Edit on Resident registry): `PATCH` with only the changed fields and `expected_version`; a conflict reloads the latest. Move to another barangay (Edit, whole-LGU scope): `POST …/transfer`. Revoke verification (Verify on Verification queue): `POST …/verification/revoke` |
-| Verification queue | `GET /staff/verification-queue` (Open, Approved, Rejected, Revoked, All) | Review |
-| Verification review `residents/verification/:id` | `GET /staff/verification/:id`, `GET /files/:id/url` | Approve (every check ticked) or Reject with a reason from the server's list and what to fix (Verify on Verification queue): `POST …/decision` |
-| Households, household page | `GET /staff/households` (up to 200), `GET /staff/households/:id` | none: households are changed from the resident's app |
-| Duplicate accounts | `GET /staff/duplicates` (open, settled) | Same person / Different people (`POST …/resolve`, with `expected_version`) and Reopen with a reason (`POST …/reopen`), with Verify on Duplicate accounts |
+| Resident page `residents/resident/:id` | `GET /staff/residents/:id`; its verification from `latest_verification_id` | Correct details (Edit on Resident registry): `PATCH` with only the changed fields and `expected_version`; the reply carries the history, so there is no second load; a conflict reloads the latest. Move to another barangay (Edit, whole-LGU scope): `POST …/transfer`. Revoke verification (Verify on Verification queue): `POST …/verification/revoke` |
+| Verification queue | `GET /staff/verification-queue` (Open, Approved, Rejected, Revoked, All) | Review. A rejection that carries `info_request` reads "Info requested" |
+| Verification review `residents/verification/:id` | `GET /staff/verification/:id`, `GET /files/:id/url` | Approve (every check ticked), Reject with a reason from the server's list and what to fix, or Ask for more info with a reason and a message (Verify on Verification queue): `POST …/decision` (`approve`, `reject`, `request_info`). The resident's reply note is shown |
+| Households, household page | `GET /staff/households` (20 a page with `next_cursor`), `GET /staff/households/:id` | With Edit on Households: edit the household (`PATCH`, household `expected_version`), add a member (`POST …/members`, household version), edit or link/unlink a member (`PATCH …/members/:m`, member version), remove a member (`DELETE …/members/:m?expected_version=`). A version conflict reloads with "Someone else changed …". Creating a household is not wired |
+| Duplicate accounts | `GET /staff/duplicates` (open, settled; search `q`, barangay, 10 a page with `next_cursor`) | Same person / Different people (`POST …/resolve`, with `expected_version`) and Reopen with a reason (`POST …/reopen`), with Verify on Duplicate accounts |
 
 Each list shows loading, an error with Try again, and an empty state. Rejected & appeals is still sample data.
 
