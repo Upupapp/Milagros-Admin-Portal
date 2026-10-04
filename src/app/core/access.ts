@@ -3,7 +3,8 @@ import { Router } from '@angular/router';
 import { ApiClient, ApiError } from './api-client';
 import { load, save } from './persist';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
-import { StoredSession, isExpired, loadApiSession, saveApiSession } from './session';
+import { StoredSession, isExpired, loadApiSession, newSessionId, saveApiSession } from './session';
+import { REFRESH_SYNC, Rotation } from './refresh-sync';
 
 /**
  * A person's access, in the owner's four layers:
@@ -238,6 +239,8 @@ export class AccessService {
 
   // API mode state.
   private session: StoredSession | null = this.mode === 'api' ? loadApiSession() : null;
+  /** Coordinates refresh-token rotation with other tabs holding the same session. */
+  private readonly sync = this.mode === 'api' ? inject(REFRESH_SYNC) : null;
   /** The last `GET /staff/me` (for the viewed-as person during view-as). */
   private readonly me = signal<StaffMe | null>(null);
   /** The signed-in person's own access, kept while they view the portal as someone else. */
@@ -267,6 +270,16 @@ export class AccessService {
       this.api.refreshSession = () => this.renewSession();
       // Renew a minute early, so a call is not sent with a token that expires on the way.
       this.api.tokenExpiring = () => !!this.session?.refreshToken && isExpired(this.session, Date.now(), 60_000);
+      // Another tab with this session rotated the refresh token: move to the new tokens now, so this tab never
+      // presents the spent one.
+      const off = this.sync?.onRotated((m) => {
+        const s = this.session;
+        if (s && s.sessionId === m.sid && s.refreshToken === m.from) this.adopt(s, m);
+      });
+      inject(DestroyRef).onDestroy(() => {
+        off?.();
+        this.sync?.close();
+      });
     } else {
       // Access edits are kept in this browser only in local mode.
       effect(() => save(STORE_KEY, this.people()));
@@ -362,7 +375,7 @@ export class AccessService {
     if (!this.isApi) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
     const reply = await this.api.post<SignInReply>('/auth/sign-in', { method: 'password', identifier: identifier.trim(), password }, { anonymous: true });
     if (reply.user?.kind !== 'staff') throw new ApiError(403, 'STAFF_ONLY', 'This route is for LGU staff');
-    this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null, refreshToken: reply.refresh_token ?? null, refreshExpiresAt: reply.refresh_expires_at ?? null });
+    this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null, refreshToken: reply.refresh_token ?? null, refreshExpiresAt: reply.refresh_expires_at ?? null, sessionId: reply.session_id ?? newSessionId() });
     try {
       await this.loadSelf();
     } catch (e) {
@@ -508,16 +521,29 @@ export class AccessService {
   private async renewSession(): Promise<boolean> {
     const s = this.session;
     if (!s?.refreshToken) return false;
-    try {
-      const r = await this.api.post<SignInReply>('/auth/refresh', { refresh_token: s.refreshToken }, { anonymous: true });
-      // Signed out (or signed in again) while the refresh was out: keep nothing from it.
-      const now = this.session;
-      if (!now || now.refreshToken !== s.refreshToken) return false;
-      this.setSession({ ...now, token: r.token, expiresAt: r.expires_at ?? null, refreshToken: r.refresh_token ?? null, refreshExpiresAt: r.refresh_expires_at ?? now.refreshExpiresAt ?? null });
-      return true;
-    } catch {
-      return false;
-    }
+    const from = s.refreshToken;
+    const call = async (): Promise<Rotation | null> => {
+      try {
+        const r = await this.api.post<SignInReply>('/auth/refresh', { refresh_token: from }, { anonymous: true });
+        return { from, token: r.token, expiresAt: r.expires_at ?? null, refreshToken: r.refresh_token ?? null, refreshExpiresAt: r.refresh_expires_at ?? s.refreshExpiresAt ?? null };
+      } catch {
+        return null;
+      }
+    };
+    // Across tabs: only one tab spends this refresh token; the others take its result.
+    const r = this.sync && s.sessionId ? await this.sync.rotate(s.sessionId, from, call) : await call();
+    if (!r) return false;
+    const now = this.session;
+    // Signed out (or signed in again) while the refresh was out: keep nothing from it.
+    if (!now) return false;
+    if (now.refreshToken === r.refreshToken && now.token === r.token) return true; // already taken from another tab's message
+    if (now.refreshToken !== from) return false;
+    this.adopt(now, r);
+    return true;
+  }
+
+  private adopt(now: StoredSession, r: Rotation) {
+    this.setSession({ ...now, token: r.token, expiresAt: r.expiresAt, refreshToken: r.refreshToken, refreshExpiresAt: r.refreshExpiresAt ?? now.refreshExpiresAt ?? null });
   }
 
   private setSession(s: StoredSession) {

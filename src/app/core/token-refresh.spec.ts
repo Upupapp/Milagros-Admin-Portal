@@ -6,6 +6,8 @@ import { AccessService } from './access';
 import { API_CONFIG } from './api-config';
 import { ApiClient } from './api-client';
 import { API_SESSION_KEY, loadApiSession } from './session';
+import { REFRESH_SYNC, RefreshSync, Rotation } from './refresh-sync';
+import { browser } from '../../testing/fake-tabs';
 
 describe('refresh tokens (API mode, backend 1.1)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -17,11 +19,13 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear(); // refresh locks and markers from earlier tests (the fake reuses session ids)
     api = fakeBackend();
   });
   afterEach(() => {
     api.restore();
     sessionStorage.clear();
+    localStorage.clear();
   });
 
   it('keeps the refresh token from sign-in', async () => {
@@ -97,5 +101,61 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
     expect(loadApiSession()).toBeNull();
     sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 't', expiresAt: '2000-01-01T00:00:00.000Z', viewAs: null, refreshToken: 'rt', refreshExpiresAt: '2099-02-01T00:00:00.000Z' }));
     expect(loadApiSession()?.refreshToken).toBe('rt');
+  });
+
+  describe('across tabs that share the session (a duplicated tab)', () => {
+    let tabs: ReturnType<typeof browser>;
+    let thisTab: RefreshSync;
+    function setupTabs() {
+      tabs = browser();
+      thisTab = tabs.tab();
+      TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: REFRESH_SYNC, useValue: thisTab }] });
+      return { access: TestBed.inject(AccessService), client: TestBed.inject(ApiClient) };
+    }
+    /** The other tab spends the refresh token itself, straight against the (fake) server. */
+    const otherRefresh = (client: ApiClient, from: string, delay = 0) => async (): Promise<Rotation | null> => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      const r = await client.post<{ token: string; expires_at: string; refresh_token: string; refresh_expires_at: string }>('/auth/refresh', { refresh_token: from }, { anonymous: true });
+      return { from, token: r.token, expiresAt: r.expires_at, refreshToken: r.refresh_token, refreshExpiresAt: r.refresh_expires_at };
+    };
+
+    it('keeps the session id from sign-in, so a duplicated tab shares it', async () => {
+      const { access } = setupTabs();
+      await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+      expect(stored().sessionId).toBe('s-sa');
+    });
+
+    it('an idle tab moves to the tokens another tab rotated, and later refreshes with the new one', async () => {
+      const { access, client } = setupTabs();
+      await access.signInWithPassword('editor1@milagros-admin.test', 'demo');
+      const s = stored();
+      const other = tabs.tab();
+      const r = await other.rotate(s.sessionId, s.refreshToken, otherRefresh(client, s.refreshToken));
+      await new Promise((res) => setTimeout(res, 20));
+      expect(stored().refreshToken).toBe(r!.refreshToken);
+      expect(stored().token).toBe(r!.token);
+      // This tab's own refresh later uses the new token: no REFRESH_REUSED, still signed in.
+      api.expireAccess();
+      await client.get('/staff/me');
+      expect(api.refreshes).toBe(2);
+      expect(api.calls.filter((c) => c.path === '/auth/refresh').map((c) => (c.body as { refresh_token: string }).refresh_token)).toEqual([s.refreshToken, r!.refreshToken]);
+      expect(access.signedIn()?.id).toBe('editor1');
+    });
+
+    it('a tab whose call fails while another tab is rotating waits and takes its tokens (one refresh in all)', async () => {
+      const { access, client } = setupTabs();
+      await access.signInWithPassword('tawad1@milagros-admin.test', 'demo');
+      const s = stored();
+      api.expireAccess();
+      const other = tabs.tab();
+      const otherDone = other.rotate(s.sessionId, s.refreshToken, otherRefresh(client, s.refreshToken, 60));
+      await new Promise((res) => setTimeout(res, 15)); // the other tab holds the lock now
+      const me = await client.get<{ person: { id: string } }>('/staff/me');
+      const r = await otherDone;
+      expect(me.person.id).toBe('tawad1');
+      expect(api.refreshes).toBe(1);
+      expect(stored().refreshToken).toBe(r!.refreshToken);
+      expect(access.signedIn()?.id).toBe('tawad1');
+    });
   });
 });

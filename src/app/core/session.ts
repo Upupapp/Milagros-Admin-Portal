@@ -13,6 +13,16 @@ export interface StoredSession {
   refreshToken?: string | null;
   /** When the refresh token expires (30 days, sliding). */
   refreshExpiresAt?: string | null;
+  /**
+   * The server session (`session_id` from sign-in), shared by tabs that copied this sessionStorage. Token refresh
+   * is coordinated per session id across tabs (see RefreshSync).
+   */
+  sessionId?: string | null;
+}
+
+/** A session id for a stored session that came without one (older saves, or a reply without `session_id`). */
+export function newSessionId(): string {
+  return 'local-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
 export const API_SESSION_KEY = 'milagros-admin.api-session.v1';
@@ -40,11 +50,16 @@ export function loadApiSession(now = Date.now()): StoredSession | null {
     const s = JSON.parse(raw) as Partial<StoredSession>;
     if (typeof s?.token !== 'string' || !s.token) return null;
     const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
-    const session: StoredSession = { token: s.token, expiresAt: str(s.expiresAt), viewAs: str(s.viewAs), refreshToken: str(s.refreshToken), refreshExpiresAt: str(s.refreshExpiresAt) };
+    const session: StoredSession = { token: s.token, expiresAt: str(s.expiresAt), viewAs: str(s.viewAs), refreshToken: str(s.refreshToken), refreshExpiresAt: str(s.refreshExpiresAt), sessionId: str(s.sessionId) };
     // An expired access token is kept while the refresh token can still renew it.
     if (isOver(session, now)) {
       sessionStorage.removeItem(API_SESSION_KEY);
       return null;
+    }
+    if (!session.sessionId) {
+      // Give it one now, so tabs duplicated from here on share it.
+      session.sessionId = newSessionId();
+      sessionStorage.setItem(API_SESSION_KEY, JSON.stringify(session));
     }
     return session;
   } catch {
