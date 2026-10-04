@@ -6,7 +6,7 @@ import { pageFor } from '../../core/pages';
 import { manilaDate } from '../../core/residents-api';
 import { Program, ServicesApi, WindowChange, isConflict, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
-import { LIST_STYLES, ListState } from './live-bits';
+import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 type Edit = { key: string; kind: 'window' | 'close' };
 
@@ -72,7 +72,7 @@ type Edit = { key: string; kind: 'window' | 'close' };
       }
     </div>
   `,
-  styles: LIST_STYLES + `
+  styles: LIST_STYLES + FIELD_STYLES + `
     .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; } .title .pill { flex: none; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); }
     .upd { margin-left: var(--s-1); }

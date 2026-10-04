@@ -5,7 +5,7 @@ import { ContentImages } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { ContentThumb } from './content-thumb';
-import { LIST_STYLES, ListState } from './live-bits';
+import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export interface HoursDay { day: string; open: string | null; close: string | null; closed?: boolean; label?: string }
@@ -65,7 +65,7 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) => JSON.
       </div>
     }
   `,
-  styles: LIST_STYLES + `
+  styles: LIST_STYLES + FIELD_STYLES + `
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s-3); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
@@ -220,7 +220,7 @@ export const DEFAULT_SEAL = 'img/seal.png';
       </section>
     }
   `,
-  styles: LIST_STYLES + `
+  styles: LIST_STYLES + FIELD_STYLES + `
     .brand { max-width: 640px; gap: var(--s-3); }
     .seal { display: flex; align-items: center; gap: var(--s-3); } .seal app-content-thumb, .seal img { width: 120px; flex: none; }
     .swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--r-sm); border: 1px solid var(--line); margin-right: var(--s-1); vertical-align: -2px; }

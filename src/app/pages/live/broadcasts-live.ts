@@ -6,7 +6,7 @@ import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { manilaDate } from '../../core/residents-api';
 import { PageFrame } from '../page-frame';
-import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 export type Delivery = Partial<Record<'sent' | 'failed' | 'no_device' | 'muted' | 'paused', number>>;
 export interface Broadcast {
@@ -127,7 +127,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + `
+  styles: LIST_STYLES + FIELD_STYLES + `
     .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
     .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
@@ -327,7 +327,7 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
       }
     </section>
   `,
-  styles: LIST_STYLES + `
+  styles: LIST_STYLES + FIELD_STYLES + `
     .chips { gap: var(--s-1); margin-bottom: var(--s-2); } .chip { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); cursor: pointer; } .chip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
   `,

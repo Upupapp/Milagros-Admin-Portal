@@ -116,3 +116,12 @@ export class ConfirmDialog implements AfterViewInit {
 export function noAccessText(barangay: string, what: string): string {
   return `You don't have access to ${barangay ? 'Brgy. ' + barangay.replace(/^Brgy\.?\s*/i, '') : 'that barangay'}, so there are no ${what} to show. Choose one of your barangays in the top bar.`;
 }
+
+/** Labelled inputs on the A5 pages (the same look as the content board editor). */
+export const FIELD_STYLES = `
+    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
+    .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
+    .field input:not([type=checkbox]), .field select, .field textarea { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
+    .field textarea { resize: vertical; }
+    .field.full { width: 100%; }
+`;

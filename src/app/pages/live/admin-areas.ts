@@ -260,7 +260,6 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Details', keys: ['details'], value: (x) => orNot(x['details']) },
       { label: 'Due', keys: ['due_at'], value: (x) => manilaDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : '') },
       { label: 'Handled by', keys: ['handled_by'], value: (x) => orNot(x['handled_by']) },
-      { label: 'History', keys: ['history'], value: (x) => (Array.isArray(x['history']) ? (x['history'] as Record<string, unknown>[]).map((h) => s(h['what'] ?? h['status']) + (h['note'] ? ': ' + s(h['note']) : '')).join(' · ') : '') || 'None' },
     ],
     createNeed: null,
     actions: [

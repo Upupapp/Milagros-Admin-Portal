@@ -4,7 +4,7 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
-import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 type Scope = 'lgu' | string[];
 export interface AdminUser {
@@ -115,7 +115,7 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + `
+  styles: LIST_STYLES + FIELD_STYLES + `
     .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .more { margin-top: var(--s-2); }
