@@ -146,7 +146,7 @@ describe('residents from the server (API mode, A2)', () => {
   it('waits for the ID photo and selfie: no ID or face checks and no Approve, but Reject stays', async () => {
     const { settle, text, body, click } = await open('sa', '/residents/verification/' + NICANOR_VER);
     await settle(() => text().includes('Approve'));
-    expect(text()).toContain('Waiting for the ID photo and selfie. You can reject and ask the resident to upload them.');
+    expect(text()).toContain('Waiting for the ID photo and selfie. You can ask the resident to upload them, or reject.');
     const approve = Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Approve')!;
     for (const box of Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input[type=checkbox]'))) box.click();
     expect(approve.disabled).toBe(true);
@@ -373,9 +373,18 @@ describe('residents from the server (API mode, A2)', () => {
     const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Remove')!.click();
     harness.detectChanges();
+    const confirmBtn = body.querySelector<HTMLButtonElement>('[role=alertdialog] button:last-child')!;
+    expect(confirmBtn.textContent!.trim()).toBe('Remove from the household');
+    expect(confirmBtn.classList.contains('danger') && confirmBtn.classList.contains('solid')).toBe(true);
     click('Remove from the household');
     await settle(() => text().includes('Someone else changed Anselmo Quiambao while you had it open.'));
     await settle(() => text().includes('Carpenter'));
+    const note = Array.from(body.querySelectorAll('p.note[role=alert]')).find((n) => n.textContent!.includes('Someone else changed'))!;
+    expect(note.classList.contains('warn')).toBe(true);
+    expect(note.classList.contains('bad')).toBe(false);
+    const anselmo = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    expect(Array.from(anselmo.querySelectorAll('td')).find((td) => td.textContent!.includes('Carpenter'))!.textContent).toContain('Updated');
+    expect(anselmo.querySelectorAll('.upd').length).toBe(1);
     expect(db.household.families[0].members.some((m) => m.full_name === 'Anselmo Quiambao')).toBe(true);
   });
 
