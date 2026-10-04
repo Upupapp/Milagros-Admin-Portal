@@ -121,3 +121,76 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(Array.from(body.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Edit')).toBe(false);
   });
 });
+
+describe('A5 roles (API mode)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  let fa: ReturnType<typeof fakeAdmin>;
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+    fa = fakeAdmin(api);
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+  });
+  async function open(url: string) {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    const text = () => body.textContent!.replace(/\s+/g, ' ');
+    const click = (label: string, sel = 'button') => {
+      const b = Array.from(body.querySelectorAll<HTMLElement>(sel)).find((x) => x.textContent!.trim() === label);
+      if (!b) throw new Error('No button ' + label);
+      b.click();
+      harness.detectChanges();
+    };
+    const type = (label: string, v: string) => {
+      const el = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.includes(label))!.querySelector<HTMLInputElement>('input, textarea')!;
+      el.value = v;
+      el.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+    };
+    return { body, settle, text, click, type };
+  }
+  const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
+
+  it('adds a role, edits it with expected_version, and deletes it after the red confirm', async () => {
+    const { body, settle, text, click, type } = await open('/access/roles');
+    await settle(() => text().includes('MSWDO staff'));
+    click('New role');
+    type('Title', 'Records clerk');
+    click('Save');
+    await settle(() => text().includes('The role was added.'));
+    expect(calls('/staff/roles', 'POST')[0].body).toMatchObject({ title: 'Records clerk', level: 'Staff', scope: 'lgu', grant: {} });
+    click('Desk clerk');
+    click('Edit');
+    type('Office', 'Front desk');
+    click('Save changes');
+    await settle(() => text().includes('Changes saved.'));
+    expect(calls('/staff/roles/desk-clerk', 'PATCH')[0].body).toMatchObject({ office: 'Front desk', expected_version: 1 });
+    click('Delete');
+    expect(calls('/staff/roles/desk-clerk', 'DELETE').length).toBe(0);
+    body.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.danger')!.click();
+    await settle(() => text().includes('The role was deleted.'));
+    expect(new URLSearchParams(calls('/staff/roles/desk-clerk', 'DELETE')[0].search).get('expected_version')).toBe('2');
+  });
+
+  it('has no Delete on built-in roles, and a conflict reloads from the list with Updated tags', async () => {
+    const { body, settle, text, click, type } = await open('/access/roles');
+    await settle(() => text().includes('MSWDO staff'));
+    click('MSWDO staff');
+    expect(Array.from(body.querySelectorAll('aside button, .side button')).some((b) => b.textContent!.trim() === 'Delete')).toBe(false);
+    click('Edit');
+    fa.touch('roles', 'mswdo-staff', { office: 'Municipal Social Welfare' });
+    type('Group', 'Welfare');
+    click('Save changes');
+    await settle(() => !!body.querySelector('.note.warn'));
+    expect(text()).toContain('Updated');
+    expect(text()).toContain('Municipal Social Welfare');
+  });
+});

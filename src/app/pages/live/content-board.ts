@@ -503,14 +503,16 @@ export class LiveContentBoard {
     return this.area.ownVersion || this.area.guard === 'reread' || typeof x.version !== 'number' ? undefined : x.version;
   }
   private guardOpts() {
-    return { reread: this.area.guard === 'reread', hasOne: !!this.area.hasOne, idKey: this.area.idKey };
+    return { reread: this.area.guard === 'reread', hasOne: !!this.area.hasOne, idKey: this.area.idKey, listOnly: !!this.area.listOnly };
   }
 
   private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>) {
     this.busy.set(true);
     this.clearMessages();
     try {
-      const { saved, done } = await run();
+      const { saved: raw, done } = await run();
+      const k = this.area.idKey;
+      const saved = raw && k && raw[k] !== undefined ? { ...raw, id: String(raw[k]) } : raw; // rows keyed by `key` / `record`
       await this.load();
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);

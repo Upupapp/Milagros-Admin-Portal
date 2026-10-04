@@ -78,6 +78,8 @@ export interface Area {
   guard?: 'server' | 'reread';
   /** The field that identifies a row when it has no `id` (templates: `key`, retention: `record`). */
   idKey?: string;
+  /** No single GET (roles): after a 409 the record is found again in the list. */
+  listOnly?: boolean;
   /** Edits are `PUT path/:id` instead of PATCH (retention). */
   editMethod?: 'put';
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */

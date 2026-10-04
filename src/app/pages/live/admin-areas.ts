@@ -1,5 +1,6 @@
 import type { ContentItem } from '../../core/content-api';
 import { manilaDate } from '../../core/residents-api';
+import { tabByKey } from '../../core/nav';
 import { Area, lines, nullIfBlank, orNot, s, when } from './content-areas';
 
 /**
@@ -16,9 +17,54 @@ const shownText = (x: ContentItem) => (x['shown'] === false ? 'Hidden' : 'Shown'
 const KIND_LABELS: Record<string, string> = { executive: 'Executive', sb_member: 'Sangguniang Bayan member', ex_officio: 'Ex officio member' };
 const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
 const num = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
+/** "Residents (2 lists), Dokyu (5 lists)…" from a role's grant tree. */
+export function grantSummary(g: unknown): string {
+  if (!g || typeof g !== 'object' || !Object.keys(g).length) return 'No access yet';
+  return Object.entries(g as Record<string, { subs?: string[] }>).map(([tab, v]) => (tabByKey(tab)?.label ?? tab) + ' (' + (v.subs?.length ?? 0) + ')').join(', ');
+}
+
 const del = (noun: string, need: string) => ({ verb: 'delete', label: 'Delete', need, danger: true, when: () => true, done: `The ${noun} was deleted.`, confirm: `Delete this ${noun}? Residents stop seeing it in the app. This cannot be undone.` });
 
 export const A5_AREAS: Record<string, Area> = {
+  roles: {
+    key: 'roles', tab: 'access', sub: 'roles', item: 'Roles', path: '/staff/roles', title: 'Roles', noun: 'role', idKey: 'key', listOnly: true, search: true,
+    name: (x) => s(x['title']),
+    columns: [
+      { label: 'Role', keys: ['title'], value: (x) => s(x['title']) },
+      { label: 'Office', keys: ['office'], value: (x) => s(x['office']) },
+      { label: 'Level', keys: ['level'], value: (x) => s(x['level']), nowrap: true },
+      { label: 'Scope', keys: ['scope'], value: (x) => (x['scope'] === 'barangay' ? 'Own barangays' : 'Whole LGU'), nowrap: true },
+      { label: 'Holders', keys: ['holders'], value: (x) => String(Array.isArray(x['holders']) ? x['holders'].length : 0), nowrap: true },
+    ],
+    facts: [
+      { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
+      { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
+      { label: 'Basis', keys: ['basis'], value: (x) => orNot(x['basis']) },
+      { label: 'Access', keys: ['grant'], value: (x) => grantSummary(x['grant']) },
+      { label: 'Held by', keys: ['holders'], value: (x) => (Array.isArray(x['holders']) && x['holders'].length ? (x['holders'] as Record<string, unknown>[]).map((h) => s(h['name'] ?? h)).join(', ') : 'Nobody yet') },
+      { label: 'Kind', keys: ['built_in', 'customized_at'], value: (x) => (x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + manilaDate(s(x['customized_at'])) : 'Built-in') : 'Added here') },
+      { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
+    ],
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true, min: 2, max: 120 },
+      { key: 'office', label: 'Office', type: 'text', max: 120 },
+      { key: 'group', label: 'Group', type: 'text', max: 80 },
+      { key: 'level', label: 'Level', type: 'select', options: ['Staff', 'Head', 'Elected'] },
+      { key: 'scope', label: 'Scope', type: 'select', options: ['lgu', 'barangay'], optionLabel: (v) => (v === 'barangay' ? 'Own barangays' : 'Whole LGU') },
+      { key: 'basis', label: 'Legal basis', type: 'text', max: 240 },
+      { key: 'note', label: 'Note', type: 'textarea', max: 500 },
+    ],
+    createNeed: 'Grant', editNeed: 'Grant',
+    values: (x) => ({ title: x['title'] ?? '', office: x['office'] ?? '', group: x['group'] ?? '', level: x['level'] ?? 'Staff', scope: x['scope'] ?? 'lgu', basis: x['basis'] ?? '', note: x['note'] ?? '' }),
+    body: (v, creating) => ({ title: s(v['title']).trim(), office: s(v['office']).trim(), group: s(v['group']).trim(), level: v['level'] || 'Staff', scope: v['scope'] || 'lgu', basis: s(v['basis']).trim(), note: nullIfBlank(v['note']), ...(creating ? { grant: {} } : {}) }),
+    actions: [
+      {
+        verb: 'delete', label: 'Delete', need: 'Revoke', danger: true, when: (x) => !x['built_in'], done: 'The role was deleted.',
+        confirm: (x) => `Delete the role "${s(x['title'])}"? People who hold it must be given another role first. This cannot be undone.`,
+      },
+    ],
+    empty: 'No roles yet.',
+  },
   offices: {
     key: 'offices', tab: 'directory', sub: 'offices-and-heads', item: 'Offices & heads', path: '/staff/directory/offices', title: 'Offices & heads', noun: 'office', guard: 'reread',
     name: (x) => s(x['name']),

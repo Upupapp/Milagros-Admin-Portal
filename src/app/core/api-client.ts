@@ -49,6 +49,8 @@ const COPY: Record<string, string> = {
   OUT_OF_SCOPE: 'This record belongs to a barangay outside your access.',
   VIEW_AS_FORBIDDEN: 'Only the Super Admin can view the portal as someone else.',
   VERSION_CONFLICT: 'Someone else changed this record. Reload it and try again.',
+  ROLE_BUILT_IN: 'This is a built-in role, so it cannot be deleted. Change it instead.',
+  ROLE_IN_USE: 'People still hold this role. Give them another role first, then delete it.',
   NOT_FOUND: 'That record no longer exists.',
   VALIDATION_FAILED: 'Some details need fixing.',
   PAYLOAD_TOO_LARGE: 'That is too large to send.',

@@ -82,6 +82,8 @@ export interface GuardOpts {
   hasOne?: boolean;
   /** Rows are identified by this field instead of `id`. */
   idKey?: string;
+  /** No single GET: a conflict reload reads the list. */
+  listOnly?: boolean;
 }
 
 function withVersion(body: Record<string, unknown>, v: number | undefined): Record<string, unknown> {
@@ -137,7 +139,7 @@ export class ContentApi {
    * {@link StaleError} says what changed (or that it is gone).
    */
   async guarded<T>(path: string, seen: ContentItem, write: () => Promise<T>, opts: GuardOpts = {}): Promise<T> {
-    const again = () => (opts.reread && !opts.hasOne ? this.fromList(path, seen.id, opts) : this.fresh(path, seen.id));
+    const again = () => ((opts.reread && !opts.hasOne) || opts.listOnly ? this.fromList(path, seen.id, opts) : this.fresh(path, seen.id));
     if (opts.reread) {
       // No version on the server for these: read again just before writing (check-then-write; a backend need).
       const now = opts.hasOne ? await this.fresh(path, seen.id) : await this.fromList(path, seen.id, opts);

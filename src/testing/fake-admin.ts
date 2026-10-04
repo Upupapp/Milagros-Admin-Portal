@@ -4,6 +4,7 @@ import type { Call } from './fake-api';
 import { envelope, fakeBackend } from './fake-api';
 import { STAFF_ME } from './staff-me.fixtures';
 
+const s = (v: unknown) => (typeof v === 'string' ? v : '');
 const T0 = '2026-09-20T01:00:00.000Z';
 
 /** Starting rows for the A5 lists, shaped like backend 1.1.4 replies (no version on FAQ, templates, retention). */
@@ -16,6 +17,10 @@ export const ADMIN = (): Record<string, ContentItem[]> => ({
   templates: [{ key: 'request.released', name: 'Request released', when: 'A request is released', title: 'Ready: {title}', body: '{body}', status: 'Active', updated_at: T0, edited_by: null } as unknown as ContentItem], // keyed by `key`, no id
   retention: [{ record: 'audit_log', label: 'Audit log', keep_days: 1825, action: 'archive', basis: 'NPC Circular 2023-06', status: 'Active', set_at: null, set_by: null } as unknown as ContentItem], // keyed by `record`
   privacy: [{ id: 'pr1', ref: 'PRV-2026-0001', type: 'access', type_label: 'Copy of my data', name: 'Rosario Villanueva', barangay: 'Tawad', details: 'Please send my data.', status: 'Pending Review', due_at: '2026-10-20T00:00:00.000Z', overdue: false, handled_by: null, history: [], updated_at: T0, version: 1 }],
+  roles: [
+    { key: 'mswdo-staff', title: 'MSWDO staff', office: 'MSWDO', group: 'Social welfare', level: 'Staff', basis: 'RA 7160', listed: true, scope: 'barangay', note: null, grant: { tulong: { subs: ['applications'], items: {} } }, holders: [{ name: 'MSWDO Staff 2' }], version: 1, built_in: true, customized_at: null },
+    { key: 'desk-clerk', title: 'Desk clerk', office: '', group: 'Custom', level: 'Staff', basis: 'Created in the Admin Portal', listed: true, scope: 'lgu', note: null, grant: {}, holders: [], version: 1, built_in: false, customized_at: T0 },
+  ] as unknown as ContentItem[],
   barangays: [{ id: 'bg1', name: 'Tawad', code: '054117026', population: 3121, status: 'Active' }],
 });
 
@@ -25,6 +30,7 @@ const PATHS: Record<string, { col: string; tab: string; item: string; idKey?: st
   '/staff/notification-templates': { col: 'templates', tab: 'notifications', item: 'Templates', idKey: 'key' },
   '/staff/settings/retention': { col: 'retention', tab: 'settings', item: 'Data retention', idKey: 'record' },
   '/staff/privacy-requests': { col: 'privacy', tab: 'support', item: 'Privacy requests', one: true, versioned: true },
+  '/staff/roles': { col: 'roles', tab: 'access', item: 'Roles', idKey: 'key', versioned: true },
   '/staff/settings/barangays': { col: 'barangays', tab: 'settings', item: 'Barangays' },
 };
 
@@ -85,13 +91,19 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
       return { status: 200, body: { items: rows.filter((x) => !st || x.status === st), next_cursor: null } };
     }
     if (!rest.length && c.method === 'POST') {
-      const x: ContentItem = { id: 'new-' + n++, ...b, updated_at: T0, edited_by: me.person.name };
+      const x: ContentItem = spec.idKey === 'key' ? ({ key: s(b['title']).toLowerCase().replace(/[^a-z0-9]+/g, '-'), ...b, holders: [], version: 1, built_in: false } as unknown as ContentItem) : { id: 'new-' + n++, ...b, updated_at: T0, edited_by: me.person.name };
       rows.push(x);
       return { status: 201, body: x };
     }
     const x = rows.find((r) => key(r) === decodeURIComponent(rest[0]));
     if (!x) return envelope(404, 'NOT_FOUND');
     if (!rest[1] && c.method === 'GET') return spec.one ? { status: 200, body: x } : envelope(404, 'NOT_FOUND', 'No single GET');
+    const evq = new URLSearchParams(c.search).get('expected_version');
+    const ev = b['expected_version'] ?? (evq === null ? undefined : Number(evq));
+    delete b['expected_version'];
+    if (spec.versioned && !rest[1] && ev !== undefined && ev !== x.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this');
+    if (!rest[1] && c.method === 'DELETE' && x['built_in']) return envelope(409, 'ROLE_BUILT_IN', 'Built-in role');
+    if (!rest[1] && c.method === 'DELETE' && Array.isArray(x['holders']) && x['holders'].length) return envelope(409, 'ROLE_IN_USE', 'Held', { details: { holders: x['holders'] } });
     if (!rest[1] && (c.method === 'PATCH' || c.method === 'PUT')) {
       Object.assign(x, b, { edited_by: me.person.name, set_by: me.person.name, set_at: new Date().toISOString() });
       bump(x);
@@ -102,7 +114,6 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
       return { status: 204, body: undefined };
     }
     if (c.method === 'POST' && rest[1]) {
-      const ev = b['expected_version'];
       if (spec.versioned && ev !== undefined && ev !== x.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this');
       const to: Record<string, string> = { verify: 'Under Verification', complete: 'Released', decline: 'Rejected' };
       x.status = to[rest[1]] ?? x.status;
