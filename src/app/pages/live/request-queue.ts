@@ -32,9 +32,9 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       </div>
       <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
       @if (fileable().length) {
-        <div class="wrap" style="gap: var(--s-1); margin-left: auto" role="group" aria-label="New walk-in request">
-          <label class="sr-only" for="wi-pick">Service for a walk-in request</label>
-          <select id="wi-pick" (change)="pick.set($any($event.target).value)"><option value="">New walk-in request for…</option>@for (c of fileable(); track c.key) { <option [value]="c.key">{{ c.name }}</option> }</select>
+        <div class="walkin" role="group" aria-labelledby="wi-l">
+          <label id="wi-l" for="wi-pick">New walk-in request</label>
+          <select id="wi-pick" (change)="pick.set($any($event.target).value)"><option value="">Choose a service</option>@for (c of fileable(); track c.key) { <option [value]="c.key">{{ c.name }}</option> }</select>
           <button type="button" class="btn small primary" [disabled]="!pick()" (click)="startWalkIn()">Start</button>
         </div>
       }
@@ -74,7 +74,10 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" [label]="'Pages of ' + noun() + 's'" (prev)="list.prev()" (next)="list.next()" />
     </section>
   `,
-  styles: LIST_STYLES,
+  styles: LIST_STYLES + `
+    .walkin { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; font-size: var(--fs-sm); }
+    .walkin label { color: var(--slate); font-weight: 500; white-space: nowrap; } .walkin select { min-height: var(--ctl-sm); }
+  `,
 })
 export class LiveRequestQueue {
   private readonly access = inject(AccessService);

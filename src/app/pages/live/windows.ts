@@ -25,15 +25,15 @@ type Edit = { key: string; kind: 'window' | 'close' };
     <div class="cards">
       @for (p of items(); track p.key) {
         <section class="card stack rise" style="gap: var(--s-2)" [attr.aria-label]="p.name">
-          <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+          <div class="title">
             <h2>{{ p.name }}</h2>
             <span [class]="'pill tone-' + tone(p.window_status)">{{ p.window_status }}</span>
           </div>
-          <dl class="facts">
+          <dl class="kv">
             <div><dt>Window</dt><dd>{{ windowText(p) }}</dd></div>
             <div><dt>Slots</dt><dd>{{ p.window.slots === null ? 'No limit' : p.slots_taken + ' of ' + p.window.slots + ' taken' }}</dd></div>
             <div><dt>Who can apply</dt><dd>{{ whoText(p) }}</dd></div>
-            <div><dt>Assistance</dt><dd>{{ p.assistance.form }} · {{ p.assistance.amount }}</dd></div>
+            <div><dt>Assistance</dt><dd>{{ p.assistance.form }}@if (p.assistance.amount) { · {{ p.assistance.amount }} }</dd></div>
           </dl>
           @if (p.closed_reason) { <p class="muted">{{ p.closed_reason }}</p> }
           @if (p.overridden) { <p class="muted">Changed here from the published program.</p> }
@@ -72,6 +72,9 @@ type Edit = { key: string; kind: 'window' | 'close' };
     </div>
   `,
   styles: LIST_STYLES + `
+    .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; } .title .pill { flex: none; }
+    .kv { margin: 0; display: grid; grid-template-columns: minmax(96px, max-content) 1fr; column-gap: var(--s-3); row-gap: var(--s-2); } .kv > div { display: contents; }
+    .kv dt { font-size: var(--fs-sm); color: var(--muted); } .kv dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); overflow-wrap: anywhere; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }

@@ -53,13 +53,14 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
       <p class="muted">Payments run through the mock provider in this environment. Nothing is charged.</p>
     </section>
     @if (refunding(); as p) {
-      <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
-        <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release takes the receipt back, so the request needs paying again.</p>
-        <label class="field">Why is it refunded?<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+      <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
+        <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.</p>
+        <label class="field full">Why is it refunded?<textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); }`,
+  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); }
+    .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }`,
 })
 export class LivePayments {
   private readonly access = inject(AccessService);

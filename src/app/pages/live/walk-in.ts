@@ -56,12 +56,12 @@ import { requestError } from './request-page';
         </section>
         <section class="card stack" style="gap: var(--s-3)" aria-labelledby="wf-h">
           <h2 id="wf-h">Request details</h2>
-          <label class="field">Purpose<input type="text" [value]="purpose()" (input)="purpose.set($any($event.target).value)" /></label>
+          @if (!formAsksPurpose()) { <label class="field">Notes for this request (optional)<input type="text" [value]="purpose()" (input)="purpose.set($any($event.target).value)" /></label> }
           @for (st of def.formSpec?.steps ?? []; track $index) {
             @if (st.label) { <h3 style="font-size: var(--fs-md); font-weight: 600">{{ st.label }}</h3> }
             <div class="grid">
               @for (f of shownFields(st.fields); track f.key) {
-                <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}@if (f.required) { <span class="must" aria-hidden="true"> *</span> }
+                <label class="field" [class.wide]="f.type === 'textarea'"><span>{{ f.label }}@if (f.required) { <span class="must" aria-hidden="true"> *</span> }</span>
                   @switch (f.type) {
                     @case ('textarea') { <textarea rows="3" [value]="text(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
                     @case ('select') { <select (change)="set(f.key, $any($event.target).value)"><option value="">Choose one</option>@for (o of f.options ?? []; track o) { <option [value]="o" [selected]="answers()[f.key] === o">{{ o }}</option> }</select> }
@@ -159,6 +159,9 @@ export class LiveWalkIn {
     return [d?.kind === 'tulong' ? '/tulong/applications' : '/dokyu/request-queue'];
   });
 
+  /** The service form has its own Purpose question, so the free-text notes field is not shown. */
+  protected readonly formAsksPurpose = computed(() => (this.s()?.live?.formSpec?.steps ?? []).some((st) => st.fields.some((f) => f.key === 'purpose')));
+
   protected readonly canFile = computed(() => {
     const d = this.s();
     const me = this.access.current();
@@ -219,7 +222,7 @@ export class LiveWalkIn {
     const form = Object.fromEntries(Object.entries(this.answers()).filter(([, v]) => v !== '' && v !== undefined));
     try {
       const made = await this.api.walkIn({
-        resident_id: r.id, service_key: d.key, purpose: this.purpose().trim(), form_fields: form, received: this.received(),
+        resident_id: r.id, service_key: d.key, purpose: this.formAsksPurpose() ? String(form['purpose'] ?? '') : this.purpose().trim(), form_fields: form, received: this.received(),
         ...(this.payNow() ? { pay_now: 'Onsite' as const } : {}), ...(this.remarks().trim() ? { remarks: this.remarks().trim() } : {}),
       });
       await this.router.navigate(['/requests', made.kind, made.id]);

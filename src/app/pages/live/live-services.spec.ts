@@ -89,8 +89,11 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('Nobody is working on this yet.');
     click('Claim it');
     await settle(() => text().includes('You are working on this.'));
+    expect(find('Stop working on this')).toBeTruthy();
     expect(calls('/staff/requests/req-tawad/claim', 'POST').length).toBe(1);
-    expect((find('Approve') as HTMLButtonElement).disabled).toBe(true);
+    const approve = find('Approve') as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(approve.classList.contains('off') && !!approve.querySelector('app-icon')).toBe(true);
     expect((find('Flag a requirement') as HTMLButtonElement).disabled).toBe(false);
     expect(text()).toContain('your access does not include: Approve');
   });
@@ -138,12 +141,14 @@ describe('services from the server (API mode, A3)', () => {
     click('Release');
     expect(field('Released to')!.value).toBe('Lorna Dizon');
     (body.querySelectorAll<HTMLInputElement>('input[name=how]')[1]).click();
-    await settle(() => !!field('Which ID, and its number'));
-    type(field('Which ID, and its number'), 'PhilSys ID 1234-5678-9012');
+    await settle(() => !!field('ID shown'));
+    type(field('ID shown'), 'PhilSys');
+    expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
+    type(field('Last 4 digits'), '9012');
     click('Release', 'button.btn.primary');
     await settle(() => text().includes('The resident was told it was released.'));
     const rel = calls('/staff/requests/req-tawad/transition', 'POST').pop()!.body as Record<string, unknown>;
-    expect(rel).toMatchObject({ to: 'Released', released_to: 'Lorna Dizon', id_checked: true, remarks: 'PhilSys ID 1234-5678-9012' });
+    expect(rel).toMatchObject({ to: 'Released', released_to: 'Lorna Dizon', id_checked: true, remarks: 'PhilSys · ••••9012' });
     expect(rel['claim_code']).toBeUndefined();
     click('Details');
     expect(text()).toContain('after an ID check');
@@ -179,22 +184,32 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => !!Array.from(body.querySelectorAll('.pick button')).length);
     expect(query('/staff/residents').get('status')).toBe('Verified');
     click(/Perlita Quiambao/, '.pick button');
+    // Nothing is ticked until the person at the counter ticks it, and the form's own Purpose replaces the notes field.
+    expect(Array.from(body.querySelectorAll<HTMLInputElement>('app-live-walk-in input[type=checkbox]')).every((b) => !b.checked)).toBe(true);
+    expect(text()).toContain('The resident paid ₱50.00 at the counter now (cash)');
+    expect(text()).not.toContain('Notes for this request');
+    expect(field('Purpose *')!.tagName).toBe('SELECT');
     click('File the request');
     await settle(() => text().includes('Some answers need attention.'));
     expect(text()).toContain('Required');
     type(field('Date of Birth'), '1990-06-08');
-    type(field('Purpose *') ?? field('Purpose'), 'Local Employment');
+    type(field('Purpose *'), 'Local Employment');
     (Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input')).find((b) => b.parentElement!.textContent!.includes('Proof of residency'))!).click();
     await settle(() => true);
     click('File the request');
     await settle(() => router.url.startsWith('/requests/dokyu/req-new'));
     const sent = calls('/staff/requests/walk-in', 'POST').pop()!.body as Record<string, unknown>;
-    expect(sent).toMatchObject({ service_key: 'dokyu_barangay_clearance', received: ['Proof of residency'], form_fields: { date_of_birth: '1990-06-08' } });
+    expect(sent).toMatchObject({ service_key: 'dokyu_barangay_clearance', purpose: 'Local Employment', received: ['Proof of residency'], form_fields: { date_of_birth: '1990-06-08', purpose: 'Local Employment' } });
+    expect(sent['pay_now']).toBeUndefined();
   });
 
   it('closes a Tulong window with a reason and sends the version; a conflict reloads it', async () => {
-    const { settle, text, find, click, field, type } = await open('sa', '/tulong/windows-and-eligibility');
+    svc.db.programs[0].assistance = { form: 'Cash', amount: '' };
+    const { settle, text, find, click, field, type, body } = await open('sa', '/tulong/windows-and-eligibility');
     await settle(() => text().includes('Medical Assistance (AICS)'));
+    expect(body.querySelector('.title h2 + .pill')!.textContent!.trim()).toBe('Open');
+    const assist = Array.from(body.querySelectorAll('dl.kv dt')).find((d) => d.textContent === 'Assistance')!.nextElementSibling!;
+    expect(assist.textContent!.trim()).toBe('Cash');
     click('Close applications');
     const save = () => find('Close applications', 'button.btn.danger:not(.small)') as HTMLButtonElement;
     type(field('Why are applications closed?'), 'Funds for this quarter are used up.');
@@ -223,9 +238,13 @@ describe('services from the server (API mode, A3)', () => {
     const { settle, text, click, field, type, find } = await open('sa', '/payments/transactions');
     await settle(() => text().includes('PAY-2026-0009'));
     click('Refund');
-    expect((find('Refund', '[role=alertdialog] button.primary') as HTMLButtonElement).disabled).toBe(true);
+    const confirmRefund = () => find('Refund', '[role=alertdialog] button.danger') as HTMLButtonElement;
+    expect(confirmRefund().classList.contains('solid')).toBe(true);
+    expect(confirmRefund().disabled).toBe(true);
+    expect(text()).toContain('A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.');
+    expect((field('Why is it refunded?') as unknown as HTMLTextAreaElement).rows).toBe(3);
     type(field('Why is it refunded?'), 'Recorded on the wrong request.');
-    click('Refund', '[role=alertdialog] button.primary');
+    click('Refund', '[role=alertdialog] button.danger');
     await settle(() => calls('/staff/payments/pay-9/refund', 'POST').length === 1 && text().includes('Refunded'));
   });
 

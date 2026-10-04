@@ -141,7 +141,7 @@ export function requestError(e: unknown): string {
             <div class="claim">
               @if (d.claimed_by_name) {
                 <span class="muted">{{ mineClaim() ? 'You are working on this.' : d.claimed_by_name + ' is working on this.' }}</span>
-                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy()" (click)="claim(false)">Let go</button> }
+                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy()" (click)="claim(false)">Stop working on this</button> }
               } @else {
                 <span class="muted">Nobody is working on this yet.</span>
                 <button type="button" class="btn small" [disabled]="busy()" (click)="claim(true)">Claim it</button>
@@ -179,7 +179,12 @@ export function requestError(e: unknown): string {
                   <label class="opt"><input type="radio" name="how" [checked]="!idChecked()" (change)="idChecked.set(false)" />The resident showed the claim code from the app</label>
                   @if (!idChecked()) { <label class="field">Claim code<input type="text" [value]="code()" (input)="code.set($any($event.target).value)" placeholder="XXXX-XXXX" autocomplete="off" /></label> }
                   <label class="opt"><input type="radio" name="how" [checked]="idChecked()" (change)="idChecked.set(true)" />I checked a valid ID instead</label>
-                  @if (idChecked()) { <label class="field">Which ID, and its number<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="PhilSys ID 1234-5678-9012"></textarea></label> }
+                  @if (idChecked()) {
+                    <div class="wrap" style="gap: var(--s-2)">
+                      <label class="field" style="flex: 1 1 180px">ID shown<select (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t) { <option [value]="t" [selected]="idType() === t">{{ t }}</option> }</select></label>
+                      <label class="field" style="flex: 0 1 140px">Last 4 digits<input type="text" inputmode="numeric" maxlength="4" [value]="last4()" (input)="last4.set($any($event.target).value)" placeholder="9012" autocomplete="off" /></label>
+                    </div>
+                  }
                 </fieldset>
               }
               @default {
@@ -192,7 +197,7 @@ export function requestError(e: unknown): string {
             </div>
           } @else {
             @for (s of d.steps; track s.to + s.label) {
-              <button type="button" class="btn" [class.primary]="$first && s.allowed && !s.blocked && !s.danger" [class.danger]="s.danger" [disabled]="!s.allowed || !!s.blocked || busy()" (click)="choose(s)">{{ s.label }}</button>
+              <button type="button" class="btn step" [class.primary]="$first && s.allowed && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!s.allowed || !!s.blocked" [disabled]="!s.allowed || !!s.blocked || busy()" [attr.title]="!s.allowed ? 'Your access does not include ' + s.action : s.blocked || null" (click)="choose(s)">@if (!s.allowed || s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
               @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
             }
             @if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
@@ -215,6 +220,7 @@ export function requestError(e: unknown): string {
     input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; accent-color: var(--blue); }
     .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); } .hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .hist b { font-weight: 500; } .hist li span:nth-child(2) { flex: 1 1 200px; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--blue-50); color: var(--blue-800); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .btn.step { display: inline-flex; align-items: center; gap: var(--s-1); } .btn.step.off { background: var(--slate-50); color: var(--muted); border-color: var(--line); cursor: not-allowed; opacity: 1; }
     .claim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding-bottom: var(--s-2); border-bottom: 1px solid var(--slate-50); }
     .how { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .how legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); } .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
   `],
@@ -239,6 +245,9 @@ export class LiveRequestPage {
   protected readonly releasedTo = signal('');
   protected readonly code = signal('');
   protected readonly idChecked = signal(false);
+  protected readonly idType = signal('');
+  protected readonly last4 = signal('');
+  protected readonly idTypes = ['PhilSys', "Driver's license", 'UMID', 'Passport', 'Other'];
   protected readonly amount = signal('');
   protected readonly method = signal<'Onsite' | 'GCash' | 'Maya'>('Onsite');
   protected readonly methods = ['Onsite', 'GCash', 'Maya'] as const;
@@ -318,7 +327,7 @@ export class LiveRequestPage {
     switch (this.form()) {
       case 'appeal': case 'grant': case 'deny': case 'reject': return t >= 10;
       case 'flag': return !!this.requirement() && t >= 5;
-      case 'release': return this.releasedTo().trim().length >= 3 && (this.idChecked() ? t >= 10 : this.code().replace(/[^a-z0-9]/gi, '').length >= 8);
+      case 'release': return this.releasedTo().trim().length >= 3 && (this.idChecked() ? !!this.idType() && /^\d{4}$/.test(this.last4().trim()) : this.code().replace(/[^a-z0-9]/gi, '').length >= 8);
       default: return true;
     }
   });
@@ -330,6 +339,8 @@ export class LiveRequestPage {
     this.guidance.set('');
     this.code.set('');
     this.idChecked.set(false);
+    this.idType.set('');
+    this.last4.set('');
     this.releasedTo.set(this.r()?.applicant_name ?? '');
     this.requirement.set(this.r()?.requirements.find((q) => !q.flag)?.label ?? '');
     this.step.set(s);
@@ -348,7 +359,8 @@ export class LiveRequestPage {
       case 'flag': body.requirement = this.requirement(); body.reason = t; break;
       case 'release':
         body.released_to = this.releasedTo().trim();
-        if (this.idChecked()) { body.id_checked = true; body.remarks = t; } else body.claim_code = this.code().trim();
+        // The server takes one remarks text for the ID check: "PhilSys · ••••9012" (only the last 4 digits are kept).
+        if (this.idChecked()) { body.id_checked = true; body.remarks = this.idType() + ' · ••••' + this.last4().trim(); } else body.claim_code = this.code().trim();
         break;
       default: if (t) body.remarks = t;
     }
@@ -368,7 +380,7 @@ export class LiveRequestPage {
   }
   protected claim(on: boolean) {
     const d = this.r();
-    if (d) void this.write(() => (on ? this.api.claim(d.id) : this.api.unclaim(d.id)), on ? 'You claimed this request.' : 'You let go of this request.', true);
+    if (d) void this.write(() => (on ? this.api.claim(d.id) : this.api.unclaim(d.id)), on ? 'You claimed this request.' : 'You stopped working on this request.', true);
   }
   protected setFee() {
     const d = this.r();
