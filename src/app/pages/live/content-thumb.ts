@@ -3,7 +3,7 @@ import { ContentImages } from '../../core/content-image';
 
 /**
  * A picture at its app ratio (16:9 banner, poster, phone), or a placeholder at the same ratio when there is no
- * picture yet or it cannot be loaded.
+ * picture yet or it cannot be loaded ("Image not available yet"; "No image yet" in the small list thumbnails).
  */
 @Component({
   selector: 'app-content-thumb',
@@ -12,7 +12,7 @@ import { ContentImages } from '../../core/content-image';
     @if (src()) {
       <img [src]="src()" [alt]="alt()" loading="lazy" (error)="src.set('')" />
     } @else {
-      <span class="none">{{ loading() ? 'Loading…' : 'Image not available yet' }}</span>
+      <span class="none" [attr.title]="loading() ? null : 'Image not available yet'">{{ loading() ? 'Loading…' : big() ? 'Image not available yet' : 'No image yet' }}</span>
     }
   `,
   styles: `

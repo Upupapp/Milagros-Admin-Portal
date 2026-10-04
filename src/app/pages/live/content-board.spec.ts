@@ -234,7 +234,8 @@ describe('A4 review fixes (Ericson)', () => {
     await settle(() => body.querySelectorAll('td.pic img').length === 1);
     const thumbs = Array.from(body.querySelectorAll<HTMLElement>('td.pic app-content-thumb'));
     expect(thumbs.map((t) => t.style.aspectRatio.replace(/\s/g, ''))).toEqual(['16/9', '16/9']);
-    expect(thumbs[0].textContent).toContain('Image not available yet'); // b1 has no picture
+    expect(thumbs[0].textContent).toContain('No image yet'); // b1 has no picture
+    expect(thumbs[0].querySelector('[title]')!.getAttribute('title')).toBe('Image not available yet');
     expect(body.querySelector<HTMLImageElement>('td.pic img')!.src).toContain('/api/v1/files/f-new/raw');
     click('Park Naton at dusk');
     await settle(() => body.querySelectorAll('.pair img').length === 2);
