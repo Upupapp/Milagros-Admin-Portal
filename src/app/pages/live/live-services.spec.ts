@@ -1,0 +1,249 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { AccessService } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { envelope, fakeBackend } from '../../../testing/fake-api';
+import { fakeResidents } from '../../../testing/fake-residents';
+import { fakeServices } from '../../../testing/fake-services';
+import { until } from '../../../testing/until';
+
+describe('services from the server (API mode, A3)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  let svc: ReturnType<typeof fakeServices>;
+
+  async function open(who: string, url: string) {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    const access = TestBed.inject(AccessService);
+    await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    await harness.navigateByUrl(url);
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    const text = () => body.textContent!.replace(/\s+/g, ' ');
+    const all = (sel = 'button, a.btn') => Array.from(body.querySelectorAll<HTMLElement>(sel));
+    const buttons = () => all('main button, main a.btn').map((b) => b.textContent!.trim());
+    const find = (label: string | RegExp, sel = 'button, a.btn') =>
+      all(sel).find((x) => (typeof label === 'string' ? x.textContent!.trim() === label : label.test(x.textContent!.trim())));
+    const click = (label: string | RegExp, sel?: string) => {
+      const b = find(label, sel);
+      if (!b) throw new Error('No button ' + label + ' in: ' + buttons().join(' | '));
+      b.click();
+      harness.detectChanges();
+    };
+    const type = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null, v: string) => {
+      if (!el) throw new Error('No field');
+      el.value = v;
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
+      harness.detectChanges();
+    };
+    const field = (label: string) => all('label').find((l) => l.textContent!.includes(label))?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
+    return { access, harness, router, body, settle, text, buttons, find, click, type, field };
+  }
+  const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
+  const query = (path: string) => new URLSearchParams(calls(path).pop()?.search ?? '');
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    api = fakeBackend();
+    fakeResidents(api);
+    svc = fakeServices(api);
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+    sessionStorage.clear();
+  });
+
+  it('lists the request queue with the status filter, Claimed by me and the barangay filter sent to the server', async () => {
+    const { access, settle, text, click } = await open('sa', '/dokyu/request-queue');
+    await settle(() => text().includes('DR-2026-0001'));
+    expect(text()).toContain('Live data');
+    expect(query('/staff/requests').get('kind')).toBe('dokyu');
+    expect(query('/staff/requests').get('status')).toBe('open');
+    expect(text()).not.toContain('DR-2026-0003'); // rejected is not open
+    expect(text()).not.toContain('TA-2026-0001'); // tulong lives in Applications
+    click('Rejected');
+    await settle(() => query('/staff/requests').get('status') === 'Rejected' && text().includes('DR-2026-0003'));
+    click('Claimed by me');
+    await settle(() => query('/staff/requests').get('mine') === 'true');
+    access.scopeFilter.set('Tawad');
+    await settle(() => query('/staff/requests').get('barangay') === 'Tawad');
+  });
+
+  it('shows an error with Try again on the queue, then the rows', async () => {
+    let fail = true;
+    api.on((c) => (fail && c.path === '/staff/requests' ? envelope(500, 'INTERNAL', 'Boom') : undefined), true);
+    const { settle, text, click } = await open('sa', '/dokyu/request-queue');
+    await settle(() => !!document.querySelector('app-list-state [role=alert]'));
+    fail = false;
+    click('Try again');
+    await settle(() => text().includes('DR-2026-0001'));
+  });
+
+  it('renders the server steps, claims, and keeps Approve blocked for someone without the Approve action', async () => {
+    const { settle, text, find, click } = await open('tawad1', '/requests/dokyu/req-tawad');
+    await settle(() => text().includes('DR-2026-0002'));
+    expect(text()).toContain('Nobody is working on this yet.');
+    click('Claim it');
+    await settle(() => text().includes('You are working on this.'));
+    expect(calls('/staff/requests/req-tawad/claim', 'POST').length).toBe(1);
+    expect((find('Approve') as HTMLButtonElement).disabled).toBe(true);
+    expect((find('Flag a requirement') as HTMLButtonElement).disabled).toBe(false);
+    expect(text()).toContain('your access does not include: Approve');
+  });
+
+  it('sends the version with a move, and reloads with a clear message when someone else changed the request', async () => {
+    const { settle, text, click } = await open('sa', '/requests/dokyu/req-sub');
+    await settle(() => text().includes('DR-2026-0001'));
+    click('Start verification');
+    svc.touch('req-sub', 'Submitted'); // someone else moves it meanwhile (version 1 -> 2)
+    click('Start verification', 'button.btn.primary');
+    await settle(() => text().includes('Someone else changed this request while you had it open.'));
+    expect(calls('/staff/requests/req-sub/transition', 'POST')[0].body).toEqual({ to: 'Under Verification', version: 1 });
+    await settle(() => calls('/staff/requests/req-sub').length >= 2);
+    click('Start verification');
+    click('Start verification', 'button.btn.primary');
+    await settle(() => text().includes('Start verification done.'));
+    expect(calls('/staff/requests/req-sub/transition', 'POST')[1].body).toEqual({ to: 'Under Verification', version: 2 });
+    expect(text()).toContain('Under Verification');
+  });
+
+  it('blocks Approve until requirements are ticked, records the payment, and releases with an ID check', async () => {
+    const { settle, text, find, click, body, field, type } = await open('sa', '/requests/dokyu/req-tawad');
+    await settle(() => text().includes('DR-2026-0002'));
+    expect((find('Approve') as HTMLButtonElement).disabled).toBe(true);
+    expect(text()).toContain('Tick every mandatory requirement as received first.');
+    click('Requirements');
+    for (const label of ['One (1) valid government-issued ID', 'Proof of residency']) {
+      const box = Array.from(body.querySelectorAll<HTMLInputElement>('.req input[type=checkbox]')).find((b) => b.parentElement!.textContent!.includes(label))!;
+      box.click();
+      await settle(() => calls('/staff/requests/req-tawad/requirements', 'POST').some((c) => (c.body as { requirement: string }).requirement === label) && !box.disabled);
+    }
+    await settle(() => !(find('Approve') as HTMLButtonElement).disabled);
+    click('Approve');
+    click('Approve', 'button.btn.primary');
+    await settle(() => text().includes('Approve done.'));
+    expect((find('Mark to release') as HTMLButtonElement).disabled).toBe(true);
+    expect(text()).toContain('Record the payment first.');
+    click('Payment');
+    click(/^Record ₱50\.00$/);
+    await settle(() => text().includes('Payment recorded (mock provider)'));
+    expect(calls('/staff/requests/req-tawad/payment', 'POST')[0].body).toMatchObject({ method: 'Onsite' });
+    click('Mark to release');
+    click('Mark to release', 'button.btn.primary');
+    await settle(() => text().includes('A claim code was sent to the resident'));
+    click('Release');
+    expect(field('Released to')!.value).toBe('Lorna Dizon');
+    (body.querySelectorAll<HTMLInputElement>('input[name=how]')[1]).click();
+    await settle(() => !!field('Which ID, and its number'));
+    type(field('Which ID, and its number'), 'PhilSys ID 1234-5678-9012');
+    click('Release', 'button.btn.primary');
+    await settle(() => text().includes('The resident was told it was released.'));
+    const rel = calls('/staff/requests/req-tawad/transition', 'POST').pop()!.body as Record<string, unknown>;
+    expect(rel).toMatchObject({ to: 'Released', released_to: 'Lorna Dizon', id_checked: true, remarks: 'PhilSys ID 1234-5678-9012' });
+    expect(rel['claim_code']).toBeUndefined();
+    click('Details');
+    expect(text()).toContain('after an ID check');
+  });
+
+  it('records an appeal with the grounds, and the decision needs a reason', async () => {
+    const { settle, text, find, click, field, type } = await open('sa', '/requests/dokyu/req-rej');
+    await settle(() => text().includes('DR-2026-0003'));
+    click('Record an appeal');
+    const submit = () => find('Record an appeal', 'button.btn.primary') as HTMLButtonElement;
+    type(field('Why the resident says'), 'too short');
+    expect(submit().disabled).toBe(true);
+    type(field('Why the resident says'), 'The income certificate for 2026 was attached on paper.');
+    submit().click();
+    await settle(() => text().includes('Record an appeal done.'));
+    expect(calls('/staff/requests/req-rej/transition', 'POST')[0].body).toEqual({ to: 'Under Review', version: 1, grounds: 'The income certificate for 2026 was attached on paper.' });
+    click('Appeal');
+    expect(text()).toContain('Waiting for a decision');
+    click('Grant the appeal');
+    type(field('Why the appeal is granted'), 'The 2026 certificate checks out.');
+    click('Grant the appeal', 'button.btn.primary');
+    await settle(() => text().includes('Grant the appeal done.'));
+    expect(calls('/staff/requests/req-rej/transition', 'POST')[1].body).toEqual({ to: 'Under Verification', version: 2, reason: 'The 2026 certificate checks out.' });
+    click('Appeal');
+    expect(text()).toContain('Granted by Super Admin');
+  });
+
+  it('files a walk-in for a verified resident, shows the server field errors, then opens the new request', async () => {
+    const { router, settle, text, click, field, type, body } = await open('sa', '/services/dokyu_barangay_clearance/new-request');
+    await settle(() => text().includes('New walk-in request: Barangay Clearance'));
+    expect(text()).not.toContain('Age'); // derivedAge is worked out by the server
+    type(field('Find a verified resident'), 'Perlita');
+    await settle(() => !!Array.from(body.querySelectorAll('.pick button')).length);
+    expect(query('/staff/residents').get('status')).toBe('Verified');
+    click(/Perlita Quiambao/, '.pick button');
+    click('File the request');
+    await settle(() => text().includes('Some answers need attention.'));
+    expect(text()).toContain('Required');
+    type(field('Date of Birth'), '1990-06-08');
+    type(field('Purpose *') ?? field('Purpose'), 'Local Employment');
+    (Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input')).find((b) => b.parentElement!.textContent!.includes('Proof of residency'))!).click();
+    await settle(() => true);
+    click('File the request');
+    await settle(() => router.url.startsWith('/requests/dokyu/req-new'));
+    const sent = calls('/staff/requests/walk-in', 'POST').pop()!.body as Record<string, unknown>;
+    expect(sent).toMatchObject({ service_key: 'dokyu_barangay_clearance', received: ['Proof of residency'], form_fields: { date_of_birth: '1990-06-08' } });
+  });
+
+  it('closes a Tulong window with a reason and sends the version; a conflict reloads it', async () => {
+    const { settle, text, find, click, field, type } = await open('sa', '/tulong/windows-and-eligibility');
+    await settle(() => text().includes('Medical Assistance (AICS)'));
+    click('Close applications');
+    const save = () => find('Close applications', 'button.btn.danger:not(.small)') as HTMLButtonElement;
+    type(field('Why are applications closed?'), 'Funds for this quarter are used up.');
+    save().click();
+    await settle(() => text().includes('Applications are closed: Funds for this quarter are used up.'));
+    expect(calls('/staff/programs/tulong_medical/window', 'PUT')[0].body).toMatchObject({ open: false, version: 0 });
+    svc.touchProgram('tulong_medical');
+    click('Reopen applications');
+    await settle(() => text().includes('Someone else changed'));
+    expect(calls('/staff/programs/tulong_medical/window', 'PUT')[1].body).toMatchObject({ open: true, version: 1 });
+  });
+
+  it('pauses a service only after the confirm dialog', async () => {
+    const { settle, text, click } = await open('sa', '/services/dokyu_barangay_clearance');
+    await settle(() => text().includes('What residents see'));
+    click('Pause new requests');
+    expect(text()).toContain('Pause new requests?');
+    expect(calls('/staff/services/dokyu_barangay_clearance/pause', 'POST').length).toBe(0);
+    click('Pause new requests', '[role=alertdialog] button');
+    await settle(() => text().includes('Paused. The app no longer takes new requests for it.'));
+    expect(calls('/staff/services/dokyu_barangay_clearance/pause', 'POST').length).toBe(1);
+  });
+
+  it('refunds a payment with a reason through the dialog', async () => {
+    svc.db.payments.push({ id: 'pay-9', ref: 'PAY-2026-0009', request_id: 'req-sub', request_reference: 'DR-2026-0001', method: 'Onsite', provider: 'counter', amount_centavos: 5000, amount: '₱50.00', status: 'paid', paid_at: '2026-10-01T02:00:00.000Z', refunded_centavos: 0, created_at: '2026-10-01T02:00:00.000Z', barangay: 'Matanglad', item: 'Barangay Clearance', refunds: [], version: 1 });
+    const { settle, text, click, field, type, find } = await open('sa', '/payments/transactions');
+    await settle(() => text().includes('PAY-2026-0009'));
+    click('Refund');
+    expect((find('Refund', '[role=alertdialog] button.primary') as HTMLButtonElement).disabled).toBe(true);
+    type(field('Why is it refunded?'), 'Recorded on the wrong request.');
+    click('Refund', '[role=alertdialog] button.primary');
+    await settle(() => calls('/staff/payments/pay-9/refund', 'POST').length === 1 && text().includes('Refunded'));
+  });
+
+  it('shows a view-only person the request and the service with no actions', async () => {
+    svc.db.requests.push({ ...structuredClone(svc.db.requests[0]), id: 'req-v', reference_no: 'DR-2026-0099' });
+    const { settle, text, buttons, find, router, body } = await open('viewer', '/requests/dokyu/req-v');
+    await settle(() => text().includes('DR-2026-0099'));
+    expect(buttons()).not.toContain('Claim it');
+    expect((find('Start verification') as HTMLButtonElement).disabled).toBe(true);
+    expect((find('Reject') as HTMLButtonElement).disabled).toBe(true);
+    expect(text()).toContain('your access does not include: Process, Approve');
+    (find('Requirements') as HTMLElement).click();
+    await settle(() => !!body.querySelector('.req input'));
+    expect(Array.from(body.querySelectorAll<HTMLInputElement>('.req input')).every((b) => b.disabled)).toBe(true);
+    await router.navigateByUrl('/services/dokyu_barangay_clearance');
+    await settle(() => text().includes('What residents see'));
+    expect(buttons()).not.toContain('Pause new requests');
+    expect(buttons()).not.toContain('New walk-in request');
+    expect(text()).toContain('Changing it needs the Approve action on Barangay Clearance.');
+  });
+});

@@ -1,4 +1,4 @@
-import { Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiClient, ApiError } from './api-client';
 import { load, save } from './persist';
@@ -258,6 +258,8 @@ export class AccessService {
   };
 
   constructor() {
+    // A destroyed injector (tests, or an app torn down) must not leave the timer and focus listener running.
+    inject(DestroyRef).onDestroy(() => this.stopRefresh());
     if (this.isApi) {
       this.api.token = () => this.session?.token ?? null;
       this.api.viewAs = () => this.session?.viewAs ?? null;

@@ -133,7 +133,7 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
     }
     if (c.method === 'POST' && path === '/staff/requests/walk-in') {
       const b = c.body as { resident_id: string; service_key: string; form_fields: Record<string, unknown>; received?: string[]; pay_now?: string };
-      if (!b.form_fields['date_of_birth']) return envelope(400, 'FORM_INVALID', 'Some answers need attention', { fields: { date_of_birth: 'Required' } });
+      if (!b.form_fields['date_of_birth']) return envelope(400, 'FORM_INVALID', 'Some answers need attention', { details: { fields: { date_of_birth: 'Required' } } });
       if (!may(me, 'dokyu', 'Barangay Clearance', 'Process')) return envelope(403, 'MISSING_ACTION', 'Needs the Process action on Barangay Clearance');
       const r = request({ id: 'req-new', reference_no: 'DR-2026-00' + db.n++, status: 'Submitted', source: 'Barangay Encoder' });
       r.requirements.forEach((x) => (x.received = !!b.received?.includes(x.label)));

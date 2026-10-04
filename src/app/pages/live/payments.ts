@@ -53,7 +53,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
       <p class="muted">Payments run through the mock provider in this environment. Nothing is charged.</p>
     </section>
     @if (refunding(); as p) {
-      <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [busy]="busy() || reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
+      <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
         <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release takes the receipt back, so the request needs paying again.</p>
         <label class="field">Why is it refunded?<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
       </app-confirm-dialog>
