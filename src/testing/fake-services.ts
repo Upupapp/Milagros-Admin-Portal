@@ -138,13 +138,16 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
       const kind = p.get('kind') ?? 'dokyu';
       const sub = kind === 'tulong' ? 'applications' : 'request-queue';
       if (!me.sidebar.find((t) => t.key === kind)?.subs.some((s) => s.slug === sub)) return envelope(403, 'NO_ACCESS');
-      const status = p.get('status') ?? 'open';
+      const appeal = p.get('appeal');
+      // v1.1.2: appeal=open|decided|any|none; without status, every status is searched.
+      const status = p.get('status') ?? (appeal ? 'all' : 'open');
+      const appealOk = (a: string | null) => !appeal || (appeal === 'any' ? !!a : appeal === 'none' ? !a : appeal === 'decided' ? !!a && a !== 'open' : a === appeal);
       const text = (p.get('q') ?? '').toLowerCase();
       const b = p.get('barangay');
       const open = (s: string) => !['Released', 'Rejected', 'Cancelled', 'Completed'].includes(s);
       const rows = db.requests.filter((r) => r.kind === kind && inScope(me, kind, r.barangay) && may(me, kind, r.item, 'View') && (!b || r.barangay === b)
         && (status === 'all' || (status === 'open' ? open(r.status) : r.status === status)) && (!text || (r.reference_no + ' ' + r.applicant_name + ' ' + r.type_name).toLowerCase().includes(text))
-        && (p.get('mine') !== 'true' || r.claimed_by_name === me.person.name));
+        && (p.get('mine') !== 'true' || r.claimed_by_name === me.person.name) && appealOk(r.appeal_state));
       const limit = Number(p.get('limit') ?? 50);
       return { status: 200, body: { items: rows.slice(0, limit).map((r) => row(me, r)), total: rows.length, next_cursor: rows.length > limit ? String(limit) : null } };
     }
@@ -221,9 +224,16 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
 
     // Like the server: the staff catalogue needs the Services catalogue (Dokyu) or Programs (Tulong) sub function.
     const catalogueSub = (kind: string) => !!me.sidebar.find((t) => t.key === kind)?.subs.some((s) => s.slug === (kind === 'tulong' ? 'programs' : 'services-catalogue'));
+    // v1.1.2: counter staff with the queue and Process on the item get the live form of a live service (access walk_in).
+    const queueSub = (kind: string) => !!me.sidebar.find((t) => t.key === kind)?.subs.some((s) => s.slug === (kind === 'tulong' ? 'applications' : 'request-queue'));
+    let walkIn = false;
     if (path.startsWith('/staff/services')) {
-      const k = path === '/staff/services' ? p.get('kind') ?? 'dokyu' : db.services.find((x) => x.key === decodeURIComponent(path.split('/')[3] ?? ''))?.kind ?? 'dokyu';
-      if (!catalogueSub(k)) return envelope(403, 'NO_ACCESS', 'No access to Services catalogue');
+      const one = path === '/staff/services' ? undefined : db.services.find((x) => x.key === decodeURIComponent(path.split('/')[3] ?? ''));
+      const k = path === '/staff/services' ? p.get('kind') ?? 'dokyu' : one?.kind ?? 'dokyu';
+      if (!catalogueSub(k)) {
+        walkIn = !!one && c.method === 'GET' && /^\/staff\/services\/[^/]+$/.test(path) && one.status === 'Published' && queueSub(k) && may(me, k, one.item, 'Process');
+        if (!walkIn) return envelope(403, 'NO_ACCESS', 'No access to Services catalogue');
+      }
     }
     if (c.method === 'GET' && path === '/staff/services') {
       const kind = p.get('kind');
@@ -235,21 +245,29 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
       const detail = (): ServiceDetail => ({
         key: s.key, kind: s.kind, item: s.item, status: s.status, published_version: s.published_version, draft_version: null,
         live: { key: s.key, kind: s.kind, name: s.name, group: s.group, office: s.office, description: '', fee: s.fee, days: s.days, requirements: ['One (1) valid government-issued ID', 'Proof of residency'], process: [], handledBy: 'barangay', formSpec: FORM, payment: { required: s.kind === 'dokyu', amount: 50, methods: ['Onsite'] } } as unknown as ServiceDetail['live'],
-        draft: null, versions: [{ version: 1, published_at: T0, published_by: 'Seed' }], optional_requirements: [], can_manage: may(me, s.kind, s.item, 'Approve'),
+        draft: null, versions: [{ version: 1, published_at: T0, published_by: 'Seed' }], optional_requirements: [], can_manage: !walkIn && may(me, s.kind, s.item, 'Approve'),
+        version: sv(), access: walkIn ? 'walk_in' : may(me, s.kind, s.item, 'Approve') ? 'manage' : 'view',
       });
+      const sv = () => ((s as { version?: number }).version ??= 1);
       if (c.method === 'GET') return { status: 200, body: detail() };
       if (!may(me, s.kind, s.item, 'Approve')) return envelope(403, 'MISSING_ACTION', 'Needs the Approve action on ' + s.item);
+      const ev = p.get('expected_version');
+      if (ev !== null && Number(ev) !== sv()) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this service');
       const to: Record<string, [string[], string]> = { '/pause': [['Published'], 'Paused'], '/resume': [['Paused'], 'Published'], '/archive': [['Published', 'Paused'], 'Archived'], '/restore': [['Archived'], 'Published'] };
       const mv = to[m[2] ?? ''];
       if (!mv) return envelope(404, 'NOT_FOUND');
       if (!mv[0].includes(s.status)) return envelope(409, 'INVALID_SERVICE_STATUS', `Cannot move a service that is ${s.status}`);
       s.status = mv[1];
+      (s as { version?: number }).version = sv() + 1;
       return { status: 200, body: detail() };
     }
 
     if (c.method === 'GET' && path === '/staff/payments') {
       if (!me.sidebar.some((t) => t.key === 'payments')) return envelope(403, 'NO_ACCESS');
-      return { status: 200, body: { items: db.payments.filter((x) => !p.get('status') || x.status === p.get('status')) } };
+      const rows = db.payments.filter((x) => (!p.get('status') || x.status === p.get('status')) && (!p.get('barangay') || x.barangay === p.get('barangay')));
+      const from = Number(p.get('cursor') ?? 0);
+      const limit = Number(p.get('limit') ?? 50);
+      return { status: 200, body: { items: rows.slice(from, from + limit), total: rows.length, next_cursor: rows.length > from + limit ? String(from + limit) : null } };
     }
     if (c.method === 'POST' && (m = /^\/staff\/payments\/([^/]+)\/refund$/.exec(path))) {
       const pay = db.payments.find((x) => x.id === decodeURIComponent(m![1]));
@@ -284,6 +302,11 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
     /** Someone else moves a request (bumps its version), as another staff member would. */
     touch(id: string, to: string) {
       bump(db.requests.find((x) => x.id === id)!, to, 'Other Staff', null);
+    },
+    /** Someone else saves the service (bumps its version). */
+    touchService(key: string) {
+      const s = db.services.find((x) => x.key === key)! as { version?: number };
+      s.version = (s.version ?? 1) + 1;
     },
     touchProgram(key: string) {
       db.programs.find((x) => x.key === key)!.version += 1;

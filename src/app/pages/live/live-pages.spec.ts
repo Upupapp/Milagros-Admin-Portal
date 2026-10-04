@@ -245,9 +245,10 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('tags the second sign-up of an open pair as a possible duplicate in the registry', async () => {
     const { settle, body } = await open('sa', '/residents/resident-registry');
-    await settle(() => body.querySelectorAll('.dup').length === 1);
-    const row = body.querySelector('.dup')!.closest('tr')!;
-    expect(row.textContent).toContain('MM-RES-2024-9002-DUP');
+    await settle(() => body.querySelectorAll('.dup').length > 0);
+    const rows = Array.from(body.querySelectorAll('.dup')).map((d) => d.closest('tr')!.textContent!);
+    expect(rows.some((t) => t.includes('MM-RES-2024-9002-DUP'))).toBe(true); // from the row's has_open_duplicate (v1.1.2)
+    expect(api.calls.some((c) => c.path === '/staff/duplicates')).toBe(false); // no separate read any more
   });
 
   it('writes dates one way, never as ISO dates', async () => {

@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { manilaDate } from '../../core/residents-api';
-import { ServiceDefinition, ServiceDetail, ServicesApi } from '../../core/services-api';
+import { ServiceDefinition, ServiceDetail, ServicesApi, isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
@@ -46,6 +46,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
       </section>
       @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
+      @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
 
       <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
         @if (editing()) {
@@ -119,6 +120,7 @@ export class LiveServicePage {
   protected readonly missing = signal('');
   protected readonly notice = signal('');
   protected readonly problem = signal('');
+  protected readonly conflict = signal('');
   protected readonly busy = signal(false);
   protected readonly editing = signal(false);
   protected readonly ask = signal<Move | null>(null);
@@ -177,25 +179,31 @@ export class LiveServicePage {
     if (!d || !base) return;
     const requirements = this.f.requirements().split('\n').map((x) => x.trim()).filter(Boolean);
     const def: ServiceDefinition = { ...base, description: this.f.description().trim(), fee: d.kind === 'dokyu' ? this.f.fee().trim() : base.fee, days: this.f.days().trim(), requirements };
-    await this.run(() => this.api.saveDraft(d.key, def, d.optional_requirements.filter((q) => requirements.includes(q))), 'Draft saved. Residents keep the live version until you publish it.', () => this.editing.set(false));
+    await this.run(() => this.api.saveDraft(d.key, def, d.optional_requirements.filter((q) => requirements.includes(q)), d.version), 'Draft saved. Residents keep the live version until you publish it.', () => this.editing.set(false));
   }
 
   protected async move(m: Move) {
     const d = this.s();
-    if (d) await this.run(() => this.api.move(d.key, m), MOVE_COPY[m].done, () => this.ask.set(null));
+    if (d) await this.run(() => this.api.move(d.key, m, d.version), MOVE_COPY[m].done, () => this.ask.set(null));
   }
 
   private async run(write: () => Promise<ServiceDetail>, done: string, after: () => void) {
     this.busy.set(true);
     this.notice.set('');
     this.problem.set('');
+    this.conflict.set('');
     try {
       this.s.set(await write());
       after();
       this.notice.set(done);
     } catch (e) {
       this.ask.set(null);
-      this.problem.set(publishProblem(e));
+      if (isConflict(e)) {
+        // Someone else saved first: show their version and the yellow warning; the editor stays closed.
+        this.editing.set(false);
+        await this.load();
+        this.conflict.set('Someone else changed this service while you had it open. It has been reloaded with their changes; check it and make your change again.');
+      } else this.problem.set(publishProblem(e));
     } finally {
       this.busy.set(false);
     }

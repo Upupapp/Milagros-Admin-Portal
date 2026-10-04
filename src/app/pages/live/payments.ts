@@ -10,6 +10,9 @@ import { PageFrame } from '../page-frame';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 
 /** Payments › Transactions from the server (API mode). Amounts are the server's integer centavos. */
+/** Payments per page (v1.1.2 paging). */
+const PAGE = 50;
+
 @Component({
   selector: 'app-live-payments',
   imports: [PageFrame, RouterLink, ListState, ConfirmDialog],
@@ -28,7 +31,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="tx-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="tx-h">Transactions</h2>
-        <span class="muted">{{ items().length }} {{ items().length === 1 ? 'payment' : 'payments' }}@if (total()) { · {{ total() }} paid }</span>
+        <span class="muted">{{ count() ?? items().length }} {{ (count() ?? items().length) === 1 ? 'payment' : 'payments' }}@if (scope()) { in Brgy. {{ scope() }} }@if (total()) { · {{ total() }} paid on this list }</span>
       </div>
       <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="payments" [empty]="status() === 'All' && method() === 'All' ? 'No payments yet. Counter and online payments show up here.' : 'No payment matches these filters.'" (retry)="load()" />
       @if (items().length) {
@@ -49,6 +52,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
             </tr>
           }</tbody>
         </table></div>
+        @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more payments' }}</button></div> }
       }
       <p class="muted">Payments run through the mock provider in this environment. Nothing is charged.</p>
     </section>
@@ -78,6 +82,11 @@ export class LivePayments {
   protected readonly problem = signal('');
   protected readonly busy = signal(false);
   protected readonly refunding = signal<Payment | null>(null);
+  /** v1.1.2: the server's total for the filtered list, and the cursor of the next page. */
+  protected readonly count = signal<number | null>(null);
+  protected readonly next = signal<string | null>(null);
+  /** The top bar's barangay, sent to the server (v1.1.2; outside the person's scope it answers 403). */
+  protected readonly scope = computed(() => (this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter()));
   protected readonly reason = signal('');
   protected readonly canRefund = computed(() => {
     const me = this.access.current();
@@ -92,22 +101,31 @@ export class LivePayments {
     effect(() => {
       this.status();
       this.method();
+      this.scope();
       this.access.current();
       untracked(() => void this.load());
     });
   }
 
-  async load() {
+  async load(cursor: string | null = null) {
     this.loading.set(true);
     this.error.set('');
     try {
-      this.items.set((await this.api.payments({ status: this.status() === 'All' ? undefined : this.status(), method: this.method() === 'All' ? undefined : this.method() })).items);
+      const r = await this.api.payments({ status: this.status() === 'All' ? undefined : this.status(), method: this.method() === 'All' ? undefined : this.method(), barangay: this.scope() || undefined, limit: PAGE, cursor: cursor ?? undefined });
+      this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
+      this.count.set(typeof r.total === 'number' ? r.total : null);
+      this.next.set(r.next_cursor ?? null);
     } catch (e) {
-      this.items.set([]);
+      if (!cursor) this.items.set([]);
       this.error.set(describeError(e));
     } finally {
       this.loading.set(false);
     }
+  }
+
+  protected more() {
+    const c = this.next();
+    if (c) void this.load(c);
   }
 
   protected markPaid(p: Payment) {

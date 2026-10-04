@@ -37,7 +37,8 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             </div>
             <span class="pill" [class]="'pill tone-' + tone()">{{ statusLabel() }}</span>
           </div>
-          @if (statusLabel() === 'Info requested' && verification()?.info_request; as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
+          @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts.@if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> }</p> }
+          @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
           @if (mode() === 'view') {
             <div class="wrap" style="gap: var(--s-2)">
@@ -152,6 +153,7 @@ export class LiveResidentPage {
   protected readonly canTransfer = computed(() => this.canEdit() && (this.me().superAdmin || this.me().scope === 'lgu'));
   protected readonly canVerify = computed(() => can(this.me(), 'residents', 'Verification queue', 'Verify'));
   protected readonly canRevoke = computed(() => this.canVerify() && this.r()?.status === 'Verified');
+  protected readonly canDuplicates = computed(() => canOpenSub(this.me(), 'residents', 'duplicate-accounts'));
   protected readonly canHouseholds = computed(() => canOpenSub(this.me(), 'residents', 'households'));
   protected readonly statusLabel = computed(() => {
     const p = this.r();
@@ -159,6 +161,7 @@ export class LiveResidentPage {
     if (p.blocked) return 'Blocked';
     if (p.status === 'Verified') return 'Verified';
     const v = this.verification();
+    if (p.info_requested) return 'Info requested';
     return v && v.id === p.latest_verification_id && v.info_request && v.status === 'Rejected' ? 'Info requested' : p.queue || p.status;
   });
   protected readonly tone = computed(() => statusTone(this.statusLabel()));

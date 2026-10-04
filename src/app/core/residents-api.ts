@@ -39,6 +39,10 @@ export interface ResidentRow {
   blocked: boolean;
   source: string;
   version: number;
+  /** v1.1.2: the latest verification asked the resident for more information. */
+  info_requested?: boolean;
+  /** v1.1.2: the account is in an open pair in Duplicate accounts. */
+  has_open_duplicate?: boolean;
 }
 
 export interface ResidentDetail extends ResidentRow {
@@ -48,6 +52,10 @@ export interface ResidentDetail extends ResidentRow {
   completenessSections?: { overall: number; sections: Record<string, string> };
   emergency?: { name: string; relationship: string; phone: string };
   history?: { what?: string; by?: string; at?: string; [k: string]: unknown }[];
+  /** v1.1.2: what was asked (citizen shape), and the duplicate pair state. */
+  info_request?: InfoRequest | null;
+  duplicate_status?: 'open' | 'settled' | null;
+  duplicate_id?: string | null;
 }
 
 /** Fields "Correct details" may change. The name is locked; moving barangay is a transfer. */

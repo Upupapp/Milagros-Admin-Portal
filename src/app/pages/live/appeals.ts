@@ -9,7 +9,7 @@ import { RequestRow, ServicesApi, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { LIST_STYLES, ListState } from './live-bits';
 
-/** Rows read for the request part; the list has no appeal filter on the server yet (backend need), so the page filters. */
+/** Rows read per list for the request part (the server filters by appeal since v1.1.2). */
 const SCAN = 200;
 
 /**
@@ -96,10 +96,13 @@ export class LiveAppeals {
     effect(() => {
       this.access.current();
       this.access.scopeFilter();
-      untracked(() => {
-        void this.load();
-        void this.loadVerifications();
-      });
+      untracked(() => void this.loadVerifications());
+    });
+    effect(() => {
+      this.access.current();
+      this.access.scopeFilter();
+      this.show();
+      untracked(() => void this.load());
     });
   }
 
@@ -113,9 +116,14 @@ export class LiveAppeals {
     this.loading.set(true);
     this.error.set('');
     try {
-      const pages = await Promise.all(this.kinds().map((kind) => this.api.requests({ kind, status: 'all', barangay: this.barangay(), limit: SCAN })));
+      const s = this.show();
+      // Appeals waiting → appeal=open; All appeals → appeal=any; All rejected → rejected ones plus every appeal.
+      const queries: Record<string, string | number | undefined>[] = s === 'open' ? [{ appeal: 'open' }] : s === 'appeals' ? [{ appeal: 'any' }] : [{ status: 'Rejected' }, { appeal: 'any' }];
+      const pages = await Promise.all(this.kinds().flatMap((kind) => queries.map((q) => this.api.requests({ kind, ...q, barangay: this.barangay(), limit: SCAN }))));
       this.capped.set(pages.some((p) => !!p.next_cursor));
-      this.items.set(pages.flatMap((p) => p.items).filter((r) => r.status === 'Rejected' || !!r.appeal_state));
+      const seen = new Map<string, RequestRow>();
+      for (const r of pages.flatMap((p) => p.items)) seen.set(r.id, r);
+      this.items.set([...seen.values()]);
     } catch (e) {
       this.items.set([]);
       this.error.set(describeError(e));
@@ -140,6 +148,7 @@ export class LiveAppeals {
 
   protected readonly rows = computed(() => {
     const s = this.show();
+    // The server already filtered; this only keeps the list right while a new filter loads.
     return this.items().filter((r) => (s === 'open' ? r.appeal_state === 'open' : s === 'appeals' ? !!r.appeal_state : true));
   });
   protected date = manilaDate;

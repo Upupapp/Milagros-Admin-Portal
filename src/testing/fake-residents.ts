@@ -58,7 +58,9 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     if (c.method === 'GET' && path === '/staff/residents') {
       const status = p.get('status');
       const rows = db.residents.filter((r) => inScope(me, r.barangay) && (!barangay || r.barangay === barangay) && (!status || r.status === status) && (!text || (r.name + ' ' + r.residentNo).toLowerCase().includes(text)));
-      return page(rows, c);
+      // v1.1.2 row flags.
+      const open = new Set(db.duplicates.filter((d) => d.status === 'open').flatMap((d) => d.sides.map((x) => x.account_id)));
+      return page(rows.map((r) => ({ ...r, has_open_duplicate: open.has(r.id), info_requested: db.queue.some((v) => v.resident_id === r.id && !!v.info_request && v.status === 'Rejected') })), c);
     }
     if ((m = /^\/staff\/residents\/([^/]+)$/.exec(path))) {
       const d = db.details[decodeURIComponent(m[1])];

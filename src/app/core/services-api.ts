@@ -143,6 +143,10 @@ export interface ServiceDetail {
   versions: { version: number; published_at: string | null; published_by: string | null }[];
   optional_requirements: string[];
   can_manage: boolean;
+  /** v1.1.2: sent back as `expected_version` on catalogue writes. */
+  version?: number;
+  /** v1.1.2: `walk_in` for counter staff without the catalogue page (live form only, no draft). */
+  access?: 'manage' | 'view' | 'walk_in' | string;
 }
 
 export interface Payment {
@@ -280,31 +284,25 @@ export class ServicesApi {
     return this.api.get<CatalogItem>('/catalog/' + this.id(key));
   }
   /**
-   * The service for a walk-in: the staff view when the person has the catalogue, otherwise the public catalogue
-   * item (counter staff with Process but no Services catalogue sub function still file walk-ins).
+   * The service for a walk-in. Since v1.1.2 the staff endpoint also answers counter staff who have the queue and
+   * Process on the item but not the catalogue page (`access: 'walk_in'`, live form only), so no public-catalogue
+   * fallback is needed.
    */
-  async walkInService(key: string): Promise<ServiceDetail> {
-    try {
-      return await this.service(key);
-    } catch (e) {
-      if (!(e instanceof ApiError) || e.code !== 'NO_ACCESS') throw e;
-      const c = await this.catalogueItem(key);
-      return {
-        key: c.key, kind: c.kind, item: c.item, status: c.status, published_version: c.version ?? null, draft_version: null,
-        live: c as unknown as ServiceDefinition, draft: null, versions: [], optional_requirements: (c.requirements_detail ?? []).filter((r) => !r.mandatory).map((r) => r.label), can_manage: false,
-      };
-    }
+  walkInService(key: string): Promise<ServiceDetail> {
+    return this.service(key);
   }
-  saveDraft(key: string, definition: ServiceDefinition, optional: string[]) {
-    return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', { definition, optional_requirements: optional });
+  /** `expectedVersion` is the service `version` read (409 VERSION_CONFLICT when someone else saved first). */
+  saveDraft(key: string, definition: ServiceDefinition, optional: string[], expectedVersion?: number) {
+    return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', { definition, optional_requirements: optional, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) });
   }
-  /** publish, pause, resume, archive, restore. */
-  move(key: string, move: 'publish' | 'pause' | 'resume' | 'archive' | 'restore') {
-    return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/' + move, {});
+  /** publish, pause, resume, archive, restore (the version goes in the query). */
+  move(key: string, move: 'publish' | 'pause' | 'resume' | 'archive' | 'restore', expectedVersion?: number) {
+    return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/' + move, {}, expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : undefined);
   }
 
+  /** Payments; v1.1.2 adds `barangay`, `limit`/`cursor` with `total` and `next_cursor`. */
   payments(q: Query) {
-    return this.api.get<{ items: Payment[] }>('/staff/payments', { query: q });
+    return this.api.get<{ items: Payment[]; total?: number; next_cursor?: string | null }>('/staff/payments', { query: q });
   }
   markPaid(id: string) {
     return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', {});

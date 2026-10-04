@@ -237,6 +237,43 @@ describe('services from the server (API mode, A3)', () => {
     click('Pause new requests', '[role=alertdialog] button');
     await settle(() => text().includes('Paused. The app no longer takes new requests for it.'));
     expect(calls('/staff/services/dokyu_barangay_clearance/pause', 'POST').length).toBe(1);
+    expect(api.calls.find((c) => c.path === '/staff/services/dokyu_barangay_clearance/pause')!.search).toContain('expected_version=1');
+  });
+
+  it('sends the service version and shows the yellow warning when someone else changed the service (v1.1.2)', async () => {
+    const { settle, text, click, body } = await open('sa', '/services/dokyu_barangay_clearance');
+    await settle(() => text().includes('What residents see'));
+    svc.touchService('dokyu_barangay_clearance');
+    click('Pause new requests');
+    click('Pause new requests', '[role=alertdialog] button');
+    await settle(() => !!body.querySelector('.note.warn'));
+    expect(body.querySelector('.note.warn')!.textContent).toContain('Someone else changed this service');
+    expect(calls('/staff/services/dokyu_barangay_clearance').length).toBe(2); // reloaded
+    expect(svc.db.services.find((x) => x.key === 'dokyu_barangay_clearance')!.status).toBe('Published');
+  });
+
+  it('asks the server for appeals with the appeal filter (v1.1.2)', async () => {
+    const { settle, text, click } = await open('sa', '/residents/rejected-and-appeals');
+    await settle(() => api.calls.some((c) => c.path === '/staff/requests'));
+    const qs = () => api.calls.filter((c) => c.path === '/staff/requests').map((c) => new URLSearchParams(c.search));
+    expect(qs().every((q) => q.get('appeal') === 'open' && !q.get('status'))).toBe(true);
+    await settle(() => text().includes('All rejected'));
+    click('All rejected');
+    await settle(() => qs().some((q) => q.get('status') === 'Rejected'));
+    expect(qs().some((q) => q.get('appeal') === 'any')).toBe(true);
+  });
+
+  it('pages payments from the server and sends the top bar barangay (v1.1.2)', async () => {
+    for (let i = 0; i < 55; i++) svc.db.payments.push({ id: 'pg-' + i, ref: 'PAY-2026-1' + String(i).padStart(3, '0'), request_id: 'req-sub', request_reference: 'DR-2026-0001', method: 'Onsite', provider: 'counter', amount_centavos: 5000, amount: '₱50.00', status: 'pending', paid_at: null, refunded_centavos: 0, created_at: '2026-10-01T02:00:00.000Z', barangay: 'Matanglad', item: 'Barangay Clearance', refunds: [], version: 1 });
+    const { settle, text, click, body } = await open('sa', '/payments/transactions');
+    await settle(() => text().includes('Show more payments'));
+    const n = body.querySelectorAll('tbody tr').length;
+    expect(n).toBe(50);
+    expect(Number(/(\d+) payments/.exec(body.querySelector('#tx-h')!.parentElement!.textContent!)![1])).toBeGreaterThan(50); // the server total
+    click('Show more payments');
+    await settle(() => body.querySelectorAll('tbody tr').length > 50);
+    expect(text()).not.toContain('Show more payments');
+    expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/payments').at(-1)!.search).get('cursor')).toBe('50');
   });
 
   it('refunds a payment with a reason through the dialog', async () => {
@@ -272,7 +309,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('Changing it needs the Approve action on Barangay Clearance.');
   });
 
-  it('lets counter staff without the catalogue start a walk-in from the queue, with the public catalogue form', async () => {
+  it('lets counter staff without the catalogue start a walk-in from the queue, with the walk-in form from the staff endpoint (v1.1.2)', async () => {
     const { router, settle, text, body, find, click, type } = await open('tawad1', '/dokyu/request-queue');
     await settle(() => !!body.querySelector('#wi-pick option[value=dokyu_barangay_clearance]'));
     expect(Array.from(body.querySelectorAll<HTMLOptionElement>('#wi-pick option')).map((o) => o.value)).not.toContain('dokyu_cedula'); // paused
@@ -280,8 +317,8 @@ describe('services from the server (API mode, A3)', () => {
     type(body.querySelector<HTMLSelectElement>('#wi-pick'), 'dokyu_barangay_clearance');
     click('Start');
     await settle(() => router.url === '/services/dokyu_barangay_clearance/new-request' && text().includes('New walk-in request: Barangay Clearance'));
-    expect(calls('/staff/services/dokyu_barangay_clearance').length).toBe(1); // NO_ACCESS for tawad1
-    expect(calls('/catalog/dokyu_barangay_clearance').length).toBe(1);
+    expect(calls('/staff/services/dokyu_barangay_clearance').length).toBe(1); // access walk_in for tawad1
+    expect(calls('/catalog/dokyu_barangay_clearance').length).toBe(0); // no public-catalogue fallback any more
     expect(text()).toContain('Find a verified resident');
     expect(body.querySelector('a.back')!.getAttribute('href')).toBe('/dokyu/request-queue');
     const crumbs = body.querySelector('.crumbs')!.textContent!;
