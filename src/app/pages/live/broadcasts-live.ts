@@ -1,0 +1,389 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AccessService, can } from '../../core/access';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { BARANGAYS } from '../../core/barangays';
+import { tabByKey } from '../../core/nav';
+import { manilaDate } from '../../core/residents-api';
+import { PageFrame } from '../page-frame';
+import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+
+export type Delivery = Partial<Record<'sent' | 'failed' | 'no_device' | 'muted' | 'paused', number>>;
+export interface Broadcast {
+  id: string;
+  title: string;
+  body: string;
+  category: 'advisories' | 'events' | 'balita';
+  level: 'info' | 'warning';
+  audience_barangays: string[];
+  audience: string;
+  status: 'Scheduled' | 'Sent' | 'Cancelled';
+  scheduled_at: string;
+  sent_at: string | null;
+  recipients: number;
+  created_by: string;
+  created_at: string;
+  delivery: Delivery;
+}
+
+export const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
+export const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone registered', muted: 'Turned off by the resident', paused: 'Held (template paused)' };
+
+/** "4 Oct 2026, 9:05 PM" in Manila time. */
+export function manilaDateTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return manilaDate(iso) + ', ' + d.toLocaleTimeString('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
+}
+
+/**
+ * What the list shows for a broadcast. The server keeps a broadcast `Scheduled` while its chunks go out (chunk
+ * progress is not in the reply), so a Scheduled one whose time has passed is shown as Sending.
+ */
+export function phaseOf(b: Broadcast, now = Date.now()): 'Scheduled' | 'Sending' | 'Sent' | 'Cancelled' {
+  return b.status === 'Scheduled' && Date.parse(b.scheduled_at) <= now ? 'Sending' : b.status;
+}
+const PHASE_TONE: Record<string, string> = { Scheduled: 'blue', Sending: 'gold', Sent: 'green', Cancelled: 'slate' };
+export const deliveredTotal = (d: Delivery) => Object.values(d).reduce((a: number, n) => a + (n ?? 0), 0);
+
+/** Polling while something is sending: 2 s, doubling to 30 s; back to 2 s whenever a count moves. */
+export const POLL_MIN = 2000;
+export const POLL_MAX = 30000;
+export const nextDelay = (prev: number, moved: boolean) => (moved ? POLL_MIN : Math.min(POLL_MAX, prev * 2));
+
+/** Manila wall time from a `datetime-local` value ("2026-10-05T08:00") as an ISO instant. */
+export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toISOString();
+
+/**
+ * Notifications › Broadcasts (API mode): compose (`POST /staff/broadcasts`, now or at a time), the list with
+ * delivery counts, and Cancel for ones not yet sent (`POST /:id/cancel`, red confirm). While one is sending the list
+ * is read again with backoff; polling pauses while the browser tab is hidden and stops when nothing is sending.
+ */
+@Component({
+  selector: 'app-live-broadcasts',
+  imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
+  template: `
+    <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" desc="Notices sent to residents' phones and app inbox. Emergency alerts go through Sakuna advisories." [live]="true" />
+    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+    <div class="split">
+      <section class="card" aria-labelledby="bc-h">
+        <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }</div>
+        <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="broadcasts" empty="No broadcasts yet." (retry)="load()" />
+        @if (items().length) {
+          <div class="tablewrap"><table>
+            <thead><tr><th>Notice</th><th>For</th><th>Status</th><th>When</th><th>Reached</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (b of items(); track b.id) {
+                <tr>
+                  <td><span class="t">{{ b.title }}</span><div class="muted small">{{ category(b) }} · {{ b.level === 'warning' ? 'Warning' : 'Information' }}</div></td>
+                  <td>{{ audienceText(b) }}</td>
+                  <td class="nowrap"><span [class]="'pill tone-' + tone(b)">{{ phase(b) }}</span></td>
+                  <td class="nowrap">{{ whenText(b) }}</td>
+                  <td>{{ reached(b) }}</td>
+                  <td class="nowrap">
+                    <a class="btn small" [routerLink]="['/notifications/delivery-log']" [queryParams]="{ broadcast: b.id }">Delivery log</a>
+                    @if (b.status === 'Scheduled' && canSend()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="cancelling.set(b)">{{ phase(b) === 'Sending' ? 'Stop sending' : 'Cancel' }}</button> }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table></div>
+          <p class="muted small">"Reached" counts residents notified so far and what happened on their phones. The server does not report how many batches are left, so a broadcast shows Sending until it is marked Sent.</p>
+        }
+      </section>
+      <aside class="card side stack" aria-labelledby="new-h">
+        <h2 id="new-h">New broadcast</h2>
+        @if (!canSend()) { <p class="muted">Sending needs the Send action on Broadcasts.</p> }
+        @else {
+          <label class="field">Title<input type="text" maxlength="120" [value]="title()" (input)="title.set($any($event.target).value)" /></label>
+          <label class="field">Message<textarea rows="4" maxlength="1000" [value]="body()" (input)="body.set($any($event.target).value)"></textarea></label>
+          <label class="field">Shown under<select [value]="cat()" (change)="cat.set($any($event.target).value)">@for (c of cats; track c[0]) { <option [value]="c[0]" [selected]="c[0] === cat()">{{ c[1] }}</option> }</select></label>
+          <label class="field">Kind<select [value]="level()" (change)="level.set($any($event.target).value)"><option value="info" [selected]="level() === 'info'">Information</option><option value="warning" [selected]="level() === 'warning'">Warning</option></select></label>
+          <fieldset class="edit"><legend>Who gets it</legend>
+            <label class="opt"><input type="radio" name="aud" [checked]="whole()" (change)="whole.set(true)" /> The whole LGU</label>
+            <label class="opt"><input type="radio" name="aud" [checked]="!whole()" (change)="whole.set(false)" /> Only these barangays</label>
+            @if (!whole()) { <div class="brgys">@for (b of barangays; track b) { <label class="opt"><input type="checkbox" [checked]="chosen().includes(b)" (change)="flip(b)" /> {{ b }}</label> }</div> }
+          </fieldset>
+          <fieldset class="edit"><legend>When</legend>
+            <label class="opt"><input type="radio" name="when" [checked]="now()" (change)="now.set(true)" /> Send now</label>
+            <label class="opt"><input type="radio" name="when" [checked]="!now()" (change)="now.set(false)" /> At a set time (Manila)</label>
+            @if (!now()) { <label class="field">Date and time<input type="datetime-local" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
+          </fieldset>
+          @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
+          <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send…' : 'Schedule…' }}</button>
+        }
+      </aside>
+    </div>
+    @if (confirming()) {
+      <app-confirm-dialog [title]="now() ? 'Send this broadcast now?' : 'Schedule this broadcast?'" [confirmLabel]="now() ? 'Send now' : 'Schedule'" [busy]="busy()" (confirm)="send()" (cancel)="confirming.set(false)">
+        <p>"{{ title().trim() }}" goes to every resident in {{ whole() ? 'the whole LGU' : 'Brgy. ' + chosen().join(', ') }}{{ now() ? ' now' : ' on ' + atText() }}. Residents who turned off {{ cats[catIndex()][1] }} notices still see it in their app inbox.</p>
+      </app-confirm-dialog>
+    }
+    @if (cancelling(); as b) {
+      <app-confirm-dialog [title]="(phase(b) === 'Sending' ? 'Stop sending ' : 'Cancel ') + b.title + '?'" [confirmLabel]="phase(b) === 'Sending' ? 'Stop sending' : 'Cancel broadcast'" [danger]="true" [busy]="busy()" (confirm)="cancel(b)" (cancel)="cancelling.set(null)">
+        <p>{{ phase(b) === 'Sending' ? 'Residents already notified keep the notice; the rest do not get it.' : 'Nobody gets this notice. This cannot be undone.' }}</p>
+      </app-confirm-dialog>
+    }
+  `,
+  styles: LIST_STYLES + `
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
+    .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
+    .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
+    .notice.bad { background: var(--rose-50); color: var(--rose); }
+    .edit { display: flex; flex-direction: column; gap: var(--s-1); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
+    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .opt input { width: 18px; height: 18px; accent-color: var(--blue); }
+    .brgys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-1) var(--s-3); max-height: 220px; overflow: auto; }
+  `,
+})
+export class LiveBroadcasts {
+  private readonly api = inject(ApiClient);
+  private readonly access = inject(AccessService);
+  protected readonly tab = tabByKey('notifications')!;
+  protected readonly barangays = BARANGAYS.map((b) => b.name);
+  protected readonly cats = Object.entries(CATEGORY_LABELS);
+  protected readonly items = signal<Broadcast[]>([]);
+  protected readonly loading = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+  protected readonly problem = signal('');
+  protected readonly busy = signal(false);
+  protected readonly polling = signal(false);
+  protected readonly confirming = signal(false);
+  protected readonly cancelling = signal<Broadcast | null>(null);
+  protected readonly title = signal('');
+  protected readonly body = signal('');
+  protected readonly cat = signal('advisories');
+  protected readonly level = signal<'info' | 'warning'>('info');
+  protected readonly whole = signal(true);
+  protected readonly chosen = signal<string[]>([]);
+  protected readonly now = signal(true);
+  protected readonly at = signal('');
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private delay = POLL_MIN;
+  private readonly onVisible = () => {
+    if (!document.hidden && this.polling() && !this.timer) this.schedule(POLL_MIN);
+  };
+
+  protected readonly canSend = computed(() => {
+    const me = this.access.current();
+    return !!me && (me.superAdmin || can(me, 'notifications', 'Broadcasts', 'Send'));
+  });
+  protected readonly catIndex = computed(() => Math.max(0, this.cats.findIndex((c) => c[0] === this.cat())));
+  protected readonly formProblem = computed(() => {
+    if (this.title().trim().length < 3) return 'Write a title of at least 3 characters.';
+    if (this.body().trim().length < 3) return 'Write a message of at least 3 characters.';
+    if (!this.whole() && !this.chosen().length) return 'Choose at least one barangay.';
+    if (!this.now() && !(this.at() && Date.parse(manilaToIso(this.at())) > Date.now())) return 'Pick a date and time in the future.';
+    return '';
+  });
+
+  constructor() {
+    document.addEventListener('visibilitychange', this.onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', this.onVisible);
+      this.stop();
+    });
+    effect(() => {
+      this.access.current();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load(): Promise<boolean> {
+    const before = JSON.stringify(this.items().map((b) => [b.id, b.status, b.recipients, b.delivery]));
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      this.items.set((await this.api.get<{ items: Broadcast[] }>('/staff/broadcasts')).items);
+    } catch (e) {
+      if (!this.polling()) this.items.set([]);
+      this.error.set(describeError(e));
+    } finally {
+      this.loading.set(false);
+    }
+    this.watch();
+    return before !== JSON.stringify(this.items().map((b) => [b.id, b.status, b.recipients, b.delivery]));
+  }
+
+  /** Starts or stops polling: only while a broadcast is sending (or due within a minute). */
+  private watch() {
+    const soon = Date.now() + 60_000;
+    const active = this.items().some((b) => b.status === 'Scheduled' && Date.parse(b.scheduled_at) <= soon);
+    this.polling.set(active);
+    if (!active) this.stop();
+    else if (!this.timer) this.schedule(this.delay);
+  }
+  private schedule(ms: number) {
+    this.delay = ms;
+    if (document.hidden) return; // picked up again on visibilitychange
+    this.timer = setTimeout(async () => {
+      this.timer = null;
+      const moved = await this.load();
+      if (this.polling() && !this.timer) this.schedule(nextDelay(this.delay, moved));
+    }, ms);
+  }
+  private stop() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.delay = POLL_MIN;
+  }
+
+  protected phase = (b: Broadcast) => phaseOf(b);
+  protected tone = (b: Broadcast) => PHASE_TONE[phaseOf(b)];
+  protected category = (b: Broadcast) => CATEGORY_LABELS[b.category] ?? b.category;
+  protected audienceText = (b: Broadcast) => (b.audience_barangays.length ? 'Brgy. ' + b.audience_barangays.join(', ') : 'Whole LGU');
+  protected whenText(b: Broadcast) {
+    if (b.status === 'Sent') return 'Sent ' + manilaDateTime(b.sent_at);
+    if (b.status === 'Cancelled') return 'Was set for ' + manilaDateTime(b.scheduled_at);
+    return (phaseOf(b) === 'Sending' ? 'Started ' : 'Goes out ') + manilaDateTime(b.scheduled_at);
+  }
+  protected reached(b: Broadcast) {
+    if (b.status === 'Cancelled' && !b.recipients) return 'Nobody';
+    if (phaseOf(b) === 'Scheduled') return 'Not sent yet';
+    const parts = Object.entries(b.delivery).filter(([, n]) => n).map(([k, n]) => n + ' ' + (DELIVERY_LABELS[k] ?? k).toLowerCase());
+    return b.recipients + (b.recipients === 1 ? ' resident' : ' residents') + (parts.length ? ' · ' + parts.join(', ') : '');
+  }
+  protected atText = () => (this.at() ? manilaDateTime(manilaToIso(this.at())) : '');
+  protected flip(b: string) {
+    this.chosen.update((all) => (all.includes(b) ? all.filter((x) => x !== b) : [...all, b]));
+  }
+
+  protected async send() {
+    this.busy.set(true);
+    this.problem.set('');
+    this.notice.set('');
+    try {
+      const body: Record<string, unknown> = { title: this.title().trim(), body: this.body().trim(), category: this.cat(), level: this.level(), audience_barangays: this.whole() ? [] : this.chosen() };
+      if (!this.now()) body['scheduled_at'] = manilaToIso(this.at());
+      await this.api.post<Broadcast>('/staff/broadcasts', body);
+      this.confirming.set(false);
+      this.notice.set(this.now() ? 'Sending. The list shows how many residents it has reached.' : 'Scheduled for ' + this.atText() + '.');
+      this.title.set('');
+      this.body.set('');
+      this.delay = POLL_MIN;
+      await this.load();
+    } catch (e) {
+      this.confirming.set(false);
+      this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async cancel(b: Broadcast) {
+    this.busy.set(true);
+    this.problem.set('');
+    try {
+      await this.api.post('/staff/broadcasts/' + encodeURIComponent(b.id) + '/cancel', {});
+      this.notice.set(phaseOf(b) === 'Sending' ? 'Stopped. Residents already notified keep it.' : 'The broadcast is cancelled.');
+    } catch (e) {
+      this.problem.set(e instanceof ApiError && e.code === 'NOT_SCHEDULED' ? 'It finished sending before it could be stopped.' : describeError(e));
+    } finally {
+      this.cancelling.set(null);
+      this.busy.set(false);
+      await this.load();
+    }
+  }
+}
+
+export interface DeliveryRow { id: string; at: string; status: string; transport: string; provider: string; error: string | null; kind: string; title: string; barangay: string | null; broadcast_id: string | null }
+
+/**
+ * Notifications › Delivery log (API mode): `GET /staff/delivery-log?status&broadcast_id&limit` with the summary
+ * counts as filter chips. The server pages by `limit` only (newest first, up to 500), so "Show more" asks for more.
+ */
+@Component({
+  selector: 'app-live-delivery-log',
+  imports: [PageFrame, ListState, RouterLink],
+  template: `
+    <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification: sent, no phone, turned off, held or failed." [live]="true" />
+    @if (broadcastId()) { <div class="notice ok" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
+    <div class="wrap chips" role="group" aria-label="Filter by result">
+      <button type="button" class="chip" [class.on]="!status()" (click)="setStatus('')">All · {{ total() }}</button>
+      @for (k of keys; track k) { <button type="button" class="chip" [class.on]="status() === k" (click)="setStatus(k)">{{ label(k) }} · {{ summary()[k] ?? 0 }}</button> }
+    </div>
+    <section class="card" aria-labelledby="dl-h">
+      <h2 id="dl-h" class="sr-only">Deliveries</h2>
+      <app-list-state [loading]="loading() && !rows().length" [error]="error()" [count]="rows().length" what="deliveries" empty="Nothing matches. Notifications show up here once they are sent." (retry)="load()" />
+      @if (rows().length) {
+        <div class="tablewrap"><table>
+          <thead><tr><th>When</th><th>Notice</th><th>Barangay</th><th>Result</th><th>How</th></tr></thead>
+          <tbody>
+            @for (r of rows(); track r.id) {
+              <tr>
+                <td class="nowrap">{{ when(r.at) }}</td>
+                <td>{{ r.title }}<div class="muted small">{{ r.broadcast_id ? 'Broadcast' : kindText(r.kind) }}</div></td>
+                <td>{{ r.barangay || 'Not given' }}</td>
+                <td><span [class]="'pill tone-' + tone(r.status)">{{ label(r.status) }}</span>@if (r.error) { <div class="muted small">{{ r.error }}</div> }</td>
+                <td class="nowrap">{{ r.transport === 'push' ? 'Phone' : r.transport }}{{ r.provider === 'mock' ? ' (test sender)' : '' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table></div>
+        <p class="muted small">Newest {{ rows().length }} shown.</p>
+        @if (rows().length >= limit() && limit() < 500) { <button type="button" class="btn small" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button> }
+      }
+    </section>
+  `,
+  styles: LIST_STYLES + `
+    .chips { gap: var(--s-1); margin-bottom: var(--s-2); } .chip { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); cursor: pointer; } .chip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
+    .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
+  `,
+})
+export class LiveDeliveryLog {
+  private readonly api = inject(ApiClient);
+  private readonly access = inject(AccessService);
+  protected readonly tab = tabByKey('notifications')!;
+  protected readonly keys = ['sent', 'no_device', 'muted', 'paused', 'failed'];
+  protected readonly broadcastId = signal<string | null>(null);
+  protected readonly status = signal('');
+  protected readonly limit = signal(100);
+  protected readonly rows = signal<DeliveryRow[]>([]);
+  protected readonly summary = signal<Record<string, number>>({});
+  protected readonly total = computed(() => Object.values(this.summary()).reduce((a, n) => a + n, 0));
+  protected readonly loading = signal(false);
+  protected readonly error = signal('');
+
+  constructor() {
+    const route = inject(ActivatedRoute);
+    route.queryParamMap.subscribe((q) => {
+      this.broadcastId.set(q.get('broadcast'));
+      void this.load();
+    });
+    effect(() => {
+      this.access.current();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load() {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const r = await this.api.get<{ summary: Record<string, number>; items: DeliveryRow[] }>('/staff/delivery-log', { query: { status: this.status() || undefined, broadcast_id: this.broadcastId() ?? undefined, limit: this.limit() } });
+      this.rows.set(r.items);
+      // The summary follows the filters except the status, so chips keep their counts.
+      if (!this.status()) this.summary.set(r.summary);
+    } catch (e) {
+      this.rows.set([]);
+      this.error.set(describeError(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+  protected setStatus(k: string) {
+    this.status.set(k);
+    this.limit.set(100);
+    void this.load();
+  }
+  protected more() {
+    this.limit.set(Math.min(500, this.limit() + 100));
+    void this.load();
+  }
+  protected label = (k: string) => DELIVERY_LABELS[k] ?? k;
+  protected tone = (k: string) => ({ sent: 'green', failed: 'rose', no_device: 'slate', muted: 'slate', paused: 'gold' })[k] ?? 'slate';
+  protected when = manilaDateTime;
+  protected kindText = (k: string) => k.replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}

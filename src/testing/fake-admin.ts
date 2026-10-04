@@ -61,7 +61,44 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     { id: 'u-sa', person_id: 'sa', name: 'Super Admin', email: 'sa@milagros-admin.test', role: 'Super Admin', role_key: null, super_admin: true, scope: 'lgu' as 'lgu' | string[], tab_count: 14, disabled_at: null as string | null, version: 1, person: { tabs: {} as Record<string, unknown> } },
     { id: 'u-m2', person_id: 'mswdo2', name: 'MSWDO Staff 2', email: 'mswdo2@milagros-admin.test', role: 'MSWDO staff', role_key: 'mswdo-staff', super_admin: false, scope: ['Tawad', 'Bacolod'] as 'lgu' | string[], tab_count: 1, disabled_at: null as string | null, version: 1, person: { tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } } as Record<string, unknown> } },
   ];
+  const broadcasts: Record<string, unknown>[] = [];
+  const deliveries = [
+    { id: 'd1', at: '2026-10-04T12:59:46.671Z', status: 'no_device', transport: 'push', provider: 'mock', error: null, kind: 'request.released', title: 'Released', barangay: 'Tawad', broadcast_id: null },
+    { id: 'd2', at: '2026-10-04T10:53:31.169Z', status: 'sent', transport: 'push', provider: 'mock', error: null, kind: 'broadcast', title: 'Water interruption', barangay: 'Tawad', broadcast_id: 'bc-old' },
+  ];
   api.on((c) => {
+    // A5 broadcasts: a sending one gains recipients on each read and is Sent on the third; cancel; delivery log.
+    if (c.path === '/staff/broadcasts' && c.method === 'GET') {
+      for (const b of broadcasts) {
+        if (b['status'] !== 'Scheduled' || Date.parse(String(b['scheduled_at'])) > Date.now()) continue;
+        b['reads'] = Number(b['reads'] ?? 0) + 1;
+        b['recipients'] = Number(b['reads']) * 2;
+        b['delivery'] = { sent: Number(b['reads']), no_device: Number(b['reads']) };
+        if (Number(b['reads']) >= 3) Object.assign(b, { status: 'Sent', sent_at: new Date().toISOString() });
+      }
+      return { status: 200, body: { items: broadcasts.map(({ reads: _r, ...b }) => b) } };
+    }
+    if (c.path === '/staff/broadcasts' && c.method === 'POST') {
+      const b = c.body as Record<string, unknown>;
+      const x = { id: 'bc-' + n++, category: 'advisories', level: 'info', audience_barangays: [], ...b, audience: 'All barangays', status: 'Scheduled', scheduled_at: (b['scheduled_at'] as string) ?? new Date(Date.now() - 1000).toISOString(), sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: new Date().toISOString(), delivery: {} };
+      broadcasts.unshift(x);
+      return { status: 201, body: x };
+    }
+    const cm = /^\/staff\/broadcasts\/([^/]+)\/cancel$/.exec(c.path);
+    if (cm && c.method === 'POST') {
+      const b = broadcasts.find((x) => x['id'] === cm[1]);
+      if (!b) return envelope(404, 'NOT_FOUND');
+      if (b['status'] !== 'Scheduled') return envelope(409, 'NOT_SCHEDULED', 'Already ' + b['status']);
+      b['status'] = 'Cancelled';
+      return { status: 200, body: b };
+    }
+    if (c.path === '/staff/delivery-log' && c.method === 'GET') {
+      const q = new URLSearchParams(c.search);
+      const rows = deliveries.filter((d) => (!q.get('status') || d.status === q.get('status')) && (!q.get('broadcast_id') || d.broadcast_id === q.get('broadcast_id')));
+      const summary: Record<string, number> = { sent: 0, failed: 0, no_device: 0, muted: 0, paused: 0 };
+      for (const d of deliveries.filter((d) => !q.get('broadcast_id') || d.broadcast_id === q.get('broadcast_id'))) summary[d.status] += 1;
+      return { status: 200, body: { summary, items: rows.slice(0, Number(q.get('limit') ?? 100)) } };
+    }
     // A5 admin users: list (include=access), single GET, apply-role, grants, patch, delete; expected_version checked.
     const um = /^\/staff\/users(?:\/([^/]+))?(?:\/(apply-role|grants))?$/.exec(c.path);
     if (um && meOf(c)) {
@@ -153,6 +190,7 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     hours,
     branding,
     users,
+    broadcasts,
     uploads,
     touch(col: string, id: string, change: Record<string, unknown>) {
       const x = db[col].find((r) => String(r.id ?? r['key'] ?? r['record']) === id)!;
