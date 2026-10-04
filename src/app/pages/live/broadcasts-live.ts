@@ -304,8 +304,8 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
     <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification: sent, no phone, turned off, held or failed." [live]="true" />
     @if (broadcastId()) { <div class="notice ok" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
     <div class="wrap chips" role="group" aria-label="Filter by result">
-      <button type="button" class="chip" [class.on]="!status()" (click)="setStatus('')">All · {{ total() }}</button>
-      @for (k of keys; track k) { <button type="button" class="chip" [class.on]="status() === k" (click)="setStatus(k)">{{ label(k) }} · {{ summary()[k] ?? 0 }}</button> }
+      <button type="button" class="fchip" [class.on]="!status()" (click)="setStatus('')">All · {{ total() }}</button>
+      @for (k of keys; track k) { <button type="button" class="fchip" [class.on]="status() === k" (click)="setStatus(k)">{{ label(k) }} · {{ summary()[k] ?? 0 }}</button> }
     </div>
     <section class="card" aria-labelledby="dl-h">
       <h2 id="dl-h" class="sr-only">Deliveries</h2>
@@ -331,7 +331,7 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
     </section>
   `,
   styles: LIST_STYLES + FIELD_STYLES + `
-    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-bottom: var(--s-2); } .chip { white-space: nowrap; min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); cursor: pointer; } .chip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-bottom: var(--s-2); } .fchip { white-space: nowrap; min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); cursor: pointer; } .fchip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
   `,
 })
