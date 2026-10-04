@@ -43,7 +43,33 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     if (typeof x.version === 'number') x.version += 1;
     x.updated_at = new Date(Date.parse(String(x.updated_at ?? T0)) + 60_000).toISOString();
   };
+  const day = (d: string, open: string | null, close: string | null) => ({ day: d, open, close, closed: open === null, label: open ? open + ' – ' + close : 'No office hours' });
+  const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const hours: Record<string, ReturnType<typeof day>[]> = {
+    standard: DAYS.map((d, i) => (i < 4 ? day(d, '07:00', '18:00') : day(d, null, null))),
+    five_day: DAYS.map((d, i) => (i < 5 ? day(d, '08:00', '17:00') : day(d, null, null))),
+  };
+  const branding = { app_name: 'Milagros', brand_line: 'Munisipalidad ng Milagros, Masbate', primary_color: '#1D4ED8', seal_file_id: null as string | null, seal_approved: false };
+  const uploads: { id: string; purpose: string }[] = [];
   api.on((c) => {
+    // A5 settings: office hours and branding (no version: plain PUT), seal uploads (portrait).
+    if (c.path === '/staff/directory/hours' && c.method === 'GET') return { status: 200, body: structuredClone(hours) };
+    const hm = /^\/staff\/directory\/hours\/(standard|five_day)$/.exec(c.path);
+    if (hm && c.method === 'PUT') {
+      hours[hm[1]] = ((c.body as { days: { day: string; open: string | null; close: string | null }[] }).days).map((d) => day(d.day, d.open, d.close));
+      return { status: 200, body: { schedule: hm[1], days: hours[hm[1]] } };
+    }
+    if (c.path === '/staff/settings/branding' && c.method === 'GET') return { status: 200, body: { ...branding } };
+    if (c.path === '/staff/settings/branding' && c.method === 'PUT') {
+      Object.assign(branding, c.body);
+      return { status: 200, body: { ...branding } };
+    }
+    if (c.path === '/files' && c.method === 'POST') {
+      const f = { id: 'f-seal-' + n++, purpose: String((c.body as FormData).get('purpose')) };
+      uploads.push(f);
+      return { status: 201, body: { id: f.id, purpose: f.purpose, size: 4 } };
+    }
+    if (/^\/files\/[^/]+\/url$/.test(c.path)) return { status: 200, body: { url: 'http://files.test/x', path: '', expires_at: '2099-01-01T00:00:00.000Z' } };
     const base = Object.keys(PATHS).find((p) => c.path === p || c.path.startsWith(p + '/'));
     if (!base) return undefined;
     const me = meOf(c);
@@ -89,6 +115,9 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
   });
   return {
     db,
+    hours,
+    branding,
+    uploads,
     touch(col: string, id: string, change: Record<string, unknown>) {
       const x = db[col].find((r) => String(r.id ?? r['key'] ?? r['record']) === id)!;
       Object.assign(x, change);
