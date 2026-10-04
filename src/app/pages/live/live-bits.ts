@@ -108,3 +108,11 @@ export class ConfirmDialog implements AfterViewInit {
     this.cancelBtn()?.nativeElement.focus();
   }
 }
+
+/**
+ * What a list says when the server answers 403 OUT_OF_SCOPE for the top bar's barangay (payments; pickup from
+ * v1.1.4): a plain no-access line instead of an error with "Try again".
+ */
+export function noAccessText(barangay: string, what: string): string {
+  return `You don't have access to ${barangay ? 'Brgy. ' + barangay.replace(/^Brgy\.?\s*/i, '') : 'that barangay'}, so there are no ${what} to show. Choose one of your barangays in the top bar.`;
+}

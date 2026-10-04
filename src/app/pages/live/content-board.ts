@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
-import { ContentImages, imageOf, photoOf, pictureChanged, withImage } from '../../core/content-image';
+import { ContentImages, Fitted, ImageCropper, aspectProblem, imageOf, photoOf, pictureChanged, withImage } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { manilaDate } from '../../core/residents-api';
@@ -210,11 +210,14 @@ export class LiveContentBoard {
   protected readonly editing = signal<ContentItem | null>(null);
   protected readonly vals = signal<Record<string, unknown>>({});
   protected readonly acting = signal<{ x: ContentItem; a: Action } | null>(null);
+  /** The action's preview answer (audience count) for the open dialog; null while loading or when it failed. */
+  protected readonly previewData = signal<Record<string, unknown> | null>(null);
   protected readonly askVals = signal<Record<string, unknown>>({});
   /** After a conflict: which record, and which of its fields changed. */
   private readonly updated = signal<{ id: string; keys: Set<string> } | null>(null);
 
   private readonly images = inject(ContentImages);
+  private readonly cropper = inject(ImageCropper);
   /** Balita categories for the Category select (`GET /staff/categories`). */
   protected readonly categories = signal<{ value: string; label: string }[]>([]);
   protected readonly uploading = signal(false);
@@ -351,6 +354,8 @@ export class LiveContentBoard {
     return pictureChanged(x);
   }
   protected confirmText(x: ContentItem, a: Action) {
+    const d = this.previewData();
+    if (d && a.confirmWith) return a.confirmWith(x, d);
     return typeof a.confirm === 'function' ? a.confirm(x) : (a.confirm ?? '');
   }
 
@@ -367,15 +372,24 @@ export class LiveContentBoard {
     }
     this.uploading.set(true);
     try {
-      const up = await this.images.upload(file, spec.purpose);
+      // v1.1.4: the server only takes the app's shape, so crop in the centre first and say what was trimmed.
+      let fitted: Fitted;
+      try {
+        fitted = await this.cropper.fit(file, spec.shape);
+      } catch {
+        this.uploadError.set('This picture could not be read. Use a JPG, PNG or WebP picture.');
+        return;
+      }
+      const up = await this.images.upload(fitted.file, spec.purpose);
       this.newImage.set(up.id);
-      if (up.width && up.height && Math.abs(up.width / up.height - spec.shape) / spec.shape > 0.08) {
-        const r = up.width / up.height;
+      if (fitted.cropped) {
+        const [w, h] = fitted.cropped.from;
+        const r = w / h;
         const kind = Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall';
-        this.uploadNote.set(`This picture is ${up.width} × ${up.height} px (${kind}). The app shows ${spec.shapeName}, so ${r > spec.shape ? 'the sides' : 'the top and bottom'} will be cut off.`);
+        this.uploadNote.set(`This picture was ${w} × ${h} px (${kind}). The app shows ${spec.shapeName}, so ${r > spec.shape ? 'the sides were' : 'the top and bottom were'} trimmed to ${fitted.cropped.to[0]} × ${fitted.cropped.to[1]} px. Check the preview.`);
       }
     } catch (e) {
-      this.uploadError.set(e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is too large for the server.' : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : describeError(e));
+      this.uploadError.set(e instanceof ApiError && e.code === 'IMAGE_ASPECT_RATIO' ? aspectProblem(e.details, spec) : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is too large for the server.' : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : describeError(e));
     } finally {
       this.uploading.set(false);
     }
@@ -444,7 +458,15 @@ export class LiveContentBoard {
       return;
     }
     this.askVals.set({});
+    this.previewData.set(null);
     this.acting.set({ x, a });
+    if (a.preview) {
+      const want = this.acting();
+      this.api.read<Record<string, unknown>>(a.preview.path, a.preview.query(x)).then(
+        (d) => this.acting() === want && this.previewData.set(d),
+        () => undefined, // keep the plain wording; publishing is still allowed
+      );
+    }
   }
 
   protected async save() {

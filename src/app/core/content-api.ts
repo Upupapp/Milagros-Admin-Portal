@@ -86,6 +86,10 @@ export class ContentApi {
   list(path: string, query: Query = {}): Promise<ContentList> {
     return this.api.get<ContentList>(path, { query });
   }
+  /** A read-only helper endpoint (e.g. `/staff/advisories/audience-count`). */
+  read<T>(path: string, query: Query = {}): Promise<T> {
+    return this.api.get<T>(path, { query });
+  }
   one(path: string, id: string): Promise<ContentItem> {
     return this.api.get<ContentItem>(path + '/' + encodeURIComponent(id));
   }

@@ -5,16 +5,22 @@ import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { changedFields, stamp } from '../../core/content-api';
+import { Fitted, ImageCropper } from '../../core/content-image';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeContent } from '../../../testing/fake-content';
 import { until } from '../../../testing/until';
+
+/** Stands in for the browser crop step (no real picture is decoded or drawn in specs). */
+let fitted: Fitted | null = null;
+const cropper = { fit: async (file: File) => fitted ?? { file, cropped: null } };
 
 describe('A4 content pages from the server (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let fc: ReturnType<typeof fakeContent>;
 
+
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -47,6 +53,7 @@ describe('A4 content pages from the server (API mode)', () => {
     localStorage.clear();
     api = fakeBackend();
     fc = fakeContent(api);
+    fitted = null;
   });
   afterEach(() => {
     TestBed.inject(AccessService).signOut();
@@ -203,7 +210,7 @@ describe('A4 review fixes (Ericson)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let fc: ReturnType<typeof fakeContent>;
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
     await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
@@ -226,6 +233,7 @@ describe('A4 review fixes (Ericson)', () => {
     localStorage.clear();
     api = fakeBackend();
     fc = fakeContent(api);
+    fitted = null;
   });
   afterEach(() => {
     TestBed.inject(AccessService).signOut();
@@ -259,14 +267,55 @@ describe('A4 review fixes (Ericson)', () => {
     click('Edit');
     expect(text()).toContain('16:9');
     const input = field('Picture')!;
+    // Byte stubs only: the crop step is stubbed to report a 1200 × 900 picture trimmed to 16:9.
+    const croppedFile = new File([new Uint8Array(4)], 'b.jpg', { type: 'image/jpeg' });
+    fitted = { file: croppedFile, cropped: { from: [1200, 900], to: [1200, 675] } };
     Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(10)], 'b.jpg', { type: 'image/jpeg' })] });
     input.dispatchEvent(new Event('change'));
     await settle(() => calls('/files', 'POST').length === 1 && !(find2(body, 'Save changes')!.disabled));
-    expect((calls('/files', 'POST')[0].body as FormData).get('purpose')).toBe('banner');
-    expect(body.querySelector('.note.warn')!.textContent!.trim()).toBe('This picture is 1200 × 900 px (wide). The app shows a wide 16:9 picture, so the top and bottom will be cut off.');
+    const form = calls('/files', 'POST')[0].body as FormData;
+    expect(form.get('purpose')).toBe('banner');
+    expect((form.get('file') as File).size).toBe(4); // the cropped file is what goes up
+    expect(body.querySelector('.note.warn')!.textContent!.trim()).toBe('This picture was 1200 × 900 px (wide). The app shows a wide 16:9 picture, so the top and bottom were trimmed to 1200 × 675 px. Check the preview.');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
     expect(calls('/staff/banners/b1', 'PATCH')[0].body).toMatchObject({ photo_file_id: fc.files[0].id });
+  });
+
+  it('shows the details of a 422 IMAGE_ASPECT_RATIO in the editor and keeps the old picture (v1.1.4)', async () => {
+    const { settle, body, click, text, field } = await open('editor1', '/app-content/home-banners');
+    await settle(() => text().includes('The MILAGROS letters'));
+    click('The MILAGROS letters');
+    click('Edit');
+    fc.state.rejectRatio = true;
+    const input = field('Picture')!;
+    Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(10)], 'b.jpg', { type: 'image/jpeg' })] });
+    input.dispatchEvent(new Event('change'));
+    await settle(() => !!body.querySelector('.upload .notice.bad'));
+    expect(body.querySelector('.upload .notice.bad')!.textContent!.trim()).toBe('The server did not take this picture: it must be 16:9 (a wide 16:9 picture), and this one is 1.33:1 (1200 × 900 px). Crop it to 16:9 and upload it again.');
+    click('Save changes');
+    await settle(() => text().includes('Changes saved.'));
+    expect(calls('/staff/banners/b1', 'PATCH')[0].body).not.toHaveProperty('photo_file_id');
+  });
+
+  it('says when a picture cannot be read for cropping, without uploading', async () => {
+    const { settle, body, click, text, field } = await open('editor1', '/app-content/home-banners');
+    await settle(() => text().includes('The MILAGROS letters'));
+    click('The MILAGROS letters');
+    click('Edit');
+    cropper.fit = async () => {
+      throw new Error('decode');
+    };
+    try {
+      const input = field('Picture')!;
+      Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(3)], 'x.jpg', { type: 'image/jpeg' })] });
+      input.dispatchEvent(new Event('change'));
+      await settle(() => !!body.querySelector('.upload .notice.bad'));
+      expect(body.querySelector('.upload .notice.bad')!.textContent).toContain('could not be read');
+      expect(calls('/files', 'POST').length).toBe(0);
+    } finally {
+      cropper.fit = async (file: File) => fitted ?? { file, cropped: null };
+    }
   });
 
   it('asks before publishing an advisory, in red, naming the level and the audience; Level is a coloured pill; chips have counts', async () => {
@@ -283,7 +332,11 @@ describe('A4 review fixes (Ericson)', () => {
     click('Cancel');
     click('Publish');
     const dlg = body.querySelector('[role=alertdialog]')!;
-    expect(dlg.textContent).toContain("Send a Warning to every resident in the Whole LGU? Residents can't mute advisories.");
+    // v1.1.4: the count comes from GET /staff/advisories/audience-count (plain wording until it arrives).
+    await settle(() => dlg.textContent!.includes('1,234'));
+    expect(dlg.textContent).toContain('Send a Warning to 1,234 residents in the Whole LGU? All get it in their app inbox; 1,100 also get a phone notification.');
+    expect(new URLSearchParams(fc.state.audienceQueries[0]).get('level')).toBe('warning');
+    expect(new URLSearchParams(fc.state.audienceQueries[0]).get('barangays')).toBe('');
     expect(calls('/staff/advisories/a1/publish', 'POST').length).toBe(0);
     dlg.querySelector<HTMLButtonElement>('.btn.danger.solid')!.click();
     await settle(() => text().includes('The advisory is published.'));

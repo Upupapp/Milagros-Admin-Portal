@@ -216,7 +216,7 @@ describe('services from the server (API mode, A3)', () => {
     svc.db.programs[0].assistance = { form: 'Cash', amount: '' };
     const { settle, text, find, click, field, type, body } = await open('sa', '/tulong/windows-and-eligibility');
     await settle(() => text().includes('Medical Assistance (AICS)'));
-    expect(body.querySelector('.title h2 + .pill')!.textContent!.trim()).toBe('Open');
+    expect(body.querySelector('.title .pill')!.textContent!.trim()).toBe('Open');
     const assist = Array.from(body.querySelectorAll('dl.kv dt')).find((d) => d.textContent === 'Assistance')!.nextElementSibling!;
     expect(assist.textContent!.trim()).toBe('Cash');
     click('Close applications');
@@ -225,10 +225,16 @@ describe('services from the server (API mode, A3)', () => {
     save().click();
     await settle(() => text().includes('Applications are closed: Funds for this quarter are used up.'));
     expect(calls('/staff/programs/tulong_medical/window', 'PUT')[0].body).toMatchObject({ open: false, version: 0 });
-    svc.touchProgram('tulong_medical');
+    svc.touchProgram('tulong_medical', (p) => (p.window = { ...p.window, slots: 7 }));
     click('Reopen applications');
     await settle(() => text().includes('Someone else changed'));
     expect(calls('/staff/programs/tulong_medical/window', 'PUT')[1].body).toMatchObject({ open: true, version: 1 });
+    // v1.1.4: 409 VERSION_CONFLICT -> yellow warning, the reloaded card tags what changed.
+    expect(body.querySelector('.note.warn')!.textContent).toContain('Their version is shown with the changes tagged Updated');
+    expect(body.querySelector('.notice.bad')).toBeNull();
+    const slots = Array.from(body.querySelectorAll('dl.kv dt')).find((d) => d.textContent === 'Slots')!.nextElementSibling!;
+    expect(slots.textContent).toContain('of 7 taken');
+    expect(slots.querySelector('.pill.tone-gold')!.textContent).toBe('Updated');
   });
 
   it('pauses a service only after the confirm dialog', async () => {
@@ -277,6 +283,17 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => body.querySelectorAll('tbody tr').length > 50);
     expect(text()).not.toContain('Show more payments');
     expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/payments').at(-1)!.search).get('cursor')).toBe('50');
+  });
+
+  it('says plainly when the top bar barangay is outside your access (403 OUT_OF_SCOPE), not as an error', async () => {
+    api.on((c) => (c.path === '/staff/payments' && new URLSearchParams(c.search).get('barangay') === 'Tawad' ? envelope(403, 'OUT_OF_SCOPE', 'Outside your scope') : undefined), true);
+    const { access, settle, text, body } = await open('sa', '/payments/transactions');
+    await settle(() => !!body.querySelector('app-list-state'));
+    access.scopeFilter.set('Tawad');
+    await settle(() => text().includes("You don't have access to Brgy. Tawad"));
+    expect(text()).toContain("You don't have access to Brgy. Tawad, so there are no payments to show. Choose one of your barangays in the top bar.");
+    expect(body.querySelector('app-list-state [role=alert]')).toBeNull();
+    expect(text()).not.toContain('Try again');
   });
 
   it('refunds a payment with a reason through the dialog', async () => {

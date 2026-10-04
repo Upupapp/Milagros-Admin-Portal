@@ -57,6 +57,8 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
   };
 
   const files: { id: string; purpose: string }[] = [];
+  /** Spec switches: `rejectRatio` makes POST /files answer 422 IMAGE_ASPECT_RATIO; audience-count queries are kept. */
+  const state = { rejectRatio: false, audienceQueries: [] as string[] };
   /** Signed links handed out from now on expire at this time (specs set it in the past to test the refetch). */
   let signedUntil = '2099-01-01T00:00:00.000Z';
   /** The reply shape: app content gains `photo { live, draft }` (public path for a Live item's live picture). */
@@ -73,12 +75,18 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
   api.on((c) => {
     // Pictures: uploads and signed URLs (app content).
     if (c.method === 'POST' && c.path === '/files') {
+      if (state.rejectRatio) return envelope(422, 'IMAGE_ASPECT_RATIO', 'The picture must be 16:9', { details: { purpose: 'banner', expected: '16:9', expected_ratio: 1.7778, actual_ratio: 1.3333, width: 1200, height: 900, tolerance: 0.03 } });
       const f = { id: 'f-up-' + n++, purpose: String((c.body as FormData).get('purpose')) };
       files.push(f);
       return { status: 201, body: { id: f.id, purpose: f.purpose, mime: 'image/jpeg', size: 1000, width: 1200, height: 900 } };
     }
     let fm: RegExpExecArray | null;
     if (c.method === 'GET' && (fm = /^\/files\/([^/]+)\/url$/.exec(c.path))) return { status: 200, body: { url: 'http://files.test/' + fm[1], path: '/api/v1/files/' + fm[1] + '/raw?sig=x', expires_at: '2099-01-01T00:00:00.000Z' } };
+    // v1.1.4: who an advisory would reach (same audience rules as publish).
+    if (c.method === 'GET' && c.path === '/staff/advisories/audience-count') {
+      state.audienceQueries.push(c.search ?? '');
+      return { status: 200, body: { level: 'warning', emergency: false, audience_barangays: [], audience: 'All barangays', residents: 1234, inbox: 1234, push_recipients: 1100, devices: 1300, muted: 134, template_paused: false } };
+    }
     if (c.method === 'GET' && c.path === '/staff/categories') return { status: 200, body: { items: [{ id: 'c1', key: 'health', name: 'Health', status: 'Active' }, { id: 'c2', key: 'notice', name: 'Notice', status: 'Active' }, { id: 'c3', key: 'old', name: 'Old', status: 'Hidden' }] } };
     const base = Object.keys(PATHS).find((p) => c.path === p || c.path.startsWith(p + '/'));
     if (!base) return undefined;
@@ -167,6 +175,7 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
   return {
     db,
     files,
+    state,
     /** Someone else edits a row (bumps its version / update time). */
     expireLinks(at: string) {
       signedUntil = at;

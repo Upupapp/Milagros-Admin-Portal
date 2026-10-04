@@ -290,7 +290,7 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
       if (!prog) return envelope(404, 'NOT_FOUND');
       if (!me.person.superAdmin && !may(me, 'tulong', prog.item, 'Approve')) return envelope(403, 'MISSING_ACTION');
       const b = c.body as { window?: Program['window']; open?: boolean; reason?: string; reset?: boolean; version?: number };
-      if (b.version !== undefined && b.version !== prog.version) return envelope(409, 'STALE', 'Someone else changed this window; reload it');
+      if (b.version !== undefined && b.version !== prog.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this window; reload it', { details: { expected: b.version, actual: prog.version, version: prog.version } });
       if (b.open === false && (b.reason ?? '').trim().length < 5) return envelope(400, 'REASON_REQUIRED', 'Say why applications are closed (at least 5 characters)');
       if (b.window) Object.assign(prog, { window: b.window, overridden: true });
       if (b.open === false) Object.assign(prog, { window_status: 'Closed', closed_by_staff: true, closed_reason: 'Applications are closed: ' + b.reason!.trim() });
@@ -312,8 +312,11 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
       const s = db.services.find((x) => x.key === key)! as { version?: number };
       s.version = (s.version ?? 1) + 1;
     },
-    touchProgram(key: string) {
-      db.programs.find((x) => x.key === key)!.version += 1;
+    /** Someone else saves the program: bumps its version and optionally changes fields (e.g. the slots). */
+    touchProgram(key: string, change: (p: (typeof db.programs)[number]) => void = () => {}) {
+      const prog = db.programs.find((x) => x.key === key)!;
+      change(prog);
+      prog.version += 1;
     },
   };
 }

@@ -7,7 +7,7 @@ import { pageFor } from '../../core/pages';
 import { manilaDate } from '../../core/residents-api';
 import { Payment, ServicesApi, isConflict, peso, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
-import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+import { ConfirmDialog, LIST_STYLES, ListState, noAccessText } from './live-bits';
 
 /** Payments › Transactions from the server (API mode). Amounts are the server's integer centavos. */
 /** Payments per page (v1.1.2 paging). */
@@ -33,7 +33,7 @@ const PAGE = 50;
         <h2 id="tx-h">Transactions</h2>
         <span class="muted">{{ count() ?? items().length }} {{ (count() ?? items().length) === 1 ? 'payment' : 'payments' }}@if (scope()) { in Brgy. {{ scope() }} }@if (total()) { · {{ total() }} paid on this list }</span>
       </div>
-      <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="payments" [empty]="status() === 'All' && method() === 'All' ? 'No payments yet. Counter and online payments show up here.' : 'No payment matches these filters.'" (retry)="load()" />
+      <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="payments" [empty]="noAccess() || (status() === 'All' && method() === 'All' ? 'No payments yet. Counter and online payments show up here.' : 'No payment matches these filters.')" (retry)="load()" />
       @if (items().length) {
         <div class="scroll-x"><table style="min-width: 780px">
           <thead><tr><th>Reference</th><th>Request</th><th>Service</th><th>Barangay</th><th>Method</th><th>Amount</th><th>Status</th><th>Date</th><th><span class="sr-only">Actions</span></th></tr></thead>
@@ -107,9 +107,12 @@ export class LivePayments {
     });
   }
 
+  protected readonly noAccess = signal('');
+
   async load(cursor: string | null = null) {
     this.loading.set(true);
     this.error.set('');
+    this.noAccess.set('');
     try {
       const r = await this.api.payments({ status: this.status() === 'All' ? undefined : this.status(), method: this.method() === 'All' ? undefined : this.method(), barangay: this.scope() || undefined, limit: PAGE, cursor: cursor ?? undefined });
       this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
@@ -117,7 +120,9 @@ export class LivePayments {
       this.next.set(r.next_cursor ?? null);
     } catch (e) {
       if (!cursor) this.items.set([]);
-      this.error.set(describeError(e));
+      // v1.1.2+: a top-bar barangay outside the person's scope answers 403 OUT_OF_SCOPE; say so plainly, not as an error.
+      if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.noAccess.set(noAccessText(this.scope(), 'payments'));
+      else this.error.set(describeError(e));
     } finally {
       this.loading.set(false);
     }

@@ -20,6 +20,7 @@ type Edit = { key: string; kind: 'window' | 'close' };
   template: `
     <app-page-frame [tab]="tab" active="windows-and-eligibility" title="Windows & eligibility" [desc]="desc" [live]="true" />
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="programs" empty="No published Tulong programs you can see." (retry)="load()" />
     <div class="cards">
@@ -27,15 +28,15 @@ type Edit = { key: string; kind: 'window' | 'close' };
         <section class="card stack rise" style="gap: var(--s-2)" [attr.aria-label]="p.name">
           <div class="title">
             <h2>{{ p.name }}</h2>
-            <span [class]="'pill tone-' + tone(p.window_status)">{{ p.window_status }}</span>
+            <span><span [class]="'pill tone-' + tone(p.window_status)">{{ p.window_status }}</span>@if (upd(p, 'window_status')) { <span class="pill tone-gold upd">Updated</span> }</span>
           </div>
           <dl class="kv">
-            <div><dt>Window</dt><dd>{{ windowText(p) }}</dd></div>
-            <div><dt>Slots</dt><dd>{{ p.window.slots === null ? 'No limit' : p.slots_taken + ' of ' + p.window.slots + ' taken' }}</dd></div>
-            <div><dt>Who can apply</dt><dd>{{ whoText(p) }}</dd></div>
-            <div><dt>Assistance</dt><dd>{{ p.assistance.form }}@if (p.assistance.amount) { · {{ p.assistance.amount }} }</dd></div>
+            <div><dt>Window</dt><dd>{{ windowText(p) }}@if (upd(p, 'window')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
+            <div><dt>Slots</dt><dd>{{ p.window.slots === null ? 'No limit' : p.slots_taken + ' of ' + p.window.slots + ' taken' }}@if (upd(p, 'slots')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
+            <div><dt>Who can apply</dt><dd>{{ whoText(p) }}@if (upd(p, 'eligibility')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
+            <div><dt>Assistance</dt><dd>{{ p.assistance.form }}@if (p.assistance.amount) { · {{ p.assistance.amount }} }@if (upd(p, 'assistance')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
           </dl>
-          @if (p.closed_reason) { <p class="muted">{{ p.closed_reason }}</p> }
+          @if (p.closed_reason) { <p class="muted">{{ p.closed_reason }}@if (upd(p, 'closed_reason')) { <span class="pill tone-gold upd">Updated</span> }</p> }
           @if (p.overridden) { <p class="muted">Changed here from the published program.</p> }
           @if (editing()?.key === p.key) {
             @if (editing()!.kind === 'window') {
@@ -74,6 +75,7 @@ type Edit = { key: string; kind: 'window' | 'close' };
   styles: LIST_STYLES + `
     .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; } .title .pill { flex: none; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); }
+    .upd { margin-left: var(--s-1); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
     .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } input[type='radio'] { width: 18px; height: 18px; accent-color: var(--blue); }
@@ -89,6 +91,9 @@ export class LiveWindows {
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly problem = signal('');
+  /** Yellow warning after a 409 VERSION_CONFLICT (STALE before v1.1.4); `updated` holds "key:field" for the Updated tags. */
+  protected readonly conflict = signal('');
+  protected readonly updated = signal<ReadonlySet<string>>(new Set());
   protected readonly busy = signal(false);
   protected readonly editing = signal<Edit | null>(null);
   protected readonly mode = signal<'always' | 'dates'>('always');
@@ -152,6 +157,8 @@ export class LiveWindows {
     this.busy.set(true);
     this.notice.set('');
     this.problem.set('');
+    this.conflict.set('');
+    this.updated.set(new Set());
     try {
       const saved = await this.api.setWindow(p.key, body);
       this.items.update((all) => all.map((x) => (x.key === p.key ? saved : x)));
@@ -159,13 +166,19 @@ export class LiveWindows {
       this.notice.set(p.name + ': ' + done);
     } catch (e) {
       if (isConflict(e)) {
-        this.problem.set('Someone else changed ' + p.name + ' while you had it open. It has been reloaded; check it and try again.');
         this.editing.set(null);
         await this.load();
+        const fresh = this.items().find((x) => x.key === p.key);
+        this.updated.set(new Set(fresh ? changedFields(p, fresh).map((f) => p.key + ':' + f) : []));
+        this.conflict.set('Someone else changed ' + p.name + ' while you had it open. Their version is shown' + (this.updated().size ? ' with the changes tagged Updated' : '') + '; check it and try again.');
       } else this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
     } finally {
       this.busy.set(false);
     }
+  }
+
+  protected upd(p: Program, field: string) {
+    return this.updated().has(p.key + ':' + field);
   }
 
   protected tone = requestTone;
@@ -181,4 +194,12 @@ export class LiveWindows {
     if (e.oncePer !== 'none') parts.push(e.oncePer === 'year' ? 'once a year' : 'once only');
     return 'Verified residents · ' + parts.join(' · ');
   }
+}
+
+const WATCHED = ['window', 'slots', 'eligibility', 'assistance', 'window_status', 'closed_reason'] as const;
+
+/** The fields shown on a program card that differ between what the person saw and the reloaded program. */
+export function changedFields(before: Program, after: Program): string[] {
+  const pick = (x: Program, f: (typeof WATCHED)[number]) => JSON.stringify(f === 'window' ? { ...x.window, slots: undefined } : f === 'slots' ? [x.window.slots, x.slots_taken] : x[f]);
+  return WATCHED.filter((f) => pick(before, f) !== pick(after, f));
 }

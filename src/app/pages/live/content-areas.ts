@@ -39,6 +39,9 @@ export interface Action {
   /** Fields asked in the dialog (a reason, how many years). */
   ask?: Field[];
   body?: (x: ContentItem, v: Record<string, unknown>) => unknown;
+  /** Fetched when the dialog opens; `confirm` then gets the answer (null while loading or when it failed). */
+  preview?: { path: string; query: (x: ContentItem) => Record<string, string> };
+  confirmWith?: (x: ContentItem, data: Record<string, unknown>) => string;
 }
 
 export interface Column {
@@ -102,6 +105,17 @@ const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
 export const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
 export const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
 const audienceOf = (x: ContentItem) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ') : 'the Whole LGU');
+const nf = (n: unknown) => Number(n ?? 0).toLocaleString('en-PH');
+/** "Send a Warning to 1,234 residents in Brgy. Tawad?" from GET /staff/advisories/audience-count. */
+export function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>): string {
+  const n = Number(d['residents'] ?? 0);
+  const push = Number(d['push_recipients'] ?? 0);
+  let t = `Send ${/^[aeiou]/i.test(levelLabel(x)) ? 'an' : 'a'} ${levelLabel(x)} to ${nf(n)} ${n === 1 ? 'resident' : 'residents'} in ${audienceOf(x)}?`;
+  if (d['template_paused'] && !d['emergency']) t += ' It goes to their app inbox only: phone notifications are paused for advisories.';
+  else if (push < n) t += ` All get it in their app inbox; ${nf(push)} also get a phone notification.`;
+  else t += " Residents can't mute advisories.";
+  return t;
+}
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const BRGY = BARANGAYS.map((b) => b.name);
 /** App tab keys as residents see them in the app. */
@@ -207,7 +221,7 @@ export const AREAS: Record<string, Area> = {
   },
   banners: {
     key: 'banners', drafts: true, tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
-    image: { ratio: '16 / 9', purpose: 'banner', shape: 16 / 9, shapeName: 'a wide 16:9 picture', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.' },
+    image: { ratio: '16 / 9', purpose: 'banner', shape: 16 / 9, shapeName: 'a wide 16:9 picture', ratioLabel: '16:9', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.' },
     name: (x) => s(shown(x)['alt']),
     columns: [
       { label: 'Banner', keys: ['alt'], value: (x) => s(shown(x)['alt']) },
@@ -235,7 +249,7 @@ export const AREAS: Record<string, Area> = {
   },
   posters: {
     key: 'posters', drafts: true, tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
-    image: { ratio: '3 / 4', purpose: 'poster', shape: 3 / 4, shapeName: 'an upright 3:4 poster', guidance: 'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.' },
+    image: { ratio: '3 / 4', purpose: 'poster', shape: 3 / 4, shapeName: 'an upright 3:4 poster', ratioLabel: '3:4', guidance: 'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.' },
     name: (x) => s(shown(x)['title']),
     columns: [
       { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
@@ -265,7 +279,7 @@ export const AREAS: Record<string, Area> = {
   },
   welcome: {
     key: 'welcome', drafts: true, tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
-    image: { ratio: '9 / 19.5', purpose: 'welcome_screen', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
+    image: { ratio: '9 / 19.5', purpose: 'welcome_screen', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', ratioLabel: '9:19.5', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
@@ -408,6 +422,9 @@ export const AREAS: Record<string, Area> = {
         verb: 'publish', label: 'Publish', need: 'Publish', danger: true, primary: () => true, when: (x) => x.status === 'Draft',
         done: 'The advisory is published. Residents get it now.',
         confirm: (x) => `Send ${/^[aeiou]/i.test(levelLabel(x)) ? 'an' : 'a'} ${levelLabel(x)} to every resident in ${audienceOf(x)}? Residents can't mute advisories.`,
+        // v1.1.4: the same audience resolution as publish, so the dialog can say how many residents get it.
+        preview: { path: '/staff/advisories/audience-count', query: (x) => ({ level: s(x['level']) || 'info', barangays: (Array.isArray(x['audience_barangays']) ? (x['audience_barangays'] as string[]) : []).join(',') }) },
+        confirmWith: (x, d) => advisoryAudienceText(x, d),
       },
       publishing('advisory')[1],
     ],

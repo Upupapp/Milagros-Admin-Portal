@@ -27,6 +27,64 @@ export interface ImageSpec {
   shape: number;
   /** How the app shows it, for the shape warning ("a wide 16:9 picture"). */
   shapeName: string;
+  /** The ratio as the server writes it in IMAGE_ASPECT_RATIO (`16:9`). */
+  ratioLabel?: string;
+}
+
+/** The server accepts ±3% of the ratio (v1.1.4 IMAGE_ASPECT_TOLERANCE); the portal crops anything past 1%. */
+export const CROP_TOLERANCE = 0.01;
+
+/** The centred part of a w × h picture that has the target shape (width / height), or null when it already fits. */
+export function cropBox(w: number, h: number, shape: number, tolerance = CROP_TOLERANCE): { x: number; y: number; w: number; h: number } | null {
+  if (!(w > 0 && h > 0 && shape > 0)) return null;
+  if (Math.abs(w / h - shape) / shape <= tolerance) return null;
+  if (w / h > shape) {
+    const cw = Math.round(h * shape);
+    return { x: Math.floor((w - cw) / 2), y: 0, w: cw, h };
+  }
+  const ch = Math.round(w / shape);
+  return { x: 0, y: Math.floor((h - ch) / 2), w, h: ch };
+}
+
+/** What the crop step did: the file to upload and, when it trimmed, the sizes before and after. */
+export interface Fitted {
+  file: File;
+  cropped: { from: [number, number]; to: [number, number] } | null;
+}
+
+/**
+ * Crops a picture in the browser to the app's shape before upload (v1.1.4 rejects other shapes with
+ * 422 IMAGE_ASPECT_RATIO). Centre crop, same file type (JPEG at 0.92). Specs replace this service with a stub.
+ */
+@Injectable({ providedIn: 'root' })
+export class ImageCropper {
+  async fit(file: File, shape: number): Promise<Fitted> {
+    const bmp = await createImageBitmap(file);
+    try {
+      const box = cropBox(bmp.width, bmp.height, shape);
+      if (!box) return { file, cropped: null };
+      const canvas = document.createElement('canvas');
+      canvas.width = box.w;
+      canvas.height = box.h;
+      canvas.getContext('2d')!.drawImage(bmp, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+      const type = file.type === 'image/png' || file.type === 'image/webp' ? file.type : 'image/jpeg';
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, 0.92));
+      if (!blob) throw new Error('crop failed');
+      return { file: new File([blob], file.name, { type }), cropped: { from: [bmp.width, bmp.height], to: [box.w, box.h] } };
+    } finally {
+      bmp.close();
+    }
+  }
+}
+
+/** Words for a 422 IMAGE_ASPECT_RATIO reply (`details {expected, actual_ratio, width, height}`). */
+export function aspectProblem(details: unknown, spec: ImageSpec): string {
+  const d = (details && typeof details === 'object' ? details : {}) as Record<string, unknown>;
+  const expected = typeof d['expected'] === 'string' ? d['expected'] : (spec.ratioLabel ?? '');
+  const ar = Number(d['actual_ratio']);
+  const size = Number(d['width']) && Number(d['height']) ? ` (${d['width']} × ${d['height']} px)` : '';
+  const actual = ar > 0 ? (ar >= 1 ? ar.toFixed(2) + ':1' : '1:' + (1 / ar).toFixed(2)) : 'a different shape';
+  return `The server did not take this picture: it must be ${expected}${expected ? ' ' : ''}(${spec.shapeName}), and this one is ${actual}${size}. Crop it to ${expected || 'that shape'} and upload it again.`;
 }
 
 /** One picture as the server describes it (v1.1.3 `photo.live` / `photo.draft`). */
