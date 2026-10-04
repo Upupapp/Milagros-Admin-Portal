@@ -32,6 +32,7 @@ export function initialsOf(name: string): string {
           @if (shown(c); as src) { <div class="zoom"><img [src]="src" [alt]="c.alt ?? ''" loading="lazy" /></div> }
           @else if (c.img && !placeholderOf(c)) { <div class="none" role="img" [attr.aria-label]="'No image yet for ' + c.title"><span>No image yet</span></div> }
           @else if (placeholderOf(c) === 'person') { <div class="ph" role="img" [attr.aria-label]="'No official portrait yet for ' + c.title"><span class="initials">{{ initials(c.title) }}</span></div> }
+          @else if (placeholderOf(c) === 'people') { <div class="ph" role="img" [attr.aria-label]="'No official photo yet for ' + c.title"><app-icon name="users" [size]="32" /></div> }
           @else if (placeholderOf(c) === 'office') { <div class="ph" role="img" [attr.aria-label]="'No official logo yet for ' + c.title"><app-icon name="building" [size]="32" /></div> }
           <div class="stack" style="gap: var(--s-2); padding: var(--s-3)">
             <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -65,7 +66,8 @@ export function initialsOf(name: string): string {
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
     .tile .zoom { aspect-ratio: 16 / 9; }
     .none { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--paper); border-bottom: 1px dashed #cbd5e1; } .none span { font-size: var(--fs-xs); color: var(--muted); }
-    .ph { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--paper); color: var(--slate); }
+    /* Directory placeholders sit shorter than 16:9 so names start higher (Ericson, A5). */
+    .ph { aspect-ratio: 2 / 1; display: grid; place-items: center; background: var(--paper); color: var(--slate); }
     .initials { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--white); border: 1px solid var(--line); font-size: var(--fs-lg); font-weight: 500; color: var(--ink); } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
   `,
 })

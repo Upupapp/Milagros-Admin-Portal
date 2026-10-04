@@ -155,7 +155,7 @@ const MAIN_PAGES: PageConfig[] = [
     cards: [
       { placeholder: 'person', tag: 'Executive', title: 'Hon. Natividad Isabel R. Magbalon', lines: ['Municipal Mayor', "Mayor's Office"] },
       { placeholder: 'person', tag: 'Legislative', title: 'Hon. Oscar P. Alba, Jr.', lines: ['Municipal Vice Mayor', 'Presiding officer, Sangguniang Bayan'] },
-      { tag: 'Legislative', title: 'Sangguniang Bayan members', lines: ["Listed in the app under the Vice Mayor's office", 'Names come from the LGU elected-officials page'] },
+      { placeholder: 'people', tag: 'Legislative', title: 'Sangguniang Bayan members', lines: ["Listed in the app under the Vice Mayor's office", 'Names come from the LGU elected-officials page'] },
     ],
     note: 'Source: milagrosmasbate.gov.ph/elected-officials.', action: 'Add an official', rowAction: 'Edit profile',
   },

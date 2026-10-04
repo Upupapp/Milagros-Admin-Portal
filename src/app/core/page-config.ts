@@ -13,7 +13,7 @@ export interface Card {
    * Shown instead of a picture until the LGU sends its official file (Paul: portraits and office logos must be
    * official LGU files, never generated): `person` shows initials, `office` a plain building icon.
    */
-  placeholder?: 'person' | 'office';
+  placeholder?: 'person' | 'office' | 'people';
   tag?: string;
   title: string;
   sub?: string;

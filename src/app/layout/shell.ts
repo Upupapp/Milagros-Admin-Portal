@@ -52,8 +52,9 @@ import { describeError } from '../core/api-client';
         <header class="top">
           <button type="button" class="menu" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="side"><app-icon [name]="menuOpen() ? 'x' : 'layout'" />Menu</button>
           <div class="crumbs">
-            <span>{{ crumb().cluster }}</span><app-icon name="chevron" [size]="14" /><span>{{ crumb().tab }}</span>
-            @if (crumb().sub) { <app-icon name="chevron" [size]="14" /><b>{{ crumb().sub }}</b> }
+            <!-- Under 1100px (Ericson, A5) only the current page shows, and the avatar without the name, so Sign out stays on line one. -->
+            <span class="up">{{ crumb().cluster }}</span><app-icon class="up" name="chevron" [size]="14" /><span [class.up]="!!crumb().sub">{{ crumb().tab }}</span>
+            @if (crumb().sub) { <app-icon class="up" name="chevron" [size]="14" /><b>{{ crumb().sub }}</b> }
           </div>
           <!-- A tab with no barangay data has nothing to filter, so the selector steps aside. -->
           @if (lguWide()) {
@@ -102,7 +103,7 @@ import { describeError } from '../core/api-client';
               </select>
             </label>
           } @else {
-            <div class="me"><span class="avatar tone-navy">{{ myInitials() }}</span><div><b>{{ access.current().name }}</b><small>{{ access.current().role }}</small></div></div>
+            <div class="me" [title]="access.current().name + ' · ' + access.current().role"><span class="avatar tone-navy">{{ myInitials() }}</span><div class="who"><b>{{ access.current().name }}</b><small>{{ access.current().role }}</small></div></div>
           }
           <button type="button" class="btn small" (click)="signOut()">Sign out</button>
         </header>
@@ -149,6 +150,13 @@ import { describeError } from '../core/api-client';
     .field select { border: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 190px; cursor: pointer; text-overflow: ellipsis; }
     .viewas { border-color: #e2e8f0; background: var(--white); color: var(--ink); padding-left: var(--s-1); }
     .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
+    @media (max-width: 1099px) {
+      .crumbs .up { display: none; }
+      .crumbs > * { white-space: nowrap; }
+      .me .who { display: none; }
+      .viewas { position: relative; padding: 0 var(--s-1); }
+      .viewas select { position: absolute; inset: 0; width: 100%; max-width: none; opacity: 0; }
+    }
     @media (max-width: 760px) {
       .side { display: none; max-width: none; flex-basis: 100%; }
       .side.open { display: flex; }
