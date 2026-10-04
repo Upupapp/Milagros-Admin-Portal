@@ -9,7 +9,8 @@ import { InjectionToken } from '@angular/core';
  * - a short localStorage lock lets one tab at a time rotate the token;
  * - that tab hands the new tokens to the others over a BroadcastChannel (memory only, same origin);
  * - a tab waiting for the lock, or holding a token another tab already spent, takes the handed-over tokens
- *   instead of calling `POST /auth/refresh` again.
+ *   instead of calling `POST /auth/refresh` again;
+ * - a tab that missed the hand-over (still loading, or asleep) asks for it again, and the tab that has it answers.
  * Tokens never go into localStorage: the lock and the "already rotated" marker hold only the session id, a tab
  * id, times and a short fingerprint of the spent token.
  */
@@ -22,15 +23,25 @@ export interface Rotation {
   refreshExpiresAt: string | null;
 }
 
-/** What goes over the channel. */
+/** What goes over the channel: a rotation another tab made. */
 export interface RotationMessage extends Rotation {
   sid: string;
+  kind?: 'rotated';
 }
+
+/** A tab that missed a rotation (it was loading or asleep) asks whoever has it to send it again. */
+export interface AskMessage {
+  kind: 'ask';
+  sid: string;
+  from: string;
+}
+
+export type SyncMessage = RotationMessage | AskMessage;
 
 /** The part of BroadcastChannel this needs, so tests can use an in-memory bus. */
 export interface Bus {
-  postMessage(m: RotationMessage): void;
-  onmessage: ((e: { data: RotationMessage }) => void) | null;
+  postMessage(m: SyncMessage): void;
+  onmessage: ((e: { data: SyncMessage }) => void) | null;
   close(): void;
 }
 
@@ -121,21 +132,21 @@ export class RefreshSync {
    * spent elsewhere and the new one never arrived).
    */
   async rotate(sid: string, from: string, refresh: () => Promise<Rotation | null>): Promise<Rotation | null> {
-    const known = this.handoffs.get(from);
+    const known = this.latest(from);
     if (known) return known;
     if (!this.storage) return this.runAndShare(sid, from, refresh);
 
     const giveUp = this.now() + this.lockMs + this.handoffMs;
     while (!(await this.tryLock(sid))) {
-      const h = this.handoffs.get(from);
+      const h = this.latest(from);
       if (h) return h;
       if (this.now() > giveUp) break; // storage misbehaving: fall through rather than hang
       await this.sleep(this.stepMs);
     }
     try {
-      const h = this.handoffs.get(from);
+      const h = this.latest(from);
       if (h) return h;
-      if (this.spentElsewhere(sid, from)) return await this.awaitHandoff(from);
+      if (this.spentElsewhere(sid, from)) return await this.awaitHandoff(sid, from);
       return await this.runAndShare(sid, from, refresh);
     } finally {
       this.unlock(sid);
@@ -147,19 +158,43 @@ export class RefreshSync {
     if (!r) return null;
     const msg: RotationMessage = { ...r, from, sid };
     this.remember(msg);
-    this.write(DONE_KEY + sid, { fp: fingerprint(from), at: this.now() });
-    try {
-      this.bus?.postMessage(msg);
-    } catch {
-      // No channel: other tabs fall back to the marker (and sign in again if they never hear).
-    }
+    // The last few spent tokens, so a tab that slept through several rotations still knows not to send its own.
+    const fps = [fingerprint(from), ...(this.read<{ fps?: string[] }>(DONE_KEY + sid)?.fps ?? [])].slice(0, 8);
+    this.write(DONE_KEY + sid, { fps, at: this.now() });
+    this.post({ ...msg, kind: 'rotated' });
     return r;
   }
 
-  private heard(m: RotationMessage | undefined) {
-    if (!m || typeof m.sid !== 'string' || typeof m.from !== 'string' || typeof m.token !== 'string') return;
+  private heard(m: SyncMessage | undefined) {
+    if (!m || typeof m.sid !== 'string' || typeof m.from !== 'string') return;
+    if (m.kind === 'ask') {
+      const h = this.latest(m.from);
+      // Answer with the newest tokens, keyed by the token the asker holds.
+      if (h && h.sid === m.sid) this.post({ ...h, from: m.from, kind: 'rotated' });
+      return;
+    }
+    if (typeof m.token !== 'string') return;
     this.remember(m);
     for (const l of this.listeners) l(m);
+  }
+
+  /** The newest rotation reachable from `from` (a tab that missed several rotations jumps to the last). */
+  private latest(from: string): RotationMessage | null {
+    let h = this.handoffs.get(from) ?? null;
+    for (let i = 0; h?.refreshToken && i < 8; i++) {
+      const next = this.handoffs.get(h.refreshToken);
+      if (!next) break;
+      h = next;
+    }
+    return h;
+  }
+
+  private post(m: SyncMessage) {
+    try {
+      this.bus?.postMessage(m);
+    } catch {
+      // No channel: other tabs fall back to the marker (and sign in again if they never hear).
+    }
   }
 
   private remember(m: RotationMessage) {
@@ -168,18 +203,19 @@ export class RefreshSync {
   }
 
   private spentElsewhere(sid: string, from: string): boolean {
-    const d = this.read<{ fp?: string }>(DONE_KEY + sid);
-    return d?.fp === fingerprint(from);
+    const d = this.read<{ fps?: string[] }>(DONE_KEY + sid);
+    return !!d?.fps?.includes(fingerprint(from));
   }
 
-  private async awaitHandoff(from: string): Promise<Rotation | null> {
+  private async awaitHandoff(sid: string, from: string): Promise<Rotation | null> {
+    this.post({ kind: 'ask', sid, from });
     const until = this.now() + this.handoffMs;
     while (this.now() <= until) {
-      const h = this.handoffs.get(from);
+      const h = this.latest(from);
       if (h) return h;
       await this.sleep(this.stepMs);
     }
-    return this.handoffs.get(from) ?? null;
+    return this.latest(from);
   }
 
   private async tryLock(sid: string): Promise<boolean> {

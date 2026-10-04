@@ -1,4 +1,4 @@
-import { Bus, RefreshSync, RotationMessage } from '../app/core/refresh-sync';
+import { Bus, RefreshSync, SyncMessage } from '../app/core/refresh-sync';
 
 /** Tabs of one browser: one localStorage, one BroadcastChannel name. Delivery is async, as in a browser. */
 export function browser() {
@@ -8,7 +8,7 @@ export function browser() {
   const bus = (): Bus => {
     const b: Bus = {
       onmessage: null,
-      postMessage: (m: RotationMessage) => {
+      postMessage: (m: SyncMessage) => {
         for (const o of buses) if (o !== b) setTimeout(() => o.onmessage?.({ data: structuredClone(m) }), 5);
       },
       close: () => void buses.splice(buses.indexOf(b), 1),

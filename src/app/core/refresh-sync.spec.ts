@@ -68,6 +68,19 @@ describe('RefreshSync (token refresh across tabs)', () => {
     expect([...b.data.keys()].some((k) => k.includes('refresh-lock'))).toBe(false); // released
   });
 
+  it('a tab that was still loading when the rotation went out asks for it and gets it', async () => {
+    const b = browser();
+    const api = server();
+    const a = b.tab();
+    await a.rotate('s1', 'rt-0', api.refresh('rt-0'));
+    await a.rotate('s1', 'rt-1', api.refresh('rt-1')); // and again later
+    const late = b.tab(); // opened after both messages went out, still holding rt-0
+    const r = await late.rotate('s1', 'rt-0', api.refresh('rt-0'));
+    expect(r).toEqual(expect.objectContaining({ refreshToken: 'rt-2', token: 'at-2' })); // jumps to the newest
+    expect(api.calls).toBe(2);
+    expect(api.reused).toBe(false);
+  });
+
   it('does not reuse a token another tab spent when the hand-over never arrives: gives up instead', async () => {
     const b = browser();
     const api = server();
