@@ -114,11 +114,23 @@ export class ContentImages {
     return url;
   }
 
-  /** A root-relative path (`/api/v1/public-files/…`) is on the API's origin, which may differ from the portal's. */
+  /**
+   * Picture links go through the API address the portal is configured with. A root-relative path
+   * (`/api/v1/public-files/…`) is put on that origin; an absolute signed link the server built from its own host
+   * (`http://127.0.0.1:3100/api/v1/files/…/raw?sig=…`) keeps its path and query but uses that origin too, because the
+   * server marks files same-site only (Cross-Origin-Resource-Policy), so a link on another host is blocked.
+   */
   resolve(url: string): string {
-    if (!url.startsWith('/') || url.startsWith('//')) return url;
     const apiBase = new URL(this.api.url('/'), typeof location !== 'undefined' ? location.href : 'http://localhost/');
-    return new URL(url, apiBase.origin).toString();
+    if (url.startsWith('/') && !url.startsWith('//')) return new URL(url, apiBase.origin).toString();
+    try {
+      const u = new URL(url);
+      const prefix = apiBase.pathname.replace(/\/$/, '');
+      if (u.origin !== apiBase.origin && prefix && u.pathname.startsWith(prefix + '/')) return apiBase.origin + u.pathname + u.search;
+    } catch {
+      // Not a URL: shown as given.
+    }
+    return url;
   }
 
   upload(file: File, purpose: string): Promise<Upload> {

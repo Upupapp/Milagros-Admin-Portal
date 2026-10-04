@@ -1,4 +1,6 @@
-import { imageOf, photoOf, pictureChanged, readImage, withImage, IMAGE_FIELD } from './content-image';
+import { TestBed } from '@angular/core/testing';
+import { API_CONFIG } from './api-config';
+import { ContentImages, imageOf, photoOf, pictureChanged, readImage, withImage, IMAGE_FIELD } from './content-image';
 import { AREAS } from '../pages/live/content-areas';
 
 describe('content image adapter', () => {
@@ -25,5 +27,13 @@ describe('content image adapter', () => {
     expect(AREAS['welcome'].image!.purpose).toBe('welcome_screen');
     expect(AREAS['banners'].image!.purpose).toBe('banner');
     expect(AREAS['posters'].image!.purpose).toBe('poster');
+  });
+
+  it('puts server-built picture links on the configured API origin', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://portal.test/api/v1' } }] });
+    const images = TestBed.inject(ContentImages);
+    expect(images.resolve('/api/v1/public-files/a')).toBe('http://portal.test/api/v1/public-files/a');
+    expect(images.resolve('http://127.0.0.1:3100/api/v1/files/b/raw?exp=1&sig=x')).toBe('http://portal.test/api/v1/files/b/raw?exp=1&sig=x');
+    expect(images.resolve('https://cdn.example/c.jpg')).toBe('https://cdn.example/c.jpg');
   });
 });
