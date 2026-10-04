@@ -22,6 +22,7 @@ const INFO: [string, string][] = [
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
     .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+    .note.warn { background: var(--gold-50); color: var(--gold-800); } .upd { margin-left: var(--s-1); font-size: var(--fs-xs); vertical-align: middle; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `],
   template: `
@@ -46,7 +47,7 @@ const INFO: [string, string][] = [
             <p class="muted">Read-only. The head of household keeps these details in the app; correcting them needs Edit on Households.</p>
           }
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
-          @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+          @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
         </section>
         @if (editing() === 'home') {
           <form class="card stack" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
@@ -67,7 +68,7 @@ const INFO: [string, string][] = [
         } @else {
           <section class="card stack" style="gap: var(--s-3)" aria-labelledby="hi-h">
             <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="hi-h">Home</h2>@if (canEdit()) { <button type="button" class="btn small" (click)="editHome()">Edit the household</button> }</div>
-            <dl class="facts">@for (i of info; track i[0]) { <div><dt>{{ i[1] }}</dt><dd>{{ show(d.info[i[0]]) }}</dd></div> }</dl>
+            <dl class="facts">@for (i of info; track i[0]) { <div><dt>{{ i[1] }}</dt><dd>{{ show(d.info[i[0]]) }}@if (updated().has('info:' + i[0])) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }</dl>
           </section>
         }
         @for (f of d.families.concat(d.other_families); track f.id; let first = $first) {
@@ -78,7 +79,7 @@ const INFO: [string, string][] = [
               <div class="scroll-x"><table style="min-width: 520px">
                 <thead><tr><th>Name</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500">{{ m.full_name }}</td><td>{{ m.relationship_to_head }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}</td> }<td>{{ m.occupation || 'Not given' }}</td>
+                  <tr><td style="font-weight: 500">{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
                     <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
@@ -115,7 +116,7 @@ const INFO: [string, string][] = [
           </section>
         }
         @if (removing(); as m) {
-          <app-confirm-dialog [title]="'Remove ' + m.full_name + '?'" confirmLabel="Remove from the household" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
+          <app-confirm-dialog [title]="'Remove ' + m.full_name + '?'" confirmLabel="Remove from the household" [danger]="true" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
             <p>{{ m.full_name }} leaves this household.{{ m.linked_account_id ? ' Their resident account is not touched.' : '' }} The change shows in the head's profile history.</p>
           </app-confirm-dialog>
         }
@@ -148,6 +149,10 @@ export class LiveHouseholdPage {
   protected readonly busy = signal(false);
   protected readonly saved = signal('');
   protected readonly failed = signal('');
+  /** The last failure was a version conflict: shown as a warning, with the values the other person changed tagged. */
+  protected readonly conflict = signal(false);
+  /** `info:<field>`, `<memberId>:<field>` or `<memberId>:new` for what changed in the reload after a conflict. */
+  protected readonly updated = signal<Set<string>>(new Set());
   protected readonly removing = signal<HouseholdMember | null>(null);
   protected readonly member = signal<HouseholdMember | null>(null);
   protected readonly home = signal<Record<string, string>>({ family_name: '' });
@@ -243,6 +248,8 @@ export class LiveHouseholdPage {
   private start(mode: 'home' | 'member' | 'add') {
     this.saved.set('');
     this.failed.set('');
+    this.conflict.set(false);
+    this.updated.set(new Set());
     this.editing.set(mode);
   }
 
@@ -251,6 +258,8 @@ export class LiveHouseholdPage {
     if (this.busy()) return;
     this.busy.set(true);
     this.failed.set('');
+    this.conflict.set(false);
+    this.updated.set(new Set());
     this.saved.set('');
     try {
       this.h.set(await run());
@@ -261,7 +270,10 @@ export class LiveHouseholdPage {
       this.removing.set(null);
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         this.editing.set('');
+        const before = this.h();
         await this.load();
+        this.updated.set(changedKeys(before, this.h()));
+        this.conflict.set(true);
         this.failed.set((what === 'member' ? 'Someone else changed ' + name : 'Someone else changed this household') + ' while you had it open. It has been reloaded with their changes; check it and make your change again.');
       } else this.failed.set(householdError(e));
     } finally {
@@ -309,6 +321,20 @@ export class LiveHouseholdPage {
     return String(v);
   }
   protected date = manilaDate;
+}
+
+/** What differs between the household the person had open and the one reloaded after a conflict. */
+export function changedKeys(before: HouseholdDetail | null, after: HouseholdDetail | null): Set<string> {
+  const out = new Set<string>();
+  if (!before || !after) return out;
+  for (const k of Object.keys(after.info)) if (JSON.stringify(after.info[k] ?? null) !== JSON.stringify(before.info[k] ?? null)) out.add('info:' + k);
+  const old = new Map(before.families.concat(before.other_families).flatMap((f) => f.members).map((m) => [m.id, m]));
+  for (const m of after.families.concat(after.other_families).flatMap((f) => f.members)) {
+    const o = old.get(m.id);
+    if (!o) { out.add(m.id + ':new'); continue; }
+    for (const k of ['relationship_to_head', 'birthdate', 'occupation', 'full_name', 'sex', 'civil_status'] as const) if ((o[k] ?? null) !== (m[k] ?? null)) out.add(m.id + ':' + k);
+  }
+  return out;
 }
 
 interface MemberForm {
