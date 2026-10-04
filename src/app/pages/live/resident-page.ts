@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
-import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, ResidentDetail, ResidentPatch, ResidentsApi, SEX, manilaDate, statusTone } from '../../core/residents-api';
+import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, ResidentDetail, ResidentPatch, ResidentsApi, SEX, historyLabel, manilaDate, statusTone } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 
@@ -117,7 +117,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
         @if (p.history?.length) {
           <section class="card stack" style="gap: var(--s-2)" aria-labelledby="h-h">
             <h2 id="h-h">History</h2>
-            @for (h of p.history; track $index) { <div class="line"><span><b>{{ h.what ?? h['action'] ?? 'Change' }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
+            @for (h of p.history; track $index) { <div class="line"><span><b>{{ label(h) }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
           </section>
         }
       </div>
@@ -285,4 +285,5 @@ export class LiveResidentPage {
   }
   protected initialsOf = initials;
   protected date = manilaDate;
+  protected label = historyLabel;
 }

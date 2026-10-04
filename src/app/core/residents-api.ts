@@ -333,3 +333,21 @@ export function statusTone(s: string): string {
   if (/^(Pending|Resubmitted|Under|Unverified|Open|Info requested)/i.test(s)) return 'gold';
   return 'slate';
 }
+
+/**
+ * Readable history line. v1.1.1 writes household changes with raw keys in `what`
+ * ("family_member.added changed", "household.monthly_income changed"); those are turned into words here.
+ */
+export function historyLabel(h: { what?: string; field?: unknown; old?: unknown; new?: unknown; [k: string]: unknown }): string {
+  const field = typeof h.field === 'string' ? h.field : '';
+  const name = (v: unknown) => (v && typeof v === 'object' && typeof (v as { full_name?: unknown }).full_name === 'string' ? (v as { full_name: string }).full_name : '');
+  const words = (k: string) => k.replace(/_/g, ' ');
+  if (field === 'family_member.added') return name(h.new) ? `${name(h.new)} added to the household` : 'Household member added';
+  if (field === 'family_member.removed') return name(h.old) ? `${name(h.old)} removed from the household` : 'Household member removed';
+  if (field === 'family_member.updated') {
+    const keys = h.new && typeof h.new === 'object' ? Object.keys(h.new).filter((k) => k !== 'id') : [];
+    return keys.length ? `Household member changed: ${keys.map(words).join(', ')}` : 'Household member changed';
+  }
+  if (field.startsWith('household.')) return `Household ${words(field.slice(10))} changed`;
+  return h.what ?? (typeof h['action'] === 'string' ? (h['action'] as string) : 'Change');
+}
