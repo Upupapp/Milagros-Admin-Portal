@@ -372,7 +372,7 @@ export const AREAS: Record<string, Area> = {
     empty: 'No advisories yet.',
   },
   ids: {
-    key: 'ids', tab: 'digital-id', sub: 'resident-ids', item: 'Resident IDs', path: '/staff/resident-ids', title: 'Resident IDs', noun: 'Resident ID', hasOne: true, scoped: true, search: true,
+    key: 'ids', tab: 'digital-id', sub: 'resident-ids', item: 'Milagros Resident ID', path: '/staff/resident-ids', title: 'Resident IDs', noun: 'Resident ID', hasOne: true, scoped: true, search: true,
     statuses: ['All', 'Active', 'Suspended', 'Expired'],
     name: (x) => s(x['number']) + ' · ' + s(x['holder_name']),
     columns: [

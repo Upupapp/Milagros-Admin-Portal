@@ -31,7 +31,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
           </div>
         }
         @if (area.search) {
-          <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" [placeholder]="'Search ' + area.title.toLowerCase()" /></label>
+          <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" placeholder="Search" /></label>
         }
       </div>
     }
