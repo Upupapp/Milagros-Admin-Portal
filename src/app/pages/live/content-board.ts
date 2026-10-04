@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
+import { ContentImages, imageOf, pictureChanged, withImage } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { manilaDate } from '../../core/residents-api';
@@ -11,6 +12,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { AREAS, Action, Area, Field, appStatus } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+import { ContentThumb } from './content-thumb';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -20,7 +22,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
  */
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon],
+  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb],
   template: `
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()" />
     @if (area.statuses || area.search) {
@@ -48,12 +50,13 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (items().length) {
           <div class="scroll-x"><table style="min-width: 640px">
-            <thead><tr>@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
+            <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
             <tbody>@for (x of items(); track x.id) {
               <tr [class.picked]="x.id === picked()?.id">
+                @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [ratio]="im.ratio" [alt]="area.name(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
-                  <td>
-                    @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else { {{ c.value(x) }} }
+                  <td [class.nowrap]="c.nowrap" [class.main]="first">
+                    @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else if (c.pill) { <span [class]="'pill tone-' + c.pill(x)">{{ c.value(x) }}</span> } @else { {{ c.value(x) }} }
                     @if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }
                   </td>
                 }
@@ -67,6 +70,18 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
       @if (editing(); as ed) {
         <section class="card stack side" aria-labelledby="ed-h">
           <h2 id="ed-h">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
+          @if (area.image; as im) {
+            <div class="upload">
+              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="editImage()" [ratio]="im.ratio" [big]="true" alt="Picture" /></figure>
+              <label class="field">Picture
+                <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="uploading() || busy()" (change)="pickFile($any($event.target))" />
+              </label>
+              <span class="muted hint">{{ im.guidance }}</span>
+              @if (uploading()) { <span class="muted" role="status">Uploading…</span> }
+              @if (uploadNote()) { <span class="note warn" role="status">{{ uploadNote() }}</span> }
+              @if (uploadError()) { <span class="notice bad" role="alert">{{ uploadError() }}</span> }
+            </div>
+          }
           @for (f of area.fields ?? []; track f.key) {
             <label class="field" [class.check]="f.type === 'check'">
               @if (f.type === 'check') {
@@ -76,7 +91,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
                 @switch (f.type) {
                   @case ('textarea') { <textarea rows="4" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [required]="!!f.required"></textarea> }
                   @case ('lines') { <textarea rows="3" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
-                  @case ('select') { <select [value]="str(f.key)" (change)="set(f.key, $any($event.target).value)" [required]="!!f.required">@for (o of f.options; track o) { <option [value]="o" [selected]="str(f.key) === o">{{ o || 'None' }}</option> }</select> }
+                  @case ('select') { <select [value]="str(f.key)" (change)="set(f.key, $any($event.target).value)" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
                   @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [required]="!!f.required" /> }
                   @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [required]="!!f.required" /> }
                   @default { <input type="text" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [required]="!!f.required" /> }
@@ -87,13 +102,23 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
           }
           @if (missing().length) { <p class="muted">Still needed: {{ missing().join(', ') }}.</p> }
           <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" [disabled]="busy() || missing().length > 0" (click)="save()">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : area.drafts ? 'Save as draft' : 'Save' }}</button>
+            <button type="button" class="btn primary" [disabled]="busy() || uploading() || missing().length > 0" (click)="save()">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : area.drafts ? 'Save as draft' : 'Save' }}</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
           </div>
           @if (ed.id && area.drafts) { <p class="muted">Saving keeps it as it is in the app until it is published.</p> }
         </section>
       } @else if (picked(); as x) {
         <section class="card stack side" aria-labelledby="pk-h">
+          @if (area.image; as im) {
+            @if (changedPicture(x)) {
+              <div class="pair">
+                <figure><app-content-thumb [fileId]="img(x, 'live')" [ratio]="im.ratio" [big]="true" alt="Live in the app" /><figcaption>Live in the app</figcaption></figure>
+                <figure><app-content-thumb [fileId]="img(x, 'draft')" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
+              </div>
+            } @else {
+              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" /></figure>
+            }
+          }
           <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
           <dl class="kv">
             @for (c of area.facts; track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ c.value(x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
@@ -105,7 +130,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
           <div class="stack" style="gap: var(--s-2)">
             @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
             @for (a of actionsFor(x); track a.label) {
-              <button type="button" class="btn" [class.danger]="a.danger" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
+              <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
             }
             @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
             @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
@@ -116,7 +141,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 
     @if (acting(); as ac) {
       <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" (confirm)="run(ac.x, ac.a)" (cancel)="acting.set(null)">
-        <p>{{ ac.a.confirm }}</p>
+        <p>{{ confirmText(ac.x, ac.a) }}</p>
         @for (f of ac.a.ask ?? []; track f.key) {
           <label class="field full">{{ f.label }}
             @if (f.type === 'select') { <select [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o }}</option> }</select> }
@@ -132,7 +157,13 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
     `.notice.bad { background: var(--rose-50); color: var(--rose); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .side { flex: 1 1 320px; min-width: 0; gap: var(--s-3); }
-    .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; }
+    .title { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); } .title h2 { min-width: 0; overflow-wrap: anywhere; }
+    .side .btn, .side .btn:hover { box-shadow: none; }
+    td.nowrap { white-space: nowrap; } td.main { min-width: 160px; }
+    th.pic-h { width: 1%; } td.pic { padding-top: var(--s-1); padding-bottom: var(--s-1); }
+    figure { margin: 0; } .preview { width: 100%; } .preview.tall { width: 55%; align-self: center; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); } .pair figcaption { margin-top: var(--s-1); font-size: var(--fs-xs); color: var(--slate); text-align: center; }
+    .upload { display: flex; flex-direction: column; gap: var(--s-1); }
     h3 { font-size: var(--fs-sm); font-weight: 600; }
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
     tr.picked td { background: var(--blue-50); }
@@ -172,6 +203,17 @@ export class LiveContentBoard {
   /** After a conflict: which record, and which of its fields changed. */
   private readonly updated = signal<{ id: string; keys: Set<string> } | null>(null);
 
+  private readonly images = inject(ContentImages);
+  /** Balita categories for the Category select (`GET /staff/categories`). */
+  protected readonly categories = signal<{ value: string; label: string }[]>([]);
+  protected readonly uploading = signal(false);
+  protected readonly uploadNote = signal('');
+  protected readonly uploadError = signal('');
+  /** A picture chosen in the editor (undefined: unchanged). */
+  private readonly newImage = signal<string | null | undefined>(undefined);
+  protected readonly editImage = computed(() => (this.newImage() !== undefined ? this.newImage()! : imageOf(this.editing())));
+  protected readonly isTall = computed(() => !!this.area.image && this.area.image.shape < 1);
+  protected readonly thumbWidth = computed(() => (!this.area.image ? null : this.area.image.shape >= 1 ? '96px' : this.area.image.shape > 0.6 ? '60px' : '44px'));
   protected readonly filtered = computed(() => this.status() !== 'All' || !!this.q().trim());
   private readonly me = computed(() => this.access.current());
   protected readonly canCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
@@ -179,6 +221,7 @@ export class LiveContentBoard {
   protected readonly askMissing = computed(() => (this.acting()?.a.ask ?? []).filter((f) => !this.ok(f, this.askVals()[f.key] ?? f.options?.[0])).map((f) => f.label));
 
   constructor() {
+    if ((this.area.fields ?? []).some((f) => f.optionsFrom === 'categories')) void this.loadCategories();
     effect(() => {
       this.status();
       this.q();
@@ -196,6 +239,12 @@ export class LiveContentBoard {
       const r = await this.api.list(this.area.path, { status: this.status() === 'All' ? undefined : this.status(), q: this.area.search ? this.q().trim() || undefined : undefined, barangay: scope });
       this.items.set(r.items);
       if (r.counts) this.counts.set(this.countsOf(r.counts));
+      // No counts from the server (advisories): count the full list when it is shown.
+      else if (this.area.statuses && this.status() === 'All' && !this.q().trim()) {
+        const c: Record<string, number> = {};
+        for (const st of this.area.statuses) if (st !== 'All') c[st] = r.items.filter((x) => x.status === st).length;
+        this.counts.set(c);
+      }
       const p = this.picked();
       if (p) this.picked.set(r.items.find((x) => x.id === p.id) ?? null);
     } catch (e) {
@@ -224,16 +273,73 @@ export class LiveContentBoard {
     this.problem.set('');
   }
 
+  private async loadCategories() {
+    try {
+      const r = await this.api.list('/staff/categories');
+      this.categories.set(r.items.filter((c) => c['status'] !== 'Hidden').map((c) => ({ value: String(c['key']), label: String(c['name']) })));
+    } catch {
+      this.categories.set([]);
+    }
+  }
+
+  protected optionsOf(f: Field): { value: string; label: string }[] {
+    const blank = f.blank !== undefined ? [{ value: '', label: f.blank }] : [];
+    if (f.optionsFrom === 'categories') {
+      const cur = this.str(f.key);
+      const known = this.categories();
+      // A category the list no longer offers stays selectable, so saving does not silently drop it.
+      return [...blank, ...known, ...(cur && !known.some((k) => k.value === cur) ? [{ value: cur, label: cur }] : [])];
+    }
+    return [...blank, ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: o || 'None' }))];
+  }
+
+  protected img(x: ContentItem, copy: 'live' | 'draft' = 'draft') {
+    return imageOf(x, copy);
+  }
+  protected changedPicture(x: ContentItem) {
+    return pictureChanged(x);
+  }
+  protected confirmText(x: ContentItem, a: Action) {
+    return typeof a.confirm === 'function' ? a.confirm(x) : (a.confirm ?? '');
+  }
+
+  protected async pickFile(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    const spec = this.area.image;
+    if (!file || !spec) return;
+    this.uploadNote.set('');
+    this.uploadError.set('');
+    if (file.size > 10 * 1024 * 1024) {
+      this.uploadError.set('That picture is over 10 MB. Choose a smaller one.');
+      input.value = '';
+      return;
+    }
+    this.uploading.set(true);
+    try {
+      const up = await this.images.upload(file, spec.purpose);
+      this.newImage.set(up.id);
+      if (up.width && up.height && Math.abs(up.width / up.height - spec.shape) / spec.shape > 0.08) {
+        this.uploadNote.set(`This picture is ${up.width} × ${up.height} px, a different shape from what the app shows, so its edges will be cut off. ${spec.guidance}`);
+      }
+    } catch (e) {
+      this.uploadError.set(e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is too large for the server.' : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : describeError(e));
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
   protected startNew() {
     const blank: Record<string, unknown> = {};
     for (const f of this.area.fields ?? []) blank[f.key] = f.type === 'check' ? true : f.type === 'select' ? (f.options?.[0] ?? '') : '';
     this.vals.set(blank);
+    this.resetUpload();
     this.editing.set({ id: '' });
     this.clearMessages();
   }
 
   protected startEdit(x: ContentItem) {
     this.vals.set({ ...(this.area.values?.(x) ?? {}) });
+    this.resetUpload();
     this.editing.set(x);
     this.clearMessages();
   }
@@ -291,7 +397,8 @@ export class LiveContentBoard {
   protected async save() {
     const ed = this.editing();
     if (!ed || !this.area.body) return;
-    const body = this.area.body(this.vals(), !ed.id);
+    const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
+    const body = this.area.image ? withImage(raw, this.newImage()) : raw;
     await this.write(ed, async () => {
       const saved = ed.id ? await this.api.guarded(this.area.path, ed, !!this.area.hasOne, () => this.api.patch(this.area.path, ed.id, body)) : await this.api.create(this.area.path, body);
       this.editing.set(null);
@@ -335,6 +442,12 @@ export class LiveContentBoard {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private resetUpload() {
+    this.newImage.set(undefined);
+    this.uploadNote.set('');
+    this.uploadError.set('');
   }
 
   private clearMessages() {

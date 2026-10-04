@@ -196,6 +196,122 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 });
 
+describe('A4 review fixes (Ericson)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  let fc: ReturnType<typeof fakeContent>;
+  async function open(who: string, url: string) {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    const text = () => body.textContent!.replace(/\s+/g, ' ');
+    const find = (label: string, sel = 'button') => Array.from(body.querySelectorAll<HTMLButtonElement>(sel)).find((x) => x.textContent!.trim() === label);
+    const click = (label: string, sel?: string) => {
+      const b = find(label, sel);
+      if (!b) throw new Error('No button ' + label);
+      b.click();
+      harness.detectChanges();
+    };
+    const field = (label: string) => Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.trim().startsWith(label))?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
+    return { harness, body, settle, text, find, click, field };
+  }
+  const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+    fc = fakeContent(api);
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+  });
+
+  it('shows banner thumbnails at 16:9, a placeholder where there is no picture, and live next to pending in the panel', async () => {
+    const { settle, body, click, text, find } = await open('editor1', '/app-content/home-banners');
+    await settle(() => body.querySelectorAll('td.pic img').length === 1);
+    const thumbs = Array.from(body.querySelectorAll<HTMLElement>('td.pic app-content-thumb'));
+    expect(thumbs.map((t) => t.style.aspectRatio.replace(/\s/g, ''))).toEqual(['16/9', '16/9']);
+    expect(thumbs[0].textContent).toContain('Image not available yet'); // b1 has no picture
+    expect(body.querySelector<HTMLImageElement>('td.pic img')!.src).toContain('/api/v1/files/f-new/raw');
+    click('Park Naton at dusk');
+    await settle(() => body.querySelectorAll('.pair img').length === 2);
+    expect(text()).toContain('Live in the app');
+    expect(text()).toContain('Not published yet');
+    const imgs = Array.from(body.querySelectorAll<HTMLImageElement>('.pair img')).map((i) => i.src);
+    expect(imgs[0]).toContain('f-live');
+    expect(imgs[1]).toContain('f-new');
+    expect(find('Publish')!.classList.contains('primary')).toBe(true); // unpublished changes: the main step
+    const title = body.querySelector('.side .title')!;
+    expect(getComputedStyle(title).flexDirection).toBe('column'); // status pill under the title
+  });
+
+  it('uploads a new picture in the editor and saves it on the banner', async () => {
+    const { settle, body, click, text, field } = await open('editor1', '/app-content/home-banners');
+    await settle(() => text().includes('The MILAGROS letters'));
+    click('The MILAGROS letters');
+    click('Edit');
+    expect(text()).toContain('16:9');
+    const input = field('Picture')!;
+    Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(10)], 'b.jpg', { type: 'image/jpeg' })] });
+    input.dispatchEvent(new Event('change'));
+    await settle(() => calls('/files', 'POST').length === 1 && !(find2(body, 'Save changes')!.disabled));
+    expect((calls('/files', 'POST')[0].body as FormData).get('purpose')).toBe('banner');
+    expect(text()).toContain('different shape'); // 1200 × 900 is not 16:9
+    click('Save changes');
+    await settle(() => text().includes('Changes saved.'));
+    expect(calls('/staff/banners/b1', 'PATCH')[0].body).toMatchObject({ photo_file_id: fc.files[0].id });
+  });
+
+  it('asks before publishing an advisory, in red, naming the level and the audience; Level is a coloured pill; chips have counts', async () => {
+    const { settle, body, click, text } = await open('sa', '/sakuna/advisories-and-alerts');
+    await settle(() => text().includes('Gale warning'));
+    expect(body.querySelector('td .pill.tone-gold')!.textContent!.trim()).toBe('Warning');
+    expect(text()).toContain('Draft · 1');
+    click('Gale warning');
+    click('Publish');
+    const dlg = body.querySelector('[role=alertdialog]')!;
+    expect(dlg.textContent).toContain("Send a Warning to every resident in the Whole LGU? Residents can't mute advisories.");
+    expect(calls('/staff/advisories/a1/publish', 'POST').length).toBe(0);
+    dlg.querySelector<HTMLButtonElement>('.btn.danger.solid')!.click();
+    await settle(() => text().includes('The advisory is published.'));
+    expect(calls('/staff/advisories/a1/publish', 'POST').length).toBe(1);
+  });
+
+  it('offers the server categories and "Whole LGU" in the post editor', async () => {
+    const { settle, click, text, field } = await open('editor1', '/balita/balita-posts');
+    await settle(() => text().includes('Free rabies shots'));
+    click('New post');
+    await settle(() => (field('Category') as unknown as HTMLSelectElement).options.length > 1);
+    expect(Array.from((field('Category') as unknown as HTMLSelectElement).options).map((o) => o.text)).toEqual(['No category', 'Health', 'Notice']);
+    const brgy = field('Barangay') as unknown as HTMLSelectElement;
+    expect(brgy.options[0].text).toBe('Whole LGU');
+    expect(text()).not.toContain('blank for the whole LGU');
+  });
+
+  it('keeps Suspend off until a reason is typed', async () => {
+    const { settle, body, click, text, harness } = await open('sa', '/digital-id/resident-ids');
+    await settle(() => text().includes('MM-RES-2024-9101'));
+    click('MM-RES-2024-9101');
+    click('Suspend');
+    const confirm = body.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.danger.solid')!;
+    expect(confirm.disabled).toBe(true);
+    const ta = body.querySelector<HTMLTextAreaElement>('[role=alertdialog] textarea')!;
+    ta.value = 'Lost';
+    ta.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(confirm.disabled).toBe(true); // too short
+    ta.value = 'Lost by the holder.';
+    ta.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(confirm.disabled).toBe(false);
+  });
+});
+
+const find2 = (body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((x) => x.textContent!.trim() === label);
+
 describe('content change detection', () => {
   it('compares app content on the text the editor shows (draft, else live)', () => {
     const a = { id: 'b', live: { alt: 'A', caption: 'x' }, draft: null, version: 1 };

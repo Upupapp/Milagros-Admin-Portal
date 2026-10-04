@@ -1,5 +1,6 @@
 import { BARANGAYS } from '../../core/barangays';
 import { ContentItem } from '../../core/content-api';
+import { ImageSpec } from '../../core/content-image';
 import { manilaDate } from '../../core/residents-api';
 
 /**
@@ -11,6 +12,10 @@ export interface Field {
   label: string;
   type: 'text' | 'textarea' | 'select' | 'number' | 'date' | 'check' | 'lines';
   options?: readonly string[];
+  /** Label of the empty option of a select ('' value). */
+  blank?: string;
+  /** Options come from the server: the Balita categories (`GET /staff/categories`). */
+  optionsFrom?: 'categories';
   required?: boolean;
   min?: number;
   max?: number;
@@ -25,8 +30,10 @@ export interface Action {
   when: (x: ContentItem) => boolean;
   done: string;
   /** Shown in a dialog first. Destructive ones get the solid danger button. */
-  confirm?: string;
+  confirm?: string | ((x: ContentItem) => string);
   danger?: boolean;
+  /** The main next step: the blue primary button. */
+  primary?: (x: ContentItem) => boolean;
   /** Fields asked in the dialog (a reason, how many years). */
   ask?: Field[];
   body?: (x: ContentItem, v: Record<string, unknown>) => unknown;
@@ -37,6 +44,10 @@ export interface Column {
   /** Field names that feed it, for the Updated tag after a conflict. */
   keys: string[];
   value: (x: ContentItem) => string;
+  /** Shown as a coloured pill with this tone. */
+  pill?: (x: ContentItem) => string;
+  /** Dates and short values stay on one line; the main column takes the squeeze. */
+  nowrap?: boolean;
 }
 
 export interface Area {
@@ -60,6 +71,8 @@ export interface Area {
   facts: Column[];
   name: (x: ContentItem) => string;
   fields?: Field[];
+  /** Has a picture (app content): thumbnail, preview, live-vs-pending and upload. */
+  image?: ImageSpec;
   /** New ones start as drafts that need publishing (posts, events, app content, advisories). */
   drafts?: boolean;
   /** Who may add new ones (null: nobody here) and edit. */
@@ -79,6 +92,9 @@ const live = (x: ContentItem) => ((x['live'] ?? {}) as Record<string, unknown>);
 const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
 const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
+/** The backend's advisory levels, in words. */
+export const levelLabel = (x: ContentItem) => ({ info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' })[s(x['level'])] ?? s(x['level']);
+const audienceOf = (x: ContentItem) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ') : 'the Whole LGU');
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const BRGY = BARANGAYS.map((b) => b.name);
 
@@ -88,12 +104,12 @@ export function appStatus(x: ContentItem): string {
 }
 
 const publishing = (noun: string, need = 'Publish'): Action[] => [
-  { verb: 'publish', label: 'Publish', need, when: (x) => x.status === 'Draft', done: `The ${noun} is published. Residents see it in the app now.` },
+  { verb: 'publish', label: 'Publish', need, primary: () => true, when: (x) => x.status === 'Draft', done: `The ${noun} is published. Residents see it in the app now.` },
   { verb: 'archive', label: 'Archive', need, when: (x) => x.status === 'Published', done: `The ${noun} is archived and no longer shown in the app.`, confirm: `Archive this ${noun}? Residents stop seeing it in the app. It stays on record here.` },
 ];
 
 const appContent = (noun: string, withHide: boolean): Action[] => [
-  { verb: 'publish', label: 'Publish', need: 'Publish', when: (x) => x.status === 'Draft' || x.status === 'Hidden' || !!x['has_unpublished'], done: `The ${noun} is live in the app.` },
+  { verb: 'publish', label: 'Publish', need: 'Publish', primary: (x) => !!x['has_unpublished'] || x.status === 'Draft', when: (x) => x.status === 'Draft' || x.status === 'Hidden' || !!x['has_unpublished'], done: `The ${noun} is live in the app.` },
   {
     verb: 'discard', label: 'Discard changes', need: 'Publish', danger: true, when: (x) => !!x['has_unpublished'] && !!x['live'],
     done: 'The unpublished changes were discarded. The live copy is unchanged.',
@@ -116,7 +132,7 @@ export const AREAS: Record<string, Area> = {
       { label: 'Title', keys: ['title'], value: (x) => s(x['title']) },
       { label: 'Kind', keys: ['kind'], value: (x) => s(x['kind']) },
       { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None') },
-      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
+      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']), nowrap: true },
     ],
     facts: [
       { label: 'Kind', keys: ['kind'], value: (x) => s(x['kind']) },
@@ -129,8 +145,8 @@ export const AREAS: Record<string, Area> = {
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 200 },
       { key: 'kind', label: 'Kind', type: 'select', options: ['Abiso', 'Programa', 'Barangay'] },
-      { key: 'category', label: 'Category', type: 'text', max: 60, hint: 'For example health, environment.' },
-      { key: 'barangay', label: 'Barangay (blank for the whole LGU)', type: 'select', options: ['', ...BRGY] },
+      { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category' },
+      { key: 'barangay', label: 'Barangay', type: 'select', options: ['', ...BRGY], blank: 'Whole LGU' },
       { key: 'official', label: 'Official', type: 'text', max: 120 },
       { key: 'author', label: 'Author', type: 'text', max: 120 },
       { key: 'body', label: 'Text', type: 'textarea', required: true, min: 1, max: 10000 },
@@ -148,7 +164,7 @@ export const AREAS: Record<string, Area> = {
     name: (x) => s(x['title']),
     columns: [
       { label: 'Event', keys: ['title'], value: (x) => s(x['title']) },
-      { label: 'Date', keys: ['starts_on', 'ends_on'], value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : '') },
+      { label: 'Date', keys: ['starts_on', 'ends_on'], value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : ''), nowrap: true },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
       { label: 'Interested', keys: [], value: (x) => s(x['interested'] ?? 0) },
     ],
@@ -166,7 +182,7 @@ export const AREAS: Record<string, Area> = {
       { key: 'ends_on', label: 'Ends on (optional)', type: 'date' },
       { key: 'time_label', label: 'Time', type: 'text', max: 60, hint: 'For example 8:00 AM.' },
       { key: 'venue', label: 'Venue', type: 'text', required: true, min: 2, max: 200 },
-      { key: 'category', label: 'Category', type: 'text', max: 60 },
+      { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category' },
       { key: 'is_free', label: 'Free to attend', type: 'check' },
       { key: 'summary', label: 'Summary', type: 'textarea', max: 2000 },
     ],
@@ -179,6 +195,7 @@ export const AREAS: Record<string, Area> = {
   },
   banners: {
     key: 'banners', drafts: true, tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
+    image: { ratio: '16 / 9', purpose: 'banner', shape: 16 / 9, guidance: 'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.' },
     name: (x) => s(shown(x)['alt']),
     columns: [
       { label: 'Banner', keys: ['alt'], value: (x) => s(shown(x)['alt']) },
@@ -206,6 +223,7 @@ export const AREAS: Record<string, Area> = {
   },
   posters: {
     key: 'posters', drafts: true, tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
+    image: { ratio: '3 / 4', purpose: 'poster', shape: 3 / 4, guidance: 'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.' },
     name: (x) => s(shown(x)['title']),
     columns: [
       { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
@@ -235,6 +253,7 @@ export const AREAS: Record<string, Area> = {
   },
   welcome: {
     key: 'welcome', drafts: true, tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
+    image: { ratio: '9 / 19.5', purpose: 'banner', shape: 9 / 19.5, guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
@@ -353,7 +372,7 @@ export const AREAS: Record<string, Area> = {
     name: (x) => s(x['title']),
     columns: [
       { label: 'Advisory', keys: ['title'], value: (x) => s(x['title']) },
-      { label: 'Level', keys: ['level'], value: (x) => ({ info: 'Information', warning: 'Warning', danger: 'Danger' })[s(x['level'])] ?? s(x['level']) },
+      { label: 'Level', keys: ['level'], value: (x) => levelLabel(x), pill: (x) => ({ info: 'blue', warning: 'gold', danger: 'rose' })[s(x['level'])] ?? 'slate', nowrap: true },
       { label: 'For', keys: ['audience_barangays'], value: (x) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? (x['audience_barangays'] as string[]).join(', ') : 'Whole LGU') },
       { label: 'Until', keys: ['expires_at'], value: (x) => (x['expires_at'] ? manilaDate(s(x['expires_at'])) : 'No end date') },
     ],
@@ -372,7 +391,14 @@ export const AREAS: Record<string, Area> = {
     editable: (x) => x.status !== 'Archived',
     values: (x) => ({ title: x['title'] ?? '', level: x['level'] ?? 'info', expires_at: s(x['expires_at']).slice(0, 10), audience_barangays: lines(x['audience_barangays'] ?? []).join('\n'), body: x['body'] ?? '' }),
     body: (v) => ({ title: s(v['title']).trim(), level: v['level'] || 'info', expires_at: v['expires_at'] ? s(v['expires_at']) + 'T15:59:59.000Z' : null, audience_barangays: lines(v['audience_barangays']), body: s(v['body']).trim() }),
-    actions: publishing('advisory'),
+    actions: [
+      {
+        verb: 'publish', label: 'Publish', need: 'Publish', danger: true, primary: () => true, when: (x) => x.status === 'Draft',
+        done: 'The advisory is published. Residents get it now.',
+        confirm: (x) => `Send ${/^[aeiou]/i.test(levelLabel(x)) ? 'an' : 'a'} ${levelLabel(x)} to every resident in ${audienceOf(x)}? Residents can't mute advisories.`,
+      },
+      publishing('advisory')[1],
+    ],
     empty: 'No advisories yet.',
   },
   ids: {

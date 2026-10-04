@@ -15,12 +15,13 @@ export const CONTENT = (): Record<string, ContentItem[]> => ({
   events: [{ id: 'e1', title: 'Eye screening', starts_on: '2026-10-07', ends_on: null, time_label: '8:00 AM', venue: 'Covered court', category: 'health', is_free: true, summary: null, status: 'Published', published_at: T0, updated_at: T0, version: 1, interested: 3 }],
   banners: [
     { id: 'b1', kind: 'banner', key: '1', live: { alt: 'The MILAGROS letters', caption: 'Landmark', photo_file_id: null, link: null }, draft: null, status: 'Live', sort: 0, has_unpublished: false, version: 1 },
-    { id: 'b2', kind: 'banner', key: '2', live: { alt: 'Park Naton', caption: '', photo_file_id: null, link: null }, draft: { alt: 'Park Naton at dusk', caption: '', photo_file_id: null, link: null }, status: 'Live', sort: 1, has_unpublished: true, version: 2 },
+    { id: 'b2', kind: 'banner', key: '2', live: { alt: 'Park Naton', caption: '', photo_file_id: 'f-live', link: null }, draft: { alt: 'Park Naton at dusk', caption: '', photo_file_id: 'f-new', link: null }, status: 'Live', sort: 1, has_unpublished: true, version: 2 },
   ],
   incidents: [
     { id: 'i1', ref: 'INC-2026-0001', type: 'flood', title: 'Flooding', severity: 'High', barangay: 'Tawad', sitio: 'Proper', description: 'Water up to the knees.', status: 'New', reporter_name: 'Lorna Dizon', history: [{ what: 'Reported', by: 'Lorna Dizon', at: T0 }], created_at: T0, version: 1 },
     { id: 'i2', ref: 'INC-2026-0002', type: 'fire', title: 'Fire', severity: 'High', barangay: 'Bacolod', sitio: '', description: 'Grass fire.', status: 'New', reporter_name: 'Teodoro Manalo', history: [], created_at: T0, version: 1 },
   ],
+  advisories: [{ id: 'a1', title: 'Gale warning', body: 'Small boats stay ashore.', level: 'warning', audience_barangays: [], expires_at: null, status: 'Draft', updated_at: T0, version: 1 }],
   hotlines: [{ id: 'h1', name: 'Emergency', office: 'National', number: '911', kind: 'emergency', source: 'EO 56', shown: true, sort: 0, updated_at: T0 }],
   ids: [{ id: 'r1', number: 'MM-RES-2024-9101', holder_name: 'Rosario Villanueva', barangay: 'Tawad', status: 'Active', issued_at: T0, valid_until: '2029-10-04', generation: 1, suspended_reason: null, history: [{ what: 'Issued', by: 'System', at: T0 }], version: 1 }],
 });
@@ -30,6 +31,7 @@ const PATHS: Record<string, { col: string; tab: string; item: string; write: str
   '/staff/events': { col: 'events', tab: 'balita', item: 'Events', write: 'Write', publish: 'Publish' },
   '/staff/banners': { col: 'banners', tab: 'app-content', item: 'Home banners', write: 'Edit', publish: 'Publish' },
   '/staff/incidents': { col: 'incidents', tab: 'sakuna', item: 'Incident reports', write: 'Respond', publish: 'Respond', scoped: true },
+  '/staff/advisories': { col: 'advisories', tab: 'sakuna', item: 'Advisories & alerts', write: 'Publish', publish: 'Publish' },
   '/staff/hotlines': { col: 'hotlines', tab: 'sakuna', item: 'Hotlines', write: 'Publish', publish: 'Publish' },
   '/staff/resident-ids': { col: 'ids', tab: 'digital-id', item: 'Milagros Resident ID', write: 'Issue', publish: 'Suspend', scoped: true },
 };
@@ -53,7 +55,17 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
     x.updated_at = new Date(Date.parse(String(x.updated_at ?? T0)) + 60_000).toISOString();
   };
 
+  const files: { id: string; purpose: string }[] = [];
   api.on((c) => {
+    // Pictures: uploads and signed URLs (app content).
+    if (c.method === 'POST' && c.path === '/files') {
+      const f = { id: 'f-up-' + n++, purpose: String((c.body as FormData).get('purpose')) };
+      files.push(f);
+      return { status: 201, body: { id: f.id, purpose: f.purpose, mime: 'image/jpeg', size: 1000, width: 1200, height: 900 } };
+    }
+    let fm: RegExpExecArray | null;
+    if (c.method === 'GET' && (fm = /^\/files\/([^/]+)\/url$/.exec(c.path))) return { status: 200, body: { url: 'http://files.test/' + fm[1], path: '/api/v1/files/' + fm[1] + '/raw?sig=x', expires_at: '2099-01-01T00:00:00.000Z' } };
+    if (c.method === 'GET' && c.path === '/staff/categories') return { status: 200, body: { items: [{ id: 'c1', key: 'health', name: 'Health', status: 'Active' }, { id: 'c2', key: 'notice', name: 'Notice', status: 'Active' }, { id: 'c3', key: 'old', name: 'Old', status: 'Hidden' }] } };
     const base = Object.keys(PATHS).find((p) => c.path === p || c.path.startsWith(p + '/'));
     if (!base) return undefined;
     const me = meOf(c);
@@ -133,6 +145,7 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
 
   return {
     db,
+    files,
     /** Someone else edits a row (bumps its version / update time). */
     touch(col: string, id: string, change: Record<string, unknown>) {
       const x = db[col].find((r) => r.id === id)!;

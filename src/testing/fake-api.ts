@@ -119,7 +119,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     if (!full.startsWith(base)) throw new TypeError('fetch failed');
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries((init.headers ?? {}) as Record<string, string>)) headers[k.toLowerCase()] = v;
-    const call: Call = { method: init.method ?? 'GET', path: full.slice(base.length), headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined, search: url.search };
+    const call: Call = { method: init.method ?? 'GET', path: full.slice(base.length), headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body instanceof FormData ? init.body : undefined, search: url.search };
     calls.push(call);
     const r = route(call)!;
     return json(r.status, r.body, r.headers);
