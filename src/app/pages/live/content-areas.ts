@@ -66,6 +66,8 @@ export interface Area {
   noun: string;
   /** Has its own `GET path/:id` (re-read before a write uses it). */
   hasOne?: boolean;
+  /** The write carries its own `version` (incident moves); no `expected_version` is added. */
+  ownVersion?: boolean;
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
   scoped?: boolean;
   search?: boolean;
@@ -263,7 +265,7 @@ export const AREAS: Record<string, Area> = {
   },
   welcome: {
     key: 'welcome', drafts: true, tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
-    image: { ratio: '9 / 19.5', purpose: 'banner', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
+    image: { ratio: '9 / 19.5', purpose: 'welcome_screen', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
@@ -287,7 +289,7 @@ export const AREAS: Record<string, Area> = {
     empty: 'No welcome screens.',
   },
   incidents: {
-    key: 'incidents', tab: 'sakuna', sub: 'incident-reports', item: 'Incident reports', path: '/staff/incidents', title: 'Incident reports', noun: 'report', hasOne: true, scoped: true, search: true,
+    key: 'incidents', tab: 'sakuna', sub: 'incident-reports', item: 'Incident reports', path: '/staff/incidents', title: 'Incident reports', noun: 'report', hasOne: true, ownVersion: true, scoped: true, search: true,
     statuses: ['All', 'New', 'Acknowledged', 'Closed'],
     name: (x) => s(x['ref']) + ' · ' + s(x['title']),
     columns: [

@@ -74,7 +74,7 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(fc.db['posts'].find((x) => x.id === id)!.status).toBe('Published');
   });
 
-  it('re-reads before saving and stops with the yellow warning and Updated tags when someone else changed the post', async () => {
+  it('sends the version it saw and, on a conflict, reloads the post with the yellow warning and Updated tags (v1.1.3)', async () => {
     const { settle, text, click, type, body } = await open('editor1', '/balita/balita-posts');
     await settle(() => text().includes('Free rabies shots'));
     click('Free rabies shots');
@@ -83,7 +83,9 @@ describe('A4 content pages from the server (API mode)', () => {
     fc.touch('posts', 'p2', { title: 'Free anti-rabies shots', category: 'pets' });
     click('Save changes');
     await settle(() => text().includes('Someone else changed this post while you had it open.'));
-    expect(calls('/staff/posts/p2', 'PATCH').length).toBe(0); // nothing overwritten
+    expect(calls('/staff/posts/p2', 'PATCH')[0].body).toMatchObject({ expected_version: 1 }); // refused: 409 VERSION_CONFLICT
+    expect(fc.db['posts'].find((x) => x.id === 'p2')!['title']).toBe('Free anti-rabies shots'); // nothing overwritten
+    expect(calls('/staff/posts/p2').length).toBe(1); // reloaded through the single GET, not the list
     expect(body.querySelector('.note.warn')).toBeTruthy();
     const tagged = Array.from(body.querySelectorAll('.upd')).map((t) => t.closest('td, dd')!.textContent!.replace(/\s+/g, ' ').trim());
     expect(tagged.some((t) => t.startsWith('Free anti-rabies shots'))).toBe(true);
@@ -93,7 +95,7 @@ describe('A4 content pages from the server (API mode)', () => {
     type('Title', 'Free anti-rabies shots for pets');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/posts/p2', 'PATCH')[0].body).toMatchObject({ title: 'Free anti-rabies shots for pets', category: 'pets' });
+    expect(calls('/staff/posts/p2', 'PATCH')[1].body).toMatchObject({ title: 'Free anti-rabies shots for pets', category: 'pets', expected_version: 2 });
   });
 
   it('deletes a draft only after the danger confirm', async () => {
@@ -154,7 +156,7 @@ describe('A4 content pages from the server (API mode)', () => {
     click('Acknowledge');
     await settle(() => text().includes('Acknowledged. The resident sees'));
     expect(calls('/staff/incidents/i1/transition', 'POST')[0].body).toEqual({ to: 'Acknowledged', version: 1 });
-    expect(calls('/staff/incidents/i1').length).toBeGreaterThan(0); // re-read through its own GET
+    expect(calls('/staff/incidents/i1').length).toBe(0); // no re-read before writing: the server checks the version
     click('Close');
     expect((find('Close', '[role=alertdialog] button') as HTMLButtonElement).disabled).toBe(true);
     type('What was done', 'Pumped out; road open again.');
@@ -172,17 +174,17 @@ describe('A4 content pages from the server (API mode)', () => {
     fc.touch('ids', 'r1', { valid_until: '2030-01-01' });
     click('Suspend', '[role=alertdialog] button');
     await settle(() => text().includes('Someone else changed this Resident ID'));
-    expect(calls('/staff/resident-ids/r1/suspend', 'POST').length).toBe(0);
+    expect(calls('/staff/resident-ids/r1/suspend', 'POST')[0].body).toEqual({ reason: 'Reported lost by the holder.', expected_version: 1 }); // refused
     expect(text()).toContain('1 Jan 2030');
     click('Suspend');
     type('Why is it suspended?', 'Reported lost by the holder.');
     click('Suspend', '[role=alertdialog] button');
     await settle(() => text().includes('The ID is suspended.'));
-    expect(calls('/staff/resident-ids/r1/suspend', 'POST')[0].body).toEqual({ reason: 'Reported lost by the holder.' });
+    expect(calls('/staff/resident-ids/r1/suspend', 'POST')[1].body).toEqual({ reason: 'Reported lost by the holder.', expected_version: 2 });
     expect(text()).toContain('Reinstate');
   });
 
-  it('guards hotline edits by their update time (no version on the server)', async () => {
+  it('guards hotline edits by version (v1.1.3)', async () => {
     const { settle, text, click, type, find } = await open('sa', '/sakuna/hotlines');
     await settle(() => !!find('Emergency'));
     click('Emergency');
@@ -191,7 +193,8 @@ describe('A4 content pages from the server (API mode)', () => {
     fc.touch('hotlines', 'h1', { number: '911 / 117' });
     click('Save changes');
     await settle(() => text().includes('Someone else changed this hotline'));
-    expect(calls('/staff/hotlines/h1', 'PATCH').length).toBe(0);
+    expect(calls('/staff/hotlines/h1', 'PATCH')[0].body).toMatchObject({ number: '112', expected_version: 1 });
+    expect(fc.db['hotlines'][0]['number']).toBe('911 / 117');
     expect(text()).toContain('911 / 117');
   });
 });
@@ -236,13 +239,13 @@ describe('A4 review fixes (Ericson)', () => {
     expect(thumbs.map((t) => t.style.aspectRatio.replace(/\s/g, ''))).toEqual(['16/9', '16/9']);
     expect(thumbs[0].textContent).toContain('No image yet'); // b1 has no picture
     expect(thumbs[0].querySelector('[title]')!.getAttribute('title')).toBe('Image not available yet');
-    expect(body.querySelector<HTMLImageElement>('td.pic img')!.src).toContain('/api/v1/files/f-new/raw');
+    expect(body.querySelector<HTMLImageElement>('td.pic img')!.src).toBe('http://files.test/signed/f-new'); // photo.draft.url (v1.1.3)
     click('Park Naton at dusk');
     await settle(() => body.querySelectorAll('.pair img').length === 2);
     expect(text()).toContain('Live in the app');
     expect(text()).toContain('Not published yet');
     const imgs = Array.from(body.querySelectorAll<HTMLImageElement>('.pair img')).map((i) => i.src);
-    expect(imgs[0]).toContain('f-live');
+    expect(imgs[0]).toContain('/api/v1/public-files/f-live'); // live picture of a Live banner: its public path
     expect(imgs[1]).toContain('f-new');
     expect(find('Publish')!.classList.contains('primary')).toBe(true); // unpublished changes: the main step
     const title = body.querySelector('.side .title')!;
@@ -303,6 +306,24 @@ describe('A4 review fixes (Ericson)', () => {
     await settle(() => text().includes('Free rabies shots') && text().includes('Health'));
     expect(text()).toContain('Environment'); // not offered by the server: title case
     expect(text()).toContain('2 posts');
+  });
+
+  it('sends expected_version in the query on bodiless verbs, pages the list, and refetches an item whose signed link expired (v1.1.3)', async () => {
+    for (let i = 0; i < 55; i++) fc.db['posts'].push({ id: 'pp' + i, kind: 'Abiso', title: 'Notice ' + i, body: 'x', category: null, barangay: null, status: 'Draft', updated_at: '2026-09-20T01:00:00.000Z', version: 1 });
+    fc.expireLinks('2000-01-01T00:00:00.000Z');
+    const { settle, body, click, text, harness } = await open('editor1', '/balita/balita-posts');
+    await settle(() => text().includes('Show more'));
+    expect(body.querySelectorAll('tbody tr').length).toBe(50);
+    click('Show more');
+    await settle(() => body.querySelectorAll('tbody tr').length === 57);
+    expect(text()).not.toContain('Show more');
+    click('Free rabies shots');
+    click('Publish');
+    await settle(() => text().includes('The post is published.'));
+    expect(calls('/staff/posts/p2/publish', 'POST')[0].search).toContain('expected_version=1');
+    // Banners: the draft picture's signed link has already expired, so the banner is fetched again.
+    await harness.navigateByUrl('/app-content/home-banners');
+    await settle(() => calls('/staff/banners/b2').length > 0);
   });
 
   it('keeps Suspend off until a reason is typed', async () => {

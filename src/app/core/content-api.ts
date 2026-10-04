@@ -5,9 +5,10 @@ import { ApiClient, ApiError } from './api-client';
  * A4 content from the backend (API mode): Balita posts and events, app content (banners, pop-up posters, welcome
  * screens), Sakuna (incidents, hotlines, evacuation centres, advisories) and Resident IDs.
  *
- * Only an incident move takes a `version` on the server. Every other write here has no version guard, so the
- * portal re-reads the record just before writing and stops with {@link StaleError} when it changed since the
- * person opened it (check-then-write: it narrows the window but is not atomic; a backend need).
+ * Backend 1.1.3 guards every write with the version read: `expected_version` in the body where there is one (PATCH,
+ * reissue, suspend), in the query for bodiless verbs and DELETE; incident moves send `version` in their body. A 409
+ * (VERSION_CONFLICT, or STALE) means someone else got there first: {@link ContentApi.guarded} fetches the record again
+ * through its single GET and throws {@link StaleError} with what changed, for the yellow warning and Updated tags.
  */
 export interface ContentItem {
   id: string;
@@ -20,6 +21,8 @@ export interface ContentItem {
 export interface ContentList {
   items: ContentItem[];
   counts?: Record<string, number>;
+  /** v1.1.3 paging (`limit` + `cursor`). */
+  next_cursor?: string | null;
 }
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -67,6 +70,15 @@ export function changedFields(before: ContentItem | null, after: ContentItem | n
   return out;
 }
 
+/** 409 for a version mismatch: VERSION_CONFLICT (v1.1.3 content), or STALE (incident moves, program windows until v1.1.4). */
+export function isVersionConflict(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && (e.code === 'VERSION_CONFLICT' || e.code === 'STALE');
+}
+
+function withVersion(body: Record<string, unknown>, v: number | undefined): Record<string, unknown> {
+  return v === undefined ? body : { ...body, expected_version: v };
+}
+
 @Injectable({ providedIn: 'root' })
 export class ContentApi {
   private readonly api = inject(ApiClient);
@@ -80,33 +92,41 @@ export class ContentApi {
   create(path: string, body: unknown): Promise<ContentItem> {
     return this.api.post<ContentItem>(path, body);
   }
-  patch(path: string, id: string, body: unknown): Promise<ContentItem> {
-    return this.api.patch<ContentItem>(path + '/' + encodeURIComponent(id), body);
+  /** `expectedVersion` goes in the body. */
+  patch(path: string, id: string, body: Record<string, unknown>, expectedVersion?: number): Promise<ContentItem> {
+    return this.api.patch<ContentItem>(path + '/' + encodeURIComponent(id), withVersion(body, expectedVersion));
   }
-  act(path: string, id: string, verb: string, body: unknown = {}): Promise<ContentItem> {
-    return this.api.post<ContentItem>(path + '/' + encodeURIComponent(id) + '/' + verb, body);
+  /** A verb with a body carries `expectedVersion` in it; a bodiless one in the query. */
+  act(path: string, id: string, verb: string, body?: Record<string, unknown>, expectedVersion?: number): Promise<ContentItem> {
+    const url = path + '/' + encodeURIComponent(id) + '/' + verb;
+    if (body) return this.api.post<ContentItem>(url, withVersion(body, expectedVersion));
+    return this.api.post<ContentItem>(url, {}, expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {});
   }
-  remove(path: string, id: string): Promise<unknown> {
-    return this.api.delete(path + '/' + encodeURIComponent(id));
+  remove(path: string, id: string, expectedVersion?: number): Promise<unknown> {
+    return this.api.delete(path + '/' + encodeURIComponent(id), expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {});
   }
 
-  /** The server's current copy: its own GET where there is one, else from the list. Null when it is gone. */
-  async fresh(path: string, id: string, hasOne: boolean): Promise<ContentItem | null> {
-    if (hasOne) {
-      try {
-        return await this.one(path, id);
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) return null;
-        throw e;
-      }
+  /** The server's current copy through its single GET (v1.1.3). Null when it is gone. */
+  async fresh(path: string, id: string): Promise<ContentItem | null> {
+    try {
+      return await this.one(path, id);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
     }
-    return (await this.list(path)).items.find((x) => x.id === id) ?? null;
   }
 
-  /** Re-reads the record and runs `write` only when it is still the revision the person saw. */
-  async guarded<T>(path: string, seen: ContentItem, hasOne: boolean, write: () => Promise<T>): Promise<T> {
-    const now = await this.fresh(path, seen.id, hasOne);
-    if (!now || stamp(now) !== stamp(seen)) throw new StaleError(now, changedFields(seen, now));
-    return write();
+  /**
+   * Runs a version-guarded write. On a 409 conflict (VERSION_CONFLICT or STALE) or a 404 the record is read again and
+   * {@link StaleError} says what changed (or that it is gone).
+   */
+  async guarded<T>(path: string, seen: ContentItem, write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (e) {
+      if (!(e instanceof ApiError) || !(isVersionConflict(e) || e.status === 404)) throw e;
+      const now = await this.fresh(path, seen.id);
+      throw new StaleError(now, changedFields(seen, now));
+    }
   }
 }

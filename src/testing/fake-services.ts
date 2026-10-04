@@ -210,8 +210,12 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
           bump(r, 'Rejected', me.person.name, text('reason'));
         } else if (step.to === 'Released') {
           if (text('released_to').length < 3) return envelope(400, 'RELEASED_TO_REQUIRED', 'Name the person who received it');
-          if (b['id_checked'] !== true && text('claim_code').replace(/-/g, '') !== 'ABCD2345') return envelope(422, 'CLAIM_CODE_MISMATCH');
-          r.release = { ...r.release!, released_at: new Date().toISOString(), released_to: text('released_to'), released_by: me.person.name, method: b['id_checked'] ? 'id_checked' : 'claim_code' };
+          // v1.1.3: { id_type, last4 } instead of id_checked + remarks.
+          const idCheck = b['id_type'] ? { id_type: String(b['id_type']), last4: String(b['last4'] ?? '') } : null;
+          if (idCheck && !/^\d{4}$/.test(idCheck.last4)) return envelope(400, 'FULL_ID_NOT_ALLOWED', 'Do not enter the full ID number');
+          if (!idCheck && text('claim_code').replace(/-/g, '') !== 'ABCD2345') return envelope(422, 'CLAIM_CODE_MISMATCH');
+          const labels: Record<string, string> = { philsys: 'PhilSys National ID', umid: 'UMID' };
+          r.release = { ...r.release!, released_at: new Date().toISOString(), released_to: text('released_to'), released_by: me.person.name, method: idCheck ? 'id_checked' : 'claim_code', id_check: idCheck ? { ...idCheck, label: (labels[idCheck.id_type] ?? idCheck.id_type) + ' ending ' + idCheck.last4 } : null };
           bump(r, 'Released', me.person.name, 'Released to ' + text('released_to'));
         } else {
           if (step.to === 'Mark to Release') r.release = { expires_at: '2026-11-03T08:00:00.000Z', marked_at: new Date().toISOString(), released_at: null, released_by: null, released_to: null, pickup: 'Barangay Matanglad Hall', method: null };

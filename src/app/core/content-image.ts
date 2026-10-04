@@ -6,9 +6,11 @@ import type { ContentItem } from './content-api';
  * Pictures on app content (home banners, tab pop-up posters, welcome screens): the one place that knows where the
  * picture sits on a record, so the field can be rewired in one spot when backend v1.1.3 settles its name and shape.
  *
- * Today (backend 1.1.1) each copy (`live`, `draft`) carries `photo_file_id`: an upload made with
- * `POST /files` (purpose `banner` or `poster`, JPG/PNG/WebP up to 10 MB, scaled down to 1200 px on the long edge),
- * shown through a short-lived signed URL (`GET /files/:id/url`).
+ * Backend 1.1.3: each copy (`live`, `draft`) carries `photo_file_id` (written on create/edit), and the staff reply adds
+ * `photo: { live, draft }`, each `{ file_id, url, expires_at }`. A Live item's live picture has its public path
+ * (`expires_at: null`); a draft or hidden picture has a short-lived signed URL, so the item is fetched again when it
+ * expires. Uploads: `POST /files`, purpose `banner`, `poster` or `welcome_screen` (JPG/PNG/WebP up to 10 MB, scaled
+ * down to 1200 px on the long edge). Records without `photo` (older servers) fall back to `GET /files/:id/url`.
  */
 export const IMAGE_FIELD = 'photo_file_id';
 
@@ -17,8 +19,8 @@ export type ImageCopy = 'live' | 'draft';
 export interface ImageSpec {
   /** CSS aspect-ratio. */
   ratio: string;
-  /** Upload purpose on the server. */
-  purpose: 'banner' | 'poster';
+  /** Upload purpose on the server (v1.1.3 adds `welcome_screen`). */
+  purpose: 'banner' | 'poster' | 'welcome_screen';
   /** Size and shape advice shown in the editor. */
   guidance: string;
   /** Width / height the picture should have, for the "looks off" hint. */
@@ -27,13 +29,35 @@ export interface ImageSpec {
   shapeName: string;
 }
 
-/** The picture id on one copy of a record; the pending picture falls back to the live one when the draft keeps it. */
-export function imageOf(x: ContentItem | null | undefined, copy: ImageCopy = 'draft'): string | null {
+/** One picture as the server describes it (v1.1.3 `photo.live` / `photo.draft`). */
+export interface Photo {
+  fileId: string | null;
+  /** Ready to show: the public path or a signed URL. Null on older servers (sign it with `GET /files/:id/url`). */
+  url: string | null;
+  /** When a signed URL stops working (null: it does not expire). */
+  expiresAt: string | null;
+}
+
+/** The picture on one copy of a record; the pending picture falls back to the live one when there is no draft. */
+export function photoOf(x: ContentItem | null | undefined, copy: ImageCopy = 'draft'): Photo | null {
   if (!x) return null;
-  const live = x['live'] as Record<string, unknown> | null | undefined;
-  const draft = x['draft'] as Record<string, unknown> | null | undefined;
-  const pick = (c: Record<string, unknown> | null | undefined) => readImage(c?.[IMAGE_FIELD]);
-  return copy === 'live' ? pick(live) : draft ? pick(draft) : pick(live);
+  const which: ImageCopy = copy === 'live' || !x['draft'] ? 'live' : 'draft';
+  const photo = x['photo'] as Record<string, Record<string, unknown> | null> | null | undefined;
+  if (photo && typeof photo === 'object' && which in photo) {
+    const p = photo[which];
+    if (!p) return null;
+    const url = typeof p['url'] === 'string' && p['url'] ? (p['url'] as string) : null;
+    const fileId = typeof p['file_id'] === 'string' ? (p['file_id'] as string) : null;
+    return url || fileId ? { fileId, url, expiresAt: typeof p['expires_at'] === 'string' ? (p['expires_at'] as string) : null } : null;
+  }
+  const v = readImage((x[which] as Record<string, unknown> | null | undefined)?.[IMAGE_FIELD]);
+  return v ? (isImageUrl(v) ? { fileId: null, url: v, expiresAt: null } : { fileId: v, url: null, expiresAt: null }) : null;
+}
+
+/** What a thumbnail shows: the ready URL, else the file id to sign. */
+export function imageOf(x: ContentItem | null | undefined, copy: ImageCopy = 'draft'): string | null {
+  const p = photoOf(x, copy);
+  return p ? (p.url ?? p.fileId) : null;
 }
 
 /**
@@ -54,7 +78,10 @@ export const isImageUrl = (v: string) => /^(https?:)?\/\//.test(v) || v.startsWi
 
 /** The draft picture differs from the live one (an unpublished picture change). */
 export function pictureChanged(x: ContentItem | null | undefined): boolean {
-  return !!x?.['draft'] && !!x?.['live'] && imageOf(x, 'draft') !== imageOf(x, 'live');
+  if (!x?.['draft'] || !x?.['live']) return false;
+  const a = photoOf(x, 'draft');
+  const b = photoOf(x, 'live');
+  return (a?.fileId ?? a?.url ?? null) !== (b?.fileId ?? b?.url ?? null);
 }
 
 /** Puts a picture id into a write body. */
@@ -76,7 +103,7 @@ export class ContentImages {
 
   /** A URL the browser can show, cached until shortly before it expires. */
   async url(fileId: string): Promise<string> {
-    if (isImageUrl(fileId)) return fileId;
+    if (isImageUrl(fileId)) return this.resolve(fileId);
     const hit = this.urls.get(fileId);
     if (hit && hit.until > Date.now()) return hit.url;
     const r = await this.api.get<{ url: string; path: string; expires_at: string }>('/files/' + encodeURIComponent(fileId) + '/url');
@@ -85,6 +112,13 @@ export class ContentImages {
     const url = r.path ? new URL(r.path, apiBase.origin).toString() : r.url;
     this.urls.set(fileId, { url, until: Date.parse(r.expires_at) - 30_000 || Date.now() + 60_000 });
     return url;
+  }
+
+  /** A root-relative path (`/api/v1/public-files/…`) is on the API's origin, which may differ from the portal's. */
+  resolve(url: string): string {
+    if (!url.startsWith('/') || url.startsWith('//')) return url;
+    const apiBase = new URL(this.api.url('/'), typeof location !== 'undefined' ? location.href : 'http://localhost/');
+    return new URL(url, apiBase.origin).toString();
   }
 
   upload(file: File, purpose: string): Promise<Upload> {

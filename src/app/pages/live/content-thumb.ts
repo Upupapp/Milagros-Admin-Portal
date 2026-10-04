@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, output, signal } from '@angular/core';
 import { ContentImages } from '../../core/content-image';
 
 /**
@@ -10,7 +10,7 @@ import { ContentImages } from '../../core/content-image';
   host: { '[style.aspect-ratio]': 'ratio()', '[class.big]': 'big()' },
   template: `
     @if (src()) {
-      <img [src]="src()" [alt]="alt()" loading="lazy" (error)="src.set('')" />
+      <img [src]="src()" [alt]="alt()" loading="lazy" (error)="failed()" />
     } @else {
       <span class="none" [attr.title]="loading() ? null : 'Image not available yet'">{{ loading() ? 'Loading…' : big() ? 'Image not available yet' : 'No image yet' }}</span>
     }
@@ -28,14 +28,24 @@ export class ContentThumb {
   readonly ratio = input('16 / 9');
   readonly alt = input('');
   readonly big = input(false);
+  /** When a signed URL stops working (v1.1.3 `expires_at`). */
+  readonly expiresAt = input<string | null>(null);
+  /** The URL has expired or failed to load: the parent fetches the item again for fresh links. */
+  readonly stale = output<void>();
+  private warned = '';
   protected readonly src = signal('');
   protected readonly loading = signal(false);
 
   constructor() {
     effect(() => {
       const id = this.fileId();
+      const until = this.expiresAt();
       this.src.set('');
       if (!id) return;
+      if (until && Date.parse(until) <= Date.now() + 5_000) {
+        this.ask(id);
+        return;
+      }
       this.loading.set(true);
       this.images
         .url(id)
@@ -43,5 +53,18 @@ export class ContentThumb {
         .catch(() => this.src.set(''))
         .finally(() => this.loading.set(false));
     });
+  }
+
+  protected failed() {
+    this.src.set('');
+    const id = this.fileId();
+    if (id) this.ask(id);
+  }
+
+  /** Once per link: ask the parent for a fresh copy of the item. */
+  private ask(id: string) {
+    if (this.warned === id) return;
+    this.warned = id;
+    this.stale.emit();
   }
 }

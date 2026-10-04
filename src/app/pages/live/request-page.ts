@@ -6,7 +6,7 @@ import { AccessService } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { humanDates, manilaDate } from '../../core/residents-api';
-import { REQUEST_COPY, RequestDetail, ServicesApi, Step, Transition, isConflict, requestTone } from '../../core/services-api';
+import { RELEASE_ID_TYPES, REQUEST_COPY, RequestDetail, ServicesApi, Step, Transition, isConflict, requestTone } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { REQUEST_STAGES, stageOf } from '../../core/workflow';
 import { NotHere } from '../not-here';
@@ -78,7 +78,7 @@ export function requestError(e: unknown): string {
                 <div class="note warn"><b>Reason given to the resident:</b> {{ j.reason }}@if (j.guidance) { <br /><b>What they can do:</b> {{ j.guidance }} }</div>
               }
               @if (d.release; as rel) {
-                @if (rel.released_at) { <div class="note ok">Released to {{ rel.released_to }} on {{ date(rel.released_at) }} by {{ rel.released_by }}{{ rel.method === 'id_checked' ? ' after an ID check' : ' with the claim code' }}.</div> }
+                @if (rel.released_at) { <div class="note ok">Released to {{ rel.released_to }} on {{ date(rel.released_at) }} by {{ rel.released_by }}{{ rel.id_check ? ' after checking their ' + rel.id_check.label : rel.method === 'id_checked' ? ' after an ID check' : ' with the claim code' }}.</div> }
                 @else { <div class="note">Ready for pickup at {{ rel.pickup }}. The resident has a claim code in the app@if (rel.expires_at) {, valid until {{ date(rel.expires_at) }}}.</div> }
               }
             }
@@ -181,7 +181,7 @@ export function requestError(e: unknown): string {
                   <label class="opt"><input type="radio" name="how" [checked]="idChecked()" (change)="idChecked.set(true)" />I checked a valid ID instead</label>
                   @if (idChecked()) {
                     <div class="wrap" style="gap: var(--s-2)">
-                      <label class="field" style="flex: 1 1 180px">ID shown<select (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t) { <option [value]="t" [selected]="idType() === t">{{ t }}</option> }</select></label>
+                      <label class="field" style="flex: 1 1 180px">ID shown<select (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t.key) { <option [value]="t.key" [selected]="idType() === t.key">{{ t.label }}</option> }</select></label>
                       <label class="field" style="flex: 0 1 140px">Last 4 digits<input type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
                     </div>
                   }
@@ -247,7 +247,7 @@ export class LiveRequestPage {
   protected readonly idChecked = signal(false);
   protected readonly idType = signal('');
   protected readonly last4 = signal('');
-  protected readonly idTypes = ['PhilSys', "Driver's license", 'UMID', 'Passport', 'Other'];
+  protected readonly idTypes = RELEASE_ID_TYPES;
   protected readonly amount = signal('');
   protected readonly method = signal<'Onsite' | 'GCash' | 'Maya'>('Onsite');
   protected readonly methods = ['Onsite', 'GCash', 'Maya'] as const;
@@ -359,8 +359,8 @@ export class LiveRequestPage {
       case 'flag': body.requirement = this.requirement(); body.reason = t; break;
       case 'release':
         body.released_to = this.releasedTo().trim();
-        // The server takes one remarks text for the ID check: "PhilSys · ••••9012" (only the last 4 digits are kept).
-        if (this.idChecked()) { body.id_checked = true; body.remarks = this.idType() + ' · ••••' + this.last4().trim(); } else body.claim_code = this.code().trim();
+        // v1.1.3: the ID type and only its last 4 digits (the server stores nothing more).
+        if (this.idChecked()) { body.id_type = this.idType(); body.last4 = this.last4().trim(); } else body.claim_code = this.code().trim();
         break;
       default: if (t) body.remarks = t;
     }

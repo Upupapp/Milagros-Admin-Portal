@@ -82,7 +82,7 @@ export interface RequestDetail extends RequestRow {
     rejected_by_user_id: string | null;
   } | null;
   /** The claim code is never shown to staff: the resident presents it at pickup. */
-  release: { expires_at: string | null; marked_at: string; released_at: string | null; released_by: string | null; released_to: string | null; pickup: string; method: 'claim_code' | 'id_checked' | null } | null;
+  release: { expires_at: string | null; marked_at: string; released_at: string | null; released_by: string | null; released_to: string | null; pickup: string; method: 'claim_code' | 'id_checked' | null; id_check?: { id_type: string; last4: string; label: string } | null } | null;
   rejection: { reason: string | null; guidance: string | null; rejected_at: string | null } | null;
   request?: { purpose?: string; office?: string; expectedDays?: string; fee?: string; appeal_until?: string | null; claim_code_expires_at?: string | null; [k: string]: unknown };
 }
@@ -97,7 +97,9 @@ export interface Transition {
   requirement?: string;
   released_to?: string;
   claim_code?: string;
-  id_checked?: boolean;
+  /** v1.1.3: the ID shown when there is no claim code (replaces the deprecated `id_checked` + remarks). */
+  id_type?: string;
+  last4?: string;
   grounds?: string;
 }
 
@@ -211,6 +213,13 @@ export interface WalkIn {
   remarks?: string;
 }
 
+/** The IDs an officer may record at release or payout when there is no claim code (backend 1.1.3 `id_type`). */
+export const RELEASE_ID_TYPES: { key: string; label: string }[] = [
+  ['philsys', 'PhilSys National ID'], ['drivers_license', "Driver's License"], ['passport', 'Passport'], ['umid', 'UMID'], ['sss', 'SSS ID'], ['gsis', 'GSIS ID'],
+  ['prc', 'PRC ID'], ['postal', 'Postal ID'], ['voters', "Voter's ID"], ['philhealth', 'PhilHealth ID'], ['tin', 'TIN ID'], ['pagibig', 'Pag-IBIG ID'],
+  ['senior', 'Senior Citizen ID'], ['pwd', 'PWD ID'], ['nbi', 'NBI Clearance'], ['resident_id', 'Milagros Resident ID'],
+].map(([key, label]) => ({ key, label }));
+
 /** Someone else changed the record since it was read (the request endpoints say STALE, the store VERSION_CONFLICT). */
 export function isConflict(e: unknown): boolean {
   return e instanceof ApiError && (e.code === 'STALE' || e.code === 'VERSION_CONFLICT' || e.code === 'SLOT_TAKEN');
@@ -225,6 +234,8 @@ export const REQUEST_COPY: Record<string, string> = {
   WRONG_LEVEL: 'This request is handled at another level (barangay or LGU office).',
   ALREADY_CLAIMED: 'Someone else is already working on this request.',
   CLAIM_CODE_MISMATCH: 'That claim code is not right. Ask the resident to show the code in their app.',
+  FULL_ID_NOT_ALLOWED: 'Do not enter the full ID number. Choose the ID type and type only its last 4 digits.',
+  CLAIM_CODE_REQUIRED: 'Enter the claim code from the resident\'s app, or record the ID check.',
   CLAIM_CODE_EXPIRED: 'That claim code has expired. Issue a new one; it goes to the resident.',
   RESIDENT_NOT_VERIFIED: 'Only verified residents can have walk-in requests.',
   SERVICE_CLOSED: 'This service is not taking requests right now.',

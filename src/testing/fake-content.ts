@@ -22,7 +22,7 @@ export const CONTENT = (): Record<string, ContentItem[]> => ({
     { id: 'i2', ref: 'INC-2026-0002', type: 'fire', title: 'Fire', severity: 'High', barangay: 'Bacolod', sitio: '', description: 'Grass fire.', status: 'New', reporter_name: 'Teodoro Manalo', history: [], created_at: T0, version: 1 },
   ],
   advisories: [{ id: 'a1', title: 'Gale warning', body: 'Small boats stay ashore.', level: 'warning', audience_barangays: [], expires_at: null, status: 'Draft', updated_at: T0, version: 1 }],
-  hotlines: [{ id: 'h1', name: 'Emergency', office: 'National', number: '911', kind: 'emergency', source: 'EO 56', shown: true, sort: 0, updated_at: T0 }],
+  hotlines: [{ id: 'h1', name: 'Emergency', office: 'National', number: '911', kind: 'emergency', source: 'EO 56', shown: true, sort: 0, updated_at: T0, version: 1 }],
   ids: [{ id: 'r1', number: 'MM-RES-2024-9101', holder_name: 'Rosario Villanueva', barangay: 'Tawad', status: 'Active', issued_at: T0, valid_until: '2029-10-04', generation: 1, suspended_reason: null, history: [{ what: 'Issued', by: 'System', at: T0 }], version: 1 }],
 });
 
@@ -38,8 +38,9 @@ const PATHS: Record<string, { col: string; tab: string; item: string; write: str
 
 /**
  * Adds the A4 content routes to a {@link fakeBackend}: lists (status, q, barangay; scoped collections limited to the
- * caller's barangays), create, patch, delete and the verbs. Only incident moves check `version` (409 STALE), as on the
- * server. `touch` changes a row as someone else would. Specs only.
+ * caller's barangays; `limit`/`cursor` paging), single GETs, create, patch, delete and the verbs. Like backend 1.1.3,
+ * writes check `expected_version` (body or query; 409 VERSION_CONFLICT), incident moves check `version` (409 STALE),
+ * and app content replies carry `photo { live, draft }`. `touch` changes a row as someone else would. Specs only.
  */
 export function fakeContent(api: ReturnType<typeof fakeBackend>) {
   const db = CONTENT();
@@ -56,6 +57,19 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
   };
 
   const files: { id: string; purpose: string }[] = [];
+  /** Signed links handed out from now on expire at this time (specs set it in the past to test the refetch). */
+  let signedUntil = '2099-01-01T00:00:00.000Z';
+  /** The reply shape: app content gains `photo { live, draft }` (public path for a Live item's live picture). */
+  const view = (x: ContentItem): ContentItem => {
+    const out = structuredClone(x);
+    if (!('live' in x)) return out;
+    const id = (c: unknown) => (c && typeof c === 'object' && typeof (c as Record<string, unknown>)['photo_file_id'] === 'string' ? ((c as Record<string, unknown>)['photo_file_id'] as string) : null);
+    const live = id(x['live']);
+    const draft = id(x['draft']);
+    const signed = (f: string) => ({ file_id: f, url: 'http://files.test/signed/' + f, expires_at: signedUntil });
+    out['photo'] = { live: live ? (x.status === 'Live' ? { file_id: live, url: '/api/v1/public-files/' + live, expires_at: null } : signed(live)) : null, draft: draft ? signed(draft) : null };
+    return out;
+  };
   api.on((c) => {
     // Pictures: uploads and signed URLs (app content).
     if (c.method === 'POST' && c.path === '/files') {
@@ -76,14 +90,16 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
     const rows = db[spec.col];
     const need = (a: string) => (can(p, spec.tab, spec.item, a) ? null : envelope(403, 'MISSING_ACTION', `Needs ${a} on ${spec.item}`));
     const rest = c.path.slice(base.length).split('/').filter(Boolean);
-    const b = (c.body ?? {}) as Record<string, unknown>;
+    const b = { ...((c.body ?? {}) as Record<string, unknown>) }; // a copy: the recorded call keeps what was sent
     if (!rest.length && c.method === 'GET') {
       const q = new URLSearchParams(c.search);
       const st = q.get('status');
       const text = (q.get('q') ?? '').toLowerCase();
       const brgy = q.get('barangay');
       const items = rows.filter((x) => (!spec.scoped || inScope(me, x['barangay'])) && (!st || x.status === st) && (!brgy || x['barangay'] === brgy) && (!text || JSON.stringify(x).toLowerCase().includes(text)));
-      return { status: 200, body: { items: structuredClone(items) } };
+      const from = Number(q.get('cursor') ?? 0);
+      const limit = q.get('limit') ? Number(q.get('limit')) : items.length;
+      return { status: 200, body: { items: items.slice(from, from + limit).map(view), next_cursor: items.length > from + limit ? String(from + limit) : null } };
     }
     if (!rest.length && c.method === 'POST') {
       const no = need(spec.write);
@@ -96,7 +112,12 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
     const x = rows.find((r) => r.id === rest[0] && (!spec.scoped || inScope(me, r['barangay'])));
     if (!x) return envelope(404, 'NOT_FOUND');
     const verb = rest[1];
-    if (!verb && c.method === 'GET') return { status: 200, body: structuredClone(x) };
+    if (!verb && c.method === 'GET') return { status: 200, body: view(x) };
+    // v1.1.3: expected_version in the body, or in the query for bodiless verbs and DELETE.
+    const evq = new URLSearchParams(c.search).get('expected_version');
+    const ev = b['expected_version'] ?? (evq === null ? undefined : Number(evq));
+    delete b['expected_version'];
+    if (ev !== undefined && ev !== x.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this; reload it');
     if (!verb && c.method === 'DELETE') {
       const no = need(spec.write);
       if (no) return no;
@@ -111,7 +132,7 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
         x['has_unpublished'] = true;
       } else Object.assign(x, b);
       bump(x);
-      return { status: 200, body: structuredClone(x) };
+      return { status: 200, body: view(x) };
     }
     if (c.method === 'POST' && verb) {
       if (spec.col === 'incidents') {
@@ -138,7 +159,7 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
         if (verb === 'discard') Object.assign(x, { draft: null, has_unpublished: false });
       }
       bump(x);
-      return { status: 200, body: structuredClone(x) };
+      return { status: 200, body: view(x) };
     }
     return undefined;
   });
@@ -147,6 +168,9 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
     db,
     files,
     /** Someone else edits a row (bumps its version / update time). */
+    expireLinks(at: string) {
+      signedUntil = at;
+    },
     touch(col: string, id: string, change: Record<string, unknown>) {
       const x = db[col].find((r) => r.id === id)!;
       Object.assign(x, change);

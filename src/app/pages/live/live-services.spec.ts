@@ -142,7 +142,8 @@ describe('services from the server (API mode, A3)', () => {
     expect(field('Released to')!.value).toBe('Lorna Dizon');
     (body.querySelectorAll<HTMLInputElement>('input[name=how]')[1]).click();
     await settle(() => !!field('ID shown'));
-    type(field('ID shown'), 'PhilSys');
+    type(field('ID shown'), 'philsys');
+    expect(Array.from((field('ID shown') as unknown as HTMLSelectElement).options).length).toBe(17); // Choose one + 16 server ID types
     expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
     type(field('Last 4 digits'), '12');
     expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true); // exactly 4 digits
@@ -154,10 +155,12 @@ describe('services from the server (API mode, A3)', () => {
     click('Release', 'button.btn.primary');
     await settle(() => text().includes('The resident was told it was released.'));
     const rel = calls('/staff/requests/req-tawad/transition', 'POST').pop()!.body as Record<string, unknown>;
-    expect(rel).toMatchObject({ to: 'Released', released_to: 'Lorna Dizon', id_checked: true, remarks: 'PhilSys · ••••9012' });
+    expect(rel).toMatchObject({ to: 'Released', released_to: 'Lorna Dizon', id_type: 'philsys', last4: '9012' });
+    expect(rel).not.toHaveProperty('id_checked');
+    expect(rel).not.toHaveProperty('remarks');
     expect(rel['claim_code']).toBeUndefined();
     click('Details');
-    expect(text()).toContain('after an ID check');
+    expect(text()).toContain('after checking their PhilSys National ID ending 9012'); // release.id_check.label
   });
 
   it('records an appeal with the grounds, and the decision needs a reason', async () => {

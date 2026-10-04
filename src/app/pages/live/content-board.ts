@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
-import { ContentImages, imageOf, pictureChanged, withImage } from '../../core/content-image';
+import { ContentImages, imageOf, photoOf, pictureChanged, withImage } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { manilaDate } from '../../core/residents-api';
@@ -20,6 +20,9 @@ import { ContentThumb } from './content-thumb';
  * actions and the editor. Writes re-read the record first and stop with the yellow warning and Updated tags when
  * someone else changed it.
  */
+/** Rows per page (v1.1.3 paging). */
+const PAGE = 50;
+
 @Component({
   selector: 'app-live-content-board',
   imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb],
@@ -45,7 +48,7 @@ import { ContentThumb } from './content-thumb';
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
           <h2 id="cb-h">{{ area.title }}</h2>
-          <span class="muted">{{ items().length }} {{ items().length === 1 ? area.noun : plural(area.noun) }}</span>
+          <span class="muted">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
         </div>
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (items().length) {
@@ -53,7 +56,7 @@ import { ContentThumb } from './content-thumb';
             <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
             <tbody>@for (x of items(); track x.id) {
               <tr [class.picked]="x.id === picked()?.id">
-                @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [ratio]="im.ratio" [alt]="area.name(x)" /></td> }
+                @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [alt]="area.name(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
                   <td [class.nowrap]="c.nowrap" [class.main]="first">
                     @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else if (c.pill) { <span [class]="'pill tone-' + c.pill(x)">{{ c.value(x) }}</span> } @else { {{ show(c, x) }} }
@@ -64,6 +67,7 @@ import { ContentThumb } from './content-thumb';
               </tr>
             }</tbody>
           </table></div>
+          @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button></div> }
         }
       </section>
 
@@ -112,11 +116,11 @@ import { ContentThumb } from './content-thumb';
           @if (area.image; as im) {
             @if (changedPicture(x)) {
               <div class="pair">
-                <figure><app-content-thumb [fileId]="img(x, 'live')" [ratio]="im.ratio" [big]="true" alt="Live in the app" /><figcaption>Live in the app</figcaption></figure>
-                <figure><app-content-thumb [fileId]="img(x, 'draft')" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
+                <figure><app-content-thumb [fileId]="img(x, 'live')" [expiresAt]="exp(x, 'live')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Live in the app" /><figcaption>Live in the app</figcaption></figure>
+                <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
               </div>
             } @else {
-              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" /></figure>
+              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" /></figure>
             }
           }
           <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
@@ -186,6 +190,13 @@ export class LiveContentBoard {
   protected readonly status = signal('All');
   protected readonly q = signal('');
   protected readonly items = signal<ContentItem[]>([]);
+  /** Cursor of the next page, when the list has more (v1.1.3). */
+  protected readonly next = signal<string | null>(null);
+  /** The whole filtered list's size when the server counted it, else what is loaded. */
+  protected readonly shownCount = computed(() => {
+    const c = this.counts()[this.status()];
+    return this.next() && typeof c === 'number' && !this.q().trim() ? c : this.items().length;
+  });
   protected readonly counts = signal<Record<string, number>>({});
   protected readonly loading = signal(false);
   protected readonly error = signal('');
@@ -231,16 +242,24 @@ export class LiveContentBoard {
     });
   }
 
-  async load() {
+  /** The next page (v1.1.3 paging). */
+  protected more() {
+    const c = this.next();
+    if (c) void this.load(c);
+  }
+
+  async load(cursor: string | null = null) {
     this.loading.set(true);
     this.error.set('');
     try {
       const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
-      const r = await this.api.list(this.area.path, { status: this.status() === 'All' ? undefined : this.status(), q: this.area.search ? this.q().trim() || undefined : undefined, barangay: scope });
-      this.items.set(r.items);
+      const r = await this.api.list(this.area.path, { status: this.status() === 'All' ? undefined : this.status(), q: this.area.search ? this.q().trim() || undefined : undefined, barangay: scope, limit: PAGE, cursor: cursor ?? undefined });
+      this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
+      this.next.set(r.next_cursor ?? null);
+      if (cursor) return;
       if (r.counts) this.counts.set(this.countsOf(r.counts));
       // No counts from the server (advisories): count the full list when it is shown.
-      else if (this.area.statuses && this.status() === 'All' && !this.q().trim()) {
+      else if (this.area.statuses && this.status() === 'All' && !this.q().trim() && !r.next_cursor) {
         const c: Record<string, number> = {};
         for (const st of this.area.statuses) if (st !== 'All') c[st] = r.items.filter((x) => x.status === st).length;
         this.counts.set(c);
@@ -248,7 +267,7 @@ export class LiveContentBoard {
       const p = this.picked();
       if (p) this.picked.set(r.items.find((x) => x.id === p.id) ?? null);
     } catch (e) {
-      this.items.set([]);
+      if (!cursor) this.items.set([]);
       this.error.set(describeError(e));
     } finally {
       this.loading.set(false);
@@ -308,6 +327,25 @@ export class LiveContentBoard {
 
   protected img(x: ContentItem, copy: 'live' | 'draft' = 'draft') {
     return imageOf(x, copy);
+  }
+  protected exp(x: ContentItem, copy: 'live' | 'draft' = 'draft') {
+    return photoOf(x, copy)?.expiresAt ?? null;
+  }
+  private readonly refetching = new Set<string>();
+  /** A signed picture link expired or failed: fetch the item again for fresh links (once per item at a time). */
+  protected async refetch(x: ContentItem) {
+    if (this.refetching.has(x.id)) return;
+    this.refetching.add(x.id);
+    try {
+      const fresh = await this.api.fresh(this.area.path, x.id);
+      if (!fresh) return;
+      this.items.update((all) => all.map((y) => (y.id === fresh.id ? fresh : y)));
+      if (this.picked()?.id === fresh.id) this.picked.set(fresh);
+    } catch {
+      // The placeholder stays; the next list load brings new links.
+    } finally {
+      setTimeout(() => this.refetching.delete(x.id), 10_000);
+    }
   }
   protected changedPicture(x: ContentItem) {
     return pictureChanged(x);
@@ -415,7 +453,7 @@ export class LiveContentBoard {
     const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
     const body = this.area.image ? withImage(raw, this.newImage()) : raw;
     await this.write(ed, async () => {
-      const saved = ed.id ? await this.api.guarded(this.area.path, ed, !!this.area.hasOne, () => this.api.patch(this.area.path, ed.id, body)) : await this.api.create(this.area.path, body);
+      const saved = ed.id ? await this.api.guarded(this.area.path, ed, () => this.api.patch(this.area.path, ed.id, body, this.versionOf(ed))) : await this.api.create(this.area.path, body);
       this.editing.set(null);
       return { saved, done: ed.id ? 'Changes saved.' : this.area.drafts ? `The ${this.area.noun} was saved as a draft.` : `The ${this.area.noun} was added.` };
     });
@@ -425,11 +463,17 @@ export class LiveContentBoard {
     const v: Record<string, unknown> = {};
     for (const f of a.ask ?? []) v[f.key] = this.askVals()[f.key] ?? f.options?.[0] ?? '';
     await this.write(x, async () => {
-      const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id) : this.api.act(this.area.path, x.id, a.verb, a.body ? a.body(x, v) : {}));
-      const saved = await this.api.guarded(this.area.path, x, !!this.area.hasOne, go);
+      const ev = this.versionOf(x);
+      const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id, ev) : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev));
+      const saved = await this.api.guarded(this.area.path, x, go);
       this.acting.set(null);
       return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
     });
+  }
+
+  /** The version the person saw, sent as `expected_version` (v1.1.3); incident moves carry their own. */
+  private versionOf(x: ContentItem): number | undefined {
+    return this.area.ownVersion || typeof x.version !== 'number' ? undefined : x.version;
   }
 
   private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>) {
