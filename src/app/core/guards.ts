@@ -3,11 +3,21 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AccessService, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
 
-/** The portal needs a signed-in person. */
-export const authGuard: CanActivateFn = () => (inject(AccessService).signedIn() ? true : inject(Router).createUrlTree(['/sign-in']));
+/** The portal needs a signed-in person. In API mode a saved session is checked with the server first. */
+export const authGuard: CanActivateFn = async () => {
+  const access = inject(AccessService);
+  const router = inject(Router);
+  await access.ready();
+  return access.signedIn() ? true : router.createUrlTree(['/sign-in']);
+};
 
 /** Someone already signed in skips the sign-in screen. */
-export const guestGuard: CanActivateFn = () => (inject(AccessService).signedIn() ? inject(Router).createUrlTree(['/']) : true);
+export const guestGuard: CanActivateFn = async () => {
+  const access = inject(AccessService);
+  const router = inject(Router);
+  await access.ready();
+  return access.signedIn() ? router.createUrlTree(['/']) : true;
+};
 
 /** Sends a person to the first sub function they were given. */
 export const homeRedirect: CanActivateFn = () => {
@@ -21,7 +31,7 @@ export const homeRedirect: CanActivateFn = () => {
   return router.createUrlTree(['/no-access']);
 };
 
-/** Blocks a tab or sub function the person was not given, even by typed address. */
+/** Hides a tab or sub function the person was not given, even by typed address. The server refuses its calls too. */
 export const subGuard: CanActivateFn = (route) => {
   const access = inject(AccessService);
   const router = inject(Router);

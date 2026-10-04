@@ -6,7 +6,10 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
   Officials, office heads and barangays come from the LGU website and the PSA census; anything else about
   Milagros needs a source or must read as a sample.
 - **Access is per tab**, then sub function, item and action, with an LGU or barangay scope. Never grant per
-  cluster. Change the rules in `core/access.ts` and keep `access.spec.ts` and `shell.spec.ts` passing.
+  cluster. In API mode the backend decides (`GET /staff/me`); `core/access.ts` only maps that to what is shown.
+  Keep `access.spec.ts`, `access-api.spec.ts` and `shell.spec.ts` passing.
+- **Talk to the backend only through `core/api-client.ts`.** Read `error.code`, never the message; show
+  `describeError()`. The base URL is in `src/environments/`; local mode (sample data) stays behind the flag.
 - **Weights:** 400 body, 500 emphasis, 600 only for headings and large figures. Colours are the tokens in
   `src/styles.css`; do not add new ones.
 - **One scale** for spacing (`--s-*`), type (`--fs-*`), control heights (`--ctl-*`) and corners (`--r-*`), in

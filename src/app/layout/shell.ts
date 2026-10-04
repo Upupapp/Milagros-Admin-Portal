@@ -9,6 +9,7 @@ import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
+import { describeError } from '../core/api-client';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
 @Component({
@@ -108,6 +109,7 @@ import { Icon, initials } from '../core/ui';
         @if (access.viewingAs()) {
           <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. <button type="button" (click)="viewAs(access.signedIn()!.id)">Back to my own view</button></p>
         }
+        @if (viewError()) { <p class="viewing" role="alert">{{ viewError() }}</p> }
         <main id="main" tabindex="-1"><router-outlet /></main>
       </div>
     </div>
@@ -294,8 +296,17 @@ export class Shell {
     void this.router.navigateByUrl('/sign-in');
   }
 
-  protected viewAs(id: string) {
-    this.access.viewAs(id);
+  /** A problem from the server while switching view (API mode), shown in the bar under the top bar. */
+  protected readonly viewError = signal('');
+
+  protected async viewAs(id: string) {
+    this.viewError.set('');
+    try {
+      await this.access.viewAs(id);
+    } catch (e) {
+      this.viewError.set(describeError(e));
+      return;
+    }
     void this.router.navigateByUrl('/');
   }
 }

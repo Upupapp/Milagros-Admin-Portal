@@ -1,7 +1,7 @@
 # Access model
 
-Owner's rulings, 2026-10-03. Implemented in `src/app/core/access.ts` and tested in `access.spec.ts` and
-`layout/shell.spec.ts`.
+Owner's rulings, 2026-10-03. Enforced by the backend's access engine (`GET /staff/me`); shown by
+`src/app/core/access.ts`, tested in `access.spec.ts`, `access-api.spec.ts` and `layout/shell.spec.ts`.
 
 A person's access has four layers:
 
@@ -27,8 +27,17 @@ Rules:
   or reject, Release to release, Verify for residents, Respond for incident reports (`core/workflow.ts`).
   A step the person lacks is shown disabled, with the missing action named.
 
-**This is not security yet.** The checks run in the browser against sample people. A real deployment must
-enforce the same rules on a server, with sign-in, before any real resident data is shown.
+**Who decides (A1, 4 Oct 2026).** With the backend configured (API mode, `ng serve`), the server's access
+engine is the authority. The portal signs in with `POST /dev/auth/sign-in` (mock auth today), loads the person's
+grants tree and sidebar from `GET /staff/me`, and the server refuses any call outside them (`403 NO_ACCESS`,
+`MISSING_ACTION`, `OUT_OF_SCOPE`). `core/access.ts` only reads what the server sent to decide what to *show*:
+the sidebar's tabs and sub functions (`personFromServer`, `tabsFromSidebar`), the barangay limit from each
+sidebar entry's `visible_barangays`, and which buttons appear (`can`). View-as goes through
+`POST /staff/view-as/:id` and the `X-View-As` header, so the server applies the viewed person's access and
+audits the real actor.
+
+In local mode (the production build until a backend is hosted, or `environment.localMode`) the same helpers
+read the sample people in `access.ts`, with no passwords. That is a demonstration, not security.
 
 ## Rules added by the sweep of 3 October 2026
 

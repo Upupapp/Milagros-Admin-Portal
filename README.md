@@ -3,18 +3,29 @@
 The super admin portal for the **Milagros, Masbate** citizen app. It manages everything a resident sees in
 the mobile app (`Upupapp/Milagros-Mobile`), and decides which staff member can open which part.
 
-Angular 22, hosted on Netlify. There is **no backend yet**: every count, reference and "Sample Resident"
-is sample data held in `src/app/core/`. Barangays, office heads, office hours, and the service, program
-and ID names are real.
+Angular 22, hosted on Netlify. Sign-in and access come from the backend (`Upupapp/Milagros-Backend`) when one
+is configured; the pages' records are still sample data held in `src/app/core/` until each page is connected
+(phases A2 to A6). Barangays, office heads, office hours, and the service, program and ID names are real.
 
 ## Run it
 
 ```sh
 sh scripts/install-hooks.sh   # once per clone: the pre-push gate
 npm install
-npm start                     # http://localhost:4200
+npm start                     # http://localhost:4200, API mode: needs the backend on 127.0.0.1:3000
+npm run start:local           # the sample-data demo, no backend, no passwords
 npm run check                 # the build-skip test, the unit tests, then the build
 ```
+
+**API mode.** Start the backend (`npm run dev` in Milagros-Backend), then `npm start`. The dev server proxies
+`/api` to `http://127.0.0.1:3000` (`proxy.conf.json`), so no CORS setup is needed. Sign in as a demo staff
+member, `<id>@milagros-admin.test` with the password `demo` (ids `sa`, `mswdo2`, `tawad1`, `editor1`, `viewer`).
+
+**Where the API is set.** `src/environments/environment.ts` (production build and unit tests: `apiBaseUrl: null`,
+so local mode) and `environment.api.ts` (`ng serve` and `ng build --configuration api`: `/api/v1`). Set
+`localMode: true` to force the sample-data demo even when an API address is set. The client is
+`core/api-client.ts`: it adds the token, reads the error envelope's `code` (never the message), and sends a 401
+back to sign-in. The session is kept in sessionStorage for the browser tab (`core/session.ts`).
 
 Node 24 (`.nvmrc`).
 
@@ -39,7 +50,7 @@ Node 24 (`.nvmrc`).
 - Custom pages: `dashboard`, `admin-users`, `access-editor`, `duplicates`, `id-template`, `broadcasts`.
 - `layout/shell.ts` is the sidebar and top bar.
 
-**Try the access model:** sign in as any sample account, or sign in as the Super Admin and use "View the portal as" in the top bar. The
+**Try the access model:** sign in as any demo staff member (API mode) or sample account (local mode), or sign in as the Super Admin and use "View the portal as" in the top bar. The
 sidebar, the sub function pills, the table rows and the buttons all change to what that person was given.
 Edit a person under Access control › Permissions and switch to them to see the result.
 

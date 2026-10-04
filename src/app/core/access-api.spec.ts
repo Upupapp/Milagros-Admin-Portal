@@ -1,0 +1,220 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
+import { fakeBackend } from '../../testing/fake-api';
+import { STAFF_ME } from '../../testing/staff-me.fixtures';
+import { until } from '../../testing/until';
+import { AccessService, can, canOpenSub, personFromServer, tabsFromSidebar } from './access';
+import { API_CONFIG } from './api-config';
+import { ApiError } from './api-client';
+import { API_SESSION_KEY } from './session';
+
+const tabKeys = (a: AccessService) => a.tabs().map((t) => t.key);
+
+describe('access from the server (API mode)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+
+  function setup() {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    return TestBed.inject(AccessService);
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+  });
+  afterEach(() => {
+    api.restore();
+    sessionStorage.clear();
+  });
+
+  it('maps /staff/me into the person the UI reads, keeping only what the sidebar lists', () => {
+    const me = structuredClone(STAFF_ME.mswdo2);
+    // A grant the server did not put in the sidebar is not shown.
+    me.person.tabs['payments'] = { subs: ['transactions'], items: { Transactions: ['View'] } };
+    me.person.tabs['tulong'].subs.push('payouts');
+    const p = personFromServer(me);
+    expect(Object.keys(p.tabs).sort()).toEqual(['dashboard', 'dokyu', 'residents', 'tulong']);
+    expect(canOpenSub(p, 'tulong', 'payouts')).toBe(false);
+    expect(canOpenSub(p, 'tulong', 'applications')).toBe(true);
+    expect(can(p, 'tulong', 'Medical AICS', 'Approve')).toBe(true);
+    expect(can(p, 'dokyu', 'Indigency', 'Process')).toBe(false);
+    expect(tabsFromSidebar(me.sidebar).map((t) => t.key)).toEqual(['dashboard', 'residents', 'dokyu', 'tulong']);
+    expect(tabsFromSidebar(STAFF_ME.sa.sidebar)).toHaveLength(14);
+  });
+
+  it('signs a staff member in with a password, loads /staff/me and keeps the session for the tab', async () => {
+    const access = setup();
+    expect(access.mode).toBe('api');
+    await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
+    expect(access.signedIn()?.id).toBe('mswdo2');
+    expect(access.current().name).toBe('MSWDO Staff 2');
+    expect(tabKeys(access)).toEqual(['dashboard', 'residents', 'dokyu', 'tulong']);
+    expect(access.all().map((p) => p.id)).toEqual(['mswdo2']); // no Access control: only themself
+    expect(api.calls.map((c) => c.method + ' ' + c.path)).toEqual(['POST /dev/auth/sign-in', 'GET /staff/me']);
+    expect(api.calls[1].headers['authorization']).toMatch(/^Bearer tok-mswdo2-/);
+    expect(JSON.parse(sessionStorage.getItem(API_SESSION_KEY)!).token).toMatch(/^tok-mswdo2-/);
+  });
+
+  it('gives each demo staff member the tabs the server lists for them', async () => {
+    const expected: Record<string, string[]> = {
+      sa: ['dashboard', 'residents', 'digital-id', 'dokyu', 'tulong', 'sakuna', 'payments', 'balita', 'app-content', 'notifications', 'directory', 'support', 'access', 'settings'],
+      mswdo2: ['dashboard', 'residents', 'dokyu', 'tulong'],
+      tawad1: ['dashboard', 'residents', 'dokyu', 'sakuna'],
+      editor1: ['balita', 'app-content'],
+      viewer: ['dashboard', 'residents', 'digital-id', 'dokyu', 'tulong', 'sakuna', 'payments', 'balita', 'app-content', 'notifications', 'directory', 'support', 'settings'],
+    };
+    const access = setup();
+    for (const id of Object.keys(expected)) {
+      await access.signInWithPassword(id + '@milagros-admin.test', 'demo');
+      expect(tabKeys(access)).toEqual(expected[id]);
+      access.signOut();
+    }
+  });
+
+  it('shows a wrong password as an error and stays signed out', async () => {
+    const access = setup();
+    const err = (await access.signInWithPassword('mswdo2@milagros-admin.test', 'nope').catch((e) => e)) as ApiError;
+    expect(err.code).toBe('INVALID_CREDENTIALS');
+    expect(access.signedIn()).toBeNull();
+    expect(sessionStorage.getItem(API_SESSION_KEY)).toBeNull();
+  });
+
+  it('turns away a resident account', async () => {
+    const access = setup();
+    const err = (await access.signInWithPassword('perlita.quiambao@example.com', 'demo').catch((e) => e)) as ApiError;
+    expect(err.code).toBe('STAFF_ONLY');
+    expect(access.signedIn()).toBeNull();
+  });
+
+  it('restores a saved session from the server after a reload', async () => {
+    const first = setup();
+    await first.signInWithPassword('tawad1@milagros-admin.test', 'demo');
+    TestBed.resetTestingModule();
+    const access = setup();
+    expect(access.signedIn()).toBeNull();
+    await access.ready();
+    expect(access.signedIn()?.id).toBe('tawad1');
+    expect(tabKeys(access)).toEqual(['dashboard', 'residents', 'dokyu', 'sakuna']);
+  });
+
+  it('signs out: drops the token and the person', async () => {
+    const access = setup();
+    await access.signInWithPassword('editor1@milagros-admin.test', 'demo');
+    access.signOut();
+    expect(access.signedIn()).toBeNull();
+    expect(access.current().id).toBe('');
+    expect(access.tabs()).toEqual([]);
+    expect(sessionStorage.getItem(API_SESSION_KEY)).toBeNull();
+  });
+
+  it('goes back to sign-in when the server says the session ended', async () => {
+    const access = setup();
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    await harness.navigateByUrl('/');
+    expect(router.url).toBe('/dashboard/overview');
+    api.expireAll();
+    await access.viewAs('mswdo2').catch(() => {});
+    await until(() => router.url.startsWith('/sign-in'));
+    expect(access.signedIn()).toBeNull();
+    expect(sessionStorage.getItem(API_SESSION_KEY)).toBeNull();
+    // The sign-in screen says why, once.
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.ownerDocument.body.querySelector('[role=status]')!.textContent).toContain('Your session has ended. Sign in again.');
+  });
+
+  it('lets the Super Admin view as someone through the server, and audit names the real actor', async () => {
+    const access = setup();
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    expect(access.all().map((p) => p.id)).toEqual(['sa', 'mswdo2', 'tawad1', 'editor1', 'viewer']);
+    await access.viewAs('editor1');
+    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/staff/view-as/editor1')).toBe(true);
+    expect(api.calls.at(-1)!.headers['x-view-as']).toBe('editor1');
+    expect(access.viewingAs()).toBe(true);
+    expect(access.current().id).toBe('editor1');
+    expect(tabKeys(access)).toEqual(['balita', 'app-content']);
+    expect(access.actor()).toBe('Super Admin (viewing as Content Editor 1)');
+    await access.viewAs('sa');
+    expect(access.viewingAs()).toBe(false);
+    expect(api.calls.at(-1)!.headers['x-view-as']).toBeUndefined();
+    expect(tabKeys(access)).toHaveLength(14);
+  });
+
+  it('takes the barangay limit from the server’s sidebar', async () => {
+    const access = setup();
+    await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
+    const tulong = access.tabs().find((t) => t.key === 'tulong');
+    expect(access.barangaysFor(tulong)).toEqual(['Tawad', 'Bacolod']);
+    access.scopeFilter.set('Tawad');
+    expect(access.barangaysFor(tulong)).toEqual(['Tawad']);
+  });
+
+  it('drives the sidebar and blocks typed addresses from the server’s access', async () => {
+    const access = setup();
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    await harness.navigateByUrl('/');
+    expect(router.url).toBe('/sign-in');
+    await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
+    await harness.navigateByUrl('/');
+    harness.detectChanges();
+    expect(router.url).toBe('/dashboard/my-work-queue');
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    expect(Array.from(body.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim())).toEqual(['Dashboard', 'Residents', 'Dokyu', 'Tulong']);
+    await harness.navigateByUrl('/tulong/payouts');
+    expect(router.url).toBe('/no-access');
+    await harness.navigateByUrl('/access/permissions');
+    expect(router.url).toBe('/no-access');
+  });
+});
+
+describe('the sign-in screen (API mode)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  beforeEach(() => {
+    sessionStorage.clear();
+    api = fakeBackend();
+  });
+  afterEach(() => api.restore());
+
+  async function screen() {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/sign-in');
+    harness.detectChanges();
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const fill = (id: string, pw: string) => {
+      (body.querySelector('input[name=identifier]') as HTMLInputElement).value = id;
+      (body.querySelector('input[name=password]') as HTMLInputElement).value = pw;
+      (body.querySelector('form.signin button[type=submit]') as HTMLButtonElement).click();
+    };
+    return { harness, body, fill, router: TestBed.inject(Router) };
+  }
+
+  it('shows a password form instead of the sample account list, and lists the mock accounts', async () => {
+    const { harness, body } = await screen();
+    expect(body.querySelector('button.acct')).toBeNull();
+    expect(body.querySelector('input[type=password]')).not.toBeNull();
+    await until(() => body.textContent!.includes('mswdo2@milagros-admin.test'), () => harness.detectChanges());
+  });
+
+  it('says so when the password is wrong, then signs in and lands on the person’s first page', async () => {
+    const { harness, body, fill, router } = await screen();
+    fill('mswdo2@milagros-admin.test', 'wrong');
+    await until(() => !!body.querySelector('[role=alert]'), () => harness.detectChanges());
+    expect(body.querySelector('[role=alert]')!.textContent).toContain('That email or password is not right.');
+    fill('mswdo2@milagros-admin.test', 'demo');
+    await until(() => router.url === '/dashboard/my-work-queue', () => harness.detectChanges());
+  });
+
+  it('asks for both fields before calling the server', async () => {
+    const { harness, body, fill } = await screen();
+    fill('', '');
+    harness.detectChanges();
+    expect(body.querySelector('[role=alert]')!.textContent).toContain('Enter your email');
+    expect(api.calls.filter((c) => c.path === '/dev/auth/sign-in')).toHaveLength(0);
+  });
+});

@@ -2,7 +2,7 @@
 
 | # | Item | Why it is open |
 |---|---|---|
-| 1 | **No backend, no real sign-in** | The sign-in screen lists sample accounts with no passwords. The portal runs on sample data in the browser, so the access rules are a demonstration, not security. Needs a server, a database and authentication before real data. |
+| 1 | **Sign-in is mock auth; pages still on sample data** | A1 (4 Oct 2026): in API mode the portal signs in against the backend (`POST /dev/auth/sign-in`, mock auth) and takes tabs, sub functions, items, actions and barangays from `GET /staff/me`. Still open: real identity provider (backend L2), a sign-out endpoint that revokes the token, and every page's records (A2 to A6). The production build stays in local mode until a backend is hosted. |
 | 2 | **Netlify is not linked to GitHub** | The site https://milagros-admin.netlify.app is live from a manual upload of a local build, which uses no build minutes. A push does not deploy. To deploy: `npm run build`, then `npx netlify-cli deploy --prod --no-build --dir dist/milagros-admin-portal/browser`. Link the repo only if automatic deploys are worth the credits. |
 | 8 | **The site is public** | Anyone with the address can open it; it is marked noindex. It holds sample data and public LGU information only. Add sign-in before any real data. |
 | 3 | **Changes are kept in this browser only** | Everything changed in the portal (statuses, requests, residents, page edits, access) is saved together in the browser and survives a reload. "Reset sample data" on the sign-in screen clears it. Nothing is shared between browsers, and nothing is sent, paid or published for real: that needs the backend. |

@@ -1,0 +1,107 @@
+import { STAFF_ME } from './staff-me.fixtures';
+
+/** One call the portal made to the fake backend. */
+export interface Call {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
+type Handler = (call: Call) => Reply | undefined;
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+export const envelope = (status: number, code: string, message = code, extra: Record<string, unknown> = {}): Reply => ({ status, body: { error: { code, message, ...extra } } });
+
+/**
+ * A stand-in for the Milagros backend's mock auth and access routes, built from the captured `/staff/me`
+ * fixtures. Replaces `fetch` for one spec; `restore()` puts it back. Specs only.
+ */
+export function fakeBackend(base = 'http://api.test/api/v1') {
+  const calls: Call[] = [];
+  const tokens = new Map<string, string>(); // token → person id
+  const extra: Handler[] = [];
+  let n = 0;
+
+  const route: Handler = (c) => {
+    for (const h of extra) {
+      const r = h(c);
+      if (r) return r;
+    }
+    if (c.method === 'POST' && c.path === '/dev/auth/sign-in') {
+      const { identifier, password } = (c.body ?? {}) as { identifier?: string; password?: string };
+      const id = identifier?.replace(/@milagros-admin\.test$/, '') ?? '';
+      if (identifier === 'perlita.quiambao@example.com' && password === 'demo') {
+        const t = 'tok-citizen';
+        return { status: 200, body: { token: t, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00.000Z', user: { id: 'u-c', kind: 'citizen', display_name: 'Perlita Quiambao' } } };
+      }
+      if (!(id in STAFF_ME) || password !== 'demo') return envelope(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password');
+      const t = 'tok-' + id + '-' + ++n;
+      tokens.set(t, id);
+      return { status: 200, body: { token: t, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00.000Z', user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id } } };
+    }
+    if (c.method === 'GET' && c.path === '/dev/users') return { status: 200, body: { password: 'demo', staff: Object.keys(STAFF_ME).map((id) => ({ person_id: id, email: id + '@milagros-admin.test' })) } };
+
+    const auth = c.headers['authorization'];
+    const who = auth?.startsWith('Bearer ') ? tokens.get(auth.slice(7)) : undefined;
+    if (!who) return envelope(401, auth ? 'INVALID_TOKEN' : 'UNAUTHORIZED', 'Invalid token');
+    const me = STAFF_ME[who as keyof typeof STAFF_ME];
+    const viewAs = c.headers['x-view-as'];
+    if (viewAs && !me.person.superAdmin) return envelope(403, 'VIEW_AS_FORBIDDEN');
+    if (c.method === 'GET' && c.path === '/staff/me') {
+      if (viewAs) {
+        const other = STAFF_ME[viewAs as keyof typeof STAFF_ME];
+        if (!other) return envelope(404, 'NOT_FOUND');
+        return { status: 200, body: { ...other, viewing_as: { person_id: viewAs, name: other.person.name }, actor: { person_id: who, name: me.person.name } } };
+      }
+      return { status: 200, body: me };
+    }
+    if (c.method === 'POST' && c.path.startsWith('/staff/view-as/')) {
+      if (!me.person.superAdmin) return envelope(403, 'VIEW_AS_FORBIDDEN');
+      const id = decodeURIComponent(c.path.split('/').pop()!);
+      const other = STAFF_ME[id as keyof typeof STAFF_ME];
+      return other ? { status: 200, body: { ...other, viewing_as: { person_id: id, name: other.person.name }, actor: { person_id: who, name: me.person.name } } } : envelope(404, 'NOT_FOUND');
+    }
+    if (c.method === 'GET' && c.path === '/staff/users') {
+      if (!me.person.superAdmin) return envelope(403, 'NO_ACCESS');
+      return { status: 200, body: { items: Object.values(STAFF_ME).map((m) => ({ person_id: m.person.id, name: m.person.name, role: m.person.role, role_key: m.person.roleKey ?? null, super_admin: m.person.superAdmin, scope: m.person.scope, disabled_at: null })), next_cursor: null } };
+    }
+    if (c.method === 'GET' && c.path.startsWith('/staff/users/')) {
+      const id = decodeURIComponent(c.path.split('/').pop()!);
+      const other = STAFF_ME[id as keyof typeof STAFF_ME];
+      return other ? { status: 200, body: { person_id: id, person: other.person } } : envelope(404, 'NOT_FOUND');
+    }
+    return envelope(404, 'NOT_FOUND', `Route ${c.method} ${c.path} not found`);
+  };
+
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = new URL(String(input), 'http://localhost');
+    const full = url.origin + url.pathname;
+    if (!full.startsWith(base)) throw new TypeError('fetch failed');
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries((init.headers ?? {}) as Record<string, string>)) headers[k.toLowerCase()] = v;
+    const call: Call = { method: init.method ?? 'GET', path: full.slice(base.length), headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined };
+    calls.push(call);
+    const r = route(call)!;
+    return json(r.status, r.body, r.headers);
+  }) as typeof fetch;
+
+  return {
+    base,
+    calls,
+    /** Answers matching calls before the built-in routes. */
+    on(h: Handler) {
+      extra.push(h);
+    },
+    /** Makes every token the server issued invalid, as if it expired. */
+    expireAll() {
+      tokens.clear();
+    },
+    restore() {
+      globalThis.fetch = original;
+    },
+  };
+}

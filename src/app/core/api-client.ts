@@ -1,0 +1,173 @@
+import { Injectable, inject } from '@angular/core';
+import { API_CONFIG } from './api-config';
+
+/**
+ * The backend's one error shape, `{error: {code, message, details}}`, as a thrown value.
+ * Read `code`, never `message`: codes are stable, server messages may change (client guide).
+ * `status` 0 means the server could not be reached.
+ */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly serverMessage: string,
+    readonly details?: unknown,
+    /** Seconds to wait, from `Retry-After` on a 429. */
+    readonly retryAfter?: number,
+  ) {
+    super(serverMessage || code);
+    this.name = 'ApiError';
+  }
+}
+
+/** A field problem from `details[]`, with its JSON-pointer `path`. */
+export interface FieldProblem {
+  path: string;
+  message: string;
+}
+
+export function fieldProblems(err: ApiError): FieldProblem[] {
+  const d = err.details;
+  if (!Array.isArray(d)) return [];
+  return d
+    .filter((x): x is { path?: unknown; message?: unknown } => !!x && typeof x === 'object')
+    .map((x) => ({ path: typeof x.path === 'string' ? x.path : '', message: typeof x.message === 'string' ? x.message : 'Check this field' }));
+}
+
+/** What a person reads for an error code. Copy is the portal's own; the server's message is only a last resort. */
+const COPY: Record<string, string> = {
+  NETWORK: 'The server cannot be reached. Check your connection and try again.',
+  INVALID_CREDENTIALS: 'That email or password is not right.',
+  ACCOUNT_DISABLED: 'This account is turned off. Ask your Super Admin.',
+  UNAUTHORIZED: 'Your session has ended. Sign in again.',
+  INVALID_TOKEN: 'Your session has ended. Sign in again.',
+  TOKEN_EXPIRED: 'Your session has ended. Sign in again.',
+  STAFF_ONLY: 'This account is not an LGU staff account. Residents use the Milagros app.',
+  NO_ACCESS: 'You do not have access to this.',
+  MISSING_ACTION: 'Your access does not include this action.',
+  OUT_OF_SCOPE: 'This record belongs to a barangay outside your access.',
+  VIEW_AS_FORBIDDEN: 'Only the Super Admin can view the portal as someone else.',
+  VERSION_CONFLICT: 'Someone else changed this record. Reload it and try again.',
+  NOT_FOUND: 'That record no longer exists.',
+  VALIDATION_FAILED: 'Some details need fixing.',
+  PAYLOAD_TOO_LARGE: 'That is too large to send.',
+  INTERNAL: 'Something went wrong on the server. Try again in a moment.',
+};
+
+/** A clean sentence for any error the portal shows: known codes get the portal's copy, the rest name their code. */
+export function describeError(err: unknown): string {
+  if (!(err instanceof ApiError)) return 'Something went wrong. Try again.';
+  if (err.code === 'RATE_LIMITED') {
+    const s = err.retryAfter && err.retryAfter > 0 ? err.retryAfter : 60;
+    return `Too many tries. Wait ${s} ${s === 1 ? 'second' : 'seconds'} and try again.`;
+  }
+  if (err.code === 'VALIDATION_FAILED') {
+    const first = fieldProblems(err)[0];
+    if (first) return COPY['VALIDATION_FAILED'] + ' ' + first.message + '.';
+  }
+  if (!COPY[err.code] && err.status >= 500) return `Something went wrong on the server (${err.code}). Try again in a moment.`;
+  return COPY[err.code] ?? (err.serverMessage ? `${err.serverMessage} (${err.code})` : `Something went wrong (${err.code}).`);
+}
+
+export interface RequestOptions {
+  /** Query parameters; `undefined` and `null` are left out. */
+  query?: Record<string, string | number | boolean | null | undefined>;
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** Send without the session token (sign-in, public reads). */
+  anonymous?: boolean;
+  signal?: AbortSignal;
+}
+
+/**
+ * The one way the portal talks to the backend. Adds the base URL, the Bearer token and `X-View-As`,
+ * sends and reads JSON, and turns every non-2xx reply into an {@link ApiError}. A 401 on a signed-in call
+ * tells the session owner (see {@link onUnauthorized}) so the person goes back to sign-in.
+ */
+@Injectable({ providedIn: 'root' })
+export class ApiClient {
+  private readonly config = inject(API_CONFIG);
+
+  /** Supplied by the session owner (AccessService). */
+  token: () => string | null = () => null;
+  viewAs: () => string | null = () => null;
+  onUnauthorized: (err: ApiError) => void = () => {};
+
+  get enabled() {
+    return this.config.mode === 'api' && !!this.config.baseUrl;
+  }
+
+  url(path: string, query?: RequestOptions['query']): string {
+    if (!this.config.baseUrl) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
+    const q = Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null);
+    const qs = q.length ? '?' + new URLSearchParams(q.map(([k, v]) => [k, String(v)])).toString() : '';
+    return this.config.baseUrl + (path.startsWith('/') ? path : '/' + path) + qs;
+  }
+
+  get<T>(path: string, opts: RequestOptions = {}) {
+    return this.request<T>('GET', path, opts);
+  }
+  post<T>(path: string, body?: unknown, opts: RequestOptions = {}) {
+    return this.request<T>('POST', path, { ...opts, body });
+  }
+  put<T>(path: string, body?: unknown, opts: RequestOptions = {}) {
+    return this.request<T>('PUT', path, { ...opts, body });
+  }
+  patch<T>(path: string, body?: unknown, opts: RequestOptions = {}) {
+    return this.request<T>('PATCH', path, { ...opts, body });
+  }
+  delete<T>(path: string, opts: RequestOptions = {}) {
+    return this.request<T>('DELETE', path, opts);
+  }
+
+  async request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+    const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
+    const token = opts.anonymous ? null : this.token();
+    if (token) headers['authorization'] = 'Bearer ' + token;
+    const viewAs = opts.anonymous ? null : this.viewAs();
+    if (viewAs) headers['x-view-as'] = viewAs;
+    let body: BodyInit | undefined;
+    if (opts.body !== undefined) {
+      if (opts.body instanceof FormData) body = opts.body;
+      else {
+        headers['content-type'] = 'application/json';
+        body = JSON.stringify(opts.body);
+      }
+    }
+
+    let res: Response;
+    try {
+      res = await fetch(this.url(path, opts.query), { method, headers, body, signal: opts.signal });
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      if ((e as Error)?.name === 'AbortError') throw e;
+      throw new ApiError(0, 'NETWORK', 'Network error');
+    }
+
+    if (res.ok) {
+      if (res.status === 204 || res.status === 304) return undefined as T;
+      const text = await res.text();
+      return (text ? JSON.parse(text) : undefined) as T;
+    }
+
+    const err = await toApiError(res);
+    // Any 401 on a call that carried a token means the session is over (expired, revoked, disabled).
+    if (res.status === 401 && token) this.onUnauthorized(err);
+    throw err;
+  }
+}
+
+/** Reads the error envelope; a body that is not one still becomes an ApiError with an HTTP_<status> code. */
+export async function toApiError(res: Response): Promise<ApiError> {
+  const retry = Number(res.headers.get('retry-after'));
+  const retryAfter = Number.isFinite(retry) && retry > 0 ? retry : undefined;
+  let parsed: unknown;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = undefined;
+  }
+  const e = (parsed as { error?: { code?: unknown; message?: unknown; details?: unknown } } | undefined)?.error;
+  if (e && typeof e.code === 'string') return new ApiError(res.status, e.code, typeof e.message === 'string' ? e.message : '', e.details, retryAfter);
+  return new ApiError(res.status, 'HTTP_' + res.status, res.statusText || '', undefined, retryAfter);
+}

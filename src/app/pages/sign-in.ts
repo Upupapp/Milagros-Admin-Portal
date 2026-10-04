@@ -1,11 +1,12 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { resetAll } from '../core/persist';
 import { AccessService } from '../core/access';
+import { ApiClient, ApiError, describeError } from '../core/api-client';
 import { TABS } from '../core/nav';
 import { initials } from '../core/ui';
 
-/** The demo sign-in: choose a sample account. Real sign-in comes with the backend. */
+/** Sign-in: email and password against the backend (API mode), or choose a sample account (local mode). */
 @Component({
   selector: 'app-sign-in',
   template: `
@@ -23,8 +24,25 @@ import { initials } from '../core/ui';
       <main class="panel">
         <div class="stack" style="gap: var(--s-1)">
           <h2>Sign in</h2>
-          <p class="muted" style="font-size: var(--fs-md); line-height: 1.5">This is a demo with sample accounts and no passwords. Choose one to see the portal as that person.</p>
+          @if (api) {
+            <p class="muted" style="font-size: var(--fs-md); line-height: 1.5">Sign in with your LGU staff email and password.</p>
+          } @else {
+            <p class="muted" style="font-size: var(--fs-md); line-height: 1.5">This is a demo with sample accounts and no passwords. Choose one to see the portal as that person.</p>
+          }
         </div>
+        @if (api) {
+          <form class="detail signin" (submit)="submit($event, ident.value, pw.value)" novalidate>
+            @if (notice()) { <p class="note warn" role="status">{{ notice() }}</p> }
+            <label class="field">Email or mobile number<input #ident name="identifier" type="text" autocomplete="username" spellcheck="false" [readOnly]="busy()" (input)="error.set('')" /></label>
+            <label class="field">Password<input #pw name="password" type="password" autocomplete="current-password" [readOnly]="busy()" (input)="error.set('')" /></label>
+            @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+            <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+          </form>
+          @if (demo().length) {
+            <p class="muted" style="line-height: 1.5">Mock sign-in for testing. Staff accounts: {{ demo().join(', ') }}. The password is "demo".</p>
+          }
+          <p class="muted" style="line-height: 1.5">Your access comes from the server. Records on the pages are still sample data kept in this browser until each page is connected. Do not enter real resident data here.</p>
+        } @else {
         <ul>
           @for (p of people(); track p.id) {
             <li>
@@ -37,6 +55,7 @@ import { initials } from '../core/ui';
           }
         </ul>
         <p class="muted" style="line-height: 1.5">Real sign-in, with passwords and a server that enforces each person's access, is still to be built. Do not enter real resident data here.</p>
+        }
         <div class="wrap" style="align-items: center; gap: var(--s-2)">
           <button type="button" class="btn small" [class.danger]="sure" (click)="reset()">{{ sure ? 'Click again to clear every change' : 'Reset sample data' }}</button>
           <span class="muted">Everything changed in this browser is kept here until it is reset.</span>
@@ -56,12 +75,55 @@ import { initials } from '../core/ui';
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .acct { width: 100%; min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; display: flex; align-items: center; gap: var(--s-3); }
     .acct b { font-size: var(--fs-md); font-weight: 500; } .acct small { font-size: var(--fs-xs); color: var(--muted); }
+    .signin { max-width: 420px; } .signin .btn { align-self: flex-start; }
     @media (max-width: 760px) { .brand-in, .panel { padding: var(--s-4); } }
   `,
 })
-export class SignIn {
+export class SignIn implements OnInit {
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
+  private readonly client = inject(ApiClient);
+  protected readonly api = this.access.mode === 'api';
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  /** Why the last session ended (expired, server unreachable), shown once above the form. */
+  protected readonly notice = signal(this.endedNotice());
+  /** Mock-auth staff emails, listed only when the server offers its dev account list. */
+  protected readonly demo = signal<string[]>([]);
+
+  ngOnInit() {
+    if (!this.api) return;
+    this.access.endedReason.set(null);
+    this.client
+      .get<{ staff?: { email: string }[] }>('/dev/users', { anonymous: true })
+      .then((r) => this.demo.set((r.staff ?? []).map((u) => u.email)))
+      .catch(() => this.demo.set([]));
+  }
+
+  private endedNotice() {
+    const code = this.access.endedReason();
+    return code ? describeError(new ApiError(code === 'NETWORK' ? 0 : 401, code, '')) : '';
+  }
+
+  protected async submit(event: Event, identifier: string, password: string) {
+    event.preventDefault();
+    if (this.busy()) return;
+    if (!identifier.trim() || !password) {
+      this.error.set('Enter your email or mobile number and your password.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await this.access.signInWithPassword(identifier, password);
+      await this.router.navigateByUrl('/');
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   protected readonly people = () =>
     this.access.all().map((p) => ({
       id: p.id, name: p.name, role: p.role, superAdmin: p.superAdmin, initials: initials(p.name),

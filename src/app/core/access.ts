@@ -1,11 +1,20 @@
-import { Injectable, computed, effect, signal } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { ApiClient, ApiError } from './api-client';
 import { load, save } from './persist';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
+import { StoredSession, loadApiSession, saveApiSession } from './session';
 
 /**
  * A person's access, in the owner's four layers:
  * scope (whole LGU or chosen barangays) → tabs → sub functions and items → actions.
  * Access is granted per tab only; a cluster is a heading, never a grant.
+ *
+ * **Who decides.** With the backend configured (API mode) the server's access engine is the authority: it
+ * sends the person's grants tree and sidebar (`GET /staff/me`) and refuses any call outside them
+ * (`403 NO_ACCESS`, `MISSING_ACTION`, `OUT_OF_SCOPE`). The helpers in this file only read that tree to decide
+ * what to *show*: which tabs, pills, rows and buttons appear. They grant nothing. In local mode (no backend,
+ * the sample-data demo) the same helpers read the sample people below.
  */
 export type Scope = 'lgu' | string[];
 
@@ -61,6 +70,59 @@ export function itemsOf(tab: Tab): string[] {
   return groups ? groups.flatMap((g) => g.items) : tab.subs.map((s) => s.label);
 }
 
+/** One sidebar entry of `GET /staff/me`: a tab the server lets the person open, with the subs it allows. */
+export interface SidebarTab {
+  key: string;
+  label: string;
+  cluster: string;
+  lgu_only: boolean;
+  actions: string[];
+  subs: { label: string; slug: string }[];
+  /** `null` = all 27 barangays. */
+  visible_barangays: string[] | null;
+}
+
+/** `GET /staff/me`: the person whose access applies (the viewed-as person during view-as), and the real actor. */
+export interface StaffMe {
+  person: Person;
+  sidebar: SidebarTab[];
+  viewing_as: { person_id: string; name: string } | null;
+  actor: { person_id: string; name: string };
+}
+
+/**
+ * The person the UI works from, built only from what the server sent. Tabs and sub functions are the
+ * sidebar's (a grant the server did not list is dropped); items and actions are the grants tree's.
+ */
+export function personFromServer(me: StaffMe): Person {
+  const p = me.person;
+  const sidebar = new Map(me.sidebar.map((t) => [t.key, t]));
+  const tabs: Record<string, TabGrant> = {};
+  if (p.superAdmin) {
+    for (const t of me.sidebar) tabs[t.key] = { subs: t.subs.map((s) => s.slug), items: {} };
+  } else {
+    for (const [key, g] of Object.entries(p.tabs ?? {})) {
+      const side = sidebar.get(key);
+      if (!side) continue;
+      const allowed = new Set(side.subs.map((s) => s.slug));
+      tabs[key] = { subs: (g.subs ?? []).filter((s) => allowed.has(s)), items: g.items ?? {} };
+    }
+  }
+  return { id: p.id, name: p.name, role: p.role, roleKey: p.roleKey, superAdmin: !!p.superAdmin, scope: p.scope ?? [], tabs };
+}
+
+/** The portal's tabs (icons, routes) for the sidebar entries the server sent, in the portal's order. */
+export function tabsFromSidebar(sidebar: SidebarTab[]): Tab[] {
+  const keys = new Set(sidebar.filter((t) => t.subs.length).map((t) => t.key));
+  return TABS.filter((t) => keys.has(t.key));
+}
+
+/** Barangays a sidebar entry shows; `undefined` when the tab is not in the sidebar. */
+export function sidebarBarangays(sidebar: SidebarTab[], tabKey: string): string[] | null | undefined {
+  const t = sidebar.find((x) => x.key === tabKey);
+  return t ? t.visible_barangays : undefined;
+}
+
 const all = (tab: Tab, actions = tab.actions): TabGrant => ({
   subs: tab.subs.map((s) => s.slug),
   items: Object.fromEntries(itemsOf(tab).map((i) => [i, [...actions]])),
@@ -72,7 +134,7 @@ const grant = (key: string, subs: string[], items: Record<string, string[]>): Ta
 };
 const each = (names: string[], actions: string[]) => Object.fromEntries(names.map((n) => [n, actions]));
 
-/** Sample admin users. Names are roles, not real people. */
+/** Sample admin users, for local mode only (no backend). Names are roles, not real people. The backend seeds the same five. */
 export const PEOPLE: Person[] = [
   { id: 'sa', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: 'lgu', tabs: {} },
   {
@@ -130,19 +192,70 @@ function loadPeople(): Person[] {
   return structuredClone(PEOPLE);
 }
 
+/** `POST /dev/auth/sign-in` (mock auth). */
+interface SignInReply {
+  token: string;
+  token_type: string;
+  expires_at?: string;
+  user: { id: string; kind: string; display_name: string; person_id?: string };
+}
+
+/** A row of `GET /staff/users`. */
+interface StaffUserRow {
+  person_id: string;
+  name: string;
+  role: string;
+  role_key: string | null;
+  super_admin: boolean;
+  scope: Scope;
+  disabled_at: string | null;
+}
+
+/**
+ * Who is signed in and what they may see.
+ *
+ * - **API mode** (a backend is configured): sign-in is `POST /dev/auth/sign-in` (mock auth today), the person and
+ *   their sidebar come from `GET /staff/me`, view-as is `POST /staff/view-as/:id` plus the `X-View-As` header,
+ *   and any 401 sends the person back to sign-in. Nothing is decided here; see the note at the top of this file.
+ * - **Local mode** (no backend, or the `localMode` flag): the sample people above, chosen on the sign-in screen
+ *   with no password, and access edits kept in this browser. This is the earlier demo, unchanged.
+ */
 @Injectable({ providedIn: 'root' })
 export class AccessService {
-  private readonly people = signal<Person[]>(loadPeople());
-
-  constructor() {
-    // Access edits are kept in this browser only, until there is a backend.
-    effect(() => save(STORE_KEY, this.people()));
+  private readonly api = inject(ApiClient);
+  private readonly injector = inject(Injector);
+  readonly mode: 'api' | 'local' = this.api.enabled ? 'api' : 'local';
+  private get isApi() {
+    return this.mode === 'api';
   }
 
-  /** Adds a person with no access yet, and returns their id. */
+  private readonly people = signal<Person[]>(this.mode === 'local' ? loadPeople() : []);
+
+  // API mode state.
+  private session: StoredSession | null = this.mode === 'api' ? loadApiSession() : null;
+  /** The last `GET /staff/me` (for the viewed-as person during view-as). */
+  private readonly me = signal<StaffMe | null>(null);
+  /** The signed-in person's own access, kept while they view the portal as someone else. */
+  private readonly self = signal<Person | null>(null);
+  private restoring: Promise<void> | null = null;
+  /** Why the person was sent back to sign-in, for the sign-in screen to say. */
+  readonly endedReason = signal<string | null>(null);
+
+  constructor() {
+    if (this.isApi) {
+      this.api.token = () => this.session?.token ?? null;
+      this.api.viewAs = () => this.session?.viewAs ?? null;
+      this.api.onUnauthorized = (err) => this.sessionEnded(err);
+    } else {
+      // Access edits are kept in this browser only in local mode.
+      effect(() => save(STORE_KEY, this.people()));
+    }
+  }
+
+  /** Adds a person with no access yet, and returns their id. API mode: in this page only; the server is not changed yet. */
   invite(): string {
     // A name not already taken, even after someone was removed.
-    let n = this.people().length - PEOPLE.length + 1;
+    let n = this.people().length - (this.isApi ? 0 : PEOPLE.length) + 1;
     while (this.people().some((p) => p.name === 'New admin ' + n)) n++;
     const id = 'invited-' + Date.now().toString(36) + n;
     this.people.update((list) => [...list, { id, name: 'New admin ' + n, role: 'Custom', superAdmin: false, scope: 'lgu', tabs: {} }]);
@@ -150,14 +263,23 @@ export class AccessService {
   }
 
   remove(id: string) {
+    if (this.isApi) {
+      if (id === this.self()?.id) return;
+      this.people.update((list) => list.filter((p) => p.id !== id));
+      return;
+    }
     if (PEOPLE.some((p) => p.id === id)) return; // the sample people stay
     if (this.currentId() === id) this.currentId.set(this.signedInId() ?? 'sa');
     this.people.update((list) => list.filter((p) => p.id !== id));
     this.dropMissing();
   }
 
-  /** Puts every sample person back to their starting access. */
+  /** Puts every sample person back to their starting access. API mode: reloads the roster from the server. */
   reset() {
+    if (this.isApi) {
+      void this.loadRoster();
+      return;
+    }
     this.people.set(structuredClone(PEOPLE));
     this.dropMissing();
   }
@@ -169,20 +291,31 @@ export class AccessService {
     else if (!exists(this.currentId())) this.currentId.set(this.signedInId() ?? 'sa');
   }
 
-  /** Who signed in. `null` shows the sign-in screen. Kept for the browser tab's session. */
-  private readonly signedInId = signal<string | null>(loadSession());
+  /** Who signed in (local mode). `null` shows the sign-in screen. Kept for the browser tab's session. */
+  private readonly signedInId = signal<string | null>(this.mode === 'local' ? loadSession() : null);
   private readonly currentId = signal(this.signedInId() ?? 'sa');
   /** The Super Admin's own dashboard filter: 'ALL' or one barangay. */
   readonly scopeFilter = signal<string>('ALL');
 
-  readonly all = this.people.asReadonly();
+  /** Everyone the portal knows: the sample people (local), or the server's admin users when the person may list them (API). */
+  readonly all = computed(() => this.people());
   /** The person whose access applies. An id that matches nobody gets no access at all, never the Super Admin's. */
-  readonly current = computed(() => this.people().find((p) => p.id === this.currentId()) ?? NOBODY);
-  readonly tabs = computed(() => TABS.filter((tab) => canOpenTab(this.current(), tab.key)));
+  readonly current = computed(() => {
+    if (this.isApi) {
+      const me = this.me();
+      return me ? personFromServer(me) : NOBODY;
+    }
+    return this.people().find((p) => p.id === this.currentId()) ?? NOBODY;
+  });
+  /** The tabs the sidebar lists: the server's sidebar (API), or the person's granted tabs (local). */
+  readonly tabs = computed(() => {
+    if (this.isApi) return tabsFromSidebar(this.me()?.sidebar ?? []);
+    return TABS.filter((tab) => canOpenTab(this.current(), tab.key));
+  });
 
-  readonly signedIn = computed(() => this.people().find((p) => p.id === this.signedInId()) ?? null);
+  readonly signedIn = computed(() => (this.isApi ? this.self() : this.people().find((p) => p.id === this.signedInId()) ?? null));
   /** True while the Super Admin is looking at the portal as someone else. */
-  readonly viewingAs = computed(() => !!this.signedInId() && this.signedInId() !== this.currentId());
+  readonly viewingAs = computed(() => (this.isApi ? !!this.me()?.viewing_as : !!this.signedInId() && this.signedInId() !== this.currentId()));
 
   /** Who is acting, for histories and the audit log: the person signed in, even while they view the portal as someone else. */
   actor() {
@@ -190,7 +323,9 @@ export class AccessService {
     return me && this.viewingAs() ? me.name + ' (viewing as ' + this.current().name + ')' : this.current().name;
   }
 
+  /** Local mode: sign in as a sample person (no password). Does nothing in API mode; use {@link signInWithPassword}. */
   signIn(id: string) {
+    if (this.isApi) return;
     if (!this.people().some((p) => p.id === id)) return;
     this.signedInId.set(id);
     this.currentId.set(id);
@@ -198,17 +333,120 @@ export class AccessService {
     saveSession(id);
   }
 
+  /**
+   * API mode: signs a staff member in with their email (or mobile) and password, then loads `GET /staff/me`.
+   * Throws an {@link ApiError}: `INVALID_CREDENTIALS`, `RATE_LIMITED`, `NETWORK`, or `STAFF_ONLY` for a resident account.
+   */
+  async signInWithPassword(identifier: string, password: string): Promise<void> {
+    if (!this.isApi) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
+    const reply = await this.api.post<SignInReply>('/dev/auth/sign-in', { identifier: identifier.trim(), password }, { anonymous: true });
+    if (reply.user?.kind !== 'staff') throw new ApiError(403, 'STAFF_ONLY', 'This route is for LGU staff');
+    this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null });
+    try {
+      await this.loadSelf();
+    } catch (e) {
+      this.clear();
+      throw e;
+    }
+    this.endedReason.set(null);
+    this.scopeFilter.set('ALL');
+  }
+
+  /** API mode: resolves once a saved session has been checked against the server (immediately in local mode). */
+  ready(): Promise<void> {
+    if (!this.isApi) return Promise.resolve();
+    this.restoring ??= this.restore();
+    return this.restoring;
+  }
+
+  private async restore() {
+    if (!this.session) return;
+    const viewAs = this.session.viewAs;
+    try {
+      this.setSession({ ...this.session, viewAs: null });
+      await this.loadSelf();
+      if (viewAs && viewAs !== this.self()?.id) await this.viewAs(viewAs);
+    } catch (e) {
+      // A 401 has already cleared the session. Anything else (server down) also returns to sign-in, with the reason.
+      if (!(e instanceof ApiError && e.status === 401)) {
+        this.clear();
+        this.endedReason.set(e instanceof ApiError ? e.code : 'NETWORK');
+      }
+    }
+  }
+
+  /** Loads the signed-in person's own access, and the admin users when they may see them. */
+  private async loadSelf() {
+    const me = await this.api.get<StaffMe>('/staff/me');
+    this.me.set(me);
+    this.self.set(personFromServer(me));
+    await this.loadRoster();
+  }
+
+  /**
+   * The admin users, for the Super Admin's "View the portal as" list and the Access control pages.
+   * Needs View on Access control › Admin users; anyone else sees only themself.
+   */
+  private async loadRoster() {
+    const self = this.self();
+    if (!self) return;
+    if (!canOpenSub(self, 'access', 'admin-users')) {
+      this.people.set([self]);
+      return;
+    }
+    try {
+      const page = await this.api.get<{ items: StaffUserRow[] }>('/staff/users', { query: { limit: 100 } });
+      const rows = page.items.filter((u) => !u.disabled_at);
+      const full = await Promise.all(
+        rows.map(async (u) => {
+          if (u.person_id === self.id) return self;
+          try {
+            return (await this.api.get<{ person: Person }>('/staff/users/' + encodeURIComponent(u.person_id))).person;
+          } catch {
+            return { id: u.person_id, name: u.name, role: u.role, roleKey: u.role_key ?? undefined, superAdmin: u.super_admin, scope: u.scope, tabs: {} } as Person;
+          }
+        }),
+      );
+      this.people.set(full);
+    } catch {
+      this.people.set([self]);
+    }
+  }
+
   signOut() {
+    if (this.isApi) {
+      // There is no sign-out endpoint for a single token yet; the token is dropped here and expires on its own.
+      this.clear();
+      this.endedReason.set(null);
+      this.scopeFilter.set('ALL');
+      return;
+    }
     this.signedInId.set(null);
     this.currentId.set('sa');
     this.scopeFilter.set('ALL');
     saveSession(null);
   }
 
-  /** Only the Super Admin may look at the portal as another person. */
-  viewAs(id: string) {
+  /**
+   * Only the Super Admin may look at the portal as another person. API mode asks the server
+   * (`POST /staff/view-as/:id`, logged) and sends `X-View-As` from then on; choosing yourself ends it.
+   */
+  async viewAs(id: string): Promise<void> {
     if (!this.signedIn()?.superAdmin) return;
-    this.currentId.set(id);
+    if (!this.isApi) {
+      this.currentId.set(id);
+      this.scopeFilter.set('ALL');
+      return;
+    }
+    const self = this.self()!;
+    if (id === self.id) {
+      this.setSession({ ...this.session!, viewAs: null });
+      this.me.set(await this.api.get<StaffMe>('/staff/me'));
+    } else {
+      await this.api.post('/staff/view-as/' + encodeURIComponent(id));
+      this.setSession({ ...this.session!, viewAs: id });
+      this.me.set(await this.api.get<StaffMe>('/staff/me'));
+    }
     this.scopeFilter.set('ALL');
   }
 
@@ -224,16 +462,44 @@ export class AccessService {
     return this.people().find((p) => p.id === id);
   }
 
+  /** Local mode: changes a sample person's access. API mode: changes this page's copy only (server writes come in a later phase). */
   update(id: string, change: (p: Person) => Person) {
     this.people.update((list) => list.map((p) => (p.id === id ? change(structuredClone(p)) : p)));
   }
 
-  /** Barangays the current view is limited to, combining the person's scope and the filter. */
+  /** Barangays the current view is limited to, combining the person's scope (the server's, in API mode) and the filter. */
   barangaysFor(tab?: Tab): string[] | null {
-    const scope = visibleBarangays(this.current(), tab);
+    const fromServer = this.isApi && tab ? sidebarBarangays(this.me()?.sidebar ?? [], tab.key) : undefined;
+    const scope = fromServer !== undefined ? fromServer : visibleBarangays(this.current(), tab);
     const filter = this.scopeFilter();
     if (tab?.lguOnly) return null;
     if (filter !== 'ALL') return scope && !scope.includes(filter) ? [] : [filter];
     return scope;
+  }
+
+  private setSession(s: StoredSession) {
+    this.session = s;
+    saveApiSession(s);
+  }
+
+  private clear() {
+    this.session = null;
+    saveApiSession(null);
+    this.me.set(null);
+    this.self.set(null);
+    this.people.set([]);
+  }
+
+  /** A 401 on a signed-in call: drop the session and go back to sign-in, saying why. */
+  private sessionEnded(err: ApiError) {
+    const wasSignedIn = !!this.self();
+    this.clear();
+    this.endedReason.set(err.code);
+    if (!wasSignedIn) return;
+    try {
+      void this.injector.get(Router).navigate(['/sign-in']);
+    } catch {
+      // No router (unit tests): the guards send the person to sign-in on the next navigation.
+    }
   }
 }
