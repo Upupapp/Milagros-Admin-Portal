@@ -47,6 +47,8 @@ button, select, input, textarea { font: inherit; }
 .card { padding: var(--s-4); border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); }
 .card h2 { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.2px; }
 .muted { font-size: var(--fs-xs); color: var(--muted); }
+/* Back to the list, above a record page: a normal-size link with a chevron. */
+.back { display: inline-flex; align-items: center; gap: var(--s-1); align-self: flex-start; font-size: var(--fs-md); font-weight: 500; color: var(--blue-800); text-decoration: none; } .back:hover { text-decoration: underline; }
 .stack { display: flex; flex-direction: column; }
 .wrap { display: flex; flex-wrap: wrap; }
 .btn { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-2); text-decoration: none; transition: transform .12s ease, box-shadow .15s ease, filter .15s ease; }

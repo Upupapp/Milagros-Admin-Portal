@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ResidentsApi, VerificationDetail, manilaDate, statusTone } from '../../core/residents-api';
-import { initials } from '../../core/ui';
+import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 
 /**
@@ -14,7 +14,7 @@ import { NotHere } from '../not-here';
  */
 @Component({
   selector: 'app-live-verify-review',
-  imports: [RouterLink, NotHere],
+  imports: [RouterLink, NotHere, Icon],
   template: `
     @if (missing()) {
       <app-not-here what="verification" [why]="missing()" to="/residents/verification-queue" label="Back to the queue" />
@@ -26,7 +26,7 @@ import { NotHere } from '../not-here';
     } @else {
       @let d = v()!;
       <div class="detail rise">
-        <a class="muted" routerLink="/residents/verification-queue">‹ Verification queue</a>
+        <a class="back" routerLink="/residents/verification-queue"><app-icon name="back" [size]="16" />Verification queue</a>
         <section class="card stack" style="gap: var(--s-3)">
           <div class="wrap" style="align-items: center; gap: var(--s-3)">
             <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(d.resident.name) }}</span>
@@ -44,7 +44,7 @@ import { NotHere } from '../not-here';
           <h2 id="id-h">Details and ID</h2>
           <dl class="facts">
             <div><dt>Name</dt><dd>{{ d.resident.name }}</dd></div>
-            <div><dt>Birth date</dt><dd>{{ d.resident.birthdate || 'Not given' }}</dd></div>
+            <div><dt>Birth date</dt><dd>{{ date(d.resident.birthdate) || 'Not given' }}</dd></div>
             <div><dt>Address</dt><dd>{{ d.resident.address }}</dd></div>
             <div><dt>Mobile</dt><dd>{{ d.resident.mobile || 'Not given' }}</dd></div>
             <div><dt>ID shown</dt><dd>{{ d.submission.id_type }}</dd></div>
@@ -61,17 +61,22 @@ import { NotHere } from '../not-here';
         @if (open() && canVerify() && d.submission.can_review) {
           <section class="card stack" style="gap: var(--s-3)" aria-labelledby="chk-h">
             <h2 id="chk-h">Checks</h2>
-            @for (step of steps(); track step) {
-              <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend style="font-weight: 500">{{ step }}</legend>
-                @for (c of checksOf(step); track c.key) { <label class="tick"><input type="checkbox" [checked]="ticked()[c.key]" (change)="tick(c.key, $any($event.target).checked)" /> {{ c.label }}</label> }
-              </fieldset>
+            @if (imagesMissing()) { <p class="note warn" role="note">Waiting for the ID photo and selfie. You can reject and ask the resident to upload them.</p> }
+            @if (rejecting()) {
+              <p class="muted">Checks are set aside while you reject.</p>
+            } @else {
+              @for (step of steps(); track step) {
+                <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0" [disabled]="needsImages(step)" [class.off]="needsImages(step)"><legend style="font-weight: 500">{{ step }}</legend>
+                  @for (c of checksOf(step); track c.key) { <label class="tick"><input type="checkbox" [checked]="ticked()[c.key] && !needsImages(step)" (change)="tick(c.key, $any($event.target).checked)" /> {{ c.label }}</label> }
+                </fieldset>
+              }
             }
             @if (!rejecting()) {
               <div class="wrap" style="gap: var(--s-2)">
-                <button type="button" class="btn primary" [disabled]="!allTicked() || busy()" (click)="approve()">{{ busy() ? 'Saving…' : 'Approve' }}</button>
+                <button type="button" class="btn primary" [disabled]="!canApprove() || busy()" (click)="approve()">{{ busy() ? 'Saving…' : 'Approve' }}</button>
                 <button type="button" class="btn danger" [disabled]="busy()" (click)="rejecting.set(true)">Reject…</button>
               </div>
-              @if (!allTicked()) { <p class="muted">Approve needs all {{ d.checks.length }} checks ticked.</p> }
+              @if (!imagesMissing() && !allTicked()) { <p class="muted">Approve needs all {{ d.checks.length }} checks ticked.</p> }
             } @else {
               <div class="note warn stack" style="gap: var(--s-2)" role="group" aria-label="Reject this verification">
                 <label class="field">Reason the resident reads
@@ -79,7 +84,7 @@ import { NotHere } from '../not-here';
                 </label>
                 @if (other()) { <label class="field">Reason<input [value]="reason()" (input)="reason.set($any($event.target).value)" /></label> }
                 <label class="field">What to fix (the resident sees this)<textarea rows="2" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>
-                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy() || reason().trim().length < 3 || fixes().trim().length < 3" (click)="reject()">{{ busy() ? 'Saving…' : 'Reject and tell the resident' }}</button><button type="button" class="btn" (click)="rejecting.set(false)">Cancel</button></div>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger solid" [disabled]="busy() || reason().trim().length < 3 || fixes().trim().length < 3" (click)="reject()">{{ busy() ? 'Saving…' : 'Reject and tell the resident' }}</button><button type="button" class="btn" (click)="rejecting.set(false)">Cancel</button></div>
               </div>
             }
             @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
@@ -99,7 +104,7 @@ import { NotHere } from '../not-here';
       </div>
     }
   `,
-  styles: `.photo { margin: 0; display: flex; flex-direction: column; gap: var(--s-1); width: 220px; min-height: 140px; padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); } .photo img { width: 100%; border-radius: var(--r-sm); }`,
+  styles: `fieldset.off { opacity: 0.5; } .btn.danger.solid { background: var(--rose); border-color: var(--rose); color: var(--white); } .btn.danger.solid:disabled { opacity: 0.5; } .photo { margin: 0; display: flex; flex-direction: column; gap: var(--s-1); width: 220px; min-height: 140px; padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); } .photo img { width: 100%; border-radius: var(--r-sm); }`,
 })
 export class LiveVerifyReview {
   private readonly route = inject(ActivatedRoute);
@@ -124,6 +129,16 @@ export class LiveVerifyReview {
   protected readonly open = computed(() => ['Pending Review', 'Resubmitted'].includes(this.v()?.submission.status ?? ''));
   protected readonly steps = computed(() => Array.from(new Set((this.v()?.checks ?? []).map((c) => c.step))));
   protected readonly allTicked = computed(() => (this.v()?.checks ?? []).every((c) => this.ticked()[c.key]));
+  /** No ID photo or no selfie yet: the ID and face checks cannot be made, so Approve waits (Reject stays). */
+  protected readonly imagesMissing = computed(() => {
+    const s = this.v()?.submission;
+    return !!s && (!s.id_scan_file_id || !s.selfie_file_id);
+  });
+  protected readonly canApprove = computed(() => this.allTicked() && !this.imagesMissing());
+  /** The steps that need the images: Valid ID and Face check. */
+  protected needsImages(step: string) {
+    return this.imagesMissing() && (step === 'Valid ID' || step === 'Face check');
+  }
   protected readonly photos = computed(() => {
     const s = this.v()?.submission;
     return [

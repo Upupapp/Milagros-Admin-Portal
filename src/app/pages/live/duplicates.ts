@@ -5,10 +5,10 @@ import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
-import { DuplicatePair, ResidentsApi, manilaDate } from '../../core/residents-api';
+import { DuplicatePair, ResidentsApi, fieldLabel, humanDates, manilaDate } from '../../core/residents-api';
 import { initials } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { LIST_STYLES, ListState } from './live-bits';
+import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 
 type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
 
@@ -19,7 +19,7 @@ type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
  */
 @Component({
   selector: 'app-live-duplicates',
-  imports: [PageFrame, RouterLink, ListState],
+  imports: [PageFrame, RouterLink, ListState, ConfirmDialog],
   template: `
     <app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [desc]="desc" [live]="true" />
     <div class="toolbar rise">
@@ -44,12 +44,12 @@ type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
             <div class="side">
               <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
                 <span class="avatar" [class]="'avatar tone-' + (s.verified ? 'green' : 'gold')" style="width: var(--ctl-lg); height: var(--ctl-lg); font-size: var(--fs-md)">{{ initialsOf(s.name) }}</span>
-                <div class="stack" style="gap: var(--s-0)"><span style="font-size: var(--fs-md); font-weight: 500">{{ s.name }}</span><span class="muted">{{ s.resident_no }} · {{ s.kind }}@if (s.blocked) { · blocked }</span></div>
+                <div class="stack" style="gap: var(--s-0)"><span style="font-size: var(--fs-md); font-weight: 500">{{ s.name }}</span><span class="muted">{{ s.resident_no }} · {{ human(s.kind) }}@if (s.blocked) { · blocked }</span></div>
               </div>
               @for (f of s.fields; track f[0]; let i = $index) {
                 <div class="wrap" style="justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); flex-wrap: nowrap">
-                  <span style="color: var(--muted)">{{ f[0] }}</span>
-                  <span [class.same]="p.same[i]" style="font-weight: 500; text-align: right">{{ f[1] }}@if (p.same[i]) { <span class="sr-only"> (matches)</span> }</span>
+                  <span style="color: var(--muted)">{{ label(f[0]) }}</span>
+                  <span [class.same]="p.same[i]" style="font-weight: 500; text-align: right">{{ human(f[1]) }}@if (p.same[i]) { <span class="sr-only"> (matches)</span> }</span>
                 </div>
               }
               @if (canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', s.account_id]" style="align-self: flex-start">{{ s.verified ? 'Open the verified resident' : 'Open this account' }}</a> }
@@ -58,18 +58,27 @@ type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
         </div>
         <p class="muted">Details in green are the same on both accounts. No password or ID photo from either account is shown.</p>
 
-        @if (asking()?.id === p.id) {
+        @if (asking()?.id === p.id && asking()!.kind === 'same') {
+          @let second = p.sides[1];
+          <app-confirm-dialog title="Same person: keep the verified account?" confirmLabel="Yes, same person" [busy]="busy()" (confirm)="confirm(p)" (cancel)="asking.set(null)">
+            <p>{{ second.resident_no }} ({{ second.name }}) will be blocked: it stays on record but can never be verified, and its open verification is rejected as a duplicate. {{ p.sides[0].resident_no }} stays verified and is not changed. Nothing is deleted.</p>
+            <label class="tick"><input type="checkbox" [checked]="merge()" (change)="merge.set($any($event.target).checked)" /> Also move {{ second.resident_no }}'s requests to {{ p.sides[0].resident_no }}</label>
+            <p class="muted">This can be reopened from Settled.</p>
+            @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+          </app-confirm-dialog>
+        }
+        @if (asking()?.id === p.id && asking()!.kind !== 'same') {
           <div class="note warn stack" style="gap: var(--s-2)" role="group" [attr.aria-label]="'Confirm ' + p.ref">
             @if (asking()!.kind === 'reopen') {
               <label class="field">Why is this pair being reopened? (at least 10 characters)<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
               <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="why().trim().length < 10 || busy()" (click)="confirm(p)">Reopen the pair</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
             } @else {
-              <span>{{ asking()!.kind === 'same' ? 'The second sign-up will be blocked and its open verification rejected as a duplicate. The verified account is untouched. Neither account is deleted.' : 'The second sign-up will be treated as a different resident and sent on to the verification queue.' }}</span>
-              @if (asking()!.kind === 'same') { <label class="tick"><input type="checkbox" [checked]="merge()" (change)="merge.set($any($event.target).checked)" /> Also move the second sign-up's requests to the verified account</label> }
-              <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy()" (click)="confirm(p)">{{ busy() ? 'Saving…' : asking()!.kind === 'same' ? 'Yes, same person' : 'Yes, different people' }}</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
+              <span>The second sign-up will be treated as a different resident and sent on to the verification queue.</span>
+              <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy()" (click)="confirm(p)">{{ busy() ? 'Saving…' : 'Yes, different people' }}</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
             }
             @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
           </div>
+        } @else if (asking()?.id === p.id) {
         } @else if (p.status !== 'open') {
           @if (p.merged_request_ids.length) { <p class="note">{{ p.merged_request_ids.length }} {{ p.merged_request_ids.length === 1 ? 'request was' : 'requests were' }} moved to the verified account.</p> }
           @if (p.can_reopen && canDecide()) { <button type="button" class="btn small" style="align-self: flex-start" (click)="ask(p.id, 'reopen')">Reopen this pair</button> }
@@ -154,4 +163,6 @@ export class LiveDuplicates {
   }
   protected initialsOf = initials;
   protected date = manilaDate;
+  protected human = humanDates;
+  protected label = fieldLabel;
 }

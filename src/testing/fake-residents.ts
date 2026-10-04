@@ -43,6 +43,7 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
 
   api.on((c) => {
     const path = c.path;
+    if (c.method === 'GET' && /^\/files\/[^/]+\/url$/.test(path) && c.headers['authorization']) return { status: 200, body: { url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } };
     if (!/^\/staff\/(residents|verification|households|duplicates)/.test(path)) return undefined;
     const me = meOf(c);
     if (!me) return undefined; // the built-in routes answer 401

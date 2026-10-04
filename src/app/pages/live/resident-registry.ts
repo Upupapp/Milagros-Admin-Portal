@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService } from '../../core/access';
+import { AccessService, canOpenSub } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
@@ -43,7 +43,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
                   <td><span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(r.name) }}</span><a class="link" [routerLink]="['/residents/resident', r.id]">{{ r.name }}</a></span></td>
                   <td>{{ r.residentNo }}</td>
                   <td>{{ r.barangay }}</td>
-                  <td><span class="pill" [class]="'pill tone-' + tone(r)">{{ label(r) }}</span></td>
+                  <td><span class="wrap" style="gap: var(--s-1); align-items: center"><span class="pill" [class]="'pill tone-' + tone(r)">{{ label(r) }}</span>@if (flagged().has(r.id)) { <span class="pill tone-rose dup" title="Flagged in Duplicate accounts">Possible duplicate</span> }</span></td>
                   <td>{{ r.completeness }}%</td>
                   <td style="text-align: right"><a class="btn small" [routerLink]="['/residents/resident', r.id]">Open</a></td>
                 </tr>
@@ -79,7 +79,23 @@ export class LiveResidentRegistry {
     }),
   );
 
+  /**
+   * Accounts on the unverified side of an open pair in Duplicate accounts. Resident rows carry no duplicate flag
+   * (backend need), so the open pairs are read once, when the person may open that page.
+   */
+  protected readonly flagged = signal<Set<string>>(new Set());
+
   constructor() {
+    effect(() => {
+      const me = this.access.current();
+      untracked(() => {
+        if (!canOpenSub(me, 'residents', 'duplicate-accounts')) return this.flagged.set(new Set());
+        this.api
+          .duplicates({ status: 'open' })
+          .then((p) => this.flagged.set(new Set(p.items.flatMap((d) => d.sides.filter((s) => !s.verified).map((s) => s.account_id)))))
+          .catch(() => this.flagged.set(new Set()));
+      });
+    });
     effect(() => {
       this.query();
       this.status();

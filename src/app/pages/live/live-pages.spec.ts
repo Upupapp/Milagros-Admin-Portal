@@ -117,8 +117,13 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     click('Save corrections');
     await settle(() => !!body.querySelector('form [role=alert]'));
-    expect(text()).toContain('The latest details are loaded below.');
-    expect(text()).toContain('09999999999');
+    expect(text()).toContain('The form now has their changes, with yours kept.');
+    expect(body.querySelector<HTMLInputElement>('input[type=tel]')!.value).toBe('09999999999');
+    expect(body.querySelector<HTMLInputElement>('input[name=occupation]')!.value).toBe('Farmer');
+    // Saving again goes through with the new version.
+    click('Save corrections');
+    await settle(() => text().includes('Saved. Changed: occupation.'));
+    expect(db.details[NICANOR].version).toBe(8);
   });
 
   it('hides actions from someone with View only', async () => {
@@ -138,7 +143,21 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => query('/staff/verification-queue').get('status') === 'Approved' && !text().includes('Nicanor'));
   });
 
+  it('waits for the ID photo and selfie: no ID or face checks and no Approve, but Reject stays', async () => {
+    const { settle, text, body, click } = await open('sa', '/residents/verification/' + NICANOR_VER);
+    await settle(() => text().includes('Approve'));
+    expect(text()).toContain('Waiting for the ID photo and selfie. You can reject and ask the resident to upload them.');
+    const approve = Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Approve')!;
+    for (const box of Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input[type=checkbox]'))) box.click();
+    expect(approve.disabled).toBe(true);
+    const disabledSteps = Array.from(body.querySelectorAll<HTMLFieldSetElement>('fieldset')).filter((f) => f.disabled).map((f) => f.querySelector('legend')!.textContent!.trim());
+    expect(disabledSteps).toEqual(['Valid ID', 'Face check']);
+    click('Reject…');
+    expect(body.querySelector('[aria-label="Reject this verification"]')).not.toBeNull();
+  });
+
   it('approves only with every check ticked, and the decision stays after a reload', async () => {
+    Object.assign(db.queue.find((q) => q.id === NICANOR_VER)!, { id_scan_file_id: 'f-id', selfie_file_id: 'f-selfie' });
     const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + NICANOR_VER);
     await settle(() => text().includes('Approve'));
     const approve = () => Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Approve')!;
@@ -160,6 +179,9 @@ describe('residents from the server (API mode, A2)', () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + NICANOR_VER);
     await settle(() => text().includes('Reject…'));
     click('Reject…');
+    // The checks are set aside while rejecting, and the final button is the danger style.
+    expect(body.querySelectorAll('label.tick input[type=checkbox]')).toHaveLength(0);
+    expect(Array.from(body.querySelectorAll('button')).find((b) => /^Reject and tell/.test(b.textContent!.trim()))!.classList).toContain('danger');
     const select = body.querySelector<HTMLSelectElement>('[aria-label="Reject this verification"] select')!;
     select.value = 'Valid ID photo is unclear or cropped.';
     select.dispatchEvent(new Event('change'));
@@ -173,11 +195,15 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('lists households read-only and opens one with its members', async () => {
-    const { settle, text, click } = await open('sa', '/residents/households');
+    const { settle, text, click, body } = await open('sa', '/residents/households');
     await settle(() => text().includes('Quiambao household'));
     expect(query('/staff/households').get('limit')).toBe('200');
     click('Open');
     await settle(() => text().includes('Open the head of household, Perlita Quiambao'));
+    // The head comes first, so the rows add up to "3 people"; the age comes from the head's record.
+    await settle(() => body.querySelectorAll('tbody tr').length === 3 && text().includes('Age'));
+    const first = Array.from(body.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent!.trim());
+    expect(first.slice(0, 4)).toEqual(['Perlita Quiambao', 'Head', '25', 'Student']);
     expect(calls('/staff/households/' + HOUSEHOLD)).toHaveLength(1);
   });
 
@@ -185,6 +211,10 @@ describe('residents from the server (API mode, A2)', () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/duplicate-accounts');
     await settle(() => text().includes('DUP-0001'));
     click('Same person: keep the verified account');
+    const dialog = body.querySelector('[role=alertdialog]')!;
+    expect(dialog.textContent).toContain('MM-RES-2024-9002-DUP (Perlita Quiambao) will be blocked');
+    expect(dialog.textContent).toContain('This can be reopened from Settled.');
+    expect(document.activeElement!.textContent!.trim()).toBe('Cancel');
     click('Yes, same person');
     await settle(() => db.duplicates[0].status === 'settled');
     expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/resolve')[0].body).toEqual({ decision: 'same', merge_requests: false, expected_version: 1 });
@@ -211,5 +241,35 @@ describe('residents from the server (API mode, A2)', () => {
   it('blocks a person from a live page they were not given', async () => {
     const { router } = await open('mswdo2', '/residents/verification-queue');
     expect(router.url).toBe('/no-access');
+  });
+
+  it('tags the second sign-up of an open pair as a possible duplicate in the registry', async () => {
+    const { settle, body } = await open('sa', '/residents/resident-registry');
+    await settle(() => body.querySelectorAll('.dup').length === 1);
+    const row = body.querySelector('.dup')!.closest('tr')!;
+    expect(row.textContent).toContain('MM-RES-2024-9002-DUP');
+  });
+
+  it('writes dates one way, never as ISO dates', async () => {
+    const r = await open('sa', '/residents/resident/' + NICANOR);
+    await r.settle(() => r.text().includes('8 Jun 1990'));
+    expect(r.text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    await r.harness.navigateByUrl('/residents/duplicate-accounts');
+    await r.settle(() => r.text().includes('DUP-0001'));
+    expect(r.text()).toContain('Birth date');
+    expect(r.text()).not.toContain('Birthday');
+    expect(r.text()).toContain('4 Feb 2001');
+    expect(r.text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  it('hides the read-only details while the correction form is open', async () => {
+    const { settle, text, click, body } = await open('sa', '/residents/resident/' + NICANOR);
+    await settle(() => text().includes('Correct details'));
+    expect(body.querySelector('#d-h')).not.toBeNull();
+    click('Correct details');
+    expect(body.querySelector('#d-h')).toBeNull();
+    expect(text()).toContain('The current details are in the form above.');
+    click('Cancel');
+    expect(body.querySelector('#d-h')).not.toBeNull();
   });
 });

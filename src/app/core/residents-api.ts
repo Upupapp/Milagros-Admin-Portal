@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
+import { fmtDate } from './dates';
 
 /**
  * Residents, verification, households and duplicates from the backend (API mode, phase A2).
@@ -121,6 +122,7 @@ export interface HouseholdMember {
   sex: string | null;
   age: number | null;
   occupation: string | null;
+  birthdate?: string | null;
   linked_account_id: string | null;
 }
 
@@ -226,12 +228,35 @@ export class ResidentsApi {
   }
 }
 
-/** Manila calendar date of an ISO timestamp, e.g. "4 Oct 2026". */
+/**
+ * The portal's one date format, "8 Jun 1990", for a calendar date (`1990-06-08`) or a timestamp (its Manila
+ * calendar day). The same on every device; never an ISO date on screen.
+ */
 export function manilaDate(iso: string | null | undefined): string {
   if (!iso) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return fmtDate(iso);
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', year: 'numeric' });
+  // en-CA writes YYYY-MM-DD.
+  return fmtDate(d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }));
+}
+
+/** Server text with dates inside ("Verified since 2026-10-04") in the portal's format. */
+export function humanDates(text: string | null | undefined): string {
+  return (text ?? '').replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?/g, (m) => manilaDate(m));
+}
+
+/** Server field labels the portal words differently. */
+export function fieldLabel(label: string): string {
+  return label === 'Birthday' ? 'Birth date' : label;
+}
+
+/** Whole years from a birth date to today (Manila), or null. */
+export function ageFrom(birthdate: string | null | undefined, now = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthdate ?? '');
+  if (!m) return null;
+  const [y, mo, d] = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).split('-').map(Number);
+  return y - Number(m[1]) - (mo < Number(m[2]) || (mo === Number(m[2]) && d < Number(m[3])) ? 1 : 0);
 }
 
 /** Pill tone for a resident or verification status. */

@@ -6,7 +6,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, ResidentDetail, ResidentPatch, ResidentsApi, SEX, manilaDate, statusTone } from '../../core/residents-api';
-import { initials } from '../../core/ui';
+import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 
 type Mode = 'view' | 'correct' | 'transfer' | 'revoke';
@@ -15,7 +15,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
 /** One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows. */
 @Component({
   selector: 'app-live-resident-page',
-  imports: [RouterLink, NotHere],
+  imports: [RouterLink, NotHere, Icon],
   template: `
     @if (missing()) {
       <app-not-here what="resident" [why]="missing()" to="/residents/resident-registry" label="Back to the registry" />
@@ -27,7 +27,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
     } @else {
       @let p = r()!;
       <div class="detail rise">
-        <a class="muted" routerLink="/residents/resident-registry">‹ Resident registry</a>
+        <a class="back" routerLink="/residents/resident-registry"><app-icon name="back" [size]="16" />Resident registry</a>
         <section class="card stack" style="gap: var(--s-3)">
           <div class="wrap" style="align-items: center; gap: var(--s-3)">
             <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(p.name) }}</span>
@@ -93,10 +93,13 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
           }
         }
 
+        @if (mode() === 'correct') {
+          <p class="muted">The current details are in the form above.</p>
+        } @else {
         <section class="card stack" style="gap: var(--s-3)" aria-labelledby="d-h">
           <h2 id="d-h">Details</h2>
           <dl class="facts">
-            <div><dt>Birth date</dt><dd>{{ p.birthdate || 'Not given' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
+            <div><dt>Birth date</dt><dd>{{ date(p.birthdate) || 'Not given' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
             <div><dt>Sex</dt><dd>{{ p.sex || 'Not given' }}</dd></div>
             <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not given' }}</dd></div>
             <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not given' }}</dd></div>
@@ -109,6 +112,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ p.emergency!.relationship }}) {{ p.emergency!.phone }}</dd></div> }
           </dl>
         </section>
+        }
         @if (p.history?.length) {
           <section class="card stack" style="gap: var(--s-2)" aria-labelledby="h-h">
             <h2 id="h-h">History</h2>
@@ -258,8 +262,14 @@ export class LiveResidentPage {
       this.saved.set(msg);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        // Someone saved first: load their version, and keep this person's own changes on top of it in the form.
+        const mine = this.mode() === 'correct' ? this.diff() : null;
         await this.load();
-        this.failed.set(describeError(e) + ' The latest details are loaded below.');
+        if (mine && this.r()) {
+          this.start('correct');
+          this.f.update((f) => ({ ...f, ...mine }));
+          this.failed.set(describeError(e) + ' The form now has their changes, with yours kept. Check it and save again.');
+        } else this.failed.set(describeError(e) + ' The latest details are loaded.');
       } else this.failed.set(describeError(e));
     } finally {
       this.busy.set(false);

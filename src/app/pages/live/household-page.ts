@@ -4,7 +4,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { HouseholdDetail, ResidentsApi, manilaDate } from '../../core/residents-api';
+import { HouseholdDetail, HouseholdMember, ResidentDetail, ResidentsApi, ageFrom, manilaDate } from '../../core/residents-api';
+import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 
 const INFO: [string, string][] = [
@@ -15,7 +16,7 @@ const INFO: [string, string][] = [
 /** One household from the server (API mode). Read-only: residents keep their household details in the app. */
 @Component({
   selector: 'app-live-household-page',
-  imports: [RouterLink, NotHere],
+  imports: [RouterLink, NotHere, Icon],
   template: `
     @if (missing()) {
       <app-not-here what="household" [why]="missing()" to="/residents/households" label="Back to households" />
@@ -27,7 +28,7 @@ const INFO: [string, string][] = [
     } @else {
       @let d = h()!;
       <div class="detail rise">
-        <a class="muted" routerLink="/residents/households">‹ Households</a>
+        <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a>
         <section class="card stack" style="gap: var(--s-2)">
           <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ d.families[0]?.family_name || d.head?.name }} household</h1>
           <span class="muted">{{ d.address }} · {{ d.counts.families }} {{ d.counts.families === 1 ? 'family' : 'families' }} · {{ d.counts.residents }} people · updated {{ date(d.updated_at) }}</span>
@@ -41,11 +42,12 @@ const INFO: [string, string][] = [
         @for (f of d.families.concat(d.other_families); track f.id) {
           <section class="card stack" style="gap: var(--s-2)" [attr.aria-label]="f.family_name + ' family'">
             <h2>{{ f.family_name }} family <span class="muted" style="font-weight: 400">· head {{ f.head_name }}</span></h2>
-            @if (f.members.length) {
+            @let rows = rowsOf(f);
+            @if (rows.length) {
               <div class="scroll-x"><table style="min-width: 520px">
-                <thead><tr><th>Name</th><th>Relationship</th><th>Age</th><th>Occupation</th><th><span class="sr-only">Account</span></th></tr></thead>
-                <tbody>@for (m of f.members; track m.id) {
-                  <tr><td style="font-weight: 500">{{ m.full_name }}</td><td>{{ m.relationship_to_head }}</td><td>{{ m.age ?? '' }}</td><td>{{ m.occupation ?? '' }}</td>
+                <thead><tr><th>Name</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Account</span></th></tr></thead>
+                <tbody>@for (m of rows; track m.id) {
+                  <tr><td style="font-weight: 500">{{ m.full_name }}</td><td>{{ m.relationship_to_head }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}</td> }<td>{{ m.occupation || 'Not given' }}</td>
                     <td style="text-align: right">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }</td></tr>
                 }</tbody>
               </table></div>
@@ -76,11 +78,35 @@ export class LiveHouseholdPage {
     });
   }
 
+  /** The head's own record (age, occupation), when the person may open residents. */
+  protected readonly headRecord = signal<ResidentDetail | null>(null);
+
+  /** The head of household first ("Head"), then the members, so the rows add up to the people count. */
+  protected rowsOf(f: HouseholdDetail['families'][number]): HouseholdMember[] {
+    const d = this.h();
+    const head = d?.head;
+    if (!head || f.head_name !== head.name || f.members.some((m) => m.linked_account_id === head.account_id)) return f.members;
+    const r = this.headRecord();
+    return [{ id: 'head-' + head.account_id, full_name: head.name, relationship_to_head: 'Head', sex: r?.sex ?? null, age: r?.age ?? null, birthdate: r?.birthdate ?? null, occupation: r?.occupation ?? null, linked_account_id: head.account_id }, ...f.members];
+  }
+  protected ageOf(m: HouseholdMember) {
+    return m.age ?? ageFrom(m.birthdate);
+  }
+  /** The Age column shows only when someone in the household has an age or a birth date. */
+  protected readonly hasAges = computed(() => {
+    const d = this.h();
+    if (!d) return false;
+    return d.families.concat(d.other_families).some((f) => this.rowsOf(f).some((m) => this.ageOf(m) !== null));
+  });
+
   async load() {
     this.error.set('');
     this.missing.set('');
     try {
-      this.h.set(await this.api.household(this.id()));
+      const d = await this.api.household(this.id());
+      this.headRecord.set(null);
+      this.h.set(d);
+      if (d.head && this.canRegistry()) this.api.resident(d.head.account_id).then((r) => this.headRecord.set(r)).catch(() => {});
     } catch (e) {
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no household with this link.' : describeError(e));
       else this.error.set(describeError(e));

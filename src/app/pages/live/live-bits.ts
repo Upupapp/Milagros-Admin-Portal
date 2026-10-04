@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
 export const LIST_STYLES = `
@@ -62,5 +62,45 @@ export class CursorPager {
   readonly next = output<void>();
   protected pages() {
     return Math.max(1, Math.ceil((this.total() ?? 0) / this.size()));
+  }
+}
+
+/**
+ * A modal confirmation: a dimmed page, a titled box (role="alertdialog"), the first button focused, Escape cancels.
+ * The content between the tags explains what will happen; the parent runs the change on `confirm`.
+ */
+@Component({
+  selector: 'app-confirm-dialog',
+  host: { '(document:keydown.escape)': 'cancel.emit()' },
+  template: `
+    <div class="scrim" (click)="cancel.emit()"></div>
+    <div class="box" role="alertdialog" aria-modal="true" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'">
+      <h2 [id]="id + '-t'">{{ title() }}</h2>
+      <div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div>
+      <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
+        <button type="button" class="btn" (click)="cancel.emit()" #cancelBtn>Cancel</button>
+        <button type="button" class="btn primary" [disabled]="busy()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button>
+      </div>
+    </div>
+  `,
+  styles: `
+    :host { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); }
+    .scrim { position: absolute; inset: 0; background: rgb(15 23 42 / 0.45); }
+    .box { position: relative; display: flex; flex-direction: column; gap: var(--s-3); width: min(480px, 100%); padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); font-size: var(--fs-md); }
+    .box h2 { font-size: var(--fs-lg); font-weight: 600; }
+  `,
+})
+export class ConfirmDialog implements AfterViewInit {
+  private static n = 0;
+  protected readonly id = 'confirm-' + ++ConfirmDialog.n;
+  readonly title = input.required<string>();
+  readonly confirmLabel = input('Confirm');
+  readonly busy = input(false);
+  readonly confirm = output<void>();
+  readonly cancel = output<void>();
+  private readonly cancelBtn = viewChild<ElementRef<HTMLButtonElement>>('cancelBtn');
+  ngAfterViewInit() {
+    // Focus starts on Cancel, so Enter does not confirm by accident.
+    this.cancelBtn()?.nativeElement.focus();
   }
 }
