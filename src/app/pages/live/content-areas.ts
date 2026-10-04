@@ -1,0 +1,411 @@
+import { BARANGAYS } from '../../core/barangays';
+import { ContentItem } from '../../core/content-api';
+import { manilaDate } from '../../core/residents-api';
+
+/**
+ * The A4 content pages (API mode) as data: what each list shows, what the editor asks, and which actions it offers,
+ * each with the access the server checks. One board component renders them all (content-board.ts).
+ */
+export interface Field {
+  key: string;
+  label: string;
+  type: 'text' | 'textarea' | 'select' | 'number' | 'date' | 'check' | 'lines';
+  options?: readonly string[];
+  required?: boolean;
+  min?: number;
+  max?: number;
+  hint?: string;
+}
+
+export interface Action {
+  /** Path after the id (`publish`), or `delete` / `patch` for those methods. */
+  verb: string;
+  label: string;
+  need: string;
+  when: (x: ContentItem) => boolean;
+  done: string;
+  /** Shown in a dialog first. Destructive ones get the solid danger button. */
+  confirm?: string;
+  danger?: boolean;
+  /** Fields asked in the dialog (a reason, how many years). */
+  ask?: Field[];
+  body?: (x: ContentItem, v: Record<string, unknown>) => unknown;
+}
+
+export interface Column {
+  label: string;
+  /** Field names that feed it, for the Updated tag after a conflict. */
+  keys: string[];
+  value: (x: ContentItem) => string;
+}
+
+export interface Area {
+  key: string;
+  tab: string;
+  sub: string;
+  /** Access item name (the server checks actions on it). */
+  item: string;
+  path: string;
+  title: string;
+  /** One record, in words ("post"). */
+  noun: string;
+  /** Has its own `GET path/:id` (re-read before a write uses it). */
+  hasOne?: boolean;
+  /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
+  scoped?: boolean;
+  search?: boolean;
+  statuses?: readonly string[];
+  columns: Column[];
+  /** Read-only facts in the side panel (narrow: label left, value right). */
+  facts: Column[];
+  name: (x: ContentItem) => string;
+  fields?: Field[];
+  /** Who may add new ones (null: nobody here) and edit. */
+  createNeed?: string | null;
+  editNeed?: string;
+  editable?: (x: ContentItem) => boolean;
+  values?: (x: ContentItem) => Record<string, unknown>;
+  body?: (v: Record<string, unknown>, creating: boolean) => unknown;
+  actions: Action[];
+  empty: string;
+}
+
+const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+const orNot = (v: unknown, none = 'Not given') => s(v).trim() || none;
+const shown = (x: ContentItem) => ((x['draft'] ?? x['live'] ?? {}) as Record<string, unknown>);
+const live = (x: ContentItem) => ((x['live'] ?? {}) as Record<string, unknown>);
+const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
+const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
+const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
+const BRGY = BARANGAYS.map((b) => b.name);
+
+/** Draft / Live / Hidden, and whether the live copy has edits waiting. */
+export function appStatus(x: ContentItem): string {
+  return x.status === 'Live' && x['has_unpublished'] ? 'Live · changes not published' : s(x.status);
+}
+
+const publishing = (noun: string, need = 'Publish'): Action[] => [
+  { verb: 'publish', label: 'Publish', need, when: (x) => x.status === 'Draft', done: `The ${noun} is published. Residents see it in the app now.` },
+  { verb: 'archive', label: 'Archive', need, when: (x) => x.status === 'Published', done: `The ${noun} is archived and no longer shown in the app.`, confirm: `Archive this ${noun}? Residents stop seeing it in the app. It stays on record here.` },
+];
+
+const appContent = (noun: string, withHide: boolean): Action[] => [
+  { verb: 'publish', label: 'Publish', need: 'Publish', when: (x) => x.status === 'Draft' || x.status === 'Hidden' || !!x['has_unpublished'], done: `The ${noun} is live in the app.` },
+  {
+    verb: 'discard', label: 'Discard changes', need: 'Publish', danger: true, when: (x) => !!x['has_unpublished'] && !!x['live'],
+    done: 'The unpublished changes were discarded. The live copy is unchanged.',
+    confirm: `Discard the unpublished changes to this ${noun}? The app keeps showing the live copy. This cannot be undone.`,
+  },
+  ...(withHide
+    ? [
+        { verb: 'hide', label: 'Hide', need: 'Publish', when: (x: ContentItem) => x.status === 'Live', done: `The ${noun} is hidden from the app.`, confirm: `Hide this ${noun} from the app? You can publish it again later.` },
+        { verb: 'delete', label: 'Delete', need: 'Edit', danger: true, when: (x: ContentItem) => x.status !== 'Live', done: `The ${noun} was deleted.`, confirm: `Delete this ${noun}? This cannot be undone.` },
+      ]
+    : []),
+];
+
+export const AREAS: Record<string, Area> = {
+  posts: {
+    key: 'posts', tab: 'balita', sub: 'balita-posts', item: 'Balita posts', path: '/staff/posts', title: 'Balita posts', noun: 'post', search: true,
+    statuses: ['All', 'Draft', 'Published', 'Archived'],
+    name: (x) => s(x['title']),
+    columns: [
+      { label: 'Title', keys: ['title'], value: (x) => s(x['title']) },
+      { label: 'Kind', keys: ['kind'], value: (x) => s(x['kind']) },
+      { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None') },
+      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
+    ],
+    facts: [
+      { label: 'Kind', keys: ['kind'], value: (x) => s(x['kind']) },
+      { label: 'Official', keys: ['official'], value: (x) => orNot(x['official']) },
+      { label: 'Author', keys: ['author'], value: (x) => orNot(x['author']) },
+      { label: 'Barangay', keys: ['barangay'], value: (x) => orNot(x['barangay'], 'Whole LGU') },
+      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) + (x['published_by'] ? ' by ' + s(x['published_by']) : '') },
+      { label: 'Last change', keys: ['updated_at'], value: (x) => when(x['updated_at']) },
+    ],
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 200 },
+      { key: 'kind', label: 'Kind', type: 'select', options: ['Abiso', 'Programa', 'Barangay'] },
+      { key: 'category', label: 'Category', type: 'text', max: 60, hint: 'For example health, environment.' },
+      { key: 'barangay', label: 'Barangay (blank for the whole LGU)', type: 'select', options: ['', ...BRGY] },
+      { key: 'official', label: 'Official', type: 'text', max: 120 },
+      { key: 'author', label: 'Author', type: 'text', max: 120 },
+      { key: 'body', label: 'Text', type: 'textarea', required: true, min: 1, max: 10000 },
+    ],
+    createNeed: 'Write', editNeed: 'Write',
+    editable: () => true,
+    values: (x) => ({ title: x['title'], kind: x['kind'] ?? 'Abiso', category: x['category'] ?? '', barangay: x['barangay'] ?? '', official: x['official'] ?? '', author: x['author'] ?? '', body: x['body'] ?? '' }),
+    body: (v) => ({ title: s(v['title']).trim(), kind: v['kind'] || 'Abiso', category: nullIfBlank(v['category']), barangay: nullIfBlank(v['barangay']), official: s(v['official']).trim(), author: s(v['author']).trim(), body: s(v['body']).trim() }),
+    actions: [...publishing('post'), { verb: 'delete', label: 'Delete', need: 'Write', danger: true, when: (x) => x.status !== 'Published', done: 'The post was deleted.', confirm: 'Delete this post? This cannot be undone.' }],
+    empty: 'No posts yet. Write the first one.',
+  },
+  events: {
+    key: 'events', tab: 'balita', sub: 'events', item: 'Events', path: '/staff/events', title: 'Events', noun: 'event', search: true,
+    statuses: ['All', 'Draft', 'Published', 'Archived'],
+    name: (x) => s(x['title']),
+    columns: [
+      { label: 'Event', keys: ['title'], value: (x) => s(x['title']) },
+      { label: 'Date', keys: ['starts_on', 'ends_on'], value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : '') },
+      { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
+      { label: 'Interested', keys: [], value: (x) => s(x['interested'] ?? 0) },
+    ],
+    facts: [
+      { label: 'Date', keys: ['starts_on', 'ends_on'], value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : '') },
+      { label: 'Time', keys: ['time_label'], value: (x) => orNot(x['time_label']) },
+      { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
+      { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None') },
+      { label: 'Free', keys: ['is_free'], value: (x) => (x['is_free'] ? 'Yes' : 'No') },
+      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
+    ],
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 200 },
+      { key: 'starts_on', label: 'Starts on', type: 'date', required: true },
+      { key: 'ends_on', label: 'Ends on (optional)', type: 'date' },
+      { key: 'time_label', label: 'Time', type: 'text', max: 60, hint: 'For example 8:00 AM.' },
+      { key: 'venue', label: 'Venue', type: 'text', required: true, min: 2, max: 200 },
+      { key: 'category', label: 'Category', type: 'text', max: 60 },
+      { key: 'is_free', label: 'Free to attend', type: 'check' },
+      { key: 'summary', label: 'Summary', type: 'textarea', max: 2000 },
+    ],
+    createNeed: 'Write', editNeed: 'Write',
+    editable: () => true,
+    values: (x) => ({ title: x['title'], starts_on: x['starts_on'] ?? '', ends_on: x['ends_on'] ?? '', time_label: x['time_label'] ?? '', venue: x['venue'] ?? '', category: x['category'] ?? '', is_free: x['is_free'] ?? true, summary: x['summary'] ?? '' }),
+    body: (v) => ({ title: s(v['title']).trim(), starts_on: v['starts_on'], ends_on: nullIfBlank(v['ends_on']), time_label: s(v['time_label']).trim(), venue: s(v['venue']).trim(), category: nullIfBlank(v['category']), is_free: !!v['is_free'], summary: nullIfBlank(v['summary']) }),
+    actions: [...publishing('event'), { verb: 'delete', label: 'Delete', need: 'Write', danger: true, when: (x) => x.status !== 'Published', done: 'The event was deleted.', confirm: 'Delete this event? This cannot be undone.' }],
+    empty: 'No events yet. Add the first one.',
+  },
+  banners: {
+    key: 'banners', tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
+    name: (x) => s(shown(x)['alt']),
+    columns: [
+      { label: 'Banner', keys: ['alt'], value: (x) => s(shown(x)['alt']) },
+      { label: 'Caption', keys: ['caption'], value: (x) => orNot(shown(x)['caption'], 'None') },
+      { label: 'Order', keys: ['sort'], value: (x) => s((x['sort'] as number) + 1) },
+    ],
+    facts: [
+      { label: 'Live text', keys: [], value: (x) => orNot(live(x)['alt'], 'Not live yet') },
+      { label: 'Link', keys: ['link'], value: (x) => orNot(shown(x)['link'], 'None') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) + (x['published_by'] ? ' by ' + s(x['published_by']) : '') },
+    ],
+    fields: [
+      { key: 'alt', label: 'Description (read aloud)', type: 'text', required: true, min: 3, max: 200 },
+      { key: 'caption', label: 'Caption', type: 'text', max: 200 },
+      { key: 'link', label: 'Link (optional)', type: 'text', max: 300 },
+      { key: 'sort', label: 'Order', type: 'number', min: 1, max: 101 },
+    ],
+    createNeed: 'Edit', editNeed: 'Edit',
+    editable: () => true,
+    values: (x) => ({ alt: shown(x)['alt'] ?? '', caption: shown(x)['caption'] ?? '', link: shown(x)['link'] ?? '', sort: ((x['sort'] as number) ?? 0) + 1 }),
+    body: (v) => ({ alt: s(v['alt']).trim(), caption: s(v['caption']).trim(), link: nullIfBlank(v['link']), sort: Math.max(0, Number(v['sort'] || 1) - 1) }),
+    actions: appContent('banner', true),
+    empty: 'No home banners yet.',
+  },
+  posters: {
+    key: 'posters', tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
+    name: (x) => s(shown(x)['title']),
+    columns: [
+      { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
+      { label: 'Tab', keys: ['tab'], value: (x) => s(shown(x)['tab']) },
+      { label: 'Shown to', keys: ['audience'], value: (x) => (shown(x)['audience'] === 'verified' ? 'Verified residents' : 'Everyone') },
+    ],
+    facts: [
+      { label: 'Caption', keys: ['caption'], value: (x) => orNot(shown(x)['caption'], 'None') },
+      { label: 'Subtitle', keys: ['subtitle'], value: (x) => orNot(shown(x)['subtitle'], 'None') },
+      { label: 'Live title', keys: [], value: (x) => orNot(live(x)['title'], 'Not live yet') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+    ],
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 120 },
+      { key: 'tab', label: 'App tab', type: 'select', options: ['home', 'services', 'balita', 'events', 'dokyu', 'tulong', 'profile'], required: true },
+      { key: 'caption', label: 'Caption', type: 'text', max: 120 },
+      { key: 'subtitle', label: 'Subtitle', type: 'textarea', max: 300 },
+      { key: 'tagline', label: 'Tagline', type: 'text', max: 120 },
+      { key: 'audience', label: 'Shown to', type: 'select', options: ['everyone', 'verified'] },
+    ],
+    createNeed: 'Edit', editNeed: 'Edit',
+    editable: () => true,
+    values: (x) => ({ title: shown(x)['title'] ?? '', tab: shown(x)['tab'] ?? 'home', caption: shown(x)['caption'] ?? '', subtitle: shown(x)['subtitle'] ?? '', tagline: shown(x)['tagline'] ?? '', audience: shown(x)['audience'] ?? 'everyone' }),
+    body: (v) => ({ title: s(v['title']).trim(), tab: v['tab'] || 'home', caption: s(v['caption']).trim(), subtitle: s(v['subtitle']).trim(), tagline: s(v['tagline']).trim(), audience: v['audience'] || 'everyone' }),
+    actions: appContent('pop-up', true),
+    empty: 'No pop-up posters yet.',
+  },
+  welcome: {
+    key: 'welcome', tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
+    name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
+    columns: [
+      { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
+      { label: 'First line', keys: ['line_a'], value: (x) => s(shown(x)['line_a']) },
+      { label: 'Second line', keys: ['line_b'], value: (x) => s(shown(x)['line_b']) },
+    ],
+    facts: [
+      { label: 'Live text', keys: [], value: (x) => s(live(x)['line_a']) + ' ' + s(live(x)['line_b']) },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
+    ],
+    fields: [
+      { key: 'line_a', label: 'First line', type: 'text', required: true, min: 1, max: 80 },
+      { key: 'line_b', label: 'Second line', type: 'text', required: true, min: 1, max: 80 },
+    ],
+    createNeed: null, editNeed: 'Edit',
+    editable: () => true,
+    values: (x) => ({ line_a: shown(x)['line_a'] ?? '', line_b: shown(x)['line_b'] ?? '' }),
+    body: (v) => ({ line_a: s(v['line_a']).trim(), line_b: s(v['line_b']).trim() }),
+    actions: appContent('welcome screen', false),
+    empty: 'No welcome screens.',
+  },
+  incidents: {
+    key: 'incidents', tab: 'sakuna', sub: 'incident-reports', item: 'Incident reports', path: '/staff/incidents', title: 'Incident reports', noun: 'report', hasOne: true, scoped: true, search: true,
+    statuses: ['All', 'New', 'Acknowledged', 'Closed'],
+    name: (x) => s(x['ref']) + ' · ' + s(x['title']),
+    columns: [
+      { label: 'Report', keys: ['ref'], value: (x) => s(x['ref']) },
+      { label: 'What happened', keys: ['title', 'type'], value: (x) => s(x['title'] || x['type']) },
+      { label: 'Barangay', keys: ['barangay', 'sitio'], value: (x) => s(x['barangay']) + (x['sitio'] ? ' · ' + s(x['sitio']) : '') },
+      { label: 'Severity', keys: ['severity'], value: (x) => orNot(x['severity']) },
+      { label: 'Reported', keys: ['created_at'], value: (x) => when(x['created_at']) },
+    ],
+    facts: [
+      { label: 'Type', keys: ['type'], value: (x) => orNot(x['type']) },
+      { label: 'Reported by', keys: ['reporter_name'], value: (x) => orNot(x['reporter_name']) },
+      { label: 'Where', keys: ['barangay', 'sitio'], value: (x) => s(x['barangay']) + (x['sitio'] ? ' · ' + s(x['sitio']) : '') },
+      { label: 'Severity', keys: ['severity'], value: (x) => orNot(x['severity']) },
+      { label: 'What they said', keys: ['description'], value: (x) => orNot(x['description']) },
+    ],
+    createNeed: null,
+    actions: [
+      { verb: 'transition', label: 'Acknowledge', need: 'Respond', when: (x) => x.status === 'New', done: 'Acknowledged. The resident sees that the LGU is on it.', body: (x) => ({ to: 'Acknowledged', version: x.version }) },
+      {
+        verb: 'transition', label: 'Close', need: 'Respond', when: (x) => x.status === 'New' || x.status === 'Acknowledged', done: 'The report is closed.',
+        confirm: 'Close this report? Say what was done, so the resident and the next shift can see it.',
+        ask: [{ key: 'remarks', label: 'What was done', type: 'textarea', required: true, min: 5, max: 1000 }],
+        body: (x, v) => ({ to: 'Closed', remarks: s(v['remarks']).trim(), version: x.version }),
+      },
+    ],
+    empty: 'No incident reports. Reports residents send from the app show up here.',
+  },
+  hotlines: {
+    key: 'hotlines', tab: 'sakuna', sub: 'hotlines', item: 'Hotlines', path: '/staff/hotlines', title: 'Hotlines', noun: 'hotline',
+    name: (x) => s(x['name']),
+    columns: [
+      { label: 'Hotline', keys: ['name'], value: (x) => s(x['name']) },
+      { label: 'Office', keys: ['office'], value: (x) => s(x['office']) },
+      { label: 'Number', keys: ['number'], value: (x) => orNot(x['number']) },
+      { label: 'In the app', keys: ['shown'], value: (x) => (x['shown'] ? 'Shown' : 'Hidden') },
+    ],
+    facts: [
+      { label: 'Kind', keys: ['kind'], value: (x) => (x['kind'] === 'emergency' ? 'Emergency' : 'Municipal') },
+      { label: 'Source', keys: ['source'], value: (x) => orNot(x['source']) },
+      { label: 'Last change', keys: ['updated_at'], value: (x) => when(x['updated_at']) },
+    ],
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, min: 2, max: 120 },
+      { key: 'office', label: 'Office', type: 'text', required: true, min: 2, max: 160 },
+      { key: 'number', label: 'Number', type: 'text', max: 40 },
+      { key: 'kind', label: 'Kind', type: 'select', options: ['emergency', 'municipal'] },
+      { key: 'source', label: 'Source of the number', type: 'text', required: true, max: 300 },
+      { key: 'shown', label: 'Shown in the app', type: 'check' },
+    ],
+    createNeed: 'Publish', editNeed: 'Publish',
+    editable: () => true,
+    values: (x) => ({ name: x['name'] ?? '', office: x['office'] ?? '', number: x['number'] ?? '', kind: x['kind'] ?? 'municipal', source: x['source'] ?? '', shown: x['shown'] ?? true }),
+    body: (v) => ({ name: s(v['name']).trim(), office: s(v['office']).trim(), number: nullIfBlank(v['number']), kind: v['kind'] || 'municipal', source: s(v['source']).trim(), shown: !!v['shown'] }),
+    actions: [{ verb: 'delete', label: 'Delete', need: 'Publish', danger: true, when: () => true, done: 'The hotline was deleted.', confirm: 'Delete this hotline? Residents stop seeing it in the app. This cannot be undone.' }],
+    empty: 'No hotlines yet.',
+  },
+  centres: {
+    key: 'centres', tab: 'sakuna', sub: 'evacuation-centres', item: 'Evacuation centres', path: '/staff/evacuation-centres', title: 'Evacuation centres', noun: 'evacuation centre', scoped: true,
+    name: (x) => s(x['name']),
+    columns: [
+      { label: 'Centre', keys: ['name'], value: (x) => s(x['name']) },
+      { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
+      { label: 'People', keys: ['current_occupancy', 'total_capacity'], value: (x) => s(x['current_occupancy']) + ' of ' + s(x['total_capacity']) },
+    ],
+    facts: [
+      { label: 'Available', keys: ['available'], value: (x) => s(x['available']) },
+      { label: 'Services', keys: ['services'], value: (x) => (Array.isArray(x['services']) && x['services'].length ? (x['services'] as string[]).join(', ') : 'None listed') },
+      { label: 'Contact', keys: ['contact_number'], value: (x) => orNot(x['contact_number']) },
+      { label: 'Last change', keys: ['updated_at'], value: (x) => when(x['updated_at']) },
+    ],
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, min: 2, max: 160 },
+      { key: 'barangay', label: 'Barangay', type: 'select', options: BRGY, required: true },
+      { key: 'total_capacity', label: 'Capacity', type: 'number', required: true, min: 1, max: 100000 },
+      { key: 'current_occupancy', label: 'People there now', type: 'number', min: 0, max: 100000 },
+      { key: 'status', label: 'Status', type: 'select', options: ['Standby', 'Open', 'Full', 'Closed'] },
+      { key: 'contact_number', label: 'Contact number', type: 'text', max: 40 },
+      { key: 'services', label: 'Services (one per line)', type: 'lines' },
+    ],
+    createNeed: 'Publish', editNeed: 'Publish',
+    editable: () => true,
+    values: (x) => ({ name: x['name'] ?? '', barangay: x['barangay'] ?? '', total_capacity: x['total_capacity'] ?? '', current_occupancy: x['current_occupancy'] ?? 0, status: x['status'] ?? 'Standby', contact_number: x['contact_number'] ?? '', services: lines(x['services'] ?? []).join('\n') }),
+    body: (v) => ({ name: s(v['name']).trim(), barangay: v['barangay'], total_capacity: Number(v['total_capacity']), current_occupancy: Number(v['current_occupancy'] || 0), status: v['status'] || 'Standby', contact_number: nullIfBlank(v['contact_number']), services: lines(v['services']) }),
+    actions: [{ verb: 'delete', label: 'Delete', need: 'Publish', danger: true, when: () => true, done: 'The evacuation centre was deleted.', confirm: 'Delete this evacuation centre? Residents stop seeing it in the app. This cannot be undone.' }],
+    empty: 'No evacuation centres yet.',
+  },
+  advisories: {
+    key: 'advisories', tab: 'sakuna', sub: 'advisories-and-alerts', item: 'Advisories & alerts', path: '/staff/advisories', title: 'Advisories & alerts', noun: 'advisory',
+    statuses: ['All', 'Draft', 'Published', 'Archived'],
+    name: (x) => s(x['title']),
+    columns: [
+      { label: 'Advisory', keys: ['title'], value: (x) => s(x['title']) },
+      { label: 'Level', keys: ['level'], value: (x) => ({ info: 'Information', warning: 'Warning', danger: 'Danger' })[s(x['level'])] ?? s(x['level']) },
+      { label: 'For', keys: ['audience_barangays'], value: (x) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? (x['audience_barangays'] as string[]).join(', ') : 'Whole LGU') },
+      { label: 'Until', keys: ['expires_at'], value: (x) => (x['expires_at'] ? manilaDate(s(x['expires_at'])) : 'No end date') },
+    ],
+    facts: [
+      { label: 'Text', keys: ['body'], value: (x) => s(x['body']) },
+      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
+    ],
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 140 },
+      { key: 'level', label: 'Level', type: 'select', options: ['info', 'warning', 'danger'] },
+      { key: 'expires_at', label: 'Shown until (optional)', type: 'date' },
+      { key: 'audience_barangays', label: 'Barangays (one per line; blank for the whole LGU)', type: 'lines' },
+      { key: 'body', label: 'Text', type: 'textarea', required: true, min: 10, max: 4000 },
+    ],
+    createNeed: 'Publish', editNeed: 'Publish',
+    editable: (x) => x.status !== 'Archived',
+    values: (x) => ({ title: x['title'] ?? '', level: x['level'] ?? 'info', expires_at: s(x['expires_at']).slice(0, 10), audience_barangays: lines(x['audience_barangays'] ?? []).join('\n'), body: x['body'] ?? '' }),
+    body: (v) => ({ title: s(v['title']).trim(), level: v['level'] || 'info', expires_at: v['expires_at'] ? s(v['expires_at']) + 'T15:59:59.000Z' : null, audience_barangays: lines(v['audience_barangays']), body: s(v['body']).trim() }),
+    actions: publishing('advisory'),
+    empty: 'No advisories yet.',
+  },
+  ids: {
+    key: 'ids', tab: 'digital-id', sub: 'resident-ids', item: 'Resident IDs', path: '/staff/resident-ids', title: 'Resident IDs', noun: 'Resident ID', hasOne: true, scoped: true, search: true,
+    statuses: ['All', 'Active', 'Suspended', 'Expired'],
+    name: (x) => s(x['number']) + ' · ' + s(x['holder_name']),
+    columns: [
+      { label: 'ID number', keys: ['number'], value: (x) => s(x['number']) },
+      { label: 'Holder', keys: ['holder_name'], value: (x) => s(x['holder_name']) },
+      { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
+      { label: 'Valid until', keys: ['valid_until'], value: (x) => manilaDate(s(x['valid_until'])) },
+    ],
+    facts: [
+      { label: 'Issued', keys: ['issued_at'], value: (x) => when(x['issued_at']) },
+      { label: 'Valid until', keys: ['valid_until'], value: (x) => manilaDate(s(x['valid_until'])) },
+      { label: 'Card', keys: ['generation'], value: (x) => (Number(x['generation']) > 1 ? 'Reissued (card ' + s(x['generation']) + ')' : 'First card') },
+      { label: 'Suspended', keys: ['suspended_reason'], value: (x) => (x['suspended_reason'] ? s(x['suspended_reason']) + ' (' + when(x['suspended_at']) + (x['suspended_by'] ? ', ' + s(x['suspended_by']) : '') + ')' : 'No') },
+    ],
+    createNeed: null,
+    actions: [
+      {
+        verb: 'suspend', label: 'Suspend', need: 'Suspend', danger: true, when: (x) => x.status === 'Active', done: 'The ID is suspended. Scans show it as not valid.',
+        confirm: 'Suspend this ID? Scans of the card show it as not valid until it is reinstated.',
+        ask: [{ key: 'reason', label: 'Why is it suspended?', type: 'textarea', required: true, min: 5, max: 500 }],
+        body: (_x, v) => ({ reason: s(v['reason']).trim() }),
+      },
+      { verb: 'reinstate', label: 'Reinstate', need: 'Issue', when: (x) => x.status === 'Suspended', done: 'The ID is valid again.', confirm: 'Reinstate this ID? Scans show it as valid again.' },
+      {
+        verb: 'reissue', label: 'Reissue', need: 'Issue', when: (x) => x.status !== 'Suspended', done: 'A new card was issued. The old card no longer scans as valid.',
+        confirm: 'Reissue this ID? The resident gets a new card and the old one stops scanning as valid.',
+        ask: [
+          { key: 'years', label: 'Valid for (years)', type: 'select', options: ['3', '1', '5'], required: true },
+          { key: 'reason', label: 'Why is it reissued?', type: 'text', required: true, min: 3, max: 200 },
+        ],
+        body: (_x, v) => ({ years: Number(v['years'] || 3), reason: s(v['reason']).trim() }),
+      },
+    ],
+    empty: 'No Resident IDs match. IDs are issued when a resident is verified.',
+  },
+};

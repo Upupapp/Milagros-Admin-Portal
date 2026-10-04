@@ -1,0 +1,369 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { AccessService, can } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
+import { tabByKey } from '../../core/nav';
+import { pageFor } from '../../core/pages';
+import { manilaDate } from '../../core/residents-api';
+import { isConflict } from '../../core/services-api';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { AREAS, Action, Area, Field, appStatus } from './content-areas';
+import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+
+/**
+ * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
+ * The list on the left; the chosen record on the right (narrow panel: grey label left, value right), with its
+ * actions and the editor. Writes re-read the record first and stop with the yellow warning and Updated tags when
+ * someone else changed it.
+ */
+@Component({
+  selector: 'app-live-content-board',
+  imports: [PageFrame, ListState, ConfirmDialog, Icon],
+  template: `
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()" />
+    @if (area.statuses || area.search) {
+      <div class="toolbar rise">
+        @if (area.statuses; as sts) {
+          <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+            @for (st of sts; track st) { <button type="button" class="filter" [class.on]="status() === st" [attr.aria-pressed]="status() === st" (click)="status.set(st)">{{ st }}@if (counts()[st] !== undefined) { · {{ counts()[st] }} }</button> }
+          </div>
+        }
+        @if (area.search) {
+          <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" [placeholder]="'Search ' + area.title.toLowerCase()" /></label>
+        }
+      </div>
+    }
+    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+    @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
+
+    <div class="wrap rise d2" style="gap: var(--s-3); align-items: flex-start">
+      <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+          <h2 id="cb-h">{{ area.title }}</h2>
+          <span class="muted">{{ items().length }} {{ items().length === 1 ? area.noun : area.noun + 's' }}</span>
+        </div>
+        <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
+        @if (items().length) {
+          <div class="scroll-x"><table style="min-width: 640px">
+            <thead><tr>@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
+            <tbody>@for (x of items(); track x.id) {
+              <tr [class.picked]="x.id === picked()?.id">
+                @for (c of area.columns; track c.label; let first = $first) {
+                  <td>
+                    @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else { {{ c.value(x) }} }
+                    @if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }
+                  </td>
+                }
+                <td><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span>@if (isUpdated(x, ['status'])) { <span class="pill tone-gold upd">Updated</span> }</td>
+              </tr>
+            }</tbody>
+          </table></div>
+        }
+      </section>
+
+      @if (editing(); as ed) {
+        <section class="card stack side" aria-labelledby="ed-h">
+          <h2 id="ed-h">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
+          @for (f of area.fields ?? []; track f.key) {
+            <label class="field" [class.check]="f.type === 'check'">
+              @if (f.type === 'check') {
+                <input type="checkbox" [checked]="!!vals()[f.key]" (change)="set(f.key, $any($event.target).checked)" /><span>{{ f.label }}</span>
+              } @else {
+                <span class="lbl">{{ f.label }}@if (f.required) { <span class="req" aria-hidden="true"> *</span> }@if (ed.id && isUpdated(ed, [f.key])) { <span class="pill tone-gold upd">Updated</span> }</span>
+                @switch (f.type) {
+                  @case ('textarea') { <textarea rows="4" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [required]="!!f.required"></textarea> }
+                  @case ('lines') { <textarea rows="3" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
+                  @case ('select') { <select [value]="str(f.key)" (change)="set(f.key, $any($event.target).value)" [required]="!!f.required">@for (o of f.options; track o) { <option [value]="o" [selected]="str(f.key) === o">{{ o || 'None' }}</option> }</select> }
+                  @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [required]="!!f.required" /> }
+                  @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [required]="!!f.required" /> }
+                  @default { <input type="text" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [required]="!!f.required" /> }
+                }
+                @if (f.hint) { <span class="muted hint">{{ f.hint }}</span> }
+              }
+            </label>
+          }
+          @if (missing().length) { <p class="muted">Still needed: {{ missing().join(', ') }}.</p> }
+          <div class="wrap" style="gap: var(--s-2)">
+            <button type="button" class="btn primary" [disabled]="busy() || missing().length > 0" (click)="save()">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : 'Save as draft' }}</button>
+            <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
+          </div>
+          @if (ed.id && area.key !== 'hotlines' && area.key !== 'centres') { <p class="muted">Saving keeps it as it is in the app until it is published.</p> }
+        </section>
+      } @else if (picked(); as x) {
+        <section class="card stack side" aria-labelledby="pk-h">
+          <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
+          <dl class="kv">
+            @for (c of area.facts; track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ c.value(x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
+          </dl>
+          @if (history(x).length) {
+            <h3>History</h3>
+            <ol class="hist">@for (h of history(x); track $index) { <li><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ol>
+          }
+          <div class="stack" style="gap: var(--s-2)">
+            @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
+            @for (a of actionsFor(x); track a.label) {
+              <button type="button" class="btn" [class.danger]="a.danger" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
+            }
+            @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
+            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
+          </div>
+        </section>
+      }
+    </div>
+
+    @if (acting(); as ac) {
+      <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" (confirm)="run(ac.x, ac.a)" (cancel)="acting.set(null)">
+        <p>{{ ac.a.confirm }}</p>
+        @for (f of ac.a.ask ?? []; track f.key) {
+          <label class="field full">{{ f.label }}
+            @if (f.type === 'select') { <select [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o }}</option> }</select> }
+            @else if (f.type === 'textarea') { <textarea rows="3" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null"></textarea> }
+            @else { <input type="text" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" /> }
+          </label>
+        }
+      </app-confirm-dialog>
+    }
+  `,
+  styles:
+    LIST_STYLES +
+    `.notice.bad { background: var(--rose-50); color: var(--rose); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .side { flex: 1 1 320px; min-width: 0; gap: var(--s-3); }
+    .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; }
+    h3 { font-size: var(--fs-sm); font-weight: 600; }
+    .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: 2px; }
+    tr.picked td { background: var(--blue-50); }
+    .upd { margin-left: var(--s-1); }
+    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
+    .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
+    .field input:not([type=checkbox]), .field select, .field textarea { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
+    .field textarea { resize: vertical; }
+    .lbl { white-space: normal; } .req { color: var(--rose); } .hint { font-size: var(--fs-xs); }
+    .field.full { width: 100%; }
+    .btn.step, .side .btn { justify-content: center; } .btn.off { background: var(--paper); color: var(--muted); }`,
+})
+export class LiveContentBoard {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ContentApi);
+  protected readonly area: Area = AREAS[inject(ActivatedRoute).snapshot.data['area'] as string];
+  protected readonly tab = tabByKey(this.area.tab)!;
+  protected readonly desc = pageFor(this.area.tab, this.area.sub)?.desc ?? '';
+
+  protected readonly status = signal('All');
+  protected readonly q = signal('');
+  protected readonly items = signal<ContentItem[]>([]);
+  protected readonly counts = signal<Record<string, number>>({});
+  protected readonly loading = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+  protected readonly problem = signal('');
+  protected readonly conflict = signal('');
+  protected readonly busy = signal(false);
+  /** The record open in the side panel. */
+  protected readonly picked = signal<ContentItem | null>(null);
+  /** The record being edited ({ id: '' } for a new one), with the copy it started from. */
+  protected readonly editing = signal<ContentItem | null>(null);
+  protected readonly vals = signal<Record<string, unknown>>({});
+  protected readonly acting = signal<{ x: ContentItem; a: Action } | null>(null);
+  protected readonly askVals = signal<Record<string, unknown>>({});
+  /** After a conflict: which record, and which of its fields changed. */
+  private readonly updated = signal<{ id: string; keys: Set<string> } | null>(null);
+
+  protected readonly filtered = computed(() => this.status() !== 'All' || !!this.q().trim());
+  private readonly me = computed(() => this.access.current());
+  protected readonly canCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
+  protected readonly missing = computed(() => (this.area.fields ?? []).filter((f) => !this.ok(f, this.vals()[f.key])).map((f) => f.label.replace(/ \(.*\)$/, '')));
+  protected readonly askMissing = computed(() => (this.acting()?.a.ask ?? []).filter((f) => !this.ok(f, this.askVals()[f.key] ?? f.options?.[0])).map((f) => f.label));
+
+  constructor() {
+    effect(() => {
+      this.status();
+      this.q();
+      this.me();
+      if (this.area.scoped) this.access.scopeFilter();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load() {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
+      const r = await this.api.list(this.area.path, { status: this.status() === 'All' ? undefined : this.status(), q: this.area.search ? this.q().trim() || undefined : undefined, barangay: scope });
+      this.items.set(r.items);
+      if (r.counts) this.counts.set(this.countsOf(r.counts));
+      const p = this.picked();
+      if (p) this.picked.set(r.items.find((x) => x.id === p.id) ?? null);
+    } catch (e) {
+      this.items.set([]);
+      this.error.set(describeError(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** Server counts keyed by status (lower or title case) → the filter labels, with All as the sum. */
+  private countsOf(c: Record<string, number>): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const st of this.area.statuses ?? []) {
+      const n = c[st] ?? c[st.toLowerCase()];
+      if (typeof n === 'number') out[st] = n;
+    }
+    if (typeof c['all'] === 'number' || typeof c['All'] === 'number') out['All'] = c['all'] ?? c['All'];
+    return out;
+  }
+
+  protected pick(x: ContentItem) {
+    this.editing.set(null);
+    this.picked.set(x);
+    this.notice.set('');
+    this.problem.set('');
+  }
+
+  protected startNew() {
+    const blank: Record<string, unknown> = {};
+    for (const f of this.area.fields ?? []) blank[f.key] = f.type === 'check' ? true : f.type === 'select' ? (f.options?.[0] ?? '') : '';
+    this.vals.set(blank);
+    this.editing.set({ id: '' });
+    this.clearMessages();
+  }
+
+  protected startEdit(x: ContentItem) {
+    this.vals.set({ ...(this.area.values?.(x) ?? {}) });
+    this.editing.set(x);
+    this.clearMessages();
+  }
+
+  protected set(key: string, v: unknown) {
+    this.vals.update((o) => ({ ...o, [key]: v }));
+  }
+  protected setAsk(key: string, v: unknown) {
+    this.askVals.update((o) => ({ ...o, [key]: v }));
+  }
+  protected str(key: string) {
+    const v = this.vals()[key];
+    return v === null || v === undefined ? '' : String(v);
+  }
+  protected askStr(f: Field) {
+    const v = this.askVals()[f.key] ?? f.options?.[0] ?? '';
+    return String(v);
+  }
+
+  private ok(f: Field, v: unknown): boolean {
+    const t = v === null || v === undefined ? '' : String(v).trim();
+    if (f.required && !t) return false;
+    if (f.type === 'number') return !t || (Number.isFinite(Number(t)) && (f.min === undefined || Number(t) >= f.min) && (f.max === undefined || Number(t) <= f.max));
+    if (t && f.min !== undefined && f.type !== 'select' && t.length < f.min) return false;
+    return true;
+  }
+
+  private may(action: string) {
+    const me = this.me();
+    return !!me && can(me, this.area.tab, this.area.item, action);
+  }
+  protected canEdit(x: ContentItem) {
+    return !!this.area.fields && !!this.area.editNeed && this.may(this.area.editNeed) && (this.area.editable?.(x) ?? true);
+  }
+  protected actionsFor(x: ContentItem) {
+    return this.area.actions.filter((a) => a.when(x));
+  }
+  protected allowed(a: Action) {
+    return this.may(a.need);
+  }
+  protected locked(x: ContentItem) {
+    return this.actionsFor(x).filter((a) => !this.allowed(a)).map((a) => a.label);
+  }
+
+  protected choose(x: ContentItem, a: Action) {
+    this.clearMessages();
+    if (!a.confirm && !a.ask) {
+      void this.run(x, a);
+      return;
+    }
+    this.askVals.set({});
+    this.acting.set({ x, a });
+  }
+
+  protected async save() {
+    const ed = this.editing();
+    if (!ed || !this.area.body) return;
+    const body = this.area.body(this.vals(), !ed.id);
+    await this.write(ed, async () => {
+      const saved = ed.id ? await this.api.guarded(this.area.path, ed, !!this.area.hasOne, () => this.api.patch(this.area.path, ed.id, body)) : await this.api.create(this.area.path, body);
+      this.editing.set(null);
+      return { saved, done: ed.id ? 'Changes saved.' : `The ${this.area.noun} was saved as a draft.` };
+    });
+  }
+
+  protected async run(x: ContentItem, a: Action) {
+    const v: Record<string, unknown> = {};
+    for (const f of a.ask ?? []) v[f.key] = this.askVals()[f.key] ?? f.options?.[0] ?? '';
+    await this.write(x, async () => {
+      const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id) : this.api.act(this.area.path, x.id, a.verb, a.body ? a.body(x, v) : {}));
+      const saved = await this.api.guarded(this.area.path, x, !!this.area.hasOne, go);
+      this.acting.set(null);
+      return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
+    });
+  }
+
+  private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>) {
+    this.busy.set(true);
+    this.clearMessages();
+    try {
+      const { saved, done } = await run();
+      await this.load();
+      this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
+      this.notice.set(done);
+    } catch (e) {
+      this.acting.set(null);
+      if (e instanceof StaleError || isConflict(e)) {
+        this.editing.set(null);
+        await this.load();
+        const fresh = e instanceof StaleError ? e.fresh : (this.items().find((x) => x.id === seen.id) ?? null);
+        this.picked.set(fresh);
+        if (fresh) {
+          this.updated.set({ id: fresh.id, keys: e instanceof StaleError ? e.changed : new Set(['status']) });
+          this.conflict.set(`Someone else changed this ${this.area.noun} while you had it open. It has been reloaded with their changes; check it and make your change again.`);
+        } else this.conflict.set(`Someone else deleted this ${this.area.noun} while you had it open.`);
+      } else if (e instanceof ApiError && e.status === 403) {
+        this.problem.set(`Your access does not allow this here. ${describeError(e)}`);
+      } else this.problem.set(e instanceof ApiError && e.serverMessage && e.status === 409 ? e.serverMessage + '.' : describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private clearMessages() {
+    this.notice.set('');
+    this.problem.set('');
+    this.conflict.set('');
+    this.updated.set(null);
+  }
+
+  protected isUpdated(x: ContentItem, keys: string[]) {
+    const u = this.updated();
+    return !!u && u.id === x.id && keys.some((k) => u.keys.has(k));
+  }
+  protected statusOf(x: ContentItem) {
+    return this.tab.key === 'app-content' ? appStatus(x) : String(x.status ?? '');
+  }
+  protected tone(x: ContentItem) {
+    const st = String(x.status ?? '');
+    if (/^(Published|Live|Active|Open|Closed)$/.test(st)) return st === 'Closed' && this.area.key === 'incidents' ? 'slate' : st === 'Closed' ? 'rose' : 'green';
+    if (/^(Draft|New|Standby)$/.test(st)) return 'gold';
+    if (/^(Acknowledged)$/.test(st)) return 'blue';
+    if (/^(Suspended|Expired|Full)$/.test(st)) return 'rose';
+    if (this.area.key === 'hotlines') return x['shown'] ? 'green' : 'slate';
+    return 'slate';
+  }
+  protected history(x: ContentItem): { what: string; by: string; at: string }[] {
+    const h = x['history'];
+    if (!Array.isArray(h)) return [];
+    return h.map((e: Record<string, unknown>) => ({ what: String(e['what'] ?? e['status'] ?? e['to'] ?? ''), by: String(e['by'] ?? e['actor'] ?? ''), at: String(e['at'] ?? '') })).reverse();
+  }
+  protected date = manilaDate;
+}
