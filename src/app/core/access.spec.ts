@@ -52,9 +52,10 @@ describe('access model', () => {
     expect(toggleAction(['View', 'Process', 'Approve'], 'View')).toEqual([]);
   });
 
-  it('names the 20 Dokyu services, 10 Tulong programs and 15 IDs as grantable items', () => {
+  it('names the 20 Dokyu services, 11 Tulong programs (ERPAT added in v1.1.5) and 15 IDs as grantable items', () => {
     expect(itemsOf(tabByKey('dokyu')!)).toHaveLength(20);
-    expect(itemsOf(tabByKey('tulong')!)).toHaveLength(10);
+    expect(itemsOf(tabByKey('tulong')!)).toHaveLength(11);
+    expect(itemsOf(tabByKey('tulong')!)).toContain('ERPAT');
     expect(itemsOf(tabByKey('digital-id')!)).toHaveLength(15);
     expect(itemsOf(tabByKey('payments')!)).toEqual(['Transactions', 'Payment methods', 'Reconciliation']);
   });
