@@ -1,0 +1,89 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { AccessService } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { fakeBackend } from '../../../testing/fake-api';
+import { fakeAdmin } from '../../../testing/fake-admin';
+import { until } from '../../../testing/until';
+
+describe('A5 admin users (API mode)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  let fa: ReturnType<typeof fakeAdmin>;
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+    fa = fakeAdmin(api);
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+  });
+  async function open() {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/access/admin-users');
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    const text = () => body.textContent!.replace(/\s+/g, ' ');
+    const click = (label: string, sel = 'button') => {
+      const b = Array.from(body.querySelectorAll<HTMLElement>(sel)).find((x) => x.textContent!.trim() === label);
+      if (!b) throw new Error('No button ' + label);
+      b.click();
+      harness.detectChanges();
+    };
+    const confirm = () => click(body.querySelector('[role=alertdialog] .btn.danger, [role=alertdialog] .btn.primary')!.textContent!.trim(), '[role=alertdialog] button');
+    return { harness, body, settle, text, click, confirm };
+  }
+  const calls = (path: string, method: string) => api.calls.filter((c) => c.path === path && c.method === method);
+
+  it('locks the Super Admin, gives a role and changes barangays with expected_version', async () => {
+    const { harness, body, settle, text, click, confirm } = await open();
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('Super Admin', 'td button');
+    expect(text()).toContain("The Super Admin's access cannot be changed here.");
+    click('MSWDO Staff 2', 'td button');
+    expect(text()).toContain('Brgy. Tawad, Bacolod');
+    click('Give a role');
+    await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
+    const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;
+    sel.value = 'desk-clerk';
+    sel.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    confirm();
+    await settle(() => text().includes('now has the role Desk clerk.'));
+    expect(calls('/staff/users/u-m2/apply-role', 'POST')[0].body).toEqual({ role_key: 'desk-clerk', expected_version: 1 });
+    click('Change barangays');
+    const lgu = Array.from(body.querySelectorAll<HTMLInputElement>('[role=alertdialog] input[type=radio]'))[0];
+    lgu.checked = true;
+    lgu.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    confirm();
+    await settle(() => text().includes('Barangays saved.'));
+    expect(calls('/staff/users/u-m2/grants', 'PUT')[0].body).toEqual({ scope: 'lgu', tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } }, expected_version: 2 });
+    expect(text()).toContain('Whole LGU');
+  });
+
+  it('turns an account off only after the red confirm; a conflict shows the yellow warning with Updated', async () => {
+    const { body, settle, text, click, confirm } = await open();
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    click('Turn the account off');
+    expect(body.querySelector('[role=alertdialog] .btn.danger')).not.toBeNull();
+    expect(calls('/staff/users/u-m2', 'PATCH').length).toBe(0);
+    fa.users[1].scope = ['Tawad'];
+    fa.users[1].version = 5;
+    confirm();
+    await settle(() => !!body.querySelector('.note.warn'));
+    expect(text()).toContain('Someone else changed MSWDO Staff 2');
+    expect(text()).toContain('Brgy. Tawad');
+    expect(body.querySelectorAll('.pill.tone-gold').length).toBeGreaterThan(0);
+    click('Turn the account off');
+    confirm();
+    await settle(() => text().includes('turned off and signed out'));
+    expect(calls('/staff/users/u-m2', 'PATCH').at(-1)!.body).toEqual({ disabled: true, expected_version: 5 });
+  });
+});

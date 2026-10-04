@@ -57,7 +57,31 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
   };
   const branding = { app_name: 'Milagros', brand_line: 'Munisipalidad ng Milagros, Masbate', primary_color: '#1D4ED8', seal_file_id: null as string | null, seal_approved: false };
   const uploads: { id: string; purpose: string }[] = [];
+  const users = [
+    { id: 'u-sa', person_id: 'sa', name: 'Super Admin', email: 'sa@milagros-admin.test', role: 'Super Admin', role_key: null, super_admin: true, scope: 'lgu' as 'lgu' | string[], tab_count: 14, disabled_at: null as string | null, version: 1, person: { tabs: {} as Record<string, unknown> } },
+    { id: 'u-m2', person_id: 'mswdo2', name: 'MSWDO Staff 2', email: 'mswdo2@milagros-admin.test', role: 'MSWDO staff', role_key: 'mswdo-staff', super_admin: false, scope: ['Tawad', 'Bacolod'] as 'lgu' | string[], tab_count: 1, disabled_at: null as string | null, version: 1, person: { tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } } as Record<string, unknown> } },
+  ];
   api.on((c) => {
+    // A5 admin users: list (include=access), single GET, apply-role, grants, patch, delete; expected_version checked.
+    const um = /^\/staff\/users(?:\/([^/]+))?(?:\/(apply-role|grants))?$/.exec(c.path);
+    if (um && meOf(c)) {
+      if (!um[1] && c.method === 'GET') return { status: 200, body: { items: structuredClone(users), next_cursor: null } };
+      const u = users.find((x) => x.id === um[1]);
+      if (!u) return envelope(404, 'NOT_FOUND');
+      if (c.method === 'GET') return { status: 200, body: structuredClone(u) };
+      const b = (c.body ?? {}) as Record<string, unknown>;
+      const ev = b['expected_version'] ?? Number(new URLSearchParams(c.search).get('expected_version'));
+      if (ev !== u.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this person');
+      if (um[2] === 'apply-role') Object.assign(u, { role_key: b['role_key'], role: b['role_key'] === 'desk-clerk' ? 'Desk clerk' : String(b['role_key']) });
+      else if (um[2] === 'grants') Object.assign(u, { scope: b['scope'], person: { tabs: b['tabs'] } });
+      else if (c.method === 'PATCH') u.disabled_at = b['disabled'] ? T0 : null;
+      else if (c.method === 'DELETE') {
+        users.splice(users.indexOf(u), 1);
+        return { status: 200, body: {} };
+      }
+      u.version += 1;
+      return { status: 200, body: structuredClone(u) };
+    }
     // A5 settings: office hours and branding (no version: plain PUT), seal uploads (portrait).
     if (c.path === '/staff/directory/hours' && c.method === 'GET') return { status: 200, body: structuredClone(hours) };
     const hm = /^\/staff\/directory\/hours\/(standard|five_day)$/.exec(c.path);
@@ -128,6 +152,7 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     db,
     hours,
     branding,
+    users,
     uploads,
     touch(col: string, id: string, change: Record<string, unknown>) {
       const x = db[col].find((r) => String(r.id ?? r['key'] ?? r['record']) === id)!;
