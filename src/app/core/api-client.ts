@@ -37,7 +37,7 @@ export function fieldProblems(err: ApiError): FieldProblem[] {
 /** What a person reads for an error code. Copy is the portal's own; the server's message is only a last resort. */
 const COPY: Record<string, string> = {
   NETWORK: 'The server cannot be reached. Check your connection and try again.',
-  INVALID_CREDENTIALS: 'That email or password is not right.',
+  INVALID_CREDENTIALS: 'That email, mobile number, or password is not right.',
   ACCOUNT_DISABLED: 'This account is turned off. Ask your Super Admin.',
   UNAUTHORIZED: 'Your session has ended. Sign in again.',
   INVALID_TOKEN: 'Your session has ended. Sign in again.',

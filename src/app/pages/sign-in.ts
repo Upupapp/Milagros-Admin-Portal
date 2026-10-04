@@ -34,14 +34,28 @@ import { initials } from '../core/ui';
           <form class="detail signin" (submit)="submit($event, ident.value, pw.value)" novalidate>
             @if (notice()) { <p class="note warn" role="status">{{ notice() }}</p> }
             <label class="field">Email or mobile number<input #ident name="identifier" type="text" autocomplete="username" spellcheck="false" [readOnly]="busy()" (input)="error.set('')" /></label>
-            <label class="field">Password<input #pw name="password" type="password" autocomplete="current-password" [readOnly]="busy()" (input)="error.set('')" /></label>
-            @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
-            <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+            <div class="field">
+              <label for="signin-pw">Password</label>
+              <span class="pw">
+                <input #pw id="signin-pw" name="password" [type]="showPw() ? 'text' : 'password'" autocomplete="current-password" [readOnly]="busy()" (input)="error.set('')" />
+                <button type="button" class="eye" (click)="showPw.set(!showPw())" [attr.aria-label]="showPw() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPw()">{{ showPw() ? 'Hide' : 'Show' }}</button>
+              </span>
+            </div>
+            @if (error()) { <p class="note bad" role="alert" aria-live="assertive">{{ error() }}</p> }
+            <button type="submit" class="btn primary go" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
           </form>
-          @if (demo().length) {
-            <p class="muted" style="line-height: 1.5">Mock sign-in for testing. Staff accounts: {{ demo().join(', ') }}. The password is "demo".</p>
-          }
-          <p class="muted" style="line-height: 1.5">Your access comes from the server. Records on the pages are still sample data kept in this browser until each page is connected. Do not enter real resident data here.</p>
+          <section class="dev" aria-labelledby="dev-h">
+            <h3 id="dev-h">Testing only</h3>
+            @if (demo().length) {
+              <p>Mock sign-in. Staff accounts, password "demo":</p>
+              <ul class="emails">@for (e of demo(); track e) { <li>{{ e }}</li> }</ul>
+            }
+            <p>Your access comes from the server. Records on the pages are still sample data kept in this browser until each page is connected. Do not enter real resident data here.</p>
+            <div class="wrap" style="align-items: center; gap: var(--s-2)">
+              <button type="button" class="btn small" [class.danger]="sure" (click)="reset()">{{ sure ? 'Click again to clear every change' : 'Reset sample data' }}</button>
+              <span>Everything changed in this browser is kept here until it is reset.</span>
+            </div>
+          </section>
         } @else {
         <ul>
           @for (p of people(); track p.id) {
@@ -56,10 +70,12 @@ import { initials } from '../core/ui';
         </ul>
         <p class="muted" style="line-height: 1.5">Real sign-in, with passwords and a server that enforces each person's access, is still to be built. Do not enter real resident data here.</p>
         }
+        @if (!api) {
         <div class="wrap" style="align-items: center; gap: var(--s-2)">
           <button type="button" class="btn small" [class.danger]="sure" (click)="reset()">{{ sure ? 'Click again to clear every change' : 'Reset sample data' }}</button>
           <span class="muted">Everything changed in this browser is kept here until it is reset.</span>
         </div>
+        }
       </main>
     </div>
   `,
@@ -75,7 +91,13 @@ import { initials } from '../core/ui';
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .acct { width: 100%; min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; display: flex; align-items: center; gap: var(--s-3); }
     .acct b { font-size: var(--fs-md); font-weight: 500; } .acct small { font-size: var(--fs-xs); color: var(--muted); }
-    .signin { max-width: 420px; } .signin .btn { align-self: flex-start; }
+    .signin, .dev { max-width: 420px; } .signin .go { width: 100%; min-height: var(--ctl-lg); justify-content: center; font-size: var(--fs-lg); }
+    .pw { position: relative; display: block; } .signin .pw input { padding-right: calc(var(--s-8) + var(--s-4)); }
+    .eye { position: absolute; right: var(--s-1); top: 50%; transform: translateY(-50%); min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--blue); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .eye:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+    .dev { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); color: var(--slate); font-size: var(--fs-sm); line-height: 1.5; }
+    .dev h3 { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); }
+    .dev .emails { gap: 0; font-family: ui-monospace, monospace; color: var(--ink); }
     @media (max-width: 760px) { .brand-in, .panel { padding: var(--s-4); } }
   `,
 })
@@ -85,6 +107,8 @@ export class SignIn implements OnInit {
   private readonly client = inject(ApiClient);
   protected readonly api = this.access.mode === 'api';
   protected readonly busy = signal(false);
+  /** Shows the password as text while on. */
+  protected readonly showPw = signal(false);
   protected readonly error = signal('');
   /** Why the last session ended (expired, server unreachable), shown once above the form. */
   protected readonly notice = signal(this.endedNotice());

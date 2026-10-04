@@ -97,8 +97,8 @@ import { describeError } from '../core/api-client';
             <label class="field viewas">
               <span class="sr-only">View the portal as</span>
               <span class="avatar tone-navy">{{ myInitials() }}</span>
-              <select [value]="access.current().id" (change)="viewAs($any($event.target).value)">
-                @for (p of access.all(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ p.role }}</option> }
+              <select [value]="access.current().id" (change)="viewAs($any($event.target).value, $any($event.target))" [title]="access.current().name + ' · ' + access.current().role">
+                @for (p of access.all(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
               </select>
             </label>
           } @else {
@@ -146,7 +146,7 @@ import { describeError } from '../core/api-client';
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-5); background: var(--white); border-bottom: 1px solid var(--line); }
     .crumbs { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); } .crumbs b { color: var(--ink); font-weight: 500; }
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--blue-100); background: var(--blue-50); color: var(--blue-800); }
-    .field select { border: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 190px; cursor: pointer; }
+    .field select { border: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 190px; cursor: pointer; text-overflow: ellipsis; }
     .viewas { border-color: #e2e8f0; background: var(--white); color: var(--ink); padding-left: var(--s-1); }
     .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
     @media (max-width: 760px) {
@@ -299,12 +299,14 @@ export class Shell {
   /** A problem from the server while switching view (API mode), shown in the bar under the top bar. */
   protected readonly viewError = signal('');
 
-  protected async viewAs(id: string) {
+  protected async viewAs(id: string, picker?: HTMLSelectElement) {
     this.viewError.set('');
     try {
       await this.access.viewAs(id);
     } catch (e) {
       this.viewError.set(describeError(e));
+      // The switch did not happen: the picker goes back to the person still in view.
+      if (picker) picker.value = this.access.current().id;
       return;
     }
     void this.router.navigateByUrl('/');

@@ -144,6 +144,24 @@ describe('access from the server (API mode)', () => {
     expect(tabKeys(access)).toHaveLength(14);
   });
 
+  it('says so when switching view fails, and the picker stays on the person in view', async () => {
+    const access = setup();
+    const harness = await RouterTestingHarness.create();
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    await harness.navigateByUrl('/');
+    harness.detectChanges();
+    api.on((c) => (c.path.startsWith('/staff/view-as/') ? { status: 503, body: { error: { code: 'INTERNAL', message: 'down' } } } : undefined));
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const picker = body.querySelector('.viewas select') as HTMLSelectElement;
+    picker.value = 'mswdo2';
+    picker.dispatchEvent(new Event('change'));
+    await until(() => !!body.querySelector('p.viewing[role=alert]'), () => harness.detectChanges());
+    expect(body.querySelector('p.viewing[role=alert]')!.textContent).toContain('Something went wrong on the server');
+    expect(picker.value).toBe('sa');
+    expect(access.viewingAs()).toBe(false);
+    expect(Array.from(picker.options).map((o) => o.textContent!.trim())).toEqual(['Super Admin', 'MSWDO Staff 2', 'Brgy. Tawad Staff 1', 'Content Editor 1', 'Auditor']);
+  });
+
   it('takes the barangay limit from the server’s sidebar', async () => {
     const access = setup();
     await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
@@ -205,9 +223,31 @@ describe('the sign-in screen (API mode)', () => {
     const { harness, body, fill, router } = await screen();
     fill('mswdo2@milagros-admin.test', 'wrong');
     await until(() => !!body.querySelector('[role=alert]'), () => harness.detectChanges());
-    expect(body.querySelector('[role=alert]')!.textContent).toContain('That email or password is not right.');
+    expect(body.querySelector('[role=alert]')!.textContent).toContain('That email, mobile number, or password is not right.');
+    expect(body.querySelector('[role=alert]')!.getAttribute('aria-live')).toBe('assertive');
     fill('mswdo2@milagros-admin.test', 'demo');
     await until(() => router.url === '/dashboard/my-work-queue', () => harness.detectChanges());
+  });
+
+  it('shows and hides the password with an accessible toggle', async () => {
+    const { harness, body } = await screen();
+    const input = body.querySelector('#signin-pw') as HTMLInputElement;
+    const eye = body.querySelector('button.eye') as HTMLButtonElement;
+    expect([input.type, input.autocomplete, eye.type, eye.getAttribute('aria-label'), eye.getAttribute('aria-pressed')]).toEqual(['password', 'current-password', 'button', 'Show password', 'false']);
+    expect((body.querySelector('input[name=identifier]') as HTMLInputElement).autocomplete).toBe('username');
+    eye.click();
+    harness.detectChanges();
+    expect([input.type, eye.getAttribute('aria-label'), eye.getAttribute('aria-pressed')]).toEqual(['text', 'Hide password', 'true']);
+  });
+
+  it('keeps the testing aids in one labelled block below the form, one email per line', async () => {
+    const { harness, body } = await screen();
+    await until(() => body.querySelectorAll('.dev .emails li').length === 5, () => harness.detectChanges());
+    const dev = body.querySelector('section.dev')!;
+    expect(dev.querySelector('h3')!.textContent).toBe('Testing only');
+    expect(dev.textContent).toContain('Reset sample data');
+    expect(body.querySelector('form.signin')!.textContent).not.toContain('Reset sample data');
+    expect(body.querySelector('form.signin')!.compareDocumentPosition(dev) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('asks for both fields before calling the server', async () => {

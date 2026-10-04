@@ -128,7 +128,7 @@ describe('the API client', () => {
   });
 
   it('uses the portal’s own copy for known codes, and names the code otherwise', () => {
-    expect(describeError(new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password'))).toBe('That email or password is not right.');
+    expect(describeError(new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password'))).toBe('That email, mobile number, or password is not right.');
     expect(describeError(new ApiError(403, 'MISSING_ACTION', 'x'))).toBe('Your access does not include this action.');
     expect(describeError(new ApiError(409, 'SOMETHING_NEW', 'Server words'))).toBe('Server words (SOMETHING_NEW)');
     expect(describeError(new Error('boom'))).toBe('Something went wrong. Try again.');
