@@ -1,0 +1,268 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { BARANGAYS } from '../../core/barangays';
+import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, ResidentDetail, ResidentPatch, ResidentsApi, SEX, manilaDate, statusTone } from '../../core/residents-api';
+import { initials } from '../../core/ui';
+import { NotHere } from '../not-here';
+
+type Mode = 'view' | 'correct' | 'transfer' | 'revoke';
+type Form = Omit<ResidentPatch, 'expected_version'>;
+
+/** One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows. */
+@Component({
+  selector: 'app-live-resident-page',
+  imports: [RouterLink, NotHere],
+  template: `
+    @if (missing()) {
+      <app-not-here what="resident" [why]="missing()" to="/residents/resident-registry" label="Back to the registry" />
+    } @else if (!r()) {
+      <div class="detail">
+        @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
+        @else { <p class="note" role="status" aria-live="polite">Loading the resident…</p> }
+      </div>
+    } @else {
+      @let p = r()!;
+      <div class="detail rise">
+        <a class="muted" routerLink="/residents/resident-registry">‹ Resident registry</a>
+        <section class="card stack" style="gap: var(--s-3)">
+          <div class="wrap" style="align-items: center; gap: var(--s-3)">
+            <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(p.name) }}</span>
+            <div class="stack" style="gap: var(--s-0); flex: 1 1 240px">
+              <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ p.name }}</h1>
+              <span class="muted">{{ p.residentNo }} · Brgy. {{ p.barangay }} · joined {{ date(p.joined) }} · {{ p.source }}</span>
+            </div>
+            <span class="pill" [class]="'pill tone-' + tone()">{{ statusLabel() }}</span>
+          </div>
+          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+          @if (mode() === 'view') {
+            <div class="wrap" style="gap: var(--s-2)">
+              @if (canEdit()) { <button type="button" class="btn" (click)="start('correct')">Correct details</button> }
+              @if (canTransfer()) { <button type="button" class="btn" (click)="start('transfer')">Move to another barangay</button> }
+              @if (canRevoke()) { <button type="button" class="btn danger" (click)="start('revoke')">Revoke verification</button> }
+              @if (verification(); as v) { <a class="btn" [routerLink]="['/residents/verification', v.id]">{{ v.can_review && canVerify() ? 'Review the verification' : 'Open the verification' }}</a> }
+              @if (p.householdId && canHouseholds()) { <a class="btn" [routerLink]="['/residents/household', p.householdId]">Open the household</a> }
+            </div>
+            @if (!canEdit() && !canRevoke()) { <p class="muted">You can view this resident. Your access does not include changing their record.</p> }
+          }
+        </section>
+
+        @switch (mode()) {
+          @case ('correct') {
+            <form class="card stack" style="gap: var(--s-3)" (submit)="saveCorrect($event)" aria-labelledby="c-h">
+              <h2 id="c-h">Correct details</h2>
+              <p class="muted">The name is locked: a resident changes it with a new verification. To move barangay, use Move to another barangay.</p>
+              <div class="grid">
+                <label class="field">Birth date<input type="date" [value]="f().birthdate ?? ''" (input)="set('birthdate', $any($event.target).value || null)" /></label>
+                <label class="field">Sex<select (change)="set('sex', $any($event.target).value || null)"><option value="">Not given</option>@for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ o }}</option> }</select></label>
+                <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value || null)"><option value="">Not given</option>@for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
+                <label class="field">Mobile (contact)<input type="tel" [value]="f().mobile ?? ''" (input)="set('mobile', $any($event.target).value || null)" /></label>
+                <label class="field">Email (contact)<input type="email" [value]="f().email ?? ''" (input)="set('email', $any($event.target).value || null)" /></label>
+                <label class="field">Occupation<input name="occupation" [value]="f().occupation ?? ''" (input)="set('occupation', $any($event.target).value || null)" /></label>
+                <label class="field">Education<select (change)="set('education', $any($event.target).value || null)"><option value="">Not given</option>@for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ o }}</option> }</select></label>
+                <label class="field">Sitio / Purok<input [value]="f().purok ?? ''" (input)="set('purok', $any($event.target).value || null)" /></label>
+              </div>
+              <label class="field">Address<input [value]="f().address ?? ''" (input)="set('address', $any($event.target).value || null)" /></label>
+              <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
+                <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="(f().classes ?? []).includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }</div>
+              </fieldset>
+              @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+              <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !changed()">{{ busy() ? 'Saving…' : 'Save corrections' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+            </form>
+          }
+          @case ('transfer') {
+            <form class="card stack" style="gap: var(--s-3)" (submit)="saveTransfer($event)" aria-labelledby="t-h">
+              <h2 id="t-h">Move to another barangay</h2>
+              <label class="field">New barangay<select (change)="to.set($any($event.target).value)"><option value="">Choose a barangay</option>@for (b of barangays; track b) { @if (b !== p.barangay) { <option [value]="b">{{ b }}</option> } }</select></label>
+              <label class="field">Reason (kept in the record)<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
+              @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+              <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !to() || why().trim().length < 3">{{ busy() ? 'Moving…' : 'Move the resident' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+            </form>
+          }
+          @case ('revoke') {
+            <form class="card stack" style="gap: var(--s-3)" (submit)="saveRevoke($event)" aria-labelledby="v-h">
+              <h2 id="v-h">Revoke verification</h2>
+              <p class="note warn">{{ p.name }} becomes unverified, with your reason on record, and can submit again. Requests already filed are not changed.</p>
+              <label class="field">Reason the resident reads (at least 10 characters)<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
+              @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+              <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || why().trim().length < 10">{{ busy() ? 'Revoking…' : 'Revoke verification' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+            </form>
+          }
+        }
+
+        <section class="card stack" style="gap: var(--s-3)" aria-labelledby="d-h">
+          <h2 id="d-h">Details</h2>
+          <dl class="facts">
+            <div><dt>Birth date</dt><dd>{{ p.birthdate || 'Not given' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
+            <div><dt>Sex</dt><dd>{{ p.sex || 'Not given' }}</dd></div>
+            <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not given' }}</dd></div>
+            <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not given' }}</dd></div>
+            <div><dt>Email</dt><dd>{{ p.email || 'Not given' }}</dd></div>
+            <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not given' }}</dd></div>
+            <div><dt>Education</dt><dd>{{ p.education || 'Not given' }}</dd></div>
+            <div><dt>Address</dt><dd>{{ p.address || 'Not given' }}</dd></div>
+            <div><dt>Sectors</dt><dd>{{ p.classes.length ? p.classes.join(', ') : 'None' }}</dd></div>
+            <div><dt>Profile complete</dt><dd>{{ p.completeness }}%</dd></div>
+            @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ p.emergency!.relationship }}) {{ p.emergency!.phone }}</dd></div> }
+          </dl>
+        </section>
+        @if (p.history.length) {
+          <section class="card stack" style="gap: var(--s-2)" aria-labelledby="h-h">
+            <h2 id="h-h">History</h2>
+            @for (h of p.history; track $index) { <div class="line"><span><b>{{ h.what ?? h['action'] ?? 'Change' }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
+          </section>
+        }
+      </div>
+    }
+  `,
+})
+export class LiveResidentPage {
+  private readonly route = inject(ActivatedRoute);
+  readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ResidentsApi);
+  protected readonly r = signal<ResidentDetail | null>(null);
+  protected readonly verification = signal<QueueRow | null>(null);
+  protected readonly error = signal('');
+  protected readonly missing = signal('');
+  protected readonly mode = signal<Mode>('view');
+  protected readonly f = signal<Form>({});
+  protected readonly to = signal('');
+  protected readonly why = signal('');
+  protected readonly busy = signal(false);
+  protected readonly failed = signal('');
+  protected readonly saved = signal('');
+  protected readonly sexes = SEX;
+  protected readonly civil = CIVIL_STATUS;
+  protected readonly education = EDUCATION;
+  protected readonly classes = CLASSES;
+  protected readonly barangays = BARANGAYS.map((b) => b.name);
+
+  private readonly me = computed(() => this.access.current());
+  protected readonly canEdit = computed(() => can(this.me(), 'residents', 'Resident registry', 'Edit'));
+  /** The server also requires a whole-LGU scope to move a resident. */
+  protected readonly canTransfer = computed(() => this.canEdit() && (this.me().superAdmin || this.me().scope === 'lgu'));
+  protected readonly canVerify = computed(() => can(this.me(), 'residents', 'Verification queue', 'Verify'));
+  protected readonly canRevoke = computed(() => this.canVerify() && this.r()?.status === 'Verified');
+  protected readonly canHouseholds = computed(() => canOpenSub(this.me(), 'residents', 'households'));
+  protected readonly statusLabel = computed(() => {
+    const p = this.r();
+    return !p ? '' : p.blocked ? 'Blocked' : p.status === 'Verified' ? 'Verified' : p.queue || p.status;
+  });
+  protected readonly tone = computed(() => statusTone(this.statusLabel()));
+
+  constructor() {
+    effect(() => {
+      this.id();
+      this.access.current();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load() {
+    this.error.set('');
+    this.missing.set('');
+    try {
+      const r = await this.api.resident(this.id());
+      this.r.set(r);
+      void this.findVerification(r);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no resident with this link.' : describeError(e));
+      else this.error.set(describeError(e));
+    }
+  }
+
+  /** The latest verification of this resident, for a link to its review page. */
+  private async findVerification(r: ResidentDetail) {
+    this.verification.set(null);
+    if (!canOpenSub(this.me(), 'residents', 'verification-queue')) return;
+    try {
+      const page = await this.api.queue({ status: 'all', q: r.residentNo, limit: 5 });
+      this.verification.set(page.items.find((v) => v.resident_id === r.id) ?? null);
+    } catch {
+      // The link is a convenience; the queue page still lists it.
+    }
+  }
+
+  protected start(mode: Mode) {
+    const p = this.r()!;
+    this.saved.set('');
+    this.failed.set('');
+    this.why.set('');
+    this.to.set('');
+    this.f.set({ birthdate: p.birthdate, sex: p.sex as Form['sex'], civilStatus: p.civilStatus, mobile: p.mobile, email: p.email, occupation: p.occupation, education: p.education, purok: p.purok, address: p.address, classes: [...p.classes] });
+    this.mode.set(mode);
+  }
+  protected cancel() {
+    this.mode.set('view');
+    this.failed.set('');
+  }
+  protected set<K extends keyof Form>(k: K, v: Form[K]) {
+    this.f.update((f) => ({ ...f, [k]: v }));
+  }
+  protected toggleClass(c: string) {
+    this.f.update((f) => {
+      const has = (f.classes ?? []).includes(c);
+      return { ...f, classes: has ? f.classes!.filter((x) => x !== c) : [...(f.classes ?? []), c] };
+    });
+  }
+  /** Only the fields that changed are sent. */
+  private diff(): Form {
+    const p = this.r()!;
+    const out: Form = {};
+    for (const [k, v] of Object.entries(this.f()) as [keyof Form, unknown][]) {
+      const before = (p as unknown as Record<string, unknown>)[k];
+      if (JSON.stringify(before ?? null) !== JSON.stringify(v ?? null)) (out as Record<string, unknown>)[k] = v;
+    }
+    return out;
+  }
+  protected readonly changed = () => Object.keys(this.diff()).length > 0;
+
+  protected async saveCorrect(e: Event) {
+    e.preventDefault();
+    await this.run(async () => {
+      const changes = this.diff();
+      this.r.set(await this.api.correct(this.id(), { ...changes, expected_version: this.r()!.version }));
+      return 'Saved. Changed: ' + Object.keys(changes).join(', ') + '.';
+    });
+  }
+  protected async saveTransfer(e: Event) {
+    e.preventDefault();
+    await this.run(async () => {
+      await this.api.transfer(this.id(), this.to(), this.why().trim());
+      await this.load();
+      return 'Moved to Brgy. ' + this.to() + '.';
+    });
+  }
+  protected async saveRevoke(e: Event) {
+    e.preventDefault();
+    await this.run(async () => {
+      await this.api.revoke(this.id(), this.why().trim());
+      await this.load();
+      return 'Verification revoked. The resident can submit again.';
+    });
+  }
+
+  private async run(work: () => Promise<string>) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.failed.set('');
+    try {
+      const msg = await work();
+      this.mode.set('view');
+      this.saved.set(msg);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        await this.load();
+        this.failed.set(describeError(e) + ' The latest details are loaded below.');
+      } else this.failed.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  protected initialsOf = initials;
+  protected date = manilaDate;
+}

@@ -1,0 +1,145 @@
+import { can, personFromServer, StaffMe } from '../app/core/access';
+import type { Call } from './fake-api';
+import { envelope, fakeBackend } from './fake-api';
+import { STAFF_ME } from './staff-me.fixtures';
+import { DUPLICATES, HOUSEHOLD, HOUSEHOLDS, QUEUE, RESIDENT_DETAILS, RESIDENTS, VERIFICATION_NICANOR } from './residents.fixtures';
+
+type Reply = { status: number; body?: unknown };
+
+/**
+ * Adds the A2 staff routes (residents, verification, households, duplicates) to a {@link fakeBackend}, from the
+ * captured seed replies. Lists are limited to the caller's barangays like the server's, writes check the
+ * caller's grants and `expected_version`, and the state changes so a reload shows it. Specs only.
+ */
+export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
+  const db = {
+    residents: structuredClone(RESIDENTS),
+    details: structuredClone(RESIDENT_DETAILS),
+    queue: structuredClone(QUEUE),
+    duplicates: structuredClone(DUPLICATES),
+  };
+  const who = (c: Call) => /^Bearer tok-([a-z0-9]+)-\d+$/.exec(c.headers['authorization'] ?? '')?.[1];
+  const meOf = (c: Call): StaffMe | undefined => {
+    const id = who(c);
+    if (!id) return undefined;
+    const viewAs = c.headers['x-view-as'];
+    return STAFF_ME[(viewAs || id) as keyof typeof STAFF_ME] as StaffMe | undefined;
+  };
+  const scope = (me: StaffMe) => me.sidebar.find((t) => t.key === 'residents')?.visible_barangays ?? null;
+  const inScope = (me: StaffMe, b: string) => {
+    const s = scope(me);
+    return !s || s.includes(b);
+  };
+  const may = (me: StaffMe, item: string, action: string) => can(personFromServer(me), 'residents', item, action);
+  const q = (c: Call) => new URLSearchParams(c.search);
+  const page = <T>(rows: T[], c: Call): Reply => {
+    const p = q(c);
+    const limit = Number(p.get('limit') ?? 50);
+    const start = Number(p.get('cursor') ?? 0);
+    const next = start + limit < rows.length ? String(start + limit) : null;
+    return { status: 200, body: { items: rows.slice(start, start + limit), total: rows.length, next_cursor: next } };
+  };
+  const conflict = envelope(409, 'VERSION_CONFLICT', 'Someone else changed this record');
+
+  api.on((c) => {
+    const path = c.path;
+    if (!/^\/staff\/(residents|verification|households|duplicates)/.test(path)) return undefined;
+    const me = meOf(c);
+    if (!me) return undefined; // the built-in routes answer 401
+    if (!me.sidebar.some((t) => t.key === 'residents')) return envelope(403, 'NO_ACCESS');
+    const p = q(c);
+    const barangay = p.get('barangay');
+    const text = (p.get('q') ?? '').toLowerCase();
+    let m: RegExpExecArray | null;
+
+    if (c.method === 'GET' && path === '/staff/residents') {
+      const status = p.get('status');
+      const rows = db.residents.filter((r) => inScope(me, r.barangay) && (!barangay || r.barangay === barangay) && (!status || r.status === status) && (!text || (r.name + ' ' + r.residentNo).toLowerCase().includes(text)));
+      return page(rows, c);
+    }
+    if ((m = /^\/staff\/residents\/([^/]+)$/.exec(path))) {
+      const d = db.details[decodeURIComponent(m[1])];
+      if (!d || !inScope(me, d.barangay)) return envelope(404, 'NOT_FOUND');
+      if (c.method === 'GET') return { status: 200, body: d };
+      if (c.method === 'PATCH') {
+        if (!may(me, 'Resident registry', 'Edit')) return envelope(403, 'NO_ACCESS');
+        const { expected_version, ...change } = c.body as Record<string, unknown>;
+        if (expected_version !== d.version) return conflict;
+        if ('name' in change) return envelope(422, 'NAME_LOCKED');
+        Object.assign(d, change, { version: d.version + 1 });
+        const row = db.residents.find((r) => r.id === d.id);
+        if (row) Object.assign(row, change, { version: d.version });
+        return { status: 200, body: d };
+      }
+    }
+    if (c.method === 'POST' && (m = /^\/staff\/residents\/([^/]+)\/verification\/revoke$/.exec(path))) {
+      if (!may(me, 'Verification queue', 'Verify')) return envelope(403, 'NO_ACCESS');
+      const d = db.details[decodeURIComponent(m[1])];
+      if (!d) return envelope(404, 'NOT_FOUND');
+      Object.assign(d, { status: 'Unverified', queue: 'Revoked', version: d.version + 1 });
+      return { status: 200, body: { ok: true } };
+    }
+
+    if (c.method === 'GET' && path === '/staff/verification-queue') {
+      const status = p.get('status') ?? 'open';
+      const open = (s: string) => /Pending|Resubmitted|Under/.test(s);
+      const rows = db.queue.filter((r) => inScope(me, r.barangay) && (!barangay || r.barangay === barangay) && (status === 'all' || (status === 'open' ? open(r.status) : r.status === status)) && (!text || (r.name + ' ' + r.resident_no).toLowerCase().includes(text)));
+      return page(rows, c);
+    }
+    if ((m = /^\/staff\/verification\/([^/]+)(\/decision)?$/.exec(path))) {
+      const id = decodeURIComponent(m[1]);
+      const row = db.queue.find((r) => r.id === id);
+      if (!row || !inScope(me, row.barangay)) return envelope(404, 'NOT_FOUND');
+      const detail = { ...structuredClone(VERIFICATION_NICANOR), submission: row };
+      if (c.method === 'GET' && !m[2]) return { status: 200, body: detail };
+      if (c.method === 'POST' && m[2]) {
+        if (!may(me, 'Verification queue', 'Verify')) return envelope(403, 'NO_ACCESS');
+        if (!/Pending|Resubmitted|Under/.test(row.status)) return envelope(409, 'NOT_OPEN');
+        const b = c.body as { decision: string; checks?: Record<string, boolean>; reason?: string; fixes?: string };
+        if (b.decision === 'approve') {
+          const missing = detail.checks.filter((k) => !b.checks?.[k.key]).map((k) => k.key);
+          if (missing.length) return envelope(422, 'CHECKS_INCOMPLETE', 'Every check must pass', { missing });
+          Object.assign(row, { status: 'Approved', account_status: 'Approved', checks: b.checks });
+        } else {
+          Object.assign(row, { status: 'Rejected', account_status: 'Rejected', rejection: { reason: b.reason, fixes: b.fixes } });
+        }
+        return { status: 200, body: row };
+      }
+    }
+
+    if (c.method === 'GET' && path === '/staff/households') {
+      const rows = HOUSEHOLDS.filter((h) => inScope(me, h.barangay) && (!barangay || h.barangay === barangay) && (!text || (h.family_name + ' ' + h.head_name).toLowerCase().includes(text)));
+      return { status: 200, body: { items: rows.slice(0, Number(p.get('limit') ?? 50)), total: rows.length } };
+    }
+    if (c.method === 'GET' && (m = /^\/staff\/households\/([^/]+)$/.exec(path))) {
+      return decodeURIComponent(m[1]) === HOUSEHOLD.id && inScope(me, HOUSEHOLD.barangay) ? { status: 200, body: HOUSEHOLD } : envelope(404, 'NOT_FOUND');
+    }
+
+    if (c.method === 'GET' && path === '/staff/duplicates') {
+      const status = p.get('status') ?? 'open';
+      return { status: 200, body: { items: db.duplicates.filter((d) => inScope(me, d.barangay) && d.status === status) } };
+    }
+    if ((m = /^\/staff\/duplicates\/([^/]+)(\/resolve|\/reopen)?$/.exec(path))) {
+      const d = db.duplicates.find((x) => x.id === decodeURIComponent(m![1]));
+      if (!d || !inScope(me, d.barangay)) return envelope(404, 'NOT_FOUND');
+      if (c.method === 'GET' && !m[2]) return { status: 200, body: d };
+      if (!may(me, 'Duplicate accounts', 'Verify')) return envelope(403, 'NO_ACCESS');
+      const b = c.body as { decision?: string; expected_version?: number; reason?: string; merge_requests?: boolean };
+      if (m[2] === '/resolve') {
+        if (d.status !== 'open') return envelope(409, 'NOT_OPEN');
+        if (b.expected_version !== d.version) return conflict;
+        Object.assign(d, { status: 'settled', resolution: b.decision, outcome: b.decision === 'same' ? 'Same person' : 'Different people', can_reopen: true, version: d.version + 1 });
+        d.history = [...d.history, { what: 'Settled: ' + b.decision, by: me.person.name, at: new Date().toISOString() }];
+        return { status: 200, body: d };
+      }
+      if (m[2] === '/reopen') {
+        if ((b.reason ?? '').trim().length < 10) return envelope(422, 'VALIDATION_FAILED', 'Reason too short', { fields: [{ path: 'reason', message: 'At least 10 characters' }] });
+        Object.assign(d, { status: 'open', resolution: null, outcome: '', can_reopen: false, version: d.version + 1 });
+        d.history = [...d.history, { what: 'Reopened: ' + b.reason, by: me.person.name, at: new Date().toISOString() }];
+        return { status: 200, body: d };
+      }
+    }
+    return undefined;
+  });
+  return db;
+}

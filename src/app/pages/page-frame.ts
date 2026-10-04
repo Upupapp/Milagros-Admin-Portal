@@ -22,7 +22,7 @@ import { Icon } from '../core/ui';
         <p>{{ desc() }}</p>
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
-        <span class="pill plain" style="background: var(--navy-700); color: var(--blue-100); font-weight: 400">Sample data</span>
+        <span class="pill plain" style="background: var(--navy-700); color: var(--blue-100); font-weight: 400">{{ live() ? 'Live data' : 'Sample data' }}</span>
         @if (action()) {
           <button type="button" class="btn gold" (click)="act.emit()">{{ action() }}</button>
         }
@@ -56,6 +56,8 @@ export class PageFrame {
   readonly desc = input.required<string>();
   readonly stats = input<string[][]>([]);
   readonly action = input('');
+  /** True on pages that show the server's records (API mode) rather than sample data. */
+  readonly live = input(false);
   readonly act = output<void>();
   /** Only the sub functions this person was given. */
   protected readonly subs = computed(() => this.tab().subs.filter((s) => canOpenSub(this.access.current(), this.tab().key, s.slug)));

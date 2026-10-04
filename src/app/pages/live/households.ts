@@ -1,0 +1,98 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService } from '../../core/access';
+import { tabByKey } from '../../core/nav';
+import { pageFor } from '../../core/pages';
+import { RemoteList } from '../../core/remote-list';
+import { HouseholdRow, ResidentsApi, manilaDate } from '../../core/residents-api';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { LIST_STYLES, ListState } from './live-bits';
+
+/** The server returns at most this many households and has no cursor for them yet. */
+const LIMIT = 200;
+
+/** Residents › Households from the server (read-only), limited to the person's barangays. */
+@Component({
+  selector: 'app-live-households',
+  imports: [PageFrame, RouterLink, Icon, ListState],
+  template: `
+    <app-page-frame [tab]="tab" active="households" title="Households" [desc]="desc" [live]="true" />
+    <div class="toolbar rise">
+      <label class="search">
+        <span class="sr-only">Search households</span>
+        <app-icon name="search" [size]="16" />
+        <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Family name, head or resident number" />
+      </label>
+    </div>
+    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="hh-h" [attr.aria-busy]="list.loading()">
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+        <h2 id="hh-h">Households</h2>
+        <span class="muted">{{ shown() }}</span>
+      </div>
+      <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="households" [empty]="emptyText()" (retry)="list.retry()" />
+      @if (list.items().length) {
+        <div class="scroll-x">
+          <table style="min-width: 640px">
+            <thead><tr><th>Family</th><th>Head</th><th>Barangay</th><th>Members</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (h of list.items(); track h.id) {
+                <tr>
+                  <td><a class="link" [routerLink]="['/residents/household', h.id]">{{ h.family_name }} household</a></td>
+                  <td>{{ h.head_name }} <span class="muted">{{ h.resident_no }}</span></td>
+                  <td>{{ h.barangay }}</td>
+                  <td>{{ h.members }}</td>
+                  <td>{{ date(h.updated_at) }}</td>
+                  <td style="text-align: right"><a class="btn small" [routerLink]="['/residents/household', h.id]">Open</a></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if ((list.total() ?? 0) > list.items().length) { <p class="muted">Showing the first {{ list.items().length }} of {{ list.total() }}. Search to narrow the list.</p> }
+      <p class="muted">Residents keep their own household details in the app. This page is read-only.</p>
+    </section>
+  `,
+  styles: LIST_STYLES,
+})
+export class LiveHouseholds {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ResidentsApi);
+  protected readonly tab = tabByKey('residents')!;
+  protected readonly desc = pageFor('residents', 'households')?.desc ?? 'Households and the families in them.';
+  protected readonly typed = signal('');
+  private readonly query = signal('');
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  protected readonly list = new RemoteList<HouseholdRow>(
+    () =>
+      this.api.households({
+        q: this.query() || undefined,
+        barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+        limit: LIMIT,
+      }),
+    LIMIT,
+  );
+
+  constructor() {
+    effect(() => {
+      this.query();
+      this.access.scopeFilter();
+      this.access.current();
+      untracked(() => void this.list.reload());
+    });
+  }
+
+  protected type(v: string) {
+    this.typed.set(v);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+  protected readonly shown = computed(() => {
+    const t = this.list.total();
+    return t === null ? '' : t + (t === 1 ? ' household' : ' households');
+  });
+  protected readonly emptyText = computed(() => (this.query() || this.access.scopeFilter() !== 'ALL' ? 'No household matches these filters.' : 'No households are recorded in your barangays yet.'));
+  protected date = manilaDate;
+}

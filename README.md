@@ -26,6 +26,7 @@ so local mode) and `environment.api.ts` (`ng serve` and `ng build --configuratio
 `localMode: true` to force the sample-data demo even when an API address is set. The client is
 `core/api-client.ts`: it adds the token, reads the error envelope's `code` (never the message), and sends a 401
 back to sign-in. The session is kept in sessionStorage for the browser tab (`core/session.ts`).
+Residents (registry, verification, households, duplicates) are live in API mode; see `docs/RESIDENTS_AND_ID.md`.
 
 Node 24 (`.nvmrc`).
 

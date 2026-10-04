@@ -36,6 +36,12 @@ sidebar entry's `visible_barangays`, and which buttons appear (`can`). View-as g
 `POST /staff/view-as/:id` and the `X-View-As` header, so the server applies the viewed person's access and
 audits the real actor.
 
+**Access changes apply while signed in (A2).** In API mode the portal asks `GET /staff/me` again every 5 minutes
+and when the browser tab gets focus (at most once in 30 seconds), with the view-as person when viewing as.
+A change the Super Admin made shows without a reload: the sidebar and buttons follow, and a page the person may no
+longer open sends them to the no-access page. A 401 ends the session as on any call; any other failure keeps the
+access shown and is tried again later (`AccessService.refresh`).
+
 In local mode (the production build until a backend is hosted, or `environment.localMode`) the same helpers
 read the sample people in `access.ts`, with no passwords. That is a demonstration, not security.
 

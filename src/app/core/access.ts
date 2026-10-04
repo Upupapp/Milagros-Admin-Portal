@@ -241,6 +241,17 @@ export class AccessService {
   /** Why the person was sent back to sign-in, for the sign-in screen to say. */
   readonly endedReason = signal<string | null>(null);
 
+  /** How often access is checked again with the server while someone is signed in (API mode). */
+  static REFRESH_MS = 5 * 60_000;
+  /** Coming back to the browser tab checks access again, but not more than once in this long. */
+  static FOCUS_GAP_MS = 30_000;
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
+  private refreshing: Promise<void> | null = null;
+  private lastRefresh = 0;
+  private readonly onFocus = () => {
+    if (Date.now() - this.lastRefresh >= AccessService.FOCUS_GAP_MS) void this.refresh();
+  };
+
   constructor() {
     if (this.isApi) {
       this.api.token = () => this.session?.token ?? null;
@@ -350,6 +361,7 @@ export class AccessService {
     }
     this.endedReason.set(null);
     this.scopeFilter.set('ALL');
+    this.startRefresh();
   }
 
   /** API mode: resolves once a saved session has been checked against the server (immediately in local mode). */
@@ -366,6 +378,7 @@ export class AccessService {
       this.setSession({ ...this.session, viewAs: null });
       await this.loadSelf();
       if (viewAs && viewAs !== this.self()?.id) await this.viewAs(viewAs);
+      this.startRefresh();
     } catch (e) {
       // A 401 has already cleared the session. Anything else (server down) also returns to sign-in, with the reason.
       if (!(e instanceof ApiError && e.status === 401)) {
@@ -482,7 +495,70 @@ export class AccessService {
     saveApiSession(s);
   }
 
+  /**
+   * API mode: asks the server for the current access again (`GET /staff/me`, with the view-as person when viewing as),
+   * so a change made by the Super Admin applies without reloading the page. If the page open is no longer allowed,
+   * the person is moved to the no-access page. A 401 ends the session as on any call; other failures keep the
+   * access already shown and are tried again later.
+   */
+  refresh(): Promise<void> {
+    if (!this.isApi || !this.session || !this.self()) return Promise.resolve();
+    this.refreshing ??= this.doRefresh().finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
+
+  private async doRefresh() {
+    this.lastRefresh = Date.now();
+    const asked = this.session?.viewAs ?? null;
+    let me: StaffMe;
+    try {
+      me = await this.api.get<StaffMe>('/staff/me');
+    } catch {
+      return;
+    }
+    // Signed out, or switched who they view as, while the request was out: this reply is stale.
+    if (!this.self() || (this.session?.viewAs ?? null) !== asked) return;
+    if (JSON.stringify(me) === JSON.stringify(this.me())) return;
+    this.me.set(me);
+    if (!me.viewing_as) {
+      const before = this.self();
+      this.self.set(personFromServer(me));
+      if (JSON.stringify(before) !== JSON.stringify(this.self())) await this.loadRoster();
+    }
+    this.leaveIfClosed();
+  }
+
+  /** After access changed: the page open must still be one the person may open. */
+  private leaveIfClosed() {
+    let router: Router;
+    try {
+      router = this.injector.get(Router);
+    } catch {
+      return;
+    }
+    const [tab, sub] = router.url.split(/[?#]/)[0].split('/').filter(Boolean);
+    const known = tab ? tabByKey(tab) : undefined;
+    if (!known) return;
+    const isSub = !!sub && known.subs.some((s) => s.slug === sub);
+    const open = isSub ? canOpenSub(this.current(), tab, sub) : canOpenTab(this.current(), tab);
+    if (!open) void router.navigate(['/no-access']);
+  }
+
+  private startRefresh() {
+    this.stopRefresh();
+    this.lastRefresh = Date.now();
+    this.refreshTimer = setInterval(() => void this.refresh(), AccessService.REFRESH_MS);
+    if (typeof window !== 'undefined') window.addEventListener('focus', this.onFocus);
+  }
+
+  private stopRefresh() {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.refreshTimer = null;
+    if (typeof window !== 'undefined') window.removeEventListener('focus', this.onFocus);
+  }
+
   private clear() {
+    this.stopRefresh();
     this.session = null;
     saveApiSession(null);
     this.me.set(null);

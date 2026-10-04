@@ -4,6 +4,24 @@ Tabs 2 and 3. Each list row opens a page of its own; nothing is edited in a side
 Fields, option lists and wording follow the mobile app (`lib/models/resident_profile.dart`,
 `lib/models/government_id_type.dart`, `lib/screens/auth/register_screen.dart`).
 
+## Live pages (API mode, A2)
+
+With the backend configured, these addresses show the server's records instead of the samples (`pages/live/`,
+matched only in API mode by `apiMode` in `app.routes.ts`; local mode keeps the sample pages below). The page
+header says "Live data". The server limits every list to the person's barangays; the Super Admin's barangay
+filter in the top bar is sent as `barangay`.
+
+| Page | Server calls | Actions (and the access that shows them) |
+|---|---|---|
+| Resident registry | `GET /staff/residents` (search, status, 20 a page with the server's cursors) | none |
+| Resident page `residents/resident/:id` | `GET /staff/residents/:id` | Correct details (Edit on Resident registry): `PATCH` with only the changed fields and `expected_version`; a conflict reloads the latest. Move to another barangay (Edit, whole-LGU scope): `POST …/transfer`. Revoke verification (Verify on Verification queue): `POST …/verification/revoke` |
+| Verification queue | `GET /staff/verification-queue` (Open, Approved, Rejected, Revoked, All) | Review |
+| Verification review `residents/verification/:id` | `GET /staff/verification/:id`, `GET /files/:id/url` | Approve (every check ticked) or Reject with a reason from the server's list and what to fix (Verify on Verification queue): `POST …/decision` |
+| Households, household page | `GET /staff/households` (up to 200), `GET /staff/households/:id` | none: households are changed from the resident's app |
+| Duplicate accounts | `GET /staff/duplicates` (open, settled) | Same person / Different people (`POST …/resolve`, with `expected_version`) and Reopen with a reason (`POST …/reopen`), with Verify on Duplicate accounts |
+
+Each list shows loading, an error with Try again, and an empty state. Rejected & appeals is still sample data.
+
 ## One record per resident
 
 `core/resident-store.ts` builds one record per resident from the sample rows of the registry, the

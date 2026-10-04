@@ -1,0 +1,205 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { ResidentsApi, VerificationDetail, manilaDate, statusTone } from '../../core/residents-api';
+import { initials } from '../../core/ui';
+import { NotHere } from '../not-here';
+
+/**
+ * One verification from the server (API mode): the resident's details and ID, the server's six checks, and
+ * Approve (all six ticked) or Reject (a reason the resident reads and what to fix). Needs Verify on Verification queue.
+ */
+@Component({
+  selector: 'app-live-verify-review',
+  imports: [RouterLink, NotHere],
+  template: `
+    @if (missing()) {
+      <app-not-here what="verification" [why]="missing()" to="/residents/verification-queue" label="Back to the queue" />
+    } @else if (!v()) {
+      <div class="detail">
+        @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
+        @else { <p class="note" role="status" aria-live="polite">Loading the verification…</p> }
+      </div>
+    } @else {
+      @let d = v()!;
+      <div class="detail rise">
+        <a class="muted" routerLink="/residents/verification-queue">‹ Verification queue</a>
+        <section class="card stack" style="gap: var(--s-3)">
+          <div class="wrap" style="align-items: center; gap: var(--s-3)">
+            <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(d.resident.name) }}</span>
+            <div class="stack" style="gap: var(--s-0); flex: 1 1 240px">
+              <h1 style="font-size: var(--fs-2xl); font-weight: 600">Verify {{ d.resident.name }}</h1>
+              <span class="muted">{{ d.resident.residentNo }} · Brgy. {{ d.resident.barangay }} · attempt {{ d.submission.attempt }} · submitted {{ date(d.submission.submitted_at) }}</span>
+            </div>
+            <span class="pill" [class]="'pill tone-' + tone(d.submission.status)">{{ d.submission.status }}</span>
+          </div>
+          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+          @if (canRegistry()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/residents/resident', d.resident.id]">Open the resident</a> }
+        </section>
+
+        <section class="card stack" style="gap: var(--s-3)" aria-labelledby="id-h">
+          <h2 id="id-h">Details and ID</h2>
+          <dl class="facts">
+            <div><dt>Name</dt><dd>{{ d.resident.name }}</dd></div>
+            <div><dt>Birth date</dt><dd>{{ d.resident.birthdate || 'Not given' }}</dd></div>
+            <div><dt>Address</dt><dd>{{ d.resident.address }}</dd></div>
+            <div><dt>Mobile</dt><dd>{{ d.resident.mobile || 'Not given' }}</dd></div>
+            <div><dt>ID shown</dt><dd>{{ d.submission.id_type }}</dd></div>
+          </dl>
+          <div class="wrap" style="gap: var(--s-3)">
+            @for (ph of photos(); track ph.label) {
+              <figure class="photo"><figcaption class="muted">{{ ph.label }}</figcaption>
+                @if (ph.url) { <img [src]="ph.url" [alt]="ph.label + ' of ' + d.resident.name" /> } @else { <span class="muted">{{ ph.id ? 'Loading…' : 'Not uploaded' }}</span> }
+              </figure>
+            }
+          </div>
+        </section>
+
+        @if (open() && canVerify() && d.submission.can_review) {
+          <section class="card stack" style="gap: var(--s-3)" aria-labelledby="chk-h">
+            <h2 id="chk-h">Checks</h2>
+            @for (step of steps(); track step) {
+              <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend style="font-weight: 500">{{ step }}</legend>
+                @for (c of checksOf(step); track c.key) { <label class="tick"><input type="checkbox" [checked]="ticked()[c.key]" (change)="tick(c.key, $any($event.target).checked)" /> {{ c.label }}</label> }
+              </fieldset>
+            }
+            @if (!rejecting()) {
+              <div class="wrap" style="gap: var(--s-2)">
+                <button type="button" class="btn primary" [disabled]="!allTicked() || busy()" (click)="approve()">{{ busy() ? 'Saving…' : 'Approve' }}</button>
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="rejecting.set(true)">Reject…</button>
+              </div>
+              @if (!allTicked()) { <p class="muted">Approve needs all {{ d.checks.length }} checks ticked.</p> }
+            } @else {
+              <div class="note warn stack" style="gap: var(--s-2)" role="group" aria-label="Reject this verification">
+                <label class="field">Reason the resident reads
+                  <select (change)="pickReason($any($event.target).value)"><option value="">Choose a reason</option>@for (x of d.rejections; track x.reason) { <option [value]="x.reason" [selected]="reason() === x.reason">{{ x.reason }}</option> }<option value="__other">Another reason…</option></select>
+                </label>
+                @if (other()) { <label class="field">Reason<input [value]="reason()" (input)="reason.set($any($event.target).value)" /></label> }
+                <label class="field">What to fix (the resident sees this)<textarea rows="2" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy() || reason().trim().length < 3 || fixes().trim().length < 3" (click)="reject()">{{ busy() ? 'Saving…' : 'Reject and tell the resident' }}</button><button type="button" class="btn" (click)="rejecting.set(false)">Cancel</button></div>
+              </div>
+            }
+            @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+          </section>
+        } @else if (open() && !canVerify()) {
+          <p class="muted">You can view this verification, but your access does not include: Verify.</p>
+        } @else if (d.submission.rejection) {
+          <section class="card stack" style="gap: var(--s-1)"><h2>Rejected</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p></section>
+        }
+
+        @if (d.history.length > 1) {
+          <section class="card stack" style="gap: var(--s-2)" aria-labelledby="hist-h">
+            <h2 id="hist-h">Earlier attempts</h2>
+            @for (h of d.history; track h.id) { @if (h.id !== d.submission.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ h.status }}</b><small>{{ date(h.submitted_at) }}@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> } }
+          </section>
+        }
+      </div>
+    }
+  `,
+  styles: `.photo { margin: 0; display: flex; flex-direction: column; gap: var(--s-1); width: 220px; min-height: 140px; padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); } .photo img { width: 100%; border-radius: var(--r-sm); }`,
+})
+export class LiveVerifyReview {
+  private readonly route = inject(ActivatedRoute);
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ResidentsApi);
+  readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  protected readonly v = signal<VerificationDetail | null>(null);
+  protected readonly error = signal('');
+  protected readonly missing = signal('');
+  protected readonly ticked = signal<Record<string, boolean>>({});
+  protected readonly rejecting = signal(false);
+  protected readonly reason = signal('');
+  protected readonly fixes = signal('');
+  protected readonly other = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly failed = signal('');
+  protected readonly saved = signal('');
+  protected readonly urls = signal<Record<string, string>>({});
+  /** Links to a resident's page only for someone who may open the registry (the server's rule for that page). */
+  protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
+  protected readonly canVerify = computed(() => can(this.access.current(), 'residents', 'Verification queue', 'Verify'));
+  protected readonly open = computed(() => ['Pending Review', 'Resubmitted'].includes(this.v()?.submission.status ?? ''));
+  protected readonly steps = computed(() => Array.from(new Set((this.v()?.checks ?? []).map((c) => c.step))));
+  protected readonly allTicked = computed(() => (this.v()?.checks ?? []).every((c) => this.ticked()[c.key]));
+  protected readonly photos = computed(() => {
+    const s = this.v()?.submission;
+    return [
+      { label: 'ID photo', id: s?.id_scan_file_id ?? null, url: s?.id_scan_file_id ? this.urls()[s.id_scan_file_id] : '' },
+      { label: 'Selfie', id: s?.selfie_file_id ?? null, url: s?.selfie_file_id ? this.urls()[s.selfie_file_id] : '' },
+    ];
+  });
+
+  constructor() {
+    effect(() => {
+      this.id();
+      this.access.current();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load() {
+    this.error.set('');
+    this.missing.set('');
+    try {
+      const d = await this.api.verification(this.id());
+      this.v.set(d);
+      this.ticked.set({ ...(d.submission.checks ?? {}) });
+      for (const fid of [d.submission.id_scan_file_id, d.submission.selfie_file_id]) {
+        if (fid && !this.urls()[fid]) this.api.fileUrl(fid).then((r) => this.urls.update((u) => ({ ...u, [fid]: r.url }))).catch(() => {});
+      }
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no verification with this link.' : describeError(e));
+      else this.error.set(describeError(e));
+    }
+  }
+
+  protected checksOf(step: string) {
+    return (this.v()?.checks ?? []).filter((c) => c.step === step);
+  }
+  protected tick(key: string, on: boolean) {
+    this.ticked.update((t) => ({ ...t, [key]: on }));
+  }
+  protected pickReason(value: string) {
+    if (value === '__other') {
+      this.other.set(true);
+      this.reason.set('');
+      return;
+    }
+    this.other.set(false);
+    this.reason.set(value);
+    this.fixes.set(this.v()?.rejections.find((r) => r.reason === value)?.fixes ?? '');
+  }
+  private checks() {
+    return Object.fromEntries((this.v()?.checks ?? []).map((c) => [c.key, !!this.ticked()[c.key]]));
+  }
+
+  protected approve() {
+    return this.decide({ decision: 'approve', checks: this.checks() }, 'Approved. ' + this.v()!.resident.name + ' is now verified.');
+  }
+  protected reject() {
+    return this.decide({ decision: 'reject', reason: this.reason().trim(), fixes: this.fixes().trim(), checks: this.checks() }, 'Rejected. The resident reads your reason and can submit again.');
+  }
+
+  private async decide(body: Parameters<ResidentsApi['decide']>[1], msg: string) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.failed.set('');
+    try {
+      await this.api.decide(this.id(), body);
+      this.rejecting.set(false);
+      await this.load();
+      this.saved.set(msg);
+    } catch (e) {
+      this.failed.set(describeError(e));
+      if (e instanceof ApiError && e.status === 409) await this.load();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  protected initialsOf = initials;
+  protected date = manilaDate;
+  protected tone = statusTone;
+}

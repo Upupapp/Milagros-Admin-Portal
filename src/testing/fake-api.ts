@@ -6,6 +6,8 @@ export interface Call {
   path: string;
   headers: Record<string, string>;
   body: unknown;
+  /** The query string, e.g. `?status=open&limit=20` (empty when none). */
+  search: string;
 }
 
 type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
@@ -83,7 +85,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     if (!full.startsWith(base)) throw new TypeError('fetch failed');
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries((init.headers ?? {}) as Record<string, string>)) headers[k.toLowerCase()] = v;
-    const call: Call = { method: init.method ?? 'GET', path: full.slice(base.length), headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined };
+    const call: Call = { method: init.method ?? 'GET', path: full.slice(base.length), headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined, search: url.search };
     calls.push(call);
     const r = route(call)!;
     return json(r.status, r.body, r.headers);
@@ -92,9 +94,10 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
   return {
     base,
     calls,
-    /** Answers matching calls before the built-in routes. */
-    on(h: Handler) {
-      extra.push(h);
+    /** Answers matching calls before the built-in routes (`first`: before the other added handlers too). */
+    on(h: Handler, first = false) {
+      if (first) extra.unshift(h);
+      else extra.push(h);
     },
     /** Makes every token the server issued invalid, as if it expired. */
     expireAll() {

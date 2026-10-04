@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AccessService, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
 
@@ -18,6 +18,9 @@ export const guestGuard: CanActivateFn = async () => {
   await access.ready();
   return access.signedIn() ? router.createUrlTree(['/']) : true;
 };
+
+/** Matches only with a backend configured: the live (server) pages take these addresses, local mode keeps the sample pages. */
+export const apiMode: CanMatchFn = () => inject(AccessService).mode === 'api';
 
 /** Sends a person to the first sub function they were given. */
 export const homeRedirect: CanActivateFn = () => {

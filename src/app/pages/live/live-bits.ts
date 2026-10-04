@@ -1,0 +1,66 @@
+import { Component, input, output } from '@angular/core';
+
+/** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
+export const LIST_STYLES = `
+  :host { display: flex; flex-direction: column; gap: var(--s-3); }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
+  .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+  .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
+  .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
+  .link { padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; cursor: pointer; text-align: left; } .link:hover { color: var(--blue); }
+  td { color: var(--slate); font-size: var(--fs-sm); }
+`;
+
+/** Loading, error (with Retry) and empty states of a live list. Renders nothing once rows are in. */
+@Component({
+  selector: 'app-list-state',
+  template: `
+    @if (error()) {
+      <div class="state bad" role="alert"><span>{{ error() }}</span><button type="button" class="btn small" (click)="retry.emit()">Try again</button></div>
+    } @else if (loading() && !count()) {
+      <p class="state" role="status" aria-live="polite">Loading {{ what() }}…</p>
+    } @else if (!count()) {
+      <p class="state" role="status">{{ empty() }}</p>
+    }
+  `,
+  styles: `
+    .state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--slate); font-size: var(--fs-sm); }
+    .state.bad { background: var(--rose-50); color: var(--rose); }
+  `,
+})
+export class ListState {
+  readonly loading = input(false);
+  readonly error = input('');
+  readonly count = input(0);
+  readonly what = input('records');
+  readonly empty = input('Nothing here.');
+  readonly retry = output<void>();
+}
+
+/** Previous and Next over the server's cursors, with the server's total. Hidden when everything fits on one page. */
+@Component({
+  selector: 'app-cursor-pager',
+  host: { '[style.display]': "page() > 0 || hasNext() ? 'block' : 'none'" },
+  template: `
+    <nav class="pager" [attr.aria-label]="label()">
+      <span class="muted">Page {{ page() + 1 }}@if (total() !== null) { of {{ pages() }} · {{ total() }} in all }</span>
+      <button type="button" class="btn small" [disabled]="page() === 0 || busy()" (click)="prev.emit()">Previous</button>
+      <button type="button" class="btn small" [disabled]="!hasNext() || busy()" (click)="next.emit()">Next</button>
+    </nav>
+  `,
+  styles: `.pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); }`,
+})
+export class CursorPager {
+  readonly page = input(0);
+  readonly hasNext = input(false);
+  readonly total = input<number | null>(null);
+  readonly size = input(20);
+  readonly busy = input(false);
+  readonly label = input('Pages of rows');
+  readonly prev = output<void>();
+  readonly next = output<void>();
+  protected pages() {
+    return Math.max(1, Math.ceil((this.total() ?? 0) / this.size()));
+  }
+}

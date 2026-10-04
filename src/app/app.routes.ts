@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, homeRedirect, subGuard } from './core/guards';
+import { apiMode, authGuard, guestGuard, homeRedirect, subGuard } from './core/guards';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
@@ -15,6 +15,14 @@ export const routes: Routes = [
       { path: 'search', title: 'Search · Milagros Admin', loadComponent: () => import('./pages/search').then((m) => m.Search) },
       { path: 'not-found', component: NotFound, title: 'Not found · Milagros Admin' },
       { path: 'no-access', component: NoAccess, title: 'No access · Milagros Admin' },
+      // Residents from the server (API mode, A2). In local mode these do not match and the sample pages below answer.
+      { path: 'residents/resident-registry', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'resident-registry' }, title: 'Resident registry · Milagros Admin', loadComponent: () => import('./pages/live/resident-registry').then((m) => m.LiveResidentRegistry) },
+      { path: 'residents/verification-queue', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'verification-queue' }, title: 'Verification queue · Milagros Admin', loadComponent: () => import('./pages/live/verification-queue').then((m) => m.LiveVerificationQueue) },
+      { path: 'residents/households', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'households' }, title: 'Households · Milagros Admin', loadComponent: () => import('./pages/live/households').then((m) => m.LiveHouseholds) },
+      { path: 'residents/duplicate-accounts', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'duplicate-accounts' }, title: 'Duplicate accounts · Milagros Admin', loadComponent: () => import('./pages/live/duplicates').then((m) => m.LiveDuplicates) },
+      { path: 'residents/resident/:id', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'resident-registry' }, title: 'Resident · Milagros Admin', loadComponent: () => import('./pages/live/resident-page').then((m) => m.LiveResidentPage) },
+      { path: 'residents/verification/:id', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'verification-queue' }, title: 'Verification review · Milagros Admin', loadComponent: () => import('./pages/live/verify-review').then((m) => m.LiveVerifyReview) },
+      { path: 'residents/household/:id', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'households' }, title: 'Household · Milagros Admin', loadComponent: () => import('./pages/live/household-page').then((m) => m.LiveHouseholdPage) },
       { path: 'dashboard/overview', canActivate: [subGuard], data: { tab: 'dashboard', sub: 'overview' }, title: 'Dashboard · Milagros Admin', loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard) },
       { path: 'dashboard/my-work-queue', canActivate: [subGuard], data: { tab: 'dashboard', sub: 'my-work-queue' }, title: 'My work queue · Milagros Admin', loadComponent: () => import('./pages/work-queue').then((m) => m.WorkQueue) },
       { path: 'access/admin-users', canActivate: [subGuard], data: { tab: 'access', sub: 'admin-users' }, title: 'Admin users · Milagros Admin', loadComponent: () => import('./pages/admin-users').then((m) => m.AdminUsers) },

@@ -179,7 +179,7 @@ export class Shell {
     if (a === 'residents' && b === 'resident' && this.segments()[3] === 'review') return [a, 'verification-queue'];
     if (a === 'dokyu' && b === 'add-service') return [a, 'services-catalogue'];
     if (a === 'tulong' && b === 'add-program') return [a, 'programs'];
-    const inner: Record<string, string> = { 'residents/resident': 'resident-registry', 'residents/household': 'households', 'digital-id/card': 'resident-ids', 'digital-id/issue': 'resident-ids', 'digital-id/wallet': 'government-id-wallet', 'digital-id/scan': 'qr-scan-log' };
+    const inner: Record<string, string> = { 'residents/resident': 'resident-registry', 'residents/verification': 'verification-queue', 'residents/household': 'households', 'digital-id/card': 'resident-ids', 'digital-id/issue': 'resident-ids', 'digital-id/wallet': 'government-id-wallet', 'digital-id/scan': 'qr-scan-log' };
     if (inner[a + '/' + b]) return [a, inner[a + '/' + b]];
     return [a ?? 'dashboard', b ?? 'overview'];
   });
