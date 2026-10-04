@@ -30,12 +30,25 @@ export function imageOf(x: ContentItem | null | undefined, copy: ImageCopy = 'dr
   if (!x) return null;
   const live = x['live'] as Record<string, unknown> | null | undefined;
   const draft = x['draft'] as Record<string, unknown> | null | undefined;
-  const pick = (c: Record<string, unknown> | null | undefined) => {
-    const v = c?.[IMAGE_FIELD];
-    return typeof v === 'string' && v ? v : null;
-  };
+  const pick = (c: Record<string, unknown> | null | undefined) => readImage(c?.[IMAGE_FIELD]);
   return copy === 'live' ? pick(live) : draft ? pick(draft) : pick(live);
 }
+
+/**
+ * Reads whatever shape the field turns out to have: a file id string, a ready URL, or an object such as
+ * `{ id }`, `{ file_id }` or `{ url }`. A URL (http(s) or root-relative) is shown as is; anything else is a file id.
+ */
+export function readImage(v: unknown): string | null {
+  if (typeof v === 'string') return v || null;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    for (const k of ['url', 'file_id', 'id']) if (typeof o[k] === 'string' && o[k]) return o[k] as string;
+  }
+  return null;
+}
+
+/** A value from `imageOf` that is already a URL rather than a file id. */
+export const isImageUrl = (v: string) => /^(https?:)?\/\//.test(v) || v.startsWith('/');
 
 /** The draft picture differs from the live one (an unpublished picture change). */
 export function pictureChanged(x: ContentItem | null | undefined): boolean {
@@ -61,6 +74,7 @@ export class ContentImages {
 
   /** A URL the browser can show, cached until shortly before it expires. */
   async url(fileId: string): Promise<string> {
+    if (isImageUrl(fileId)) return fileId;
     const hit = this.urls.get(fileId);
     if (hit && hit.until > Date.now()) return hit.url;
     const r = await this.api.get<{ url: string; path: string; expires_at: string }>('/files/' + encodeURIComponent(fileId) + '/url');
