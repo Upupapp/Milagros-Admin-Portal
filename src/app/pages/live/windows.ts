@@ -73,8 +73,6 @@ type Edit = { key: string; kind: 'window' | 'close' };
   `,
   styles: LIST_STYLES + `
     .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; } .title .pill { flex: none; }
-    .kv { margin: 0; display: grid; grid-template-columns: minmax(96px, max-content) 1fr; column-gap: var(--s-3); row-gap: var(--s-2); } .kv > div { display: contents; }
-    .kv dt { font-size: var(--fs-sm); color: var(--muted); } .kv dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); overflow-wrap: anywhere; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }

@@ -174,7 +174,11 @@ export class Shell {
   private readonly place = computed(() => {
     const [a, b] = this.segments();
     if (a === 'requests' && (b === 'dokyu' || b === 'tulong')) return [b, b === 'dokyu' ? 'request-queue' : 'applications'];
-    if (a === 'services' && b) return b.startsWith('tulong') ? ['tulong', 'programs'] : ['dokyu', 'services-catalogue'];
+    if (a === 'services' && b) {
+      const [tab, cat, queue] = b.startsWith('tulong') ? ['tulong', 'programs', 'applications'] : ['dokyu', 'services-catalogue', 'request-queue'];
+      // Counter staff without the catalogue reach a walk-in form from the queue: it belongs there.
+      return [tab, canOpenSub(this.access.current(), tab, cat) ? cat : queue];
+    }
     // Inner pages belong to the sub function they were opened from.
     if (a === 'residents' && b === 'resident' && this.segments()[3] === 'review') return [a, 'verification-queue'];
     if (a === 'dokyu' && b === 'add-service') return [a, 'services-catalogue'];

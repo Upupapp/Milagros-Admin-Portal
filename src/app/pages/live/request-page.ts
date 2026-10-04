@@ -70,7 +70,7 @@ export function requestError(e: unknown): string {
               <dl class="facts">
                 <div><dt>Resident</dt><dd>{{ d.applicant_name }}</dd></div>
                 <div><dt>Barangay</dt><dd>{{ d.barangay }}</dd></div>
-                @if (d.request?.purpose) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
+                @if (d.request?.purpose && !purposeInAnswers()) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
                 <div><dt>Handled by</dt><dd>{{ d.handled_by === 'barangay' ? 'Barangay hall' : d.request?.office || 'Municipal office' }}</dd></div>
                 @for (a of d.answers; track a.key) { <div><dt>{{ a.label }}</dt><dd>{{ answer(a.value) }}</dd></div> }
               </dl>
@@ -182,7 +182,7 @@ export function requestError(e: unknown): string {
                   @if (idChecked()) {
                     <div class="wrap" style="gap: var(--s-2)">
                       <label class="field" style="flex: 1 1 180px">ID shown<select (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t) { <option [value]="t" [selected]="idType() === t">{{ t }}</option> }</select></label>
-                      <label class="field" style="flex: 0 1 140px">Last 4 digits<input type="text" inputmode="numeric" maxlength="4" [value]="last4()" (input)="last4.set($any($event.target).value)" placeholder="9012" autocomplete="off" /></label>
+                      <label class="field" style="flex: 0 1 140px">Last 4 digits<input type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
                     </div>
                   }
                 </fieldset>
@@ -202,7 +202,7 @@ export function requestError(e: unknown): string {
             }
             @if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
-            @else if (d.missing_actions.length) { <p class="muted">You can view this, but your access does not include: {{ d.missing_actions.join(', ') }}.</p> }
+            @else if (lockedSteps().length) { <p class="muted">You can view this, but your access does not include: {{ lockedSteps().join(', ') }}.</p> }
             @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy()" (click)="reissue()">Send the resident a new claim code</button> }
           }
         </section>
@@ -415,6 +415,28 @@ export class LiveRequestPage {
       this.busy.set(false);
     }
   }
+
+  /** Every step this person cannot take (or, with no steps shown, the actions the server says they lack). */
+  protected readonly lockedSteps = computed(() => {
+    const d = this.r();
+    if (!d) return [];
+    const locked = [...new Set(d.steps.filter((s) => !s.allowed).map((s) => s.label))];
+    return locked.length ? locked : d.missing_actions;
+  });
+
+  /** Exactly four digits: anything else typed is dropped as it is typed. */
+  protected onLast4(el: HTMLInputElement) {
+    const v = el.value.replace(/\D/g, '').slice(0, 4);
+    if (el.value !== v) el.value = v;
+    this.last4.set(v);
+  }
+
+  /** The form's own Purpose answer already says the same thing: show it once. */
+  protected readonly purposeInAnswers = computed(() => {
+    const d = this.r();
+    const p = (d?.request?.purpose ?? '').trim().toLowerCase();
+    return !!p && (d?.answers ?? []).some((a) => this.answer(a.value).trim().toLowerCase() === p);
+  });
 
   protected date = manilaDate;
   protected human = humanDates;
