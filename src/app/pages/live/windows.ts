@@ -76,6 +76,7 @@ type Edit = { key: string; kind: 'window' | 'close' };
     .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; } .title .pill { flex: none; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); }
     .upd { margin-left: var(--s-1); }
+    .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
     .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } input[type='radio'] { width: 18px; height: 18px; accent-color: var(--blue); }
