@@ -69,7 +69,9 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
         Object.assign(d, change, { version: d.version + 1 });
         const row = db.residents.find((r) => r.id === d.id);
         if (row) Object.assign(row, change, { version: d.version });
-        return { status: 200, body: d };
+        // Like the server: the reply is the list row, without history or the profile sections.
+        const { history: _h, completenessSections: _c, emergency: _e, householdId: _hh, ...rowOnly } = d;
+        return { status: 200, body: rowOnly };
       }
     }
     if (c.method === 'POST' && (m = /^\/staff\/residents\/([^/]+)\/verification\/revoke$/.exec(path))) {

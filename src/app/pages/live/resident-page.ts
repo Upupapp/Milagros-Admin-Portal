@@ -109,7 +109,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ p.emergency!.relationship }}) {{ p.emergency!.phone }}</dd></div> }
           </dl>
         </section>
-        @if (p.history.length) {
+        @if (p.history?.length) {
           <section class="card stack" style="gap: var(--s-2)" aria-labelledby="h-h">
             <h2 id="h-h">History</h2>
             @for (h of p.history; track $index) { <div class="line"><span><b>{{ h.what ?? h['action'] ?? 'Change' }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
@@ -225,7 +225,9 @@ export class LiveResidentPage {
     e.preventDefault();
     await this.run(async () => {
       const changes = this.diff();
-      this.r.set(await this.api.correct(this.id(), { ...changes, expected_version: this.r()!.version }));
+      // The PATCH reply is the list row (no history), so the full record is read again.
+      await this.api.correct(this.id(), { ...changes, expected_version: this.r()!.version });
+      await this.load();
       return 'Saved. Changed: ' + Object.keys(changes).join(', ') + '.';
     });
   }

@@ -44,7 +44,7 @@ export interface ResidentDetail extends ResidentRow {
   householdId: string | null;
   completenessSections?: { overall: number; sections: Record<string, string> };
   emergency?: { name: string; relationship: string; phone: string };
-  history: { what?: string; by?: string; at?: string; [k: string]: unknown }[];
+  history?: { what?: string; by?: string; at?: string; [k: string]: unknown }[];
 }
 
 /** Fields "Correct details" may change. The name is locked; moving barangay is a transfer. */
@@ -181,7 +181,7 @@ export class ResidentsApi {
     return this.api.get<ResidentDetail>('/staff/residents/' + this.id(id));
   }
   correct(id: string, patch: ResidentPatch) {
-    return this.api.patch<ResidentDetail>('/staff/residents/' + this.id(id), patch);
+    return this.api.patch<ResidentRow>('/staff/residents/' + this.id(id), patch);
   }
   transfer(id: string, barangay: string, reason: string) {
     return this.api.post<ResidentDetail>('/staff/residents/' + this.id(id) + '/transfer', { barangay, reason });
