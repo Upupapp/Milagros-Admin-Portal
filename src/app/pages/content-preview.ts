@@ -31,7 +31,7 @@ import { NotHere } from './not-here';
       <div class="wrap" style="gap: var(--s-4); align-items: flex-start">
         <div class="phone" role="img" [attr.aria-label]="'Preview of ' + c.title + ' in the app'">
           <div class="bar">{{ isEvent() ? 'Events' : 'Balita' }}</div>
-          @if (c.img && !retired.test(c.img)) { <img [src]="c.img" [alt]="c.alt ?? ''" decoding="async" /> }
+          @if (c.img && !retired.test(c.img)) { <img [src]="c.img" [alt]="c.alt ?? ''" decoding="async" /> } @else if (c.img) { <div class="none" role="img" aria-label="No image yet"><span>No image yet</span></div> }
           <div class="in">
             @if (c.tag) { <span class="pill plain tone-blue" style="align-self: flex-start">{{ c.tag }}</span> }
             <h2>{{ c.title }}</h2>
@@ -68,6 +68,7 @@ import { NotHere } from './not-here';
     }
   `,
   styles: [`
+    .none { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--paper); border-bottom: 1px dashed #cbd5e1; } .none span { font-size: var(--fs-xs); color: var(--muted); }
     .phone { flex: 0 1 340px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); overflow: hidden; display: flex; flex-direction: column; }
     .bar { padding: var(--s-2) var(--s-3); background: var(--navy); color: var(--white); font-size: var(--fs-sm); font-weight: 500; }
     .phone img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }

@@ -12,7 +12,8 @@ import { initials } from '../core/ui';
   template: `
     <div class="page">
       <section class="brand">
-        <img class="photo" src="img/hero.jpg" alt="" />
+        <!-- No original photo behind the brand panel (Paul's rule); the GPT-made hero goes here later. -->
+        <span class="no-photo">No image yet</span>
         <div class="veil"></div>
         <div class="brand-in">
           <img src="img/seal.png" alt="Seal of the Municipality of Milagros" width="64" height="64" />
@@ -82,7 +83,7 @@ import { initials } from '../core/ui';
   styles: `
     .page { min-height: 100vh; display: flex; flex-wrap: wrap; }
     .brand { position: relative; flex: 1 1 380px; min-height: 280px; background: var(--navy); color: var(--white); display: flex; align-items: flex-end; overflow: hidden; }
-    .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: rgba(11, 23, 48, .72); }
+    .no-photo { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 1; font-size: var(--fs-xs); color: #cbd5e1; } .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: rgba(11, 23, 48, .72); }
     .brand-in { position: relative; padding: var(--s-6); display: flex; flex-direction: column; gap: var(--s-2); max-width: 460px; }
     .brand-in > img { border-radius: 50%; background: var(--white); padding: var(--s-0); }
     .hello { font-size: var(--fs-md); color: var(--gold); } h1 { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; } .brand-in p:last-child { font-size: var(--fs-md); line-height: 1.55; color: var(--blue-100); }

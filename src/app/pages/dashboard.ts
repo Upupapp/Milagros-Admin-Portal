@@ -39,7 +39,8 @@ const sample = (pop: number) => ({
         </div>
       </div>
       <div class="photo">
-        <figure class="zoom"><img src="img/hero.jpg" alt="Aerial view of the Municipal Government Center of Milagros among green hills" /></figure>
+        <!-- Original photos are not shown (Paul's rule): the GPT-made hero replaces this. -->
+        <figure class="none" role="img" aria-label="No image yet"><span>No image yet</span></figure>
         <div class="float rise d3">
           <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
             <circle cx="23" cy="23" r="18" fill="none" stroke="#E2E8F0" stroke-width="6" />
@@ -160,7 +161,7 @@ const sample = (pop: number) => ({
     .hero > div { min-width: 0; }
     @media (max-width: 760px) { .hero { padding: var(--s-4); } .hero h1 { font-size: var(--fs-2xl); } .float { left: 8px; bottom: -10px; } }
     .btn.ghost { border-color: var(--navy-600); background: var(--navy-800); color: var(--white); } .btn.ghost app-icon { color: var(--blue-300); }
-    .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: var(--r-lg); height: 168px; border: 3px solid var(--navy-600); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: var(--r-lg); height: 168px; border: 3px solid var(--navy-600); } .photo .none { display: flex; align-items: center; justify-content: center; background: var(--navy-700, #1e293b); border-style: dashed; } .photo .none span { font-size: var(--fs-xs); color: #cbd5e1; } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: 0 12px 28px rgba(0, 0, 0, .25); } .float b { display: block; font-size: var(--fs-lg); font-weight: 600; }
     .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
     .views button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; }

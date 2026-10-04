@@ -27,7 +27,9 @@ export interface Broadcast {
 }
 
 export const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
-export const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone registered', muted: 'Turned off by the resident', paused: 'Held (template paused)' };
+export const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone', muted: 'Turned off by resident', paused: 'Held (template paused)' };
+/** The Reached line: "4 residents · 4 have no phone". */
+const REACHED_WORDS: Record<string, string> = { sent: 'sent to a phone', no_device: 'have no phone', muted: 'turned it off', paused: 'held (template paused)', failed: 'failed' };
 
 /** "4 Oct 2026, 9:05 PM" in Manila time. */
 export function manilaDateTime(iso: string | null | undefined): string {
@@ -112,7 +114,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
             @if (!now()) { <label class="field">Date and time<input type="datetime-local" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
           </fieldset>
           @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
-          <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send…' : 'Schedule…' }}</button>
+          <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send broadcast' : 'Schedule broadcast' }}</button>
         }
       </aside>
     </div>
@@ -128,6 +130,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     }
   `,
   styles: LIST_STYLES + FIELD_STYLES + `
+    .side { gap: var(--s-2); } .side .field, .side .edit { width: 100%; }
     .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
     .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
@@ -242,7 +245,7 @@ export class LiveBroadcasts {
   protected reached(b: Broadcast) {
     if (b.status === 'Cancelled' && !b.recipients) return 'Nobody';
     if (phaseOf(b) === 'Scheduled') return 'Not sent yet';
-    const parts = Object.entries(b.delivery).filter(([, n]) => n).map(([k, n]) => n + ' ' + (DELIVERY_LABELS[k] ?? k).toLowerCase());
+    const parts = Object.entries(b.delivery).filter(([, n]) => n).map(([k, n]) => n + ' ' + (REACHED_WORDS[k] ?? k));
     return b.recipients + (b.recipients === 1 ? ' resident' : ' residents') + (parts.length ? ' · ' + parts.join(', ') : '');
   }
   protected atText = () => (this.at() ? manilaDateTime(manilaToIso(this.at())) : '');
@@ -328,7 +331,7 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
     </section>
   `,
   styles: LIST_STYLES + FIELD_STYLES + `
-    .chips { gap: var(--s-1); margin-bottom: var(--s-2); } .chip { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); cursor: pointer; } .chip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-bottom: var(--s-2); } .chip { white-space: nowrap; min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); cursor: pointer; } .chip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
   `,
 })

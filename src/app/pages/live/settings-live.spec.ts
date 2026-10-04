@@ -26,7 +26,10 @@ describe('A5 office hours and branding (API mode)', () => {
       b.click();
       harness.detectChanges();
     };
-    const input = (label: string) => Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.includes(label))!.querySelector('input')!;
+    const input = (label: string) => {
+      const l = Array.from(body.querySelectorAll('label')).find((x) => x.textContent!.includes(label))!;
+      return (l.htmlFor ? body.querySelector<HTMLInputElement>('#' + l.htmlFor) : l.querySelector('input'))!;
+    };
     const type = (label: string, v: string) => {
       const el = input(label);
       el.value = v;
@@ -80,22 +83,22 @@ describe('A5 office hours and branding (API mode)', () => {
     expect(monday.querySelector('.pill.tone-gold')!.textContent).toBe('Updated');
   });
 
-  it('shows the official seal by default, uploads a new seal as portrait (byte stub) and saves it', async () => {
-    const { body, settle, text, click, input, type } = await open('sa', '/settings/branding');
+  it('locks the seal to the official file: no picker, no upload, seal_file_id never sent', async () => {
+    const { body, settle, text, click, type } = await open('sa', '/settings/branding');
     await settle(() => text().includes('Munisipalidad ng Milagros'));
     expect(body.querySelector<HTMLImageElement>('.seal img')!.getAttribute('src')).toBe('img/seal.png');
-    expect(text()).toContain('Official seal (default)');
+    expect(text()).toContain('Official seal (locked)');
     click('Edit branding');
+    expect(body.querySelector('input[type=file]')).toBeNull();
+    expect(text()).toContain("Only the LGU's official seal file is used");
     type('Line under the name', 'Bayan ng Milagros, Masbate');
-    const file = input('Seal');
-    Object.defineProperty(file, 'files', { value: [new File([new Uint8Array(4)], 'seal.png', { type: 'image/png' })] });
-    file.dispatchEvent(new Event('change'));
-    await settle(() => text().includes('New seal ready'));
-    expect(fa.uploads[0].purpose).toBe('portrait');
+    const picker = body.querySelector<HTMLInputElement>('input[type=color]')!;
+    picker.value = '#0f766e';
+    picker.dispatchEvent(new Event('input'));
     click('Save branding');
     await settle(() => text().includes('Branding saved.'));
-    expect(calls('/staff/settings/branding', 'PUT')[0].body).toEqual({ app_name: 'Milagros', brand_line: 'Bayan ng Milagros, Masbate', primary_color: '#1D4ED8', seal_file_id: fa.uploads[0].id });
-    expect(text()).toContain('The app keeps showing the official seal until this one is approved.');
+    expect(calls('/staff/settings/branding', 'PUT')[0].body).toEqual({ app_name: 'Milagros', brand_line: 'Bayan ng Milagros, Masbate', primary_color: '#0F766E' });
+    expect(fa.uploads.length).toBe(0);
   });
 
   it('checks the colour before saving, and stops on someone else\'s change', async () => {

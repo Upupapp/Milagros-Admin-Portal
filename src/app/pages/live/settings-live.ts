@@ -1,10 +1,8 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccessService, can } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { ContentImages } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
-import { ContentThumb } from './content-thumb';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
@@ -38,13 +36,14 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) => JSON.
             <p class="muted">{{ s.hint }}</p>
             @if (editing() === s.key) {
               <fieldset class="edit"><legend class="sr-only">Hours for each day</legend>
+                <div class="day head" aria-hidden="true"><span>Day</span><span>Opens</span><span>Closes</span></div>
                 @for (d of draft(); track d.day; let i = $index) {
                   <div class="day">
                     <label class="opt"><input type="checkbox" [checked]="d.open !== null" (change)="toggle(i, $any($event.target).checked)" /> {{ d.day }}</label>
                     @if (d.open !== null) {
-                      <label class="field">Opens<input type="time" [value]="d.open" (input)="setTime(i, 'open', $any($event.target).value)" /></label>
-                      <label class="field">Closes<input type="time" [value]="d.close" (input)="setTime(i, 'close', $any($event.target).value)" /></label>
-                    } @else { <span class="muted">Closed</span> }
+                      <input type="time" class="time" [value]="d.open" [attr.aria-label]="d.day + ' opens'" (input)="setTime(i, 'open', $any($event.target).value)" />
+                      <input type="time" class="time" [value]="d.close" [attr.aria-label]="d.day + ' closes'" (input)="setTime(i, 'close', $any($event.target).value)" />
+                    } @else { <span class="muted closed">Closed</span> }
                   </div>
                 }
               </fieldset>
@@ -66,12 +65,14 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) => JSON.
     }
   `,
   styles: LIST_STYLES + FIELD_STYLES + `
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s-3); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--s-3); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
     .upd { margin-left: var(--s-1); }
     .edit { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; }
-    .day { display: grid; grid-template-columns: 130px 1fr 1fr; gap: var(--s-2); align-items: end; }
+    .day { display: grid; grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); align-items: center; }
+    .day.head span { font-size: var(--fs-xs); color: var(--slate); } .day .closed { grid-column: 2 / span 2; font-size: var(--fs-sm); }
+    .time { width: 100%; min-width: 0; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
     .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl); } input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); }
   `,
 })
@@ -173,12 +174,13 @@ export interface Branding { app_name: string; brand_line: string; primary_color:
 export const DEFAULT_SEAL = 'img/seal.png';
 
 /**
- * System settings › Branding (API mode): `GET`/`PUT /staff/settings/branding`. The seal uploads with purpose
- * `portrait` (v1.1.4: no ratio check, unlike `banner`). No version on settings: the page re-reads before saving.
+ * System settings › Branding (API mode): `GET`/`PUT /staff/settings/branding`. The seal is locked to the LGU's
+ * official file (Paul): no picker, no upload, `seal_file_id` is never sent. No version on settings: the page re-reads
+ * before saving.
  */
 @Component({
   selector: 'app-live-branding',
-  imports: [PageFrame, ListState, ContentThumb],
+  imports: [PageFrame, ListState],
   template: `
     <app-page-frame [tab]="tab" active="branding" title="Branding" desc="The app name, the line under it, the main colour and the seal residents see." [live]="true" />
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
@@ -188,32 +190,32 @@ export const DEFAULT_SEAL = 'img/seal.png';
     @if (b(); as v) {
       <section class="card stack rise brand" aria-label="Branding">
         <div class="seal">
-          @if (shownSeal(); as id) { <app-content-thumb [fileId]="id" ratio="1 / 1" [big]="true" alt="Seal" /> }
-          @else { <img [src]="defaultSeal" alt="Official seal of the Municipality of Milagros" width="120" height="120" /> }
-          <span class="muted">{{ sealText() }}</span>
+          <img [src]="defaultSeal" alt="Official seal of the Municipality of Milagros" width="120" height="120" />
+          <span class="muted">The official seal of the Municipality of Milagros.</span>
         </div>
         @if (!editing()) {
           <dl class="kv">
             <div><dt>App name</dt><dd>{{ v.app_name }}@if (updated().has('app_name')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
             <div><dt>Line under the name</dt><dd>{{ v.brand_line || 'None' }}@if (updated().has('brand_line')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
             <div><dt>Main colour</dt><dd><span class="swatch" [style.background]="v.primary_color"></span>{{ v.primary_color }}@if (updated().has('primary_color')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
-            <div><dt>Seal</dt><dd>{{ v.seal_file_id ? 'Uploaded seal' : 'Official seal (default)' }}@if (updated().has('seal_file_id')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
+            <div><dt>Seal</dt><dd>Official seal (locked)</dd></div>
           </dl>
           @if (canEdit()) { <button type="button" class="btn small" style="align-self: flex-start" (click)="open()">Edit branding</button> }
           @else { <p class="muted">Changing branding needs the Edit action on Branding.</p> }
         } @else {
           <label class="field">App name<input type="text" maxlength="40" [value]="name()" (input)="name.set($any($event.target).value)" /></label>
           <label class="field">Line under the name<input type="text" maxlength="120" [value]="line()" (input)="line.set($any($event.target).value)" /></label>
-          <label class="field">Main colour<input type="text" maxlength="7" [value]="color()" (input)="color.set($any($event.target).value)" placeholder="#1D4ED8" /></label>
-          <label class="field">Seal (PNG with a clear background works best)
-            <input type="file" accept="image/png,image/jpeg,image/webp" [disabled]="uploading() || busy()" (change)="pickSeal($any($event.target))" />
-          </label>
-          @if (uploading()) { <span class="muted" role="status">Uploading…</span> }
-          @if (newSeal()) { <span class="muted">New seal ready; it is used once you save.</span> }
-          @if (v.seal_file_id || newSeal()) { <button type="button" class="btn small" style="align-self: flex-start" (click)="newSeal.set(null); useDefault.set(true)">Use the official seal</button> }
+          <div class="field">
+            <label for="brand-colour">Main colour</label>
+            <div class="colour">
+              <input type="color" [value]="validColor()" (input)="color.set($any($event.target).value.toUpperCase())" aria-label="Pick the main colour" />
+              <input id="brand-colour" type="text" maxlength="7" [value]="color()" (input)="color.set($any($event.target).value)" placeholder="#1D4ED8" />
+            </div>
+          </div>
+          <dl class="kv"><div><dt>Seal</dt><dd>Official seal (locked)<span class="muted note1">Only the LGU's official seal file is used; it cannot be changed here.</span></dd></div></dl>
           @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
           <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" [disabled]="busy() || uploading() || !!formProblem()" (click)="save()">{{ busy() ? 'Saving…' : 'Save branding' }}</button>
+            <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="save()">{{ busy() ? 'Saving…' : 'Save branding' }}</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(false)">Cancel</button>
           </div>
         }
@@ -223,6 +225,8 @@ export const DEFAULT_SEAL = 'img/seal.png';
   styles: LIST_STYLES + FIELD_STYLES + `
     .brand { max-width: 640px; gap: var(--s-3); }
     .seal { display: flex; align-items: center; gap: var(--s-3); } .seal app-content-thumb, .seal img { width: 120px; flex: none; }
+    .colour { display: flex; gap: var(--s-2); align-items: center; } .colour input[type=color] { flex: none; width: var(--ctl); height: var(--ctl); padding: 0; border: 1px solid #e2e8f0; border-radius: var(--r-md); background: var(--white); cursor: pointer; }
+    .note1 { display: block; font-size: var(--fs-xs); }
     .swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--r-sm); border: 1px solid var(--line); margin-right: var(--s-1); vertical-align: -2px; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
@@ -231,7 +235,6 @@ export const DEFAULT_SEAL = 'img/seal.png';
 })
 export class LiveBranding {
   private readonly api = inject(ApiClient);
-  private readonly images = inject(ContentImages);
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('settings')!;
   protected readonly defaultSeal = DEFAULT_SEAL;
@@ -243,23 +246,15 @@ export class LiveBranding {
   protected readonly conflict = signal('');
   protected readonly updated = signal<ReadonlySet<string>>(new Set());
   protected readonly busy = signal(false);
-  protected readonly uploading = signal(false);
   protected readonly editing = signal(false);
   protected readonly name = signal('');
   protected readonly line = signal('');
   protected readonly color = signal('');
-  protected readonly newSeal = signal<string | null>(null);
-  protected readonly useDefault = signal(false);
   protected readonly canEdit = computed(() => {
     const me = this.access.current();
     return !!me && (me.superAdmin || can(me, 'settings', 'Branding', 'Edit'));
   });
-  protected readonly shownSeal = computed(() => (this.editing() ? (this.newSeal() ?? (this.useDefault() ? null : this.b()?.seal_file_id ?? null)) : (this.b()?.seal_file_id ?? null)));
-  protected readonly sealText = computed(() => {
-    const v = this.b();
-    if (!this.shownSeal()) return 'The official seal of the Municipality of Milagros.';
-    return v?.seal_approved ? 'Uploaded seal, shown in the app.' : 'Uploaded seal. The app keeps showing the official seal until this one is approved.';
-  });
+  protected readonly validColor = computed(() => (/^#[0-9a-fA-F]{6}$/.test(this.color().trim()) ? this.color().trim() : '#1D4ED8'));
   protected readonly formProblem = computed(() => {
     if (this.name().trim().length < 2) return 'The app name needs at least 2 characters.';
     if (!/^#[0-9a-fA-F]{6}$/.test(this.color().trim())) return 'Write the colour as # and six letters or digits, for example #1D4ED8.';
@@ -292,8 +287,6 @@ export class LiveBranding {
     this.name.set(v.app_name);
     this.line.set(v.brand_line);
     this.color.set(v.primary_color);
-    this.newSeal.set(null);
-    this.useDefault.set(false);
     this.editing.set(true);
   }
   private clear() {
@@ -303,35 +296,13 @@ export class LiveBranding {
     this.updated.set(new Set());
   }
 
-  protected async pickSeal(input: HTMLInputElement) {
-    const file = input.files?.[0];
-    if (!file) return;
-    this.problem.set('');
-    if (file.size > 10 * 1024 * 1024) {
-      this.problem.set('That picture is over 10 MB. Choose a smaller one.');
-      input.value = '';
-      return;
-    }
-    this.uploading.set(true);
-    try {
-      // v1.1.4: `portrait` has no ratio check (a seal uploaded as `banner` would have to be 16:9).
-      const up = await this.images.upload(file, 'portrait');
-      this.newSeal.set(up.id);
-      this.useDefault.set(false);
-    } catch (e) {
-      this.problem.set(e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a PNG, JPG or WebP picture.' : describeError(e));
-    } finally {
-      this.uploading.set(false);
-    }
-  }
-
   protected async save() {
     const seen = this.b()!;
     this.busy.set(true);
     this.clear();
     try {
       const now = await this.api.get<Branding>('/staff/settings/branding');
-      const keys = (['app_name', 'brand_line', 'primary_color', 'seal_file_id'] as const).filter((k) => now[k] !== seen[k]);
+      const keys = (['app_name', 'brand_line', 'primary_color'] as const).filter((k) => now[k] !== seen[k]);
       if (keys.length) {
         this.b.set(now);
         this.editing.set(false);
@@ -340,8 +311,7 @@ export class LiveBranding {
         return;
       }
       const body: Record<string, unknown> = { app_name: this.name().trim(), brand_line: this.line().trim(), primary_color: this.color().trim().toUpperCase() };
-      if (this.newSeal()) body['seal_file_id'] = this.newSeal();
-      else if (this.useDefault()) body['seal_file_id'] = null;
+      // The seal is locked to the LGU's official file: seal_file_id is never sent and nothing is uploaded.
       this.b.set(await this.api.put<Branding>('/staff/settings/branding', body));
       this.editing.set(false);
       this.notice.set('Branding saved.');

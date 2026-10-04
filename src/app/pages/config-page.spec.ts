@@ -108,7 +108,9 @@ describe('a card page', () => {
     photo.value = 'img/park.jpg';
     photo.dispatchEvent(new Event('change'));
     click(q('.editor .btn.primary')[0]);
-    expect(q<HTMLImageElement>('.tile img')[0].getAttribute('src')).toBe('img/park.jpg');
+    // Original photos are never shown (Paul's rule): the tile keeps the "No image yet" state at 16:9.
+    expect(q<HTMLImageElement>('.tile img').length).toBe(0);
+    expect(text(q('.tile')[0])).toContain('No image yet');
   });
 });
 

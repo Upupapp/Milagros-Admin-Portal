@@ -4,8 +4,15 @@ import { fmtDate } from '../core/dates';
 import { Card } from '../core/page-config';
 import { Icon, toneOf } from '../core/ui';
 
-/** Pictures that must not be shown (Paul, Oct 4 2026): portraits come only from official LGU files. */
-export const RETIRED = /(^|\/)img\/(mayor|vice_mayor)\.jpg$/;
+/**
+ * The original photos shipped in public/img must not be shown (Paul, Oct 4 2026): portraits come only from official
+ * LGU files and every other picture will be a GPT-made replacement. The files stay in the repo; the seal is the only
+ * picture from public/img the portal shows.
+ */
+export const RETIRED = /(^|\/)img\/(hero|banner1|banner2|banner3|park|pagdangan|parish|coast|mayor|vice_mayor)\.jpg$/;
+const PORTRAIT = /(^|\/)img\/(mayor|vice_mayor)\.jpg$/;
+/** A picture the portal may show: anything except the retired originals. */
+export const photoAllowed = (src: string | null | undefined) => !!src && !RETIRED.test(src);
 
 /** "Hon. Oscar P. Alba, Jr." -> "OA": titles, middle initials and suffixes are skipped. */
 export function initialsOf(name: string): string {
@@ -23,6 +30,7 @@ export function initialsOf(name: string): string {
       @for (c of cards(); track $index; let i = $index) {
         <article class="tile rise lift d2">
           @if (shown(c); as src) { <div class="zoom"><img [src]="src" [alt]="c.alt ?? ''" loading="lazy" /></div> }
+          @else if (c.img && !placeholderOf(c)) { <div class="none" role="img" [attr.aria-label]="'No image yet for ' + c.title"><span>No image yet</span></div> }
           @else if (placeholderOf(c) === 'person') { <div class="ph" role="img" [attr.aria-label]="'No official portrait yet for ' + c.title"><span class="initials">{{ initials(c.title) }}</span></div> }
           @else if (placeholderOf(c) === 'office') { <div class="ph" role="img" [attr.aria-label]="'No official logo yet for ' + c.title"><app-icon name="building" [size]="32" /></div> }
           <div class="stack" style="gap: var(--s-2); padding: var(--s-3)">
@@ -56,6 +64,7 @@ export function initialsOf(name: string): string {
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
     .tile .zoom { aspect-ratio: 16 / 9; }
+    .none { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--paper); border-bottom: 1px dashed #cbd5e1; } .none span { font-size: var(--fs-xs); color: var(--muted); }
     .ph { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--paper); color: var(--slate); }
     .initials { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--white); border: 1px solid var(--line); font-size: var(--fs-lg); font-weight: 500; color: var(--ink); } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
   `,
@@ -76,7 +85,7 @@ export class CardGrid {
   }
   /** Cards saved in the browser earlier may still name a retired portrait: show initials for those too. */
   protected placeholderOf(c: Card) {
-    return c.placeholder ?? (c.img && RETIRED.test(c.img) ? 'person' : null);
+    return c.placeholder ?? (c.img && PORTRAIT.test(c.img) ? 'person' : null);
   }
   protected initials(name: string) {
     return initialsOf(name);

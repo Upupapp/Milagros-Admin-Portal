@@ -70,7 +70,7 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     await settle(() => text().includes('No broadcasts yet.'));
     type('Title', 'Water interruption');
     type('Message', 'No water in Tawad from 1 to 5 PM.');
-    click('Send…');
+    click('Send broadcast');
     expect(api.calls.some((c) => c.path === '/staff/broadcasts' && c.method === 'POST')).toBe(false);
     click('Send now', '[role=alertdialog] button');
     await settle(() => text().includes('Sending. The list shows'));
@@ -78,7 +78,7 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(body.querySelector('td .pill')!.textContent!.trim()).toBe('Sending');
     expect(text()).toContain('the list updates by itself');
     await settle(() => body.querySelector('td .pill')?.textContent?.trim() === 'Sent', 15000);
-    expect(text()).toContain('6 residents · 3 sent to a phone, 3 no phone registered');
+    expect(text()).toContain('6 residents · 3 sent to a phone, 3 have no phone');
     const after = gets();
     await new Promise((r) => setTimeout(r, POLL_MIN + 500));
     expect(gets()).toBe(after); // polling stopped
@@ -105,7 +105,7 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('broadcast_id')).toBe('bc-old');
     click('Show all notifications', 'a');
     await settle(() => text().includes('Released'));
-    click('No phone registered · 1');
+    click('No phone · 1');
     await settle(() => !text().includes('Water interruption'));
     expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('status')).toBe('no_device');
   });
