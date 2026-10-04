@@ -87,10 +87,10 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
           }
           @if (missing().length) { <p class="muted">Still needed: {{ missing().join(', ') }}.</p> }
           <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" [disabled]="busy() || missing().length > 0" (click)="save()">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : 'Save as draft' }}</button>
+            <button type="button" class="btn primary" [disabled]="busy() || missing().length > 0" (click)="save()">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : area.drafts ? 'Save as draft' : 'Save' }}</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
           </div>
-          @if (ed.id && area.key !== 'hotlines' && area.key !== 'centres') { <p class="muted">Saving keeps it as it is in the app until it is published.</p> }
+          @if (ed.id && area.drafts) { <p class="muted">Saving keeps it as it is in the app until it is published.</p> }
         </section>
       } @else if (picked(); as x) {
         <section class="card stack side" aria-labelledby="pk-h">
@@ -295,7 +295,7 @@ export class LiveContentBoard {
     await this.write(ed, async () => {
       const saved = ed.id ? await this.api.guarded(this.area.path, ed, !!this.area.hasOne, () => this.api.patch(this.area.path, ed.id, body)) : await this.api.create(this.area.path, body);
       this.editing.set(null);
-      return { saved, done: ed.id ? 'Changes saved.' : `The ${this.area.noun} was saved as a draft.` };
+      return { saved, done: ed.id ? 'Changes saved.' : this.area.drafts ? `The ${this.area.noun} was saved as a draft.` : `The ${this.area.noun} was added.` };
     });
   }
 
@@ -363,7 +363,7 @@ export class LiveContentBoard {
   protected history(x: ContentItem): { what: string; by: string; at: string }[] {
     const h = x['history'];
     if (!Array.isArray(h)) return [];
-    return h.map((e: Record<string, unknown>) => ({ what: String(e['what'] ?? e['status'] ?? e['to'] ?? ''), by: String(e['by'] ?? e['actor'] ?? ''), at: String(e['at'] ?? '') })).reverse();
+    return h.map((e: Record<string, unknown>) => ({ what: String(e['what'] ?? (String(e['status'] ?? e['to'] ?? '') + (e['remarks'] ? ': ' + String(e['remarks']) : ''))), by: String(e['by'] ?? e['actor'] ?? ''), at: String(e['at'] ?? '') })).reverse();
   }
   protected date = manilaDate;
 }

@@ -60,6 +60,8 @@ export interface Area {
   facts: Column[];
   name: (x: ContentItem) => string;
   fields?: Field[];
+  /** New ones start as drafts that need publishing (posts, events, app content, advisories). */
+  drafts?: boolean;
   /** Who may add new ones (null: nobody here) and edit. */
   createNeed?: string | null;
   editNeed?: string;
@@ -77,6 +79,7 @@ const live = (x: ContentItem) => ((x['live'] ?? {}) as Record<string, unknown>);
 const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
 const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const BRGY = BARANGAYS.map((b) => b.name);
 
 /** Draft / Live / Hidden, and whether the live copy has edits waiting. */
@@ -106,7 +109,7 @@ const appContent = (noun: string, withHide: boolean): Action[] => [
 
 export const AREAS: Record<string, Area> = {
   posts: {
-    key: 'posts', tab: 'balita', sub: 'balita-posts', item: 'Balita posts', path: '/staff/posts', title: 'Balita posts', noun: 'post', search: true,
+    key: 'posts', drafts: true, tab: 'balita', sub: 'balita-posts', item: 'Balita posts', path: '/staff/posts', title: 'Balita posts', noun: 'post', search: true,
     statuses: ['All', 'Draft', 'Published', 'Archived'],
     name: (x) => s(x['title']),
     columns: [
@@ -140,7 +143,7 @@ export const AREAS: Record<string, Area> = {
     empty: 'No posts yet. Write the first one.',
   },
   events: {
-    key: 'events', tab: 'balita', sub: 'events', item: 'Events', path: '/staff/events', title: 'Events', noun: 'event', search: true,
+    key: 'events', drafts: true, tab: 'balita', sub: 'events', item: 'Events', path: '/staff/events', title: 'Events', noun: 'event', search: true,
     statuses: ['All', 'Draft', 'Published', 'Archived'],
     name: (x) => s(x['title']),
     columns: [
@@ -175,7 +178,7 @@ export const AREAS: Record<string, Area> = {
     empty: 'No events yet. Add the first one.',
   },
   banners: {
-    key: 'banners', tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
+    key: 'banners', drafts: true, tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
     name: (x) => s(shown(x)['alt']),
     columns: [
       { label: 'Banner', keys: ['alt'], value: (x) => s(shown(x)['alt']) },
@@ -202,7 +205,7 @@ export const AREAS: Record<string, Area> = {
     empty: 'No home banners yet.',
   },
   posters: {
-    key: 'posters', tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
+    key: 'posters', drafts: true, tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
     name: (x) => s(shown(x)['title']),
     columns: [
       { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
@@ -231,7 +234,7 @@ export const AREAS: Record<string, Area> = {
     empty: 'No pop-up posters yet.',
   },
   welcome: {
-    key: 'welcome', tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
+    key: 'welcome', drafts: true, tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
@@ -262,14 +265,15 @@ export const AREAS: Record<string, Area> = {
       { label: 'Report', keys: ['ref'], value: (x) => s(x['ref']) },
       { label: 'What happened', keys: ['title', 'type'], value: (x) => s(x['title'] || x['type']) },
       { label: 'Barangay', keys: ['barangay', 'sitio'], value: (x) => s(x['barangay']) + (x['sitio'] ? ' · ' + s(x['sitio']) : '') },
-      { label: 'Severity', keys: ['severity'], value: (x) => orNot(x['severity']) },
-      { label: 'Reported', keys: ['created_at'], value: (x) => when(x['created_at']) },
+      { label: 'Severity', keys: ['severity'], value: (x) => cap(orNot(x['severity'])) },
+      { label: 'Reported', keys: ['submitted_at'], value: (x) => when(x['submitted_at'] ?? x['created_at']) },
     ],
     facts: [
       { label: 'Type', keys: ['type'], value: (x) => orNot(x['type']) },
       { label: 'Reported by', keys: ['reporter_name'], value: (x) => orNot(x['reporter_name']) },
       { label: 'Where', keys: ['barangay', 'sitio'], value: (x) => s(x['barangay']) + (x['sitio'] ? ' · ' + s(x['sitio']) : '') },
-      { label: 'Severity', keys: ['severity'], value: (x) => orNot(x['severity']) },
+      { label: 'Severity', keys: ['severity'], value: (x) => cap(orNot(x['severity'])) },
+      { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
       { label: 'What they said', keys: ['description'], value: (x) => orNot(x['description']) },
     ],
     createNeed: null,
@@ -344,7 +348,7 @@ export const AREAS: Record<string, Area> = {
     empty: 'No evacuation centres yet.',
   },
   advisories: {
-    key: 'advisories', tab: 'sakuna', sub: 'advisories-and-alerts', item: 'Advisories & alerts', path: '/staff/advisories', title: 'Advisories & alerts', noun: 'advisory',
+    key: 'advisories', drafts: true, tab: 'sakuna', sub: 'advisories-and-alerts', item: 'Advisories & alerts', path: '/staff/advisories', title: 'Advisories & alerts', noun: 'advisory',
     statuses: ['All', 'Draft', 'Published', 'Archived'],
     name: (x) => s(x['title']),
     columns: [
