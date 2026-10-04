@@ -71,6 +71,17 @@ export interface Area {
   hasOne?: boolean;
   /** The write carries its own `version` (incident moves); no `expected_version` is added. */
   ownVersion?: boolean;
+  /**
+   * How a change by someone else is caught: `server` (default; `expected_version`, 409 → reload), or `reread` where
+   * the server takes no version (directory, templates, retention): the record is read again just before the write.
+   */
+  guard?: 'server' | 'reread';
+  /** The field that identifies a row when it has no `id` (templates: `key`, retention: `record`). */
+  idKey?: string;
+  /** Edits are `PUT path/:id` instead of PATCH (retention). */
+  editMethod?: 'put';
+  /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
+  note?: string;
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
   scoped?: boolean;
   search?: boolean;
@@ -94,13 +105,13 @@ export interface Area {
   empty: string;
 }
 
-const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
-const orNot = (v: unknown, none = 'Not given') => s(v).trim() || none;
+export const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+export const orNot = (v: unknown, none = 'Not given') => s(v).trim() || none;
 const shown = (x: ContentItem) => ((x['draft'] ?? x['live'] ?? {}) as Record<string, unknown>);
 const live = (x: ContentItem) => ((x['live'] ?? {}) as Record<string, unknown>);
-const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
-const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
-const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
+export const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
+export const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
+export const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
 /** The backend's advisory levels, in words. */
 export const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
 export const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);

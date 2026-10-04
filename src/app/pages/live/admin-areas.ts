@@ -1,0 +1,281 @@
+import type { ContentItem } from '../../core/content-api';
+import { manilaDate } from '../../core/residents-api';
+import { Area, lines, nullIfBlank, orNot, s, when } from './content-areas';
+
+/**
+ * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
+ * halls), Support (Help & FAQ, problem reports, privacy requests), notification templates, and System settings
+ * (data retention; barangays and status labels are read-only reference data).
+ *
+ * Directory, templates and retention writes take no version on the server (backend need), so the board reads the
+ * record again just before writing (`guard: 'reread'`) and stops with the yellow warning when it changed.
+ */
+const yesNo = (v: unknown) => (v ? 'Yes' : 'No');
+const shownPill = (x: ContentItem) => (x['shown'] === false ? 'slate' : 'green');
+const shownText = (x: ContentItem) => (x['shown'] === false ? 'Hidden' : 'Shown');
+const KIND_LABELS: Record<string, string> = { executive: 'Executive', sb_member: 'Sangguniang Bayan member', ex_officio: 'Ex officio member' };
+const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
+const num = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
+const del = (noun: string, need: string) => ({ verb: 'delete', label: 'Delete', need, danger: true, when: () => true, done: `The ${noun} was deleted.`, confirm: `Delete this ${noun}? Residents stop seeing it in the app. This cannot be undone.` });
+
+export const A5_AREAS: Record<string, Area> = {
+  offices: {
+    key: 'offices', tab: 'directory', sub: 'offices-and-heads', item: 'Offices & heads', path: '/staff/directory/offices', title: 'Offices & heads', noun: 'office', guard: 'reread',
+    name: (x) => s(x['name']),
+    columns: [
+      { label: 'Office', keys: ['name'], value: (x) => s(x['name']) },
+      { label: 'Head', keys: ['head_name', 'head_title'], value: (x) => orNot(x['head_name'], 'No head named') + (x['head_title'] ? ' · ' + s(x['head_title']) : '') },
+      { label: 'Phone', keys: ['phone'], value: (x) => orNot(x['phone']), nowrap: true },
+      { label: 'In the app', keys: ['shown'], value: shownText, pill: shownPill, nowrap: true },
+    ],
+    facts: [
+      { label: 'Subtitle', keys: ['subtitle'], value: (x) => orNot(x['subtitle']) },
+      { label: 'Head', keys: ['head_name'], value: (x) => orNot(x['head_name']) },
+      { label: 'Head title', keys: ['head_title'], value: (x) => orNot(x['head_title']) },
+      { label: 'Location', keys: ['location'], value: (x) => orNot(x['location']) },
+      { label: 'Phone', keys: ['phone'], value: (x) => orNot(x['phone']) },
+      { label: 'Email', keys: ['email'], value: (x) => orNot(x['email']) },
+      { label: 'Handles', keys: ['handles'], value: (x) => lines(x['handles']).join(', ') || 'None listed' },
+      { label: 'Open five days', keys: ['five_days'], value: (x) => yesNo(x['five_days']) },
+      { label: 'Order', keys: ['sort'], value: (x) => s(x['sort']) },
+    ],
+    fields: [
+      { key: 'name', label: 'Office name', type: 'text', required: true, min: 2, max: 120 },
+      { key: 'subtitle', label: 'Subtitle', type: 'text', max: 160 },
+      { key: 'head_name', label: 'Head', type: 'text', max: 120 },
+      { key: 'head_title', label: 'Head title', type: 'text', max: 120 },
+      { key: 'location', label: 'Location', type: 'text', max: 200 },
+      { key: 'phone', label: 'Phone', type: 'text', max: 40 },
+      { key: 'email', label: 'Email', type: 'text', max: 120 },
+      { key: 'handles_heading', label: 'Heading above what it handles', type: 'text', max: 80 },
+      { key: 'handles', label: 'What it handles (one per line)', type: 'lines' },
+      { key: 'five_days', label: 'Open five days a week', type: 'check' },
+      { key: 'shown', label: 'Shown in the app', type: 'check' },
+      { key: 'sort', label: 'Order', type: 'number', min: 0, max: 999 },
+    ],
+    createNeed: 'Edit', editNeed: 'Edit',
+    values: (x) => ({ name: x['name'] ?? '', subtitle: x['subtitle'] ?? '', head_name: x['head_name'] ?? '', head_title: x['head_title'] ?? '', location: x['location'] ?? '', phone: x['phone'] ?? '', email: x['email'] ?? '', handles_heading: x['handles_heading'] ?? '', handles: lines(x['handles']).join('\n'), five_days: !!x['five_days'], shown: x['shown'] !== false, sort: x['sort'] ?? '' }),
+    body: (v) => ({ name: s(v['name']).trim(), subtitle: s(v['subtitle']).trim(), head_name: nullIfBlank(v['head_name']), head_title: nullIfBlank(v['head_title']), location: s(v['location']).trim(), phone: nullIfBlank(v['phone']), email: nullIfBlank(v['email']), handles_heading: s(v['handles_heading']).trim(), handles: lines(v['handles']), five_days: !!v['five_days'], shown: !!v['shown'], ...(num(v['sort']) !== undefined ? { sort: num(v['sort']) } : {}) }),
+    actions: [del('office', 'Edit')],
+    empty: 'No offices are listed yet.',
+  },
+  officials: {
+    key: 'officials', tab: 'directory', sub: 'elected-officials', item: 'Elected officials', path: '/staff/directory/officials', title: 'Elected officials', noun: 'official', guard: 'reread',
+    name: (x) => s(x['name']),
+    columns: [
+      { label: 'Name', keys: ['name'], value: (x) => s(x['name']) },
+      { label: 'Position', keys: ['position'], value: (x) => s(x['position']) },
+      { label: 'Kind', keys: ['kind'], value: (x) => KIND_LABELS[s(x['kind'])] ?? s(x['kind']) },
+      { label: 'Term', keys: ['term'], value: (x) => orNot(x['term']), nowrap: true },
+      { label: 'In the app', keys: ['shown'], value: shownText, pill: shownPill, nowrap: true },
+    ],
+    facts: [
+      { label: 'Position', keys: ['position'], value: (x) => s(x['position']) },
+      { label: 'Kind', keys: ['kind'], value: (x) => KIND_LABELS[s(x['kind'])] ?? s(x['kind']) },
+      { label: 'Term', keys: ['term'], value: (x) => orNot(x['term']) },
+      { label: 'Source', keys: ['source'], value: (x) => orNot(x['source']) },
+      { label: 'Order', keys: ['sort'], value: (x) => s(x['sort']) },
+    ],
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, min: 2, max: 120 },
+      { key: 'position', label: 'Position', type: 'text', required: true, min: 2, max: 120 },
+      { key: 'kind', label: 'Kind', type: 'select', options: ['executive', 'sb_member', 'ex_officio'], optionLabel: (v) => KIND_LABELS[v] ?? v },
+      { key: 'term', label: 'Term', type: 'text', max: 40, hint: 'For example 2025–2028.' },
+      { key: 'source', label: 'Source', type: 'text', required: true, min: 5, max: 200, hint: 'Where this comes from, for example the COMELEC certificate of canvass.' },
+      { key: 'shown', label: 'Shown in the app', type: 'check' },
+      { key: 'sort', label: 'Order', type: 'number', min: 0, max: 999 },
+    ],
+    createNeed: 'Edit', editNeed: 'Edit',
+    values: (x) => ({ name: x['name'] ?? '', position: x['position'] ?? '', kind: x['kind'] ?? 'executive', term: x['term'] ?? '', source: x['source'] ?? '', shown: x['shown'] !== false, sort: x['sort'] ?? '' }),
+    body: (v) => ({ name: s(v['name']).trim(), position: s(v['position']).trim(), kind: v['kind'] || 'executive', term: nullIfBlank(v['term']), source: s(v['source']).trim(), shown: !!v['shown'], ...(num(v['sort']) !== undefined ? { sort: num(v['sort']) } : {}) }),
+    actions: [del('official', 'Edit')],
+    empty: 'No elected officials are listed yet.',
+  },
+  halls: {
+    key: 'halls', tab: 'directory', sub: 'barangay-halls', item: 'Barangay halls', path: '/staff/directory/halls', title: 'Barangay halls', noun: 'barangay hall', guard: 'reread', search: false,
+    name: (x) => s(x['hall_name']) || 'Brgy. ' + s(x['barangay']),
+    columns: [
+      { label: 'Hall', keys: ['hall_name'], value: (x) => s(x['hall_name']) || 'Brgy. ' + s(x['barangay']) + ' hall' },
+      { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']), nowrap: true },
+      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']), nowrap: true },
+      { label: 'In the app', keys: ['shown'], value: shownText, pill: shownPill, nowrap: true },
+    ],
+    facts: [
+      { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
+      { label: 'Address', keys: ['address'], value: (x) => orNot(x['address']) },
+      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']) },
+      { label: 'Hours', keys: ['hours_note'], value: (x) => orNot(x['hours_note'], 'Standard hours') },
+    ],
+    fields: [
+      { key: 'hall_name', label: 'Hall name', type: 'text', required: true, min: 2, max: 120 },
+      { key: 'address', label: 'Address', type: 'text', max: 200 },
+      { key: 'captain', label: 'Punong barangay', type: 'text', max: 120 },
+      { key: 'contact', label: 'Contact', type: 'text', max: 60 },
+      { key: 'hours_note', label: 'Hours note', type: 'text', max: 160 },
+      { key: 'shown', label: 'Shown in the app', type: 'check' },
+    ],
+    createNeed: null, editNeed: 'Edit',
+    values: (x) => ({ hall_name: x['hall_name'] ?? '', address: x['address'] ?? '', captain: x['captain'] ?? '', contact: x['contact'] ?? '', hours_note: x['hours_note'] ?? '', shown: x['shown'] !== false }),
+    body: (v) => ({ hall_name: s(v['hall_name']).trim(), address: nullIfBlank(v['address']), captain: nullIfBlank(v['captain']), contact: nullIfBlank(v['contact']), hours_note: nullIfBlank(v['hours_note']), shown: !!v['shown'] }),
+    actions: [],
+    empty: 'No barangay halls are listed.',
+  },
+  faq: {
+    key: 'faq', tab: 'support', sub: 'help-and-faq', item: 'Help & FAQ', path: '/staff/faq', title: 'Help & FAQ', noun: 'question', guard: 'reread', search: true,
+    statuses: ['All', 'Published', 'Draft'],
+    name: (x) => s(x['question']),
+    columns: [
+      { label: 'Question', keys: ['question'], value: (x) => s(x['question']) },
+      { label: 'Section', keys: ['section'], value: (x) => s(x['section']), nowrap: true },
+      { label: 'Updated', keys: ['updated_at'], value: (x) => when(x['updated_at']), nowrap: true },
+    ],
+    facts: [
+      { label: 'Section', keys: ['section'], value: (x) => s(x['section']) },
+      { label: 'Answer', keys: ['answer'], value: (x) => s(x['answer']) },
+      { label: 'Order', keys: ['sort'], value: (x) => s(x['sort']) },
+      { label: 'Last edit', keys: ['edited_by', 'updated_at'], value: (x) => when(x['updated_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+    ],
+    fields: [
+      { key: 'section', label: 'Section', type: 'text', required: true, min: 2, max: 60 },
+      { key: 'question', label: 'Question', type: 'text', required: true, min: 5, max: 200 },
+      { key: 'answer', label: 'Answer', type: 'textarea', required: true, min: 10, max: 4000 },
+      { key: 'status', label: 'Status', type: 'select', options: ['Published', 'Draft'], optionLabel: (v) => (v === 'Draft' ? 'Draft (not in the app)' : 'Published (in the app)') },
+      { key: 'sort', label: 'Order', type: 'number', min: 0, max: 999 },
+    ],
+    createNeed: 'Reply', editNeed: 'Reply',
+    values: (x) => ({ section: x['section'] ?? '', question: x['question'] ?? '', answer: x['answer'] ?? '', status: x['status'] ?? 'Published', sort: x['sort'] ?? '' }),
+    body: (v) => ({ section: s(v['section']).trim(), question: s(v['question']).trim(), answer: s(v['answer']).trim(), status: v['status'] || 'Published', ...(num(v['sort']) !== undefined ? { sort: num(v['sort']) } : {}) }),
+    actions: [del('question', 'Reply')],
+    empty: 'No questions yet.',
+  },
+  templates: {
+    key: 'templates', tab: 'notifications', sub: 'templates', item: 'Templates', path: '/staff/notification-templates', title: 'Templates', noun: 'template', guard: 'reread', idKey: 'key',
+    statuses: ['All', 'Active', 'Paused'],
+    name: (x) => s(x['name']),
+    columns: [
+      { label: 'Template', keys: ['name'], value: (x) => s(x['name']) },
+      { label: 'Sent when', keys: ['when'], value: (x) => s(x['when']) },
+      { label: 'Updated', keys: ['updated_at'], value: (x) => when(x['updated_at']), nowrap: true },
+    ],
+    facts: [
+      { label: 'Sent when', keys: ['when'], value: (x) => s(x['when']) },
+      { label: 'Title', keys: ['title'], value: (x) => s(x['title']) },
+      { label: 'Text', keys: ['body'], value: (x) => s(x['body']) },
+      { label: 'Last edit', keys: ['edited_by', 'updated_at'], value: (x) => manilaDate(s(x['updated_at'])) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+    ],
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true, min: 2, max: 120, hint: '{title} and {body} are the built-in wording; data keys such as {reference} also work.' },
+      { key: 'body', label: 'Text', type: 'textarea', required: true, min: 2, max: 500 },
+      { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Paused'], optionLabel: (v) => (v === 'Paused' ? 'Paused (not sent)' : 'Active (sent)') },
+    ],
+    createNeed: null, editNeed: 'Send',
+    values: (x) => ({ title: x['title'] ?? '', body: x['body'] ?? '', status: x['status'] ?? 'Active' }),
+    body: (v) => ({ title: s(v['title']).trim(), body: s(v['body']).trim(), status: v['status'] || 'Active' }),
+    actions: [],
+    empty: 'No templates.',
+  },
+  problems: {
+    key: 'problems', tab: 'support', sub: 'problem-reports', item: 'Problem reports', path: '/staff/problem-reports', title: 'Problem reports', noun: 'report', hasOne: true, scoped: true,
+    statuses: ['All', 'New', 'Replied', 'Closed'],
+    name: (x) => s(x['ref']),
+    columns: [
+      { label: 'Report', keys: ['ref'], value: (x) => s(x['ref']) },
+      { label: 'About', keys: ['about', 'category'], value: (x) => s(x['about'] || x['category']) },
+      { label: 'From', keys: ['name', 'barangay'], value: (x) => s(x['name']) + (x['barangay'] ? ' · ' + s(x['barangay']) : '') },
+      { label: 'Sent', keys: ['created_at'], value: (x) => when(x['created_at']), nowrap: true },
+    ],
+    facts: [
+      { label: 'Problem', keys: ['text'], value: (x) => s(x['text']) },
+      { label: 'Screen', keys: ['screen'], value: (x) => orNot(x['screen']) },
+      { label: 'App version', keys: ['app_version'], value: (x) => orNot(x['app_version']) },
+      { label: 'Replies', keys: ['replies'], value: (x) => (Array.isArray(x['replies']) ? (x['replies'] as Record<string, unknown>[]).map((r) => s(r['text']) + (r['by'] ? ' (' + s(r['by']) + ')' : '')).join(' · ') : '') || 'None yet' },
+    ],
+    createNeed: null,
+    actions: [
+      { verb: 'reply', label: 'Reply', need: 'Reply', primary: () => true, when: (x) => x.status !== 'Closed', done: 'Reply sent. The resident sees it in the app.', ask: [{ key: 'text', label: 'Reply to the resident', type: 'textarea', required: true, min: 10, max: 2000 }], body: (_x, v) => ({ text: s(v['text']).trim() }) },
+      { verb: 'close', label: 'Close', need: 'Close', when: (x) => x.status !== 'Closed', done: 'The report is closed.', confirm: 'Close this report? The resident sees it as closed.' },
+    ],
+    empty: 'No problem reports. Reports residents send from the app show up here.',
+  },
+  privacy: {
+    key: 'privacy', tab: 'support', sub: 'privacy-requests', item: 'Privacy requests', path: '/staff/privacy-requests', title: 'Privacy requests', noun: 'request', hasOne: true, scoped: true,
+    statuses: ['All', 'Pending Review', 'Under Verification', 'Released', 'Rejected'],
+    name: (x) => s(x['ref']),
+    columns: [
+      { label: 'Request', keys: ['ref'], value: (x) => s(x['ref']) },
+      { label: 'Type', keys: ['type'], value: (x) => s(x['type_label'] || x['type']) },
+      { label: 'From', keys: ['name', 'barangay'], value: (x) => s(x['name']) + (x['barangay'] ? ' · ' + s(x['barangay']) : '') },
+      { label: 'Due', keys: ['due_at'], value: (x) => manilaDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : ''), nowrap: true },
+    ],
+    facts: [
+      { label: 'Type', keys: ['type'], value: (x) => s(x['type_label'] || x['type']) },
+      { label: 'Details', keys: ['details'], value: (x) => orNot(x['details']) },
+      { label: 'Due', keys: ['due_at'], value: (x) => manilaDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : '') },
+      { label: 'Handled by', keys: ['handled_by'], value: (x) => orNot(x['handled_by']) },
+      { label: 'History', keys: ['history'], value: (x) => (Array.isArray(x['history']) ? (x['history'] as Record<string, unknown>[]).map((h) => s(h['what'] ?? h['status']) + (h['note'] ? ': ' + s(h['note']) : '')).join(' · ') : '') || 'None' },
+    ],
+    createNeed: null,
+    actions: [
+      { verb: 'verify', label: 'Identity checked', need: 'Reply', primary: () => true, when: (x) => x.status === 'Pending Review', done: 'Marked as verified. Now complete or decline it.', ask: [{ key: 'note', label: 'How the identity was checked', type: 'textarea', required: true, min: 5, max: 1000 }], body: (_x, v) => ({ note: s(v['note']).trim() }) },
+      { verb: 'complete', label: 'Complete', need: 'Close', primary: () => true, when: (x) => x.status === 'Under Verification', done: 'The request is completed. The resident is told in the app.', confirm: 'Complete this request? For an erasure, the data is removed as the law allows.', ask: [{ key: 'note', label: 'What was done', type: 'textarea', required: true, min: 10, max: 1000 }], body: (_x, v) => ({ note: s(v['note']).trim() }) },
+      { verb: 'decline', label: 'Decline', need: 'Close', danger: true, when: (x) => x.status === 'Under Verification', done: 'The request is declined. The resident sees the reason.', confirm: 'Decline this request? The resident sees your reason.', ask: [{ key: 'note', label: 'Why it is declined', type: 'textarea', required: true, min: 10, max: 1000 }], body: (_x, v) => ({ note: s(v['note']).trim() }) },
+    ],
+    empty: 'No privacy requests.',
+  },
+  retention: {
+    key: 'retention', tab: 'settings', sub: 'data-retention', item: 'Data retention', path: '/staff/settings/retention', title: 'Data retention', noun: 'rule', guard: 'reread', idKey: 'record', editMethod: 'put',
+    name: (x) => s(x['label']),
+    columns: [
+      { label: 'Record', keys: ['label'], value: (x) => s(x['label']) },
+      { label: 'Kept for', keys: ['keep_days'], value: (x) => (x['keep_days'] === null || x['keep_days'] === undefined ? 'Always' : s(x['keep_days']) + ' days'), nowrap: true },
+      { label: 'Then', keys: ['action'], value: (x) => ACTION_LABELS[s(x['action'])] ?? s(x['action']), nowrap: true },
+      { label: 'Set', keys: ['set_at', 'set_by'], value: (x) => (x['set_at'] ? manilaDate(s(x['set_at'])) + (x['set_by'] ? ' by ' + s(x['set_by']) : '') : 'Default'), nowrap: true },
+    ],
+    facts: [
+      { label: 'Basis', keys: ['basis'], value: (x) => orNot(x['basis']) },
+      { label: 'Status', keys: ['status'], value: (x) => s(x['status']) },
+    ],
+    fields: [
+      { key: 'keep_days', label: 'Keep for (days; blank keeps it always)', type: 'number', min: 1, max: 36500 },
+      { key: 'action', label: 'Then', type: 'select', options: ['archive', 'delete', 'keep'], optionLabel: (v) => ACTION_LABELS[v] ?? v },
+      { key: 'basis', label: 'Legal basis', type: 'text', max: 200, hint: 'For example the NPC circular or records schedule.' },
+    ],
+    createNeed: null, editNeed: 'Edit',
+    values: (x) => ({ keep_days: x['keep_days'] ?? '', action: x['action'] ?? 'archive', basis: x['basis'] ?? '' }),
+    body: (v) => ({ keep_days: num(v['keep_days']) ?? null, action: v['action'] || 'archive', basis: nullIfBlank(v['basis']) }),
+    actions: [],
+    empty: 'No retention rules.',
+  },
+  barangays: {
+    key: 'barangays', tab: 'settings', sub: 'barangays', item: 'Barangays', path: '/staff/settings/barangays', title: 'Barangays', noun: 'barangay', search: false,
+    note: 'The 27 barangays (PSA 2020) are fixed reference data; names and codes cannot change here.',
+    name: (x) => s(x['name']),
+    columns: [
+      { label: 'Barangay', keys: ['name'], value: (x) => s(x['name']) + (x['alt_name'] ? ' (' + s(x['alt_name']) + ')' : '') },
+      { label: 'Population (2020)', keys: ['population_2020'], value: (x) => Number(x['population_2020'] ?? 0).toLocaleString('en-PH'), nowrap: true },
+      { label: 'Residents in the app', keys: ['residents'], value: (x) => s(x['residents'] ?? 0), nowrap: true },
+      { label: 'Staff scoped here', keys: ['scoped_staff'], value: (x) => s(x['scoped_staff'] ?? 0), nowrap: true },
+    ],
+    facts: [{ label: 'Code', keys: ['code'], value: (x) => s(x['code']) }],
+    createNeed: null,
+    actions: [],
+    empty: 'No barangays.',
+  },
+  'status-labels': {
+    key: 'status-labels', tab: 'settings', sub: 'status-labels', item: 'Status labels', path: '/staff/settings/status-labels', title: 'Status labels', noun: 'label', idKey: 'key', search: false,
+    note: 'New labels cannot be invented here; the app checks this list.',
+    name: (x) => s(x['label']),
+    columns: [
+      { label: 'Label', keys: ['label'], value: (x) => s(x['label']) },
+      { label: 'For', keys: ['kind'], value: (x) => s(x['kind']).replace(/^./, (c) => c.toUpperCase()), nowrap: true },
+      { label: 'Finished', keys: ['is_done'], value: (x) => yesNo(x['is_done']), nowrap: true },
+      { label: 'Resident can cancel', keys: ['allows_citizen_cancel'], value: (x) => yesNo(x['allows_citizen_cancel']), nowrap: true },
+    ],
+    facts: [{ label: 'Key', keys: ['key'], value: (x) => s(x['key']) }],
+    createNeed: null,
+    actions: [],
+    empty: 'No status labels.',
+  },
+};

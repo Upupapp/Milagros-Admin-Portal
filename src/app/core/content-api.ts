@@ -75,6 +75,15 @@ export function isVersionConflict(e: unknown): boolean {
   return e instanceof ApiError && e.status === 409 && (e.code === 'VERSION_CONFLICT' || e.code === 'STALE');
 }
 
+export interface GuardOpts {
+  /** Read the record again before writing (no version on the server). */
+  reread?: boolean;
+  /** With `reread`: has a single GET (else the list is read). Version-guarded lists always have one (v1.1.3). */
+  hasOne?: boolean;
+  /** Rows are identified by this field instead of `id`. */
+  idKey?: string;
+}
+
 function withVersion(body: Record<string, unknown>, v: number | undefined): Record<string, unknown> {
   return v === undefined ? body : { ...body, expected_version: v };
 }
@@ -106,6 +115,9 @@ export class ContentApi {
     if (body) return this.api.post<ContentItem>(url, withVersion(body, expectedVersion));
     return this.api.post<ContentItem>(url, {}, expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {});
   }
+  put(path: string, id: string, body: unknown): Promise<ContentItem> {
+    return this.api.put<ContentItem>(path + '/' + encodeURIComponent(id), body);
+  }
   remove(path: string, id: string, expectedVersion?: number): Promise<unknown> {
     return this.api.delete(path + '/' + encodeURIComponent(id), expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {});
   }
@@ -124,13 +136,26 @@ export class ContentApi {
    * Runs a version-guarded write. On a 409 conflict (VERSION_CONFLICT or STALE) or a 404 the record is read again and
    * {@link StaleError} says what changed (or that it is gone).
    */
-  async guarded<T>(path: string, seen: ContentItem, write: () => Promise<T>): Promise<T> {
+  async guarded<T>(path: string, seen: ContentItem, write: () => Promise<T>, opts: GuardOpts = {}): Promise<T> {
+    const again = () => (opts.reread && !opts.hasOne ? this.fromList(path, seen.id, opts) : this.fresh(path, seen.id));
+    if (opts.reread) {
+      // No version on the server for these: read again just before writing (check-then-write; a backend need).
+      const now = opts.hasOne ? await this.fresh(path, seen.id) : await this.fromList(path, seen.id, opts);
+      if (!now || stamp(now) !== stamp(seen)) throw new StaleError(now, changedFields(seen, now));
+    }
     try {
       return await write();
     } catch (e) {
       if (!(e instanceof ApiError) || !(isVersionConflict(e) || e.status === 404)) throw e;
-      const now = await this.fresh(path, seen.id);
+      const now = await again();
       throw new StaleError(now, changedFields(seen, now));
     }
+  }
+
+  /** The server's copy from the list, for lists without a single GET. */
+  private async fromList(path: string, id: string, opts: GuardOpts): Promise<ContentItem | null> {
+    const k = opts.idKey;
+    const hit = (await this.list(path)).items.find((x) => String(k ? x[k] : x.id) === id);
+    return hit ? (k ? { ...hit, id } : hit) : null;
   }
 }

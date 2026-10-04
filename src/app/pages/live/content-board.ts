@@ -10,6 +10,7 @@ import { manilaDate } from '../../core/residents-api';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
+import { A5_AREAS } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { ContentThumb } from './content-thumb';
@@ -50,6 +51,7 @@ const PAGE = 50;
           <h2 id="cb-h">{{ area.title }}</h2>
           <span class="muted">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
         </div>
+        @if (area.note) { <p class="muted">{{ area.note }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (items().length) {
           <div class="scroll-x"><table style="min-width: 640px">
@@ -183,7 +185,7 @@ const PAGE = 50;
 export class LiveContentBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(ContentApi);
-  protected readonly area: Area = AREAS[inject(ActivatedRoute).snapshot.data['area'] as string];
+  protected readonly area: Area = { ...AREAS, ...A5_AREAS }[inject(ActivatedRoute).snapshot.data['area'] as string];
   protected readonly tab = tabByKey(this.area.tab)!;
   protected readonly desc = pageFor(this.area.tab, this.area.sub)?.desc ?? '';
 
@@ -257,18 +259,20 @@ export class LiveContentBoard {
     try {
       const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
       const r = await this.api.list(this.area.path, { status: this.status() === 'All' ? undefined : this.status(), q: this.area.search ? this.q().trim() || undefined : undefined, barangay: scope, limit: PAGE, cursor: cursor ?? undefined });
-      this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
+      const k = this.area.idKey;
+      const rows = k ? r.items.map((x) => ({ ...x, id: String(x[k]) })) : r.items;
+      this.items.update((all) => (cursor ? [...all, ...rows.filter((x) => !all.some((y) => y.id === x.id))] : rows));
       this.next.set(r.next_cursor ?? null);
       if (cursor) return;
       if (r.counts) this.counts.set(this.countsOf(r.counts));
       // No counts from the server (advisories): count the full list when it is shown.
       else if (this.area.statuses && this.status() === 'All' && !this.q().trim() && !r.next_cursor) {
         const c: Record<string, number> = {};
-        for (const st of this.area.statuses) if (st !== 'All') c[st] = r.items.filter((x) => x.status === st).length;
+        for (const st of this.area.statuses) if (st !== 'All') c[st] = rows.filter((x) => x.status === st).length;
         this.counts.set(c);
       }
       const p = this.picked();
-      if (p) this.picked.set(r.items.find((x) => x.id === p.id) ?? null);
+      if (p) this.picked.set(rows.find((x) => x.id === p.id) ?? null);
     } catch (e) {
       if (!cursor) this.items.set([]);
       this.error.set(describeError(e));
@@ -475,7 +479,8 @@ export class LiveContentBoard {
     const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
     const body = this.area.image ? withImage(raw, this.newImage()) : raw;
     await this.write(ed, async () => {
-      const saved = ed.id ? await this.api.guarded(this.area.path, ed, () => this.api.patch(this.area.path, ed.id, body, this.versionOf(ed))) : await this.api.create(this.area.path, body);
+      const edit = () => (this.area.editMethod === 'put' ? this.api.put(this.area.path, ed.id, body) : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed)));
+      const saved = ed.id ? await this.api.guarded(this.area.path, ed, edit, this.guardOpts()) : await this.api.create(this.area.path, body);
       this.editing.set(null);
       return { saved, done: ed.id ? 'Changes saved.' : this.area.drafts ? `The ${this.area.noun} was saved as a draft.` : `The ${this.area.noun} was added.` };
     });
@@ -487,7 +492,7 @@ export class LiveContentBoard {
     await this.write(x, async () => {
       const ev = this.versionOf(x);
       const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id, ev) : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev));
-      const saved = await this.api.guarded(this.area.path, x, go);
+      const saved = await this.api.guarded(this.area.path, x, go, this.guardOpts());
       this.acting.set(null);
       return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
     });
@@ -495,7 +500,10 @@ export class LiveContentBoard {
 
   /** The version the person saw, sent as `expected_version` (v1.1.3); incident moves carry their own. */
   private versionOf(x: ContentItem): number | undefined {
-    return this.area.ownVersion || typeof x.version !== 'number' ? undefined : x.version;
+    return this.area.ownVersion || this.area.guard === 'reread' || typeof x.version !== 'number' ? undefined : x.version;
+  }
+  private guardOpts() {
+    return { reread: this.area.guard === 'reread', hasOne: !!this.area.hasOne, idKey: this.area.idKey };
   }
 
   private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>) {
