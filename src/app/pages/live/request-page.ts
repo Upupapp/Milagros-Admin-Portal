@@ -17,6 +17,19 @@ type Form = 'plain' | 'reject' | 'flag' | 'release' | 'appeal' | 'grant' | 'deny
 const TICKABLE = new Set(['Submitted', 'Pending Review', 'Under Verification', 'Under Review', 'Resubmitted']);
 const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed']);
 
+/** What changed on a request between two reads, for the Updated tags after a conflict. */
+export function requestChanges(a: RequestDetail | null, b: RequestDetail | null): { key: string; text: string }[] {
+  if (!a || !b) return [];
+  const out: { key: string; text: string }[] = [];
+  if (a.status !== b.status) out.push({ key: 'status', text: 'Status is now ' + b.status });
+  if (a.claimed_by_name !== b.claimed_by_name) out.push({ key: 'claimed', text: b.claimed_by_name ? 'Now handled by ' + b.claimed_by_name : 'No one is working on it now' });
+  if (a.payment?.fee !== b.payment?.fee) out.push({ key: 'fee', text: 'Fee is now ' + (b.payment?.fee || 'not set') });
+  if (a.paid !== b.paid) out.push({ key: 'paid', text: b.paid ? 'Payment recorded' : 'Payment no longer recorded' });
+  if (a.open_flags !== b.open_flags) out.push({ key: 'flags', text: b.open_flags + ' open requirement flag' + (b.open_flags === 1 ? '' : 's') });
+  if (!out.length && a.version !== b.version) out.push({ key: 'other', text: 'Details or history' });
+  return out;
+}
+
 /** What a person reads for a request write that failed: the request copy first, then the shared copy. */
 export function requestError(e: unknown): string {
   if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
@@ -49,11 +62,16 @@ export function requestError(e: unknown): string {
           <h1>{{ d.type_name }}</h1>
           <p>{{ d.reference_no }} · {{ d.applicant_name }} · Brgy. {{ d.barangay }} · filed {{ d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter' }} on {{ date(d.submitted_at) }}</p>
         </div>
-        <span [class]="'pill tone-' + tone(d.status)">{{ d.status }}</span>
+        <span [class]="'pill tone-' + tone(d.status)">{{ d.status }}</span>@if (changedKeys().has('status')) { <span class="pill tone-gold">Updated</span> }
       </section>
 
       @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
+      @if (conflict()) {
+        <div class="note warn" role="alert">{{ conflict() }}
+          @if (changed().length) { <ul class="upd-list">@for (c of changed(); track c) { <li><span class="pill tone-gold">Updated</span> {{ c }}</li> }</ul> }
+        </div>
+      }
 
       <ol class="miles" aria-label="Progress">
         @for (m of stages; track m; let i = $index) { <li [class.done]="i <= stage()" [class.now]="i === stage()"><span>{{ i + 1 }}</span>{{ m }}</li> }
@@ -210,6 +228,7 @@ export function requestError(e: unknown): string {
     }
   `,
   styles: [`
+    .upd-list { list-style: none; margin: var(--s-1) 0 0; padding: 0; display: grid; gap: 2px; }
     .miles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .miles li { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
     .miles span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
@@ -395,21 +414,40 @@ export class LiveRequestPage {
     if (d) void this.write(() => this.api.reissueClaimCode(d.id), 'A new claim code was sent to the resident. The old one no longer works.', true);
   }
 
+  /** Yellow warning after a 409 VERSION_CONFLICT (STALE before v1.1.5) on a request write, and what changed. */
+  protected readonly conflict = signal('');
+  protected readonly changed = signal<string[]>([]);
+  protected readonly changedKeys = signal(new Set<string>());
+
   /** Runs a write; on success shows its reply, on a conflict reloads and says so, otherwise explains the error. */
   private async write(run: () => Promise<RequestDetail>, done: string, keepStep = false) {
     this.busy.set(true);
     this.notice.set('');
     this.problem.set('');
+    this.conflict.set('');
+    this.changed.set([]);
+    this.changedKeys.set(new Set());
+    const before = this.r();
     try {
       const d = await run();
       this.r.set(d);
       if (!keepStep) this.step.set(null);
       this.notice.set(done);
     } catch (e) {
-      this.problem.set(requestError(e));
-      if (isConflict(e) || (e instanceof ApiError && (e.code === 'ILLEGAL_TRANSITION' || e.code === 'ALREADY_CLAIMED'))) {
+      if (isConflict(e)) {
+        // v1.1.5: 409 VERSION_CONFLICT (details.legacy_code STALE until 1.2.0). Reload and show what moved, in yellow.
         this.step.set(null);
         await this.load();
+        const diff = requestChanges(before, this.r());
+        this.changed.set(diff.map((x) => x.text));
+        this.changedKeys.set(new Set(diff.map((x) => x.key)));
+        this.conflict.set(requestError(e));
+      } else {
+        this.problem.set(requestError(e));
+        if (e instanceof ApiError && (e.code === 'ILLEGAL_TRANSITION' || e.code === 'ALREADY_CLAIMED')) {
+          this.step.set(null);
+          await this.load();
+        }
       }
     } finally {
       this.busy.set(false);

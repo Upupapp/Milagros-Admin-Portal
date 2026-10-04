@@ -188,7 +188,7 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
         return { status: 200, body: view(me, r) };
       }
       if (op === '/transition') {
-        if (b['version'] !== undefined && b['version'] !== r.version) return envelope(409, 'STALE', 'Someone else changed this request; reload it', { version: r.version });
+        if (b['version'] !== undefined && b['version'] !== r.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this request; reload it', { details: { expected: b['version'], actual: r.version, legacy_code: 'STALE', version: r.version } });
         const step = stepsFor(me, r).find((s) => s.to === b['to']);
         if (!step) return envelope(409, 'ILLEGAL_TRANSITION');
         if (!step.allowed) return envelope(403, 'MISSING_ACTION', `Needs the ${step.action} action on ${r.item}`);

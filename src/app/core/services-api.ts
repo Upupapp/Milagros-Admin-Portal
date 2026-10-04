@@ -228,7 +228,7 @@ export function isConflict(e: unknown): boolean {
 /** The portal's words for the request-workflow error codes; anything else falls back to the shared copy. */
 export const REQUEST_COPY: Record<string, string> = {
   STALE: 'Someone else changed this request while you had it open. It has been reloaded; check it and try again.',
-  VERSION_CONFLICT: 'Someone else changed this while you had it open. It has been reloaded; check it and try again.',
+  VERSION_CONFLICT: 'Someone else changed this request while you had it open. It has been reloaded with their changes; check it and try again.',
   ILLEGAL_TRANSITION: 'That step is no longer possible for this request. It has been reloaded.',
   STEP_BLOCKED: 'That step is blocked for now.',
   WRONG_LEVEL: 'This request is handled at another level (barangay or LGU office).',

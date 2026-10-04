@@ -99,12 +99,15 @@ describe('services from the server (API mode, A3)', () => {
   });
 
   it('sends the version with a move, and reloads with a clear message when someone else changed the request', async () => {
-    const { settle, text, click } = await open('sa', '/requests/dokyu/req-sub');
+    const { body, settle, text, click } = await open('sa', '/requests/dokyu/req-sub');
     await settle(() => text().includes('DR-2026-0001'));
     click('Start verification');
     svc.touch('req-sub', 'Submitted'); // someone else moves it meanwhile (version 1 -> 2)
     click('Start verification', 'button.btn.primary');
     await settle(() => text().includes('Someone else changed this request while you had it open.'));
+    // v1.1.5: 409 VERSION_CONFLICT shows the yellow warning (not red) with what changed tagged Updated.
+    expect(body.querySelector('.note.warn')!.textContent).toContain('Someone else changed this request');
+    expect(body.querySelector('.note.bad')).toBeNull();
     expect(calls('/staff/requests/req-sub/transition', 'POST')[0].body).toEqual({ to: 'Under Verification', version: 1 });
     await settle(() => calls('/staff/requests/req-sub').length >= 2);
     click('Start verification');
