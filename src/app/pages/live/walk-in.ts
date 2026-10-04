@@ -1,0 +1,224 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService, can } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { ResidentRow, ResidentsApi } from '../../core/residents-api';
+import { FormField, isVisible } from '../../core/service-def';
+import { ServiceDetail, ServicesApi } from '../../core/services-api';
+import { Icon } from '../../core/ui';
+import { NotHere } from '../not-here';
+import { requestError } from './request-page';
+
+/**
+ * Files a request for a verified resident at the counter (API mode), with the service's own form from the server.
+ * The server checks the form, window and eligibility exactly as for the app, and answers with the new request.
+ */
+@Component({
+  selector: 'app-live-walk-in',
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
+  template: `
+    @if (missing()) {
+      <app-not-here what="service" [why]="missing()" to="/dokyu/services-catalogue" label="Back to the catalogue" />
+    } @else if (!s()) {
+      @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
+      @else { <p class="note" role="status" aria-live="polite">Loading the form…</p> }
+    } @else {
+      @let d = s()!;
+      @let def = d.live!;
+      <a class="back" [routerLink]="['/services', d.key]"><app-icon name="back" [size]="16" />{{ def.name }}</a>
+      <section class="banner rise">
+        <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
+        <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
+          <h1>New walk-in request: {{ def.name }}</h1>
+          <p>For a resident at the counter. It joins the queue like a request from the app.</p>
+        </div>
+      </section>
+      @if (!canFile()) {
+        <p class="card muted">{{ d.status !== 'Published' ? 'This service is not taking requests right now.' : 'You can view this service, but your access does not include: Process.' }}</p>
+      } @else {
+        <section class="card stack" style="gap: var(--s-3)" aria-labelledby="wr-h">
+          <h2 id="wr-h">Resident</h2>
+          @if (resident(); as r) {
+            <div class="wrap" style="gap: var(--s-2); align-items: center; justify-content: space-between">
+              <span><b style="font-weight: 600">{{ r.name }}</b> · {{ r.residentNo }} · Brgy. {{ r.barangay }}</span>
+              <button type="button" class="btn small" (click)="resident.set(null)">Change</button>
+            </div>
+          } @else {
+            <label class="field">Find a verified resident<input type="search" [value]="q()" (input)="find($any($event.target).value)" placeholder="Name or resident number" /></label>
+            @if (searching()) { <p class="muted" role="status">Searching…</p> }
+            @else if (q().trim().length >= 2 && !found().length) { <p class="muted" role="status">No verified resident in your barangays matches.</p> }
+            <ul class="pick">@for (r of found(); track r.id) { <li><button type="button" class="btn small" (click)="resident.set(r)">{{ r.name }} · {{ r.residentNo }} · Brgy. {{ r.barangay }}</button></li> }</ul>
+            <p class="muted">Only verified residents in your barangays can be filed for.</p>
+          }
+        </section>
+        <section class="card stack" style="gap: var(--s-3)" aria-labelledby="wf-h">
+          <h2 id="wf-h">Request details</h2>
+          <label class="field">Purpose<input type="text" [value]="purpose()" (input)="purpose.set($any($event.target).value)" /></label>
+          @for (st of def.formSpec?.steps ?? []; track $index) {
+            @if (st.label) { <h3 style="font-size: var(--fs-md); font-weight: 600">{{ st.label }}</h3> }
+            <div class="grid">
+              @for (f of shownFields(st.fields); track f.key) {
+                <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}@if (f.required) { <span class="must" aria-hidden="true"> *</span> }
+                  @switch (f.type) {
+                    @case ('textarea') { <textarea rows="3" [value]="text(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
+                    @case ('select') { <select (change)="set(f.key, $any($event.target).value)"><option value="">Choose one</option>@for (o of f.options ?? []; track o) { <option [value]="o" [selected]="answers()[f.key] === o">{{ o }}</option> }</select> }
+                    @case ('multiselect') { <span class="checks">@for (o of f.options ?? []; track o) { <label><input type="checkbox" [checked]="has(f.key, o)" (change)="toggle(f.key, o)" /> {{ o }}</label> }</span> }
+                    @case ('checkbox') { <span class="checks"><label><input type="checkbox" [checked]="answers()[f.key] === true" (change)="set(f.key, $any($event.target).checked)" /> Yes</label></span> }
+                    @default { <input [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'" [value]="text(f.key)" (input)="set(f.key, $any($event.target).value)" /> }
+                  }
+                  @if (fieldErrors()[f.key]) { <span class="err">{{ fieldErrors()[f.key] }}</span> }
+                </label>
+              }
+            </div>
+          }
+        </section>
+        <section class="card stack" style="gap: var(--s-2)" aria-labelledby="wq-h">
+          <h2 id="wq-h">Requirements handed over</h2>
+          @for (q of def.requirements; track q) { <label class="tick"><input type="checkbox" [checked]="received().includes(q)" (change)="receive(q)" /> {{ q }}</label> }
+          @if (!def.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
+          @if (def.payment?.required) {
+            <h2 style="margin-top: var(--s-2)">Payment</h2>
+            <label class="tick"><input type="checkbox" [checked]="payNow()" (change)="payNow.set(!payNow())" /> The resident paid {{ def.fee }} at the counter now (cash)</label>
+          }
+          <label class="field">Remarks (optional)<textarea rows="2" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
+          @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
+          <div class="wrap" style="gap: var(--s-2)">
+            <button type="button" class="btn primary" [disabled]="busy() || !resident()" (click)="file()">{{ busy() ? 'Filing…' : 'File the request' }}</button>
+            <a class="btn" [routerLink]="['/services', d.key]">Cancel</a>
+          </div>
+        </section>
+      }
+    }
+  `,
+  styles: [`
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .must, .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
+    .checks { display: flex; flex-wrap: wrap; gap: var(--s-2); } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); }
+    .pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--blue-50); color: var(--blue-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
+  `],
+})
+export class LiveWalkIn {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ServicesApi);
+  private readonly residents = inject(ResidentsApi);
+  readonly key = toSignal(this.route.paramMap.pipe(map((p) => p.get('key') ?? '')), { initialValue: '' });
+  protected readonly s = signal<ServiceDetail | null>(null);
+  protected readonly error = signal('');
+  protected readonly missing = signal('');
+  protected readonly problem = signal('');
+  protected readonly busy = signal(false);
+  protected readonly q = signal('');
+  protected readonly found = signal<ResidentRow[]>([]);
+  protected readonly searching = signal(false);
+  protected readonly resident = signal<ResidentRow | null>(null);
+  protected readonly purpose = signal('');
+  protected readonly answers = signal<Record<string, unknown>>({});
+  protected readonly received = signal<string[]>([]);
+  protected readonly payNow = signal(false);
+  protected readonly remarks = signal('');
+  protected readonly fieldErrors = signal<Record<string, string>>({});
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private seq = 0;
+
+  constructor() {
+    effect(() => {
+      this.key();
+      this.access.current();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load() {
+    this.error.set('');
+    this.missing.set('');
+    try {
+      const d = await this.api.service(this.key());
+      if (!d.live) this.missing.set('It has not been published yet.');
+      this.s.set(d);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) this.missing.set('It may have been archived, or it is outside your access.');
+      else this.error.set(describeError(e));
+    }
+  }
+
+  protected readonly canFile = computed(() => {
+    const d = this.s();
+    const me = this.access.current();
+    return !!d && !!me && d.status === 'Published' && can(me, d.kind, d.item, 'Process');
+  });
+
+  protected find(v: string) {
+    this.q.set(v);
+    clearTimeout(this.timer);
+    const t = v.trim();
+    if (t.length < 2) return this.found.set([]);
+    this.timer = setTimeout(async () => {
+      const mine = ++this.seq;
+      this.searching.set(true);
+      try {
+        const p = await this.residents.residents({ q: t, status: 'Verified', limit: 10 });
+        if (mine === this.seq) this.found.set(p.items.filter((r) => !r.blocked));
+      } catch {
+        if (mine === this.seq) this.found.set([]);
+      } finally {
+        if (mine === this.seq) this.searching.set(false);
+      }
+    }, 300);
+  }
+
+  /** derivedAge is worked out by the server from its date question, so it is not asked. */
+  protected shownFields(fields: FormField[]) {
+    const plain = Object.fromEntries(Object.entries(this.answers()).map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : String(v ?? '')]));
+    return fields.filter((f) => f.type !== 'derivedAge' && isVisible(f, plain, fields));
+  }
+  protected text(k: string) {
+    const v = this.answers()[k];
+    return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+  }
+  protected set(k: string, v: unknown) {
+    this.answers.update((a) => ({ ...a, [k]: v }));
+    this.fieldErrors.update((e) => ({ ...e, [k]: '' }));
+  }
+  protected has(k: string, o: string) {
+    const v = this.answers()[k];
+    return Array.isArray(v) && v.includes(o);
+  }
+  protected toggle(k: string, o: string) {
+    const v = (this.answers()[k] as string[] | undefined) ?? [];
+    this.set(k, v.includes(o) ? v.filter((x) => x !== o) : [...v, o]);
+  }
+  protected receive(q: string) {
+    this.received.update((r) => (r.includes(q) ? r.filter((x) => x !== q) : [...r, q]));
+  }
+
+  protected async file() {
+    const d = this.s();
+    const r = this.resident();
+    if (!d || !r) return;
+    this.busy.set(true);
+    this.problem.set('');
+    this.fieldErrors.set({});
+    const form = Object.fromEntries(Object.entries(this.answers()).filter(([, v]) => v !== '' && v !== undefined));
+    try {
+      const made = await this.api.walkIn({
+        resident_id: r.id, service_key: d.key, purpose: this.purpose().trim(), form_fields: form, received: this.received(),
+        ...(this.payNow() ? { pay_now: 'Onsite' as const } : {}), ...(this.remarks().trim() ? { remarks: this.remarks().trim() } : {}),
+      });
+      await this.router.navigate(['/requests', made.kind, made.id]);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'FORM_INVALID') {
+        const f = (e.details as { fields?: Record<string, string> } | undefined)?.fields ?? {};
+        this.fieldErrors.set(f);
+        this.problem.set('Some answers need attention.');
+      } else this.problem.set(requestError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

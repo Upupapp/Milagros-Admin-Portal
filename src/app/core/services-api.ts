@@ -1,0 +1,301 @@
+import { Injectable, inject } from '@angular/core';
+import { ApiClient, ApiError } from './api-client';
+import type { Page } from './residents-api';
+import type { ServiceDefinition } from './service-def';
+
+export type { ServiceDefinition };
+
+/**
+ * Dokyu and Tulong requests, the services catalogue, payments and Tulong windows from the backend (API mode, A3).
+ * Lists are already limited to the person's barangays by the server. Every request write sends the `version` the
+ * person saw; a 409 STALE or VERSION_CONFLICT means someone else got there first (see {@link isConflict}).
+ */
+
+export interface RequestRow {
+  id: string;
+  reference_no: string;
+  kind: 'dokyu' | 'tulong';
+  service_key: string;
+  item: string;
+  type_name: string;
+  applicant_name: string;
+  barangay: string;
+  status: string;
+  stage: number;
+  submitted_at: string;
+  source: string;
+  handled_by: string;
+  claimed_by_user_id: string | null;
+  claimed_by_name: string | null;
+  open_flags: number;
+  requires_payment: boolean;
+  paid: boolean;
+  appeal_state: string | null;
+  can_work: boolean;
+  version: number;
+}
+
+/** A next step the server says this request can take, with whether this person may take it now. */
+export interface Step {
+  label: string;
+  action: string;
+  to: string;
+  danger: boolean;
+  allowed: boolean;
+  /** Why it cannot be taken yet ('' when it can). */
+  blocked: string;
+}
+
+export interface Requirement {
+  label: string;
+  mandatory: boolean;
+  received: boolean;
+  flag: { id: string; reason: string; flagged_at: string } | null;
+  file_ids: string[];
+}
+
+export interface HistoryEntry {
+  status: string;
+  at: string;
+  remarks: string | null;
+  actor: string;
+  by_user_id?: string | null;
+}
+
+export interface RequestDetail extends RequestRow {
+  answers: { step: string; key: string; label: string; value: unknown }[];
+  requirements: Requirement[];
+  payment: { required: boolean; fee: string; needs_fee: boolean; paid: boolean; method: string | null; reference: string | null };
+  history: HistoryEntry[];
+  steps: Step[];
+  missing_actions: string[];
+  wrong_level: boolean;
+  appeal: {
+    grounds: string;
+    filed_at: string;
+    state: 'open' | 'granted' | 'denied';
+    decision: string | null;
+    decided_at: string | null;
+    decided_by: string | null;
+    filed_by: string;
+    rejected_by: string;
+    rejected_by_user_id: string | null;
+  } | null;
+  /** The claim code is never shown to staff: the resident presents it at pickup. */
+  release: { expires_at: string | null; marked_at: string; released_at: string | null; released_by: string | null; released_to: string | null; pickup: string; method: 'claim_code' | 'id_checked' | null } | null;
+  rejection: { reason: string | null; guidance: string | null; rejected_at: string | null } | null;
+  request?: { purpose?: string; office?: string; expectedDays?: string; fee?: string; appeal_until?: string | null; claim_code_expires_at?: string | null; [k: string]: unknown };
+}
+
+/** The transition body. Only the fields the chosen step needs are sent. */
+export interface Transition {
+  to: string;
+  version: number;
+  remarks?: string;
+  reason?: string;
+  guidance?: string;
+  requirement?: string;
+  released_to?: string;
+  claim_code?: string;
+  id_checked?: boolean;
+  grounds?: string;
+}
+
+export interface ServiceRow {
+  key: string;
+  kind: 'dokyu' | 'tulong';
+  item: string;
+  name: string;
+  group: string;
+  office: string;
+  fee: string;
+  days: string;
+  status: string;
+  published_version: number | null;
+  has_draft: boolean;
+  can_manage: boolean;
+}
+
+export interface ServiceDetail {
+  key: string;
+  kind: 'dokyu' | 'tulong';
+  item: string;
+  status: string;
+  published_version: number | null;
+  draft_version: number | null;
+  live: ServiceDefinition | null;
+  draft: ServiceDefinition | null;
+  versions: { version: number; published_at: string | null; published_by: string | null }[];
+  optional_requirements: string[];
+  can_manage: boolean;
+}
+
+export interface Payment {
+  id: string;
+  ref: string;
+  request_id: string;
+  request_reference: string;
+  method: 'GCash' | 'Maya' | 'Onsite';
+  provider: string;
+  amount_centavos: number;
+  amount: string;
+  status: 'pending' | 'paid' | 'failed' | 'expired' | 'refunded';
+  paid_at: string | null;
+  refunded_centavos: number;
+  created_at: string;
+  barangay: string;
+  item: string;
+  refunds: { refund_ref: string; amount_centavos: number; reason: string; by: string; at: string }[];
+  version: number;
+}
+
+export interface WindowSpec {
+  mode: 'always' | 'dates';
+  from: string;
+  to: string;
+  slots: number | null;
+}
+
+export interface Program {
+  key: string;
+  name: string;
+  item: string;
+  service_status: string;
+  window: WindowSpec;
+  eligibility: { minAge: number | null; maxAge: number | null; barangays: string[]; oncePer: 'none' | 'year' | 'ever' };
+  slots_taken: number;
+  slots_remaining: number | null;
+  window_status: 'Open' | 'Closed' | 'Opening soon' | 'Full';
+  closed_reason: string | null;
+  overridden: boolean;
+  closed_by_staff: boolean;
+  auto_closed_at: string | null;
+  assistance: { form: string; amount: string };
+  version: number;
+}
+
+export interface WindowChange {
+  window?: WindowSpec;
+  open?: boolean;
+  reason?: string;
+  reset?: boolean;
+  version: number;
+}
+
+export interface WalkIn {
+  resident_id: string;
+  service_key: string;
+  purpose: string;
+  form_fields: Record<string, unknown>;
+  received: string[];
+  pay_now?: 'Onsite' | 'GCash' | 'Maya';
+  remarks?: string;
+}
+
+/** Someone else changed the record since it was read (the request endpoints say STALE, the store VERSION_CONFLICT). */
+export function isConflict(e: unknown): boolean {
+  return e instanceof ApiError && (e.code === 'STALE' || e.code === 'VERSION_CONFLICT' || e.code === 'SLOT_TAKEN');
+}
+
+/** The portal's words for the request-workflow error codes; anything else falls back to the shared copy. */
+export const REQUEST_COPY: Record<string, string> = {
+  STALE: 'Someone else changed this request while you had it open. It has been reloaded; check it and try again.',
+  VERSION_CONFLICT: 'Someone else changed this while you had it open. It has been reloaded; check it and try again.',
+  ILLEGAL_TRANSITION: 'That step is no longer possible for this request. It has been reloaded.',
+  STEP_BLOCKED: 'That step is blocked for now.',
+  WRONG_LEVEL: 'This request is handled at another level (barangay or LGU office).',
+  ALREADY_CLAIMED: 'Someone else is already working on this request.',
+  CLAIM_CODE_MISMATCH: 'That claim code is not right. Ask the resident to show the code in their app.',
+  CLAIM_CODE_EXPIRED: 'That claim code has expired. Issue a new one; it goes to the resident.',
+  RESIDENT_NOT_VERIFIED: 'Only verified residents can have walk-in requests.',
+  SERVICE_CLOSED: 'This service is not taking requests right now.',
+  SLOT_TAKEN: 'Someone else just took the last slot. Reload and try again.',
+};
+
+type Query = Record<string, string | number | boolean | null | undefined>;
+
+@Injectable({ providedIn: 'root' })
+export class ServicesApi {
+  private readonly api = inject(ApiClient);
+  private readonly id = (x: string) => encodeURIComponent(x);
+
+  requests(q: Query) {
+    return this.api.get<Page<RequestRow>>('/staff/requests', { query: q });
+  }
+  request(id: string) {
+    return this.api.get<RequestDetail>('/staff/requests/' + this.id(id));
+  }
+  transition(id: string, t: Transition) {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/transition', t);
+  }
+  claim(id: string, force = false) {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/claim', force ? { force: true } : {});
+  }
+  unclaim(id: string) {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/unclaim', {});
+  }
+  receive(id: string, requirement: string, received: boolean) {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/requirements', { requirement, received });
+  }
+  assessFee(id: string, amount: number) {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/fee', { amount });
+  }
+  /** A counter payment through the mock provider (Onsite cash, or GCash/Maya at the counter). */
+  pay(id: string, method: 'Onsite' | 'GCash' | 'Maya') {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/payment', { method });
+  }
+  reissueClaimCode(id: string) {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/claim-code', {});
+  }
+  walkIn(body: WalkIn) {
+    return this.api.post<RequestDetail>('/staff/requests/walk-in', body);
+  }
+
+  services(kind: 'dokyu' | 'tulong') {
+    return this.api.get<{ items: ServiceRow[]; can_add: boolean }>('/staff/services', { query: { kind } });
+  }
+  service(key: string) {
+    return this.api.get<ServiceDetail>('/staff/services/' + this.id(key));
+  }
+  saveDraft(key: string, definition: ServiceDefinition, optional: string[]) {
+    return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', { definition, optional_requirements: optional });
+  }
+  /** publish, pause, resume, archive, restore. */
+  move(key: string, move: 'publish' | 'pause' | 'resume' | 'archive' | 'restore') {
+    return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/' + move, {});
+  }
+
+  payments(q: Query) {
+    return this.api.get<{ items: Payment[] }>('/staff/payments', { query: q });
+  }
+  markPaid(id: string) {
+    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', {});
+  }
+  refund(id: string, reason: string, amountCentavos?: number) {
+    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/refund', amountCentavos ? { reason, amount_centavos: amountCentavos } : { reason });
+  }
+
+  programs() {
+    return this.api.get<{ items: Program[] }>('/staff/programs');
+  }
+  program(key: string) {
+    return this.api.get<Program>('/staff/programs/' + this.id(key) + '/window');
+  }
+  setWindow(key: string, change: WindowChange) {
+    return this.api.put<Program>('/staff/programs/' + this.id(key) + '/window', change);
+  }
+}
+
+/** Pill tone for a request status. */
+export function requestTone(s: string): string {
+  if (/^(Released|Approved|Completed|paid)/i.test(s)) return 'green';
+  if (/^(Rejected|Cancelled|failed|expired|refunded|Closed|Full)/i.test(s)) return 'rose';
+  if (/^(Mark to Release|Open)/i.test(s)) return 'blue';
+  if (/^(Submitted|Under|pending|Opening)/i.test(s)) return 'gold';
+  return 'slate';
+}
+
+/** Peso label for integer centavos: 5000 → "₱50.00". */
+export function peso(centavos: number): string {
+  return '₱' + (centavos / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}

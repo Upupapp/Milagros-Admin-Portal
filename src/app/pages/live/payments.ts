@@ -1,0 +1,147 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService, can } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { tabByKey } from '../../core/nav';
+import { pageFor } from '../../core/pages';
+import { manilaDate } from '../../core/residents-api';
+import { Payment, ServicesApi, isConflict, peso, requestTone } from '../../core/services-api';
+import { PageFrame } from '../page-frame';
+import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+
+/** Payments › Transactions from the server (API mode). Amounts are the server's integer centavos. */
+@Component({
+  selector: 'app-live-payments',
+  imports: [PageFrame, RouterLink, ListState, ConfirmDialog],
+  template: `
+    <app-page-frame [tab]="tab" active="transactions" title="Transactions" [desc]="desc" [live]="true" />
+    <div class="toolbar rise">
+      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+        @for (s of statuses; track s) { <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ label(s) }}</button> }
+      </div>
+      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by method">
+        @for (m of methods; track m) { <button type="button" class="filter" [class.on]="method() === m" [attr.aria-pressed]="method() === m" (click)="method.set(m)">{{ m }}</button> }
+      </div>
+    </div>
+    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="tx-h" [attr.aria-busy]="loading()">
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+        <h2 id="tx-h">Transactions</h2>
+        <span class="muted">{{ items().length }} {{ items().length === 1 ? 'payment' : 'payments' }}@if (total()) { · {{ total() }} paid }</span>
+      </div>
+      <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="payments" [empty]="status() === 'All' && method() === 'All' ? 'No payments yet. Counter and online payments show up here.' : 'No payment matches these filters.'" (retry)="load()" />
+      @if (items().length) {
+        <div class="scroll-x"><table style="min-width: 780px">
+          <thead><tr><th>Reference</th><th>Request</th><th>Service</th><th>Barangay</th><th>Method</th><th>Amount</th><th>Status</th><th>Date</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>@for (p of items(); track p.id) {
+            <tr>
+              <td style="font-weight: 500; color: var(--ink)">{{ p.ref }}</td>
+              <td><a class="link" [routerLink]="['/requests', kindOf(p), p.request_id]">{{ p.request_reference }}</a></td>
+              <td>{{ p.item }}</td><td>{{ p.barangay }}</td><td>{{ p.method }}</td>
+              <td>{{ p.amount }}@if (p.refunded_centavos) { <span class="muted"> · {{ cash(p.refunded_centavos) }} refunded</span> }</td>
+              <td><span [class]="'pill tone-' + tone(p.status)">{{ label(p.status) }}</span></td>
+              <td>{{ date(p.paid_at || p.created_at) }}</td>
+              <td style="text-align: right; white-space: nowrap">
+                @if (p.status === 'pending' && p.provider === 'counter') { <button type="button" class="btn small" [disabled]="busy()" (click)="markPaid(p)">Mark paid</button> }
+                @if (p.status === 'paid' && canRefund()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="reason.set(''); refunding.set(p)">Refund</button> }
+              </td>
+            </tr>
+          }</tbody>
+        </table></div>
+      }
+      <p class="muted">Payments run through the mock provider in this environment. Nothing is charged.</p>
+    </section>
+    @if (refunding(); as p) {
+      <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [busy]="busy() || reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
+        <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release takes the receipt back, so the request needs paying again.</p>
+        <label class="field">Why is it refunded?<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+      </app-confirm-dialog>
+    }
+  `,
+  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); }`,
+})
+export class LivePayments {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ServicesApi);
+  protected readonly tab = tabByKey('payments')!;
+  protected readonly desc = pageFor('payments', 'transactions')?.desc ?? 'Every payment for a request.';
+  protected readonly statuses = ['All', 'pending', 'paid', 'refunded', 'failed', 'expired'];
+  protected readonly methods = ['All', 'Onsite', 'GCash', 'Maya'];
+  protected readonly status = signal('All');
+  protected readonly method = signal('All');
+  protected readonly items = signal<Payment[]>([]);
+  protected readonly loading = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+  protected readonly problem = signal('');
+  protected readonly busy = signal(false);
+  protected readonly refunding = signal<Payment | null>(null);
+  protected readonly reason = signal('');
+  protected readonly canRefund = computed(() => {
+    const me = this.access.current();
+    return !!me && can(me, 'payments', 'Transactions', 'Refund');
+  });
+  protected readonly total = computed(() => {
+    const c = this.items().filter((p) => p.status === 'paid').reduce((n, p) => n + p.amount_centavos - p.refunded_centavos, 0);
+    return c ? peso(c) : '';
+  });
+
+  constructor() {
+    effect(() => {
+      this.status();
+      this.method();
+      this.access.current();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load() {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      this.items.set((await this.api.payments({ status: this.status() === 'All' ? undefined : this.status(), method: this.method() === 'All' ? undefined : this.method() })).items);
+    } catch (e) {
+      this.items.set([]);
+      this.error.set(describeError(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected markPaid(p: Payment) {
+    void this.write(() => this.api.markPaid(p.id), p.ref + ' marked paid. The request has its receipt.');
+  }
+  protected refund(p: Payment) {
+    void this.write(() => this.api.refund(p.id, this.reason().trim()), p.ref + ' refunded.');
+  }
+
+  private async write(run: () => Promise<Payment>, done: string) {
+    this.busy.set(true);
+    this.notice.set('');
+    this.problem.set('');
+    try {
+      const saved = await run();
+      this.items.update((all) => all.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)));
+      this.refunding.set(null);
+      this.notice.set(done);
+    } catch (e) {
+      this.refunding.set(null);
+      this.problem.set(isConflict(e) ? 'Someone else changed this payment. The list has been reloaded.' : e instanceof ApiError && e.status === 409 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
+      if (isConflict(e) || (e instanceof ApiError && e.status === 409)) await this.load();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected date = manilaDate;
+  protected tone = requestTone;
+  protected cash = peso;
+  protected label(s: string) {
+    return s === 'All' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  /** Payments are for Dokyu requests (Tulong never charges). */
+  protected kindOf(_p: Payment) {
+    return 'dokyu';
+  }
+}

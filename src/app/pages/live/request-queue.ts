@@ -1,0 +1,131 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AccessService } from '../../core/access';
+import { tabByKey } from '../../core/nav';
+import { pageFor } from '../../core/pages';
+import { RemoteList } from '../../core/remote-list';
+import { manilaDate } from '../../core/residents-api';
+import { RequestRow, ServicesApi, requestTone } from '../../core/services-api';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { CursorPager, LIST_STYLES, ListState } from './live-bits';
+
+/**
+ * Dokyu › Request queue and Tulong › Applications from the server (API mode). The server limits the rows to the
+ * person's barangays and items, and says per row whether this person can work it.
+ */
+@Component({
+  selector: 'app-live-request-queue',
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager],
+  template: `
+    <app-page-frame [tab]="tab()" [active]="sub()" [title]="title()" [desc]="desc()" [live]="true" />
+    <div class="toolbar rise">
+      <label class="search">
+        <span class="sr-only">Search {{ noun() }}s</span>
+        <app-icon name="search" [size]="16" />
+        <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Reference, name or service" />
+      </label>
+      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+        @for (s of statuses; track s[0]) {
+          <button type="button" class="filter" [class.on]="status() === s[0]" [attr.aria-pressed]="status() === s[0]" (click)="status.set(s[0])">{{ s[1] }}</button>
+        }
+      </div>
+      <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
+    </div>
+    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="rq-h" [attr.aria-busy]="list.loading()">
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+        <h2 id="rq-h">{{ title() }}</h2>
+        <span class="muted">{{ shown() }}</span>
+      </div>
+      <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" [what]="noun() + 's'" [empty]="emptyText()" (retry)="list.retry()" />
+      @if (list.items().length) {
+        <div class="scroll-x">
+          <table style="min-width: 760px">
+            <thead><tr><th>Reference</th><th>Resident</th><th>{{ kind() === 'tulong' ? 'Program' : 'Service' }}</th><th>Barangay</th><th>Submitted</th><th>Status</th><th>Working on it</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (r of list.items(); track r.id) {
+                <tr>
+                  <td><a class="link" [routerLink]="['/requests', tab().key, r.id]">{{ r.reference_no }}</a></td>
+                  <td>{{ r.applicant_name }}</td>
+                  <td>{{ r.type_name }}</td>
+                  <td>{{ r.barangay }}</td>
+                  <td>{{ date(r.submitted_at) }}</td>
+                  <td><span class="wrap" style="gap: var(--s-1); align-items: center">
+                    <span [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span>
+                    @if (r.open_flags) { <span class="pill tone-gold">{{ r.open_flags }} flagged</span> }
+                    @if (r.appeal_state === 'open') { <span class="pill tone-blue">Appeal</span> }
+                    @if (r.requires_payment && !r.paid && r.status !== 'Rejected') { <span class="pill tone-slate">Unpaid</span> }
+                  </span></td>
+                  <td>{{ r.claimed_by_name || '—' }}</td>
+                  <td style="text-align: right"><a class="btn small" [routerLink]="['/requests', tab().key, r.id]">{{ r.can_work ? 'Open' : 'View' }}</a></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" [label]="'Pages of ' + noun() + 's'" (prev)="list.prev()" (next)="list.next()" />
+    </section>
+  `,
+  styles: LIST_STYLES,
+})
+export class LiveRequestQueue {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ServicesApi);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly kind = signal<'dokyu' | 'tulong'>(this.route.snapshot.data['tab'] === 'tulong' ? 'tulong' : 'dokyu');
+  protected readonly tab = computed(() => tabByKey(this.kind())!);
+  protected readonly sub = computed(() => (this.kind() === 'tulong' ? 'applications' : 'request-queue'));
+  protected readonly title = computed(() => (this.kind() === 'tulong' ? 'Applications' : 'Request queue'));
+  protected readonly noun = computed(() => (this.kind() === 'tulong' ? 'application' : 'request'));
+  protected readonly desc = computed(() => pageFor(this.kind(), this.sub())?.desc ?? 'Requests from residents, oldest first.');
+  protected readonly statuses: [string, string][] = [
+    ['open', 'Open'], ['Submitted', 'Submitted'], ['Under Verification', 'Under Verification'], ['Under Review', 'Under Review'],
+    ['Approved', 'Approved'], ['Mark to Release', 'Mark to Release'], ['Released', 'Released'], ['Rejected', 'Rejected'], ['all', 'All'],
+  ];
+  protected readonly status = signal('open');
+  protected readonly mine = signal(false);
+  protected readonly typed = signal('');
+  private readonly query = signal('');
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  protected readonly list = new RemoteList<RequestRow>((cursor) =>
+    this.api.requests({
+      kind: this.kind(),
+      status: this.status(),
+      q: this.query() || undefined,
+      mine: this.mine() ? true : undefined,
+      barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+      cursor,
+      limit: 20,
+    }),
+  );
+
+  constructor() {
+    effect(() => {
+      this.query();
+      this.status();
+      this.mine();
+      this.access.scopeFilter();
+      this.access.current();
+      untracked(() => void this.list.reload());
+    });
+  }
+
+  protected type(v: string) {
+    this.typed.set(v);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+
+  protected readonly shown = computed(() => {
+    const t = this.list.total();
+    const f = this.access.scopeFilter();
+    return (t === null ? '' : t + ' ' + this.noun() + (t === 1 ? '' : 's')) + (f === 'ALL' ? '' : ' in Brgy. ' + f);
+  });
+  protected readonly emptyText = computed(() =>
+    this.query() || this.mine() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? `No ${this.noun()} matches these filters.` : `No open ${this.noun()}s. New ones from the app and the counter show up here.`,
+  );
+  protected date = manilaDate;
+  protected tone = requestTone;
+}

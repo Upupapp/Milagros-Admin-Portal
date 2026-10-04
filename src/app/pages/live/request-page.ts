@@ -1,0 +1,417 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { tabByKey } from '../../core/nav';
+import { humanDates, manilaDate } from '../../core/residents-api';
+import { REQUEST_COPY, RequestDetail, ServicesApi, Step, Transition, isConflict, requestTone } from '../../core/services-api';
+import { Icon } from '../../core/ui';
+import { REQUEST_STAGES, stageOf } from '../../core/workflow';
+import { NotHere } from '../not-here';
+
+type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
+/** The form a chosen step needs, from the server's step and the request's state. */
+type Form = 'plain' | 'reject' | 'flag' | 'release' | 'appeal' | 'grant' | 'deny';
+const TICKABLE = new Set(['Submitted', 'Pending Review', 'Under Verification', 'Under Review', 'Resubmitted']);
+const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed']);
+
+/** What a person reads for a request write that failed: the request copy first, then the shared copy. */
+export function requestError(e: unknown): string {
+  if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
+  if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
+  if (e instanceof ApiError && e.code === 'MISSING_ACTION' && e.serverMessage) return e.serverMessage + '.';
+  return describeError(e);
+}
+
+/**
+ * One Dokyu request or Tulong application from the server (API mode). The next steps are the server's own
+ * (`steps[]`, with whether this person may take each and why not yet); the page renders them and sends the
+ * `version` it read with every move, so a change by someone else is caught and reloaded, never overwritten.
+ */
+@Component({
+  selector: 'app-live-request-page',
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere],
+  template: `
+    @if (missing()) {
+      <app-not-here what="request" [why]="missing()" [to]="queueUrl()" label="Back to the queue" />
+    } @else if (!r()) {
+      @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
+      @else { <p class="note" role="status" aria-live="polite">Loading the request…</p> }
+    } @else {
+      @let d = r()!;
+      <a class="back" [routerLink]="queueUrl()"><app-icon name="back" [size]="16" />{{ queueLabel() }}</a>
+      <section class="banner rise">
+        <span class="chip"><app-icon [name]="tabIcon()" [size]="24" /></span>
+        <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
+          <h1>{{ d.type_name }}</h1>
+          <p>{{ d.reference_no }} · {{ d.applicant_name }} · Brgy. {{ d.barangay }} · filed {{ d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter' }} on {{ date(d.submitted_at) }}</p>
+        </div>
+        <span [class]="'pill tone-' + tone(d.status)">{{ d.status }}</span>
+      </section>
+
+      @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
+      @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
+
+      <ol class="miles" aria-label="Progress">
+        @for (m of stages; track m; let i = $index) { <li [class.done]="i <= stage()" [class.now]="i === stage()"><span>{{ i + 1 }}</span>{{ m }}</li> }
+        @if (stage() < 0) { <li class="off"><span>!</span>{{ d.status }}</li> }
+      </ol>
+
+      <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+        <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)">
+          <div class="tabs" role="tablist">
+            @for (p of panels(); track p.key) { <button type="button" role="tab" [attr.aria-selected]="panel() === p.key" [class.on]="panel() === p.key" (click)="panel.set(p.key)">{{ p.label }}</button> }
+          </div>
+          @switch (panel()) {
+            @case ('details') {
+              <dl class="facts">
+                <div><dt>Resident</dt><dd>{{ d.applicant_name }}</dd></div>
+                <div><dt>Barangay</dt><dd>{{ d.barangay }}</dd></div>
+                @if (d.request?.purpose) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
+                <div><dt>Handled by</dt><dd>{{ d.handled_by === 'barangay' ? 'Barangay hall' : d.request?.office || 'Municipal office' }}</dd></div>
+                @for (a of d.answers; track a.key) { <div><dt>{{ a.label }}</dt><dd>{{ answer(a.value) }}</dd></div> }
+              </dl>
+              @if (d.rejection; as j) {
+                <div class="note warn"><b>Reason given to the resident:</b> {{ j.reason }}@if (j.guidance) { <br /><b>What they can do:</b> {{ j.guidance }} }</div>
+              }
+              @if (d.release; as rel) {
+                @if (rel.released_at) { <div class="note ok">Released to {{ rel.released_to }} on {{ date(rel.released_at) }} by {{ rel.released_by }}{{ rel.method === 'id_checked' ? ' after an ID check' : ' with the claim code' }}.</div> }
+                @else { <div class="note">Ready for pickup at {{ rel.pickup }}. The resident has a claim code in the app@if (rel.expires_at) {, valid until {{ date(rel.expires_at) }}}.</div> }
+              }
+            }
+            @case ('requirements') {
+              @for (q of d.requirements; track q.label) {
+                <div class="req">
+                  <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag || busy()" (change)="tick(q.label, $any($event.target).checked)" /><span>{{ q.label }}{{ q.mandatory ? '' : ' (optional)' }}</span></label>
+                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag.reason }}</span> } @else { <span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span> }
+                </div>
+              }
+              @if (!d.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
+              @if (d.requirements.length && !canTick()) { <p class="muted">{{ CLOSED.has(d.status) || !TICKABLE.has(d.status) ? 'Requirements are ticked while the request is being checked.' : 'Your access does not include ticking requirements here.' }}</p> }
+            }
+            @case ('payment') {
+              <dl class="facts">
+                <div><dt>Fee</dt><dd>{{ d.payment.fee }}{{ d.payment.needs_fee ? ' · not set yet' : '' }}</dd></div>
+                <div><dt>Status</dt><dd>{{ d.payment.paid ? 'Paid · ' + (d.payment.method || '') + (d.payment.reference ? ' · ' + d.payment.reference : '') : 'Not yet paid' }}</dd></div>
+              </dl>
+              @if (canPay()) {
+                @if (d.payment.needs_fee) {
+                  <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
+                    <label class="field" style="flex: 0 1 220px">Fee for this request, in pesos<input type="number" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
+                    <button type="button" class="btn primary" [disabled]="busy() || !(+amount() >= 1)" (click)="setFee()">Set the fee</button>
+                  </div>
+                } @else {
+                  <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
+                    <label class="field" style="flex: 0 1 220px">How was it paid?
+                      <select (change)="method.set($any($event.target).value)">@for (m of methods; track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
+                    </label>
+                    <button type="button" class="btn primary" [disabled]="busy()" (click)="pay()">Record {{ d.payment.fee }}</button>
+                  </div>
+                  <p class="muted">Test payments go through the mock provider; nothing is charged.</p>
+                }
+              }
+            }
+            @case ('appeal') {
+              @if (d.appeal; as a) {
+                <dl class="facts">
+                  <div><dt>Grounds given by the resident</dt><dd>{{ a.grounds }}</dd></div>
+                  <div><dt>Recorded</dt><dd>{{ date(a.filed_at) }} · by {{ a.filed_by }}</dd></div>
+                  <div><dt>Rejected by</dt><dd>{{ a.rejected_by || 'Not recorded' }}</dd></div>
+                  <div><dt>Outcome</dt><dd>{{ a.state === 'open' ? 'Waiting for a decision' : (a.state === 'granted' ? 'Granted' : 'Denied') + ' by ' + a.decided_by + ' on ' + date(a.decided_at) + ': ' + a.decision }}</dd></div>
+                </dl>
+                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
+              }
+            }
+            @case ('history') {
+              <ol class="hist">
+                @for (h of d.history; track $index) {
+                  <li><span [class]="'pill tone-' + tone(h.status)">{{ h.status }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ human(h.remarks) }} }</span><span class="muted">{{ date(h.at) }}</span></li>
+                }
+              </ol>
+            }
+          }
+        </section>
+
+        <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="n-h" aria-live="polite">
+          <h2 id="n-h">Next step</h2>
+          @if (d.can_work && !CLOSED.has(d.status)) {
+            <div class="claim">
+              @if (d.claimed_by_name) {
+                <span class="muted">{{ mineClaim() ? 'You are working on this.' : d.claimed_by_name + ' is working on this.' }}</span>
+                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy()" (click)="claim(false)">Let go</button> }
+              } @else {
+                <span class="muted">Nobody is working on this yet.</span>
+                <button type="button" class="btn small" [disabled]="busy()" (click)="claim(true)">Claim it</button>
+              }
+            </div>
+          }
+          @if (step(); as s) {
+            @switch (form()) {
+              @case ('appeal') {
+                <label class="field">Why the resident says the rejection was wrong<textarea rows="3" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+                <span class="muted">Use the resident's own words (at least 10 characters). The request waits as Under Review until someone else decides.</span>
+              }
+              @case ('grant') {
+                <label class="field">Why the appeal is granted<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
+                <span class="muted">At least 10 characters. The request goes back to Under Verification.</span>
+              }
+              @case ('deny') {
+                <label class="field">Why the appeal is denied. The resident reads this.<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
+                <span class="muted">At least 10 characters. The rejection becomes final. There is no second appeal.</span>
+              }
+              @case ('reject') {
+                <label class="field">Reason the resident will read<textarea rows="3" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
+                <label class="field">What they can do next<textarea rows="2" [value]="guidance()" (input)="guidance.set($any($event.target).value)" [placeholder]="'Submit a new ' + d.type_name + ' application.'"></textarea></label>
+                <span class="muted">At least 10 characters. A rejection can be appealed within 30 days.</span>
+              }
+              @case ('flag') {
+                <label class="field">Which requirement has a problem?
+                  <select (change)="requirement.set($any($event.target).value)">@for (q of d.requirements; track q.label) { <option [value]="q.label" [selected]="q.label === requirement()" [disabled]="!!q.flag">{{ q.label }}{{ q.flag ? ' (already flagged)' : '' }}</option> }</select>
+                </label>
+                <label class="field">What is wrong with it<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The photo is unclear or cropped."></textarea></label>
+              }
+              @case ('release') {
+                <label class="field">Released to<input type="text" [value]="releasedTo()" (input)="releasedTo.set($any($event.target).value)" placeholder="Full name of the person picking it up" /></label>
+                <fieldset class="how"><legend>How did you check them?</legend>
+                  <label class="opt"><input type="radio" name="how" [checked]="!idChecked()" (change)="idChecked.set(false)" />The resident showed the claim code from the app</label>
+                  @if (!idChecked()) { <label class="field">Claim code<input type="text" [value]="code()" (input)="code.set($any($event.target).value)" placeholder="XXXX-XXXX" autocomplete="off" /></label> }
+                  <label class="opt"><input type="radio" name="how" [checked]="idChecked()" (change)="idChecked.set(true)" />I checked a valid ID instead</label>
+                  @if (idChecked()) { <label class="field">Which ID, and its number<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="PhilSys ID 1234-5678-9012"></textarea></label> }
+                </fieldset>
+              }
+              @default {
+                <label class="field">Remarks (optional)<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
+              }
+            }
+            <div class="wrap" style="gap: var(--s-2)">
+              <button type="button" class="btn" [class.primary]="!s.danger" [class.danger]="s.danger" [class.solid]="s.danger" [disabled]="busy() || !ready()" (click)="submit()">{{ busy() ? 'Saving…' : s.label }}</button>
+              <button type="button" class="btn" [disabled]="busy()" (click)="step.set(null)">Cancel</button>
+            </div>
+          } @else {
+            @for (s of d.steps; track s.to + s.label) {
+              <button type="button" class="btn" [class.primary]="$first && s.allowed && !s.blocked && !s.danger" [class.danger]="s.danger" [disabled]="!s.allowed || !!s.blocked || busy()" (click)="choose(s)">{{ s.label }}</button>
+              @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
+            }
+            @if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
+            @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
+            @else if (d.missing_actions.length) { <p class="muted">You can view this, but your access does not include: {{ d.missing_actions.join(', ') }}.</p> }
+            @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy()" (click)="reissue()">Send the resident a new claim code</button> }
+          }
+        </section>
+      </div>
+    }
+  `,
+  styles: [`
+    .miles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .miles li { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
+    .miles span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
+    .miles .done { color: var(--ink); } .miles .done span { background: var(--blue); color: var(--white); } .miles .now { border-color: var(--blue); background: var(--blue-50); font-weight: 500; } .miles .off { border-color: var(--gold-600); color: var(--gold-800); }
+    .tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); border-bottom: 1px solid var(--line); padding-bottom: var(--s-2); }
+    .tabs button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 0; background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tabs button.on { background: var(--navy); color: var(--white); font-weight: 500; }
+    .req { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--slate-50); } .req label { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); cursor: pointer; }
+    input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; accent-color: var(--blue); }
+    .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); } .hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .hist b { font-weight: 500; } .hist li span:nth-child(2) { flex: 1 1 200px; }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--blue-50); color: var(--blue-800); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .claim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding-bottom: var(--s-2); border-bottom: 1px solid var(--slate-50); }
+    .how { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .how legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); } .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
+  `],
+})
+export class LiveRequestPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ServicesApi);
+  readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  readonly tabKey = toSignal(this.route.paramMap.pipe(map((p) => p.get('tab') ?? 'dokyu')), { initialValue: 'dokyu' });
+  protected readonly r = signal<RequestDetail | null>(null);
+  protected readonly error = signal('');
+  protected readonly missing = signal('');
+  protected readonly notice = signal('');
+  protected readonly problem = signal('');
+  protected readonly busy = signal(false);
+  protected readonly panel = signal<Panel>('details');
+  protected readonly step = signal<Step | null>(null);
+  protected readonly text = signal('');
+  protected readonly guidance = signal('');
+  protected readonly requirement = signal('');
+  protected readonly releasedTo = signal('');
+  protected readonly code = signal('');
+  protected readonly idChecked = signal(false);
+  protected readonly amount = signal('');
+  protected readonly method = signal<'Onsite' | 'GCash' | 'Maya'>('Onsite');
+  protected readonly methods = ['Onsite', 'GCash', 'Maya'] as const;
+  protected readonly stages = REQUEST_STAGES;
+  protected readonly TICKABLE = TICKABLE;
+  protected readonly CLOSED = CLOSED;
+
+  constructor() {
+    effect(() => {
+      this.id();
+      this.access.current();
+      untracked(() => {
+        this.r.set(null);
+        this.notice.set('');
+        this.problem.set('');
+        this.step.set(null);
+        void this.load();
+      });
+    });
+  }
+
+  async load() {
+    this.error.set('');
+    this.missing.set('');
+    try {
+      const d = await this.api.request(this.id());
+      this.r.set(d);
+      return d;
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.code === 'OUT_OF_SCOPE' || e.code === 'NO_ACCESS')) this.missing.set('It may be outside your barangays or items, or the reference may be wrong.');
+      else this.error.set(describeError(e));
+      return null;
+    }
+  }
+
+  protected readonly queueUrl = computed(() => (this.tabKey() === 'tulong' ? '/tulong/applications' : '/dokyu/request-queue'));
+  protected readonly queueLabel = computed(() => (this.tabKey() === 'tulong' ? 'Applications' : 'Request queue'));
+  protected readonly tabIcon = computed(() => tabByKey(this.tabKey())?.icon ?? 'doc');
+  protected readonly stage = computed(() => stageOf(this.r()?.status ?? ''));
+  protected readonly panels = computed(() => {
+    const d = this.r();
+    const out: { key: Panel; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements' }];
+    if (d?.payment.required) out.push({ key: 'payment', label: 'Payment' });
+    if (d?.appeal) out.push({ key: 'appeal', label: 'Appeal' });
+    out.push({ key: 'history', label: 'History' });
+    return out;
+  });
+  protected readonly mineClaim = computed(() => {
+    const d = this.r();
+    return !!d?.claimed_by_name && d.claimed_by_name === this.access.current()?.name;
+  });
+  /** Ticking needs Process on the item, which the server reports as a working "Flag a requirement" step. */
+  protected readonly canTick = computed(() => {
+    const d = this.r();
+    return !!d && d.can_work && TICKABLE.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
+  });
+  protected readonly canPay = computed(() => {
+    const d = this.r();
+    return !!d && d.payment.required && !d.payment.paid && d.can_work && !CLOSED.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
+  });
+
+  protected readonly form = computed<Form>(() => {
+    const s = this.step();
+    const d = this.r();
+    if (!s || !d) return 'plain';
+    if (d.status === 'Rejected' && s.to === 'Under Review') return 'appeal';
+    if (d.appeal?.state === 'open' && s.to === 'Under Verification') return 'grant';
+    if (d.appeal?.state === 'open' && s.to === 'Rejected') return 'deny';
+    if (s.to === 'Rejected') return 'reject';
+    if (s.to === 'Under Review') return 'flag';
+    if (s.to === 'Released') return 'release';
+    return 'plain';
+  });
+  /** The server's minimums, so the button only lights up for a move the server will take. */
+  protected readonly ready = computed(() => {
+    const t = this.text().trim().length;
+    switch (this.form()) {
+      case 'appeal': case 'grant': case 'deny': case 'reject': return t >= 10;
+      case 'flag': return !!this.requirement() && t >= 5;
+      case 'release': return this.releasedTo().trim().length >= 3 && (this.idChecked() ? t >= 10 : this.code().replace(/[^a-z0-9]/gi, '').length >= 8);
+      default: return true;
+    }
+  });
+
+  protected choose(s: Step) {
+    this.notice.set('');
+    this.problem.set('');
+    this.text.set('');
+    this.guidance.set('');
+    this.code.set('');
+    this.idChecked.set(false);
+    this.releasedTo.set(this.r()?.applicant_name ?? '');
+    this.requirement.set(this.r()?.requirements.find((q) => !q.flag)?.label ?? '');
+    this.step.set(s);
+  }
+
+  protected async submit() {
+    const s = this.step();
+    const d = this.r();
+    if (!s || !d) return;
+    const t = this.text().trim();
+    const body: Transition = { to: s.to, version: d.version };
+    switch (this.form()) {
+      case 'appeal': body.grounds = t; break;
+      case 'grant': case 'deny': body.reason = t; break;
+      case 'reject': body.reason = t; if (this.guidance().trim()) body.guidance = this.guidance().trim(); break;
+      case 'flag': body.requirement = this.requirement(); body.reason = t; break;
+      case 'release':
+        body.released_to = this.releasedTo().trim();
+        if (this.idChecked()) { body.id_checked = true; body.remarks = t; } else body.claim_code = this.code().trim();
+        break;
+      default: if (t) body.remarks = t;
+    }
+    await this.write(() => this.api.transition(d.id, body), s.label + ' done. ' + this.after(s.to));
+  }
+
+  private after(to: string): string {
+    if (to === 'Mark to Release') return 'A claim code was sent to the resident; they show it at pickup.';
+    if (to === 'Released') return 'The resident was told it was released.';
+    if (to === 'Rejected') return 'The resident was told why.';
+    return 'The resident sees the new status in the app.';
+  }
+
+  protected tick(label: string, received: boolean) {
+    const d = this.r();
+    if (d) void this.write(() => this.api.receive(d.id, label, received), '', true);
+  }
+  protected claim(on: boolean) {
+    const d = this.r();
+    if (d) void this.write(() => (on ? this.api.claim(d.id) : this.api.unclaim(d.id)), on ? 'You claimed this request.' : 'You let go of this request.', true);
+  }
+  protected setFee() {
+    const d = this.r();
+    if (d) void this.write(() => this.api.assessFee(d.id, Math.round(+this.amount())), 'Fee set. The resident sees it in the app.', true);
+  }
+  protected pay() {
+    const d = this.r();
+    if (d) void this.write(() => this.api.pay(d.id, this.method()), 'Payment recorded (mock provider). A receipt was issued.', true);
+  }
+  protected reissue() {
+    const d = this.r();
+    if (d) void this.write(() => this.api.reissueClaimCode(d.id), 'A new claim code was sent to the resident. The old one no longer works.', true);
+  }
+
+  /** Runs a write; on success shows its reply, on a conflict reloads and says so, otherwise explains the error. */
+  private async write(run: () => Promise<RequestDetail>, done: string, keepStep = false) {
+    this.busy.set(true);
+    this.notice.set('');
+    this.problem.set('');
+    try {
+      const d = await run();
+      this.r.set(d);
+      if (!keepStep) this.step.set(null);
+      this.notice.set(done);
+    } catch (e) {
+      this.problem.set(requestError(e));
+      if (isConflict(e) || (e instanceof ApiError && (e.code === 'ILLEGAL_TRANSITION' || e.code === 'ALREADY_CLAIMED'))) {
+        this.step.set(null);
+        await this.load();
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected date = manilaDate;
+  protected human = humanDates;
+  protected tone = requestTone;
+  protected answer(v: unknown): string {
+    if (v === null || v === undefined || v === '') return 'Not answered';
+    if (Array.isArray(v)) return v.join(', ');
+    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+    const s = String(v);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? manilaDate(s) : s;
+  }
+}

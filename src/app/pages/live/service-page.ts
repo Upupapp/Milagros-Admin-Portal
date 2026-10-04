@@ -1,0 +1,216 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { AccessService, can } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { manilaDate } from '../../core/residents-api';
+import { ServiceDefinition, ServiceDetail, ServicesApi } from '../../core/services-api';
+import { Icon } from '../../core/ui';
+import { NotHere } from '../not-here';
+import { ConfirmDialog } from './live-bits';
+import { SERVICE_STATUS } from './services-catalogue';
+
+type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
+const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
+  publish: { label: 'Publish the draft', title: 'Publish the draft?', body: 'Residents get the new version in the app straight away. Requests already filed keep the version they started with.', done: 'Published. Residents now see the new version.' },
+  pause: { label: 'Pause new requests', title: 'Pause new requests?', body: 'The app shows it as closed and takes no new requests. Requests already filed carry on as usual.', done: 'Paused. The app no longer takes new requests for it.' },
+  resume: { label: 'Resume', title: 'Resume new requests?', body: 'Residents can request it in the app again.', done: 'Resumed. Residents can request it again.' },
+  archive: { label: 'Archive', title: 'Archive it?', body: 'It leaves the app. Requests already filed carry on and stay in the queue. It can be restored later.', done: 'Archived. It is no longer in the app.' },
+  restore: { label: 'Restore', title: 'Restore it?', body: 'It comes back to the app as open.', done: 'Restored. It is back in the app.' },
+};
+const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Paused: ['resume', 'archive'], Archived: ['restore'], Draft: [] };
+
+/** One service or program from the server (API mode): what residents see, the pending draft, versions, and status moves. */
+@Component({
+  selector: 'app-live-service-page',
+  host: { class: 'detail' },
+  imports: [RouterLink, Icon, NotHere, ConfirmDialog],
+  template: `
+    @if (missing()) {
+      <app-not-here what="service" [why]="missing()" [to]="listUrl()" label="Back to the catalogue" />
+    } @else if (!s()) {
+      @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
+      @else { <p class="note" role="status" aria-live="polite">Loading the service…</p> }
+    } @else {
+      @let d = s()!;
+      @let def = shown()!;
+      <a class="back" [routerLink]="listUrl()"><app-icon name="back" [size]="16" />{{ d.kind === 'tulong' ? 'Programs' : 'Services catalogue' }}</a>
+      <section class="banner rise">
+        <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
+        <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
+          <h1>{{ def.name }}</h1>
+          <p>{{ def.group }} · {{ def.office }} · {{ d.published_version ? 'version ' + d.published_version : 'not published yet' }}{{ d.draft_version ? ' · draft version ' + d.draft_version + ' saved' : '' }}</p>
+        </div>
+        <span [class]="'pill tone-' + status()[1]">{{ status()[0] }}</span>
+      </section>
+      @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
+      @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
+
+      <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+        @if (editing()) {
+          <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)" aria-labelledby="ed-h">
+            <h2 id="ed-h">Edit the draft</h2>
+            <p class="muted">Residents keep the live version until you publish the draft. The full form builder stays in the sample portal for now.</p>
+            <label class="field">Description<textarea rows="3" [value]="f.description()" (input)="f.description.set($any($event.target).value)"></textarea></label>
+            @if (d.kind === 'dokyu') { <label class="field">Fee shown to residents<input type="text" [value]="f.fee()" (input)="f.fee.set($any($event.target).value)" placeholder="₱50.00" /></label> }
+            <label class="field">Processing time<input type="text" [value]="f.days()" (input)="f.days.set($any($event.target).value)" placeholder="1-2 working days" /></label>
+            <label class="field">Requirements, one per line<textarea rows="5" [value]="f.requirements()" (input)="f.requirements.set($any($event.target).value)"></textarea></label>
+            <div class="wrap" style="gap: var(--s-2)">
+              <button type="button" class="btn primary" [disabled]="busy()" (click)="saveDraft()">{{ busy() ? 'Saving…' : 'Save the draft' }}</button>
+              <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(false)">Cancel</button>
+            </div>
+          </section>
+        } @else {
+          <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)" aria-labelledby="sv-h">
+            <h2 id="sv-h">{{ d.draft && !d.live ? 'The draft' : 'What residents see' }}</h2>
+            @if (def.description) { <p>{{ def.description }}</p> }
+            <dl class="facts">
+              <div><dt>Fee</dt><dd>{{ def.fee }}</dd></div>
+              <div><dt>Processing time</dt><dd>{{ def.days }}</dd></div>
+              <div><dt>Handled by</dt><dd>{{ def.handledBy === 'barangay' ? 'Barangay hall' : def.office }}</dd></div>
+              @if (def.payment?.required) { <div><dt>Payment</dt><dd>{{ def.payment?.methods?.join(', ') }}</dd></div> }
+            </dl>
+            <h3 style="font-size: var(--fs-md); font-weight: 600">Requirements</h3>
+            @if (def.requirements.length) {
+              <ul class="plain">@for (q of def.requirements; track q) { <li>{{ q }}{{ d.optional_requirements.includes(q) ? ' (optional)' : '' }}</li> }</ul>
+            } @else { <p class="muted">No attachments needed.</p> }
+            @if (def.process?.length) {
+              <h3 style="font-size: var(--fs-md); font-weight: 600">Steps</h3>
+              <ol class="plain">@for (p of def.process; track $index) { <li>{{ p }}</li> }</ol>
+            }
+            @if (d.draft && d.live) { <p class="note">A draft (version {{ d.draft_version }}) is saved and not yet published.</p> }
+          </section>
+        }
+        <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="act-h">
+          <h2 id="act-h">Actions</h2>
+          @if (canFile()) { <a class="btn primary" [routerLink]="['/services', d.key, 'new-request']">New walk-in request</a> }
+          @if (d.can_manage) {
+            @if (d.status !== 'Archived' && !editing()) { <button type="button" class="btn" [disabled]="busy()" (click)="edit()">{{ d.draft ? 'Edit the draft' : 'Edit as a new draft' }}</button> }
+            @if (d.draft_version) { <button type="button" class="btn" [disabled]="busy()" (click)="ask.set('publish')">{{ moves.publish.label }}</button> }
+            @for (m of available(); track m) { <button type="button" class="btn" [class.danger]="m === 'archive'" [disabled]="busy()" (click)="ask.set(m)">{{ moves[m].label }}</button> }
+          } @else {
+            <p class="muted">Changing it needs the Approve action on {{ d.item }}.</p>
+          }
+          <h3 style="font-size: var(--fs-md); font-weight: 600">Versions</h3>
+          <ul class="plain">
+            @for (v of d.versions; track v.version) { <li>Version {{ v.version }} · {{ v.published_at ? 'published ' + date(v.published_at) : 'not published' }}{{ v.published_by ? ' by ' + v.published_by : '' }}</li> }
+            @if (!d.versions.length) { <li class="muted">Not published yet.</li> }
+          </ul>
+        </section>
+      </div>
+      @if (ask(); as m) {
+        <app-confirm-dialog [title]="moves[m].title" [confirmLabel]="moves[m].label" [busy]="busy()" (confirm)="move(m)" (cancel)="ask.set(null)"><p>{{ moves[m].body }}</p></app-confirm-dialog>
+      }
+    }
+  `,
+  styles: [`
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--blue-50); color: var(--blue-800); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
+  `],
+})
+export class LiveServicePage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ServicesApi);
+  readonly key = toSignal(this.route.paramMap.pipe(map((p) => p.get('key') ?? '')), { initialValue: '' });
+  protected readonly s = signal<ServiceDetail | null>(null);
+  protected readonly error = signal('');
+  protected readonly missing = signal('');
+  protected readonly notice = signal('');
+  protected readonly problem = signal('');
+  protected readonly busy = signal(false);
+  protected readonly editing = signal(false);
+  protected readonly ask = signal<Move | null>(null);
+  protected readonly moves = MOVE_COPY;
+  protected readonly f = { description: signal(''), fee: signal(''), days: signal(''), requirements: signal('') };
+
+  constructor() {
+    effect(() => {
+      this.key();
+      this.access.current();
+      untracked(() => {
+        this.s.set(null);
+        this.editing.set(false);
+        void this.load();
+      });
+    });
+  }
+
+  async load() {
+    this.error.set('');
+    this.missing.set('');
+    try {
+      this.s.set(await this.api.service(this.key()));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) this.missing.set('It may have been deleted, or it is outside your access.');
+      else this.error.set(describeError(e));
+    }
+  }
+
+  protected readonly listUrl = computed(() => (this.key().startsWith('tulong') || this.s()?.kind === 'tulong' ? '/tulong/programs' : '/dokyu/services-catalogue'));
+  protected readonly shown = computed<ServiceDefinition | null>(() => this.s()?.live ?? this.s()?.draft ?? null);
+  protected readonly status = computed(() => SERVICE_STATUS[this.s()?.status ?? ''] ?? [this.s()?.status ?? '', 'slate']);
+  protected readonly available = computed(() => AVAILABLE[this.s()?.status ?? ''] ?? []);
+  /** A walk-in needs an open service and Process on its item (the server checks again). */
+  protected readonly canFile = computed(() => {
+    const d = this.s();
+    const me = this.access.current();
+    return !!d && !!me && d.status === 'Published' && can(me, d.kind, d.item, 'Process');
+  });
+
+  protected edit() {
+    const base = this.s()?.draft ?? this.s()?.live;
+    if (!base) return;
+    this.f.description.set(base.description ?? '');
+    this.f.fee.set(base.fee ?? '');
+    this.f.days.set(base.days ?? '');
+    this.f.requirements.set((base.requirements ?? []).join('\n'));
+    this.notice.set('');
+    this.problem.set('');
+    this.editing.set(true);
+  }
+
+  protected async saveDraft() {
+    const d = this.s();
+    const base = d?.draft ?? d?.live;
+    if (!d || !base) return;
+    const requirements = this.f.requirements().split('\n').map((x) => x.trim()).filter(Boolean);
+    const def: ServiceDefinition = { ...base, description: this.f.description().trim(), fee: d.kind === 'dokyu' ? this.f.fee().trim() : base.fee, days: this.f.days().trim(), requirements };
+    await this.run(() => this.api.saveDraft(d.key, def, d.optional_requirements.filter((q) => requirements.includes(q))), 'Draft saved. Residents keep the live version until you publish it.', () => this.editing.set(false));
+  }
+
+  protected async move(m: Move) {
+    const d = this.s();
+    if (d) await this.run(() => this.api.move(d.key, m), MOVE_COPY[m].done, () => this.ask.set(null));
+  }
+
+  private async run(write: () => Promise<ServiceDetail>, done: string, after: () => void) {
+    this.busy.set(true);
+    this.notice.set('');
+    this.problem.set('');
+    try {
+      this.s.set(await write());
+      after();
+      this.notice.set(done);
+    } catch (e) {
+      this.ask.set(null);
+      this.problem.set(publishProblem(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected date = manilaDate;
+}
+
+/** A failed catalogue write, with the server's list of what to fix before publishing. */
+export function publishProblem(e: unknown): string {
+  if (e instanceof ApiError && (e.code === 'PUBLISH_ISSUES' || e.code === 'INVALID_DEFINITION')) {
+    const d = e.details as { issues?: unknown[] } | undefined;
+    const issues = (d?.issues ?? []).map((x) => (typeof x === 'string' ? x : (x as { message?: string })?.message ?? '')).filter(Boolean);
+    return 'Fix these first: ' + (issues.length ? issues.join('; ') : e.serverMessage) + '.';
+  }
+  if (e instanceof ApiError && ['NAME_TAKEN', 'INVALID_SERVICE_STATUS', 'NOTHING_TO_PUBLISH', 'TULONG_NO_FEE', 'UNKNOWN_REQUIREMENT'].includes(e.code)) return e.serverMessage + '.';
+  return describeError(e);
+}
