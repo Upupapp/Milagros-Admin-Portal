@@ -53,7 +53,7 @@ describe('access from the server (API mode)', () => {
     expect(access.current().name).toBe('MSWDO Staff 2');
     expect(tabKeys(access)).toEqual(['dashboard', 'residents', 'dokyu', 'tulong']);
     expect(access.all().map((p) => p.id)).toEqual(['mswdo2']); // no Access control: only themself
-    expect(api.calls.map((c) => c.method + ' ' + c.path)).toEqual(['POST /dev/auth/sign-in', 'GET /staff/me']);
+    expect(api.calls.map((c) => c.method + ' ' + c.path)).toEqual(['POST /auth/sign-in', 'GET /staff/me']);
     expect(api.calls[1].headers['authorization']).toMatch(/^Bearer tok-mswdo2-/);
     expect(JSON.parse(sessionStorage.getItem(API_SESSION_KEY)!).token).toMatch(/^tok-mswdo2-/);
   });
@@ -108,6 +108,30 @@ describe('access from the server (API mode)', () => {
     expect(access.current().id).toBe('');
     expect(access.tabs()).toEqual([]);
     expect(sessionStorage.getItem(API_SESSION_KEY)).toBeNull();
+  });
+
+  it('revokes the session on the server when signing out (POST /auth/sign-out)', async () => {
+    const access = setup();
+    await access.signInWithPassword('editor1@milagros-admin.test', 'demo');
+    const token = api.calls[1].headers['authorization'];
+    access.signOut();
+    await until(() => api.calls.some((c) => c.path === '/auth/sign-out'));
+    const out = api.calls.find((c) => c.path === '/auth/sign-out')!;
+    expect(out.method).toBe('POST');
+    expect(out.headers['authorization']).toBe(token);
+    // The old token no longer works.
+    const again = await fetch(api.base + '/staff/me', { headers: { authorization: token } });
+    expect(((await again.json()) as { error: { code: string } }).error.code).toBe('SESSION_REVOKED');
+    expect(access.endedReason()).toBeNull();
+  });
+
+  it('loads the admin users with their access in one call (?include=access)', async () => {
+    const access = setup();
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    const users = api.calls.filter((c) => c.path.startsWith('/staff/users'));
+    expect(users.map((c) => c.path + c.search)).toEqual(['/staff/users?include=access&limit=100']);
+    expect(access.person('tawad1')?.scope).toEqual(STAFF_ME.tawad1.person.scope);
+    expect(Object.keys(access.person('mswdo2')!.tabs)).toEqual(Object.keys(STAFF_ME.mswdo2.person.tabs));
   });
 
   it('goes back to sign-in when the server says the session ended', async () => {
@@ -255,6 +279,6 @@ describe('the sign-in screen (API mode)', () => {
     fill('', '');
     harness.detectChanges();
     expect(body.querySelector('[role=alert]')!.textContent).toContain('Enter your email');
-    expect(api.calls.filter((c) => c.path === '/dev/auth/sign-in')).toHaveLength(0);
+    expect(api.calls.filter((c) => c.path === '/auth/sign-in')).toHaveLength(0);
   });
 });

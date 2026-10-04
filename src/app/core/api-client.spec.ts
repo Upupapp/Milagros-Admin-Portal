@@ -70,7 +70,7 @@ describe('the API client', () => {
     api.token = () => 'abc';
     api.viewAs = () => 'mswdo2';
     s = stub(200, {});
-    await api.post('/dev/auth/sign-in', {}, { anonymous: true });
+    await api.post('/auth/sign-in', {}, { anonymous: true });
     const h = s.sent[0].init.headers as Record<string, string>;
     expect(h['authorization']).toBeUndefined();
     expect(h['x-view-as']).toBeUndefined();
@@ -118,7 +118,7 @@ describe('the API client', () => {
     const ended: string[] = [];
     api.onUnauthorized = (e) => ended.push(e.code);
     s = stub(401, { error: { code: 'INVALID_CREDENTIALS', message: 'Wrong email/mobile or password' } });
-    await api.post('/dev/auth/sign-in', {}, { anonymous: true }).catch(() => {});
+    await api.post('/auth/sign-in', {}, { anonymous: true }).catch(() => {});
     expect(ended).toEqual([]);
     s.restore();
     api.token = () => 'old';

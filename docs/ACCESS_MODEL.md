@@ -28,7 +28,8 @@ Rules:
   A step the person lacks is shown disabled, with the missing action named.
 
 **Who decides (A1, 4 Oct 2026).** With the backend configured (API mode, `ng serve`), the server's access
-engine is the authority. The portal signs in with `POST /dev/auth/sign-in` (mock auth today), loads the person's
+engine is the authority. The portal signs in with `POST /auth/sign-in` (backend 1.1; mock password auth today) and signs out with
+`POST /auth/sign-out`, which revokes that session on the server. It loads the person's
 grants tree and sidebar from `GET /staff/me`, and the server refuses any call outside them (`403 NO_ACCESS`,
 `MISSING_ACTION`, `OUT_OF_SCOPE`). `core/access.ts` only reads what the server sent to decide what to *show*:
 the sidebar's tabs and sub functions (`personFromServer`, `tabsFromSidebar`), the barangay limit from each

@@ -24,6 +24,7 @@ export const envelope = (status: number, code: string, message = code, extra: Re
 export function fakeBackend(base = 'http://api.test/api/v1') {
   const calls: Call[] = [];
   const tokens = new Map<string, string>(); // token → person id
+  const revoked = new Set<string>(); // tokens signed out with POST /auth/sign-out
   const extra: Handler[] = [];
   let n = 0;
 
@@ -32,7 +33,14 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       const r = h(c);
       if (r) return r;
     }
-    if (c.method === 'POST' && c.path === '/dev/auth/sign-in') {
+    if (c.method === 'POST' && c.path === '/auth/sign-out') {
+      const auth = c.headers['authorization'];
+      const had = !!auth && tokens.delete(auth.slice(7));
+      if (had) revoked.add(auth!.slice(7));
+      return { status: 200, body: { signed_out: had ? 'session' : 'none', devices_removed: 0 } };
+    }
+    if (c.method === 'POST' && c.path === '/auth/sign-in') {
+      if ((c.body as { method?: string })?.method !== 'password') return envelope(422, 'VALIDATION_FAILED');
       const { identifier, password } = (c.body ?? {}) as { identifier?: string; password?: string };
       const id = identifier?.replace(/@milagros-admin\.test$/, '') ?? '';
       if (identifier === 'perlita.quiambao@example.com' && password === 'demo') {
@@ -48,7 +56,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
 
     const auth = c.headers['authorization'];
     const who = auth?.startsWith('Bearer ') ? tokens.get(auth.slice(7)) : undefined;
-    if (!who) return envelope(401, auth ? 'INVALID_TOKEN' : 'UNAUTHORIZED', 'Invalid token');
+    if (!who) return auth && revoked.has(auth.slice(7)) ? envelope(401, 'SESSION_REVOKED') : envelope(401, auth ? 'INVALID_TOKEN' : 'UNAUTHORIZED', 'Invalid token');
     const me = STAFF_ME[who as keyof typeof STAFF_ME];
     const viewAs = c.headers['x-view-as'];
     if (viewAs && !me.person.superAdmin) return envelope(403, 'VIEW_AS_FORBIDDEN');
@@ -68,7 +76,8 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     }
     if (c.method === 'GET' && c.path === '/staff/users') {
       if (!me.person.superAdmin) return envelope(403, 'NO_ACCESS');
-      return { status: 200, body: { items: Object.values(STAFF_ME).map((m) => ({ person_id: m.person.id, name: m.person.name, role: m.person.role, role_key: m.person.roleKey ?? null, super_admin: m.person.superAdmin, scope: m.person.scope, disabled_at: null })), next_cursor: null } };
+      const access = new URLSearchParams(c.search).get('include') === 'access';
+      return { status: 200, body: { items: Object.values(STAFF_ME).map((m) => ({ person_id: m.person.id, name: m.person.name, role: m.person.role, role_key: m.person.roleKey ?? null, super_admin: m.person.superAdmin, scope: m.person.scope, disabled_at: null, ...(access ? { person: m.person } : {}) })), next_cursor: null } };
     }
     if (c.method === 'GET' && c.path.startsWith('/staff/users/')) {
       const id = decodeURIComponent(c.path.split('/').pop()!);

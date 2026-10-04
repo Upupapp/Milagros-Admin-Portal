@@ -42,6 +42,7 @@ const COPY: Record<string, string> = {
   UNAUTHORIZED: 'Your session has ended. Sign in again.',
   INVALID_TOKEN: 'Your session has ended. Sign in again.',
   TOKEN_EXPIRED: 'Your session has ended. Sign in again.',
+  SESSION_REVOKED: 'You were signed out. Sign in again.',
   STAFF_ONLY: 'This account is not an LGU staff account. Residents use the Milagros app.',
   NO_ACCESS: 'You do not have access to this.',
   MISSING_ACTION: 'Your access does not include this action.',

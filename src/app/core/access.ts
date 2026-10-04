@@ -192,15 +192,17 @@ function loadPeople(): Person[] {
   return structuredClone(PEOPLE);
 }
 
-/** `POST /dev/auth/sign-in` (mock auth). */
+/** `POST /auth/sign-in` (backend 1.1; mock password auth behind the provider port today). */
 interface SignInReply {
   token: string;
   token_type: string;
   expires_at?: string;
-  user: { id: string; kind: string; display_name: string; person_id?: string };
+  session_id?: string;
+  /** `null` when the identity has no account yet. For staff, `person_id` is the portal person id. */
+  user: { id: string; kind: string; display_name: string; person_id?: string } | null;
 }
 
-/** A row of `GET /staff/users`. */
+/** A row of `GET /staff/users?include=access`: the list row plus the person's access tree. */
 interface StaffUserRow {
   person_id: string;
   name: string;
@@ -209,12 +211,13 @@ interface StaffUserRow {
   super_admin: boolean;
   scope: Scope;
   disabled_at: string | null;
+  person?: Person;
 }
 
 /**
  * Who is signed in and what they may see.
  *
- * - **API mode** (a backend is configured): sign-in is `POST /dev/auth/sign-in` (mock auth today), the person and
+ * - **API mode** (a backend is configured): sign-in is `POST /auth/sign-in`, sign-out `POST /auth/sign-out`, the person and
  *   their sidebar come from `GET /staff/me`, view-as is `POST /staff/view-as/:id` plus the `X-View-As` header,
  *   and any 401 sends the person back to sign-in. Nothing is decided here; see the note at the top of this file.
  * - **Local mode** (no backend, or the `localMode` flag): the sample people above, chosen on the sign-in screen
@@ -350,7 +353,7 @@ export class AccessService {
    */
   async signInWithPassword(identifier: string, password: string): Promise<void> {
     if (!this.isApi) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
-    const reply = await this.api.post<SignInReply>('/dev/auth/sign-in', { identifier: identifier.trim(), password }, { anonymous: true });
+    const reply = await this.api.post<SignInReply>('/auth/sign-in', { method: 'password', identifier: identifier.trim(), password }, { anonymous: true });
     if (reply.user?.kind !== 'staff') throw new ApiError(403, 'STAFF_ONLY', 'This route is for LGU staff');
     this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null });
     try {
@@ -408,19 +411,16 @@ export class AccessService {
       return;
     }
     try {
-      const page = await this.api.get<{ items: StaffUserRow[] }>('/staff/users', { query: { limit: 100 } });
+      // One call with every person's access tree (backend 1.1, batched on the server).
+      const page = await this.api.get<{ items: StaffUserRow[] }>('/staff/users', { query: { include: 'access', limit: 100 } });
       const rows = page.items.filter((u) => !u.disabled_at);
-      const full = await Promise.all(
-        rows.map(async (u) => {
-          if (u.person_id === self.id) return self;
-          try {
-            return (await this.api.get<{ person: Person }>('/staff/users/' + encodeURIComponent(u.person_id))).person;
-          } catch {
-            return { id: u.person_id, name: u.name, role: u.role, roleKey: u.role_key ?? undefined, superAdmin: u.super_admin, scope: u.scope, tabs: {} } as Person;
-          }
-        }),
+      this.people.set(
+        rows.map((u) =>
+          u.person_id === self.id
+            ? self
+            : (u.person ?? ({ id: u.person_id, name: u.name, role: u.role, roleKey: u.role_key ?? undefined, superAdmin: u.super_admin, scope: u.scope, tabs: {} } as Person)),
+        ),
       );
-      this.people.set(full);
     } catch {
       this.people.set([self]);
     }
@@ -428,7 +428,9 @@ export class AccessService {
 
   signOut() {
     if (this.isApi) {
-      // There is no sign-out endpoint for a single token yet; the token is dropped here and expires on its own.
+      // Revokes this session on the server (`POST /auth/sign-out`); the request carries the token read before it
+      // is dropped here. The person is signed out on this screen at once, whether or not the call gets through.
+      if (this.session) void this.api.post('/auth/sign-out', {}).catch(() => {});
       this.clear();
       this.endedReason.set(null);
       this.scopeFilter.set('ALL');
