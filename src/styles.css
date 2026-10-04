@@ -58,6 +58,7 @@ button, select, input, textarea { font: inherit; }
 .btn.gold { border-color: var(--gold); background: var(--gold); color: var(--ink); font-weight: 500; }
 .btn.small { min-height: var(--ctl); padding: 0 var(--s-2); font-size: var(--fs-sm); }
 .btn.danger { color: var(--rose); }
+.btn.danger.solid { border-color: var(--rose); background: var(--rose); color: var(--white); font-weight: 500; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; box-shadow: none; }
 .pill { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: 999px; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
 .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
