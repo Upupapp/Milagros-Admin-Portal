@@ -8,6 +8,7 @@ import { PageStore } from '../core/page-store';
 import { pageFor } from '../core/pages';
 import { Icon, toneOf } from '../core/ui';
 import { WorkflowStore } from '../core/workflow';
+import { RETIRED } from './card-grid';
 import { NotHere } from './not-here';
 
 /** A Balita post or an event as residents will see it in the app, with publishing beside it. */
@@ -30,7 +31,7 @@ import { NotHere } from './not-here';
       <div class="wrap" style="gap: var(--s-4); align-items: flex-start">
         <div class="phone" role="img" [attr.aria-label]="'Preview of ' + c.title + ' in the app'">
           <div class="bar">{{ isEvent() ? 'Events' : 'Balita' }}</div>
-          @if (c.img) { <img [src]="c.img" [alt]="c.alt ?? ''" decoding="async" /> }
+          @if (c.img && !retired.test(c.img)) { <img [src]="c.img" [alt]="c.alt ?? ''" decoding="async" /> }
           <div class="in">
             @if (c.tag) { <span class="pill plain tone-blue" style="align-self: flex-start">{{ c.tag }}</span> }
             <h2>{{ c.title }}</h2>
@@ -78,6 +79,7 @@ import { NotHere } from './not-here';
   `],
 })
 export class ContentPreview {
+  protected readonly retired = RETIRED;
   private readonly access = inject(AccessService);
   private readonly pages = inject(PageStore);
   private readonly flow = inject(WorkflowStore);

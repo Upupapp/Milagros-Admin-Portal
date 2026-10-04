@@ -4,6 +4,16 @@ import { fmtDate } from '../core/dates';
 import { Card } from '../core/page-config';
 import { Icon, toneOf } from '../core/ui';
 
+/** Pictures that must not be shown (Paul, Oct 4 2026): portraits come only from official LGU files. */
+export const RETIRED = /(^|\/)img\/(mayor|vice_mayor)\.jpg$/;
+
+/** "Hon. Oscar P. Alba, Jr." -> "OA": titles, middle initials and suffixes are skipped. */
+export function initialsOf(name: string): string {
+  const words = name.replace(/,.*$/, '').split(/\s+/).filter((w) => w && !/^(hon|engr|dr|atty|mr|mrs|ms)\.?$/i.test(w) && !/^[A-Z]\.$/.test(w));
+  const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return pick.map((w) => w[0]!.toUpperCase()).join('') || '?';
+}
+
 /** The cards of a list page (Balita posts, events, banners, officials), in the order residents see them. */
 @Component({
   selector: 'app-card-grid',
@@ -12,7 +22,9 @@ import { Icon, toneOf } from '../core/ui';
     <section class="cards" [attr.aria-label]="label()">
       @for (c of cards(); track $index; let i = $index) {
         <article class="tile rise lift d2">
-          @if (c.img) { <div class="zoom"><img [src]="c.img" [alt]="c.alt ?? ''" loading="lazy" /></div> }
+          @if (shown(c); as src) { <div class="zoom"><img [src]="src" [alt]="c.alt ?? ''" loading="lazy" /></div> }
+          @else if (placeholderOf(c) === 'person') { <div class="ph" role="img" [attr.aria-label]="'No official portrait yet for ' + c.title"><span class="initials">{{ initials(c.title) }}</span></div> }
+          @else if (placeholderOf(c) === 'office') { <div class="ph" role="img" [attr.aria-label]="'No official logo yet for ' + c.title"><app-icon name="building" [size]="32" /></div> }
           <div class="stack" style="gap: var(--s-2); padding: var(--s-3)">
             <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
               @if (c.tag) { <span class="pill plain tone-blue" style="font-weight: 400">{{ c.tag }}</span> }
@@ -43,7 +55,9 @@ import { Icon, toneOf } from '../core/ui';
     .when { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--blue-800); } .body { font-size: var(--fs-sm); line-height: 1.5; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
-    .tile .zoom { aspect-ratio: 16 / 9; } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tile .zoom { aspect-ratio: 16 / 9; }
+    .ph { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--paper); color: var(--slate); }
+    .initials { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--white); border: 1px solid var(--line); font-size: var(--fs-lg); font-weight: 500; color: var(--ink); } .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
   `,
 })
 export class CardGrid {
@@ -55,6 +69,18 @@ export class CardGrid {
   readonly previewBase = input<string[] | null>(null);
   readonly edit = output<number>();
   readonly move = output<{ i: number; by: number }>();
+
+  /** The card's picture, except retired ones (unofficial portraits stay in the repo but are never shown). */
+  protected shown(c: Card): string | null {
+    return c.img && !RETIRED.test(c.img) ? c.img : null;
+  }
+  /** Cards saved in the browser earlier may still name a retired portrait: show initials for those too. */
+  protected placeholderOf(c: Card) {
+    return c.placeholder ?? (c.img && RETIRED.test(c.img) ? 'person' : null);
+  }
+  protected initials(name: string) {
+    return initialsOf(name);
+  }
 
   protected dateOf(c: Card) {
     const e = c.extra ?? {};
