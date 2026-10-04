@@ -95,7 +95,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(approve.disabled).toBe(true);
     expect(approve.classList.contains('off') && !!approve.querySelector('app-icon')).toBe(true);
     expect((find('Flag a requirement') as HTMLButtonElement).disabled).toBe(false);
-    expect(text()).toContain('your access does not include: Approve');
+    expect(text()).toMatch(/your access does not include: Approve(, [A-Z][a-z ]+)*\./);
   });
 
   it('sends the version with a move, and reloads with a clear message when someone else changed the request', async () => {
@@ -144,7 +144,13 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => !!field('ID shown'));
     type(field('ID shown'), 'PhilSys');
     expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
-    type(field('Last 4 digits'), '9012');
+    type(field('Last 4 digits'), '12');
+    expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true); // exactly 4 digits
+    type(field('Last 4 digits'), '9o0-12');
+    expect(field('Last 4 digits')!.value).toBe('9012'); // anything but digits is dropped
+    type(field('Last 4 digits'), '901234');
+    expect(field('Last 4 digits')!.value).toBe('9012');
+    expect(field('Last 4 digits')!.getAttribute('inputmode')).toBe('numeric');
     click('Release', 'button.btn.primary');
     await settle(() => text().includes('The resident was told it was released.'));
     const rel = calls('/staff/requests/req-tawad/transition', 'POST').pop()!.body as Record<string, unknown>;
@@ -255,7 +261,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(buttons()).not.toContain('Claim it');
     expect((find('Start verification') as HTMLButtonElement).disabled).toBe(true);
     expect((find('Reject') as HTMLButtonElement).disabled).toBe(true);
-    expect(text()).toContain('your access does not include: Process, Approve');
+    expect(text()).toContain('your access does not include: Start verification, Reject.'); // every locked step
     (find('Requirements') as HTMLElement).click();
     await settle(() => !!body.querySelector('.req input'));
     expect(Array.from(body.querySelectorAll<HTMLInputElement>('.req input')).every((b) => b.disabled)).toBe(true);
@@ -278,6 +284,25 @@ describe('services from the server (API mode, A3)', () => {
     expect(calls('/catalog/dokyu_barangay_clearance').length).toBe(1);
     expect(text()).toContain('Find a verified resident');
     expect(body.querySelector('a.back')!.getAttribute('href')).toBe('/dokyu/request-queue');
+    const crumbs = body.querySelector('.crumbs')!.textContent!;
+    expect(crumbs).toContain('Request queue');
+    expect(crumbs).not.toContain('Services catalogue');
+  });
+
+  it('shows the Purpose once when the form answer says the same', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
+    r.answers = [...r.answers, { step: 'Clearance Details', key: 'purpose', label: 'Purpose', value: 'Employment' }];
+    const { settle, text, body } = await open('sa', '/requests/dokyu/req-tawad');
+    await settle(() => text().includes('DR-2026-0002'));
+    expect(Array.from(body.querySelectorAll('dl.facts dt')).filter((d) => d.textContent!.trim() === 'Purpose').length).toBe(1);
+  });
+
+  it('keeps a different form Purpose next to the request purpose', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
+    r.answers = [...r.answers, { step: 'Clearance Details', key: 'purpose', label: 'Purpose', value: 'Local Employment' }];
+    const { settle, text, body } = await open('sa', '/requests/dokyu/req-tawad');
+    await settle(() => text().includes('DR-2026-0002'));
+    expect(Array.from(body.querySelectorAll('dl.facts dt')).filter((d) => d.textContent!.trim() === 'Purpose').length).toBe(2);
   });
 
   it('offers no walk-in to someone without Process', async () => {

@@ -51,6 +51,16 @@ button, select, input, textarea { font: inherit; }
 .back { display: inline-flex; align-items: center; gap: var(--s-1); align-self: flex-start; font-size: var(--fs-md); font-weight: 500; color: var(--blue-800); text-decoration: none; } .back:hover { text-decoration: underline; }
 .stack { display: flex; flex-direction: column; }
 .wrap { display: flex; flex-wrap: wrap; }
+/*
+ * Details layout (Ericson, A3):
+ * - Wide detail cards with a 3–4 column grid (resident, household, request Details): the grey label stacks
+ *   above the value (`dl.facts`).
+ * - Narrow cards and side panels (Windows & eligibility, the Next step panel, dialogs): the grey label sits on
+ *   the left and the value on the right (`dl.kv`).
+ * New pages follow the same rule.
+ */
+.kv { margin: 0; display: grid; grid-template-columns: minmax(96px, max-content) 1fr; column-gap: var(--s-3); row-gap: var(--s-2); } .kv > div { display: contents; }
+.kv dt { font-size: var(--fs-sm); color: var(--muted); } .kv dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); overflow-wrap: anywhere; }
 .btn { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-2); text-decoration: none; transition: transform .12s ease, box-shadow .15s ease, filter .15s ease; }
 .btn:hover { box-shadow: 0 6px 16px rgba(11, 23, 48, .14); filter: brightness(1.04); }
 .btn:active { transform: scale(.98); }
