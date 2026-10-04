@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService } from '../../core/access';
+import { AccessService, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { humanDates, manilaDate } from '../../core/residents-api';
@@ -113,7 +113,7 @@ export function requestError(e: unknown): string {
             @case ('payment') {
               <dl class="facts">
                 <div><dt>Fee</dt><dd>{{ d.payment.fee }}{{ d.payment.needs_fee ? ' · not set yet' : '' }}</dd></div>
-                <div><dt>Status</dt><dd>{{ d.payment.paid ? 'Paid · ' + (d.payment.method || '') + (d.payment.reference ? ' · ' + d.payment.reference : '') : 'Not yet paid' }}</dd></div>
+                <div><dt>Status</dt><dd>{{ d.payment.paid ? 'Paid · ' + (d.payment.method || '') + (d.payment.reference ? ' · ' + d.payment.reference : '') : d.payment.method === 'Onsite' ? 'Not yet paid · to be paid at the counter' + (d.payment.reference ? ' (' + d.payment.reference + ')' : '') : 'Not yet paid' }}</dd></div>
               </dl>
               @if (canPay()) {
                 @if (d.payment.needs_fee) {
@@ -128,7 +128,7 @@ export function requestError(e: unknown): string {
                     </label>
                     <button type="button" class="btn primary" [disabled]="busy()" (click)="pay()">Record {{ d.payment.fee }}</button>
                   </div>
-                  <p class="muted">Test payments go through the mock provider; nothing is charged.</p>
+                  <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments go through the mock provider; nothing is charged.' }}</p>
                 }
               }
             }
@@ -325,8 +325,12 @@ export class LiveRequestPage {
   });
   protected readonly canPay = computed(() => {
     const d = this.r();
-    return !!d && d.payment.required && !d.payment.paid && d.can_work && !CLOSED.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
+    const me = this.access.current();
+    // v1.1.5: Onsite requests arrive unpaid; the counter records the payment. Who may is read from the grants.
+    return !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !d.wrong_level && !this.cashierRefused() && canRecordPayment(me, d.kind, d.item);
   });
+  /** The server said no (403 CASHIER_ROLE_REQUIRED): hide the counter action for this person. */
+  protected readonly cashierRefused = signal(false);
 
   protected readonly form = computed<Form>(() => {
     const s = this.step();
@@ -407,7 +411,7 @@ export class LiveRequestPage {
   }
   protected pay() {
     const d = this.r();
-    if (d) void this.write(() => this.api.pay(d.id, this.method()), 'Payment recorded (mock provider). A receipt was issued.', true);
+    if (d) void this.write(() => this.api.pay(d.id, this.method()), this.method() === 'Onsite' ? 'Payment recorded at the counter. The resident\'s receipt was issued.' : 'Payment recorded (mock provider). A receipt was issued.', true);
   }
   protected reissue() {
     const d = this.r();
@@ -443,6 +447,7 @@ export class LiveRequestPage {
         this.changedKeys.set(new Set(diff.map((x) => x.key)));
         this.conflict.set(requestError(e));
       } else {
+        if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
         this.problem.set(requestError(e));
         if (e instanceof ApiError && (e.code === 'ILLEGAL_TRANSITION' || e.code === 'ALREADY_CLAIMED')) {
           this.step.set(null);

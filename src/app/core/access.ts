@@ -58,6 +58,16 @@ export function can(p: Person, tabKey: string, item: string, action: string): bo
   return p.tabs[tabKey]?.items[item]?.includes(action) ?? false;
 }
 
+/**
+ * Who may record a counter payment (Onsite cash, or GCash/Maya at the counter) or mark a pending one paid: read from
+ * the grants, not from role names. v1.1.5: Process on the request's item, or Reconcile on Payments. The server has the
+ * last word (v1.1.6 narrows it to the Treasurer roles and answers anyone else `403 CASHIER_ROLE_REQUIRED`, which the
+ * pages then treat as "not for you" and hide the action).
+ */
+export function canRecordPayment(p: Person, kind: string, item: string): boolean {
+  return can(p, kind, item, 'Process') || can(p, 'payments', 'Transactions', 'Reconcile');
+}
+
 /** Barangays whose data the person may see; `null` means all 27. */
 export function visibleBarangays(p: Person, tab?: Tab): string[] | null {
   if (p.superAdmin || p.scope === 'lgu') return null;

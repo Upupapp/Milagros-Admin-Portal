@@ -1,4 +1,4 @@
-import { PEOPLE, can, canOpenSub, canOpenTab, itemsOf, toggleAction, visibleBarangays } from './access';
+import { PEOPLE, can, canOpenSub, canRecordPayment, canOpenTab, itemsOf, toggleAction, visibleBarangays } from './access';
 import { TABS, tabByKey } from './nav';
 
 const by = (id: string) => PEOPLE.find((p) => p.id === id)!;
@@ -58,5 +58,15 @@ describe('access model', () => {
     expect(itemsOf(tabByKey('tulong')!)).toContain('ERPAT');
     expect(itemsOf(tabByKey('digital-id')!)).toHaveLength(15);
     expect(itemsOf(tabByKey('payments')!)).toEqual(['Transactions', 'Payment methods', 'Reconciliation']);
+  });
+
+  it('reads who records counter payments from the grants: Process on the item, or Reconcile on Payments (v1.1.5)', () => {
+    expect(canRecordPayment(by('sa'), 'dokyu', 'Barangay Clearance')).toBe(true);
+    expect(canRecordPayment(by('editor1'), 'dokyu', 'Barangay Clearance')).toBe(false);
+    const cashier = { ...by('editor1'), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile'] } } } };
+    expect(canRecordPayment(cashier, 'dokyu', 'Cedula')).toBe(true);
+    const clerk = { ...by('editor1'), tabs: { dokyu: { subs: ['requests'], items: { Cedula: ['View', 'Process'] } } } };
+    expect(canRecordPayment(clerk, 'dokyu', 'Cedula')).toBe(true);
+    expect(canRecordPayment(clerk, 'dokyu', 'Barangay Clearance')).toBe(false);
   });
 });

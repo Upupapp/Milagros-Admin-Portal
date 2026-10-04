@@ -47,6 +47,7 @@ const COPY: Record<string, string> = {
   NO_ACCESS: 'You do not have access to this.',
   MISSING_ACTION: 'Your access does not include this action.',
   OUT_OF_SCOPE: 'This record belongs to a barangay outside your access.',
+  CASHIER_ROLE_REQUIRED: 'Only the Treasurer\'s office records payments. Ask a cashier to record it.',
   VIEW_AS_FORBIDDEN: 'Only the Super Admin can view the portal as someone else.',
   VERSION_CONFLICT: 'Someone else changed this record. Reload it and try again.',
   ROLE_BUILT_IN: 'This is a built-in role, so it cannot be deleted. Change it instead.',

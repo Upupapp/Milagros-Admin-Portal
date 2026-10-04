@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
@@ -46,7 +46,7 @@ const PAGE = 50;
               <td><span [class]="'pill tone-' + tone(p.status)">{{ label(p.status) }}</span></td>
               <td>{{ date(p.paid_at || p.created_at) }}</td>
               <td style="text-align: right; white-space: nowrap">
-                @if (p.status === 'pending' && p.provider === 'counter') { <button type="button" class="btn small" [disabled]="busy()" (click)="markPaid(p)">Mark paid</button> }
+                @if (p.status === 'pending' && p.provider === 'counter' && canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="markPaid(p)">Mark paid</button> }
                 @if (p.status === 'paid' && canRefund()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="reason.set(''); refunding.set(p)">Refund</button> }
               </td>
             </tr>
@@ -133,6 +133,12 @@ export class LivePayments {
     if (c) void this.load(c);
   }
 
+  /** Counter payments: who may mark one paid comes from the grants; a 403 CASHIER_ROLE_REQUIRED hides it (v1.1.6). */
+  protected readonly cashierRefused = signal(false);
+  protected canMark(p: Payment) {
+    const me = this.access.current();
+    return !!me && !this.cashierRefused() && canRecordPayment(me, this.kindOf(p), p.item);
+  }
   protected markPaid(p: Payment) {
     void this.write(() => this.api.markPaid(p.id), p.ref + ' marked paid. The request has its receipt.');
   }
@@ -151,6 +157,7 @@ export class LivePayments {
       this.notice.set(done);
     } catch (e) {
       this.refunding.set(null);
+      if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
       this.problem.set(isConflict(e) ? 'Someone else changed this payment. The list has been reloaded.' : e instanceof ApiError && e.status === 409 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
       if (isConflict(e) || (e instanceof ApiError && e.status === 409)) await this.load();
     } finally {

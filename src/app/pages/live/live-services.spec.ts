@@ -117,6 +117,20 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('Under Verification');
   });
 
+  it('shows an Onsite app request as unpaid and records it at the counter; a 403 CASHIER_ROLE_REQUIRED hides the action (v1.1.5)', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
+    r.payment = { ...r.payment, method: 'Onsite', reference: 'DR-2026-0002' };
+    const { settle, text, click, find } = await open('sa', '/requests/dokyu/req-tawad');
+    await settle(() => text().includes('DR-2026-0002'));
+    click('Payment');
+    expect(text()).toContain('Not yet paid · to be paid at the counter (DR-2026-0002)');
+    expect(text()).toContain('Record it once the resident has paid in cash');
+    api.on((c) => (c.path === '/staff/requests/req-tawad/payment' ? envelope(403, 'CASHIER_ROLE_REQUIRED', 'Cashier only') : undefined), true);
+    click(/^Record ₱50\.00$/);
+    await settle(() => text().includes("Only the Treasurer's office records payments."));
+    expect(find(/^Record ₱50\.00$/)).toBeFalsy();
+  });
+
   it('blocks Approve until requirements are ticked, records the payment, and releases with an ID check', async () => {
     const { settle, text, find, click, body, field, type } = await open('sa', '/requests/dokyu/req-tawad');
     await settle(() => text().includes('DR-2026-0002'));
@@ -136,7 +150,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('Record the payment first.');
     click('Payment');
     click(/^Record ₱50\.00$/);
-    await settle(() => text().includes('Payment recorded (mock provider)'));
+    await settle(() => text().includes('Payment recorded at the counter.'));
     expect(calls('/staff/requests/req-tawad/payment', 'POST')[0].body).toMatchObject({ method: 'Onsite' });
     click('Mark to release');
     click('Mark to release', 'button.btn.primary');
