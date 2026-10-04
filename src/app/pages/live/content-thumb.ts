@@ -55,10 +55,19 @@ export class ContentThumb {
     });
   }
 
+  /** A link that fails (usually expired) is signed again once; if that fails too, the parent reloads the item. */
+  private retried = '';
   protected failed() {
     this.src.set('');
     const id = this.fileId();
-    if (id) this.ask(id);
+    if (!id) return;
+    if (this.retried !== id) {
+      this.retried = id;
+      this.images.forget(id);
+      void this.images.url(id).then((u) => (this.fileId() === id ? this.src.set(u) : undefined)).catch(() => this.ask(id));
+      return;
+    }
+    this.ask(id);
   }
 
   /** Once per link: ask the parent for a fresh copy of the item. */

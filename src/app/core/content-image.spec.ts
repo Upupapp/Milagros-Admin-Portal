@@ -29,12 +29,36 @@ describe('content image adapter', () => {
     expect(AREAS['posters'].image!.purpose).toBe('poster');
   });
 
-  it('puts server-built picture links on the configured API origin', () => {
-    TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://portal.test/api/v1' } }] });
+  it('uses signed links as the server built them when the API is on another site (v1.1.5)', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.milagros.test/api/v1' } }] });
     const images = TestBed.inject(ContentImages);
-    expect(images.resolve('/api/v1/public-files/a')).toBe('http://portal.test/api/v1/public-files/a');
-    expect(images.resolve('http://127.0.0.1:3100/api/v1/files/b/raw?exp=1&sig=x')).toBe('http://portal.test/api/v1/files/b/raw?exp=1&sig=x');
+    expect(images.resolve('/api/v1/public-files/a')).toBe('https://api.milagros.test/api/v1/public-files/a');
+    expect(images.resolve('https://api.milagros.test/api/v1/files/b/raw?exp=1&sig=x')).toBe('https://api.milagros.test/api/v1/files/b/raw?exp=1&sig=x');
     expect(images.resolve('https://cdn.example/c.jpg')).toBe('https://cdn.example/c.jpg');
+  });
+
+  it('keeps signed links on the portal origin when the API is proxied through it', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: location.origin + '/api/v1' } }] });
+    const images = TestBed.inject(ContentImages);
+    expect(images.resolve('http://127.0.0.1:3100/api/v1/files/b/raw?exp=1&sig=x')).toBe(location.origin + '/api/v1/files/b/raw?exp=1&sig=x');
+  });
+
+  it('signs a new link once the cached one is past expires_at, or after forget()', async () => {
+    let n = 0;
+    const exp = [new Date(Date.now() + 10_000).toISOString(), new Date(Date.now() + 600_000).toISOString(), new Date(Date.now() + 600_000).toISOString()];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const i = n++;
+      return new Response(JSON.stringify({ url: 'https://api.milagros.test/api/v1/files/f/raw?sig=' + i, expires_at: exp[i] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.milagros.test/api/v1' } }] });
+    const images = TestBed.inject(ContentImages);
+    expect(await images.url('f')).toContain('sig=0'); // expires within 30 s: not reused
+    expect(await images.url('f')).toContain('sig=1');
+    expect(await images.url('f')).toContain('sig=1'); // cached
+    images.forget('f');
+    expect(await images.url('f')).toContain('sig=2');
+    for (const c of fetchSpy.mock.calls) expect((c[1] as RequestInit | undefined)?.credentials).not.toBe('include');
+    fetchSpy.mockRestore();
   });
 
   it('works out the centred crop for each app shape (v1.1.4), leaving pictures that fit alone', () => {

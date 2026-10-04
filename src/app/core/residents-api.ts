@@ -297,10 +297,6 @@ export class ResidentsApi {
     return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/reopen', { reason });
   }
 
-  /** A short-lived signed URL for a private file (ID scan, selfie). */
-  fileUrl(fileId: string) {
-    return this.api.get<{ url: string }>('/files/' + this.id(fileId) + '/url');
-  }
 }
 
 /**

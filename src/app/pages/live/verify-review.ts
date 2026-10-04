@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
+import { ContentImages } from '../../core/content-image';
 import { ResidentsApi, VerificationDetail, manilaDate, statusTone, verificationLabel } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
@@ -52,7 +53,7 @@ import { NotHere } from '../not-here';
           <div class="wrap" style="gap: var(--s-3)">
             @for (ph of photos(); track ph.label) {
               <figure class="photo"><figcaption class="muted">{{ ph.label }}</figcaption>
-                @if (ph.url) { <img [src]="ph.url" [alt]="ph.label + ' of ' + d.resident.name" /> } @else { <span class="muted">{{ ph.id ? 'Loading…' : 'Not uploaded' }}</span> }
+                @if (ph.url) { <img [src]="ph.url" [alt]="ph.label + ' of ' + d.resident.name" (error)="photoFailed(ph.id)" /> } @else { <span class="muted">{{ ph.id ? 'Loading…' : 'Not uploaded' }}</span> }
               </figure>
             }
           </div>
@@ -121,6 +122,7 @@ export class LiveVerifyReview {
   private readonly route = inject(ActivatedRoute);
   private readonly access = inject(AccessService);
   private readonly api = inject(ResidentsApi);
+  private readonly images = inject(ContentImages);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   protected readonly v = signal<VerificationDetail | null>(null);
   protected readonly error = signal('');
@@ -178,13 +180,31 @@ export class LiveVerifyReview {
       this.v.set(d);
       this.ticked.set({ ...(d.submission.checks ?? {}) });
       for (const fid of [d.submission.id_scan_file_id, d.submission.selfie_file_id]) {
-        if (fid && !this.urls()[fid]) this.api.fileUrl(fid).then((r) => this.urls.update((u) => ({ ...u, [fid]: r.url }))).catch(() => {});
+        if (fid && !this.urls()[fid]) void this.sign(fid);
       }
     } catch (e) {
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no verification with this link.' : describeError(e));
       else this.error.set(describeError(e));
     }
   }
+
+  /** Signed links come from ContentImages: used as built, refreshed after `expires_at` or when one fails to load. */
+  private async sign(fid: string) {
+    try {
+      const url = await this.images.url(fid);
+      this.urls.update((u) => ({ ...u, [fid]: url }));
+    } catch {
+      // The placeholder stays.
+    }
+  }
+  protected photoFailed(fid: string | null) {
+    if (!fid || this.retried.has(fid)) return;
+    this.retried.add(fid);
+    this.images.forget(fid);
+    this.urls.update((u) => ({ ...u, [fid]: '' }));
+    void this.sign(fid);
+  }
+  private readonly retried = new Set<string>();
 
   protected checksOf(step: string) {
     return (this.v()?.checks ?? []).filter((c) => c.step === step);

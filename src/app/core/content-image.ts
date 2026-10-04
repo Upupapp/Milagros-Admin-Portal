@@ -159,28 +159,37 @@ export class ContentImages {
   private readonly api = inject(ApiClient);
   private readonly urls = new Map<string, { url: string; until: number }>();
 
-  /** A URL the browser can show, cached until shortly before it expires. */
+  /**
+   * A URL the browser can show, cached until shortly before its `expires_at`; after that a fresh one is asked for.
+   * v1.1.5: the signed `url` is used as the server built it (on `PUBLIC_BASE_URL`), loaded by `<img>` or links with no
+   * credentials (no cookies are involved: the signature is in the query). The server now serves the bytes
+   * cross-site to the portal origins in its `CORS_ORIGINS`.
+   */
   async url(fileId: string): Promise<string> {
     if (isImageUrl(fileId)) return this.resolve(fileId);
     const hit = this.urls.get(fileId);
     if (hit && hit.until > Date.now()) return hit.url;
-    const r = await this.api.get<{ url: string; path: string; expires_at: string }>('/files/' + encodeURIComponent(fileId) + '/url');
-    // Same origin as the API calls (the portal may reach the API through a proxy).
-    const apiBase = new URL(this.api.url('/'), typeof location !== 'undefined' ? location.href : 'http://localhost/');
-    const url = r.path ? new URL(r.path, apiBase.origin).toString() : r.url;
+    const r = await this.api.get<{ url?: string; path?: string; expires_at: string }>('/files/' + encodeURIComponent(fileId) + '/url');
+    const url = this.resolve(r.url || r.path || '');
     this.urls.set(fileId, { url, until: Date.parse(r.expires_at) - 30_000 || Date.now() + 60_000 });
     return url;
   }
 
+  /** Drops a cached link (it failed to load or has expired), so the next `url()` signs a new one. */
+  forget(fileId: string) {
+    this.urls.delete(fileId);
+  }
+
   /**
-   * Picture links go through the API address the portal is configured with. A root-relative path
-   * (`/api/v1/public-files/…`) is put on that origin; an absolute signed link the server built from its own host
-   * (`http://127.0.0.1:3100/api/v1/files/…/raw?sig=…`) keeps its path and query but uses that origin too, because the
-   * server marks files same-site only (Cross-Origin-Resource-Policy), so a link on another host is blocked.
+   * Where to load a server picture link from. A root-relative path (`/api/v1/public-files/…`) goes on the API origin.
+   * An absolute link is used as is, except when the portal reaches the API through its own origin (a same-origin
+   * proxy, as in local runs): then a link on the API's own path keeps its path and query on that origin.
    */
   resolve(url: string): string {
-    const apiBase = new URL(this.api.url('/'), typeof location !== 'undefined' ? location.href : 'http://localhost/');
+    const here = typeof location !== 'undefined' ? location.href : 'http://localhost/';
+    const apiBase = new URL(this.api.url('/'), here);
     if (url.startsWith('/') && !url.startsWith('//')) return new URL(url, apiBase.origin).toString();
+    if (apiBase.origin !== new URL(here).origin) return url;
     try {
       const u = new URL(url);
       const prefix = apiBase.pathname.replace(/\/$/, '');
