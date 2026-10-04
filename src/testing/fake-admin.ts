@@ -7,15 +7,15 @@ import { STAFF_ME } from './staff-me.fixtures';
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
 const T0 = '2026-09-20T01:00:00.000Z';
 
-/** Starting rows for the A5 lists, shaped like backend 1.1.4 replies (no version on FAQ, templates, retention). */
+/** Starting rows for the A5 lists, shaped like backend 1.1.5 replies (every editable row has a `version`; 0 = a retention rule never set). */
 export const ADMIN = (): Record<string, ContentItem[]> => ({
   offices: [{ id: 'o1', name: "Mayor's Office", subtitle: 'Executive', head_name: 'Hon. N. Magbalon', head_title: 'Municipal Mayor', location: 'Government Center', phone: '0917 000 0000', email: null, sort: 0, shown: true, updated_at: T0, version: 1 }],
   faq: [
-    { id: 'q1', section: 'Accounts', question: 'How do I verify my account?', answer: 'Visit your barangay hall with a valid ID.', status: 'Published', sort: 0, updated_at: T0, edited_by: 'Super Admin' },
-    { id: 'q2', section: 'Payments', question: 'Can I pay with GCash?', answer: 'Yes, through the app checkout.', status: 'Draft', sort: 1, updated_at: T0, edited_by: null },
+    { id: 'q1', section: 'Accounts', question: 'How do I verify my account?', answer: 'Visit your barangay hall with a valid ID.', status: 'Published', sort: 0, updated_at: T0, edited_by: 'Super Admin', version: 1 },
+    { id: 'q2', section: 'Payments', question: 'Can I pay with GCash?', answer: 'Yes, through the app checkout.', status: 'Draft', sort: 1, updated_at: T0, edited_by: null, version: 1 },
   ],
-  templates: [{ key: 'request.released', name: 'Request released', when: 'A request is released', title: 'Ready: {title}', body: '{body}', status: 'Active', updated_at: T0, edited_by: null } as unknown as ContentItem], // keyed by `key`, no id
-  retention: [{ record: 'audit_log', label: 'Audit log', keep_days: 1825, action: 'archive', basis: 'NPC Circular 2023-06', status: 'Active', set_at: null, set_by: null } as unknown as ContentItem], // keyed by `record`
+  templates: [{ key: 'request.released', name: 'Request released', when: 'A request is released', title: 'Ready: {title}', body: '{body}', status: 'Active', updated_at: T0, edited_by: null, version: 1 } as unknown as ContentItem], // keyed by `key`, no id
+  retention: [{ record: 'audit_log', label: 'Audit log', keep_days: 1825, action: 'archive', basis: 'NPC Circular 2023-06', status: 'Active', set_at: null, set_by: null, version: 0 } as unknown as ContentItem], // keyed by `record`; 0 = never set
   privacy: [{ id: 'pr1', ref: 'PRV-2026-0001', type: 'access', type_label: 'Copy of my data', name: 'Rosario Villanueva', barangay: 'Tawad', details: 'Please send my data.', status: 'Pending Review', due_at: '2026-10-20T00:00:00.000Z', overdue: false, handled_by: null, history: [], updated_at: T0, version: 1 }],
   roles: [
     { key: 'mswdo-staff', title: 'MSWDO staff', office: 'MSWDO', group: 'Social welfare', level: 'Staff', basis: 'RA 7160', listed: true, scope: 'barangay', note: null, grant: { tulong: { subs: ['applications'], items: {} } }, holders: [{ name: 'MSWDO Staff 2' }], version: 1, built_in: true, customized_at: null },
@@ -25,10 +25,10 @@ export const ADMIN = (): Record<string, ContentItem[]> => ({
 });
 
 const PATHS: Record<string, { col: string; tab: string; item: string; idKey?: string; one?: boolean; versioned?: boolean }> = {
-  '/staff/directory/offices': { col: 'offices', tab: 'directory', item: 'Offices & heads' },
-  '/staff/faq': { col: 'faq', tab: 'support', item: 'Help & FAQ' },
-  '/staff/notification-templates': { col: 'templates', tab: 'notifications', item: 'Templates', idKey: 'key' },
-  '/staff/settings/retention': { col: 'retention', tab: 'settings', item: 'Data retention', idKey: 'record' },
+  '/staff/directory/offices': { col: 'offices', tab: 'directory', item: 'Offices & heads', one: true, versioned: true },
+  '/staff/faq': { col: 'faq', tab: 'support', item: 'Help & FAQ', versioned: true },
+  '/staff/notification-templates': { col: 'templates', tab: 'notifications', item: 'Templates', idKey: 'key', versioned: true },
+  '/staff/settings/retention': { col: 'retention', tab: 'settings', item: 'Data retention', idKey: 'record', versioned: true },
   '/staff/privacy-requests': { col: 'privacy', tab: 'support', item: 'Privacy requests', one: true, versioned: true },
   '/staff/roles': { col: 'roles', tab: 'access', item: 'Roles', idKey: 'key', versioned: true },
   '/staff/settings/barangays': { col: 'barangays', tab: 'settings', item: 'Barangays' },
@@ -55,6 +55,7 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     standard: DAYS.map((d, i) => (i < 4 ? day(d, '07:00', '18:00') : day(d, null, null))),
     five_day: DAYS.map((d, i) => (i < 5 ? day(d, '08:00', '17:00') : day(d, null, null))),
   };
+  const hourVersions: Record<string, number> = { standard: 7, five_day: 7 };
   const branding = { app_name: 'Milagros', brand_line: 'Munisipalidad ng Milagros, Masbate', primary_color: '#1D4ED8', seal_file_id: null as string | null, seal_approved: false };
   const uploads: { id: string; purpose: string }[] = [];
   const users = [
@@ -120,11 +121,16 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
       return { status: 200, body: structuredClone(u) };
     }
     // A5 settings: office hours and branding (no version: plain PUT), seal uploads (portrait).
-    if (c.path === '/staff/directory/hours' && c.method === 'GET') return { status: 200, body: structuredClone(hours) };
+    // v1.1.5: each week has a version (`versions` on the GET, single GET per schedule, PUT checks expected_version).
+    if (c.path === '/staff/directory/hours' && c.method === 'GET') return { status: 200, body: { ...structuredClone(hours), versions: { ...hourVersions } } };
     const hm = /^\/staff\/directory\/hours\/(standard|five_day)$/.exec(c.path);
+    if (hm && c.method === 'GET') return { status: 200, body: { schedule: hm[1], days: structuredClone(hours[hm[1]]), version: hourVersions[hm[1]] } };
     if (hm && c.method === 'PUT') {
-      hours[hm[1]] = ((c.body as { days: { day: string; open: string | null; close: string | null }[] }).days).map((d) => day(d.day, d.open, d.close));
-      return { status: 200, body: { schedule: hm[1], days: hours[hm[1]] } };
+      const hb = c.body as { days: { day: string; open: string | null; close: string | null }[]; expected_version?: number };
+      if (hb.expected_version !== undefined && hb.expected_version !== hourVersions[hm[1]]) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed these hours', { details: { expected: hb.expected_version, actual: hourVersions[hm[1]] } });
+      hours[hm[1]] = hb.days.map((d) => day(d.day, d.open, d.close));
+      hourVersions[hm[1]] += 1;
+      return { status: 200, body: { schedule: hm[1], days: hours[hm[1]], version: hourVersions[hm[1]] } };
     }
     if (c.path === '/staff/settings/branding' && c.method === 'GET') return { status: 200, body: { ...branding } };
     if (c.path === '/staff/settings/branding' && c.method === 'PUT') {
@@ -188,6 +194,7 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
   return {
     db,
     hours,
+    hourVersions,
     branding,
     users,
     broadcasts,

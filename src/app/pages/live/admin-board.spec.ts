@@ -51,19 +51,19 @@ describe('A5 admin lists from the server (API mode)', () => {
     sessionStorage.clear();
   });
 
-  it('edits a FAQ answer: reads the list again first, sends no expected_version', async () => {
+  it('edits a FAQ answer with expected_version and no re-read first (v1.1.5)', async () => {
     const { settle, text, click, type } = await open('sa', '/support/help-and-faq');
     await settle(() => text().includes('How do I verify my account?'));
     click('How do I verify my account?');
     click('Edit');
     type('Answer', 'Visit your barangay hall with one valid ID and a selfie.');
-    const before = calls('/staff/faq').length;
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/faq').length).toBeGreaterThan(before); // the re-read before writing
+    const order = api.calls.map((c) => c.method + ' ' + c.path);
+    expect(order.slice(0, order.indexOf('PATCH /staff/faq/q1')).filter((x) => x === 'GET /staff/faq').length).toBe(1); // only the page load: no re-read before writing
     const sent = calls('/staff/faq/q1', 'PATCH')[0].body as Record<string, unknown>;
     expect(sent['answer']).toBe('Visit your barangay hall with one valid ID and a selfie.');
-    expect(sent).not.toHaveProperty('expected_version');
+    expect(sent['expected_version']).toBe(1);
   });
 
   it('stops with the yellow warning when someone else changed the FAQ entry first', async () => {
@@ -75,7 +75,7 @@ describe('A5 admin lists from the server (API mode)', () => {
     type('Question', 'How do I get verified?');
     click('Save changes');
     await settle(() => !!body.querySelector('.note.warn'));
-    expect(calls('/staff/faq/q1', 'PATCH').length).toBe(0);
+    expect(calls('/staff/faq/q1', 'PATCH').length).toBe(1); // 409 VERSION_CONFLICT, then reloaded from the list
     expect(text()).toContain('Updated');
   });
 
@@ -87,7 +87,7 @@ describe('A5 admin lists from the server (API mode)', () => {
     type('Title', 'Ready for pickup: {title}');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/notification-templates/request.released', 'PATCH')[0].body).toMatchObject({ title: 'Ready for pickup: {title}' });
+    expect(calls('/staff/notification-templates/request.released', 'PATCH')[0].body).toMatchObject({ title: 'Ready for pickup: {title}', expected_version: 1 });
     expect(fa.db['templates'][0]['title']).toBe('Ready for pickup: {title}');
   });
 
@@ -99,7 +99,28 @@ describe('A5 admin lists from the server (API mode)', () => {
     type('Keep for', '3650');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/settings/retention/audit_log', 'PUT')[0].body).toMatchObject({ keep_days: 3650, action: 'archive' });
+    expect(calls('/staff/settings/retention/audit_log', 'PUT')[0].body).toMatchObject({ keep_days: 3650, action: 'archive', expected_version: 0 }); // 0 = never set (v1.1.5)
+  });
+
+  it('edits an office with expected_version; a 409 reloads it with the single GET and tags the change (v1.1.5)', async () => {
+    const { body, settle, text, click, type } = await open('sa', '/directory/offices-and-heads');
+    await settle(() => text().includes("Mayor's Office"));
+    click("Mayor's Office");
+    click('Edit');
+    fa.touch('offices', 'o1', { phone: '0917 111 2222' });
+    type('Head title', 'Local Chief Executive');
+    const lists = calls('/staff/directory/offices').length;
+    const at = api.calls.length;
+    const ones = calls('/staff/directory/offices/o1', 'GET').length;
+    click('Save changes');
+    await settle(() => !!body.querySelector('.note.warn'));
+    expect(calls('/staff/directory/offices/o1', 'PATCH')[0].body).toMatchObject({ head_title: 'Local Chief Executive', expected_version: 1 });
+    expect(calls('/staff/directory/offices/o1', 'GET').length).toBe(ones + 1); // reloaded with the single GET
+    const order = api.calls.slice(at).map((c) => c.method + ' ' + c.path);
+    expect(order[0]).toBe('PATCH /staff/directory/offices/o1'); // straight to the write: no re-read first
+    expect(calls('/staff/directory/offices').length).toBe(lists + 1); // the table refreshes after the conflict
+    expect(text()).toContain('0917 111 2222');
+    expect(text()).toContain('Updated');
   });
 
   it('marks a privacy request verified with a note, then shows it after the reload', async () => {

@@ -76,9 +76,7 @@ export function isVersionConflict(e: unknown): boolean {
 }
 
 export interface GuardOpts {
-  /** Read the record again before writing (no version on the server). */
-  reread?: boolean;
-  /** With `reread`: has a single GET (else the list is read). Version-guarded lists always have one (v1.1.3). */
+  /** Has a single GET (`path/:id`); kept for callers, the conflict reload uses it unless `listOnly`. */
   hasOne?: boolean;
   /** Rows are identified by this field instead of `id`. */
   idKey?: string;
@@ -117,8 +115,8 @@ export class ContentApi {
     if (body) return this.api.post<ContentItem>(url, withVersion(body, expectedVersion));
     return this.api.post<ContentItem>(url, {}, expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {});
   }
-  put(path: string, id: string, body: unknown): Promise<ContentItem> {
-    return this.api.put<ContentItem>(path + '/' + encodeURIComponent(id), body);
+  put(path: string, id: string, body: Record<string, unknown>, expectedVersion?: number): Promise<ContentItem> {
+    return this.api.put<ContentItem>(path + '/' + encodeURIComponent(id), withVersion(body, expectedVersion));
   }
   remove(path: string, id: string, expectedVersion?: number): Promise<unknown> {
     return this.api.delete(path + '/' + encodeURIComponent(id), expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {});
@@ -139,12 +137,8 @@ export class ContentApi {
    * {@link StaleError} says what changed (or that it is gone).
    */
   async guarded<T>(path: string, seen: ContentItem, write: () => Promise<T>, opts: GuardOpts = {}): Promise<T> {
-    const again = () => ((opts.reread && !opts.hasOne) || opts.listOnly ? this.fromList(path, seen.id, opts) : this.fresh(path, seen.id));
-    if (opts.reread) {
-      // No version on the server for these: read again just before writing (check-then-write; a backend need).
-      const now = opts.hasOne ? await this.fresh(path, seen.id) : await this.fromList(path, seen.id, opts);
-      if (!now || stamp(now) !== stamp(seen)) throw new StaleError(now, changedFields(seen, now));
-    }
+    // v1.1.5: every guarded list takes expected_version, so nothing is read before the write; only a 409/404 reloads.
+    const again = () => (opts.listOnly ? this.fromList(path, seen.id, opts) : this.fresh(path, seen.id));
     try {
       return await write();
     } catch (e) {

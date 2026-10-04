@@ -67,6 +67,8 @@ describe('A5 office hours and branding (API mode)', () => {
     const days = (calls('/staff/directory/hours/standard', 'PUT')[0].body as { days: { day: string; open: string | null }[] }).days;
     expect(days.length).toBe(7);
     expect(days[4]).toEqual({ day: 'Friday', open: '08:00', close: '17:00' });
+    expect((calls('/staff/directory/hours/standard', 'PUT')[0].body as Record<string, unknown>)['expected_version']).toBe(7); // v1.1.5 week version
+    expect(calls('/staff/directory/hours').length).toBe(1); // no re-read before writing
     expect(body.querySelector('section[aria-label="4-day work week"] dl.kv')!.textContent).toContain('08:00 – 17:00');
   });
 
@@ -76,9 +78,11 @@ describe('A5 office hours and branding (API mode)', () => {
     const card = body.querySelector('section[aria-label="4-day work week"]')!;
     click('Change hours', card);
     fa.hours['standard'][0] = { day: 'Monday', open: '06:00', close: '18:00', closed: false, label: '06:00 – 18:00' };
+    fa.hourVersions['standard'] += 1; // someone else saved the week (v1.1.5 week version)
     click('Save hours', card);
     await settle(() => !!body.querySelector('.note.warn'));
-    expect(calls('/staff/directory/hours/standard', 'PUT').length).toBe(0);
+    expect(calls('/staff/directory/hours/standard', 'PUT').length).toBe(1); // the server said 409 VERSION_CONFLICT
+    expect(calls('/staff/directory/hours/standard', 'GET').length).toBe(1); // reloaded with the single GET
     const monday = Array.from(body.querySelectorAll('section[aria-label="4-day work week"] dl.kv > div')).find((d) => d.textContent!.includes('Monday'))!;
     expect(monday.querySelector('.pill.tone-gold')!.textContent).toBe('Updated');
   });

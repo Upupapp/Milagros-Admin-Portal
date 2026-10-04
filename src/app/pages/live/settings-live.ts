@@ -1,14 +1,17 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccessService, can } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { isVersionConflict } from '../../core/content-api';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export interface HoursDay { day: string; open: string | null; close: string | null; closed?: boolean; label?: string }
-export type Hours = Record<'standard' | 'five_day', HoursDay[]>;
-export const SCHEDULES: { key: keyof Hours; name: string; hint: string }[] = [
+export type Schedule = 'standard' | 'five_day';
+/** `GET /staff/directory/hours`; v1.1.5 adds each week's `versions` (sent back as `expected_version`). */
+export type Hours = Record<Schedule, HoursDay[]> & { versions?: Partial<Record<Schedule, number>> };
+export const SCHEDULES: { key: Schedule; name: string; hint: string }[] = [
   { key: 'standard', name: '4-day work week', hint: 'The schedule offices use now (Monday to Thursday).' },
   { key: 'five_day', name: '5-day work week', hint: 'Used when the LGU goes back to five days.' },
 ];
@@ -89,7 +92,7 @@ export class LiveHours {
   protected readonly conflict = signal('');
   protected readonly updated = signal<ReadonlySet<string>>(new Set());
   protected readonly busy = signal(false);
-  protected readonly editing = signal<keyof Hours | null>(null);
+  protected readonly editing = signal<Schedule | null>(null);
   protected readonly draft = signal<HoursDay[]>([]);
   protected readonly canEdit = computed(() => {
     const me = this.access.current();
@@ -123,7 +126,7 @@ export class LiveHours {
   protected label(d: HoursDay) {
     return d.label ?? (d.open && d.close ? d.open + ' – ' + d.close : 'No office hours');
   }
-  protected open(key: keyof Hours) {
+  protected open(key: Schedule) {
     this.clear();
     this.draft.set(DAYS.map((day) => {
       const d = this.hours()?.[key].find((x) => x.day === day);
@@ -144,30 +147,34 @@ export class LiveHours {
     this.updated.set(new Set());
   }
 
-  protected async save(key: keyof Hours) {
+  protected async save(key: Schedule) {
     const seen = this.hours()?.[key];
+    const version = this.hours()?.versions?.[key];
     this.busy.set(true);
     this.clear();
     try {
-      const now = await this.api.get<Hours>('/staff/directory/hours');
-      if (!sameDays(seen, now[key])) {
-        this.hours.set(now);
-        this.editing.set(null);
-        this.updated.set(new Set(now[key].filter((d) => !sameDays([d], seen?.filter((x) => x.day === d.day))).map((d) => key + ':' + d.day)));
-        this.conflict.set('Someone else changed these hours while you had them open. Their hours are shown with the changed days tagged Updated; check them and try again.');
-        return;
-      }
-      const r = await this.api.put<{ schedule: string; days: HoursDay[] }>('/staff/directory/hours/' + key, { days: this.draft().map((d) => ({ day: d.day, open: d.open, close: d.open === null ? null : d.close })) });
-      this.hours.set({ ...now, [key]: r.days });
+      // v1.1.5: the week's version goes with the PUT; a 409 VERSION_CONFLICT means someone else saved first.
+      const body = { days: this.draft().map((d) => ({ day: d.day, open: d.open, close: d.open === null ? null : d.close })), ...(typeof version === 'number' ? { expected_version: version } : {}) };
+      const r = await this.api.put<Week>('/staff/directory/hours/' + key, body);
+      this.hours.update((h) => (h ? { ...h, [key]: r.days, versions: { ...h.versions, [key]: r.version } } : h));
       this.editing.set(null);
       this.notice.set('Office hours saved. The app shows them straight away.');
     } catch (e) {
-      this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
+      if (isVersionConflict(e)) {
+        const now = await this.api.get<Week>('/staff/directory/hours/' + key).catch(() => null);
+        if (now) this.hours.update((h) => (h ? { ...h, [key]: now.days, versions: { ...h.versions, [key]: now.version } } : h));
+        this.editing.set(null);
+        this.updated.set(new Set((now?.days ?? []).filter((d) => !sameDays([d], seen?.filter((x) => x.day === d.day))).map((d) => key + ':' + d.day)));
+        this.conflict.set('Someone else changed these hours while you had them open. Their hours are shown with the changed days tagged Updated; check them and try again.');
+      } else this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
     } finally {
       this.busy.set(false);
     }
   }
 }
+
+/** One schedule from `GET`/`PUT /staff/directory/hours/:schedule` (v1.1.5), with its week version. */
+interface Week { schedule: string; days: HoursDay[]; version: number }
 
 export interface Branding { app_name: string; brand_line: string; primary_color: string; seal_file_id: string | null; seal_approved: boolean }
 /** The official Milagros seal shipped with the portal (downscaled only); used while no seal file is set. */

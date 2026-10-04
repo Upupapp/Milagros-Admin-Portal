@@ -71,11 +71,6 @@ export interface Area {
   hasOne?: boolean;
   /** The write carries its own `version` (incident moves); no `expected_version` is added. */
   ownVersion?: boolean;
-  /**
-   * How a change by someone else is caught: `server` (default; `expected_version`, 409 → reload), or `reread` where
-   * the server takes no version (directory, templates, retention): the record is read again just before the write.
-   */
-  guard?: 'server' | 'reread';
   /** The field that identifies a row when it has no `id` (templates: `key`, retention: `record`). */
   idKey?: string;
   /** No single GET (roles): after a 409 the record is found again in the list. */

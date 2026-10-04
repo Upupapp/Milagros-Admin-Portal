@@ -8,8 +8,9 @@ import { Area, lines, nullIfBlank, orNot, s, when } from './content-areas';
  * halls), Support (Help & FAQ, problem reports, privacy requests), notification templates, and System settings
  * (data retention; barangays and status labels are read-only reference data).
  *
- * Directory, templates and retention writes take no version on the server (backend need), so the board reads the
- * record again just before writing (`guard: 'reread'`) and stops with the yellow warning when it changed.
+ * v1.1.5: every write sends `expected_version` (0 for a retention rule never set); a 409 VERSION_CONFLICT reloads the
+ * record (single GET for offices, officials and halls; from the list for FAQ, templates and retention) and shows the
+ * yellow warning with the changed fields tagged Updated.
  */
 const yesNo = (v: unknown) => (v ? 'Yes' : 'No');
 const shownPill = (x: ContentItem) => (x['shown'] === false ? 'slate' : 'green');
@@ -66,7 +67,7 @@ export const A5_AREAS: Record<string, Area> = {
     empty: 'No roles yet.',
   },
   offices: {
-    key: 'offices', tab: 'directory', sub: 'offices-and-heads', item: 'Offices & heads', path: '/staff/directory/offices', title: 'Offices & heads', noun: 'office', guard: 'reread',
+    key: 'offices', tab: 'directory', sub: 'offices-and-heads', item: 'Offices & heads', path: '/staff/directory/offices', title: 'Offices & heads', noun: 'office', hasOne: true,
     name: (x) => s(x['name']),
     columns: [
       { label: 'Office', keys: ['name'], value: (x) => s(x['name']) },
@@ -106,7 +107,7 @@ export const A5_AREAS: Record<string, Area> = {
     empty: 'No offices are listed yet.',
   },
   officials: {
-    key: 'officials', tab: 'directory', sub: 'elected-officials', item: 'Elected officials', path: '/staff/directory/officials', title: 'Elected officials', noun: 'official', guard: 'reread',
+    key: 'officials', tab: 'directory', sub: 'elected-officials', item: 'Elected officials', path: '/staff/directory/officials', title: 'Elected officials', noun: 'official', hasOne: true,
     name: (x) => s(x['name']),
     columns: [
       { label: 'Name', keys: ['name'], value: (x) => s(x['name']) },
@@ -138,7 +139,7 @@ export const A5_AREAS: Record<string, Area> = {
     empty: 'No elected officials are listed yet.',
   },
   halls: {
-    key: 'halls', tab: 'directory', sub: 'barangay-halls', item: 'Barangay halls', path: '/staff/directory/halls', title: 'Barangay halls', noun: 'barangay hall', guard: 'reread', search: false,
+    key: 'halls', tab: 'directory', sub: 'barangay-halls', item: 'Barangay halls', path: '/staff/directory/halls', title: 'Barangay halls', noun: 'barangay hall', hasOne: true, search: false,
     name: (x) => s(x['hall_name']) || 'Brgy. ' + s(x['barangay']),
     columns: [
       { label: 'Hall', keys: ['hall_name'], value: (x) => s(x['hall_name']) || 'Brgy. ' + s(x['barangay']) + ' hall' },
@@ -169,7 +170,7 @@ export const A5_AREAS: Record<string, Area> = {
     empty: 'No barangay halls are listed.',
   },
   faq: {
-    key: 'faq', tab: 'support', sub: 'help-and-faq', item: 'Help & FAQ', path: '/staff/faq', title: 'Help & FAQ', noun: 'question', guard: 'reread', search: true,
+    key: 'faq', tab: 'support', sub: 'help-and-faq', item: 'Help & FAQ', path: '/staff/faq', title: 'Help & FAQ', noun: 'question', listOnly: true, search: true,
     statuses: ['All', 'Published', 'Draft'],
     name: (x) => s(x['question']),
     columns: [
@@ -197,7 +198,7 @@ export const A5_AREAS: Record<string, Area> = {
     empty: 'No questions yet.',
   },
   templates: {
-    key: 'templates', tab: 'notifications', sub: 'templates', item: 'Templates', path: '/staff/notification-templates', title: 'Templates', noun: 'template', guard: 'reread', idKey: 'key',
+    key: 'templates', tab: 'notifications', sub: 'templates', item: 'Templates', path: '/staff/notification-templates', title: 'Templates', noun: 'template', listOnly: true, idKey: 'key',
     statuses: ['All', 'Active', 'Paused'],
     name: (x) => s(x['name']),
     columns: [
@@ -270,7 +271,7 @@ export const A5_AREAS: Record<string, Area> = {
     empty: 'No privacy requests.',
   },
   retention: {
-    key: 'retention', tab: 'settings', sub: 'data-retention', item: 'Data retention', path: '/staff/settings/retention', title: 'Data retention', noun: 'rule', guard: 'reread', idKey: 'record', editMethod: 'put',
+    key: 'retention', tab: 'settings', sub: 'data-retention', item: 'Data retention', path: '/staff/settings/retention', title: 'Data retention', noun: 'rule', listOnly: true, idKey: 'record', editMethod: 'put',
     name: (x) => s(x['label']),
     columns: [
       { label: 'Record', keys: ['label'], value: (x) => s(x['label']) },

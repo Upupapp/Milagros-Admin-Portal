@@ -479,7 +479,7 @@ export class LiveContentBoard {
     const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
     const body = this.area.image ? withImage(raw, this.newImage()) : raw;
     await this.write(ed, async () => {
-      const edit = () => (this.area.editMethod === 'put' ? this.api.put(this.area.path, ed.id, body) : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed)));
+      const edit = () => (this.area.editMethod === 'put' ? this.api.put(this.area.path, ed.id, body, this.versionOf(ed)) : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed)));
       const saved = ed.id ? await this.api.guarded(this.area.path, ed, edit, this.guardOpts()) : await this.api.create(this.area.path, body);
       this.editing.set(null);
       return { saved, done: ed.id ? 'Changes saved.' : this.area.drafts ? `The ${this.area.noun} was saved as a draft.` : `The ${this.area.noun} was added.` };
@@ -500,10 +500,10 @@ export class LiveContentBoard {
 
   /** The version the person saw, sent as `expected_version` (v1.1.3); incident moves carry their own. */
   private versionOf(x: ContentItem): number | undefined {
-    return this.area.ownVersion || this.area.guard === 'reread' || typeof x.version !== 'number' ? undefined : x.version;
+    return this.area.ownVersion || typeof x.version !== 'number' ? undefined : x.version;
   }
   private guardOpts() {
-    return { reread: this.area.guard === 'reread', hasOne: !!this.area.hasOne, idKey: this.area.idKey, listOnly: !!this.area.listOnly };
+    return { hasOne: !!this.area.hasOne, idKey: this.area.idKey, listOnly: !!this.area.listOnly };
   }
 
   private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>) {
