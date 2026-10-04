@@ -37,6 +37,12 @@ sidebar entry's `visible_barangays`, and which buttons appear (`can`). View-as g
 `POST /staff/view-as/:id` and the `X-View-As` header, so the server applies the viewed person's access and
 audits the real actor.
 
+**Staying signed in (A3).** Access tokens last 12 hours. The portal keeps the single-use refresh token from
+sign-in and renews with `POST /auth/refresh` a minute before expiry, or when a call answers 401. Concurrent calls
+share one refresh (`ApiClient.refreshOnce`), then retry once with the new token; a refresh token sent twice would
+close the session (REFRESH_REUSED). A refresh that fails signs the person out. Both tokens stay in sessionStorage
+for the browser tab.
+
 **Access changes apply while signed in (A2).** In API mode the portal asks `GET /staff/me` again every 5 minutes
 and when the browser tab gets focus (at most once in 30 seconds), with the view-as person when viewing as.
 A change the Super Admin made shows without a reload: the sidebar and buttons follow, and a page the person may no

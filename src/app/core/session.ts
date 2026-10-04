@@ -9,14 +9,28 @@ export interface StoredSession {
   expiresAt: string | null;
   /** Person id the Super Admin is viewing as, or null. */
   viewAs: string | null;
+  /** Single-use refresh token (backend 1.1 `POST /auth/refresh`); each refresh returns a new one. */
+  refreshToken?: string | null;
+  /** When the refresh token expires (30 days, sliding). */
+  refreshExpiresAt?: string | null;
 }
 
 export const API_SESSION_KEY = 'milagros-admin.api-session.v1';
 
-export function isExpired(s: StoredSession, now = Date.now()): boolean {
-  if (!s.expiresAt) return false;
-  const t = Date.parse(s.expiresAt);
-  return Number.isFinite(t) && t <= now;
+const past = (iso: string | null | undefined, now: number, early = 0) => {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && t - early <= now;
+};
+
+/** The access token has expired (or will within `early` ms). */
+export function isExpired(s: StoredSession, now = Date.now(), early = 0): boolean {
+  return past(s.expiresAt, now, early);
+}
+
+/** Nothing left to continue the session with: the access token expired and there is no usable refresh token. */
+export function isOver(s: StoredSession, now = Date.now()): boolean {
+  return isExpired(s, now) && (!s.refreshToken || past(s.refreshExpiresAt, now));
 }
 
 export function loadApiSession(now = Date.now()): StoredSession | null {
@@ -25,8 +39,10 @@ export function loadApiSession(now = Date.now()): StoredSession | null {
     if (!raw) return null;
     const s = JSON.parse(raw) as Partial<StoredSession>;
     if (typeof s?.token !== 'string' || !s.token) return null;
-    const session: StoredSession = { token: s.token, expiresAt: typeof s.expiresAt === 'string' ? s.expiresAt : null, viewAs: typeof s.viewAs === 'string' ? s.viewAs : null };
-    if (isExpired(session, now)) {
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    const session: StoredSession = { token: s.token, expiresAt: str(s.expiresAt), viewAs: str(s.viewAs), refreshToken: str(s.refreshToken), refreshExpiresAt: str(s.refreshExpiresAt) };
+    // An expired access token is kept while the refresh token can still renew it.
+    if (isOver(session, now)) {
       sessionStorage.removeItem(API_SESSION_KEY);
       return null;
     }

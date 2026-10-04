@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { ApiClient, ApiError } from './api-client';
 import { load, save } from './persist';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
-import { StoredSession, loadApiSession, saveApiSession } from './session';
+import { StoredSession, isExpired, loadApiSession, saveApiSession } from './session';
 
 /**
  * A person's access, in the owner's four layers:
@@ -197,6 +197,8 @@ interface SignInReply {
   token: string;
   token_type: string;
   expires_at?: string;
+  refresh_token?: string;
+  refresh_expires_at?: string;
   session_id?: string;
   /** `null` when the identity has no account yet. For staff, `person_id` is the portal person id. */
   user: { id: string; kind: string; display_name: string; person_id?: string } | null;
@@ -260,6 +262,9 @@ export class AccessService {
       this.api.token = () => this.session?.token ?? null;
       this.api.viewAs = () => this.session?.viewAs ?? null;
       this.api.onUnauthorized = (err) => this.sessionEnded(err);
+      this.api.refreshSession = () => this.renewSession();
+      // Renew a minute early, so a call is not sent with a token that expires on the way.
+      this.api.tokenExpiring = () => !!this.session?.refreshToken && isExpired(this.session, Date.now(), 60_000);
     } else {
       // Access edits are kept in this browser only in local mode.
       effect(() => save(STORE_KEY, this.people()));
@@ -355,7 +360,7 @@ export class AccessService {
     if (!this.isApi) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
     const reply = await this.api.post<SignInReply>('/auth/sign-in', { method: 'password', identifier: identifier.trim(), password }, { anonymous: true });
     if (reply.user?.kind !== 'staff') throw new ApiError(403, 'STAFF_ONLY', 'This route is for LGU staff');
-    this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null });
+    this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null, refreshToken: reply.refresh_token ?? null, refreshExpiresAt: reply.refresh_expires_at ?? null });
     try {
       await this.loadSelf();
     } catch (e) {
@@ -490,6 +495,27 @@ export class AccessService {
     if (tab?.lguOnly) return null;
     if (filter !== 'ALL') return scope && !scope.includes(filter) ? [] : [filter];
     return scope;
+  }
+
+  /**
+   * `POST /auth/refresh` with the single-use refresh token: a new access token and a new refresh token, same
+   * session. Only {@link ApiClient.refreshOnce} calls this, so concurrent expiries share one refresh (a refresh
+   * token sent twice closes the session on the server: REFRESH_REUSED). False when it cannot renew; the caller
+   * then ends the session.
+   */
+  private async renewSession(): Promise<boolean> {
+    const s = this.session;
+    if (!s?.refreshToken) return false;
+    try {
+      const r = await this.api.post<SignInReply>('/auth/refresh', { refresh_token: s.refreshToken }, { anonymous: true });
+      // Signed out (or signed in again) while the refresh was out: keep nothing from it.
+      const now = this.session;
+      if (!now || now.refreshToken !== s.refreshToken) return false;
+      this.setSession({ ...now, token: r.token, expiresAt: r.expires_at ?? null, refreshToken: r.refresh_token ?? null, refreshExpiresAt: r.refresh_expires_at ?? now.refreshExpiresAt ?? null });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private setSession(s: StoredSession) {

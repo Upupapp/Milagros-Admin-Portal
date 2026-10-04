@@ -77,6 +77,8 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   /** Send without the session token (sign-in, public reads). */
   anonymous?: boolean;
+  /** Internal: this is already the retry after a refresh. */
+  retried?: boolean;
   signal?: AbortSignal;
 }
 
@@ -93,6 +95,23 @@ export class ApiClient {
   token: () => string | null = () => null;
   viewAs: () => string | null = () => null;
   onUnauthorized: (err: ApiError) => void = () => {};
+  /**
+   * Renews the session (`POST /auth/refresh`) and reports whether it worked. Supplied by the session owner.
+   * Calls go through {@link refreshOnce}, so many expiries or 401s at the same time share one refresh.
+   */
+  refreshSession: (() => Promise<boolean>) | null = null;
+  /** True when the access token has expired or is about to (checked before sending). */
+  tokenExpiring: () => boolean = () => false;
+  private refreshing: Promise<boolean> | null = null;
+
+  /** One refresh at a time: every caller that needs it waits for the same call. */
+  refreshOnce(): Promise<boolean> {
+    if (!this.refreshSession) return Promise.resolve(false);
+    this.refreshing ??= this.refreshSession()
+      .catch(() => false)
+      .finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
 
   get enabled() {
     return this.config.mode === 'api' && !!this.config.baseUrl;
@@ -122,6 +141,8 @@ export class ApiClient {
   }
 
   async request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+    // An access token about to expire is renewed first (shared with any other call doing the same).
+    if (!opts.anonymous && !opts.retried && this.refreshSession && this.token() && this.tokenExpiring()) await this.refreshOnce();
     const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
     const token = opts.anonymous ? null : this.token();
     if (token) headers['authorization'] = 'Bearer ' + token;
@@ -152,8 +173,14 @@ export class ApiClient {
     }
 
     const err = await toApiError(res);
-    // Any 401 on a call that carried a token means the session is over (expired, revoked, disabled).
-    if (res.status === 401 && token) this.onUnauthorized(err);
+    if (res.status === 401 && token) {
+      // The token changed while this call was out (another call refreshed it): just try again with the new one.
+      if (!opts.retried && this.token() && this.token() !== token) return this.request<T>(method, path, { ...opts, retried: true });
+      // Otherwise renew once (shared) and try again; a refresh that fails ends the session.
+      if (!opts.retried && this.refreshSession && (await this.refreshOnce())) return this.request<T>(method, path, { ...opts, retried: true });
+      // Any 401 that is left means the session is over (expired, revoked, disabled).
+      this.onUnauthorized(err);
+    }
     throw err;
   }
 }

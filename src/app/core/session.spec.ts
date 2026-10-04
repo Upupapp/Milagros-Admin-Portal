@@ -7,7 +7,7 @@ describe('the API session', () => {
     saveApiSession({ token: 't', expiresAt: '2099-01-01T00:00:00.000Z', viewAs: null });
     expect(sessionStorage.getItem(API_SESSION_KEY)).toContain('"token":"t"');
     expect(Object.keys(localStorage).some((k) => localStorage.getItem(k)?.includes('"token"'))).toBe(false);
-    expect(loadApiSession()).toEqual({ token: 't', expiresAt: '2099-01-01T00:00:00.000Z', viewAs: null });
+    expect(loadApiSession()).toEqual({ token: 't', expiresAt: '2099-01-01T00:00:00.000Z', viewAs: null, refreshToken: null, refreshExpiresAt: null });
     saveApiSession(null);
     expect(loadApiSession()).toBeNull();
   });

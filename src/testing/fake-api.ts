@@ -25,6 +25,17 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
   const calls: Call[] = [];
   const tokens = new Map<string, string>(); // token → person id
   const revoked = new Set<string>(); // tokens signed out with POST /auth/sign-out
+  const refreshTokens = new Map<string, string>(); // live refresh token → person id
+  const spent = new Map<string, string>(); // refresh tokens already used once → person id
+  const expired = new Set<string>(); // access tokens past their expiry
+  let r = 0;
+  const issue = (id: string) => {
+    const t = 'tok-' + id + '-' + ++n;
+    const rt = 'rt-' + id + '-' + ++r;
+    tokens.set(t, id);
+    refreshTokens.set(rt, id);
+    return { token: t, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00.000Z', refresh_token: rt, refresh_expires_at: '2099-02-01T00:00:00.000Z', session_id: 's-' + id };
+  };
   const extra: Handler[] = [];
   let n = 0;
 
@@ -32,6 +43,21 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     for (const h of extra) {
       const r = h(c);
       if (r) return r;
+    }
+    if (c.method === 'POST' && c.path === '/auth/refresh') {
+      const rt = (c.body as { refresh_token?: string })?.refresh_token ?? '';
+      if (spent.has(rt)) {
+        // A spent token presented again closes that person's session, as the backend does.
+        const id = spent.get(rt)!;
+        for (const [k, v] of refreshTokens) if (v === id) refreshTokens.delete(k);
+        for (const [k, v] of tokens) if (v === id) tokens.delete(k);
+        return envelope(401, 'REFRESH_REUSED');
+      }
+      const id = refreshTokens.get(rt);
+      if (!id) return envelope(401, 'REFRESH_INVALID');
+      refreshTokens.delete(rt);
+      spent.set(rt, id);
+      return { status: 200, body: { ...issue(id), user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id } } };
     }
     if (c.method === 'POST' && c.path === '/auth/sign-out') {
       const auth = c.headers['authorization'];
@@ -48,14 +74,13 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
         return { status: 200, body: { token: t, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00.000Z', user: { id: 'u-c', kind: 'citizen', display_name: 'Perlita Quiambao' } } };
       }
       if (!(id in STAFF_ME) || password !== 'demo') return envelope(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password');
-      const t = 'tok-' + id + '-' + ++n;
-      tokens.set(t, id);
-      return { status: 200, body: { token: t, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00.000Z', user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id } } };
+      return { status: 200, body: { ...issue(id), user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id } } };
     }
     if (c.method === 'GET' && c.path === '/dev/users') return { status: 200, body: { password: 'demo', staff: Object.keys(STAFF_ME).map((id) => ({ person_id: id, email: id + '@milagros-admin.test' })) } };
 
     const auth = c.headers['authorization'];
     const who = auth?.startsWith('Bearer ') ? tokens.get(auth.slice(7)) : undefined;
+    if (who && expired.has(auth!.slice(7))) return envelope(401, 'TOKEN_EXPIRED');
     if (!who) return auth && revoked.has(auth.slice(7)) ? envelope(401, 'SESSION_REVOKED') : envelope(401, auth ? 'INVALID_TOKEN' : 'UNAUTHORIZED', 'Invalid token');
     const me = STAFF_ME[who as keyof typeof STAFF_ME];
     const viewAs = c.headers['x-view-as'];
@@ -108,9 +133,18 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       if (first) extra.unshift(h);
       else extra.push(h);
     },
-    /** Makes every token the server issued invalid, as if it expired. */
+    /** Counts of refresh calls, for single-flight checks. */
+    get refreshes() {
+      return calls.filter((c) => c.path === '/auth/refresh').length;
+    },
+    /** Ends every session: access and refresh tokens stop working. */
     expireAll() {
       tokens.clear();
+      refreshTokens.clear();
+    },
+    /** Every access token issued so far has expired (12 h passed); refresh tokens still work. */
+    expireAccess() {
+      for (const t of tokens.keys()) expired.add(t);
     },
     restore() {
       globalThis.fetch = original;
