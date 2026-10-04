@@ -1,0 +1,98 @@
+import { can, StaffMe } from '../app/core/access';
+import type { ContentItem } from '../app/core/content-api';
+import type { Call } from './fake-api';
+import { envelope, fakeBackend } from './fake-api';
+import { STAFF_ME } from './staff-me.fixtures';
+
+const T0 = '2026-09-20T01:00:00.000Z';
+
+/** Starting rows for the A5 lists, shaped like backend 1.1.4 replies (no version on FAQ, templates, retention). */
+export const ADMIN = (): Record<string, ContentItem[]> => ({
+  offices: [{ id: 'o1', name: "Mayor's Office", subtitle: 'Executive', head_name: 'Hon. N. Magbalon', head_title: 'Municipal Mayor', location: 'Government Center', phone: '0917 000 0000', email: null, sort: 0, shown: true, updated_at: T0, version: 1 }],
+  faq: [
+    { id: 'q1', section: 'Accounts', question: 'How do I verify my account?', answer: 'Visit your barangay hall with a valid ID.', status: 'Published', sort: 0, updated_at: T0, edited_by: 'Super Admin' },
+    { id: 'q2', section: 'Payments', question: 'Can I pay with GCash?', answer: 'Yes, through the app checkout.', status: 'Draft', sort: 1, updated_at: T0, edited_by: null },
+  ],
+  templates: [{ key: 'request.released', name: 'Request released', when: 'A request is released', title: 'Ready: {title}', body: '{body}', status: 'Active', updated_at: T0, edited_by: null } as unknown as ContentItem], // keyed by `key`, no id
+  retention: [{ record: 'audit_log', label: 'Audit log', keep_days: 1825, action: 'archive', basis: 'NPC Circular 2023-06', status: 'Active', set_at: null, set_by: null } as unknown as ContentItem], // keyed by `record`
+  privacy: [{ id: 'pr1', ref: 'PRV-2026-0001', type: 'access', type_label: 'Copy of my data', name: 'Rosario Villanueva', barangay: 'Tawad', details: 'Please send my data.', status: 'Pending Review', due_at: '2026-10-20T00:00:00.000Z', overdue: false, handled_by: null, history: [], updated_at: T0, version: 1 }],
+  barangays: [{ id: 'bg1', name: 'Tawad', code: '054117026', population: 3121, status: 'Active' }],
+});
+
+const PATHS: Record<string, { col: string; tab: string; item: string; idKey?: string; one?: boolean; versioned?: boolean }> = {
+  '/staff/directory/offices': { col: 'offices', tab: 'directory', item: 'Offices & heads' },
+  '/staff/faq': { col: 'faq', tab: 'support', item: 'Help & FAQ' },
+  '/staff/notification-templates': { col: 'templates', tab: 'notifications', item: 'Templates', idKey: 'key' },
+  '/staff/settings/retention': { col: 'retention', tab: 'settings', item: 'Data retention', idKey: 'record' },
+  '/staff/privacy-requests': { col: 'privacy', tab: 'support', item: 'Privacy requests', one: true, versioned: true },
+  '/staff/settings/barangays': { col: 'barangays', tab: 'settings', item: 'Barangays' },
+};
+
+/**
+ * The A5 admin lists on a {@link fakeBackend}: list, create (FAQ), PATCH or PUT edits without a version check (as the
+ * server), privacy verbs with a single GET. `touch` changes a row as someone else would. Specs only.
+ */
+export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
+  const db = ADMIN();
+  let n = 10;
+  const meOf = (c: Call) => {
+    const id = /^Bearer tok-([a-z0-9]+)-\d+$/.exec(c.headers['authorization'] ?? '')?.[1];
+    return id ? (STAFF_ME[id as keyof typeof STAFF_ME] as StaffMe | undefined) : undefined;
+  };
+  const bump = (x: ContentItem) => {
+    if (typeof x.version === 'number') x.version += 1;
+    x.updated_at = new Date(Date.parse(String(x.updated_at ?? T0)) + 60_000).toISOString();
+  };
+  api.on((c) => {
+    const base = Object.keys(PATHS).find((p) => c.path === p || c.path.startsWith(p + '/'));
+    if (!base) return undefined;
+    const me = meOf(c);
+    if (!me) return undefined;
+    const spec = PATHS[base];
+    if (!can(me.person, spec.tab, spec.item, 'View')) return envelope(403, 'MISSING_ACTION', 'Needs View on ' + spec.item);
+    const rows = db[spec.col];
+    const key = (r: ContentItem) => String(spec.idKey ? r[spec.idKey] : r.id);
+    const rest = c.path.slice(base.length).split('/').filter(Boolean);
+    const b = { ...((c.body ?? {}) as Record<string, unknown>) };
+    if (!rest.length && c.method === 'GET') {
+      const st = new URLSearchParams(c.search).get('status');
+      return { status: 200, body: { items: rows.filter((x) => !st || x.status === st), next_cursor: null } };
+    }
+    if (!rest.length && c.method === 'POST') {
+      const x: ContentItem = { id: 'new-' + n++, ...b, updated_at: T0, edited_by: me.person.name };
+      rows.push(x);
+      return { status: 201, body: x };
+    }
+    const x = rows.find((r) => key(r) === decodeURIComponent(rest[0]));
+    if (!x) return envelope(404, 'NOT_FOUND');
+    if (!rest[1] && c.method === 'GET') return spec.one ? { status: 200, body: x } : envelope(404, 'NOT_FOUND', 'No single GET');
+    if (!rest[1] && (c.method === 'PATCH' || c.method === 'PUT')) {
+      Object.assign(x, b, { edited_by: me.person.name, set_by: me.person.name, set_at: new Date().toISOString() });
+      bump(x);
+      return { status: 200, body: x };
+    }
+    if (!rest[1] && c.method === 'DELETE') {
+      rows.splice(rows.indexOf(x), 1);
+      return { status: 204, body: undefined };
+    }
+    if (c.method === 'POST' && rest[1]) {
+      const ev = b['expected_version'];
+      if (spec.versioned && ev !== undefined && ev !== x.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this');
+      const to: Record<string, string> = { verify: 'Under Verification', complete: 'Released', decline: 'Rejected' };
+      x.status = to[rest[1]] ?? x.status;
+      (x['history'] as unknown[]).push({ what: x.status, note: b['note'], by: me.person.name, at: T0 });
+      x['handled_by'] = me.person.name;
+      bump(x);
+      return { status: 200, body: x };
+    }
+    return undefined;
+  });
+  return {
+    db,
+    touch(col: string, id: string, change: Record<string, unknown>) {
+      const x = db[col].find((r) => String(r.id ?? r['key'] ?? r['record']) === id)!;
+      Object.assign(x, change);
+      bump(x);
+    },
+  };
+}

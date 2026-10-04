@@ -1,0 +1,123 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { AccessService } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { fakeBackend } from '../../../testing/fake-api';
+import { fakeAdmin } from '../../../testing/fake-admin';
+import { until } from '../../../testing/until';
+
+describe('A5 admin lists from the server (API mode)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  let fa: ReturnType<typeof fakeAdmin>;
+
+  async function open(who: string, url: string) {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    const access = TestBed.inject(AccessService);
+    await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    const text = () => body.textContent!.replace(/\s+/g, ' ');
+    const all = (sel = 'button') => Array.from(body.querySelectorAll<HTMLElement>(sel));
+    const click = (label: string, sel?: string) => {
+      const b = all(sel).find((x) => x.textContent!.trim() === label);
+      if (!b) throw new Error('No button ' + label + ' in: ' + all('main button').map((x) => x.textContent!.trim()).join(' | '));
+      b.click();
+      harness.detectChanges();
+    };
+    const type = (label: string, v: string) => {
+      const el = all('label').find((l) => l.textContent!.includes(label))?.querySelector<HTMLInputElement>('input, textarea, select');
+      if (!el) throw new Error('No field ' + label);
+      el.value = v;
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
+      harness.detectChanges();
+    };
+    return { body, settle, text, click, type };
+  }
+  const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+    fa = fakeAdmin(api);
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+    sessionStorage.clear();
+  });
+
+  it('edits a FAQ answer: reads the list again first, sends no expected_version', async () => {
+    const { settle, text, click, type } = await open('sa', '/support/help-and-faq');
+    await settle(() => text().includes('How do I verify my account?'));
+    click('How do I verify my account?');
+    click('Edit');
+    type('Answer', 'Visit your barangay hall with one valid ID and a selfie.');
+    const before = calls('/staff/faq').length;
+    click('Save changes');
+    await settle(() => text().includes('Changes saved.'));
+    expect(calls('/staff/faq').length).toBeGreaterThan(before); // the re-read before writing
+    const sent = calls('/staff/faq/q1', 'PATCH')[0].body as Record<string, unknown>;
+    expect(sent['answer']).toBe('Visit your barangay hall with one valid ID and a selfie.');
+    expect(sent).not.toHaveProperty('expected_version');
+  });
+
+  it('stops with the yellow warning when someone else changed the FAQ entry first', async () => {
+    const { body, settle, text, click, type } = await open('sa', '/support/help-and-faq');
+    await settle(() => text().includes('How do I verify my account?'));
+    click('How do I verify my account?');
+    click('Edit');
+    fa.touch('faq', 'q1', { answer: 'Changed by someone else.' });
+    type('Question', 'How do I get verified?');
+    click('Save changes');
+    await settle(() => !!body.querySelector('.note.warn'));
+    expect(calls('/staff/faq/q1', 'PATCH').length).toBe(0);
+    expect(text()).toContain('Updated');
+  });
+
+  it('edits a notification template by its key (PATCH /notification-templates/:key)', async () => {
+    const { settle, text, click, type } = await open('sa', '/notifications/templates');
+    await settle(() => text().includes('Request released'));
+    click('Request released');
+    click('Edit');
+    type('Title', 'Ready for pickup: {title}');
+    click('Save changes');
+    await settle(() => text().includes('Changes saved.'));
+    expect(calls('/staff/notification-templates/request.released', 'PATCH')[0].body).toMatchObject({ title: 'Ready for pickup: {title}' });
+    expect(fa.db['templates'][0]['title']).toBe('Ready for pickup: {title}');
+  });
+
+  it('sets a retention rule with PUT /settings/retention/:record', async () => {
+    const { settle, text, click, type } = await open('sa', '/settings/data-retention');
+    await settle(() => text().includes('Audit log'));
+    click('Audit log');
+    click('Edit');
+    type('Keep for', '3650');
+    click('Save changes');
+    await settle(() => text().includes('Changes saved.'));
+    expect(calls('/staff/settings/retention/audit_log', 'PUT')[0].body).toMatchObject({ keep_days: 3650, action: 'archive' });
+  });
+
+  it('marks a privacy request verified with a note, then shows it after the reload', async () => {
+    const { body, settle, text, click, type } = await open('sa', '/support/privacy-requests');
+    await settle(() => text().includes('PRV-2026-0001'));
+    click('PRV-2026-0001');
+    click('Identity checked');
+    type('How the identity was checked', 'PhilSys ID shown at the counter.');
+    body.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.primary, [role=alertdialog] .btn.solid')!.click();
+    await settle(() => text().includes('Marked as verified.'));
+    expect(calls('/staff/privacy-requests/pr1/verify', 'POST')[0].body).toMatchObject({ note: 'PhilSys ID shown at the counter.' });
+    expect(fa.db['privacy'][0].status).toBe('Under Verification');
+  });
+
+  it('shows barangays read-only with the note', async () => {
+    const { body, settle, text } = await open('sa', '/settings/barangays');
+    await settle(() => text().includes('Tawad'));
+    expect(text()).toContain('fixed reference data');
+    expect(Array.from(body.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Edit')).toBe(false);
+  });
+});
