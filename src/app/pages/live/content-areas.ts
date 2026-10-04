@@ -50,6 +50,8 @@ export interface Column {
   pill?: (x: ContentItem) => string;
   /** Dates and short values stay on one line; the main column takes the squeeze. */
   nowrap?: boolean;
+  /** The raw value (first key) is shown by its server display name: the Balita category name, else title case. */
+  lookup?: 'categories';
 }
 
 export interface Area {
@@ -100,6 +102,11 @@ export const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x
 const audienceOf = (x: ContentItem) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ') : 'the Whole LGU');
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const BRGY = BARANGAYS.map((b) => b.name);
+/** App tab keys as residents see them in the app. */
+export const APP_TABS: Record<string, string> = { home: 'Home', services: 'Services', balita: 'Balita', events: 'Events', dokyu: 'Dokyu', tulong: 'Tulong', profile: 'Profile' };
+const tabName = (v: unknown) => APP_TABS[s(v)] ?? cap(s(v));
+/** Plural of a list noun: advisory → advisories, centre → centres. */
+export const plural = (noun: string) => (/[^aeiou]y$/i.test(noun) ? noun.slice(0, -1) + 'ies' : noun + 's');
 
 /** Draft / Live / Hidden, and whether the live copy has edits waiting. */
 export function appStatus(x: ContentItem): string {
@@ -134,7 +141,7 @@ export const AREAS: Record<string, Area> = {
     columns: [
       { label: 'Title', keys: ['title'], value: (x) => s(x['title']) },
       { label: 'Kind', keys: ['kind'], value: (x) => s(x['kind']) },
-      { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None') },
+      { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None'), lookup: 'categories' },
       { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']), nowrap: true },
     ],
     facts: [
@@ -175,7 +182,7 @@ export const AREAS: Record<string, Area> = {
       { label: 'Date', keys: ['starts_on', 'ends_on'], value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : '') },
       { label: 'Time', keys: ['time_label'], value: (x) => orNot(x['time_label']) },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
-      { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None') },
+      { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None'), lookup: 'categories' },
       { label: 'Free', keys: ['is_free'], value: (x) => (x['is_free'] ? 'Yes' : 'No') },
       { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
     ],
@@ -198,7 +205,7 @@ export const AREAS: Record<string, Area> = {
   },
   banners: {
     key: 'banners', drafts: true, tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
-    image: { ratio: '16 / 9', purpose: 'banner', shape: 16 / 9, guidance: 'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.' },
+    image: { ratio: '16 / 9', purpose: 'banner', shape: 16 / 9, shapeName: 'a wide 16:9 picture', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.' },
     name: (x) => s(shown(x)['alt']),
     columns: [
       { label: 'Banner', keys: ['alt'], value: (x) => s(shown(x)['alt']) },
@@ -226,11 +233,11 @@ export const AREAS: Record<string, Area> = {
   },
   posters: {
     key: 'posters', drafts: true, tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
-    image: { ratio: '3 / 4', purpose: 'poster', shape: 3 / 4, guidance: 'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.' },
+    image: { ratio: '3 / 4', purpose: 'poster', shape: 3 / 4, shapeName: 'an upright 3:4 poster', guidance: 'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.' },
     name: (x) => s(shown(x)['title']),
     columns: [
       { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
-      { label: 'Tab', keys: ['tab'], value: (x) => s(shown(x)['tab']) },
+      { label: 'Tab', keys: ['tab'], value: (x) => tabName(shown(x)['tab']) },
       { label: 'Shown to', keys: ['audience'], value: (x) => (shown(x)['audience'] === 'verified' ? 'Verified residents' : 'Everyone') },
     ],
     facts: [
@@ -241,7 +248,7 @@ export const AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 120 },
-      { key: 'tab', label: 'App tab', type: 'select', options: ['home', 'services', 'balita', 'events', 'dokyu', 'tulong', 'profile'], required: true },
+      { key: 'tab', label: 'App tab', type: 'select', options: ['home', 'services', 'balita', 'events', 'dokyu', 'tulong', 'profile'], optionLabel: (v) => APP_TABS[v] ?? v, required: true },
       { key: 'caption', label: 'Caption', type: 'text', max: 120 },
       { key: 'subtitle', label: 'Subtitle', type: 'textarea', max: 300 },
       { key: 'tagline', label: 'Tagline', type: 'text', max: 120 },
@@ -256,7 +263,7 @@ export const AREAS: Record<string, Area> = {
   },
   welcome: {
     key: 'welcome', drafts: true, tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
-    image: { ratio: '9 / 19.5', purpose: 'banner', shape: 9 / 19.5, guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
+    image: { ratio: '9 / 19.5', purpose: 'banner', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },

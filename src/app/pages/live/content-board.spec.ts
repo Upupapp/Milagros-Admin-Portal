@@ -87,7 +87,7 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(body.querySelector('.note.warn')).toBeTruthy();
     const tagged = Array.from(body.querySelectorAll('.upd')).map((t) => t.closest('td, dd')!.textContent!.replace(/\s+/g, ' ').trim());
     expect(tagged.some((t) => t.startsWith('Free anti-rabies shots'))).toBe(true);
-    expect(tagged.some((t) => t.startsWith('pets'))).toBe(true);
+    expect(tagged.some((t) => t.startsWith('Pets'))).toBe(true);
     // Making the change again on the fresh copy works.
     click('Edit');
     type('Title', 'Free anti-rabies shots for pets');
@@ -260,7 +260,7 @@ describe('A4 review fixes (Ericson)', () => {
     input.dispatchEvent(new Event('change'));
     await settle(() => calls('/files', 'POST').length === 1 && !(find2(body, 'Save changes')!.disabled));
     expect((calls('/files', 'POST')[0].body as FormData).get('purpose')).toBe('banner');
-    expect(text()).toContain('different shape'); // 1200 × 900 is not 16:9
+    expect(body.querySelector('.note.warn')!.textContent!.trim()).toBe('This picture is 1200 × 900 px (wide). The app shows a wide 16:9 picture, so the top and bottom will be cut off.');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
     expect(calls('/staff/banners/b1', 'PATCH')[0].body).toMatchObject({ photo_file_id: fc.files[0].id });
@@ -271,6 +271,7 @@ describe('A4 review fixes (Ericson)', () => {
     await settle(() => text().includes('Gale warning'));
     expect(body.querySelector('td .pill.tone-gold')!.textContent!.trim()).toBe('Warning');
     expect(text()).toContain('Draft · 1');
+    expect(text()).toContain('1 advisory');
     click('Gale warning');
     click('Edit');
     const level = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.trim().startsWith('Level'))!.querySelector('select')!;
@@ -295,6 +296,13 @@ describe('A4 review fixes (Ericson)', () => {
     const brgy = field('Barangay') as unknown as HTMLSelectElement;
     expect(brgy.options[0].text).toBe('Whole LGU');
     expect(text()).not.toContain('blank for the whole LGU');
+  });
+
+  it('shows category display names (or title case) and plural counts', async () => {
+    const { settle, text } = await open('editor1', '/balita/balita-posts');
+    await settle(() => text().includes('Free rabies shots') && text().includes('Health'));
+    expect(text()).toContain('Environment'); // not offered by the server: title case
+    expect(text()).toContain('2 posts');
   });
 
   it('keeps Suspend off until a reason is typed', async () => {

@@ -23,6 +23,8 @@ export interface ImageSpec {
   guidance: string;
   /** Width / height the picture should have, for the "looks off" hint. */
   shape: number;
+  /** How the app shows it, for the shape warning ("a wide 16:9 picture"). */
+  shapeName: string;
 }
 
 /** The picture id on one copy of a record; the pending picture falls back to the live one when the draft keeps it. */

@@ -10,7 +10,7 @@ import { manilaDate } from '../../core/residents-api';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { AREAS, Action, Area, Field, appStatus } from './content-areas';
+import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { ContentThumb } from './content-thumb';
 
@@ -45,7 +45,7 @@ import { ContentThumb } from './content-thumb';
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
           <h2 id="cb-h">{{ area.title }}</h2>
-          <span class="muted">{{ items().length }} {{ items().length === 1 ? area.noun : area.noun + 's' }}</span>
+          <span class="muted">{{ items().length }} {{ items().length === 1 ? area.noun : plural(area.noun) }}</span>
         </div>
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (items().length) {
@@ -56,7 +56,7 @@ import { ContentThumb } from './content-thumb';
                 @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [ratio]="im.ratio" [alt]="area.name(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
                   <td [class.nowrap]="c.nowrap" [class.main]="first">
-                    @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else if (c.pill) { <span [class]="'pill tone-' + c.pill(x)">{{ c.value(x) }}</span> } @else { {{ c.value(x) }} }
+                    @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else if (c.pill) { <span [class]="'pill tone-' + c.pill(x)">{{ c.value(x) }}</span> } @else { {{ show(c, x) }} }
                     @if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }
                   </td>
                 }
@@ -121,7 +121,7 @@ import { ContentThumb } from './content-thumb';
           }
           <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
           <dl class="kv">
-            @for (c of area.facts; track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ c.value(x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
+            @for (c of area.facts; track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
           </dl>
           @if (history(x).length) {
             <h3>History</h3>
@@ -221,7 +221,7 @@ export class LiveContentBoard {
   protected readonly askMissing = computed(() => (this.acting()?.a.ask ?? []).filter((f) => !this.ok(f, this.askVals()[f.key] ?? f.options?.[0])).map((f) => f.label));
 
   constructor() {
-    if ((this.area.fields ?? []).some((f) => f.optionsFrom === 'categories')) void this.loadCategories();
+    if ((this.area.fields ?? []).some((f) => f.optionsFrom === 'categories') || [...this.area.columns, ...this.area.facts].some((c) => c.lookup === 'categories')) void this.loadCategories();
     effect(() => {
       this.status();
       this.q();
@@ -273,9 +273,22 @@ export class LiveContentBoard {
     this.problem.set('');
   }
 
+  /** Every category's display name, Hidden ones too, for showing existing records. */
+  private readonly categoryNames = signal(new Map<string, string>());
+  protected readonly plural = plural;
+
+  /** A cell or fact value; categories by their server name, else title case. */
+  protected show(c: Column, x: ContentItem): string {
+    if (c.lookup !== 'categories') return c.value(x);
+    const raw = String(x[c.keys[0]] ?? '').trim();
+    if (!raw) return c.value(x);
+    return this.categoryNames().get(raw) || raw.replace(/[_-]+/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+  }
+
   private async loadCategories() {
     try {
       const r = await this.api.list('/staff/categories');
+      this.categoryNames.set(new Map(r.items.map((c) => [String(c['key']), String(c['name'] ?? '')])));
       this.categories.set(r.items.filter((c) => c['status'] !== 'Hidden').map((c) => ({ value: String(c['key']), label: String(c['name']) })));
     } catch {
       this.categories.set([]);
@@ -319,7 +332,9 @@ export class LiveContentBoard {
       const up = await this.images.upload(file, spec.purpose);
       this.newImage.set(up.id);
       if (up.width && up.height && Math.abs(up.width / up.height - spec.shape) / spec.shape > 0.08) {
-        this.uploadNote.set(`This picture is ${up.width} × ${up.height} px, a different shape from what the app shows, so its edges will be cut off. ${spec.guidance}`);
+        const r = up.width / up.height;
+        const kind = Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall';
+        this.uploadNote.set(`This picture is ${up.width} × ${up.height} px (${kind}). The app shows ${spec.shapeName}, so ${r > spec.shape ? 'the sides' : 'the top and bottom'} will be cut off.`);
       }
     } catch (e) {
       this.uploadError.set(e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is too large for the server.' : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : describeError(e));
