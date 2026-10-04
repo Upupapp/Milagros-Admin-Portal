@@ -285,7 +285,7 @@ export const AREAS: Record<string, Area> = {
       { label: 'What happened', keys: ['title', 'type'], value: (x) => s(x['title'] || x['type']) },
       { label: 'Barangay', keys: ['barangay', 'sitio'], value: (x) => s(x['barangay']) + (x['sitio'] ? ' · ' + s(x['sitio']) : '') },
       { label: 'Severity', keys: ['severity'], value: (x) => cap(orNot(x['severity'])) },
-      { label: 'Reported', keys: ['submitted_at'], value: (x) => when(x['submitted_at'] ?? x['created_at']) },
+      { label: 'Reported', keys: ['submitted_at'], value: (x) => when(x['submitted_at'] ?? x['created_at']), nowrap: true },
     ],
     facts: [
       { label: 'Type', keys: ['type'], value: (x) => orNot(x['type']) },
@@ -374,7 +374,7 @@ export const AREAS: Record<string, Area> = {
       { label: 'Advisory', keys: ['title'], value: (x) => s(x['title']) },
       { label: 'Level', keys: ['level'], value: (x) => levelLabel(x), pill: (x) => ({ info: 'blue', warning: 'gold', danger: 'rose' })[s(x['level'])] ?? 'slate', nowrap: true },
       { label: 'For', keys: ['audience_barangays'], value: (x) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? (x['audience_barangays'] as string[]).join(', ') : 'Whole LGU') },
-      { label: 'Until', keys: ['expires_at'], value: (x) => (x['expires_at'] ? manilaDate(s(x['expires_at'])) : 'No end date') },
+      { label: 'Until', keys: ['expires_at'], value: (x) => (x['expires_at'] ? manilaDate(s(x['expires_at'])) : 'No end date'), nowrap: true },
     ],
     facts: [
       { label: 'Text', keys: ['body'], value: (x) => s(x['body']) },
@@ -409,7 +409,7 @@ export const AREAS: Record<string, Area> = {
       { label: 'ID number', keys: ['number'], value: (x) => s(x['number']) },
       { label: 'Holder', keys: ['holder_name'], value: (x) => s(x['holder_name']) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
-      { label: 'Valid until', keys: ['valid_until'], value: (x) => manilaDate(s(x['valid_until'])) },
+      { label: 'Valid until', keys: ['valid_until'], value: (x) => manilaDate(s(x['valid_until'])), nowrap: true },
     ],
     facts: [
       { label: 'Issued', keys: ['issued_at'], value: (x) => when(x['issued_at']) },
