@@ -7,15 +7,14 @@ import { RemoteList } from '../../core/remote-list';
 import { HouseholdRow, ResidentsApi, manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { LIST_STYLES, ListState } from './live-bits';
+import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 
-/** The server returns at most this many households and has no cursor for them yet. */
-const LIMIT = 200;
+const LIMIT = 20;
 
-/** Residents › Households from the server (read-only), limited to the person's barangays. */
+/** Residents › Households from the server, a page at a time (v1.1.1 `next_cursor`), limited to the person's barangays. */
 @Component({
   selector: 'app-live-households',
-  imports: [PageFrame, RouterLink, Icon, ListState],
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager],
   template: `
     <app-page-frame [tab]="tab" active="households" title="Households" [desc]="desc" [live]="true" />
     <div class="toolbar rise">
@@ -50,8 +49,8 @@ const LIMIT = 200;
           </table>
         </div>
       }
-      @if ((list.total() ?? 0) > list.items().length) { <p class="muted">Showing the first {{ list.items().length }} of {{ list.total() }}. Search to narrow the list.</p> }
-      <p class="muted">Residents keep their own household details in the app. This page is read-only.</p>
+      <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of households" (prev)="list.prev()" (next)="list.next()" />
+      <p class="muted">Residents keep their household details in the app. Staff with Edit on Households can correct them on the household page.</p>
     </section>
   `,
   styles: LIST_STYLES,
@@ -66,10 +65,11 @@ export class LiveHouseholds {
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly list = new RemoteList<HouseholdRow>(
-    () =>
+    (cursor) =>
       this.api.households({
         q: this.query() || undefined,
         barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+        cursor,
         limit: LIMIT,
       }),
     LIMIT,

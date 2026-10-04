@@ -4,7 +4,7 @@ import { AccessService, can } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
-import { QueueRow, ResidentsApi, manilaDate, statusTone } from '../../core/residents-api';
+import { QueueRow, ResidentsApi, manilaDate, statusTone, verificationLabel } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
@@ -46,7 +46,7 @@ const STATUS: Record<string, string> = { Open: 'open', Approved: 'Approved', Rej
                   <td>{{ r.barangay }}</td>
                   <td>{{ r.id_type }}</td>
                   <td>{{ date(r.submitted_at) }}@if (r.waiting_days > 0 && !r.decided_at) { <span class="muted"> · {{ r.waiting_days }} {{ r.waiting_days === 1 ? 'day' : 'days' }}</span> }</td>
-                  <td><span class="pill" [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></td>
+                  <td><span class="pill" [class]="'pill tone-' + tone(label(r))">{{ label(r) }}</span></td>
                   <td style="text-align: right"><a class="btn small" [class.primary]="r.can_review && canVerify()" [routerLink]="['/residents/verification', r.id]">{{ r.can_review && canVerify() ? 'Review' : 'View' }}</a></td>
                 </tr>
               }
@@ -101,4 +101,5 @@ export class LiveVerificationQueue {
   protected initialsOf = initials;
   protected date = manilaDate;
   protected tone = statusTone;
+  protected label = verificationLabel;
 }

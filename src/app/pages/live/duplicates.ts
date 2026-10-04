@@ -8,7 +8,7 @@ import { RemoteList } from '../../core/remote-list';
 import { DuplicatePair, ResidentsApi, fieldLabel, humanDates, manilaDate } from '../../core/residents-api';
 import { initials } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
 
 type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
 
@@ -19,7 +19,7 @@ type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
  */
 @Component({
   selector: 'app-live-duplicates',
-  imports: [PageFrame, RouterLink, ListState, ConfirmDialog],
+  imports: [PageFrame, RouterLink, ListState, ConfirmDialog, CursorPager],
   template: `
     <app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [desc]="desc" [live]="true" />
     <div class="toolbar rise">
@@ -28,10 +28,13 @@ type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
           <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button>
         }
       </div>
-      @if (access.scopeFilter() !== 'ALL') { <span class="muted">The barangay filter does not apply to this list yet; it shows every pair in your barangays.</span> }
+      <label class="search">
+        <span class="sr-only">Search pairs</span>
+        <input type="search" style="padding-left: var(--s-2)" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Pair, name or resident number" />
+      </label>
     </div>
     @if (done()) { <p class="notice ok" role="status">{{ done() }}</p> }
-    <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="flagged pairs" [empty]="status() === 'Open' ? 'No possible duplicates are waiting in your barangays.' : 'No settled pairs yet.'" (retry)="list.retry()" />
+    <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="flagged pairs" [empty]="status() === 'Open' ? (query() || access.scopeFilter() !== 'ALL' ? 'No pair matches these filters.' : 'No possible duplicates are waiting in your barangays.') : 'No settled pairs yet.'" (retry)="list.retry()" />
     @for (p of list.items(); track p.id) {
       <section class="card stack rise d2" style="gap: var(--s-3)" [attr.aria-label]="p.ref">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -96,6 +99,7 @@ type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
         }
       </section>
     }
+    <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of pairs" (prev)="list.prev()" (next)="list.next()" />
   `,
   styles:
     LIST_STYLES +
@@ -125,12 +129,34 @@ export class LiveDuplicates {
   protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
   protected readonly canDecide = computed(() => can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
 
-  // The server has no barangay, search or cursor parameters on this list (backend need); it sends every pair in scope.
-  protected readonly list = new RemoteList<DuplicatePair>(() => this.api.duplicates({ status: this.status() === 'Open' ? 'open' : 'settled' }), 500);
+  protected readonly typed = signal('');
+  protected readonly query = signal('');
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  /** v1.1.1: the server pages this list and takes the barangay filter and a search. */
+  protected readonly list = new RemoteList<DuplicatePair>(
+    (cursor) =>
+      this.api.duplicates({
+        status: this.status() === 'Open' ? 'open' : 'settled',
+        q: this.query() || undefined,
+        barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+        cursor,
+        limit: 10,
+      }),
+    10,
+  );
+
+  protected type(v: string) {
+    this.typed.set(v);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
 
   constructor() {
     effect(() => {
       this.status();
+      this.query();
+      this.access.scopeFilter();
       this.access.current();
       untracked(() => void this.list.reload());
     });
