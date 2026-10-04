@@ -304,7 +304,7 @@ export class Shell {
     try {
       await this.access.viewAs(id);
     } catch (e) {
-      this.viewError.set(describeError(e));
+      this.viewError.set("Couldn't switch the view. " + describeError(e));
       // The switch did not happen: the picker goes back to the person still in view.
       if (picker) picker.value = this.access.current().id;
       return;

@@ -180,7 +180,7 @@ describe('access from the server (API mode)', () => {
     picker.value = 'mswdo2';
     picker.dispatchEvent(new Event('change'));
     await until(() => !!body.querySelector('p.viewing[role=alert]'), () => harness.detectChanges());
-    expect(body.querySelector('p.viewing[role=alert]')!.textContent).toContain('Something went wrong on the server');
+    expect(body.querySelector('p.viewing[role=alert]')!.textContent).toContain("Couldn't switch the view. Something went wrong on the server");
     expect(picker.value).toBe('sa');
     expect(access.viewingAs()).toBe(false);
     expect(Array.from(picker.options).map((o) => o.textContent!.trim())).toEqual(['Super Admin', 'MSWDO Staff 2', 'Brgy. Tawad Staff 1', 'Content Editor 1', 'Auditor']);

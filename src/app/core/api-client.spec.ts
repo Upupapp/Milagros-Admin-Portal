@@ -107,7 +107,7 @@ describe('the API client', () => {
     try {
       const err = (await api.get('/x').catch((e) => e)) as ApiError;
       expect([err.status, err.code]).toEqual([0, 'NETWORK']);
-      expect(describeError(err)).toContain('cannot be reached');
+      expect(describeError(err)).toContain("can't be reached");
     } finally {
       globalThis.fetch = original;
     }
