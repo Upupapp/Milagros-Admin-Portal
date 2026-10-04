@@ -194,10 +194,10 @@ describe('residents from the server (API mode, A2)', () => {
     expect(post['fixes']).toMatch(/^Retake a sharp front photo/);
   });
 
-  it('lists households read-only and opens one with its members', async () => {
+  it('lists households a page at a time and opens one with its members', async () => {
     const { settle, text, click, body } = await open('sa', '/residents/households');
     await settle(() => text().includes('Quiambao household'));
-    expect(query('/staff/households').get('limit')).toBe('200');
+    expect(query('/staff/households').get('limit')).toBe('20');
     click('Open');
     await settle(() => text().includes('Open the head of household, Perlita Quiambao'));
     // The head comes first, so the rows add up to "3 people"; the age comes from the head's record.
@@ -271,5 +271,119 @@ describe('residents from the server (API mode, A2)', () => {
     expect(text()).toContain('The current details are in the form above.');
     click('Cancel');
     expect(body.querySelector('#d-h')).not.toBeNull();
+  });
+
+  // v1.1.1
+
+  it('pages duplicate pairs with the server cursor and sends the search and barangay filter', async () => {
+    const base = db.duplicates[0];
+    for (let i = 2; i <= 12; i++) db.duplicates.push({ ...structuredClone(base), id: 'pair-' + i, ref: 'DUP-' + String(i).padStart(4, '0') });
+    const { access, settle, text, click } = await open('sa', '/residents/duplicate-accounts');
+    await settle(() => text().includes('Page 1 of 2'));
+    expect(query('/staff/duplicates').get('limit')).toBe('10');
+    click('Next');
+    await settle(() => query('/staff/duplicates').get('cursor') === '10' && text().includes('DUP-0012'));
+    access.scopeFilter.set('Matanglad');
+    await settle(() => query('/staff/duplicates').get('barangay') === 'Matanglad');
+    const input = document.querySelector<HTMLInputElement>('app-live-duplicates input[type=search]')!;
+    input.value = 'DUP-0003';
+    input.dispatchEvent(new Event('input'));
+    await settle(() => query('/staff/duplicates').get('q') === 'DUP-0003' && !text().includes('DUP-0004'));
+  });
+
+  it('uses the history in the save reply instead of reading the resident again', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    await settle(() => text().includes('Correct details'));
+    const reads = () => calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'GET').length;
+    const before = reads();
+    click('Correct details');
+    const occ = body.querySelector<HTMLInputElement>('input[name=occupation]')!;
+    occ.value = 'Boat captain';
+    occ.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    click('Save corrections');
+    await settle(() => text().includes('Saved. Changed: occupation.'));
+    await settle(() => text().includes('Details corrected: occupation'));
+    expect(reads()).toBe(before);
+  });
+
+  it('links to the latest verification by its id, and asks for more info with a reason and message', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    await settle(() => text().includes('Review the verification'));
+    expect(calls('/staff/verification/' + NICANOR_VER).length).toBe(1);
+    expect(calls('/staff/verification-queue')).toHaveLength(0);
+    click('Review the verification');
+    await settle(() => text().includes('Ask for more info…'));
+    click('Ask for more info…');
+    const group = body.querySelector('[aria-label="Ask the resident for more information"]')!;
+    expect(text()).toContain('Checks are set aside while you ask for more information.');
+    const reason = group.querySelector<HTMLInputElement>('input')!;
+    reason.value = 'ID photo is blurry';
+    reason.dispatchEvent(new Event('input'));
+    const msg = group.querySelector<HTMLTextAreaElement>('textarea')!;
+    msg.value = 'Please upload a clearer photo of your ID.';
+    msg.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    click('Ask the resident');
+    await settle(() => text().includes('Asked the resident for more information.'));
+    const post = calls('/staff/verification/' + NICANOR_VER + '/decision')[0];
+    expect(post.body).toMatchObject({ decision: 'request_info', reason: 'ID photo is blurry', message: 'Please upload a clearer photo of your ID.' });
+    await settle(() => text().includes('Info requested'));
+    expect(body.querySelector('.pill')!.textContent).toContain('Info requested');
+    await harness.navigateByUrl('/residents/verification-queue');
+    click('Rejected');
+    await settle(() => text().includes('Nicanor Sarmiento') && text().includes('Info requested'));
+  });
+
+  it('edits a member with the member version and adds one with the household version', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
+    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Edit')!.click();
+    harness.detectChanges();
+    const occ = Array.from(body.querySelectorAll<HTMLLabelElement>('form.mform label')).find((l) => l.textContent!.startsWith('Occupation'))!.querySelector('input')!;
+    occ.value = 'Fisherman';
+    occ.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    click('Save the member');
+    await settle(() => text().includes('Anselmo Quiambao saved.'));
+    const patch = api.calls.find((c) => c.method === 'PATCH' && c.path.includes('/members/'))!;
+    expect(patch.body).toEqual({ occupation: 'Fisherman', expected_version: 1 });
+    await settle(() => text().includes('Fisherman'));
+    click('Add a member');
+    const form = body.querySelector('form.mform')!;
+    const name = Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith('Full name'))!.querySelector('input')!;
+    name.value = 'Lito Quiambao';
+    name.dispatchEvent(new Event('input'));
+    const rel = Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith('Relationship'))!.querySelector('select')!;
+    rel.value = 'Sibling';
+    rel.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    click('Add the member');
+    await settle(() => text().includes('Member added.') && text().includes('Lito Quiambao'));
+    const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
+    expect(post.body).toEqual({ relationship_to_head: 'Sibling', full_name: 'Lito Quiambao', expected_version: 2 });
+  });
+
+  it('says clearly when someone else changed the member first, and reloads the household', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
+    db.household.families[0].members[0].version = 5; // someone else saved it meanwhile
+    db.household.families[0].members[0].occupation = 'Carpenter';
+    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Remove')!.click();
+    harness.detectChanges();
+    click('Remove from the household');
+    await settle(() => text().includes('Someone else changed Anselmo Quiambao while you had it open.'));
+    await settle(() => text().includes('Carpenter'));
+    expect(db.household.families[0].members.some((m) => m.full_name === 'Anselmo Quiambao')).toBe(true);
+  });
+
+  it('shows no household edit buttons without Edit on Households', async () => {
+    const { settle, text } = await open('viewer', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Anselmo Quiambao'));
+    expect(text()).not.toContain('Edit the household');
+    expect(text()).not.toContain('Add a member');
+    expect(text()).toContain('correcting them needs Edit on Households');
   });
 });

@@ -43,6 +43,8 @@ export interface ResidentRow {
 
 export interface ResidentDetail extends ResidentRow {
   householdId: string | null;
+  /** v1.1.1: the resident's latest verification submission (null if none). */
+  latest_verification_id?: string | null;
   completenessSections?: { overall: number; sections: Record<string, string> };
   emergency?: { name: string; relationship: string; phone: string };
   history?: { what?: string; by?: string; at?: string; [k: string]: unknown }[];
@@ -80,6 +82,22 @@ export interface Submission {
   decided_by: string | null;
   checks: Record<string, boolean> | null;
   rejection: { reason: string; fixes: string; when?: string } | null;
+  /** v1.1.1: staff asked for more information. The status stays Rejected; the portal says "Info requested". */
+  info_request?: InfoRequest | null;
+  /** v1.1.1: the resident's answer to an info request, on the Resubmitted attempt it opened. */
+  response?: { message: string; at: string; to_submission_id: string } | null;
+}
+
+export interface InfoRequest {
+  reason: string;
+  message: string;
+  requested_at: string;
+  requested_by: string;
+}
+
+/** The label a verification shows: an info request reads "Info requested", not Rejected. */
+export function verificationLabel(v: { status: string; info_request?: InfoRequest | null }): string {
+  return v.status === 'Rejected' && v.info_request ? 'Info requested' : v.status;
 }
 
 export interface QueueRow extends Submission {
@@ -103,7 +121,8 @@ export interface VerificationDetail {
 
 export type Decision =
   | { decision: 'approve'; checks: Record<string, boolean> }
-  | { decision: 'reject'; reason: string; fixes: string; checks?: Record<string, boolean> };
+  | { decision: 'reject'; reason: string; fixes: string; checks?: Record<string, boolean> }
+  | { decision: 'request_info'; reason: string; message: string; checks?: Record<string, boolean> };
 
 export interface HouseholdRow {
   id: string;
@@ -123,7 +142,39 @@ export interface HouseholdMember {
   age: number | null;
   occupation: string | null;
   birthdate?: string | null;
+  civil_status?: string | null;
+  educational_attainment?: string | null;
   linked_account_id: string | null;
+  /** v1.1.1: send it back as `expected_version` on a member write. */
+  version?: number;
+}
+
+export const RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Parent', 'Sibling', 'Grandchild', 'Other Relative', 'Non-Relative'];
+export const HOUSEHOLD_OPTIONS = {
+  housing_ownership: ['Owned', 'Renting', 'Rent-Free with Consent', 'Informal Settler'],
+  housing_type: ['Concrete', 'Semi-Concrete', 'Wood', 'Mixed / Light Materials'],
+  water_source: ['Piped / Communal System', 'Deep Well', 'Shallow Well', 'Bottled / Refilled', 'Other'],
+  toilet_facility: ['Water-Sealed (Own Use)', 'Water-Sealed (Shared)', 'Open Pit', 'None'],
+  electricity_source: ['Grid-Connected (Meralco/Coop)', 'Solar', 'Shared / Informal Connection', 'None'],
+} as const;
+
+/** A member as sent to the server (only the fields that changed on an edit). */
+export interface MemberWrite {
+  full_name?: string;
+  relationship_to_head?: string;
+  sex?: string | null;
+  birthdate?: string | null;
+  civil_status?: string | null;
+  occupation?: string | null;
+  /** Account id or resident number; null unlinks (edit only). */
+  linked_account_id?: string | null;
+  expected_version?: number;
+}
+
+export interface HouseholdWrite {
+  family_name?: string;
+  household?: Record<string, string | number | boolean | null>;
+  expected_version?: number;
 }
 
 export interface HouseholdDetail {
@@ -137,6 +188,8 @@ export interface HouseholdDetail {
   other_families: { id: string; family_name: string; head_name: string; members: HouseholdMember[] }[];
   counts: { families: number; residents: number };
   updated_at: string;
+  /** v1.1.1: send it back as `expected_version` on a household write or a member add. */
+  version?: number;
 }
 
 export interface DuplicateSide {
@@ -182,8 +235,9 @@ export class ResidentsApi {
   resident(id: string) {
     return this.api.get<ResidentDetail>('/staff/residents/' + this.id(id));
   }
+  /** v1.1.1: the reply is the record plus its history (ResidentSaveResult). */
   correct(id: string, patch: ResidentPatch) {
-    return this.api.patch<ResidentRow>('/staff/residents/' + this.id(id), patch);
+    return this.api.patch<ResidentDetail>('/staff/residents/' + this.id(id), patch);
   }
   transfer(id: string, barangay: string, reason: string) {
     return this.api.post<ResidentDetail>('/staff/residents/' + this.id(id) + '/transfer', { barangay, reason });
@@ -207,6 +261,19 @@ export class ResidentsApi {
   }
   household(id: string) {
     return this.api.get<HouseholdDetail>('/staff/households/' + this.id(id));
+  }
+  /** v1.1.1 staff household writes; each answers with the whole household page. */
+  editHousehold(id: string, body: HouseholdWrite) {
+    return this.api.patch<HouseholdDetail>('/staff/households/' + this.id(id), body);
+  }
+  addMember(id: string, body: MemberWrite) {
+    return this.api.post<HouseholdDetail>('/staff/households/' + this.id(id) + '/members', body);
+  }
+  editMember(id: string, memberId: string, body: MemberWrite) {
+    return this.api.patch<HouseholdDetail>('/staff/households/' + this.id(id) + '/members/' + this.id(memberId), body);
+  }
+  removeMember(id: string, memberId: string, version?: number) {
+    return this.api.delete<HouseholdDetail>('/staff/households/' + this.id(id) + '/members/' + this.id(memberId), { query: { expected_version: version } });
   }
 
   duplicates(q: Query) {
@@ -263,6 +330,6 @@ export function ageFrom(birthdate: string | null | undefined, now = new Date()):
 export function statusTone(s: string): string {
   if (/^(Verified|Approved|Settled)/i.test(s)) return 'green';
   if (/^(Rejected|Revoked|Blocked)/i.test(s)) return 'rose';
-  if (/^(Pending|Resubmitted|Under|Unverified|Open)/i.test(s)) return 'gold';
+  if (/^(Pending|Resubmitted|Under|Unverified|Open|Info requested)/i.test(s)) return 'gold';
   return 'slate';
 }

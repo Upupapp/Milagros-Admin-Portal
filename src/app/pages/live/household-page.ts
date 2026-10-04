@@ -2,9 +2,10 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { HouseholdDetail, HouseholdMember, ResidentDetail, ResidentsApi, ageFrom, manilaDate } from '../../core/residents-api';
+import { CIVIL_STATUS, HOUSEHOLD_OPTIONS, HouseholdDetail, HouseholdMember, MemberWrite, RELATIONSHIPS, ResidentDetail, ResidentsApi, SEX, ageFrom, manilaDate } from '../../core/residents-api';
+import { ConfirmDialog } from './live-bits';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 
@@ -16,7 +17,13 @@ const INFO: [string, string][] = [
 /** One household from the server (API mode). Read-only: residents keep their household details in the app. */
 @Component({
   selector: 'app-live-household-page',
-  imports: [RouterLink, NotHere, Icon],
+  imports: [RouterLink, NotHere, Icon, ConfirmDialog],
+  styles: [`
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
+    .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }
+    .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
+  `],
   template: `
     @if (missing()) {
       <app-not-here what="household" [why]="missing()" to="/residents/households" label="Back to households" />
@@ -33,26 +40,84 @@ const INFO: [string, string][] = [
           <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ d.families[0]?.family_name || d.head?.name }} household</h1>
           <span class="muted">{{ d.address }} · {{ d.counts.families }} {{ d.counts.families === 1 ? 'family' : 'families' }} · {{ d.counts.residents }} people · updated {{ date(d.updated_at) }}</span>
           @if (d.head && canRegistry()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household, {{ d.head.name }}</a> }
-          <p class="muted">Read-only. The head of household keeps these details in the app.</p>
+          @if (canEdit()) {
+            <p class="muted">The head keeps these details in the app. Corrections you save here show in their profile history.</p>
+          } @else {
+            <p class="muted">Read-only. The head of household keeps these details in the app; correcting them needs Edit on Households.</p>
+          }
+          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+          @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
         </section>
-        <section class="card stack" style="gap: var(--s-3)" aria-labelledby="hi-h">
-          <h2 id="hi-h">Home</h2>
-          <dl class="facts">@for (i of info; track i[0]) { <div><dt>{{ i[1] }}</dt><dd>{{ show(d.info[i[0]]) }}</dd></div> }</dl>
-        </section>
-        @for (f of d.families.concat(d.other_families); track f.id) {
+        @if (editing() === 'home') {
+          <form class="card stack" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
+            <h2 id="he-h">Edit the household</h2>
+            <div class="grid">
+              <label class="field">Family name<input [value]="home()['family_name']" (input)="setHome('family_name', $any($event.target).value)" /></label>
+              <label class="field">Purok or sitio<input [value]="home()['sitio_purok']" (input)="setHome('sitio_purok', $any($event.target).value)" /></label>
+              <label class="field wide">Address<input [value]="home()['complete_address']" (input)="setHome('complete_address', $any($event.target).value)" /></label>
+              @for (o of optionFields; track o[0]) {
+                <label class="field">{{ o[1] }}<select (change)="setHome(o[0], $any($event.target).value)"><option value="">Not given</option>@for (x of options[o[0]]; track x) { <option [value]="x" [selected]="home()[o[0]] === x">{{ x }}</option> }</select></label>
+              }
+              <label class="field">Rooms<input type="number" min="0" max="100" [value]="home()['number_of_rooms']" (input)="setHome('number_of_rooms', $any($event.target).value)" /></label>
+              <label class="field">Internet<select (change)="setHome('has_internet_access', $any($event.target).value)"><option value="">Not given</option><option value="yes" [selected]="home()['has_internet_access'] === 'yes'">Yes</option><option value="no" [selected]="home()['has_internet_access'] === 'no'">No</option></select></label>
+              <label class="field">Monthly income<input [value]="home()['monthly_income']" (input)="setHome('monthly_income', $any($event.target).value)" placeholder="₱10,000 – ₱20,000" /></label>
+            </div>
+            <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !home()['family_name'].trim()">{{ busy() ? 'Saving…' : 'Save the household' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+          </form>
+        } @else {
+          <section class="card stack" style="gap: var(--s-3)" aria-labelledby="hi-h">
+            <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="hi-h">Home</h2>@if (canEdit()) { <button type="button" class="btn small" (click)="editHome()">Edit the household</button> }</div>
+            <dl class="facts">@for (i of info; track i[0]) { <div><dt>{{ i[1] }}</dt><dd>{{ show(d.info[i[0]]) }}</dd></div> }</dl>
+          </section>
+        }
+        @for (f of d.families.concat(d.other_families); track f.id; let first = $first) {
           <section class="card stack" style="gap: var(--s-2)" [attr.aria-label]="f.family_name + ' family'">
             <h2>{{ f.family_name }} family <span class="muted" style="font-weight: 400">· head {{ f.head_name }}</span></h2>
             @let rows = rowsOf(f);
             @if (rows.length) {
               <div class="scroll-x"><table style="min-width: 520px">
-                <thead><tr><th>Name</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Account</span></th></tr></thead>
+                <thead><tr><th>Name</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
                   <tr><td style="font-weight: 500">{{ m.full_name }}</td><td>{{ m.relationship_to_head }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}</td> }<td>{{ m.occupation || 'Not given' }}</td>
-                    <td style="text-align: right">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }</td></tr>
+                    <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
+                      @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
               </table></div>
             } @else { <p class="muted">No members listed besides the head.</p> }
+            @if (canEdit() && first && d.families.length) {
+              @if (editing() === 'member' || editing() === 'add') {
+                <form class="stack mform" style="gap: var(--s-2)" [attr.aria-label]="editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name" (submit)="saveMember($event)">
+                  <h3>{{ editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name }}</h3>
+                  <div class="grid">
+                    @if (editing() === 'add') {
+                      <label class="field">Resident number to link (optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
+                      <label class="field">Full name {{ mf().link ? '(from the linked resident)' : '' }}<input [value]="mf().full_name" (input)="setM('full_name', $any($event.target).value)" [disabled]="!!mf().link" /></label>
+                    }
+                    <label class="field">Relationship to the head<select (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ x }}</option> }</select></label>
+                    <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not given</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
+                    <label class="field">Birth date<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
+                    <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">Not given</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ x }}</option> }</select></label>
+                    <label class="field">Occupation<input [value]="mf().occupation" (input)="setM('occupation', $any($event.target).value)" /></label>
+                    @if (editing() === 'member') {
+                      @if (member()?.linked_account_id) {
+                        <label class="tick"><input type="checkbox" [checked]="mf().unlink" (change)="setM('unlink', $any($event.target).checked)" /> Unlink the resident account (the member stays listed)</label>
+                      } @else {
+                        <label class="field">Link a resident account (resident number)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
+                      }
+                    }
+                  </div>
+                  <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+                </form>
+              } @else {
+                <button type="button" class="btn small" style="align-self: flex-start" (click)="addMember()">Add a member</button>
+              }
+            }
           </section>
+        }
+        @if (removing(); as m) {
+          <app-confirm-dialog [title]="'Remove ' + m.full_name + '?'" confirmLabel="Remove from the household" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
+            <p>{{ m.full_name }} leaves this household.{{ m.linked_account_id ? ' Their resident account is not touched.' : '' }} The change shows in the head's profile history.</p>
+          </app-confirm-dialog>
         }
       </div>
     }
@@ -76,6 +141,132 @@ export class LiveHouseholdPage {
       this.access.current();
       untracked(() => void this.load());
     });
+  }
+
+  protected readonly canEdit = computed(() => can(this.access.current(), 'residents', 'Households', 'Edit'));
+  protected readonly editing = signal<'' | 'home' | 'member' | 'add'>('');
+  protected readonly busy = signal(false);
+  protected readonly saved = signal('');
+  protected readonly failed = signal('');
+  protected readonly removing = signal<HouseholdMember | null>(null);
+  protected readonly member = signal<HouseholdMember | null>(null);
+  protected readonly home = signal<Record<string, string>>({ family_name: '' });
+  protected readonly mf = signal<MemberForm>(blankMember());
+  protected readonly options = HOUSEHOLD_OPTIONS as unknown as Record<string, readonly string[]>;
+  protected readonly optionFields: [string, string][] = [['housing_ownership', 'Housing'], ['housing_type', 'House type'], ['water_source', 'Water'], ['toilet_facility', 'Toilet'], ['electricity_source', 'Electricity']];
+  protected readonly relationships = RELATIONSHIPS;
+  protected readonly sexes = SEX;
+  protected readonly civil = CIVIL_STATUS;
+
+  protected cancel() {
+    this.editing.set('');
+    this.failed.set('');
+  }
+  protected editHome() {
+    const d = this.h()!;
+    const i = d.info;
+    const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+    this.home.set({
+      family_name: d.families[0]?.family_name ?? '', sitio_purok: d.purok ?? '', complete_address: d.address ?? '',
+      housing_ownership: str(i['housing_ownership']), housing_type: str(i['housing_type']), water_source: str(i['water_source']), toilet_facility: str(i['toilet_facility']),
+      electricity_source: str(i['electricity_source']), number_of_rooms: str(i['number_of_rooms']), monthly_income: str(i['monthly_income']),
+      has_internet_access: i['has_internet_access'] === true ? 'yes' : i['has_internet_access'] === false ? 'no' : '',
+    });
+    this.start('home');
+  }
+  protected setHome(k: string, v: string) {
+    this.home.update((h) => ({ ...h, [k]: v }));
+  }
+  protected saveHome(e: Event) {
+    e.preventDefault();
+    const d = this.h()!;
+    const h = this.home();
+    const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
+    const household: Record<string, string | number | boolean | null> = {
+      sitio_purok: orNull(h['sitio_purok']), complete_address: orNull(h['complete_address']), monthly_income: orNull(h['monthly_income']),
+      number_of_rooms: h['number_of_rooms'] === '' ? null : Number(h['number_of_rooms']),
+      has_internet_access: h['has_internet_access'] === '' ? null : h['has_internet_access'] === 'yes',
+    };
+    for (const [k] of this.optionFields) household[k] = orNull(h[k]);
+    void this.write(() => this.api.editHousehold(d.id, { family_name: h['family_name'].trim(), household, expected_version: d.version }), 'Household saved.', 'household');
+  }
+
+  protected addMember() {
+    this.mf.set(blankMember());
+    this.member.set(null);
+    this.start('add');
+  }
+  protected editMember(m: HouseholdMember) {
+    this.member.set(m);
+    this.mf.set({ ...blankMember(), full_name: m.full_name, relationship_to_head: m.relationship_to_head, sex: m.sex ?? '', birthdate: m.birthdate ?? '', civil_status: m.civil_status ?? '', occupation: m.occupation ?? '' });
+    this.start('member');
+  }
+  protected setM<K extends keyof MemberForm>(k: K, v: MemberForm[K]) {
+    this.mf.update((f) => ({ ...f, [k]: v }));
+  }
+  protected memberReady() {
+    const f = this.mf();
+    return !!f.relationship_to_head && (this.editing() === 'member' || !!f.link.trim() || !!f.full_name.trim());
+  }
+  protected saveMember(e: Event) {
+    e.preventDefault();
+    const d = this.h()!;
+    const f = this.mf();
+    const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
+    if (this.editing() === 'add') {
+      const body: MemberWrite = { relationship_to_head: f.relationship_to_head, expected_version: d.version };
+      if (f.link.trim()) body.linked_account_id = f.link.trim();
+      else body.full_name = f.full_name.trim();
+      if (f.sex) body.sex = f.sex;
+      if (f.birthdate) body.birthdate = f.birthdate;
+      if (f.civil_status) body.civil_status = f.civil_status;
+      if (f.occupation.trim()) body.occupation = f.occupation.trim();
+      void this.write(() => this.api.addMember(d.id, body), 'Member added.', 'household');
+      return;
+    }
+    const m = this.member()!;
+    const body: MemberWrite = { expected_version: m.version };
+    if (f.relationship_to_head !== m.relationship_to_head) body.relationship_to_head = f.relationship_to_head;
+    if (orNull(f.sex) !== (m.sex ?? null)) body.sex = orNull(f.sex);
+    if (orNull(f.birthdate) !== (m.birthdate ?? null)) body.birthdate = orNull(f.birthdate);
+    if (orNull(f.civil_status) !== (m.civil_status ?? null)) body.civil_status = orNull(f.civil_status);
+    if (orNull(f.occupation) !== (m.occupation ?? null)) body.occupation = orNull(f.occupation);
+    if (f.unlink) body.linked_account_id = null;
+    else if (f.link.trim()) body.linked_account_id = f.link.trim();
+    void this.write(() => this.api.editMember(d.id, m.id, body), m.full_name + ' saved.', 'member', m.full_name);
+  }
+  protected remove(m: HouseholdMember) {
+    const d = this.h()!;
+    void this.write(() => this.api.removeMember(d.id, m.id, m.version), m.full_name + ' was removed from the household.', 'member', m.full_name);
+  }
+
+  private start(mode: 'home' | 'member' | 'add') {
+    this.saved.set('');
+    this.failed.set('');
+    this.editing.set(mode);
+  }
+
+  /** Runs a household write. Its reply is the whole household page; a conflict reloads it and says whose change won. */
+  private async write(run: () => Promise<HouseholdDetail>, done: string, what: 'household' | 'member', name = '') {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.failed.set('');
+    this.saved.set('');
+    try {
+      this.h.set(await run());
+      this.editing.set('');
+      this.removing.set(null);
+      this.saved.set(done);
+    } catch (e) {
+      this.removing.set(null);
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        this.editing.set('');
+        await this.load();
+        this.failed.set((what === 'member' ? 'Someone else changed ' + name : 'Someone else changed this household') + ' while you had it open. It has been reloaded with their changes; check it and make your change again.');
+      } else this.failed.set(householdError(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   /** The head's own record (age, occupation), when the person may open residents. */
@@ -118,4 +309,31 @@ export class LiveHouseholdPage {
     return String(v);
   }
   protected date = manilaDate;
+}
+
+interface MemberForm {
+  full_name: string;
+  relationship_to_head: string;
+  sex: string;
+  birthdate: string;
+  civil_status: string;
+  occupation: string;
+  link: string;
+  unlink: boolean;
+}
+const blankMember = (): MemberForm => ({ full_name: '', relationship_to_head: '', sex: '', birthdate: '', civil_status: '', occupation: '', link: '', unlink: false });
+
+const HOUSEHOLD_COPY: Record<string, string> = {
+  MEMBER_EXISTS: 'That person is already listed in this family (same name and birth date).',
+  MEMBER_LIMIT: 'A family can list up to 30 members.',
+  HEAD_CANNOT_BE_MEMBER: 'The head of the household is not listed as a member of it.',
+  ALREADY_LINKED: 'That resident is already a member of a household. Remove them there first.',
+  HEADS_HOUSEHOLD: 'That resident heads a household with members, so they cannot be linked here.',
+  NOT_FOUND: 'That resident or member was not found. Check the resident number.',
+};
+/** What a person reads for a failed household write. */
+export function householdError(e: unknown): string {
+  if (e instanceof ApiError && HOUSEHOLD_COPY[e.code]) return HOUSEHOLD_COPY[e.code];
+  if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
+  return describeError(e);
 }

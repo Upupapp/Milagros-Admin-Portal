@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { ResidentsApi, VerificationDetail, manilaDate, statusTone } from '../../core/residents-api';
+import { ResidentsApi, VerificationDetail, manilaDate, statusTone, verificationLabel } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 
@@ -34,7 +34,7 @@ import { NotHere } from '../not-here';
               <h1 style="font-size: var(--fs-2xl); font-weight: 600">Verify {{ d.resident.name }}</h1>
               <span class="muted">{{ d.resident.residentNo }} · Brgy. {{ d.resident.barangay }} · attempt {{ d.submission.attempt }} · submitted {{ date(d.submission.submitted_at) }}</span>
             </div>
-            <span class="pill" [class]="'pill tone-' + tone(d.submission.status)">{{ d.submission.status }}</span>
+            <span class="pill" [class]="'pill tone-' + tone(label(d.submission))">{{ label(d.submission) }}</span>
           </div>
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
           @if (canRegistry()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/residents/resident', d.resident.id]">Open the resident</a> }
@@ -62,8 +62,9 @@ import { NotHere } from '../not-here';
           <section class="card stack" style="gap: var(--s-3)" aria-labelledby="chk-h">
             <h2 id="chk-h">Checks</h2>
             @if (imagesMissing()) { <p class="note warn" role="note">Waiting for the ID photo and selfie. You can reject and ask the resident to upload them.</p> }
-            @if (rejecting()) {
-              <p class="muted">Checks are set aside while you reject.</p>
+            @if (d.submission.response) { <p class="note" role="note"><b>The resident answered your question</b> on {{ date(d.submission.response.at) }}: {{ d.submission.response.message }}</p> }
+            @if (rejecting() || asking()) {
+              <p class="muted">Checks are set aside while you {{ asking() ? 'ask for more information' : 'reject' }}.</p>
             } @else {
               @for (step of steps(); track step) {
                 <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0" [disabled]="needsImages(step)" [class.off]="needsImages(step)"><legend style="font-weight: 500">{{ step }}</legend>
@@ -71,9 +72,17 @@ import { NotHere } from '../not-here';
                 </fieldset>
               }
             }
-            @if (!rejecting()) {
+            @if (asking()) {
+              <div class="note stack" style="gap: var(--s-2)" role="group" aria-label="Ask the resident for more information">
+                <label class="field">What is missing (short reason)<input [value]="infoReason()" (input)="infoReason.set($any($event.target).value)" placeholder="ID photo is blurry" /></label>
+                <label class="field">Message to the resident<textarea rows="2" [value]="infoMessage()" (input)="infoMessage.set($any($event.target).value)" placeholder="Please upload a clearer photo of your ID."></textarea></label>
+                <p class="muted">The resident gets a notice in the app and can answer or upload again. The verification shows as Info requested until then.</p>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy() || infoReason().trim().length < 3 || infoMessage().trim().length < 3" (click)="requestInfo()">{{ busy() ? 'Saving…' : 'Ask the resident' }}</button><button type="button" class="btn" (click)="asking.set(false)">Cancel</button></div>
+              </div>
+            } @else if (!rejecting()) {
               <div class="wrap" style="gap: var(--s-2)">
                 <button type="button" class="btn primary" [disabled]="!canApprove() || busy()" (click)="approve()">{{ busy() ? 'Saving…' : 'Approve' }}</button>
+                <button type="button" class="btn" [disabled]="busy()" (click)="asking.set(true)">Ask for more info…</button>
                 <button type="button" class="btn danger" [disabled]="busy()" (click)="rejecting.set(true)">Reject…</button>
               </div>
               @if (!imagesMissing() && !allTicked()) { <p class="muted">Approve needs all {{ d.checks.length }} checks ticked.</p> }
@@ -91,6 +100,8 @@ import { NotHere } from '../not-here';
           </section>
         } @else if (open() && !canVerify()) {
           <p class="muted">You can view this verification, but your access does not include: Verify.</p>
+        } @else if (d.submission.info_request; as ir) {
+          <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}. The resident answers in the app, which opens a new attempt.</p></section>
         } @else if (d.submission.rejection) {
           <section class="card stack" style="gap: var(--s-1)"><h2>Rejected</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p></section>
         }
@@ -116,6 +127,10 @@ export class LiveVerifyReview {
   protected readonly missing = signal('');
   protected readonly ticked = signal<Record<string, boolean>>({});
   protected readonly rejecting = signal(false);
+  /** v1.1.1 request-more-info. */
+  protected readonly asking = signal(false);
+  protected readonly infoReason = signal('');
+  protected readonly infoMessage = signal('');
   protected readonly reason = signal('');
   protected readonly fixes = signal('');
   protected readonly other = signal(false);
@@ -198,6 +213,10 @@ export class LiveVerifyReview {
     return this.decide({ decision: 'reject', reason: this.reason().trim(), fixes: this.fixes().trim(), checks: this.checks() }, 'Rejected. The resident reads your reason and can submit again.');
   }
 
+  protected requestInfo() {
+    return this.decide({ decision: 'request_info', reason: this.infoReason().trim(), message: this.infoMessage().trim(), checks: this.checks() }, 'Asked the resident for more information. They get a notice in the app.');
+  }
+
   private async decide(body: Parameters<ResidentsApi['decide']>[1], msg: string) {
     if (this.busy()) return;
     this.busy.set(true);
@@ -205,6 +224,7 @@ export class LiveVerifyReview {
     try {
       await this.api.decide(this.id(), body);
       this.rejecting.set(false);
+      this.asking.set(false);
       await this.load();
       this.saved.set(msg);
     } catch (e) {
@@ -217,4 +237,5 @@ export class LiveVerifyReview {
   protected initialsOf = initials;
   protected date = manilaDate;
   protected tone = statusTone;
+  protected label = verificationLabel;
 }

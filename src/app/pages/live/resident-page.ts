@@ -37,6 +37,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             </div>
             <span class="pill" [class]="'pill tone-' + tone()">{{ statusLabel() }}</span>
           </div>
+          @if (statusLabel() === 'Info requested' && verification()?.info_request; as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
           @if (mode() === 'view') {
             <div class="wrap" style="gap: var(--s-2)">
@@ -154,7 +155,11 @@ export class LiveResidentPage {
   protected readonly canHouseholds = computed(() => canOpenSub(this.me(), 'residents', 'households'));
   protected readonly statusLabel = computed(() => {
     const p = this.r();
-    return !p ? '' : p.blocked ? 'Blocked' : p.status === 'Verified' ? 'Verified' : p.queue || p.status;
+    if (!p) return '';
+    if (p.blocked) return 'Blocked';
+    if (p.status === 'Verified') return 'Verified';
+    const v = this.verification();
+    return v && v.id === p.latest_verification_id && v.info_request && v.status === 'Rejected' ? 'Info requested' : p.queue || p.status;
   });
   protected readonly tone = computed(() => statusTone(this.statusLabel()));
 
@@ -179,13 +184,16 @@ export class LiveResidentPage {
     }
   }
 
-  /** The latest verification of this resident, for a link to its review page. */
+  /**
+   * The latest verification (v1.1.1 `latest_verification_id`), for the link to its page and to show an open
+   * info request as "Info requested" rather than Rejected.
+   */
   private async findVerification(r: ResidentDetail) {
     this.verification.set(null);
-    if (!canOpenSub(this.me(), 'residents', 'verification-queue')) return;
+    if (!r.latest_verification_id || !canOpenSub(this.me(), 'residents', 'verification-queue')) return;
     try {
-      const page = await this.api.queue({ status: 'all', q: r.residentNo, limit: 5 });
-      this.verification.set(page.items.find((v) => v.resident_id === r.id) ?? null);
+      const v = await this.api.verification(r.latest_verification_id);
+      if (this.r()?.id === r.id) this.verification.set(v.submission);
     } catch {
       // The link is a convenience; the queue page still lists it.
     }
@@ -229,9 +237,9 @@ export class LiveResidentPage {
     e.preventDefault();
     await this.run(async () => {
       const changes = this.diff();
-      // The PATCH reply is the list row (no history), so the full record is read again.
-      await this.api.correct(this.id(), { ...changes, expected_version: this.r()!.version });
-      await this.load();
+      // v1.1.1: the reply is the record with its history, so nothing is read again.
+      const saved = await this.api.correct(this.id(), { ...changes, expected_version: this.r()!.version });
+      this.r.update((r) => ({ ...r!, ...saved, history: saved.history ?? r!.history }));
       return 'Saved. Changed: ' + Object.keys(changes).join(', ') + '.';
     });
   }
