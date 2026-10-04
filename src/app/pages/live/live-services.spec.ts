@@ -246,4 +246,24 @@ describe('services from the server (API mode, A3)', () => {
     expect(buttons()).not.toContain('New walk-in request');
     expect(text()).toContain('Changing it needs the Approve action on Barangay Clearance.');
   });
+
+  it('lets counter staff without the catalogue start a walk-in from the queue, with the public catalogue form', async () => {
+    const { router, settle, text, body, find, click, type } = await open('tawad1', '/dokyu/request-queue');
+    await settle(() => !!body.querySelector('#wi-pick option[value=dokyu_barangay_clearance]'));
+    expect(Array.from(body.querySelectorAll<HTMLOptionElement>('#wi-pick option')).map((o) => o.value)).not.toContain('dokyu_cedula'); // paused
+    expect((find('Start') as HTMLButtonElement).disabled).toBe(true);
+    type(body.querySelector<HTMLSelectElement>('#wi-pick'), 'dokyu_barangay_clearance');
+    click('Start');
+    await settle(() => router.url === '/services/dokyu_barangay_clearance/new-request' && text().includes('New walk-in request: Barangay Clearance'));
+    expect(calls('/staff/services/dokyu_barangay_clearance').length).toBe(1); // NO_ACCESS for tawad1
+    expect(calls('/catalog/dokyu_barangay_clearance').length).toBe(1);
+    expect(text()).toContain('Find a verified resident');
+    expect(body.querySelector('a.back')!.getAttribute('href')).toBe('/dokyu/request-queue');
+  });
+
+  it('offers no walk-in to someone without Process', async () => {
+    const { settle, text, body } = await open('viewer', '/dokyu/request-queue');
+    await settle(() => text().includes('DR-2026-0001') && calls('/catalog').length === 1);
+    expect(body.querySelector('#wi-pick')).toBeNull();
+  });
 });

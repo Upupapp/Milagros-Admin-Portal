@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ResidentRow, ResidentsApi } from '../../core/residents-api';
 import { FormField, isVisible } from '../../core/service-def';
@@ -28,7 +28,7 @@ import { requestError } from './request-page';
     } @else {
       @let d = s()!;
       @let def = d.live!;
-      <a class="back" [routerLink]="['/services', d.key]"><app-icon name="back" [size]="16" />{{ def.name }}</a>
+      <a class="back" [routerLink]="backUrl()"><app-icon name="back" [size]="16" />{{ hasCatalogue() ? def.name : d.kind === 'tulong' ? 'Applications' : 'Request queue' }}</a>
       <section class="banner rise">
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
@@ -87,7 +87,7 @@ import { requestError } from './request-page';
           @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
           <div class="wrap" style="gap: var(--s-2)">
             <button type="button" class="btn primary" [disabled]="busy() || !resident()" (click)="file()">{{ busy() ? 'Filing…' : 'File the request' }}</button>
-            <a class="btn" [routerLink]="['/services', d.key]">Cancel</a>
+            <a class="btn" [routerLink]="backUrl()">Cancel</a>
           </div>
         </section>
       }
@@ -138,7 +138,7 @@ export class LiveWalkIn {
     this.error.set('');
     this.missing.set('');
     try {
-      const d = await this.api.service(this.key());
+      const d = await this.api.walkInService(this.key());
       if (!d.live) this.missing.set('It has not been published yet.');
       this.s.set(d);
     } catch (e) {
@@ -146,6 +146,18 @@ export class LiveWalkIn {
       else this.error.set(describeError(e));
     }
   }
+
+  /** People without the catalogue (counter staff) came from the queue and go back there. */
+  protected readonly hasCatalogue = computed(() => {
+    const d = this.s();
+    const me = this.access.current();
+    return !!d && !!me && canOpenSub(me, d.kind, d.kind === 'tulong' ? 'programs' : 'services-catalogue');
+  });
+  protected readonly backUrl = computed(() => {
+    const d = this.s();
+    if (this.hasCatalogue()) return ['/services', d!.key];
+    return [d?.kind === 'tulong' ? '/tulong/applications' : '/dokyu/request-queue'];
+  });
 
   protected readonly canFile = computed(() => {
     const d = this.s();

@@ -109,8 +109,25 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
     r.history.push({ status: to, at: new Date().toISOString(), remarks, actor, by_user_id: null });
   };
 
+  /** The public catalogue item, as `GET /catalog/:key` answers. */
+  const catalogItem = (s: ServiceRow) => ({
+    key: s.key, kind: s.kind, item: s.item, name: s.name, group: s.group, office: s.office, description: '', fee: s.fee, days: s.days, status: s.status, version: s.published_version,
+    accepting_requests: s.status === 'Published', closed_reason: null, handledBy: 'barangay', formSpec: FORM, process: [],
+    requirements: ['One (1) valid government-issued ID', 'Proof of residency'], requirements_detail: [{ label: 'One (1) valid government-issued ID', mandatory: true }, { label: 'Proof of residency', mandatory: true }],
+    payment: { required: s.kind === 'dokyu', amount: 50, methods: ['Onsite'] },
+  });
+
   api.on((c) => {
     const path = c.path;
+    if (c.method === 'GET' && path === '/catalog') {
+      const items = db.services.filter((s) => s.status === 'Published' || s.status === 'Paused').map(catalogItem);
+      return { status: 200, body: { dokyu: items.filter((i) => i.kind === 'dokyu'), tulong: items.filter((i) => i.kind === 'tulong') } };
+    }
+    let cm: RegExpExecArray | null;
+    if (c.method === 'GET' && (cm = /^\/catalog\/([^/]+)$/.exec(path))) {
+      const s = db.services.find((x) => x.key === decodeURIComponent(cm![1]) && (x.status === 'Published' || x.status === 'Paused'));
+      return s ? { status: 200, body: catalogItem(s) } : envelope(404, 'NOT_FOUND');
+    }
     if (!/^\/staff\/(requests|services|payments|programs)/.test(path)) return undefined;
     const me = meOf(c);
     if (!me) return undefined;
@@ -202,6 +219,12 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
       return envelope(404, 'NOT_FOUND');
     }
 
+    // Like the server: the staff catalogue needs the Services catalogue (Dokyu) or Programs (Tulong) sub function.
+    const catalogueSub = (kind: string) => !!me.sidebar.find((t) => t.key === kind)?.subs.some((s) => s.slug === (kind === 'tulong' ? 'programs' : 'services-catalogue'));
+    if (path.startsWith('/staff/services')) {
+      const k = path === '/staff/services' ? p.get('kind') ?? 'dokyu' : db.services.find((x) => x.key === decodeURIComponent(path.split('/')[3] ?? ''))?.kind ?? 'dokyu';
+      if (!catalogueSub(k)) return envelope(403, 'NO_ACCESS', 'No access to Services catalogue');
+    }
     if (c.method === 'GET' && path === '/staff/services') {
       const kind = p.get('kind');
       return { status: 200, body: { items: db.services.filter((s) => s.kind === kind && may(me, s.kind, s.item, 'View')).map((s) => ({ ...s, can_manage: may(me, s.kind, s.item, 'Approve') })), can_add: me.person.superAdmin } };

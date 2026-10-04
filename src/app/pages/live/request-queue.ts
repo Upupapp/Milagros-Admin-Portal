@@ -1,11 +1,11 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AccessService } from '../../core/access';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService, can } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
 import { manilaDate } from '../../core/residents-api';
-import { RequestRow, ServicesApi, requestTone } from '../../core/services-api';
+import { CatalogItem, RequestRow, ServicesApi, requestTone } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
@@ -31,6 +31,13 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
         }
       </div>
       <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
+      @if (fileable().length) {
+        <div class="wrap" style="gap: var(--s-1); margin-left: auto" role="group" aria-label="New walk-in request">
+          <label class="sr-only" for="wi-pick">Service for a walk-in request</label>
+          <select id="wi-pick" (change)="pick.set($any($event.target).value)"><option value="">New walk-in request for…</option>@for (c of fileable(); track c.key) { <option [value]="c.key">{{ c.name }}</option> }</select>
+          <button type="button" class="btn small primary" [disabled]="!pick()" (click)="startWalkIn()">Start</button>
+        </div>
+      }
     </div>
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="rq-h" [attr.aria-busy]="list.loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -73,6 +80,7 @@ export class LiveRequestQueue {
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly kind = signal<'dokyu' | 'tulong'>(this.route.snapshot.data['tab'] === 'tulong' ? 'tulong' : 'dokyu');
   protected readonly tab = computed(() => tabByKey(this.kind())!);
   protected readonly sub = computed(() => (this.kind() === 'tulong' ? 'applications' : 'request-queue'));
@@ -101,7 +109,19 @@ export class LiveRequestQueue {
     }),
   );
 
+  /** Open services this person can file at the counter (Process on the item), from the public catalogue. */
+  private readonly catalogue = signal<CatalogItem[]>([]);
+  protected readonly pick = signal('');
+  protected readonly fileable = computed(() => {
+    const me = this.access.current();
+    return me ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, c.kind, c.item, 'Process')) : [];
+  });
+  protected startWalkIn() {
+    if (this.pick()) void this.router.navigate(['/services', this.pick(), 'new-request']);
+  }
+
   constructor() {
+    this.api.catalogue().then((c) => this.catalogue.set(this.kind() === 'tulong' ? c.tulong : c.dokyu), () => this.catalogue.set([]));
     effect(() => {
       this.query();
       this.status();

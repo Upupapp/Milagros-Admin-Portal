@@ -116,6 +116,21 @@ export interface ServiceRow {
   can_manage: boolean;
 }
 
+/** One service in the public catalogue (`GET /catalog/:key`): the published definition plus its state. */
+export interface CatalogItem {
+  key: string;
+  kind: 'dokyu' | 'tulong';
+  item: string;
+  name: string;
+  status: string;
+  version?: number;
+  accepting_requests?: boolean;
+  closed_reason?: string | null;
+  requirements: string[];
+  requirements_detail?: { label: string; mandatory: boolean }[];
+  [k: string]: unknown;
+}
+
 export interface ServiceDetail {
   key: string;
   kind: 'dokyu' | 'tulong';
@@ -256,6 +271,29 @@ export class ServicesApi {
   }
   service(key: string) {
     return this.api.get<ServiceDetail>('/staff/services/' + this.id(key));
+  }
+  /** The public catalogue (published and paused services, with the form). Needs no catalogue access. */
+  catalogue() {
+    return this.api.get<{ dokyu: CatalogItem[]; tulong: CatalogItem[] }>('/catalog');
+  }
+  catalogueItem(key: string) {
+    return this.api.get<CatalogItem>('/catalog/' + this.id(key));
+  }
+  /**
+   * The service for a walk-in: the staff view when the person has the catalogue, otherwise the public catalogue
+   * item (counter staff with Process but no Services catalogue sub function still file walk-ins).
+   */
+  async walkInService(key: string): Promise<ServiceDetail> {
+    try {
+      return await this.service(key);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'NO_ACCESS') throw e;
+      const c = await this.catalogueItem(key);
+      return {
+        key: c.key, kind: c.kind, item: c.item, status: c.status, published_version: c.version ?? null, draft_version: null,
+        live: c as unknown as ServiceDefinition, draft: null, versions: [], optional_requirements: (c.requirements_detail ?? []).filter((r) => !r.mandatory).map((r) => r.label), can_manage: false,
+      };
+    }
   }
   saveDraft(key: string, definition: ServiceDefinition, optional: string[]) {
     return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', { definition, optional_requirements: optional });
