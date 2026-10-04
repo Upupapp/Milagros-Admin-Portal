@@ -59,7 +59,7 @@ export const TAB_ITEMS: Record<string, { group: string; items: string[] }[]> = {
   ],
   tulong: [
     { group: 'AICS', items: ['Medical AICS', 'Burial AICS', 'Educational AICS', 'Financial AICS', 'Food AICS'] },
-    { group: 'Social welfare', items: ['Social Pension', 'Solo Parent', 'PWD Registration'] },
+    { group: 'Social welfare', items: ['Social Pension', 'Solo Parent', 'PWD Registration', 'ERPAT'] },
     { group: 'Livelihood & skills', items: ['TUPAD', 'TESDA'] },
   ],
   'digital-id': [
