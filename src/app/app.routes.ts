@@ -11,6 +11,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...[['','executive'],['/executive','executive'],['/library','library'],['/situation','situation'],['/vulnerability','vulnerability'],['/evacuation','evacuation'],['/damage','damage'],['/afteraction','afteraction']].map(([path,view]):Routes[number]=>({path:'sakuna/reports-and-executive'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'reports-and-executive',view},title:'Connected reports · Milagros Admin',loadComponent:()=>import('./pages/live/executive-live').then(m=>m.LiveExecutivePage)})),
       ...[['','executive'],['/executive','executive'],['/library','library'],['/situation','situation'],['/vulnerability','vulnerability'],['/evacuation','evacuation'],['/damage','damage'],['/afteraction','afteraction']].map(([path,view]):Routes[number]=>({path:'sakuna/reports-and-executive'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'reports-and-executive',view},title:'Disaster reports · Milagros Admin',loadComponent:()=>import('./pages/disaster-reports').then(m=>m.DisasterReportsPage)})),
       ...[['','registry'],['/registry','registry'],['/capture','capture'],['/capture/:id','capture'],['/review/:id','review'],['/summary','summary']].map(([path,view]):Routes[number]=>({path:'sakuna/damage-and-needs'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'damage-and-needs',view},title:'Damage and needs · Milagros Admin',loadComponent:()=>import('./pages/assessments').then(m=>m.AssessmentsPage)})),
       ...['overview','inventory','stock-receive','stock-ledger','request','approval','distribution','delivery','receipt'].map((view):Routes[number]=>({path:'sakuna/relief-and-logistics/'+view,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Relief operations · Milagros Admin',loadComponent:()=>import('./pages/relief').then(m=>m.ReliefPage)})),
@@ -108,6 +109,7 @@ export const routes: Routes = [
     ],
   },
 ];
+
 
 
 
