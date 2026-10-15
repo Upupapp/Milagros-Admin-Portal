@@ -4,10 +4,10 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
 
-async function open(url: string) {
+async function open(url: string, keepStorage = false) {
   // These cases assert built-in sample grants, not another suite's saved role edits.
   TestBed.resetTestingModule();
-  localStorage.clear(); sessionStorage.clear();
+  if (!keepStorage) { localStorage.clear(); sessionStorage.clear(); }
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   const harness = await RouterTestingHarness.create();
   TestBed.inject(AccessService).signIn('sa');
@@ -128,7 +128,7 @@ describe('working a request', () => {
     first.access.update('editor1', (p) => ({ ...p, scope: ['Tawad'] }));
     TestBed.tick();
     TestBed.resetTestingModule();
-    const second = await open('/');
+    const second = await open('/', true);
     expect(second.access.person('editor1')!.scope).toEqual(['Tawad']);
     second.access.reset();
     expect(second.access.person('editor1')!.scope).toBe('lgu');
