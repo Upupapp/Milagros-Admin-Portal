@@ -35,6 +35,12 @@ import { Icon } from '../core/ui';
       }
     </nav>
 
+    @if (tab().key === 'sakuna' && active() === 'hotlines') {
+      <nav class="wrap" aria-label="Coordination review"><a class="btn" routerLink="/sakuna/hotlines/coordination">Coordination directory review screens</a></nav>
+    }
+    @if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
+      <nav class="wrap" aria-label="Operational access review"><a class="btn" [routerLink]="active() === 'roles' ? '/access/roles/disaster' : active() === 'permissions' ? '/access/permissions/operational' : '/access/audit-log/operational'">Operational scope review screens</a></nav>
+    }
     @if (stats().length) {
       <section class="stats" aria-label="Key figures">
         @for (k of stats(); track k[0]) {
