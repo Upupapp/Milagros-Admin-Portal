@@ -29,7 +29,7 @@ export const TABS: Tab[] = [
   tab('digital-id', 'Digital ID', 'id', 'People', ['View', 'Issue', 'Suspend'], ['Resident IDs', 'Government ID wallet', 'QR scan log', 'ID card templates']),
   tab('dokyu', 'Dokyu', 'doc', 'Services', ['View', 'Process', 'Approve', 'Release'], ['Request queue', 'Services catalogue', 'Requirements & forms', 'Fees', 'Release & pickup']),
   tab('tulong', 'Tulong', 'heart', 'Services', ['View', 'Process', 'Approve', 'Release'], ['Applications', 'Programs', 'Windows & eligibility', 'Payouts']),
-  tab('sakuna', 'Sakuna', 'alert', 'Services', ['View', 'Respond', 'Publish', 'Edit', 'Verify', 'Dispatch', 'Close'], ['Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Command & response']),
+  tab('sakuna', 'Sakuna', 'alert', 'Services', ['View', 'Respond', 'Publish', 'Edit', 'Verify', 'Dispatch', 'Close', 'Check in', 'Assist', 'Transfer', 'Receive', 'Check out'], ['Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Command & response', 'Evacuee monitoring']),
   tab('payments', 'Payments', 'card', 'Services', ['View', 'Reconcile', 'Refund'], ['Transactions', 'Payment methods', 'Reconciliation']),
   tab('balita', 'Balita & Events', 'news', 'Communication', ['View', 'Write', 'Publish'], ['Balita posts', 'Events', 'Categories & tags'], true),
   tab('app-content', 'App content', 'layout', 'Communication', ['View', 'Edit', 'Publish'], ['Home banners', 'Tab pop-up posters', 'Welcome screens', 'App text & labels'], true),
