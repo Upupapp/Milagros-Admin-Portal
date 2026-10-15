@@ -11,6 +11,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...[['','registry'],['/registry','registry'],['/assisted','assisted'],['/validation','validation'],['/profile/:id','profile'],['/edit/:id','edit'],['/validation/:id','validation'],['/plan/:id','plan']].map(([path,view]):Routes[number]=>({path:'residents/household-vulnerability'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'residents',sub:'household-vulnerability',view},title:'Family vulnerability · Milagros Admin',loadComponent:()=>import('./pages/live/vulnerability-live').then(m=>m.LiveVulnerabilityPage)})),
       ...[['', 'registry'], ['/registry', 'registry'], ['/planning', 'planning'], ['/profile/:id', 'profile'], ['/edit/:id', 'edit']].map(([path,view]): Routes[number] => ({
         path:'sakuna/barangay-preparedness'+path, pathMatch:'full', canActivate:[subGuard], data:{tab:'sakuna',sub:'barangay-preparedness',view}, title:'Barangay preparedness · Milagros Admin', loadComponent:()=>import('./pages/preparedness').then(m=>m.PreparednessPage),
       })),
