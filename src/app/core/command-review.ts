@@ -10,16 +10,17 @@ export interface CommandResource {
   notes:string; checkedAt:string; assignedTo:string|null;
 }
 export interface Assignment { team:string; vehicle:string; equipment:string; versions:Record<string,number>; lead:string; destination:string; instructions:string; suitable:boolean }
-export interface ResponseAction { action:string; at:string; notes:string; people:number|null; destination:string; receiver:string; reference:string; confirmed:boolean; media:ReviewMedia[] }
+export interface ResponseAction { action:string; at:string; recordedAt?:string; kind?:'response'|'audit'; notes:string; people:number|null; destination:string; receiver:string; reference:string; confirmed:boolean; media:ReviewMedia[] }
 export interface IncidentClosure {
   outcome:string; summary:string; people:number|null; destination:string; receiver:string; reference:string;
   handoffRequired:boolean; handoffConfirmed:boolean; noHandoffReason:string; evidence:ReviewMedia[]; exception:string; followup:string;
 }
 export interface CommandIncident {
   id:string; version:number; title:string; source:string; reporter:string; barangay:string; category:string; severity:string;
-  location:string; latitude:number|null; longitude:number|null; people:number|null; notes:string; media:ReviewMedia[];
+  location:string; latitude:number|null; longitude:number|null; people:number|null; households:number|null; reportedRelation:{kind:'None'|'Household'|'Family';id:string;source:string}; notes:string; media:ReviewMedia[];
   stage:IncidentStage; decision:string; verificationSource:string; verificationNotes:string; locationConfirmed:boolean; sourceChecked:boolean; needsReviewed:boolean; duplicatesChecked:boolean; duplicateOf:string;
   assignment:Assignment; timeline:ResponseAction[]; closure:IncidentClosure; evidenceReviewed:boolean; handoffReviewed:boolean;
+  evidenceArchive?:{at:string;reason:string;items:ReviewMedia[]}[];
   createdAt:string; updatedAt:string;
 }
 export const SEVERITIES=['Critical','High','Moderate','Low','Unknown'];
@@ -28,12 +29,13 @@ export const blankAssignment=():Assignment=>({team:'',vehicle:'',equipment:'',ve
 export const blankClosure=():IncidentClosure=>({outcome:'Resolved',summary:'',people:null,destination:'',receiver:'',reference:'',handoffRequired:true,handoffConfirmed:false,noHandoffReason:'',evidence:[],exception:'',followup:''});
 export function newIncident():CommandIncident {
  const now=new Date().toISOString();
- return {id:'',version:0,title:'',source:'Hotline',reporter:'',barangay:'',category:'Rescue request',severity:'Unknown',location:'',latitude:null,longitude:null,people:null,notes:'',media:[],stage:'Received',decision:'Needs more information',verificationSource:'',verificationNotes:'',locationConfirmed:false,sourceChecked:false,needsReviewed:false,duplicatesChecked:false,duplicateOf:'',assignment:blankAssignment(),timeline:[],closure:blankClosure(),evidenceReviewed:false,handoffReviewed:false,createdAt:now,updatedAt:now};
+ return {id:'',version:0,title:'',source:'Hotline',reporter:'',barangay:'',category:'Rescue request',severity:'Unknown',location:'',latitude:null,longitude:null,people:null,households:null,reportedRelation:{kind:'None',id:'',source:''},notes:'',media:[],stage:'Received',decision:'Needs more information',verificationSource:'',verificationNotes:'',locationConfirmed:false,sourceChecked:false,needsReviewed:false,duplicatesChecked:false,duplicateOf:'',assignment:blankAssignment(),timeline:[],closure:blankClosure(),evidenceReviewed:false,handoffReviewed:false,createdAt:now,updatedAt:now};
 }
 export function commandPermission(p:Person,action:string):boolean {return canOpenSub(p,'sakuna','command-and-response')&&can(p,'sakuna','Command & response',action);}
 export function canReadIncident(p:Person,i:CommandIncident):boolean {return commandPermission(p,'View')&&(p.superAdmin||p.scope==='lgu'||p.scope.includes(i.barangay));}
 export function resourceAvailable(r:CommandResource):boolean{return !r.assignedTo&&r.status==='Available'&&r.rosterReady&&r.equipmentReady&&r.commsReady&&!!(r.lead.trim()&&r.roster.trim()&&r.shift.trim()&&r.capabilities.trim()&&r.notes.trim()&&r.checkedAt);}
 export function incidentActive(i:CommandIncident):boolean{return i.stage!=='Closed'&&!['Duplicate report','Not actionable'].includes(i.decision);}
+export function formatPHT(value:string):string {const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Manila',hourCycle:'h23'}).format(d)+' PHT (UTC+8)':'Not recorded';}
 export function prioritizeIncidents(rows:CommandIncident[]):CommandIncident[]{return [...rows].sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity)||a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));}
 /** Legacy acknowledgement is not proof of validation or dispatch. Historical closure is not new closure evidence. */
 export function legacyIncidentStage(value:string):{stage:IncidentStage;notice:string}{return value==='Closed'?{stage:'Closed',notice:'Historical legacy closure; response and handoff evidence must be reconciled.'}:{stage:'Received',notice:value==='Acknowledged'?'Legacy acknowledged; validation remains unconfirmed.':'Legacy New; received and awaiting validation.'};}
@@ -43,6 +45,9 @@ export function intakeErrors(i:CommandIncident):string[]{
  if(!BARANGAYS.some(b=>b.name===i.barangay))e.push('Choose a registered barangay.');
  if(!['Citizen app','Barangay','Hotline','Responder','Walk-in'].includes(i.source)||!['SOS alert','Rescue request','Flooding','Medical emergency','Fire','Road incident','Other'].includes(i.category)||!SEVERITIES.includes(i.severity))e.push('Choose a valid report source, category and severity.');
  if(i.people!==null&&(!Number.isInteger(i.people)||i.people<0))e.push('Affected people must be a whole number of zero or more, or unknown.');
+ if(i.households!==null&&(!Number.isInteger(i.households)||i.households<0))e.push('Reported households must be a whole number of zero or more, or unknown.');
+ if(!['None','Household','Family'].includes(i.reportedRelation.kind)||(i.reportedRelation.kind!=='None'&&(!i.reportedRelation.id.trim()||!i.reportedRelation.source.trim())))e.push('A reported household/family reference requires an ID and provenance source; no lookup is performed.');
+ if(i.reportedRelation.kind==='None'&&(i.reportedRelation.id.trim()||i.reportedRelation.source.trim()))e.push('Clear the reported reference or choose its household/family kind.');
  if((i.latitude===null)!==(i.longitude===null))e.push('Supply both GPS coordinates, or leave both unknown.');
  if(i.latitude!==null&&(!Number.isFinite(i.latitude)||i.latitude < -90||i.latitude>90)||i.longitude!==null&&(!Number.isFinite(i.longitude)||i.longitude < -180||i.longitude>180))e.push('GPS latitude/longitude are outside valid bounds.');
  return e;
@@ -63,6 +68,10 @@ const fail=(...errors:string[]):CommandResult=>({ok:false,errors});
 /** Isolated memory-only simulator for frontend review. No real dispatch or API fallback. */
 @Injectable({providedIn:'root'})
 export class CommandReviewStore {
+ private readonly mediaUrls=new Set<string>();
+ createMedia(file:File):ReviewMedia {const url=URL.createObjectURL(file);this.mediaUrls.add(url);return {name:file.name,type:file.type,size:file.size,url};}
+ /** Submitted evidence remains referenced; only unreferenced local draft previews are released. */
+ releaseUnusedMedia(drafts:ReviewMedia[]=[]){const used=new Set([...drafts,...this.incidents().flatMap(i=>[...i.media,...i.closure.evidence,...i.timeline.flatMap(t=>t.media),...(i.evidenceArchive??[]).flatMap(a=>a.items)])].map(m=>m.url));for(const url of this.mediaUrls)if(!used.has(url)){URL.revokeObjectURL(url);this.mediaUrls.delete(url);}}
  readonly resources=signal<CommandResource[]>(['Team','Vehicle','Equipment'].flatMap((kind,k)=>['A','B'].map((suffix,j)=>({id:`RESOURCE-EX-${k}-${j}`,version:1,name:`Exercise ${kind} ${suffix}`,kind:kind as CommandResource['kind'],lead:`Exercise custodian ${suffix}`,roster:'Synthetic duty roster',shift:'Exercise shift only',capabilities:'Exercise assisted response',status:'Available' as const,rosterReady:true,equipmentReady:true,commsReady:true,notes:'Synthetic readiness inspection',checkedAt:new Date().toISOString(),assignedTo:j===1?'INC-EX-003':null}))));
  readonly incidents=signal<CommandIncident[]>([0,1,2].map((n)=>{
   const i=newIncident();i.id=`INC-EX-00${n+1}`;i.version=1;i.title=['Exercise assisted evacuation','Exercise road obstruction','Exercise response in progress'][n];i.reporter='Synthetic caller';i.barangay=n===1?'Bangad':'Tawad';i.severity=SEVERITIES[n];i.location='Exercise location description';i.notes='Synthetic support request; no actual emergency';i.people=3;i.createdAt=new Date(Date.now()-3600000+n*60000).toISOString();
@@ -100,7 +109,7 @@ export class CommandReviewStore {
    if(d.decision==='Validated'&&(!d.locationConfirmed||!d.sourceChecked||!d.needsReviewed||d.severity==='Unknown'))return fail('Validation requires confirmed location/source, reviewed needs and assessed severity.');
    if(d.decision==='Duplicate report'&&(!d.duplicateOf||d.duplicateOf===d.id||!this.incidents().some(i=>i.id===d.duplicateOf&&canReadIncident(p,i))))return fail('Choose a different, accessible incident as the duplicate reference.');
    if(!['Validated','Needs more information','Duplicate report','Not actionable'].includes(d.decision))return fail('Choose a validation decision.');
-   Object.assign(next,{decision:d.decision,verificationSource:d.verificationSource,verificationNotes:d.verificationNotes,severity:d.severity,people:d.people,location:d.location,locationConfirmed:d.locationConfirmed,sourceChecked:d.sourceChecked,needsReviewed:d.needsReviewed,duplicatesChecked:d.duplicatesChecked,duplicateOf:d.decision==='Duplicate report'?d.duplicateOf:'',stage:d.decision==='Validated'?'Validated':'Received'});
+   Object.assign(next,{decision:d.decision,verificationSource:d.verificationSource,verificationNotes:d.verificationNotes,severity:d.severity,people:d.people,households:d.households,location:d.location,locationConfirmed:d.locationConfirmed,sourceChecked:d.sourceChecked,needsReviewed:d.needsReviewed,duplicatesChecked:d.duplicatesChecked,duplicateOf:d.decision==='Duplicate report'?d.duplicateOf:'',stage:d.decision==='Validated'?'Validated':'Received'});
    const e=intakeErrors(next);if(e.length)return {ok:false,errors:e};
   }
   if(action==='dispatch'){
@@ -118,11 +127,13 @@ export class CommandReviewStore {
    if(!Number.isFinite(at)||at<latest||at>Date.now())return fail('Action time must follow the latest event and cannot be in the future.');
    if(event.people!==null&&(!Number.isInteger(event.people)||event.people<0))return fail('People assisted must be a whole number of zero or more, or unknown.');
    if(event.action==='Handoff complete'&&(!event.confirmed||!event.receiver.trim()||!event.reference.trim()||!event.destination.trim()||event.people===null))return fail('Handoff requires confirmed receiver, destination, reference and person count.');
-   next.stage='Responding';next.timeline.push(structuredClone(event));
+   next.stage='Responding';next.timeline.push({...structuredClone(event),at:new Date(at).toISOString(),recordedAt:new Date().toISOString(),kind:'response'});
   }
   if(action==='propose closure'){
    if(current.stage!=='Responding'||!current.timeline.some(t=>RESPONSE_ACTIONS.includes(t.action)))return fail('Record at least one response action before proposing closure.');
    next.closure=structuredClone(d.closure);next.evidenceReviewed=next.handoffReviewed=false;
+   const replaced=current.closure.evidence.filter(old=>!next.closure.evidence.some(m=>m.url===old.url));
+   if(replaced.length)next.evidenceArchive=[...(next.evidenceArchive??[]),{at:new Date().toISOString(),reason:'Superseded closure-proposal evidence retained read-only',items:structuredClone(replaced)}];
    const e=closureErrors(next);if(e.length)return {ok:false,errors:e};next.stage='Closure review';
   }
   if(action==='close'||action==='return'){
@@ -136,5 +147,5 @@ export class CommandReviewStore {
   const audit=this.audit(action==='response'?'Response recorded':action,p);if(action==='return')audit.notes+=' · Correction: '+reviewNote.trim();next.timeline.push(audit);next.version++;next.updatedAt=new Date().toISOString();
   this.resources.set(resources);this.incidents.update(rows=>rows.map(i=>i.id===next.id?next:i));return {ok:true,errors:[],id:next.id};
  }
- private audit(action:string,p:Person):ResponseAction{return {action,at:new Date().toISOString(),notes:`Exercise action by ${p.name}`,people:null,destination:'',receiver:'',reference:'',confirmed:false,media:[]};}
+ private audit(action:string,p:Person):ResponseAction{const now=new Date().toISOString();return {action,at:now,recordedAt:now,kind:'audit',notes:`Exercise action by ${p.name}`,people:null,destination:'',receiver:'',reference:'',confirmed:false,media:[]};}
 }

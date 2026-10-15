@@ -1,6 +1,6 @@
 import { describe,it,expect } from 'vitest';
 import { Person } from './access';
-import { CommandReviewStore, CommandIncident, newIncident, intakeErrors, closureErrors, legacyIncidentStage, resourceAvailable, invalidateResource, ResponseAction } from './command-review';
+import { CommandReviewStore, CommandIncident, newIncident, intakeErrors, closureErrors, legacyIncidentStage, resourceAvailable, invalidateResource, ResponseAction, formatPHT, canReadIncident } from './command-review';
 const admin:Person={id:'exercise',name:'Exercise reviewer',role:'Admin',superAdmin:true,scope:'lgu',tabs:{}};
 const scoped:Person={...admin,superAdmin:false,scope:['Tawad'],tabs:{sakuna:{subs:['command-and-response'],items:{'Command & response':['View','Edit','Verify','Dispatch','Respond','Close']}}}};
 function assigned(s:CommandReviewStore,id='INC-EX-002'){
@@ -10,6 +10,17 @@ function assigned(s:CommandReviewStore,id='INC-EX-002'){
 }
 function closure(d:CommandIncident){d.closure={outcome:'Resolved',summary:'Synthetic assisted response complete',people:3,destination:'Exercise receiver',receiver:'Exercise staff',reference:'HANDOFF-EX',handoffRequired:true,handoffConfirmed:true,noHandoffReason:'',evidence:[],exception:'Synthetic exercise: no media created',followup:''};return d;}
 describe('command review state and evidence',()=>{
+ it('distinguishes unknown/zero/multiple reported households and unverified references from authorized linkage',()=>{
+  const d=newIncident();for(const count of [null,0,3]){d.households=count;expect(intakeErrors(d).some(e=>e.startsWith('Reported households'))).toBe(false);}d.households=-1;expect(intakeErrors(d)).toContain('Reported households must be a whole number of zero or more, or unknown.');
+  d.households=2;d.reportedRelation={kind:'Family',id:'EX-REPORTED-FAMILY',source:''};expect(intakeErrors(d).some(e=>e.startsWith('A reported household'))).toBe(true);d.reportedRelation.source='Exercise caller supplied reference';expect(intakeErrors(d).some(e=>e.startsWith('A reported household'))).toBe(false);d.barangay='Bangad';expect(canReadIncident(scoped,d)).toBe(false);d.reportedRelation.kind='None';expect(intakeErrors(d)).toContain('Clear the reported reference or choose its household/family kind.');
+ });
+ it('formats UTC instants in PHT across day rollover without changing stored chronological values',()=>{
+  const instant='2026-10-14T16:05:00.000Z';expect(formatPHT(instant)).toContain('00:05:00');expect(formatPHT(instant)).toMatch(/15.*2026/);expect(formatPHT(instant)).toContain('PHT (UTC+8)');expect(formatPHT('not a date')).toBe('Not recorded');
+  const s=new CommandReviewStore(),d=structuredClone(s.incidents()[2]);const at=new Date(Date.now()+8*3600000-1000).toISOString().slice(0,-1)+'+08:00';const e:ResponseAction={action:'Arrived on scene',at,notes:'Synthetic arrival',people:null,destination:'',receiver:'',reference:'',confirmed:false,media:[]};expect(s.act(d,'response',admin,e).ok).toBe(true);const recorded=s.incidents()[2].timeline.find(t=>t.action==='Arrived on scene')!;expect(recorded.at).toBe(new Date(at).toISOString());expect(recorded.recordedAt).toMatch(/Z$/);expect(recorded.kind).toBe('response');
+ });
+ it('retains superseded submitted evidence read-only and revalidates a corrected proposal without media',()=>{
+  const s=new CommandReviewStore();let d=closure(structuredClone(s.incidents()[2]));d.closure.exception='';d.closure.evidence=[{name:'submitted-exercise.png',type:'image/png',size:1,url:'blob:submitted-exercise'}];expect(s.act(d,'propose closure',admin).ok).toBe(true);d=structuredClone(s.incidents()[2]);expect(s.act(d,'return',admin,undefined,'Correct the evidence selection').ok).toBe(true);d=structuredClone(s.incidents()[2]);d.closure.evidence=[];d.closure.handoffConfirmed=true;expect(s.act(d,'propose closure',admin).ok).toBe(false);d.closure.exception='Justified exercise exception';expect(s.act(d,'propose closure',admin).ok).toBe(true);expect(s.incidents()[2].closure.evidence).toHaveLength(0);expect(s.incidents()[2].evidenceArchive![0].items[0].name).toBe('submitted-exercise.png');
+ });
  it('keeps legacy acknowledgement distinct from validation and historical closure proof',()=>{expect(legacyIncidentStage('Acknowledged').stage).toBe('Received');expect(legacyIncidentStage('Closed').notice).toContain('reconciled');});
  it('validates manual/GPS intake, own-barangay permissions and idempotent retries',()=>{
   const s=new CommandReviewStore(),d=newIncident();d.title='Exercise';d.reporter='Exercise caller';d.location='Manual exercise location';d.notes='Exercise needs';d.barangay='Tawad';d.latitude=12;expect(intakeErrors(d)).toContain('Supply both GPS coordinates, or leave both unknown.');d.latitude=null;

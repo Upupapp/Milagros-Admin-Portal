@@ -1,11 +1,11 @@
-import { Component, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
-import { CommandIncident, CommandResource, CommandResult, CommandReviewStore, ResponseAction, ReviewMedia, SEVERITIES, RESPONSE_ACTIONS, canReadIncident, commandPermission, invalidateResource, incidentActive, newIncident, prioritizeIncidents, resourceAvailable } from '../core/command-review';
+import { CommandIncident, CommandResource, CommandResult, CommandReviewStore, ResponseAction, ReviewMedia, SEVERITIES, RESPONSE_ACTIONS, canReadIncident, commandPermission, invalidateResource, incidentActive, newIncident, prioritizeIncidents, resourceAvailable, formatPHT } from '../core/command-review';
 
 const localTime=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,23);
 @Component({selector:'app-command',imports:[FormsModule,RouterLink],templateUrl:'./command.html',styleUrls:['./vulnerability.css','./command.css']})
@@ -21,6 +21,7 @@ export class CommandPage {
  private clearChecks(...names:string[]){for(const model of this.models())if(names.includes(String(model.name)))model.control.setValue(false);}
  readonly state=signal('ready');readonly errors=signal<string[]>([]);readonly notice=signal('');readonly query=signal('');readonly filter=signal('Active');readonly severity=signal('All');readonly page=signal(1);
  readonly severities=SEVERITIES;readonly responseActions=RESPONSE_ACTIONS;readonly barangays=BARANGAYS.map(b=>b.name);readonly resourceAvailable=resourceAvailable;
+ readonly formatPHT=formatPHT;
  readonly stages=['Received','Validated','Dispatched','Responding','Closure review','Closed'];
  readonly rows=computed(()=>this.store.incidents().filter(i=>canReadIncident(this.access.current(),i)));
  readonly shown=computed(()=>prioritizeIncidents(this.rows().filter(i=>`${i.id} ${i.title} ${i.barangay} ${i.source}`.toLowerCase().includes(this.query().toLowerCase())&&(this.filter()==='All'||(this.filter()==='Active'?incidentActive(i):i.stage===this.filter()))&&(this.severity()==='All'||i.severity===this.severity()))));
@@ -28,11 +29,12 @@ export class CommandPage {
  readonly selected=computed(()=>this.rows().find(i=>i.id===this.id())??null);readonly draft=signal<CommandIncident|null>(null);
  readonly resourceDraft=signal<CommandResource|null>(null);readonly event=signal<ResponseAction>({action:'En route',at:'',notes:'',people:null,destination:'',receiver:'',reference:'',confirmed:false,media:[]});readonly eventTime=signal(localTime());
  readonly active=computed(()=>this.rows().filter(incidentActive));readonly critical=computed(()=>this.active().filter(i=>i.severity==='Critical').length);readonly affected=computed(()=>new Set(this.active().map(i=>i.barangay)).size);
+ readonly reportedHouseholds=computed(()=>this.active().reduce((sum,i)=>sum+(i.households??0),0));readonly unknownHouseholds=computed(()=>this.active().filter(i=>i.households===null).length);
  readonly resources=computed(()=>commandPermission(this.access.current(),'View')?this.store.resources():[]);
  readonly deployed=computed(()=>this.resources().filter(r=>r.assignedTo&&this.rows().some(i=>i.id===r.assignedTo)).length);
  readonly canManageResources=computed(()=>this.may('Edit')&&(this.access.current().superAdmin||this.access.current().scope==='lgu'));
  private readonly intakeKey=crypto.randomUUID();
- constructor(){effect(()=>{this.access.current();this.id();untracked(()=>{this.draft.set(this.view==='intake'?newIncident():this.selected()?structuredClone(this.selected()!):null);const r=this.resources().find(r=>r.id===this.id());this.resourceDraft.set(this.view==='resource-edit'?(r?structuredClone(r):this.id()?null:this.blankResource()):null);this.errors.set([]);this.notice.set('');this.eventTime.set(localTime());});});}
+ constructor(){inject(DestroyRef).onDestroy(()=>this.store.releaseUnusedMedia());effect(()=>{this.access.current();this.id();untracked(()=>{this.draft.set(this.view==='intake'?newIncident():this.selected()?structuredClone(this.selected()!):null);const r=this.resources().find(r=>r.id===this.id());this.resourceDraft.set(this.view==='resource-edit'?(r?structuredClone(r):this.id()?null:this.blankResource()):null);this.errors.set([]);this.notice.set('');this.eventTime.set(localTime());});});}
  may(action:string){return commandPermission(this.access.current(),action);}
  link(view:string,id?:string){return ['/sakuna/command-and-response',view,...(id?[id]:[])];}
  typeResources(kind:CommandResource['kind']){return this.resources().filter(r=>r.kind===kind);}
@@ -41,15 +43,22 @@ export class CommandPage {
  resourceState(r:CommandResource){return r.assignedTo?'Deployed':resourceAvailable(r)?'Available':r.status==='Available'?'Needs check':r.status;}
  chooseResource(kind:'team'|'vehicle'|'equipment',id:string){const d=this.draft();if(!d)return;d.assignment[kind]=id;const r=this.resources().find(r=>r.id===id);if(r)d.assignment.versions[id]=r.version;d.assignment.suitable=false;this.clearChecks('suitable');if(kind==='team')d.assignment.lead=r?.lead??'';}
  changeIncident(target:object,key:string,value:unknown){const d=this.draft();if(!d)return;const before=structuredClone(d);(target as Record<string,unknown>)[key]=value;
-  if(d.location!==before.location){d.locationConfirmed=false;this.clearChecks('location-confirmed');}if(d.verificationSource!==before.verificationSource){d.sourceChecked=false;this.clearChecks('source-checked');}if(d.severity!==before.severity||d.people!==before.people||d.verificationNotes!==before.verificationNotes){d.needsReviewed=false;this.clearChecks('needs-reviewed');}
+  if(d.location!==before.location){d.locationConfirmed=false;this.clearChecks('location-confirmed');}if(d.verificationSource!==before.verificationSource){d.sourceChecked=false;this.clearChecks('source-checked');}if(d.severity!==before.severity||d.people!==before.people||d.households!==before.households||d.verificationNotes!==before.verificationNotes){d.needsReviewed=false;this.clearChecks('needs-reviewed');}
   if(JSON.stringify(d.closure)!==JSON.stringify(before.closure)&&!['handoffConfirmed'].includes(key)){d.closure.handoffConfirmed=false;d.evidenceReviewed=d.handoffReviewed=false;this.clearChecks('handoff-confirmed','evidence-reviewed','handoff-reviewed');}
  }
  changeResource(key:string,value:unknown){const r=this.resourceDraft();if(!r)return;const before=structuredClone(r);(r as unknown as Record<string,unknown>)[key]=value;invalidateResource(before,r);if(!r.rosterReady&&!r.equipmentReady&&!r.commsReady)this.clearChecks('roster-ready','equipment-ready','comms-ready');}
  changeEvent(key:string,value:unknown){const e=this.event();(e as unknown as Record<string,unknown>)[key]=value;if(['destination','receiver','reference','people'].includes(key)){e.confirmed=false;this.clearChecks('response-handoff');}}
  async attach(files:FileList|null,target:'incident'|'event'|'closure'){
   if(!files)return;this.errors.set([]);const d=this.draft();const list=target==='incident'?d?.media:target==='closure'?d?.closure.evidence:this.event().media;if(!list)return;
-  for(const file of Array.from(files)){if(!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(file.type)||file.size>10*1024*1024||list.length>=5){this.errors.set(['Use up to five JPEG/PNG/WebP photos or MP4/WebM videos, each at most 10 MB.']);continue;}list.push({name:file.name,type:file.type,size:file.size,url:URL.createObjectURL(file)});}
+  for(const file of Array.from(files)){if(!this.validFile(file)||list.length>=5){this.errors.set(['Use up to five JPEG/PNG/WebP photos or MP4/WebM videos, each at most 10 MB.']);continue;}list.push(this.store.createMedia(file));}this.evidenceChanged();
  }
+ private validFile(f:File){return ['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(f.type)&&f.size<=10*1024*1024;}
+ editableMedia(){const d=this.draft();return !!d&&((this.view==='intake'&&this.may('Edit'))||(['response','closure'].includes(this.view)&&['Dispatched','Responding'].includes(d.stage)&&this.may('Respond')));}
+ removeMedia(index:number){if(!this.editableMedia())return;this.mediaList().splice(index,1);this.errors.set([]);this.evidenceChanged();}
+ replaceMedia(index:number,file:File|undefined){if(!file||!this.editableMedia())return;if(!this.validFile(file)){this.errors.set(['Replacement must be a supported photo/video of at most 10 MB.']);return;}this.mediaList().splice(index,1,this.store.createMedia(file));this.errors.set([]);this.evidenceChanged();}
+ private evidenceChanged(){const d=this.draft();if(d){d.evidenceReviewed=false;this.clearChecks('evidence-reviewed');}this.pruneMedia();}
+ private pruneMedia(){const d=this.draft();this.store.releaseUnusedMedia([...(d?.media??[]),...(d?.closure.evidence??[]),...this.event().media]);}
+ relationKind(kind:'None'|'Household'|'Family'){const d=this.draft();if(!d)return;d.reportedRelation.kind=kind;if(kind==='None'){d.reportedRelation.id='';d.reportedRelation.source='';}}
  mediaList():ReviewMedia[]{const d=this.draft();return this.view==='response'?this.event().media:this.view==='closure'?d?.closure.evidence??[]:d?.media??[];}
  private allowed(){this.errors.set([]);this.notice.set('');if(!this.local){this.errors.set(['Live integration is not connected. No exercise action can run in API mode.']);return false;}if(this.state()!=='ready'){this.errors.set(['No change saved. Your draft is preserved; resolve the service/version state first.']);return false;}return true;}
  private finish(result:CommandResult){if(!result.ok){this.errors.set(result.errors);if(result.conflict)this.state.set('conflict');return false;}this.notice.set('Saved in this exercise session only. No real report, dispatch or notification was sent.');return true;}
@@ -57,7 +66,7 @@ export class CommandPage {
  async saveResource(){if(!this.allowed())return;const d=this.resourceDraft();if(!d)return;const r=this.store.saveResource(d,this.access.current());if(this.finish(r)){if(!d.id)await this.router.navigate(this.link('resource-edit',r.id));else this.resourceDraft.set(structuredClone(this.resources().find(a=>a.id===r.id)!));}}
  act(action:'validate'|'dispatch'|'response'|'propose closure'|'close'|'return'){
   if(!this.allowed())return;const d=this.draft();if(!d)return;const e=structuredClone(this.event());e.at=this.eventTime()+'+08:00';const result=this.store.act(d,action,this.access.current(),action==='response'?e:undefined,this.reviewReason());
-  if(this.finish(result)){this.draft.set(structuredClone(this.selected()!));if(action==='response'){this.event.set({action:'En route',at:'',notes:'',people:null,destination:'',receiver:'',reference:'',confirmed:false,media:[]});this.eventTime.set(localTime());}}
+  if(this.finish(result)){this.draft.set(structuredClone(this.selected()!));if(action==='response'){this.event.set({action:'En route',at:'',notes:'',people:null,destination:'',receiver:'',reference:'',confirmed:false,media:[]});this.eventTime.set(localTime());}this.pruneMedia();}
  }
  reload(){const current=this.selected();this.draft.set(this.view==='intake'?newIncident():current?structuredClone(current):null);const r=this.resources().find(r=>r.id===this.id());if(r)this.resourceDraft.set(structuredClone(r));this.errors.set([]);this.state.set('ready');this.notice.set('Latest exercise record loaded; previous draft discarded.');}
  private blankResource():CommandResource{return {id:'',version:0,name:'',kind:'Team',lead:'',roster:'',shift:'',capabilities:'',status:'Needs check',rosterReady:false,equipmentReady:false,commsReady:false,notes:'',checkedAt:'',assignedTo:null};}
