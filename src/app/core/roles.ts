@@ -1,5 +1,5 @@
 import { TabGrant } from './access';
-import { TABS, TAB_ITEMS, tabByKey } from './nav';
+import { TABS, TAB_ITEMS, tabByKey, roleDefaultItems } from './nav';
 
 /**
  * Roles, by office and position, as a Philippine municipality is organised.
@@ -44,8 +44,8 @@ interface OfficeSpec { key: string; group: RoleGroup; office: string; head: stri
 
 /** Actions that decide something. The head of an office holds them; its staff do the work up to that point. */
 const DECIDING = ['Approve', 'Refund', 'Publish', 'Grant', 'Revoke', 'Suspend', 'Issue', 'Close'];
-const CIVIL = TAB_ITEMS['dokyu'][1].items;
-const BARANGAY_DOCS = TAB_ITEMS['dokyu'][0].items;
+const CIVIL = roleDefaultItems('dokyu')![1].items;
+const BARANGAY_DOCS = roleDefaultItems('dokyu')![0].items;
 const LGC_A = 'RA 7160, Sec. 443(a): mandatory';
 const LGC_B = 'RA 7160, Sec. 443(b): optional';
 const BRGY = 'RA 7160, Sec. 387';
@@ -141,7 +141,8 @@ function grantOf(lines: Line[], drop: string[]): Record<string, TabGrant> {
   for (const [tabKey, subs, items, actions] of lines) {
     const tab = tabByKey(tabKey)!;
     const allowed = actions.filter((a) => !drop.includes(a));
-    const names = TAB_ITEMS[tabKey] ? (items === '*' ? TAB_ITEMS[tabKey].flatMap((g) => g.items) : items) : subs;
+    const defaults = roleDefaultItems(tabKey);
+    const names = defaults ? (items === '*' ? defaults.flatMap((g) => g.items) : items) : subs;
     out[tabKey] = { subs: tab.subs.filter((s) => subs.includes(s.label)).map((s) => s.slug), items: Object.fromEntries(names.map((n) => [n, [...allowed]])) };
   }
   return out;
