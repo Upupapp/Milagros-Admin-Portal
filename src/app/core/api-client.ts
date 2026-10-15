@@ -74,6 +74,8 @@ export function describeError(err: unknown): string {
 }
 
 export interface RequestOptions {
+  /** Authenticated original evidence shares the JSON client's refresh/denial handling. */
+  responseType?: 'blob';
   /** Query parameters; `undefined` and `null` are left out. */
   query?: Record<string, string | number | boolean | null | undefined>;
   body?: unknown;
@@ -130,6 +132,9 @@ export class ApiClient {
   get<T>(path: string, opts: RequestOptions = {}) {
     return this.request<T>('GET', path, opts);
   }
+  getBlob(path: string, opts: RequestOptions = {}) {
+    return this.request<Blob>('GET', path, { ...opts, responseType: 'blob', headers: { accept: 'application/octet-stream', ...opts.headers } });
+  }
   post<T>(path: string, body?: unknown, opts: RequestOptions = {}) {
     return this.request<T>('POST', path, { ...opts, body });
   }
@@ -171,6 +176,7 @@ export class ApiClient {
 
     if (res.ok) {
       if (res.status === 204 || res.status === 304) return undefined as T;
+      if (opts.responseType === 'blob') return await res.blob() as unknown as T;
       const text = await res.text();
       return (text ? JSON.parse(text) : undefined) as T;
     }
