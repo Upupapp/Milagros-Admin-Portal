@@ -4,7 +4,10 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
 
-async function open(url: string) {
+async function open(url: string, keepStorage = false) {
+  // These cases assert built-in sample grants, not another suite's saved role edits.
+  TestBed.resetTestingModule();
+  if (!keepStorage) { localStorage.clear(); sessionStorage.clear(); }
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   const harness = await RouterTestingHarness.create();
   TestBed.inject(AccessService).signIn('sa');
@@ -13,6 +16,17 @@ async function open(url: string) {
 const tabs = (el: HTMLElement) => Array.from(el.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim());
 
 describe('the portal shell', () => {
+  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  it('starts a fresh fixture after a previous fixture saved a different staff landing grant', async () => {
+    const prior = await open('/');
+    prior.access.update('mswdo2', p => { p.tabs['dashboard'] = {subs:['overview'],items:{Overview:['View']}}; return p; });
+    localStorage.setItem('milagros-admin.people.v1', JSON.stringify(prior.access.all()));
+    expect(JSON.parse(localStorage.getItem('milagros-admin.people.v1')!).find((p: {id:string})=>p.id==='mswdo2').tabs.dashboard.subs).toEqual(['overview']);
+    const fresh = await open('/');
+    fresh.access.signIn('mswdo2');
+    await fresh.go('/');
+    expect(fresh.router.url).toBe('/dashboard/my-work-queue');
+  });
   it('shows the Super Admin all 14 tabs and lands on the dashboard', async () => {
     const { harness, router } = await open('/');
     harness.detectChanges();
@@ -114,7 +128,7 @@ describe('working a request', () => {
     first.access.update('editor1', (p) => ({ ...p, scope: ['Tawad'] }));
     TestBed.tick();
     TestBed.resetTestingModule();
-    const second = await open('/');
+    const second = await open('/', true);
     expect(second.access.person('editor1')!.scope).toEqual(['Tawad']);
     second.access.reset();
     expect(second.access.person('editor1')!.scope).toBe('lgu');
