@@ -10,6 +10,15 @@ import { RequestStore } from '../core/request-store';
 import { blankService, closedReason, ineligibleReason, isVisible } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 
+let catalogBeforeTest: typeof TAB_ITEMS;
+beforeEach(() => { catalogBeforeTest = structuredClone(TAB_ITEMS); });
+afterEach(() => {
+  // Restore mutations even if a long builder flow fails before its remove step.
+  for (const key of Object.keys(TAB_ITEMS)) delete TAB_ITEMS[key];
+  Object.assign(TAB_ITEMS, catalogBeforeTest);
+  localStorage.clear(); sessionStorage.clear();
+});
+
 const FORM = `MUNICIPAL SCHOLARSHIP PROGRAM APPLICATION FORM
 I. APPLICANT
 Name: ________

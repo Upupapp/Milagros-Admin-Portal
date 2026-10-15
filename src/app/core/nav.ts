@@ -67,3 +67,8 @@ export const TAB_ITEMS: Record<string, { group: string; items: string[] }[]> = {
     { group: 'Government ID wallet', items: ['PhilSys', "Driver's License", 'PRC', 'Passport', 'Postal', 'UMID', 'PhilHealth', 'TIN', 'SSS', 'Pag-IBIG', "Voter's", 'Senior Citizen', 'PWD', 'NBI Clearance'] },
   ],
 };
+
+// Capture built-in role defaults before ServiceStore can mutate the live catalogue.
+// Custom services require explicit staff assignment in the service builder.
+const BUILTIN_ROLE_ITEMS = structuredClone(TAB_ITEMS);
+export const roleDefaultItems = (key: string) => BUILTIN_ROLE_ITEMS[key]?.map(g => ({ group: g.group, items: [...g.items] }));
