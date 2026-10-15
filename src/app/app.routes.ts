@@ -11,6 +11,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...[['','registry'],['/registry','registry'],['/capture','capture'],['/capture/:id','capture'],['/review/:id','review'],['/summary','summary']].map(([path,view]):Routes[number]=>({path:'sakuna/damage-and-needs'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'damage-and-needs',view},title:'Damage and needs · Milagros Admin',loadComponent:()=>import('./pages/assessments').then(m=>m.AssessmentsPage)})),
       ...['overview','inventory','stock-receive','stock-ledger','request','approval','distribution','delivery','receipt'].map((view):Routes[number]=>({path:'sakuna/relief-and-logistics/'+view,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Relief operations · Milagros Admin',loadComponent:()=>import('./pages/relief').then(m=>m.ReliefPage)})),
       {path:'sakuna/relief-and-logistics',pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view:'overview'},title:'Relief operations · Milagros Admin',loadComponent:()=>import('./pages/relief').then(m=>m.ReliefPage)},
       ...[['','registry'],['/registry','registry'],['/checkin','checkin'],['/confirm/:id','confirm'],['/family/:id','family'],['/assistance/:id','assistance'],['/transfer/:id','transfer'],['/checkout/:id','checkout']].map(([path,view]):Routes[number]=>({path:'sakuna/evacuee-monitoring'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuee-monitoring',view},title:'Evacuee monitoring · Milagros Admin',loadComponent:()=>import('./pages/evacuees').then(m=>m.EvacueesPage)})),
@@ -106,5 +107,6 @@ export const routes: Routes = [
     ],
   },
 ];
+
 
 
