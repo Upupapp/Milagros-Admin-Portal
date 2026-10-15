@@ -1,0 +1,9 @@
+import { describe, it, expect } from 'vitest';
+import { Person } from './access';
+import { PreparednessReviewStore, assessmentErrors, canReadAssessment, invalidateAssessment } from './preparedness-review';
+const staff:Person={id:'exercise',name:'Exercise',role:'staff',superAdmin:false,scope:['Tawad'],tabs:{sakuna:{subs:['barangay-preparedness'],items:{'Barangay preparedness':['View','Edit']}}}};
+describe('preparedness evidence boundaries',()=>{
+ it('keeps unknown capacity distinct from zero and rejects unsupported validation',()=>{const a=structuredClone(new PreparednessReviewStore().records()[0]);expect(a.capacity).toBeNull();a.capacity=0;expect(assessmentErrors(a)).toContain('Provide a source for centre capacity.');a.validation='Validated';expect(assessmentErrors(a).length).toBeGreaterThan(1);});
+ it('scopes reads/writes and rejects stale versions',()=>{const s=new PreparednessReviewStore();const a=structuredClone(s.records().find(a=>a.barangay==='Tawad')!);expect(canReadAssessment(staff,a)).toBe(true);expect(canReadAssessment(staff,s.records()[0])).toBe(false);expect(s.save(a,staff)).toBe('saved');expect(s.save(a,staff)).toBe('conflict');expect(s.save(s.records()[0],staff)).toBe('denied');});
+ it('requires owner/evidence for completed actions and invalidates stale assessment and action evidence',()=>{const before=structuredClone(new PreparednessReviewStore().records()[0]);before.validation='Validated';before.actions[0].status='Complete';expect(assessmentErrors(before).some(e=>e.includes('completion requires'))).toBe(true);const after=structuredClone(before);after.source='Changed source';invalidateAssessment(before,after);expect(after.validation).toBe('Needs validation');expect(after.actions[0].status).toBe('Open');const changed=structuredClone(after);after.source=before.source;invalidateAssessment(changed,after);expect(after.validation).toBe('Needs validation');});
+});
