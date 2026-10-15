@@ -11,6 +11,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...[['','command'],['/command','command'],['/queue','queue'],['/intake','intake'],['/resources','resources'],['/resource-edit','resource-edit'],['/resource-edit/:id','resource-edit'],...['incident','validate','dispatch','response','closure','closure-review'].map(view=>['/'+view+'/:id',view])].map(([path,view]):Routes[number]=>({path:'sakuna/command-and-response'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'command-and-response',view},title:'Command & response · Milagros Admin',loadComponent:()=>import('./pages/command').then(m=>m.CommandPage)})),
       ...[['', 'registry'], ['/registry', 'registry'], ['/planning', 'planning'], ['/profile/:id', 'profile'], ['/edit/:id', 'edit']].map(([path,view]): Routes[number] => ({
         path:'sakuna/barangay-preparedness'+path, pathMatch:'full', canActivate:[subGuard], data:{tab:'sakuna',sub:'barangay-preparedness',view}, title:'Barangay preparedness · Milagros Admin', loadComponent:()=>import('./pages/preparedness').then(m=>m.PreparednessPage),
       })),

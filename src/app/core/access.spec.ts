@@ -4,10 +4,10 @@ import { TABS, tabByKey } from './nav';
 const by = (id: string) => PEOPLE.find((p) => p.id === id)!;
 
 describe('access model', () => {
-  it('has 14 tabs in 5 clusters and 56 sub functions including household support', () => {
+  it('has 14 tabs in 5 clusters and 57 sub functions including household support', () => {
     expect(TABS).toHaveLength(14);
     expect(new Set(TABS.map((t) => t.cluster)).size).toBe(5);
-    expect(TABS.reduce((n, t) => n + t.subs.length, 0)).toBe(56);
+    expect(TABS.reduce((n, t) => n + t.subs.length, 0)).toBe(57);
   });
 
   it('lets the Super Admin open and do everything', () => {
