@@ -1,6 +1,7 @@
 import { detectForm, readDocument } from './service-def';
 import { linesFromPieces } from './pdf-text';
 
+
 /** A one-page PDF with Helvetica text at the given points, written by hand so the test needs no fixture file. */
 function makePdf(texts: [number, number, string][]): Uint8Array {
   const stream = 'BT /F1 11 Tf ' + texts.map(([x, y, t]) => `1 0 0 1 ${x} ${y} Tm (${t.replace(/[()\\]/g, '\\$&')}) Tj`).join(' ') + ' ET';
@@ -54,9 +55,28 @@ describe('reading a PDF form', () => {
 
   it('says so when a PDF is a scan with no text', async () => {
     const file = new File([makePdf([]) as BlobPart], 'scan.pdf', { type: 'application/pdf' });
-    // The worker path is the app's own here, so reading fails over to the plain message in a test run; either way no text comes back.
-    const read = await readDocument(file);
+    const read = await readDocument(file, WORKER);
     expect(read.text).toBe('');
-    expect(read.problem.length).toBeGreaterThan(20);
+    expect(read.readAs).toBe('Scanned PDF');
+    expect(read.problem).toContain('This PDF is a scan, so it has no text to read.');
   });
+
+  for (const order of ['scan then text', 'text then scan']) {
+    it('extracts actual PDFs in order: ' + order, async () => {
+      const scan = new File([makePdf([]) as BlobPart], 'scan.pdf', { type: 'application/pdf' });
+      const text = new File([makePdf([[72, 740, 'SYNTHETIC APPLICATION FORM'], [72, 700, 'Name of School:']]) as BlobPart], 'text.pdf', { type: 'application/pdf' });
+      const files = order === 'scan then text' ? [scan, text] : [text, scan];
+      for (const file of files) {
+        const result = await readDocument(file, WORKER);
+        if (file === scan) {
+          expect(result.readAs).toBe('Scanned PDF');
+          expect(result.problem).toContain('This PDF is a scan');
+        } else {
+          expect(result.readAs).toBe('PDF');
+          expect(result.problem).toBe('');
+          expect(result.text).toContain('Name of School:');
+        }
+      }
+    });
+  }
 });
