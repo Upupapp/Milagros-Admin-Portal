@@ -89,7 +89,8 @@ describe('reading a form document', () => {
   });
 
   it('says plainly when a file type cannot be read', async () => {
-    const pdf = await readDocument(new File([new Uint8Array([37, 80, 68, 70])], 'form.pdf', { type: 'application/pdf' }));
+    const worker = 'file://' + (globalThis as unknown as { process: { cwd(): string } }).process.cwd() + '/node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs';
+    const pdf = await readDocument(new File([new Uint8Array([37, 80, 68, 70])], 'form.pdf', { type: 'application/pdf' }), worker);
     expect(pdf.text).toBe('');
     expect(pdf.problem).toContain('This PDF could not be opened');
     const photo = await readDocument(new File([new Uint8Array([1, 2, 3])], 'form.jpg', { type: 'image/jpeg' }));
