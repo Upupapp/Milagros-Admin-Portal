@@ -5,19 +5,21 @@ import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
 import {AccessService} from '../core/access';
 import {BARANGAYS} from '../core/barangays';
+import {AssessmentEvidenceView} from './assessment-evidence';
 import {formatPHT} from '../core/command-review';
 import {reliefLocalTime,reliefTimeFromPHT} from '../core/relief-time';
 import {ASSESSMENT_EVENTS,ASSESSMENT_IDENTITIES,AssessmentData,AssessmentRecord,AssessmentResult,AssessmentReviewStore,assessmentCents,assessmentMunicipal,assessmentPermission,assessmentScope,consolidateAssessments,emptyAssessment} from '../core/assessment-review';
-@Component({selector:'app-assessments',imports:[FormsModule,RouterLink],templateUrl:'./assessments.html',styleUrls:['./vulnerability.css','./centres.css']})
+@Component({selector:'app-assessments',imports:[FormsModule,RouterLink,AssessmentEvidenceView],templateUrl:'./assessments.html',styleUrls:['./vulnerability.css','./centres.css']})
 export class AssessmentsPage {
  readonly access=inject(AccessService);readonly store=inject(AssessmentReviewStore);private route=inject(ActivatedRoute);readonly view=this.route.snapshot.data['view'] as string;readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));readonly draft=signal<AssessmentData>(emptyAssessment());readonly saved=signal<AssessmentRecord|null>(null);readonly latest=signal<AssessmentRecord|null>(null);readonly conflict=signal(false);readonly errors=signal<string[]>([]);readonly notice=signal('');readonly state=signal('ready');readonly query=signal('');readonly status=signal('All');readonly event=signal('EVENT-EX-01');readonly reviewSource=signal('');readonly outcome=signal<'Validated'|'Needs correction'>('Validated');readonly checks=signal([false,false,false]);readonly evidenceSource=signal('');private key=crypto.randomUUID();private actor=JSON.stringify(this.access.current());private readonly models=viewChildren(NgModel);
  readonly canView=computed(()=>this.access.mode==='local'&&assessmentPermission(this.access.current()));readonly municipal=computed(()=>assessmentMunicipal(this.access.current()));readonly events=ASSESSMENT_EVENTS;readonly identities=computed(()=>ASSESSMENT_IDENTITIES.filter(f=>f.barangay===this.draft().barangay));readonly barangays=computed(()=>BARANGAYS.filter(b=>assessmentScope(this.access.current(),b.name)).map(b=>b.name));readonly rows=computed(()=>this.store.scoped(this.access.current()).filter(r=>r.data.event===this.event()&&(this.status()==='All'||r.status===this.status())&&`${r.id} ${r.data.barangay} ${r.data.source}`.toLowerCase().includes(this.query().toLowerCase())));readonly summary=computed(()=>consolidateAssessments(this.store.scoped(this.access.current()),this.event()));readonly titles:Record<string,string>={registry:'Damage & needs assessments',capture:'Capture barangay damage & needs',review:'Validate barangay assessment',summary:'Municipal damage consolidation'};readonly time=formatPHT;readonly localTime=reliefLocalTime;readonly cents=assessmentCents;
- constructor(){this.load();effect(()=>{const id=this.id(),actor=JSON.stringify(this.access.current());if(id!==this.saved()?.id&&id!==null||actor!==this.actor){this.actor=actor;untracked(()=>this.load());}});}
+ constructor(){this.load();effect(()=>{const id=this.id(),actor=JSON.stringify(this.access.current());if(id!==this.saved()?.id&&id!==null||actor!==this.actor){this.actor=actor;untracked(()=>this.load());}});effect(()=>{const r=this.saved();if(r?.submission&&this.missingEvidence(r.submission))untracked(()=>this.clearReview());});}
  permission(action:string){return assessmentPermission(this.access.current(),action);}
  link(view:string,id?:string){return ['/sakuna/damage-and-needs',view,...(id?[id]:[])];}
  eventName(id:string){return this.events.find(e=>e.id===id)?.name??'Unknown event';}
  money(cents:number|null){return cents===null?'Unknown':Number.isFinite(cents)?new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(cents/100):'Invalid PHP estimate';}
  load(){const r=this.id()?this.store.byId(this.id()!):null;this.saved.set(r&&this.store.scoped(this.access.current()).some(x=>x.id===r.id)?structuredClone(r):null);this.draft.set(this.saved()?structuredClone(this.saved()!.data):{...emptyAssessment(),barangay:this.barangays()[0]??''});this.conflict.set(false);this.latest.set(null);this.errors.set([]);this.notice.set('');this.reviewSource.set('');this.checks.set([false,false,false]);this.key=crypto.randomUUID();}
+ missingEvidence(d:AssessmentData|null){return d?.evidence.some(e=>!this.store.evidenceAvailable(e))??false;}
  entries(d:AssessmentData){return ['Event '+this.eventName(d.event)+' · '+d.barangay+' · '+this.time(d.at),'Reported families '+(d.families??'Unknown')+' / people '+(d.people??'Unknown'),'Identified families '+(d.familyIds||'None')+' · people '+(d.personIds||'None')+' · coverage '+(d.completeCoverage?'complete within report':'incomplete'),'Houses totally damaged '+(d.housesTotal??'Unknown')+' / partially '+(d.housesPartial??'Unknown'),'Method '+d.method+' · source '+d.source,...d.categories.map(c=>c.name+': '+this.money(this.cents(c.estimate))+' · '+c.description+' · '+c.source),...d.needs.map(n=>'Need '+n.kind+': '+(n.quantity??'Unknown')+' '+n.unit+' · '+n.detail+' · owner '+(n.owner||'Unassigned')+' · proposed unverified request '+n.requestRef),...d.evidence.map(e=>'Local evidence '+e.name+' · '+e.source+' · '+e.type+' · '+e.size+' bytes')];}
  dirty(){return !!this.saved()&&JSON.stringify(this.saved()!.data)!==JSON.stringify(this.draft());}
  private clearReview(){for(const m of this.models())if(String(m.name).startsWith('review-check-'))m.control.setValue(false);this.checks.set([false,false,false]);}
@@ -39,5 +41,7 @@ export class AssessmentsPage {
  discard(){const r=this.latest();if(r){this.saved.set(structuredClone(r));this.draft.set(structuredClone(r.data));this.latest.set(null);this.conflict.set(false);this.errors.set([]);this.clearReview();this.key=crypto.randomUUID();}}
  compete(){const r=this.saved()&&this.store.byId(this.saved()!.id);if(r&&this.allowed('Edit assessment'))this.store.save(this.access.current(),r.id,r.version,{...r.data,method:r.data.method+' · concurrent synthetic field review'},crypto.randomUUID());}
 }
+
+
 
 
