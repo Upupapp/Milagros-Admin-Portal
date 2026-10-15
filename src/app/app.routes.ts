@@ -11,6 +11,8 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...['overview','inventory','stock-receive','stock-ledger','request','approval','distribution','delivery','receipt'].map((view):Routes[number]=>({path:'sakuna/relief-and-logistics/'+view,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Relief operations · Milagros Admin',loadComponent:()=>import('./pages/relief').then(m=>m.ReliefPage)})),
+      {path:'sakuna/relief-and-logistics',pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view:'overview'},title:'Relief operations · Milagros Admin',loadComponent:()=>import('./pages/relief').then(m=>m.ReliefPage)},
       ...[['','registry'],['/registry','registry'],['/checkin','checkin'],['/confirm/:id','confirm'],['/family/:id','family'],['/assistance/:id','assistance'],['/transfer/:id','transfer'],['/checkout/:id','checkout']].map(([path,view]):Routes[number]=>({path:'sakuna/evacuee-monitoring'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuee-monitoring',view},title:'Evacuee monitoring · Milagros Admin',loadComponent:()=>import('./pages/evacuees').then(m=>m.EvacueesPage)})),
       ...[['/operations','registry'],['/map','map'],['/detail/:id','detail'],['/profile/:id','profile'],['/zones/:id','zones'],['/services/:id','services'],['/overflow/:id','overflow']].map(([path,view]):Routes[number]=>({path:'sakuna/evacuation-centres'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuation-centres',view},title:'Centre operations · Milagros Admin',loadComponent:()=>import('./pages/centres').then(m=>m.CentresPage)})),
       ...[['','command'],['/command','command'],['/queue','queue'],['/intake','intake'],['/resources','resources'],['/resource-edit','resource-edit'],['/resource-edit/:id','resource-edit'],...['incident','validate','dispatch','response','closure','closure-review'].map(view=>['/'+view+'/:id',view])].map(([path,view]):Routes[number]=>({path:'sakuna/command-and-response'+path,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'command-and-response',view},title:'Command & response · Milagros Admin',loadComponent:()=>import('./pages/command').then(m=>m.CommandPage)})),
@@ -104,3 +106,5 @@ export const routes: Routes = [
     ],
   },
 ];
+
+
