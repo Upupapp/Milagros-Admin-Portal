@@ -11,6 +11,16 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...[
+        ['registry', 'registry'], ['assisted', 'assisted'], ['validation', 'validation'],
+        ['profile/:id', 'profile'], ['edit/:id', 'edit'], ['validation/:id', 'validation'], ['plan/:id', 'plan'],
+      ].map(([path, view]): Routes[number] => ({
+        path: 'residents/household-vulnerability/' + path, canActivate: [subGuard],
+        data: { tab: 'residents', sub: 'household-vulnerability', view },
+        title: 'Household support · Milagros Admin',
+        loadComponent: () => import('./pages/vulnerability').then(m => m.VulnerabilityPage),
+      })),
+      { path: 'residents/household-vulnerability', pathMatch: 'full', canActivate: [subGuard], data: { tab: 'residents', sub: 'household-vulnerability', view: 'registry' }, title: 'Household support · Milagros Admin', loadComponent: () => import('./pages/vulnerability').then(m => m.VulnerabilityPage) },
       { path: '', pathMatch: 'full', canActivate: [homeRedirect], component: NoAccess },
       { path: 'search', title: 'Search · Milagros Admin', loadComponent: () => import('./pages/search').then((m) => m.Search) },
       { path: 'not-found', component: NotFound, title: 'Not found · Milagros Admin' },

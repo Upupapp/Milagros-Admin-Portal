@@ -25,7 +25,7 @@ export const CLUSTERS = ['Overview', 'People', 'Services', 'Communication', 'Adm
 
 export const TABS: Tab[] = [
   tab('dashboard', 'Dashboard', 'dash', 'Overview', ['View', 'Export'], ['Overview', 'My work queue', 'Reports & exports']),
-  tab('residents', 'Residents', 'users', 'People', ['View', 'Verify', 'Edit', 'Export'], ['Resident registry', 'Verification queue', 'Duplicate accounts', 'Households', 'Rejected & appeals']),
+  tab('residents', 'Residents', 'users', 'People', ['View', 'Verify', 'Edit', 'Export'], ['Resident registry', 'Verification queue', 'Duplicate accounts', 'Households', 'Rejected & appeals', 'Household vulnerability']),
   tab('digital-id', 'Digital ID', 'id', 'People', ['View', 'Issue', 'Suspend'], ['Resident IDs', 'Government ID wallet', 'QR scan log', 'ID card templates']),
   tab('dokyu', 'Dokyu', 'doc', 'Services', ['View', 'Process', 'Approve', 'Release'], ['Request queue', 'Services catalogue', 'Requirements & forms', 'Fees', 'Release & pickup']),
   tab('tulong', 'Tulong', 'heart', 'Services', ['View', 'Process', 'Approve', 'Release'], ['Applications', 'Programs', 'Windows & eligibility', 'Payouts']),
