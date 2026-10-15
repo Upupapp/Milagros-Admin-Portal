@@ -313,7 +313,7 @@ export function docxXmlToText(xml: string): string {
 export interface ReadResult { text: string; readAs: string; problem: string; note?: string }
 
 /** Reads what it can from an uploaded form. Word and text files give text; others need typing in by hand. */
-export async function readDocument(file: File): Promise<ReadResult> {
+export async function readDocument(file: File, pdfWorkerSrc?: string): Promise<ReadResult> {
   const name = file.name.toLowerCase();
   try {
     if (name.endsWith('.docx')) {
@@ -326,7 +326,7 @@ export async function readDocument(file: File): Promise<ReadResult> {
     }
     if (name.endsWith('.pdf') || file.type === 'application/pdf') {
       const { pdfToText } = await import('./pdf-text');
-      const { text, pages, read } = await pdfToText(await file.arrayBuffer());
+      const { text, pages, read } = await pdfToText(await file.arrayBuffer(), pdfWorkerSrc);
       // A scan is a picture of a page: it has no text to read.
       if (text.replace(/\s/g, '').length < 20) return { text: '', readAs: 'Scanned PDF', problem: 'This PDF is a scan, so it has no text to read. Only its name is kept, as the source. Upload the Word (.docx) version, or add the questions yourself in the Form questions step.' };
       return { text, readAs: 'PDF', problem: '', note: pages > read ? 'Only the first ' + read + ' of ' + pages + ' pages were read. Add any questions from the later pages yourself.' : '' };
