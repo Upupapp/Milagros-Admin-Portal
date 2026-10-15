@@ -2,7 +2,15 @@ import { Injectable, signal } from '@angular/core';
 import { BARANGAYS } from './barangays';
 import { Person, can, canOpenSub } from './access';
 
-export interface ReadinessAction { id: string; title: string; owner: string; status: 'Unknown' | 'Open' | 'Complete'; evidence: string }
+export type ReadinessDomain = 'Assessment & assistance' | 'Response & transport' | 'Centres' | 'Relief' | 'Communication';
+export const READINESS_CHECKS: {domain:ReadinessDomain; title:string; dependency:string}[] = [
+  {domain:'Assessment & assistance',title:'Review exposure and household assistance planning',dependency:'Household assessment and assisted-evacuation evidence required.'},
+  {domain:'Response & transport',title:'Review team and suitable transport readiness',dependency:'S03 resource/dispatch data pending; record planning evidence, not deployment.'},
+  {domain:'Centres',title:'Review receiving-centre capacity and manager readiness',dependency:'S05 facility and safety data pending; no available places are inferred.'},
+  {domain:'Relief',title:'Review relief buffer and supply planning',dependency:'S07 inventory/logistics data pending; no stock availability is inferred.'},
+  {domain:'Communication',title:'Review advisory and community communication readiness',dependency:'S04 delivery/coverage data pending; no notification delivery is inferred.'},
+];
+export interface ReadinessAction { id: string; domain:ReadinessDomain; title: string; owner: string; status: 'Unknown' | 'Open' | 'Complete'; evidence: string }
 export interface BarangayAssessment {
   id: string; barangay: string; version: number; hazard: string; risk: string;
   source: string; date: string; method: string; validation: 'Draft' | 'Needs validation' | 'Validated';
@@ -11,6 +19,16 @@ export interface BarangayAssessment {
 }
 export function canReadAssessment(p: Person, a: BarangayAssessment): boolean {
   return canOpenSub(p, 'sakuna', 'barangay-preparedness') && can(p, 'sakuna', 'Barangay preparedness', 'View') && (p.superAdmin || p.scope === 'lgu' || p.scope.includes(a.barangay));
+}
+export function assessmentGroup(a:BarangayAssessment): 'Validated assessments' | 'Pending validation' | 'Unassessed' {
+  if (!['High','Moderate','Low'].includes(a.risk)) return 'Unassessed';
+  return a.validation==='Validated' && !!(a.hazard.trim()&&a.source.trim()&&a.date&&a.method.trim()) ? 'Validated assessments' : 'Pending validation';
+}
+/** Recorded categories only, no numeric geographic hazard score. Pending values never outrank validated ones. */
+export function prioritizeAssessments(rows:readonly BarangayAssessment[]):BarangayAssessment[] {
+  const groups={'Validated assessments':0,'Pending validation':1,'Unassessed':2};
+  const risk:Record<string,number>={High:0,Moderate:1,Low:2};
+  return [...rows].sort((a,b)=>groups[assessmentGroup(a)]-groups[assessmentGroup(b)] || (assessmentGroup(a)==='Unassessed'?0:(risk[a.risk]??3)-(risk[b.risk]??3)) || a.barangay.localeCompare(b.barangay) || a.id.localeCompare(b.id));
 }
 export function assessmentErrors(a: BarangayAssessment): string[] {
   const errors: string[] = [];
@@ -25,7 +43,11 @@ export function invalidateAssessment(before: BarangayAssessment, after: Barangay
   const evidence = (a: BarangayAssessment) => JSON.stringify([a.hazard,a.risk,a.source,a.date,a.method,a.exposed,a.vulnerable,a.assets,a.capacity,a.capacitySource,a.gaps]);
   if (evidence(before) !== evidence(after)) {
     after.validation = 'Needs validation';
-    after.actions.forEach(a => { if (a.status === 'Complete') a.status = 'Open'; });
+    const common=JSON.stringify([before.hazard,before.risk,before.source,before.date,before.method,before.gaps])!==JSON.stringify([after.hazard,after.risk,after.source,after.date,after.method,after.gaps]);
+    after.actions.forEach(a => {
+      const affected=common || (a.domain==='Assessment & assistance' && (before.exposed!==after.exposed||before.vulnerable!==after.vulnerable)) || (a.domain==='Response & transport' && before.assets!==after.assets) || (a.domain==='Centres' && (before.capacity!==after.capacity||before.capacitySource!==after.capacitySource));
+      if (affected && a.status === 'Complete') a.status = 'Open';
+    });
   }
   for (const action of after.actions) {
     const old = before.actions.find(a => a.id === action.id);
@@ -37,7 +59,7 @@ export function invalidateAssessment(before: BarangayAssessment, after: Barangay
 export class PreparednessReviewStore {
   readonly records = signal<BarangayAssessment[]>(BARANGAYS.map((b,i) => ({
     id: `BRGY-EX-${i+1}`, barangay:b.name, version:1, hazard:'',risk:'Unassessed',source:'',date:'',method:'',validation:'Draft',exposed:null,vulnerable:'',assets:'',capacity:null,capacitySource:'',gaps:'',
-    actions:[{id:`ACTION-EX-${i+1}`,title:'Review exposure and household assistance planning',owner:'',status:'Unknown',evidence:''}],
+    actions:READINESS_CHECKS.map((c,j)=>({id:`ACTION-EX-${i+1}-${j+1}`,domain:c.domain,title:c.title,owner:'',status:'Unknown',evidence:''})),
   })));
   save(next: BarangayAssessment, actor: Person): 'saved' | 'conflict' | 'denied' | 'invalid' {
     const current=this.records().find(a=>a.id===next.id);
