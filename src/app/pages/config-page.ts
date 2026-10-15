@@ -42,6 +42,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
         <app-page-frame [tab]="t" [active]="slug()" [title]="p.sub" [desc]="p.desc" [stats]="p.stats" />
 
         <div class="toolbar rise">
+          @if(t.key==='sakuna'&&slug()==='advisories-and-alerts'){<a class="btn" routerLink="/sakuna/advisories-and-alerts/operations">Targeted advisory exercise</a>}
           @if (p.cols) {
             <label class="search">
               <span class="sr-only">Search this page</span>
