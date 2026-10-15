@@ -1,0 +1,1 @@
+:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}fieldset{min-width:0}input,textarea,select{max-width:100%;min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}

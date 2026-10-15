@@ -20,7 +20,7 @@ describe('A4 content pages from the server (API mode)', () => {
 
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([{path:'_test/legacy-advisories',data:{area:'advisories'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},...routes]), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -210,7 +210,7 @@ describe('A4 review fixes (Ericson)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let fc: ReturnType<typeof fakeContent>;
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([{path:'_test/legacy-advisories',data:{area:'advisories'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},...routes]), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
     await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
@@ -318,8 +318,16 @@ describe('A4 review fixes (Ericson)', () => {
     }
   });
 
+  it('opens canonical S04 operations from the actual sidebar entry without legacy fan-out', async () => {
+    api.on(c => c.path === '/staff/alert-context' ? {status:200,body:{offices:[],barangays:[],provider:'unavailable',server_time:new Date().toISOString(),notice:'Canonical scope'}} : ['/staff/alert-communities','/staff/alert-advisories'].includes(c.path) ? {status:200,body:{items:[],next_cursor:null}} : undefined, true);
+    const {settle,text} = await open('sa','/sakuna/advisories-and-alerts');
+    await settle(() => text().includes('Scoped advisory library') && text().includes('Canonical scope'));
+    expect(calls('/staff/alert-advisories').length).toBe(1);
+    expect(calls('/staff/advisories/audience-count').length).toBe(0);
+    expect(calls('/staff/advisories','POST').length).toBe(0);
+  });
   it('asks before publishing an advisory, in red, naming the level and the audience; Level is a coloured pill; chips have counts', async () => {
-    const { settle, body, click, text } = await open('sa', '/sakuna/advisories-and-alerts');
+    const { settle, body, click, text } = await open('sa', '/_test/legacy-advisories');
     await settle(() => text().includes('Gale warning'));
     expect(body.querySelector('td .pill.tone-gold')!.textContent!.trim()).toBe('Warning');
     expect(text()).toContain('Draft · 1');
