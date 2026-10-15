@@ -1,5 +1,5 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { FormsModule, NgModel } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -16,6 +16,9 @@ export class CommandPage {
  readonly title=this.titles[this.view];readonly local=this.access.mode==='local';
  readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));
  readonly reviewReason=signal('');
+ private readonly models=viewChildren(NgModel);
+ /** Reset both domain evidence and the form control; rapid batched input must not leave a checked DOM value. */
+ private clearChecks(...names:string[]){for(const model of this.models())if(names.includes(String(model.name)))model.control.setValue(false);}
  readonly state=signal('ready');readonly errors=signal<string[]>([]);readonly notice=signal('');readonly query=signal('');readonly filter=signal('Active');readonly severity=signal('All');readonly page=signal(1);
  readonly severities=SEVERITIES;readonly responseActions=RESPONSE_ACTIONS;readonly barangays=BARANGAYS.map(b=>b.name);readonly resourceAvailable=resourceAvailable;
  readonly stages=['Received','Validated','Dispatched','Responding','Closure review','Closed'];
@@ -36,13 +39,13 @@ export class CommandPage {
  resourceName(id:string){return this.resources().find(r=>r.id===id)?.name||'Unassigned';}
  resourceIncident(r:CommandResource){return r.assignedTo?(this.rows().some(i=>i.id===r.assignedTo)?r.assignedTo:'Assigned outside your scope'):'Not assigned';}
  resourceState(r:CommandResource){return r.assignedTo?'Deployed':resourceAvailable(r)?'Available':r.status==='Available'?'Needs check':r.status;}
- chooseResource(kind:'team'|'vehicle'|'equipment',id:string){const d=this.draft();if(!d)return;d.assignment[kind]=id;const r=this.resources().find(r=>r.id===id);if(r)d.assignment.versions[id]=r.version;d.assignment.suitable=false;if(kind==='team')d.assignment.lead=r?.lead??'';}
+ chooseResource(kind:'team'|'vehicle'|'equipment',id:string){const d=this.draft();if(!d)return;d.assignment[kind]=id;const r=this.resources().find(r=>r.id===id);if(r)d.assignment.versions[id]=r.version;d.assignment.suitable=false;this.clearChecks('suitable');if(kind==='team')d.assignment.lead=r?.lead??'';}
  changeIncident(target:object,key:string,value:unknown){const d=this.draft();if(!d)return;const before=structuredClone(d);(target as Record<string,unknown>)[key]=value;
-  if(d.location!==before.location)d.locationConfirmed=false;if(d.verificationSource!==before.verificationSource)d.sourceChecked=false;if(d.severity!==before.severity||d.people!==before.people||d.verificationNotes!==before.verificationNotes)d.needsReviewed=false;
-  if(JSON.stringify(d.closure)!==JSON.stringify(before.closure)&&!['handoffConfirmed'].includes(key)){d.closure.handoffConfirmed=false;d.evidenceReviewed=d.handoffReviewed=false;}
+  if(d.location!==before.location){d.locationConfirmed=false;this.clearChecks('location-confirmed');}if(d.verificationSource!==before.verificationSource){d.sourceChecked=false;this.clearChecks('source-checked');}if(d.severity!==before.severity||d.people!==before.people||d.verificationNotes!==before.verificationNotes){d.needsReviewed=false;this.clearChecks('needs-reviewed');}
+  if(JSON.stringify(d.closure)!==JSON.stringify(before.closure)&&!['handoffConfirmed'].includes(key)){d.closure.handoffConfirmed=false;d.evidenceReviewed=d.handoffReviewed=false;this.clearChecks('handoff-confirmed','evidence-reviewed','handoff-reviewed');}
  }
- changeResource(key:string,value:unknown){const r=this.resourceDraft();if(!r)return;const before=structuredClone(r);(r as unknown as Record<string,unknown>)[key]=value;invalidateResource(before,r);}
- changeEvent(key:string,value:unknown){const e=this.event();(e as unknown as Record<string,unknown>)[key]=value;if(['destination','receiver','reference','people'].includes(key))e.confirmed=false;}
+ changeResource(key:string,value:unknown){const r=this.resourceDraft();if(!r)return;const before=structuredClone(r);(r as unknown as Record<string,unknown>)[key]=value;invalidateResource(before,r);if(!r.rosterReady&&!r.equipmentReady&&!r.commsReady)this.clearChecks('roster-ready','equipment-ready','comms-ready');}
+ changeEvent(key:string,value:unknown){const e=this.event();(e as unknown as Record<string,unknown>)[key]=value;if(['destination','receiver','reference','people'].includes(key)){e.confirmed=false;this.clearChecks('response-handoff');}}
  async attach(files:FileList|null,target:'incident'|'event'|'closure'){
   if(!files)return;this.errors.set([]);const d=this.draft();const list=target==='incident'?d?.media:target==='closure'?d?.closure.evidence:this.event().media;if(!list)return;
   for(const file of Array.from(files)){if(!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(file.type)||file.size>10*1024*1024||list.length>=5){this.errors.set(['Use up to five JPEG/PNG/WebP photos or MP4/WebM videos, each at most 10 MB.']);continue;}list.push({name:file.name,type:file.type,size:file.size,url:URL.createObjectURL(file)});}
