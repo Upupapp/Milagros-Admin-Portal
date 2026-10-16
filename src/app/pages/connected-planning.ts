@@ -20,7 +20,7 @@ import { PlanIntent } from '../core/evacuation-planning';
   selector: 'app-connected-planning',
   imports: [FormsModule, RouterLink],
   templateUrl: './connected-planning.html',
-  styleUrls: ['./original-evidence.css', './authority-review.css', './evacuation-planning.css'],
+  styleUrls: ['./original-evidence.css', './authority-review.css', './evacuation-planning.css', './connected-planning.css'],
 })
 export class ConnectedPlanning implements OnDestroy {
   readonly api = inject(EvacuationPlanningApi);
