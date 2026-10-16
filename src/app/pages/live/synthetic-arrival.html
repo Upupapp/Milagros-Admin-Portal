@@ -309,6 +309,56 @@
   @if (view() === 'outcome') {
     <section class="card">
       <h2>A02 · Own original command and every fence</h2>
+      <section class="card" aria-label="Known original lookup">
+        <h3>Read an already known own original</h3>
+        <p>
+          Use the exact UUID from your known receipt and select the same existing family above. This
+          GET does not restore or settle a pending marker. Use graph recovery below for unresolved
+          references or storage faults.
+        </p>
+        <label
+          >Known original V4 UUID<input
+            [(ngModel)]="model.knownUuid"
+            (ngModelChange)="model.clearKnownResult()"
+            [disabled]="!model.canReadKnown()"
+            maxlength="36"
+            autocomplete="off"
+        /></label>
+        <label
+          >Known original kind<select
+            [(ngModel)]="model.knownKind"
+            (ngModelChange)="model.clearKnownResult()"
+            [disabled]="!model.canReadKnown()"
+          >
+            <option value="draft_create">draft_create</option>
+            <option value="draft_edit">draft_edit</option>
+            <option value="confirm">confirm</option>
+            <option value="arrive">arrive</option>
+          </select></label
+        >
+        <button
+          (click)="model.readKnownOriginal()"
+          [disabled]="!model.canReadKnown() || !model.knownUuid.trim()"
+        >
+          Read known own original
+        </button>
+        <p>
+          Denied, missing or malformed results remain unknown; no nonexecution inferred. No lookup
+          input or private receipt is stored.
+        </p>
+        @if (model.knownOutcome(); as known) {
+          <h4>Immutable known original receipt</h4>
+          <pre>{{ json(known.original) }}</pre>
+          <h4>Separate current applicability as of this read</h4>
+          <pre>{{ json(known.current) }}</pre>
+          <p>
+            Current confirmation
+            {{ known.current.confirmation_current ? 'Current as of this read' : 'Not current' }};
+            source {{ known.current.source_current ? 'Current as of this read' : 'Unavailable' }}.
+            This read is not fresh observation, authority or execution approval.
+          </p>
+        }
+      </section>
       <p class="banner">Synthetic execution — no real evacuation movement</p>
       <p>
         Each draft_create, draft_edit, confirm, arrive and fence has a recoverable original. A fence
@@ -384,4 +434,3 @@
     </section>
   }
 </section>
-

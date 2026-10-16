@@ -501,3 +501,153 @@ describe('connected arrival read-only gate, reference graph and private adoption
     t.m.destroy();
   });
 });
+
+describe('known original lookup independent of pending cleanup', () => {
+  async function known() {
+    const t = await ready();
+    await t.m.save();
+    const uuid = [...t.ledger.keys()][0];
+    await t.m.readAccess();
+    t.m.aggregateId = aggregate;
+    await t.m.readFamily();
+    t.m.knownUuid = uuid;
+    t.m.knownKind = 'draft_create';
+    return { ...t, uuid };
+  }
+  it('normally restores a known current draft after access clearing without marker writes or graph adoption', async () => {
+    const t = await known();
+    const before = [...t.storage.data.entries()];
+    expect(t.m.pending()).toBe(null);
+    expect(t.m.draft()).toBe(null);
+    await t.m.readKnownOriginal();
+    expect(t.m.knownOutcome()?.original.client_uuid).toBe(t.uuid);
+    expect(t.m.draft()?.id).toBe(draftid);
+    expect(t.m.pending()).toBe(null);
+    expect(t.m.references()).toEqual([]);
+    expect(t.m.outcomes()).toEqual([]);
+    expect([...t.storage.data.entries()]).toEqual(before);
+    expect(t.m.stale()).toBe(true);
+    expect(t.m.observed).toBe(false);
+    t.m.destroy();
+  });
+  it.each(['actor', 'person', 'cohort', 'uuid', 'kind', 'aggregate', 'typed', 'current'])(
+    'clears prior known result and rejects wrong %s before display',
+    async (mismatch) => {
+      const t = await known();
+      await t.m.readKnownOriginal();
+      expect(t.m.knownOutcome()).not.toBe(null);
+      const original = structuredClone(t.ledger.get(t.uuid)!);
+      if (mismatch === 'actor') original.original.actor_user_id = id(999);
+      if (mismatch === 'person') original.original.acting_person_id = 'other';
+      if (mismatch === 'cohort') original.cohort_id = id(999);
+      if (mismatch === 'uuid') original.original.client_uuid = id(999);
+      if (mismatch === 'kind') original.original.kind = 'confirm';
+      if (mismatch === 'aggregate') original.original.aggregate_id = id(999);
+      if (mismatch === 'typed') original.original.result = null;
+      if (mismatch === 'current') original.current.draft!.member_ids = [];
+      t.api.outcome.mockResolvedValue(original);
+      await t.m.readKnownOriginal();
+      expect(t.m.knownOutcome()).toBe(null);
+      expect(t.m.draft()).toBe(null);
+      expect(t.m.pending()).toBe(null);
+      expect(t.m.notice()).toMatch(/MISMATCH|WRONG_TYPED|MALFORMED/);
+      t.m.destroy();
+    },
+  );
+  it('404 and malformed UUID clear previous private results without inferring nonexecution or writing references', async () => {
+    const t = await known();
+    await t.m.readKnownOriginal();
+    t.ledger.delete(t.uuid);
+    await t.m.readKnownOriginal();
+    expect(t.m.knownOutcome()).toBe(null);
+    expect(t.m.draft()).toBe(null);
+    expect(t.m.notice()).toContain('ARRIVAL_OUTCOME_UNKNOWN');
+    t.m.knownUuid = 'malformed';
+    const n = t.api.outcome.mock.calls.length;
+    await t.m.readKnownOriginal();
+    expect(t.api.outcome).toHaveBeenCalledTimes(n);
+    expect(t.m.pending()).toBe(null);
+    expect(t.storage.data.size).toBe(0);
+    t.m.destroy();
+  });
+  it('pending graph or storage fault prevents known lookup, preserving existing raw marker', async () => {
+    const t = await known();
+    t.api.command.mockRejectedValue(new Error('lost before forwarding'));
+    t.m.sourceId = source;
+    t.m.roomId = room;
+    t.m.select(member, true);
+    await t.m.save();
+    const raw = [...t.storage.data.entries()];
+    const n = t.api.outcome.mock.calls.length;
+    await t.m.readKnownOriginal();
+    expect(t.api.outcome).toHaveBeenCalledTimes(n);
+    expect([...t.storage.data.entries()]).toEqual(raw);
+    expect(t.m.pending()).not.toBe(null);
+    t.m.fault.set(true);
+    expect(t.m.canReadKnown()).toBe(false);
+    t.m.destroy();
+  });
+  it('known lookup still works when current qualification unavailable, but is not fresh confirmation', async () => {
+    const t = await known();
+    const o = t.ledger.get(t.uuid)!;
+    o.current.source_current = false;
+    await t.m.readKnownOriginal();
+    expect(t.m.knownOutcome()?.current.source_current).toBe(false);
+    expect(t.m.confirmationCurrent()).toBe(false);
+    t.m.destroy();
+  });
+  it('offline/context clearing removes all known private inputs and late response cannot reappear', async () => {
+    const t = await known();
+    let finish!: (o: ArrivalOutcome) => void;
+    const original = t.ledger.get(t.uuid)!;
+    t.api.outcome.mockImplementation(
+      () =>
+        new Promise<ArrivalOutcome>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = t.m.readKnownOriginal();
+    t.m.offline();
+    finish(original);
+    await pending;
+    expect(t.m.knownOutcome()).toBe(null);
+    expect(t.m.knownUuid).toBe('');
+    expect(t.m.context()).toBe(null);
+    t.m.destroy();
+  });
+  it('storage read failure latches fault before any known lookup network and clears private result', async () => {
+    const t = await known();
+    await t.m.readKnownOriginal();
+    const count = t.api.outcome.mock.calls.length;
+    t.storage.getItem = () => {
+      throw Error('storage inaccessible');
+    };
+    await t.m.readKnownOriginal();
+    expect(t.m.knownOutcome()).toBe(null);
+    expect(t.m.fault()).toBe(true);
+    expect(t.m.canReadKnown()).toBe(false);
+    expect(t.api.outcome).toHaveBeenCalledTimes(count);
+    t.m.destroy();
+  });
+  it('malformed raw marker appearing during GET blocks display without erasure or private adoption', async () => {
+    const t = await known();
+    const original = t.ledger.get(t.uuid)!;
+    const key =
+      'milagros-s06a.remote.v1:' +
+      encodeURIComponent('http://127.0.0.1:3017/api/v1') +
+      ':' +
+      user +
+      ':operator';
+    t.api.outcome.mockImplementation(async () => {
+      t.storage.data.set(key, '');
+      return original;
+    });
+    await t.m.readKnownOriginal();
+    expect(t.m.knownOutcome()).toBe(null);
+    expect(t.m.draft()).toBe(null);
+    expect(t.m.fault()).toBe(true);
+    expect(t.storage.data.get(key)).toBe('');
+    expect(t.m.canReadKnown()).toBe(false);
+    t.m.destroy();
+  });
+});

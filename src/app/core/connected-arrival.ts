@@ -26,6 +26,9 @@ export class ConnectedArrival {
   readonly draft = signal<ArrivalServerDraft | null>(null);
   readonly pending = signal<ArrivalMarker | null>(null);
   readonly outcomes = signal<ArrivalOutcome[]>([]);
+  readonly knownOutcome = signal<ArrivalOutcome | null>(null);
+  knownUuid = '';
+  knownKind: ArrivalRootKind = 'draft_create';
   readonly latestCurrent = signal<ArrivalOutcome | null>(null);
   readonly fault = signal(false);
   readonly busy = signal(false);
@@ -64,6 +67,9 @@ export class ConnectedArrival {
     if (this.expiry) clearTimeout(this.expiry);
     this.expiry = null;
     this.family.set(null);
+    this.knownOutcome.set(null);
+    this.knownUuid = '';
+    this.knownKind = 'draft_create';
     this.draft.set(null);
     this.outcomes.set([]);
     this.latestCurrent.set(null);
@@ -185,6 +191,8 @@ export class ConnectedArrival {
     });
   }
   async readFamily() {
+    if (this.knownOutcome() && this.knownOutcome()!.original.aggregate_id !== this.aggregateId)
+      this.clearKnownResult();
     const c = this.context(),
       id = this.aggregateId;
     if (!c || !id || this.busy()) return;
@@ -453,6 +461,158 @@ export class ConnectedArrival {
       this.accept(r, body.client_uuid);
     });
   }
+  private readKnownMarker() {
+    try {
+      return this.store!.read();
+    } finally {
+      this.syncMarker();
+    }
+  }
+  clearKnownResult() {
+    if (this.knownOutcome()) {
+      this.draft.set(null);
+      this.latestCurrent.set(null);
+      this.stale.set(true);
+    }
+    this.knownOutcome.set(null);
+  }
+  canReadKnown() {
+    return (
+      !!this.context() &&
+      !!this.store &&
+      !this.pending() &&
+      !this.fault() &&
+      !this.store?.fault &&
+      !this.busy() &&
+      this.online() &&
+      this.action('Recover arrival outcomes') &&
+      this.action('View arrival private') &&
+      this.choices().some((f) => f.aggregate_id === this.aggregateId)
+    );
+  }
+  private validateKnownReceipt(r: ArrivalOutcome, ref: ArrivalRef) {
+    const c = this.context()!,
+      o = r?.original;
+    if (
+      !c ||
+      !o ||
+      r.mode !== 'synthetic_execution' ||
+      r.contract !== 'S06-A-1' ||
+      r.real_authority !== 'unavailable' ||
+      r.physical_operations !== 'unavailable' ||
+      r.cohort_id !== this.target.cohort ||
+      c.cohort_id !== this.target.cohort ||
+      o.cohort_id !== c.cohort_id ||
+      o.actor_user_id !== c.actor_user_id ||
+      o.acting_person_id !== c.acting_person_id ||
+      o.client_uuid !== ref.uuid ||
+      o.aggregate_id !== ref.aggregate_id ||
+      o.kind !== ref.kind ||
+      !r.current ||
+      !Number.isSafeInteger(r.current.aggregate_version) ||
+      r.current.aggregate_version < 1 ||
+      typeof r.current.source_current !== 'boolean' ||
+      typeof r.current.confirmation_current !== 'boolean' ||
+      !Number.isFinite(Date.parse(o.recorded_at)) ||
+      !Number.isFinite(Date.parse(r.server_time))
+    )
+      throw Error('KNOWN_ORIGINAL_BINDING_OR_SHAPE_MISMATCH');
+    const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+    const validateDraft = (d: ArrivalServerDraft) => {
+      if (
+        !d ||
+        !uuid.test(d.id) ||
+        d.aggregate_id !== ref.aggregate_id ||
+        d.actor_user_id !== c.actor_user_id ||
+        !Number.isSafeInteger(d.version) ||
+        d.version < 1 ||
+        !Number.isSafeInteger(d.selection_revision) ||
+        d.selection_revision < 1 ||
+        !Array.isArray(d.member_ids) ||
+        d.member_ids.length < 1 ||
+        d.member_ids.length > 31 ||
+        new Set(d.member_ids).size !== d.member_ids.length ||
+        !d.member_ids.every((id) => uuid.test(id)) ||
+        !d.placement ||
+        !uuid.test(d.placement.centre_id) ||
+        !uuid.test(d.placement.room_id) ||
+        !uuid.test(d.source_id) ||
+        !Number.isSafeInteger(d.source_version) ||
+        d.source_version < 1 ||
+        !Number.isSafeInteger(d.counter_version) ||
+        d.counter_version < 1 ||
+        !Number.isSafeInteger(d.aggregate_version) ||
+        d.aggregate_version < 1 ||
+        !Number.isSafeInteger(d.needs_revision) ||
+        d.needs_revision < 1 ||
+        !/^[a-f0-9]{64}$/i.test(d.source_sha256) ||
+        !/^[a-f0-9]{64}$/i.test(d.identity_fingerprint) ||
+        !/^[a-f0-9]{64}$/i.test(d.needs_sha256) ||
+        (d.consumed_at !== null && !Number.isFinite(Date.parse(d.consumed_at))) ||
+        (d.confirmation !== null &&
+          (!uuid.test(d.confirmation.id) ||
+            !Number.isFinite(Date.parse(d.confirmation.expires_at))))
+      )
+        throw Error('MALFORMED_OR_FOREIGN_CURRENT_DRAFT');
+    };
+    if (o.state === 'closed_without_execution') {
+      if (!o.definitive_no_execution || o.result !== null) throw Error('INVALID_TERMINAL_OUTCOME');
+    } else if (o.state === 'recorded') {
+      if (
+        o.definitive_no_execution ||
+        !o.result ||
+        o.result.kind !== (ref.kind === 'arrive' ? 'arrival' : 'draft')
+      )
+        throw Error('WRONG_TYPED_KNOWN_ORIGINAL');
+      if (o.result.kind === 'draft') validateDraft(o.result.draft);
+    } else throw Error('INVALID_ORIGINAL_STATE');
+    if (r.current.draft !== null) validateDraft(r.current.draft);
+  }
+  async readKnownOriginal() {
+    this.clearKnownResult();
+    if (!this.canReadKnown()) return;
+    const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+    const ref: ArrivalRef = {
+      uuid: this.knownUuid.trim(),
+      kind: this.knownKind,
+      aggregate_id: this.aggregateId,
+    };
+    if (
+      !uuid.test(ref.uuid) ||
+      !['draft_create', 'draft_edit', 'confirm', 'arrive'].includes(ref.kind)
+    ) {
+      this.notice.set(
+        'Enter an explicit known V4 UUID and original kind. No outcome or nonexecution inferred.',
+      );
+      return;
+    }
+    await this.run(async (signal, n) => {
+      // Read/validate only; NEVER create/replace/clear a pending reference for this lookup.
+      const before = this.readKnownMarker();
+      if (before || this.fault()) throw Error('PENDING_OR_STORAGE_FAULT_USE_GRAPH_RECOVERY');
+      const r = await this.api.outcome(ref.uuid, this.target.cohort, signal);
+      if (n !== this.epoch) return;
+      const after = this.readKnownMarker();
+      if (after || this.fault()) throw Error('PENDING_OR_STORAGE_FAULT_USE_GRAPH_RECOVERY');
+      if (
+        this.aggregateId !== ref.aggregate_id ||
+        this.knownUuid.trim() !== ref.uuid ||
+        this.knownKind !== ref.kind
+      )
+        throw Error('LOOKUP_INPUT_CHANGED');
+      this.validateKnownReceipt(r, ref);
+      this.knownOutcome.set(copy(r));
+      this.latestCurrent.set(copy(r));
+      this.draft.set(r.current.draft ? copy(r.current.draft) : null);
+      this.stale.set(true);
+      this.manualSource = '';
+      this.observed = false;
+      this.formChanged = true;
+      this.notice.set(
+        'Known original read explicitly. Current values are separate; read current family and explicitly adopt the current draft before any apply. No observation or authority renewed.',
+      );
+    });
+  }
   private validate(r: ArrivalOutcome, ref: AnyRef) {
     const c = this.context(),
       m = this.pending(),
@@ -544,6 +704,7 @@ export class ConnectedArrival {
       this.action('Close arrival commands') &&
       this.action('Recover arrival outcomes') &&
       !this.fault() &&
+      !this.store?.fault &&
       !this.busy() &&
       this.online() &&
       this.refs().some((r) => r.uuid === uuid) &&
@@ -608,3 +769,4 @@ export class ConnectedArrival {
     this.clear();
   }
 }
+
