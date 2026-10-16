@@ -1,0 +1,31 @@
+import {Injectable,inject} from '@angular/core';
+import {ApiClient} from './api-client';
+export interface ReliefRow{id:string;version:number;created_at:string;updated_at:string;}
+export interface ReliefProvenance{source:string;checked_at:string;expires_at:string;}
+export interface ReliefWarehouse extends ReliefRow{office_id:string;barangay_id:string;name:string;active:boolean;provenance:ReliefProvenance;}
+export interface ReliefItem extends ReliefRow{office_id:string;name:string;unit_code:string;precision:number;low_buffer:string;active:boolean;provenance:ReliefProvenance;}
+export interface ReliefCycle extends ReliefRow{office_id:string;code:string;name:string;opens_at:string;closes_at:string;event_id:string|null;active:boolean;provenance:ReliefProvenance;}
+export interface ReliefLot extends ReliefRow{warehouse_id:string;item_id:string;lot_code:string;expiry_kind:'known'|'unknown'|'not_applicable';expires_on:string|null;unit_code:string;precision:number;authority:'unavailable';}
+export interface ReliefBalance{lot_id:string;lot_version:number;warehouse_id:string;item_id:string;unit_code:string;precision:number;expiry_kind:string;expires_on:string|null;authority:'unavailable'|'test_only';availability:'unavailable'|'expired'|'expiry_unknown'|'current';on_hand:string|null;reserved:string|null;quarantined:string|null;available:string|null;low_stock:boolean|null;server_time:string;}
+export interface ReliefFields{warehouse_id:string;item_id:string;cycle_id:string;target:{kind:'family';family_id:string}|{kind:'centre';centre_id:string};quantity:string;need:string;source:string;citizen_note:string;}
+export interface ReliefRequestRecord extends ReliefRow,ReliefFields{owner_account_id:string|null;owner_user_id:string|null;recipient_barangay_id:string|null;private_note:string;phase:'draft'|'submitted'|'approved'|'reserved'|'in_transit'|'received'|'distributed'|'cancelled';quantity_atoms:string|null;unit_code:string|null;precision:number|null;identity_fingerprint:string|null;person_keys:string[];policy_revision:string|null;approved_by:string|null;approved_at:string|null;lot_id:string|null;reservation_expires_at:string|null;issued_by:string|null;issued_at:string|null;received_by:string|null;received_at:string|null;received_atoms:string|null;damaged_atoms:string|null;returned_atoms:string;variance:string|null;follow_up:string|null;origin:'local_reference'|'test_only';}
+export interface ReliefReceipt{entity_id:string;version:number;kind:'warehouse'|'item'|'cycle'|'lot'|'request'|'draft';command_uuid:string;recorded_at:string;}
+export interface ReliefHistory extends ReliefRow{request_id:string;action:string;actor_user_id:string;recorded_at:string;snapshot:ReliefRequestRecord;}
+export interface ReliefContext{office_ids:string[]|null;warehouse_ids:string[]|null;policy:'unavailable';submission:'unavailable';stock:'unavailable';centre_dependency:'unavailable';server_time:string;}
+export const emptyReliefFields=():ReliefFields=>({warehouse_id:'',item_id:'',cycle_id:'',target:{kind:'family',family_id:''},quantity:'',need:'',source:'',citizen_note:''});
+export function reliefFieldsOf(r:ReliefRequestRecord):ReliefFields{return{warehouse_id:r.warehouse_id,item_id:r.item_id,cycle_id:r.cycle_id,target:structuredClone(r.target),quantity:r.quantity,need:r.need,source:r.source,citizen_note:r.citizen_note};}
+@Injectable({providedIn:'root'})
+export class ReliefApi{
+ private client=inject(ApiClient);
+ context(signal?:AbortSignal){return this.client.get<ReliefContext>('/staff/relief-context',{signal});}
+ warehouse(id:string,signal?:AbortSignal){return this.client.get<ReliefWarehouse>('/staff/relief-warehouses/'+encodeURIComponent(id),{signal});}
+ item(id:string,signal?:AbortSignal){return this.client.get<ReliefItem>('/staff/relief-items/'+encodeURIComponent(id),{signal});}
+ cycle(id:string,signal?:AbortSignal){return this.client.get<ReliefCycle>('/staff/relief-cycles/'+encodeURIComponent(id),{signal});}
+ lot(id:string,signal?:AbortSignal){return this.client.get<ReliefLot>('/staff/relief-lots/'+encodeURIComponent(id),{signal});}
+ balance(id:string,signal?:AbortSignal){return this.client.get<ReliefBalance>('/staff/relief-lots/'+encodeURIComponent(id)+'/balance',{signal});}
+ get(id:string,signal?:AbortSignal){return this.client.get<ReliefRequestRecord>('/staff/relief-requests/'+encodeURIComponent(id),{signal});}
+ history(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<{items:ReliefHistory[];next_cursor:string|null}>('/staff/relief-requests/'+encodeURIComponent(id)+'/history',{query:{cursor},signal});}
+ create(body:{client_uuid:string;fields:ReliefFields;private_note:string}){return this.client.post<ReliefReceipt>('/staff/relief-requests',body);}
+ edit(id:string,body:{client_uuid:string;expected_version:number;fields:ReliefFields;private_note:string}){return this.client.patch<ReliefReceipt>('/staff/relief-requests/'+encodeURIComponent(id),body);}
+ submit(id:string,body:{client_uuid:string;expected_version:number}){return this.client.post<ReliefReceipt>('/staff/relief-requests/'+encodeURIComponent(id)+'/submit',body);}
+}
