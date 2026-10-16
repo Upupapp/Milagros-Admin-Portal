@@ -216,7 +216,9 @@ export class LiveCentreReview {
     return (
       this.canPrepare() &&
       this.current()?.case.state === 'draft' &&
-      this.current()?.case.prepared_by === this.ctx()?.user_id
+      this.current()?.case.prepared_by === this.ctx()?.user_id &&
+      !!this.current()?.lineage &&
+      this.current()?.case.predecessor_id === this.current()?.lineage?.current_case_id
     );
   }
   lineageMatches() {
