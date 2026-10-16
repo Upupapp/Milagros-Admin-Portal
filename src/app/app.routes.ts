@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { apiMode, authGuard, guestGuard, homeRedirect, subGuard } from './core/guards';
+import { leaveConfiguration } from './core/configuration-guard';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
@@ -11,6 +12,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      {path:'sakuna/centre-configuration/:view',canActivate:[subGuard],canDeactivate:[leaveConfiguration],data:{tab:'sakuna',sub:'evacuation-centres'},title:'Centre configuration exercise · Milagros Admin',loadComponent:()=>import('./pages/centre-configuration').then(m=>m.CentreConfigurationPage)},
       {path:'sakuna/evacuation-centres/intake/bulk',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'centre-profiles'},title:'Upload centre profiles · Milagros Admin',loadComponent:()=>import('./pages/live/centre-imports').then(m=>m.LiveCentreImports)},
       ...[['sakuna/centre-profiles','registry'],['sakuna/evacuation-centres','registry'],['sakuna/evacuation-centres/operations','registry'],['sakuna/centre-profiles/profile/:id','profile'],['sakuna/evacuation-centres/profile/:id','profile'],['sakuna/evacuation-centres/detail/:id','profile'],['sakuna/evacuation-centres/intake','profile'],['sakuna/evacuation-centres/map','unavailable'],['sakuna/evacuation-centres/zones/:id','unavailable'],['sakuna/evacuation-centres/services/:id','unavailable'],['sakuna/evacuation-centres/overflow/:id','unavailable']].map(([path,view]):Routes[number]=>({path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'centre-profiles',view},title:'Centre profiles · Milagros Admin',loadComponent:()=>import('./pages/live/centre-profiles').then(m=>m.LiveCentreProfiles)})),
       {path:'sakuna/evacuation-centres/intake',canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuation-centres'},title:'Centre intake · Milagros Admin',loadComponent:()=>import('./pages/centre-intake').then(m=>m.CentreIntakePage)},
