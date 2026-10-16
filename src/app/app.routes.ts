@@ -6,6 +6,7 @@ import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
 
 export const routes: Routes = [
+  {path:'prototype/centre-originals/:view',title:'Synthetic original evidence · Milagros',loadComponent:()=>import('./pages/original-evidence').then(m=>m.OriginalEvidencePage)},
   { path: 'sign-in', canActivate: [guestGuard], title: 'Sign in · Milagros Admin', loadComponent: () => import('./pages/sign-in').then((m) => m.SignIn) },
   {
     path: '',

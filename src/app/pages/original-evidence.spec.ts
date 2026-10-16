@@ -1,0 +1,12 @@
+import {TestBed} from '@angular/core/testing';
+import {provideRouter,ActivatedRoute,convertToParamMap} from '@angular/router';
+import {of} from 'rxjs';
+import {beforeEach,describe,it,expect} from 'vitest';
+import {OriginalEvidencePage} from './original-evidence';
+describe('original evidence private state and recovery storage',()=>{
+ beforeEach(()=>{sessionStorage.clear();TestBed.configureTestingModule({imports:[OriginalEvidencePage],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:of(convertToParamMap({view:'originals'}))}}]});});
+ it('compiles coded screens and marks the prototype as synthetic',async()=>{const f=TestBed.createComponent(OriginalEvidencePage);f.detectChanges();await f.whenStable();expect(f.nativeElement.textContent).toContain('SYNTHETIC SCREEN EXERCISE');expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(6);});
+ it('stores only UUID kind centre then restores no private metadata on reload',()=>{const f=TestBed.createComponent(OriginalEvidencePage);const c=f.componentInstance;c.choose();c.start();const raw=sessionStorage.getItem(c.key)!;expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['centre','kind','uuid']);expect(raw).not.toContain('pdf');const other=TestBed.createComponent(OriginalEvidencePage).componentInstance;expect(other.model.stage).toBe('unknown');expect(other.model.original).toBeNull();expect(other.model.selected).toBeNull();});
+ it('authority loss clears private forms and DOM while retaining minimal pending recovery',()=>{const f=TestBed.createComponent(OriginalEvidencePage);const c=f.componentInstance;c.choose();c.start();c.model.claim();c.advance();c.validate();c.attach();c.model.confirmAttach();c.reason='Synthetic private reason';c.notice='Synthetic private filename';c.context('revoked');f.detectChanges();expect(c.reason).toBe('');expect(c.notice).toBe('');expect(c.expectedConfig).toBe(0);expect(c.model.original).toBeNull();expect(c.model.historical).toBeNull();expect(f.nativeElement.textContent).not.toContain('Synthetic-capacity-note.pdf');expect(f.nativeElement.textContent).toContain('Private details withheld');});
+ it('destroy clears private original and history without deleting recovery reference',()=>{const f=TestBed.createComponent(OriginalEvidencePage);const c=f.componentInstance;c.choose();c.start();const pending=sessionStorage.getItem(c.key);c.ngOnDestroy();expect(c.model.original).toBeNull();expect(sessionStorage.getItem(c.key)).toBe(pending);});
+});
