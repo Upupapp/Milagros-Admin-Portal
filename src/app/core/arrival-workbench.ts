@@ -70,7 +70,7 @@ export class ArrivalWorkbench {
     this.pending.set(null);
     try {
       const raw = this.storage.getItem(this.key());
-      if (raw) {
+      if (raw !== null) {
         const ref = parseArrivalRef(raw, this.actor());
         const locked = this.lockedRefs.get(this.actor());
         if (locked && JSON.stringify(locked) !== JSON.stringify(ref))
@@ -139,7 +139,10 @@ export class ArrivalWorkbench {
     this.lockedRefs.set(this.actor(), immutable(ref));
     try {
       const prior = this.storage.getItem(this.key());
-      if (prior) throw Error('EXISTING_REFERENCE_MUST_NOT_BE_REPLACED');
+      if (prior !== null) {
+        parseArrivalRef(prior, this.actor());
+        throw Error('EXISTING_REFERENCE_MUST_NOT_BE_REPLACED');
+      }
       const raw = JSON.stringify(ref);
       this.storage.setItem(this.key(), raw);
       const read = this.storage.getItem(this.key());
@@ -153,6 +156,17 @@ export class ArrivalWorkbench {
   }
   private closeReference() {
     try {
+      const expected = this.pending();
+      const raw = this.storage.getItem(this.key());
+      if (!expected || raw === null) throw Error('EXACT_PENDING_REFERENCE_REQUIRED');
+      const stored = parseArrivalRef(raw, this.actor());
+      if (
+        stored.actor !== expected.actor ||
+        stored.api !== expected.api ||
+        stored.kind !== expected.kind ||
+        stored.uuid !== expected.uuid
+      )
+        throw Error('PENDING_REFERENCE_CHANGED_BEFORE_CLEANUP');
       this.storage.removeItem(this.key());
       if (this.storage.getItem(this.key()) !== null) throw Error('REFERENCE_REMOVAL_NOT_VERIFIED');
       this.pending.set(null);

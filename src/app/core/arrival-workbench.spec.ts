@@ -3,8 +3,10 @@ import { ArrivalWorkbench, ReferenceStorage, parseArrivalRef } from './arrival-w
 import { ArrivalFixture, FixtureCommand, RecoveryRef } from './arrival-fixture';
 class MemoryStorage implements ReferenceStorage {
   data = new Map<string, string>();
-  fault: '' | 'write' | 'readback' | 'remove' = '';
+  fault: '' | 'write' | 'readback' | 'remove' | 'read' = '';
+  removeCalls = 0;
   getItem(k: string) {
+    if (this.fault === 'read') throw Error('unreadable');
     return this.fault === 'readback' && this.data.has(k) ? 'corrupt' : (this.data.get(k) ?? null);
   }
   setItem(k: string, v: string) {
@@ -12,6 +14,7 @@ class MemoryStorage implements ReferenceStorage {
     this.data.set(k, v);
   }
   removeItem(k: string) {
+    this.removeCalls++;
     if (this.fault === 'remove') throw Error('blocked');
     this.data.delete(k);
   }
@@ -37,6 +40,78 @@ async function confirmed() {
   return f;
 }
 describe('NEW local arrival and definitive outcome fixture', () => {
+  for (const mode of ['different_uuid', 'empty', 'read_throws'] as const)
+    it(
+      'known receipt preserves ' +
+        mode +
+        ' stored reference and locked original without erasing or re-executing',
+      async () => {
+        const { m, storage } = make();
+        m.transport = 'lose_after_commit';
+        await m.saveDraft();
+        const expected = m.pending()!,
+          key = [...storage.data.keys()][0],
+          originalRaw = storage.data.get(key)!;
+        const raw =
+          mode === 'different_uuid'
+            ? JSON.stringify({ ...expected, uuid: crypto.randomUUID() })
+            : mode === 'empty'
+              ? ''
+              : originalRaw;
+        storage.data.set(key, raw);
+        if (mode === 'read_throws') storage.fault = 'read';
+        const calls = m.server.calls;
+        m.recover();
+        expect(m.original()?.uuid).toBe(expected.uuid);
+        expect(m.original()?.outcome).toBe('committed');
+        expect(m.pending()).toEqual(expected);
+        expect(m.storageFault()).toBe(true);
+        expect(storage.data.get(key)).toBe(raw);
+        expect(storage.removeCalls).toBe(0);
+        m.context('limited');
+        m.context('operator');
+        m.read();
+        expect(m.pending()).toEqual(expected);
+        expect(m.canAct()).toBe(false);
+        await m.saveDraft();
+        expect(m.server.calls).toBe(calls);
+        expect(storage.data.get(key)).toBe(raw);
+      },
+    );
+  it('empty raw on initial restore is malformed existing data, never absence', () => {
+    const storage = new MemoryStorage(),
+      key = 'milagros-s06a.recovery.v1:00000000-0000-4000-8000-00000000a001';
+    storage.data.set(key, '');
+    const m = new ArrivalWorkbench(storage);
+    m.read();
+    expect(m.storageFault()).toBe(true);
+    expect(m.canAct()).toBe(false);
+    expect(storage.data.get(key)).toBe('');
+    expect(storage.removeCalls).toBe(0);
+  });
+  it('empty raw introduced before remember is preserved; no command or replacement reference written', async () => {
+    const { m, storage } = make(),
+      key = 'milagros-s06a.recovery.v1:' + m.actor();
+    storage.data.set(key, '');
+    await m.saveDraft();
+    expect(m.server.calls).toBe(0);
+    expect(m.storageFault()).toBe(true);
+    expect(storage.data.get(key)).toBe('');
+    expect(storage.removeCalls).toBe(0);
+    expect(m.pending()).not.toBeNull();
+  });
+  it('missing raw during cleanup doesnoteraseorunlock the still-known pending operation', async () => {
+    const { m, storage } = make();
+    m.transport = 'lose_after_commit';
+    await m.saveDraft();
+    const ref = m.pending()!;
+    storage.data.clear();
+    m.recover();
+    expect(m.pending()).toEqual(ref);
+    expect(m.storageFault()).toBe(true);
+    expect(storage.removeCalls).toBe(0);
+    expect(m.original()?.uuid).toBe(ref.uuid);
+  });
   it('checks reference readback before a material fence too; fault never forwards it', async () => {
     const { m, storage } = make();
     m.transport = 'drop_before_forward';
