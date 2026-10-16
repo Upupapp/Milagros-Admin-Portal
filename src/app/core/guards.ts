@@ -40,7 +40,9 @@ export const subGuard: CanActivateFn = (route) => {
   const router = inject(Router);
   const tab = route.paramMap.get('tab') ?? (route.data['tab'] as string);
   const sub = route.paramMap.get('sub') ?? (route.data['sub'] as string);
-  const known = tabByKey(tab)?.subs.some((s) => s.slug === sub);
+  // Canonical S10 is supplied by the API sidebar; historical local samples gain no new grant.
+  const known = tabByKey(tab)?.subs.some((s) => s.slug === sub)
+    || (access.mode === 'api' && tab === 'sakuna' && sub === 'coordination-directory');
   if (!known) return router.createUrlTree(['/not-found']);
   if (canOpenSub(access.current(), tab, sub)) return true;
   return router.createUrlTree(['/no-access']);
