@@ -366,6 +366,19 @@ export class ArrivalWorkbench {
   async fence() {
     const ref = this.pending();
     if (!ref || !this.online() || this.busy() || this.storageFault()) return;
+    try {
+      const raw = this.storage.getItem(this.key());
+      if (!raw || JSON.stringify(parseArrivalRef(raw, this.actor())) !== JSON.stringify(ref))
+        throw Error('PENDING_REFERENCE_READBACK_CHANGED');
+    } catch {
+      this.storageFault.set(true);
+      this.faultActors.add(this.actor());
+      this.clearPrivate();
+      this.notice.set(
+        'Recovery reference did not verify before the local fence. Nothing forwarded; original operation remains unresolved.',
+      );
+      return;
+    }
     const n = ++this.epoch;
     this.busy.set(true);
     try {
@@ -390,6 +403,7 @@ export class ArrivalWorkbench {
   async releaseDelayed() {
     const c = this.delayed;
     if (!c || this.busy() || !this.online()) return;
+    if (c.actor !== this.actor() || this.server.revoked || this.server.viewAs) return;
     this.delayed = null;
     const n = this.epoch;
     this.busy.set(true);

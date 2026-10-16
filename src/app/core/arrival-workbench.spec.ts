@@ -37,6 +37,29 @@ async function confirmed() {
   return f;
 }
 describe('NEW local arrival and definitive outcome fixture', () => {
+  it('checks reference readback before a material fence too; fault never forwards it', async () => {
+    const { m, storage } = make();
+    m.transport = 'drop_before_forward';
+    await m.saveDraft();
+    const ref = m.pending();
+    storage.fault = 'readback';
+    await m.fence();
+    expect(m.server.fences).toBe(0);
+    expect(m.pending()).toEqual(ref);
+    expect(m.storageFault()).toBe(true);
+    expect(m.current()).toBeNull();
+  });
+  it('a denied actor cannot release or learn a queued other-actor outcome', async () => {
+    const { m } = make();
+    m.transport = 'delay';
+    await m.saveDraft();
+    m.context('limited');
+    const calls = m.server.calls;
+    await m.releaseDelayed();
+    expect(m.server.calls).toBe(calls);
+    expect(m.original()).toBeNull();
+    expect(m.current()).toBeNull();
+  });
   it('selected subset arrival commits only selected person; unselected needs unchanged, familycount notpersoncount', async () => {
     const { m } = await confirmed();
     await m.arrive();
