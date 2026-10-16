@@ -38,7 +38,7 @@
   }
   <section class="card">
     <h2>Actual actor and durable checkout cohort</h2>
-    <button (click)="model.readAccess()" [disabled]="model.busy() || !model.online()">
+    <button (click)="readAccess()" [disabled]="model.busy() || !model.online()">
       Read current checkout access
     </button>
     @if (model.context(); as c) {

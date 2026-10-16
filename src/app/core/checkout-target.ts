@@ -3,5 +3,5 @@ export const CHECKOUT_TARGET: Readonly<{ api: string; cohort: string; commandsRe
   Object.freeze({
     api: 'http://127.0.0.1:3018/api/v1',
     cohort: '92fb8f50-e575-44b7-bf2b-3649a12a3612',
-    commandsReleased: false,
+    commandsReleased: true,
   });

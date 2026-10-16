@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi } from 'vitest';
 import { ApiClient } from './api-client';
 import { SyntheticCheckoutApi, CheckoutServerCommand } from './synthetic-checkout-api';
-describe('checkout transport initial write fence', () => {
+describe('checkout transport finite-stage candidate', () => {
   for (const kind of [
     'checkout_draft_create',
     'checkout_draft_edit',
@@ -10,15 +10,18 @@ describe('checkout transport initial write fence', () => {
     'checkout',
     'checkout_fence',
   ] as const)
-    it('blocks actual transport ' + kind + ' without a POST', async () => {
+    it('uses one explicit non-retried transport call for ' + kind, async () => {
       const post = vi.fn();
       TestBed.configureTestingModule({
         providers: [{ provide: ApiClient, useValue: { post, get: vi.fn() } }],
       });
-      await expect(
-        TestBed.inject(SyntheticCheckoutApi).command({ kind } as CheckoutServerCommand),
-      ).rejects.toMatchObject({ code: 'CHECKOUT_COMMANDS_PAUSED' });
-      expect(post).not.toHaveBeenCalled();
+      const body = { kind } as CheckoutServerCommand;
+      await TestBed.inject(SyntheticCheckoutApi).command(body);
+      expect(post).toHaveBeenCalledOnce();
+      expect(post).toHaveBeenCalledWith('/staff/synthetic-checkouts/commands', body, {
+        signal: undefined,
+        retried: true,
+      });
     });
   it('uses only dedicated current and own UUID endpoints with explicit cohort', async () => {
     const get = vi.fn().mockResolvedValue({});

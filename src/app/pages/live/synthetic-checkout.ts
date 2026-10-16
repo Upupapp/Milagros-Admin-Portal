@@ -50,6 +50,10 @@ export class LiveSyntheticCheckout implements OnDestroy {
   command(kind: 'save' | 'observe' | 'checkout' | 'fence') {
     if (this.armed()) void this.model[kind]();
   }
+  readAccess() {
+    this.armed.set(false);
+    void this.model.readAccess();
+  }
   stay(id: string) {
     return this.model.family()?.aggregate.state.stays.find((s) => s.member_id === id) ?? null;
   }

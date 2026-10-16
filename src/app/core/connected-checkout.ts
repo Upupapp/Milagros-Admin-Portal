@@ -43,7 +43,7 @@ export class ConnectedCheckout {
   readonly online = signal(true);
   readonly stale = signal(true);
   readonly notice = signal(
-    'Read current server access explicitly. Command forwarding is paused for initial GET-only review.',
+    'Read current server access explicitly. Controls remain off until a separately authorized finite stage.',
   );
   aggregateId = '';
   sourceId = '';
@@ -62,6 +62,7 @@ export class ConnectedCheckout {
   private store: CheckoutMarkerStore | null = null;
   private resolved = new Map<string, CheckoutOutcome>();
   private expiry: ReturnType<typeof setTimeout> | null = null;
+  private observationExpiry: ReturnType<typeof setTimeout> | null = null;
   constructor(
     readonly api: SyntheticCheckoutApi,
     private readonly storage: ReferenceStorage,
@@ -78,6 +79,8 @@ export class ConnectedCheckout {
     this.cancel();
     if (this.expiry) clearTimeout(this.expiry);
     this.expiry = null;
+    if (this.observationExpiry) clearTimeout(this.observationExpiry);
+    this.observationExpiry = null;
     this.family.set(null);
     this.knownOutcome.set(null);
     this.knownUuid = '';
@@ -111,8 +114,35 @@ export class ConnectedCheckout {
         : 'UNAVAILABLE';
   }
   private syncMarker() {
+    // Storage faults remain independent from known server outcomes.
     this.pending.set(this.store?.locked ? copy(this.store.locked) : null);
     this.fault.set(this.store?.fault ?? false);
+  }
+  private scheduleObservationExpiry() {
+    if (this.observationExpiry) clearTimeout(this.observationExpiry);
+    this.observationExpiry = null;
+    const d = this.draft(),
+      observation = d?.observation;
+    if (!observation || d?.consumed_at) return;
+    const expire = () => {
+      if (this.draft()?.observation?.id !== observation.id) return;
+      this.invalidObservations.add(observation.id);
+      this.manualSource = '';
+      this.observed = false;
+      const latest = this.latestCurrent();
+      if (latest?.current.draft?.observation?.id === observation.id)
+        this.latestCurrent.set({
+          ...copy(latest),
+          current: { ...copy(latest.current), observation_current: false },
+        });
+      this.stale.set(true);
+      this.notice.set(
+        'Departure observation expired. Original issuance remains immutable; read current family and explicitly observe again. No command or renewal was sent.',
+      );
+    };
+    const remaining = Date.parse(observation.expires_at) - Date.now();
+    if (!Number.isFinite(remaining) || remaining <= 0) expire();
+    else this.observationExpiry = setTimeout(expire, Math.min(remaining, 120000));
   }
   private async run(fn: (s: AbortSignal, n: number) => Promise<void>) {
     if (!this.online() || this.busy()) return;
@@ -637,6 +667,7 @@ export class ConnectedCheckout {
       this.knownOutcome.set(copy(r));
       this.latestCurrent.set(copy(r));
       this.draft.set(r.current.draft ? copy(r.current.draft) : null);
+      this.scheduleObservationExpiry();
       this.stale.set(true);
       this.manualSource = '';
       this.observed = false;
@@ -669,6 +700,7 @@ export class ConnectedCheckout {
     this.outcomes.set([...this.resolved.values()].map(copy));
     if (r.current.draft) this.draft.set(copy(r.current.draft));
     if (ref.kind === 'checkout' && r.original.state === 'recorded') this.draft.set(null);
+    this.scheduleObservationExpiry();
     this.manualSource = '';
     this.observed = false;
     if (ref.kind === 'checkout_draft_create' || ref.kind === 'checkout_draft_edit')

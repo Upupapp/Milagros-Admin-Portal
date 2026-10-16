@@ -337,6 +337,26 @@ async function observed() {
   return r;
 }
 describe('separate connected checkout protocol and recovery', () => {
+  it('observation deadline updates current presentation, preserves issued original and sends nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      const { m, api } = await observed();
+      const issued = structuredClone(
+        m.outcomes().find((r) => r.original.kind === 'checkout_observe')!.original,
+      );
+      expect(m.observationCurrent()).toBe(true);
+      await vi.advanceTimersByTimeAsync(120001);
+      expect(m.observationCurrent()).toBe(false);
+      expect(m.latestCurrent()?.current.observation_current).toBe(false);
+      expect(m.notice()).toContain('Departure observation expired');
+      expect(m.outcomes().find((r) => r.original.kind === 'checkout_observe')!.original).toEqual(
+        issued,
+      );
+      expect(api.command).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('blocks a selected unresolved recorded mapping while admission warnings remain nonblocking', async () => {
     const { m, api } = await setup();
     m.family()!.sources[0].warnings.push('recorded_room_mapping_unresolved:' + room);
@@ -347,7 +367,7 @@ describe('separate connected checkout protocol and recovery', () => {
     expect(CHECKOUT_TARGET).toEqual({
       api: 'http://127.0.0.1:3018/api/v1',
       cohort: '92fb8f50-e575-44b7-bf2b-3649a12a3612',
-      commandsReleased: false,
+      commandsReleased: true,
     });
   });
   it('no command forwards under the default GET-only review gate', async () => {

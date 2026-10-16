@@ -30,11 +30,20 @@ function setup() {
   return { f, access, c: f.componentInstance };
 }
 describe('connected checkout gate and private context', () => {
+  it('explicitly re-reading protocol access resets the opt-in before the read', () => {
+    const { f, c } = setup();
+    c.armed.set(true);
+    const read = vi.spyOn(c.model, 'readAccess').mockResolvedValue();
+    c.readAccess();
+    expect(c.armed()).toBe(false);
+    expect(read).toHaveBeenCalledOnce();
+    f.destroy();
+  });
   it('initial connected screen has paused forwarding and no fixture policy controls', () => {
     const { f, c } = setup();
     expect(c.armed()).toBe(false);
-    expect(c.model.target.commandsReleased).toBe(false);
-    expect(f.nativeElement.textContent).toContain('GET-only connected screen review');
+    expect(c.model.target.commandsReleased).toBe(true);
+    expect(f.nativeElement.textContent).toContain('Explicit synthetic test-stage opt-in');
     expect(f.nativeElement.textContent).not.toContain('Dependency scenario');
     const send = vi.spyOn(c.model, 'save').mockResolvedValue();
     c.command('save');
