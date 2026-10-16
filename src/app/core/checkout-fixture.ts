@@ -266,6 +266,14 @@ export class CheckoutFixture {
     );
   }
   configure(s: ExitScenario) {
+    // Admission warnings do not change exit trust. Revoke/missing/expiry/restore do,
+    // even when the final designation matches the initially observed policy.
+    const trust = (value: ExitScenario) =>
+      value.startsWith('exit_policy_') ? value : 'current_exit_policy';
+    if (trust(s) !== trust(this.scenario)) {
+      this.policyRevision++;
+      if (this.draft) this.draft.observation = null;
+    }
     this.scenario = s;
     const next = s === 'needs_missing' ? 0 : 1;
     if (next !== this.needsRevision) {
@@ -374,6 +382,7 @@ export class CheckoutFixture {
         };
       } else {
         const d = this.draft;
+        if (d && d.policyRevision !== this.policyRevision) fail('CHECKOUT_EXIT_POLICY_CHANGED');
         if (
           !d ||
           d.id !== c.draftId ||

@@ -306,6 +306,17 @@
           <h2 id="observation-title">Confirm the exact selected people</h2>
           @if (v.draft; as d) {
             <p>
+              Saved exit policy v{{ d.policyRevision }} / current exit policy v{{
+                v.policyRevision
+              }}.
+            </p>
+            @if (d.policyRevision !== v.policyRevision) {
+              <p class="banner danger">
+                Exit policy changed. Save an explicit draft edit and observe departure again.
+                Restoring the policy does not restore an earlier observation.
+              </p>
+            }
+            <p>
               Saved draft v{{ d.version }} / selection {{ d.selectionRevision }} ·
               {{ d.members.length }} selected · {{ roomLabel(d.room) }} ·
               {{ d.consumed ? 'Consumed — cannot reuse' : 'Unconsumed' }}
