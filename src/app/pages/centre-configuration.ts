@@ -1,11 +1,12 @@
 import {Component,HostListener,computed,effect,inject,signal,untracked} from '@angular/core';
+import {ConfigurationSummary} from './configuration-summary';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
 import {AccessService} from '../core/access';
 import {CentreConfigurationStore,ConfigSnapshot,ConfigRoom,ConfigZone,ConfigEvidence,ConfigPolicy,EvidenceKind,blankEvidence,configAccess} from '../core/centre-configuration';
-@Component({selector:'app-centre-configuration',imports:[FormsModule,RouterLink],templateUrl:'./centre-configuration.html',styleUrls:['./centre-configuration.css']})
+@Component({selector:'app-centre-configuration',imports:[FormsModule,RouterLink,ConfigurationSummary],templateUrl:'./centre-configuration.html',styleUrls:['./centre-configuration.css']})
 export class CentreConfigurationPage {
  readonly access=inject(AccessService);readonly store=inject(CentreConfigurationStore);private route=inject(ActivatedRoute);readonly view=toSignal(this.route.paramMap.pipe(map(p=>p.get('view')??'overview')),{initialValue:'overview'});
  readonly services=['Water','Toilets/hygiene','Medical','Generator','Food area','Child-friendly space','PWD-accessible zones','Security','Relief distribution'];

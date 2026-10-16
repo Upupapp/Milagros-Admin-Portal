@@ -16,7 +16,7 @@ const initial=():ConfigSnapshot=>({id:CONFIG_CENTRE,version:1,dependency_revisio
 @Injectable({providedIn:'root'})
 export class CentreConfigurationStore {
  private readonly record=signal(initial());private readonly events=signal<ConfigEvent[]>([]);private commands=new Map<string,{actor:string;body:string;version:number}>();
- read(p:Person){if(!configAccess(p))return null;const r=structuredClone(this.record());if(!can(p,'sakuna','Centre configuration','View private evidence'))r.evidence=r.evidence.map(e=>({...e,source:'Withheld',finding:'Withheld',action:'Withheld'}));return r;}
+ read(p:Person){if(!configAccess(p))return null;const r=structuredClone(this.record());if(!can(p,'sakuna','Centre configuration','View private evidence'))r.evidence=r.evidence.map(e=>({...e,source:'Withheld',finding:'Withheld',action:'Withheld',claimed_assessor:'Withheld',qualification_source:'Withheld'}));return r;}
  history(p:Person){return configAccess(p)&&can(p,'sakuna','Centre configuration','View private evidence')?structuredClone(this.events()):[];}
  receipt(p:Person,uuid:string){if(!configAccess(p,true))return null;const c=this.commands.get(uuid);return c?.actor===p.id?{uuid,version:c.version}:null;}
  commit(p:Person,uuid:string,expected:number,action:'rooms'|'evidence'|'policy'|'submit'|'revoke',input:unknown):ConfigResult {
