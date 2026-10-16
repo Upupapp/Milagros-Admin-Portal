@@ -229,6 +229,73 @@ async function ready(released = true) {
   return t;
 }
 describe('connected arrival read-only gate, reference graph and private adoption', () => {
+  it('a fresh changed canonical fingerprint cannot silently reuse the old saved draft', async () => {
+    const t = await ready();
+    await t.m.save();
+    t.f.identity_fingerprint = 'f'.repeat(64);
+    await t.m.readFamily();
+    t.m.adoptDraft();
+    expect(t.m.draftMatches()).toBe(false);
+    t.m.destroy();
+  });
+  it('known unavailable qualification or needs0 blocks new apply without blocking own recovery action', async () => {
+    const t = await ready();
+    t.f.sources[0].qualified = false;
+    await t.m.readFamily();
+    t.m.sourceId = source;
+    expect(t.m.canNew('Prepare arrival')).toBe(false);
+    expect(t.m.action('Recover arrival outcomes')).toBe(true);
+    t.f.sources[0].qualified = true;
+    t.f.needs_revision = 0;
+    await t.m.readFamily();
+    t.m.sourceId = source;
+    expect(t.m.canNew('Confirm arrival')).toBe(false);
+    t.m.destroy();
+  });
+  it('uses the latest current applicability, not the first historical draft result, through confirm and arrival', async () => {
+    const t = await ready();
+    await t.m.save();
+    const issued = t.m.draft()!;
+    await t.m.readFamily();
+    t.m.adoptDraft();
+    t.m.manualSource = 'PRIVATE observation';
+    t.m.observed = true;
+    t.api.command.mockImplementation(async (b: ArrivalServerCommand) => {
+      const o = t.outcome(b);
+      if (b.kind === 'confirm') {
+        const d = {
+          ...issued,
+          version: 2,
+          confirmation: {
+            id: id(22),
+            expires_at: new Date(Date.now() + 120000).toISOString(),
+            selection_revision: 1,
+            aggregate_version: 1,
+            manual_source: 'PRIVATE observation',
+          },
+        };
+        o.original.result = { kind: 'draft', draft: d };
+        o.current.draft = d;
+        o.current.confirmation_current = true;
+      }
+      if (b.kind === 'arrive') o.current.aggregate_version = 2;
+      return o;
+    });
+    await t.m.confirm();
+    await t.m.readFamily();
+    t.m.adoptDraft();
+    expect(t.m.outcomes()[0].current.confirmation_current).toBe(false);
+    expect(t.m.confirmationCurrent()).toBe(true);
+    await t.m.arrive();
+    expect(t.api.command.mock.calls.map((c) => c[0].kind)).toEqual([
+      'draft_create',
+      'confirm',
+      'arrive',
+    ]);
+    expect(t.m.pending()).toBeNull();
+    expect(t.m.draft()).toBeNull();
+    t.m.destroy();
+  });
   it('permission refusal before marker access is not reported as a storage fault', async () => {
     const t = setup(false);
     t.api.context.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'denied'));

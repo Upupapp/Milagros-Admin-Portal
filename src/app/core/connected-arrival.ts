@@ -26,6 +26,7 @@ export class ConnectedArrival {
   readonly draft = signal<ArrivalServerDraft | null>(null);
   readonly pending = signal<ArrivalMarker | null>(null);
   readonly outcomes = signal<ArrivalOutcome[]>([]);
+  readonly latestCurrent = signal<ArrivalOutcome | null>(null);
   readonly fault = signal(false);
   readonly busy = signal(false);
   readonly online = signal(true);
@@ -65,6 +66,7 @@ export class ConnectedArrival {
     this.family.set(null);
     this.draft.set(null);
     this.outcomes.set([]);
+    this.latestCurrent.set(null);
     this.resolved.clear();
     this.choices.set([]);
     this.context.set(null);
@@ -248,6 +250,8 @@ export class ConnectedArrival {
       this.action('Recover arrival outcomes') &&
       !!this.context() &&
       !!this.family() &&
+      (this.family()?.needs_revision ?? 0) > 0 &&
+      !!this.source()?.qualified &&
       !this.pending() &&
       !this.fault() &&
       !this.stale() &&
@@ -306,6 +310,9 @@ export class ConnectedArrival {
       d.aggregate_id === f.aggregate.id &&
       d.placement.room_id === this.roomId &&
       d.source_id === s.source.id &&
+      d.source_version === s.source.version &&
+      d.placement.centre_id === s.source.centre_id &&
+      d.identity_fingerprint === f.identity_fingerprint &&
       d.source_sha256 === s.source_sha256 &&
       d.counter_version === s.counter.version &&
       d.aggregate_version === f.aggregate.version &&
@@ -390,9 +397,11 @@ export class ConnectedArrival {
   confirmationCurrent() {
     const d = this.draft();
     if (!d?.confirmation || d.consumed_at || this.formChanged || !this.draftMatches()) return false;
-    const last = this.outcomes().find((o) => o.current.draft?.id === d.id);
+    const last = this.latestCurrent();
     return (
-      !!last?.current.confirmation_current &&
+      last?.current.draft?.id === d.id &&
+      last.current.draft.version === d.version &&
+      !!last.current.confirmation_current &&
       Date.parse(d.confirmation.expires_at) > Date.now() &&
       (this.source()?.qualified ?? false)
     );
@@ -486,6 +495,7 @@ export class ConnectedArrival {
     if (!ref) throw Error('UNTRACKED_ORIGINAL_REFERENCE');
     this.validate(r, ref);
     this.resolved.set(uuid, copy(r));
+    this.latestCurrent.set(copy(r));
     this.outcomes.set([...this.resolved.values()].map(copy));
     if (r.current.draft) this.draft.set(copy(r.current.draft));
     if (ref.kind === 'arrive' && r.original.state === 'recorded') this.draft.set(null);
