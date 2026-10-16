@@ -69,6 +69,7 @@ export class ConnectedArrival {
     this.choices.set([]);
     this.context.set(null);
     this.pending.set(null);
+    this.fault.set(false);
     this.store = null;
     this.aggregateId = '';
     this.sourceId = '';
@@ -89,7 +90,7 @@ export class ConnectedArrival {
   }
   private syncMarker() {
     this.pending.set(this.store?.locked ? copy(this.store.locked) : null);
-    this.fault.set(this.store?.fault ?? true);
+    this.fault.set(this.store?.fault ?? false);
   }
   private async run(fn: (s: AbortSignal, n: number) => Promise<void>) {
     if (!this.online() || this.busy()) return;
@@ -190,6 +191,8 @@ export class ConnectedArrival {
       this.notice.set('Pending reference binds another aggregate. Do not retarget it.');
       return;
     }
+    if (this.expiry) clearTimeout(this.expiry);
+    this.expiry = null;
     this.family.set(null);
     this.selected = [];
     this.roomId = '';

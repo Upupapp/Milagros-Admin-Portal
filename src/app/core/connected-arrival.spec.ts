@@ -195,12 +195,10 @@ function setup(released = true) {
   };
   const api = {
     context: vi.fn().mockImplementation(async () => structuredClone(ctx)),
-    families: vi
-      .fn()
-      .mockResolvedValue({
-        ...boundary,
-        items: [{ aggregate_id: aggregate, family_id: id(20), label: 'Synthetic', version: 1 }],
-      }),
+    families: vi.fn().mockResolvedValue({
+      ...boundary,
+      items: [{ aggregate_id: aggregate, family_id: id(20), label: 'Synthetic', version: 1 }],
+    }),
     family: vi.fn().mockImplementation(async () => structuredClone(f)),
     outcome: vi.fn().mockImplementation(async (uuid: string) => {
       const r = ledger.get(uuid);
@@ -231,6 +229,33 @@ async function ready(released = true) {
   return t;
 }
 describe('connected arrival read-only gate, reference graph and private adoption', () => {
+  it('permission refusal before marker access is not reported as a storage fault', async () => {
+    const t = setup(false);
+    t.api.context.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'denied'));
+    await t.m.readAccess();
+    expect(t.m.context()).toBeNull();
+    expect(t.m.family()).toBeNull();
+    expect(t.m.fault()).toBe(false);
+    expect(t.m.pending()).toBeNull();
+    t.m.destroy();
+  });
+  it('repeated family reads replace the expiry timer and destruction clears it', async () => {
+    vi.useFakeTimers();
+    const t = setup(false);
+    try {
+      await t.m.readAccess();
+      t.m.aggregateId = aggregate;
+      await t.m.readFamily();
+      expect(vi.getTimerCount()).toBe(1);
+      await t.m.readFamily();
+      expect(vi.getTimerCount()).toBe(1);
+      t.m.destroy();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      t.m.destroy();
+      vi.useRealTimers();
+    }
+  });
   it('initial GET-only gate never creates marker or forwards commands despite operator grants', async () => {
     const { m, api, storage } = await ready(false);
     await m.save();
