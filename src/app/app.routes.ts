@@ -16,6 +16,8 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      {path:'sakuna/synthetic-arrival',pathMatch:'full',redirectTo:'sakuna/synthetic-arrival/arrival'},
+      {path:'sakuna/synthetic-arrival/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'synthetic-arrival'},title:'Synthetic arrival · Milagros',loadComponent:()=>import('./pages/live/synthetic-arrival').then(m=>m.LiveSyntheticArrival)},
       {path:'sakuna/evacuation-planning',pathMatch:'full',redirectTo:'sakuna/evacuation-planning/capacity'},
       {path:'sakuna/evacuation-planning/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuation-planning'},title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/connected-planning').then(m=>m.ConnectedPlanning)},
       {path:'sakuna/centre-administrative-review',pathMatch:'full',redirectTo:'sakuna/centre-administrative-review/overview'},

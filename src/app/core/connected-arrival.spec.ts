@@ -1,0 +1,411 @@
+import { describe, it, expect, vi } from 'vitest';
+import { ConnectedArrival } from './connected-arrival';
+import {
+  SyntheticArrivalApi,
+  ArrivalFamily,
+  ArrivalServerCommand,
+  ArrivalOutcome,
+  ArrivalServerDraft,
+  ArrivalContext,
+} from './synthetic-arrival-api';
+import { ApiError } from './api-client';
+const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
+  cohort = id(1),
+  user = id(2),
+  aggregate = id(3),
+  source = id(4),
+  room = id(5),
+  member = id(6),
+  draftid = id(7);
+const boundary = {
+  mode: 'synthetic_execution' as const,
+  real_authority: 'unavailable' as const,
+  physical_operations: 'unavailable' as const,
+  contract: 'S06-A-1' as const,
+  cohort_id: cohort,
+};
+const context = (): ArrivalContext => ({
+  ...boundary,
+  actor_user_id: user,
+  acting_person_id: 'operator',
+  actions: [
+    'View',
+    'View arrival private',
+    'Prepare arrival',
+    'Confirm arrival',
+    'Execute arrival',
+    'Recover arrival outcomes',
+    'Close arrival commands',
+  ],
+  server_time: new Date().toISOString(),
+});
+const family = (): ArrivalFamily => ({
+  ...boundary,
+  aggregate: {
+    id: aggregate,
+    version: 1,
+    family_id: id(20),
+    office_id: id(21),
+    state: { stays: [], transfers: [] },
+  },
+  identity_fingerprint: 'b'.repeat(64),
+  needs_revision: 2,
+  members: [
+    {
+      member_id: member,
+      label: 'Synthetic member',
+      mobility: 'none',
+      medical: 'none',
+      assisted: 'none',
+    },
+  ],
+  sources: [
+    {
+      source: {
+        id: source,
+        version: 1,
+        centre_id: id(8),
+        configuration_id: id(9),
+        profile_revision: 1,
+        configuration_version: 2,
+        dependency_revision: 2,
+        profile_sha256: 'c'.repeat(64),
+        configuration_sha256: 'd'.repeat(64),
+        limit: 12,
+        unit: 'people',
+        rooms: [{ room_id: room, limit: 6, mobility: false, medical: false, assisted: false }],
+        capacity: {
+          purpose: 'synthetic_arrival_capacity',
+          qualification: 'synthetic_only',
+          source: 'NEW',
+          revision: '1',
+          effective: new Date().toISOString(),
+          expires: new Date(Date.now() + 86400000).toISOString(),
+          revoked: false,
+        },
+        eligibility: {
+          purpose: 'synthetic_arrival_eligibility',
+          qualification: 'synthetic_only',
+          source: 'NEW',
+          revision: '1',
+          effective: new Date().toISOString(),
+          expires: new Date(Date.now() + 86400000).toISOString(),
+          revoked: false,
+        },
+        baseline: {
+          purpose: 'synthetic_arrival_baseline',
+          qualification: 'synthetic_only',
+          source: 'NEW',
+          revision: '1',
+          effective: new Date().toISOString(),
+          expires: new Date(Date.now() + 86400000).toISOString(),
+          revoked: false,
+        },
+      },
+      source_sha256: 'a'.repeat(64),
+      counter: {
+        id: id(10),
+        version: 1,
+        source_id: source,
+        centre_id: id(8),
+        present: 0,
+        present_families: 0,
+        reserved: 0,
+        rooms: [{ room_id: room, present: 0, present_families: 0, reserved: 0 }],
+        baseline: 'new_synthetic_zero_reconciled',
+      },
+      qualified: true,
+    },
+  ],
+  events: [],
+  server_time: new Date().toISOString(),
+});
+class Store {
+  data = new Map<string, string>();
+  getItem(k: string) {
+    return this.data.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.data.set(k, v);
+  }
+  removeItem(k: string) {
+    this.data.delete(k);
+  }
+}
+function setup(released = true) {
+  const storage = new Store(),
+    ctx = context(),
+    f = family(),
+    ledger = new Map<string, ArrivalOutcome>();
+  const outcome = (b: ArrivalServerCommand, closed = false): ArrivalOutcome => {
+    let draft: ArrivalServerDraft | null = null;
+    if (b.kind === 'draft_create' || b.kind === 'draft_edit')
+      draft = {
+        ...b.fields,
+        id: draftid,
+        version: 1,
+        aggregate_id: aggregate,
+        actor_user_id: user,
+        selection_revision: 1,
+        needs_sha256: 'e'.repeat(64),
+        confirmation: null,
+        consumed_at: null,
+      };
+    return {
+      ...boundary,
+      original: {
+        cohort_id: cohort,
+        actor_user_id: user,
+        acting_person_id: 'operator',
+        client_uuid: b.client_uuid,
+        aggregate_id: aggregate,
+        kind: b.kind,
+        state: closed ? 'closed_without_execution' : 'recorded',
+        result: closed
+          ? null
+          : b.kind === 'fence'
+            ? {
+                kind: 'fence',
+                target_uuid: b.target_uuid,
+                target_kind: b.target_kind,
+                settlement: 'closed_without_execution',
+              }
+            : draft
+              ? { kind: 'draft', draft }
+              : {
+                  kind: 'arrival',
+                  aggregate_version: 2,
+                  counter: f.sources[0].counter,
+                  member_ids: [member],
+                  placement: { centre_id: id(8), room_id: room },
+                  confirmation_id: id(22),
+                },
+        recorded_at: new Date().toISOString(),
+        definitive_no_execution: closed,
+      },
+      current: {
+        aggregate_version: 1,
+        draft,
+        counter: f.sources[0].counter,
+        source_current: true,
+        confirmation_current: false,
+      },
+      server_time: new Date().toISOString(),
+    };
+  };
+  const api = {
+    context: vi.fn().mockImplementation(async () => structuredClone(ctx)),
+    families: vi
+      .fn()
+      .mockResolvedValue({
+        ...boundary,
+        items: [{ aggregate_id: aggregate, family_id: id(20), label: 'Synthetic', version: 1 }],
+      }),
+    family: vi.fn().mockImplementation(async () => structuredClone(f)),
+    outcome: vi.fn().mockImplementation(async (uuid: string) => {
+      const r = ledger.get(uuid);
+      if (!r) throw new ApiError(404, 'ARRIVAL_OUTCOME_UNKNOWN', 'unknown');
+      return structuredClone(r);
+    }),
+    command: vi.fn().mockImplementation(async (b: ArrivalServerCommand) => {
+      const r = outcome(b);
+      ledger.set(b.client_uuid, r);
+      return structuredClone(r);
+    }),
+  };
+  const m = new ConnectedArrival(api as unknown as SyntheticArrivalApi, storage, {
+    api: 'http://127.0.0.1:3017/api/v1',
+    cohort,
+    commandsReleased: released,
+  });
+  return { m, api, storage, ctx, f, ledger, outcome };
+}
+async function ready(released = true) {
+  const t = setup(released);
+  await t.m.readAccess();
+  t.m.aggregateId = aggregate;
+  await t.m.readFamily();
+  t.m.sourceId = source;
+  t.m.roomId = room;
+  t.m.select(member, true);
+  return t;
+}
+describe('connected arrival read-only gate, reference graph and private adoption', () => {
+  it('initial GET-only gate never creates marker or forwards commands despite operator grants', async () => {
+    const { m, api, storage } = await ready(false);
+    await m.save();
+    expect(api.command).not.toHaveBeenCalled();
+    expect(storage.data.size).toBe(0);
+    m.destroy();
+  });
+  it('uses exact canonical fields/hash/versions with no caller counts/actor/needs flags', async () => {
+    const { m, api } = await ready();
+    await m.save();
+    expect(api.command.mock.calls[0][0].fields).toEqual({
+      aggregate_version: 1,
+      source_id: source,
+      source_version: 1,
+      source_sha256: 'a'.repeat(64),
+      counter_version: 1,
+      identity_fingerprint: 'b'.repeat(64),
+      needs_revision: 2,
+      member_ids: [member],
+      placement: { centre_id: id(8), room_id: room },
+    });
+    expect(m.pending()).toBeNull();
+    m.destroy();
+  });
+  it('lost delivery retains strict minimal actor/cohort/API/kind/aggregate reference without privatepayload', async () => {
+    const { m, api, storage } = await ready();
+    api.command.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await m.save();
+    const raw = [...storage.data.values()][0];
+    expect(raw).not.toContain(member);
+    expect(raw).not.toContain(room);
+    expect(raw).not.toContain('member_ids');
+    expect(JSON.parse(raw).root.aggregate_id).toBe(aggregate);
+    expect(m.pending()).not.toBeNull();
+    m.destroy();
+  });
+  it('full remount restores pending marker but404 never clears it or invents nonexecution', async () => {
+    const t = await ready();
+    t.api.command.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await t.m.save();
+    const ref = t.m.pending();
+    const next = new ConnectedArrival(t.api as unknown as SyntheticArrivalApi, t.storage, {
+      api: 'http://127.0.0.1:3017/api/v1',
+      cohort,
+      commandsReleased: true,
+    });
+    await next.readAccess();
+    expect(next.pending()).toEqual(ref);
+    await next.recover(ref!.root.uuid);
+    expect(next.pending()).toEqual(ref);
+    expect(next.outcomes()).toHaveLength(0);
+    t.m.destroy();
+    next.destroy();
+  });
+  it('fence own outcome doesnot settle root, and terminal fence still leaves root pending', async () => {
+    const t = await ready();
+    t.api.command.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await t.m.save();
+    const root = t.m.pending()!.root;
+    t.m.recoveryTarget = root.uuid;
+    await t.m.fence();
+    const refs = t.m.pending()!;
+    expect(refs.fences).toHaveLength(1);
+    expect(t.m.resolvedUuid(root.uuid)).toBe(false);
+    expect(t.m.pending()).not.toBeNull();
+    const fence = refs.fences[0];
+    const fenceBody = t.api.command.mock.calls[1][0] as ArrivalServerCommand;
+    t.ledger.set(fence.uuid, t.outcome(fenceBody, true));
+    await t.m.recover(fence.uuid);
+    expect(t.m.pending()?.root).toEqual(root);
+    expect(t.m.resolvedUuid(root.uuid)).toBe(false);
+    expect(t.m.pending()?.fences).toHaveLength(1);
+    t.m.destroy();
+  });
+  it('nested fence references retain original root and every earlier fence', async () => {
+    const t = await ready();
+    t.api.command.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await t.m.save();
+    await t.m.fence();
+    const f = t.m.pending()!.fences[0];
+    t.m.recoveryTarget = f.uuid;
+    await t.m.fence();
+    const marker = t.m.pending()!;
+    expect(marker.root.kind).toBe('draft_create');
+    expect(marker.fences).toHaveLength(2);
+    expect(marker.fences[1].target_uuid).toBe(f.uuid);
+    expect(marker.fences[1].target_kind).toBe('fence');
+    t.m.destroy();
+  });
+  it('cleanup waits until root AND all fence UUIDs are independently known', async () => {
+    const t = await ready();
+    t.api.command.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await t.m.save();
+    const rootBody = t.api.command.mock.calls[0][0] as ArrivalServerCommand;
+    await t.m.fence();
+    expect(t.m.pending()).not.toBeNull();
+    t.ledger.set(rootBody.client_uuid, t.outcome(rootBody, true));
+    await t.m.recover(rootBody.client_uuid);
+    expect(t.m.pending()).toBeNull();
+    expect(t.storage.data.size).toBe(0);
+    t.m.destroy();
+  });
+  it('changed raw on knownreceipt cleanup preserved and no new operation unlocked', async () => {
+    const t = await ready();
+    t.api.command.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await t.m.save();
+    const body = t.api.command.mock.calls[0][0] as ArrivalServerCommand;
+    t.ledger.set(body.client_uuid, t.outcome(body));
+    const key = [...t.storage.data.keys()][0],
+      raw = '';
+    t.storage.data.set(key, raw);
+    await t.m.recover(body.client_uuid);
+    expect(t.m.outcomes()).toHaveLength(1);
+    expect(t.m.pending()).not.toBeNull();
+    expect(t.m.fault()).toBe(true);
+    expect(t.storage.data.get(key)).toBe(raw);
+    await t.m.save();
+    expect(t.api.command).toHaveBeenCalledTimes(1);
+    t.m.destroy();
+  });
+  it('newcohort cannot adopt or rewrite marker from old durable cohort', async () => {
+    const t = await ready();
+    t.api.command.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await t.m.save();
+    const raw = [...t.storage.data.values()][0];
+    t.ctx.cohort_id = id(99);
+    await t.m.readAccess();
+    expect(t.m.context()).toBeNull();
+    expect(t.m.pending()).not.toBeNull();
+    expect([...t.storage.data.values()][0]).toBe(raw);
+    t.m.destroy();
+  });
+  it('read-only Recover role cannot close or prepare', async () => {
+    const t = await ready();
+    t.ctx.actions = ['View', 'View arrival private', 'Recover arrival outcomes'];
+    await t.m.readAccess();
+    t.m.aggregateId = aggregate;
+    await t.m.readFamily();
+    expect(t.m.canNew('Prepare arrival')).toBe(false);
+    expect(t.m.canFence()).toBe(false);
+    expect(t.api.command).not.toHaveBeenCalled();
+    t.m.destroy();
+  });
+  it('wrong originalactor/cohort/kind response neveradopted or cleans reference', async () => {
+    const t = await ready();
+    t.api.command.mockImplementation(async (b: ArrivalServerCommand) => ({
+      ...t.outcome(b),
+      original: { ...t.outcome(b).original, actor_user_id: id(99) },
+    }));
+    await t.m.save();
+    expect(t.m.outcomes()).toHaveLength(0);
+    expect(t.m.pending()).not.toBeNull();
+    t.m.destroy();
+  });
+  it('offline/contextloss clears protectedpanels and late outcome cannot repopulate', async () => {
+    const t = await ready();
+    let done!: (v: ArrivalOutcome) => void;
+    t.api.command.mockImplementation(
+      (b: ArrivalServerCommand) =>
+        new Promise<ArrivalOutcome>((r) => {
+          done = r;
+        }),
+    );
+    const sending = t.m.save();
+    await Promise.resolve();
+    const b = t.api.command.mock.calls[0][0] as ArrivalServerCommand;
+    t.m.offline();
+    done(t.outcome(b));
+    await sending;
+    expect(t.m.family()).toBeNull();
+    expect(t.m.outcomes()).toEqual([]);
+    expect(t.m.manualSource).toBe('');
+    expect(t.storage.data.size).toBe(1);
+    t.m.reconnect();
+    expect(t.api.command).toHaveBeenCalledTimes(1);
+    t.m.destroy();
+  });
+});
