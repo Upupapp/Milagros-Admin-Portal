@@ -6,8 +6,6 @@ import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
 
 export const routes: Routes = [
-  {path:'sakuna/evacuation-planning',canMatch:[apiMode],canActivate:[authGuard],title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/connected-planning').then(m=>m.ConnectedPlanning)},
-  {path:'sakuna/evacuation-planning/:view',canMatch:[apiMode],canActivate:[authGuard],title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/connected-planning').then(m=>m.ConnectedPlanning)},
   {path:'prototype/evacuation-planning/:view',title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/evacuation-planning').then(m=>m.EvacuationPlanningPage)},
   {path:'prototype/authority-review/:view',title:'Synthetic administrative review · Milagros',loadComponent:()=>import('./pages/authority-review').then(m=>m.AuthorityReviewPage)},
   {path:'prototype/centre-originals/:view',title:'Synthetic original evidence · Milagros',loadComponent:()=>import('./pages/original-evidence').then(m=>m.OriginalEvidencePage)},
@@ -17,6 +15,8 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      {path:'sakuna/evacuation-planning',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuation-planning'},title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/connected-planning').then(m=>m.ConnectedPlanning)},
+      {path:'sakuna/evacuation-planning/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuation-planning'},title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/connected-planning').then(m=>m.ConnectedPlanning)},
       {path:'sakuna/centre-administrative-review',pathMatch:'full',redirectTo:'sakuna/centre-administrative-review/overview'},
       {path:'sakuna/centre-administrative-review/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'centre-administrative-review'},title:'Synthetic administrative review · Milagros',loadComponent:()=>import('./pages/live/centre-review').then(m=>m.LiveCentreReview)},
       {path:'sakuna/centre-originals/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'centre-configuration'},title:'Original evidence · Milagros Admin',loadComponent:()=>import('./pages/live/centre-originals').then(m=>m.LiveCentreOriginals)},
