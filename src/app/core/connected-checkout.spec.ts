@@ -337,6 +337,12 @@ async function observed() {
   return r;
 }
 describe('separate connected checkout protocol and recovery', () => {
+  it('blocks a selected unresolved recorded mapping while admission warnings remain nonblocking', async () => {
+    const { m, api } = await setup();
+    m.family()!.sources[0].warnings.push('recorded_room_mapping_unresolved:' + room);
+    await m.save();
+    expect(api.command).not.toHaveBeenCalled();
+  });
   it('configured candidate is paused and tied to new cohort/API', () => {
     expect(CHECKOUT_TARGET).toEqual({
       api: 'http://127.0.0.1:3018/api/v1',

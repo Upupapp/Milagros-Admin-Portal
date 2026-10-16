@@ -6,9 +6,11 @@ import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { SyntheticCheckoutApi } from '../../core/synthetic-checkout-api';
 import { ConnectedCheckout } from '../../core/connected-checkout';
+import { checkoutWarning } from '../../core/checkout-warning';
+import { CheckoutReceipt } from './checkout-receipt';
 @Component({
   selector: 'app-live-synthetic-checkout',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CheckoutReceipt],
   templateUrl: './synthetic-checkout.html',
   styleUrls: ['../checkout-prototype.css', './synthetic-checkout.css'],
 })
@@ -53,6 +55,14 @@ export class LiveSyntheticCheckout implements OnDestroy {
   }
   memberLabel(id: string) {
     return this.model.family()?.members.find((m) => m.member_id === id)?.label ?? id;
+  }
+  warning(value: string) {
+    const room = value.split(':')[1],
+      source = this.model
+        .family()
+        ?.sources.find((s) => s.source.rooms.some((r) => r.room_id === room)),
+      index = source?.source.rooms.findIndex((r) => r.room_id === room) ?? -1;
+    return checkoutWarning(value, index >= 0 ? 'Recorded room ' + (index + 1) : 'A recorded room');
   }
   @HostListener('window:offline') offline() {
     this.armed.set(false);

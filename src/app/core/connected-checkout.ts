@@ -348,6 +348,7 @@ export class ConnectedCheckout {
             p.placement.room_id === this.roomId,
         ),
       ) &&
+      !s.warnings.includes('recorded_room_mapping_unresolved:' + this.roomId) &&
       !f.aggregate.state.transfers.some(
         (t) =>
           ['reserved', 'in_transit'].includes(t.state) &&

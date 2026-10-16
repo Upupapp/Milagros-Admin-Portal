@@ -179,7 +179,7 @@
             </p>
           }
           @for (w of s.warnings; track w) {
-            <p class="banner warning">{{ w }}</p>
+            <p class="banner warning">{{ warning(w) }}</p>
           }
           @if (s.policy; as policy) {
             <p class="identity">
@@ -449,33 +449,12 @@
         Read known own original
       </button>
       @if (model.knownOutcome(); as known) {
-        <h3>Immutable original: {{ known.original.kind }} · {{ known.original.state }}</h3>
-        <code>{{ known.original.client_uuid }}</code>
-        <p>
-          Recorded {{ known.original.recorded_at }}. Current aggregate v{{
-            known.current.aggregate_version
-          }}
-          / observation applicable {{ known.current.observation_current }}.
-        </p>
-        @if (known.original.result?.kind === 'checkout_draft') {
-          <p>
-            Original draft issuance is retained separately from the current saved draft below. An
-            old issuance never supplies a new observation.
-          </p>
-        }
+        <app-checkout-receipt [outcome]="known" [members]="model.family()?.members ?? []" />
       }
     </section>
   }
   @for (result of model.outcomes(); track result.original.client_uuid) {
-    <section class="card original">
-      <p class="eyebrow">OWN IMMUTABLE ORIGINAL</p>
-      <h2>{{ result.original.kind }} · {{ result.original.state }}</h2>
-      <code>{{ result.original.client_uuid }}</code>
-      <p>
-        Recorded {{ result.original.recorded_at }}. Its immutable result is separate from current
-        applicability; read current family explicitly.
-      </p>
-    </section>
+    <app-checkout-receipt [outcome]="result" [members]="model.family()?.members ?? []" />
   }
   @if (model.latestCurrent(); as latest) {
     <section class="card">
@@ -502,7 +481,7 @@
         </p>
       }
       @for (warning of latest.current.warnings; track warning) {
-        <p class="banner warning">{{ warning }}</p>
+        <p class="banner warning">{{ this.warning(warning) }}</p>
       }
     </section>
   }
