@@ -115,6 +115,16 @@ export class EvacuationPlanningPage implements OnDestroy {
     this.model.toggleRoom();
     void this.read();
   }
+  reduceRoom() {
+    if (!this.privateRead()) return;
+    this.model.toggleReducedRoom();
+    void this.read();
+  }
+  reduceShared() {
+    if (!this.privateRead()) return;
+    this.model.toggleReducedShared();
+    void this.read();
+  }
   expire() {
     if (!this.privateRead()) return;
     this.model.expire();

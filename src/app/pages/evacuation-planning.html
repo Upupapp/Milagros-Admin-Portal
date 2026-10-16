@@ -62,7 +62,13 @@
         <button (click)="read()" [disabled]="busy() || !online()">Read current local fixture</button
         ><button (click)="toggleRoom()" [disabled]="!privateRead()">
           Change / revert synthetic room limit</button
-        ><button (click)="expire()" [disabled]="!privateRead()">
+        ><button (click)="reduceRoom()" [disabled]="!privateRead()">
+          Toggle synthetic room limit1
+        </button>
+        <button (click)="reduceShared()" [disabled]="!privateRead()">
+          Toggle synthetic shared limit1
+        </button>
+        <button (click)="expire()" [disabled]="!privateRead()">
           Advance simulated clock to expiry
         </button>
       </div>
@@ -289,6 +295,12 @@
       }
       <section class="card">
         <h2>Pure comparison — no saved movement</h2>
+        <p>
+          Provisional fixture relevance: arrival, reserve and receive recheck current destination
+          room and shared limits. An existing hold does not establish current room eligibility.
+          Departure preserves its already held reservation; cancellation and checkout are negative
+          releases. These are synthetic comparison rules, not LGU operating policy.
+        </p>
         <button (click)="compare()" [disabled]="!privateRead()">
           Compare current synthetic plan
         </button>

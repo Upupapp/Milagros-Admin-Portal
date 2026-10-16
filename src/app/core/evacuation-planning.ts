@@ -119,6 +119,8 @@ export class EvacuationPlanning {
   private comparisons: PlanningComparison[] = [];
   private serial = 0;
   private roomZero = false;
+  private roomReduced = false;
+  private sharedReduced = false;
   private authorized() {
     return this.actor !== 'limited' && !this.viewAs && !this.superAdmin;
   }
@@ -128,6 +130,8 @@ export class EvacuationPlanning {
   configure(s: PlanScenario) {
     this.scenario = s;
     this.roomZero = s === 'zero_room';
+    this.roomReduced = false;
+    this.sharedReduced = false;
     this.change();
   }
   select(id: string, selected: boolean) {
@@ -154,6 +158,15 @@ export class EvacuationPlanning {
   }
   toggleRoom() {
     this.roomZero = !this.roomZero;
+    this.change();
+  }
+  toggleReducedRoom() {
+    this.roomZero = false;
+    this.roomReduced = !this.roomReduced;
+    this.change();
+  }
+  toggleReducedShared() {
+    this.sharedReduced = !this.sharedReduced;
     this.change();
   }
   expire() {
@@ -192,7 +205,7 @@ export class EvacuationPlanning {
     const known = this.scenario !== 'unknown',
       effective = '2026-10-17T00:00:00Z',
       expires = new Date(this.expires).toISOString(),
-      room = this.roomZero ? 0 : known ? 6 : null,
+      room = this.roomZero ? 0 : known ? (this.roomReduced ? 1 : 6) : null,
       n = known ? 1 : null;
     return {
       provisional: true,
@@ -208,9 +221,11 @@ export class EvacuationPlanning {
       },
       centre_limit:
         known && this.scenario !== 'shared_unknown'
-          ? this.scenario === 'shared_low'
-            ? 2
-            : 12
+          ? this.sharedReduced
+            ? 1
+            : this.scenario === 'shared_low'
+              ? 2
+              : 12
           : null,
       room_limits: { 'fixture-room-B1': room, 'fixture-room-B2': known ? 6 : null },
       accessible: {
@@ -266,7 +281,7 @@ export class EvacuationPlanning {
   evaluate(m = this.manifest()): PlanningResult {
     const reasons: string[] = [],
       now = Date.parse(m.clock),
-      positive = m.intent === 'arrival' || m.intent === 'reserve';
+      recheckDestinationCapacity = ['arrival', 'reserve', 'receive'].includes(m.intent);
     if (!this.authorized())
       return {
         pass: false,
@@ -428,17 +443,23 @@ export class EvacuationPlanning {
       )
         reasons.push('Proposed count underflow; no counter change made.');
       if (
-        positive &&
+        recheckDestinationCapacity &&
         proposed.destination_present! + proposed.destination_reserved! > m.centre_limit!
       )
         reasons.push('Proposed people exceed the synthetic centre/shared constraint.');
-      if (positive)
+      if (recheckDestinationCapacity)
         for (const [id, r] of Object.entries(proposed.rooms))
           if (r.present! + r.reserved! > m.room_limits[id]!)
             reasons.push(
               'Proposed people exceed selected synthetic room limit (zero is a real limit).',
             );
-      if (reasons.length) proposed = null;
+      if (reasons.length) {
+        if (m.intent === 'receive')
+          reasons.push(
+            'Receipt preview blocked by current destination limits; preserve the original in-transit hold for explicit reconciliation. No arrival, return or automatic release.',
+          );
+        proposed = null;
+      }
     }
     return {
       pass: !reasons.length,

@@ -1,6 +1,65 @@
 import { describe, it, expect } from 'vitest';
 import { EvacuationPlanning, PlanIntent } from './evacuation-planning';
 describe('pure synthetic planning invariants', () => {
+  function receiving() {
+    const p = setup();
+    p.configure('in_transit');
+    p.actor = 'receiver';
+    p.setIntent('receive');
+    return p;
+  }
+  it('UX001 receive rechecks a known zero room limit without releasing transit or baseline', () => {
+    const p = receiving(),
+      before = p.manifest().baseline;
+    p.toggleRoom();
+    const r = p.evaluate();
+    expect(r.pass).toBe(false);
+    expect(r.proposed).toBeNull();
+    expect(r.proposed_movement).toBeNull();
+    expect(r.reasons.join(' ')).toContain('explicit reconciliation');
+    expect(p.manifest().transfer.state).toBe('in_transit');
+    expect(p.manifest().baseline).toEqual(before);
+  });
+  it('UX001 receive rechecks reduced nonzero room capacity', () => {
+    const p = receiving();
+    p.toggleReducedRoom();
+    expect(p.manifest().room_limits['fixture-room-B1']).toBe(1);
+    expect(p.evaluate().pass).toBe(false);
+    expect(p.manifest().baseline.destination_reserved).toBe(1);
+  });
+  it('UX001 receive rechecks reduced centre/shared capacity independently', () => {
+    const p = receiving();
+    p.toggleReducedShared();
+    expect(p.manifest().centre_limit).toBe(1);
+    expect(p.manifest().room_limits['fixture-room-B1']).toBe(6);
+    expect(p.evaluate().pass).toBe(false);
+    expect(p.evaluate().reasons.join(' ')).toContain('centre/shared');
+    expect(p.manifest().transfer.state).toBe('in_transit');
+  });
+  it('UX001 normal receive fits current limits but never mutates the starting hold', () => {
+    const p = receiving(),
+      before = p.manifest().baseline;
+    const c = p.compare();
+    expect(c.result.pass).toBe(true);
+    expect(c.result.proposed?.destination_reserved).toBe(0);
+    expect(c.result.proposed?.destination_present).toBe(2);
+    expect(p.manifest().baseline).toEqual(before);
+  });
+  it('UX001 safe negative cancellation/checkout do not inherit positive destination-capacity checks', () => {
+    const p = setup();
+    p.configure('reserved');
+    p.toggleRoom();
+    p.toggleReducedShared();
+    p.setIntent('cancel');
+    expect(p.evaluate().pass).toBe(true);
+    expect(p.evaluate().proposed?.destination_reserved).toBe(0);
+    p.configure('source_present');
+    p.toggleRoom();
+    p.toggleReducedShared();
+    p.setIntent('checkout');
+    expect(p.evaluate().pass).toBe(true);
+    expect(p.evaluate().proposed?.source_present).toBe(2);
+  });
   it('arrival cannot duplicate a present or in-transit selected person', () => {
     const p = setup();
     p.configure('reserved');
