@@ -2,20 +2,20 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
-  background: var(--bg);
+  background: var(--paper);
   padding: var(--s-3);
   max-height: 38rem;
   overflow: auto;
-  font-size: var(--text-sm);
+  font-size: var(--fs-sm);
 }
 summary {
   cursor: pointer;
   padding: var(--s-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
 }
 summary:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
 details {
