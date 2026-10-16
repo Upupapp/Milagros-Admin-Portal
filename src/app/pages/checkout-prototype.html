@@ -1,0 +1,420 @@
+<main>
+  <header>
+    <p class="eyebrow">MILAGROS / S06-C / LOCAL SCREEN REVIEW</p>
+    <h1>Selected-member checkout</h1>
+    <p class="banner"><strong>Synthetic checkout prototype — no real departure recorded</strong></p>
+    <p>
+      Record a permanent checkout for selected people from one recorded room. This does not record a
+      transfer, an arrival elsewhere, a return or an administrative correction.
+    </p>
+    <p class="muted">
+      New local RAM fixture only. Full reload resets all simulated people, drafts, receipts and
+      counters. Unresolved recovery references survive; they cannot recover a previous volatile
+      fixture. No backend, accepted cohort or real LGU exit policy is connected.
+    </p>
+  </header>
+  @if (model; as m) {
+    <details class="card fixture-controls" open>
+      <summary>Local review controls</summary>
+      <div class="grid controls">
+        <label
+          >Synthetic actor<select [ngModel]="m.role()" (ngModelChange)="roleChanged($event)">
+            <option value="operator">Ordinary fixture operator</option>
+            <option value="limited">Private action denied</option>
+          </select></label
+        >
+        <label
+          >Dependency scenario<select [(ngModel)]="scenario" (ngModelChange)="m.configure($event)">
+            @for (s of scenarios; track s.id) {
+              <option [value]="s.id">{{ s.label }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Simulated response delivery<select [(ngModel)]="m.delivery">
+            <option value="deliver">Deliver local result</option>
+            <option value="lose_after_commit">Commit locally, lose result delivery</option>
+            <option value="drop_before_forward">Drop before forwarding</option>
+            <option value="delay">Hold request for explicit later delivery</option>
+          </select></label
+        >
+      </div>
+      <div class="actions">
+        <label class="check"
+          ><input type="checkbox" [(ngModel)]="revoked" (ngModelChange)="contextChanged()" />Revoke
+          action</label
+        ><label class="check"
+          ><input type="checkbox" [(ngModel)]="viewAs" (ngModelChange)="contextChanged()" />View-as
+          / no authority</label
+        >
+      </div>
+      <div class="actions">
+        <button (click)="m.read()" [disabled]="!m.online()">Read current local fixture</button
+        ><button (click)="m.advance()" [disabled]="!m.online()">
+          Advance synthetic clock 120 seconds</button
+        ><button (click)="m.bumpNeeds()" [disabled]="!m.online()">Change needs revision</button>
+      </div>
+      <p class="muted">
+        Clock advances only in this fixture; it never renews a source or observation. Nothing here
+        enables backend execution.
+      </p>
+    </details>
+    <nav aria-label="Checkout prototype views">
+      <a
+        routerLink="/prototype/checkout/checkout"
+        [attr.aria-current]="view() === 'checkout' ? 'page' : null"
+        >C01 Checkout workbench</a
+      ><a
+        routerLink="/prototype/checkout/outcome"
+        [attr.aria-current]="view() === 'outcome' ? 'page' : null"
+        >C02 Own outcome &amp; current family</a
+      >
+    </nav>
+    <p class="notice" role="status" aria-live="polite">{{ m.notice() }}</p>
+    @if (m.fault()) {
+      <section class="banner danger">
+        <h2>Recovery storage blocked</h2>
+        <p>
+          Original bytes and in-memory references are preserved. No new simulation or automatic
+          cleanup is allowed.
+        </p>
+      </section>
+    }
+    @if (m.pending(); as p) {
+      <section class="card recovery" aria-labelledby="pending-title">
+        <h2 id="pending-title">Pending operation — do not repeat</h2>
+        <p>
+          Every root and fence must have its own known outcome. A fence of a fence does not settle
+          the original checkout operation. A 404 remains unknown.
+        </p>
+        @for (ref of m.refs(); track ref.uuid) {
+          <div class="reference">
+            <strong>{{ ref.kind }}</strong
+            ><code>{{ ref.uuid }}</code>
+            @if (ref.target) {
+              <span>Target: {{ ref.target.kind }}</span
+              ><code>{{ ref.target.uuid }}</code>
+            }
+            <span>{{ m.isKnown(ref.uuid) ? 'Own outcome known' : 'Outcome unresolved' }}</span>
+            <div class="actions">
+              <button (click)="m.recover(ref)" [disabled]="m.fault() || !m.online()">
+                Read this own UUID</button
+              ><button (click)="m.fence(ref)" [disabled]="!m.canFence(ref)">
+                Close this unresolved target
+              </button>
+            </div>
+          </div>
+        }
+        <p class="muted">
+          Closing creates a new distinct local command UUID. It does not resend the original or
+          infer nonexecution.
+        </p>
+      </section>
+    }
+    @if (m.hasDelayed()) {
+      <section class="card">
+        <h2>Held local request</h2>
+        <p>
+          This review control delivers the exact previously held request once, including after its
+          target was fenced. It never creates a replacement UUID.
+        </p>
+        <button (click)="m.releaseDelayed()" [disabled]="!m.online() || m.role() !== 'operator'">
+          Release exact held local request
+        </button>
+      </section>
+    }
+    @if (m.current(); as v) {
+      <section class="card" aria-labelledby="current-title">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">CURRENT RAM SIMULATION</p>
+            <h2 id="current-title">Fixture family · source centre</h2>
+          </div>
+          <span class="pill"
+            >Aggregate v{{ v.aggregateVersion }} / counter v{{ v.counterVersion }}</span
+          >
+        </div>
+        <p class="muted">
+          Synthetic clock {{ date(v.clock) }} · needs revision {{ v.needsRevision }} · exit policy
+          revision {{ v.policyRevision }} (synthetic departure purpose, fixed 120-second
+          observation)
+        </p>
+        <p class="muted">
+          Independent NEW fixture exit policy: {{ v.exitPolicy.id }} · purpose
+          {{ v.exitPolicy.purpose }} · period {{ date(v.exitPolicy.starts) }} to
+          {{ date(v.exitPolicy.expires) }} · actual fixture operator grant ·
+          {{ v.exitPolicy.available ? 'Current' : 'Unavailable' }}. Recovery requires current scope
+          separately.
+        </p>
+        <div class="stats">
+          <div>
+            <strong>{{ v.people }}</strong
+            ><span>present people</span>
+          </div>
+          <div>
+            <strong>{{ v.families }}</strong
+            ><span>distinct present families</span>
+          </div>
+          <div><strong>0</strong><span>reserved people · unchanged</span></div>
+        </div>
+        <div class="grid">
+          @for (r of v.rooms; track r.id) {
+            <div class="room">
+              <strong>{{ r.label }}</strong>
+              <p>{{ r.people }} people / {{ r.families }} distinct families</p>
+            </div>
+          }
+        </div>
+        @for (warning of v.warnings; track warning) {
+          <p class="banner warning">{{ warning }}</p>
+        }
+        @if (v.block) {
+          <p class="banner danger">
+            <strong>Checkout blocked:</strong> {{ v.block }}. Fresh identity, known recorded
+            presence, safe baseline and an independent exit policy are required.
+          </p>
+        }
+        <div class="member-list">
+          @for (person of v.members; track person.id) {
+            <div class="member">
+              <strong>{{ person.label }}</strong
+              ><span>{{ person.state }}</span
+              ><span>{{ roomLabel(person.room) }}</span>
+            </div>
+          }
+        </div>
+        <p class="muted">
+          The first member leaving does not remove the family count while another family member
+          remains in a different room. These are simulated journal-derived counts, not official
+          occupancy.
+        </p>
+      </section>
+      @if (view() === 'checkout') {
+        <section class="card" aria-labelledby="selection-title">
+          <p class="eyebrow">1 / PREPARE EXPLICIT SELECTION</p>
+          <h2 id="selection-title">People checking out from one room</h2>
+          <label
+            >Recorded source room<select
+              [ngModel]="m.room"
+              (ngModelChange)="m.chooseRoom($event)"
+              [disabled]="!m.canAct()"
+            >
+              <option value="">Select one recorded room</option>
+              @for (r of rooms; track r.id) {
+                <option [value]="r.id">{{ r.label }}</option>
+              }
+            </select></label
+          >
+          <fieldset [disabled]="!m.canAct()">
+            <legend>Select 1–31 currently present family members</legend>
+            @for (person of v.members; track person.id) {
+              @if (
+                person.room === m.room && person.family === family && person.state === 'present'
+              ) {
+                <label class="check member-choice"
+                  ><input
+                    type="checkbox"
+                    [checked]="m.selected.includes(person.id)"
+                    (change)="m.select(person.id, $any($event.target).checked)"
+                  />{{ person.label }} · {{ roomLabel(person.room) }}</label
+                >
+              }
+            }
+            <p class="muted">
+              Other rooms and departed people stay read-only. No whole-family selection is
+              automatic.
+            </p>
+          </fieldset>
+          <div class="grid">
+            <label
+              >Destination status<select
+                [(ngModel)]="m.details.destinationStatus"
+                (ngModelChange)="m.changed()"
+                [disabled]="!m.canAct()"
+              >
+                <option value="stated">Stated destination</option>
+                <option value="unknown">Explicitly unknown · reason required</option>
+                <option value="refused">Explicitly refused · reason required</option>
+              </select></label
+            ><label
+              >Follow-up status<select
+                [(ngModel)]="m.details.followUpStatus"
+                (ngModelChange)="m.changed()"
+                [disabled]="!m.canAct()"
+              >
+                <option value="stated">Stated follow-up</option>
+                <option value="unknown">Explicitly unknown · reason required</option>
+                <option value="refused">Explicitly refused · reason required</option>
+              </select></label
+            >
+          </div>
+          <div class="grid">
+            <label
+              >{{
+                m.details.destinationStatus === 'stated'
+                  ? 'Private destination detail'
+                  : 'Private destination reason'
+              }}<textarea
+                rows="3"
+                maxlength="2000"
+                [(ngModel)]="m.details.destination"
+                (ngModelChange)="m.changed()"
+                [disabled]="!m.canAct()"
+              ></textarea></label
+            ><label
+              >{{
+                m.details.followUpStatus === 'stated'
+                  ? 'Private follow-up detail'
+                  : 'Private follow-up reason'
+              }}<textarea
+                rows="3"
+                maxlength="2000"
+                [(ngModel)]="m.details.followUp"
+                (ngModelChange)="m.changed()"
+                [disabled]="!m.canAct()"
+              ></textarea>
+            </label>
+          </div>
+          <p>
+            Selected: <strong>{{ m.selected.length }}</strong
+            >. Preview only: {{ v.people - m.selected.length }} people would remain in this centre.
+            Final family and room counts come from committed local readback.
+          </p>
+          <p class="muted">
+            All detail/reason fields require explicit nonblank input (up to 2,000 characters).
+            Unknown or refused is never a verified destination. Private details remain in RAM and
+            are never stored in recovery references.
+          </p>
+          <div class="actions">
+            <button
+              (click)="m.execute('checkout_draft_create')"
+              [disabled]="!m.canAct() || !m.validSelection()"
+            >
+              Save new local checkout draft</button
+            ><button
+              (click)="m.execute('checkout_draft_edit')"
+              [disabled]="!m.canAct() || !m.validSelection() || !v.draft || v.draft.consumed"
+            >
+              Save explicit draft edit</button
+            ><button (click)="m.adopt()" [disabled]="!m.canAct() || !v.draft || v.draft.consumed">
+              Adopt current saved draft
+            </button>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="observation-title">
+          <p class="eyebrow">2 / OBSERVE DEPARTURE</p>
+          <h2 id="observation-title">Confirm the exact selected people</h2>
+          @if (v.draft; as d) {
+            <p>
+              Saved draft v{{ d.version }} / selection {{ d.selectionRevision }} ·
+              {{ d.members.length }} selected · {{ roomLabel(d.room) }} ·
+              {{ d.consumed ? 'Consumed — cannot reuse' : 'Unconsumed' }}
+            </p>
+            @if (d.observation) {
+              <p>
+                Original observation expires {{ date(d.observation.expires) }}. Current
+                applicability:
+                <strong>{{
+                  v.observationCurrent && m.savedMatches()
+                    ? 'Recheck local checkout controls'
+                    : 'Not applicable'
+                }}</strong
+                >.
+              </p>
+            }
+          }
+          <label class="check"
+            ><input
+              type="checkbox"
+              [(ngModel)]="m.observed"
+              [disabled]="!m.canAct() || !m.savedMatches()"
+            />I explicitly observed the synthetic departure of this saved selection from its
+            recorded room.</label
+          >
+          <p class="muted">
+            Own actual actor / departure purpose / exact draft and versions / 120-second synthetic
+            expiry. Editing identity, members, room, private details or needs revision invalidates
+            observation, including changing a value back. Save the edit and observe again.
+          </p>
+          <button (click)="m.execute('checkout_observe')" [disabled]="!m.canObserve()">
+            Save own departure observation
+          </button>
+        </section>
+        <section class="card commit">
+          <p class="eyebrow">3 / RECORD LOCAL CHECKOUT</p>
+          <h2>Permanent checkout for this selected subset</h2>
+          <p>
+            Only selected people become departed with no placement. Other people, rooms and history
+            remain. The local signed journal reduces occupancy; it does not claim safe arrival
+            elsewhere.
+          </p>
+          <button class="primary" (click)="m.execute('checkout')" [disabled]="!m.canCheckout()">
+            Record synthetic checkout once
+          </button>
+          <p class="muted">
+            No automatic replay, transfer, return, checkout undo or new backend authority.
+          </p>
+        </section>
+      }
+    } @else {
+      <section class="card">
+        <h2>Current private family withheld</h2>
+        <p>
+          Read the current local fixture using an allowed actual operator. Offline, denied and
+          context changes clear private inputs and outcomes. Recovery references remain.
+        </p>
+      </section>
+    }
+    @if (view() === 'outcome') {
+      <section class="card">
+        <h2>Read a known own operation</h2>
+        <p>
+          Use the exact original kind and UUID. This local lookup is separate from mutable current
+          family state; it never resends a command.
+        </p>
+        <label
+          >Original operation kind<select [(ngModel)]="m.knownKind">
+            @for (kind of m.knownKinds; track kind) {
+              <option [value]="kind">{{ kind }}</option>
+            }
+          </select></label
+        ><label
+          >Own original UUID<input
+            [(ngModel)]="m.knownUUID"
+            autocomplete="off"
+            spellcheck="false" /></label
+        ><button (click)="m.lookupKnown()" [disabled]="!!m.pending() || m.fault() || !m.online()">
+          Read known own original
+        </button>
+      </section>
+    }
+    @if (m.original(); as r) {
+      <section class="card original">
+        <p class="eyebrow">IMMUTABLE OWN ORIGINAL</p>
+        <h2>{{ r.kind }} · {{ r.outcome }}</h2>
+        <code>{{ r.uuid }}</code>
+        <p>
+          At recording: aggregate v{{ r.original.aggregateVersion }}, counter v{{
+            r.original.counterVersion
+          }}, {{ r.original.people }} people / {{ r.original.families }} distinct families.
+        </p>
+        <p>
+          Current state is shown separately above. An old observation or receipt never supplies
+          fresh execution authority.
+        </p>
+      </section>
+    }
+    <footer>
+      Provisional local fixture contract · screens require UI/UX acceptance before backend handoff ·
+      integration requires separate QA acceptance.
+    </footer>
+  } @else {
+    <section class="card">
+      <h2>Local prototype unavailable in API mode</h2>
+      <p>
+        No checkout backend adapter or operational action is enabled. Run the isolated development
+        fixture configuration for screen review.
+      </p>
+    </section>
+  }
+</main>

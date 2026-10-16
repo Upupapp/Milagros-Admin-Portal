@@ -6,6 +6,7 @@ import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
 
 export const routes: Routes = [
+  {path:'prototype/checkout/:view',title:'Synthetic checkout prototype · Milagros',loadComponent:()=>import('./pages/checkout-prototype').then(m=>m.CheckoutPrototype)},
   {path:'prototype/arrival/:view',title:'Synthetic arrival prototype · Milagros',loadComponent:()=>import('./pages/arrival-prototype').then(m=>m.ArrivalPrototype)},
   {path:'prototype/evacuation-planning/:view',title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/evacuation-planning').then(m=>m.EvacuationPlanningPage)},
   {path:'prototype/authority-review/:view',title:'Synthetic administrative review · Milagros',loadComponent:()=>import('./pages/authority-review').then(m=>m.AuthorityReviewPage)},
