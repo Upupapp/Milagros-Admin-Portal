@@ -1,0 +1,34 @@
+.checkout-page {
+  display: grid;
+  gap: var(--s-5);
+  min-width: 0;
+}
+.checkout-page header {
+  display: grid;
+  gap: var(--s-3);
+}
+.checkout-page .banner {
+  color: var(--ink);
+}
+.checkout-page .warning {
+  color: var(--gold-800);
+}
+.checkout-page .danger {
+  color: var(--rose);
+}
+.identity {
+  overflow-wrap: anywhere;
+}
+.checkout-page .stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.checkout-page .summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+@media (max-width: 700px) {
+  .checkout-page .stats {
+    grid-template-columns: 1fr;
+  }
+}
