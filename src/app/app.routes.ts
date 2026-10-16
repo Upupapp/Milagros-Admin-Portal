@@ -13,6 +13,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      {path:'sakuna/centre-originals/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'centre-configuration'},title:'Original evidence · Milagros Admin',loadComponent:()=>import('./pages/live/centre-originals').then(m=>m.LiveCentreOriginals)},
       {path:'sakuna/centre-configuration',pathMatch:'full',redirectTo:'sakuna/centre-configuration/overview'},
       {path:'sakuna/centre-configuration/:view',canMatch:[apiMode],canActivate:[subGuard],canDeactivate:[leaveConfiguration],data:{tab:'sakuna',sub:'centre-configuration'},title:'Centre configuration · Milagros Admin',loadComponent:()=>import('./pages/live/centre-configuration').then(m=>m.LiveCentreConfiguration)},
       {path:'sakuna/centre-configuration/:view',canActivate:[subGuard],canDeactivate:[leaveConfiguration],data:{tab:'sakuna',sub:'evacuation-centres'},title:'Centre configuration exercise · Milagros Admin',loadComponent:()=>import('./pages/centre-configuration').then(m=>m.CentreConfigurationPage)},
