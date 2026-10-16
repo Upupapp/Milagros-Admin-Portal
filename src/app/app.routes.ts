@@ -15,7 +15,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
-      {path:'sakuna/evacuation-planning',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuation-planning'},title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/connected-planning').then(m=>m.ConnectedPlanning)},
+      {path:'sakuna/evacuation-planning',pathMatch:'full',redirectTo:'sakuna/evacuation-planning/capacity'},
       {path:'sakuna/evacuation-planning/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuation-planning'},title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/connected-planning').then(m=>m.ConnectedPlanning)},
       {path:'sakuna/centre-administrative-review',pathMatch:'full',redirectTo:'sakuna/centre-administrative-review/overview'},
       {path:'sakuna/centre-administrative-review/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'centre-administrative-review'},title:'Synthetic administrative review · Milagros',loadComponent:()=>import('./pages/live/centre-review').then(m=>m.LiveCentreReview)},
