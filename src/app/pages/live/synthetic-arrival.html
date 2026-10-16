@@ -20,6 +20,25 @@
       </p>
     </section>
   }
+  @if (model.target.commandsReleased) {
+    <section class="card" aria-label="Nonproduction test controls">
+      <h2>Explicit synthetic test-control opt-in</h2>
+      <p>
+        Each command requires a separately released finite backend test stage. This checkbox only
+        enables controls; it does not authorize execution or open a test window.
+      </p>
+      <label
+        ><input
+          type="checkbox"
+          [checked]="armed()"
+          (change)="armed.set($any($event.target).checked)"
+          [disabled]="!model.action('Prepare arrival') && !model.action('Close arrival commands')"
+        />
+        Enable controls for the separately authorized synthetic test stage</label
+      >
+      <p>Opt-in clears when access, scope, connectivity or window context changes.</p>
+    </section>
+  }
   <section class="card">
     <h2>Actual actor and durable cohort</h2>
     <button (click)="model.readAccess()" [disabled]="model.busy() || !model.online()">
@@ -197,8 +216,9 @@
         }
         <div class="actions">
           <button
-            (click)="model.save()"
+            (click)="command('save')"
             [disabled]="
+              !armed() ||
               !model.canNew('Prepare arrival') ||
               !model.selected.length ||
               !model.roomId ||
@@ -232,18 +252,19 @@
           <label
             >Private manual physical-observation source<textarea
               [(ngModel)]="model.manualSource"
-              [disabled]="!model.canNew('Confirm arrival')"
+              [disabled]="!armed() || !model.canNew('Confirm arrival')"
               maxlength="2000"
             ></textarea></label
           ><label
             ><input
               type="checkbox"
               [(ngModel)]="model.observed"
-              [disabled]="!model.canNew('Confirm arrival')"
+              [disabled]="!armed() || !model.canNew('Confirm arrival')"
             />I explicitly observed this selected subset in this SYNTHETIC rehearsal.</label
           ><button
-            (click)="model.confirm()"
+            (click)="command('confirm')"
             [disabled]="
+              !armed() ||
               !model.canNew('Confirm arrival') ||
               !model.draftMatches() ||
               model.formChanged ||
@@ -259,8 +280,10 @@
             not room authority. Backend checks expiry and consumption again.
           </p>
           <button
-            (click)="model.arrive()"
-            [disabled]="!model.canNew('Execute arrival') || !model.confirmationCurrent()"
+            (click)="command('arrive')"
+            [disabled]="
+              !armed() || !model.canNew('Execute arrival') || !model.confirmationCurrent()
+            "
           >
             Record selected-member SYNTHETIC arrival
           </button>
@@ -315,7 +338,7 @@
           "
         >
           Read own original UUID outcome</button
-        ><button (click)="model.fence()" [disabled]="!model.canFence()">
+        ><button (click)="command('fence')" [disabled]="!armed() || !model.canFence()">
           Explicitly settle selected target with a NEW fence UUID
         </button>
       </div>
@@ -361,3 +384,4 @@
     </section>
   }
 </section>
+

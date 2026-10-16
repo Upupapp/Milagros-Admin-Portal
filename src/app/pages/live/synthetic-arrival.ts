@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, effect, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -28,6 +28,10 @@ export class LiveSyntheticArrival implements OnDestroy {
     inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'arrival')),
     { initialValue: 'arrival' },
   );
+  readonly armed = signal(false);
+  command(kind: 'save' | 'confirm' | 'arrive' | 'fence') {
+    if (this.armed()) void this.model[kind]();
+  }
   private key = '';
   constructor() {
     effect(() => {
@@ -39,6 +43,7 @@ export class LiveSyntheticArrival implements OnDestroy {
       ]);
       if (k !== this.key) {
         this.key = k;
+        this.armed.set(false);
         this.model.clear();
         this.model.notice.set(
           'Access or portal scope context changed. Private data cleared; read actual access/cohort explicitly. Durable references preserved.',
@@ -53,18 +58,21 @@ export class LiveSyntheticArrival implements OnDestroy {
     return this.model.family()?.aggregate.state.stays.find((p) => p.member_id === id) ?? null;
   }
   @HostListener('window:offline') offline() {
+    this.armed.set(false);
     this.model.offline();
   }
   @HostListener('window:online') online() {
     this.model.reconnect();
   }
   @HostListener('window:blur') blur() {
+    this.armed.set(false);
     this.model.clear();
     this.model.notice.set(
       'Window context left. Private data cleared; read current access/cohort and original outcomes explicitly.',
     );
   }
   ngOnDestroy() {
+    this.armed.set(false);
     this.model.destroy();
   }
 }
