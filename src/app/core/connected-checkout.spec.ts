@@ -337,6 +337,32 @@ async function observed() {
   return r;
 }
 describe('separate connected checkout protocol and recovery', () => {
+  for (const changed of ['aggregate', 'counter'] as const) {
+    it(`withholds an earlier outcome snapshot after a different ${changed} version without changing its original`, async () => {
+      const { m, api } = await saved();
+      const uuid = api.last!.client_uuid;
+      m.knownUuid = uuid;
+      m.knownKind = 'checkout_draft_create';
+      await m.readKnownOriginal();
+      const original = structuredClone(m.knownOutcome()!.original);
+      expect(m.currentOutcomeSuperseded()).toBe(false);
+      const calls = api.command.mock.calls.length;
+      if (changed === 'aggregate') api.f.aggregate.version++;
+      else api.f.sources[0].counter.version++;
+      await m.readFamily();
+      expect(m.currentOutcomeSuperseded()).toBe(true);
+      expect(m.observationCurrent()).toBe(false);
+      expect(m.knownOutcome()!.original).toEqual(original);
+      expect(api.command.mock.calls).toHaveLength(calls);
+      const fresh = api.snapshot(uuid, original.kind, original.result);
+      fresh.original = structuredClone(original);
+      api.rows.set(uuid, fresh);
+      await m.readKnownOriginal();
+      expect(m.currentOutcomeSuperseded()).toBe(false);
+      expect(m.knownOutcome()!.original).toEqual(original);
+      expect(api.command.mock.calls).toHaveLength(calls);
+    });
+  }
   it('observation deadline updates current presentation, preserves issued original and sends nothing', async () => {
     vi.useFakeTimers();
     try {

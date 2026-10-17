@@ -535,6 +535,7 @@ export class ConnectedCheckout {
     const d = this.draft();
     if (
       !d?.observation ||
+      this.currentOutcomeSuperseded() ||
       d.consumed_at ||
       this.formChanged ||
       !this.draftMatches() ||
@@ -548,6 +549,15 @@ export class ConnectedCheckout {
       !!last.current.observation_current &&
       Date.parse(d.observation.expires_at) > Date.now() &&
       (this.source()?.exit_applicable ?? false)
+    );
+  }
+  currentOutcomeSuperseded() {
+    const latest = this.latestCurrent(), family = this.family();
+    if (!latest || !family) return false;
+    if (latest.current.aggregate_version !== family.aggregate.version) return true;
+    const counter = latest.current.counter;
+    return !!counter && !family.sources.some(
+      (source) => source.counter.source_id === counter.source_id && source.counter.version === counter.version,
     );
   }
   async checkout() {

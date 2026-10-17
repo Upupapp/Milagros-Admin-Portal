@@ -482,9 +482,19 @@
   @for (result of model.outcomes(); track result.original.client_uuid) {
     <app-checkout-receipt [outcome]="result" [members]="model.family()?.members ?? []" />
   }
-  @if (model.latestCurrent(); as latest) {
+  @if (model.currentOutcomeSuperseded()) {
+    <section class="card" role="status">
+      <h2>Earlier outcome current details withheld</h2>
+      <p>
+        The family and outcome reads have different aggregate or source-counter versions. The immutable
+        original above is unchanged. Explicitly reread the current family and this own outcome for
+        current draft and applicability details; no lookup or observation is renewed automatically.
+      </p>
+    </section>
+  } @else if (model.latestCurrent(); as latest) {
     <section class="card">
-      <h2>Latest own-outcome current applicability</h2>
+      <h2>Own-outcome applicability at last explicit read</h2>
+      <p>Read at {{ latest.server_time }}. A later read may change these current values.</p>
       <p>
         Aggregate v{{ latest.current.aggregate_version }} · exit applicable{{
           latest.current.exit_applicable
