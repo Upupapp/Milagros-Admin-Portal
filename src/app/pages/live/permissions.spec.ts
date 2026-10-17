@@ -33,6 +33,18 @@ describe('normal persisted permissions editor', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
 
+  it('reviews other catalogue functions without changing the loaded target, version or unsaved grants', async () => {
+    const { page, fixture, api } = await setup(); addOpening(page);
+    page.catalog.update(c => ({ ...c!, tabs: [...c!.tabs, { key: 'access', label: 'Access control', cluster: 'Administration', lgu_only: true, subs: [{ slug: 'permissions', label: 'Permissions' }], actions: ['View', 'Grant', 'Revoke'], item_groups: [] }] }));
+    const loaded = structuredClone(page.target()), draft = structuredClone(page.draft());
+    page.reviewTab('access'); fixture.detectChanges();
+    expect(page.selectedTab()).toBe('access'); expect(page.target()).toEqual(loaded); expect(page.draft()).toEqual(draft);
+    page.reviewTab('sakuna'); fixture.detectChanges();
+    expect(page.selectedTab()).toBe('sakuna'); expect(page.target()?.version).toBe(4); expect(page.dirty()).toBe(true);
+    page.reviewTab('unregistered'); fixture.detectChanges();
+    expect(page.selectedTab()).toBe('sakuna'); expect(page.draft()).toEqual(draft); expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('edits only a separate draft until an explicit full-tree, scoped and versioned save', async () => {
     const { page, api, update } = await setup(); const baseline = structuredClone(page.target());
     addOpening(page); page.toggleBarangay('b-id', 'B');
