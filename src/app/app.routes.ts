@@ -6,6 +6,7 @@ import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
 
 export const routes: Routes = [
+  {path:'prototype/centre-readiness',title:'Centre readiness prototype · Milagros',loadComponent:()=>import('./pages/readiness-opening').then(m=>m.ReadinessOpeningPage)},
   {path:'prototype/checkout/:view',title:'Synthetic checkout prototype · Milagros',loadComponent:()=>import('./pages/checkout-prototype').then(m=>m.CheckoutPrototype)},
   {path:'prototype/arrival/:view',title:'Synthetic arrival prototype · Milagros',loadComponent:()=>import('./pages/arrival-prototype').then(m=>m.ArrivalPrototype)},
   {path:'prototype/evacuation-planning/:view',title:'Synthetic evacuation planning · Milagros',loadComponent:()=>import('./pages/evacuation-planning').then(m=>m.EvacuationPlanningPage)},
@@ -17,6 +18,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...[['','registry'],['/registry','registry'],['/checkin','identity'],['/family/:id','family'],['/assistance/:id','family'],['/preparation/:id/draft/:draftId','preparation'],['/preparation/:id','preparation'],['/confirm/:id','unavailable'],['/transfer/:id','unavailable'],['/checkout/:id','unavailable']].map(([path,view]):Routes[number]=>({path:'sakuna/evacuee-monitoring'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'evacuee-monitoring',view},title:'Family registry · Milagros Admin',loadComponent:()=>import('./pages/live/evacuees').then(m=>m.LiveEvacuees)})),
       {path:'sakuna/synthetic-checkout',pathMatch:'full',redirectTo:'sakuna/synthetic-checkout/checkout'},
       {path:'sakuna/synthetic-checkout/:view',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'synthetic-checkout'},title:'Synthetic checkout · Milagros',loadComponent:()=>import('./pages/live/synthetic-checkout').then(m=>m.LiveSyntheticCheckout)},
       {path:'sakuna/synthetic-arrival',pathMatch:'full',redirectTo:'sakuna/synthetic-arrival/arrival'},
