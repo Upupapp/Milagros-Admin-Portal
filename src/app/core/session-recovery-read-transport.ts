@@ -6,12 +6,12 @@ import { RECOVERY_REFERENCE } from './session-recovery-model';
 export const RECOVERY_READ_BINDING = 's06-c2r-integration-read-v1-0471a2e';
 /** One normal sign-in, then only context and the two exact own references. Credentials stay in RAM. */
 export class SessionRecoveryReadTransport implements RecoveryReadPort {
-  private token: string | null = null;
+  protected token: string | null = null;
   private expires = 0;
   private attempted = false;
-  private epoch = 0;
+  protected epoch = 0;
   constructor(
-    private readonly send: typeof fetch = (input, init) => globalThis.fetch(input, init),
+    protected readonly send: typeof fetch = (input, init) => globalThis.fetch(input, init),
   ) {}
   clear() {
     this.epoch++;
