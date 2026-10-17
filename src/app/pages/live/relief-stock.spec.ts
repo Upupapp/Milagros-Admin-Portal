@@ -74,6 +74,24 @@ describe('normal stock command safety', () => {
     expect(page.pending()).toBeNull(); expect(Object.keys(sessionStorage)).toHaveLength(0);
   });
 
+  it('clears a previous success notice when preparing the next receive and keeps it cleared on a stale conflict', async () => {
+    const { page, api } = await setup(); enter(page);
+    api.receive.mockImplementationOnce(async (_id: string, body: { client_uuid: string }) => outcome(body.client_uuid));
+    await page.submit();
+    expect(page.notice()).toContain('Stock command recorded');
+    api.balance.mockResolvedValue(lot(4)); await page.choose('lot');
+    expect(page.selected()?.lot_version).toBe(4); expect(page.outcome()).toBeNull();
+    expect(page.notice()).not.toContain('recorded'); expect(page.notice()).not.toContain('original receipt');
+    enter(page, '4');
+    api.receive.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Changed'));
+    await page.submit();
+    expect(api.receive).toHaveBeenCalledTimes(2);
+    expect(api.receive.mock.calls[1][1]).toMatchObject({ expected_version: 4, fields: { quantity: '4' } });
+    expect(page.conflict()).toBe(true); expect(page.outcome()).toBeNull();
+    expect(page.notice()).not.toContain('recorded'); expect(page.notice()).not.toContain('original receipt');
+    expect(page.input().quantity).toBe('4'); expect(page.pending()).toBeNull();
+  });
+
   it('does not turn unknown opening into zero and explicitly declares zero with the current revisions', async () => {
     const { page, api } = await setup(); page.selected.set(lot(2, false)); enter(page);
     await page.submit(); expect(api.receive).not.toHaveBeenCalled(); expect(page.quantity(null)).toBe('Unknown'); expect(page.quantity('0')).toBe('0');
