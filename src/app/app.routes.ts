@@ -11,6 +11,7 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...['inventory','stock-receive','stock-ledger'].map((view):Routes[number]=>({path:'sakuna/relief-and-logistics/'+view,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Relief stock · Milagros Admin',loadComponent:()=>import('./pages/live/relief-stock').then(m=>m.ReliefStockPage)})),
       ...[['','overview'],...['overview','inventory','stock-receive','stock-ledger','request','approval','distribution','delivery','receipt'].map(v=>['/'+v,v]),['/request/:id','request']].map(([path,view]):Routes[number]=>({path:'sakuna/relief-and-logistics'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Bounded relief drafts · Milagros Admin',loadComponent:()=>import('./pages/live/relief-live').then(m=>m.LiveReliefPage)})),
       ...['overview','inventory','stock-receive','stock-ledger','request','approval','distribution','delivery','receipt'].map((view):Routes[number]=>({path:'sakuna/relief-and-logistics/'+view,pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Relief operations · Milagros Admin',loadComponent:()=>import('./pages/relief').then(m=>m.ReliefPage)})),
       {path:'sakuna/relief-and-logistics',pathMatch:'full',canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view:'overview'},title:'Relief operations · Milagros Admin',loadComponent:()=>import('./pages/relief').then(m=>m.ReliefPage)},
@@ -107,5 +108,3 @@ export const routes: Routes = [
     ],
   },
 ];
-
-

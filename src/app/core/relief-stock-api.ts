@@ -1,0 +1,95 @@
+import { Injectable, inject } from '@angular/core';
+import { ApiClient, ApiError } from './api-client';
+
+/** S07-STOCK-1 proposed normal-service contract. Quantities remain exact decimal text. */
+export type Decimal = string;
+export type ID = string;
+export type Page<T> = { items: T[]; next_cursor: string | null };
+export type Unit = { unit_code: string; precision: number; item_version: number };
+export type StockReason = 'OPENING_UNKNOWN' | 'ACTION_REQUIRED' | 'REFERENCE_INACTIVE' | 'UNIT_CHANGED' | 'EXPIRY_UNKNOWN' | 'EXPIRED' | 'RECORDING_UNAVAILABLE';
+export type WarehouseSummary = { id: ID; version: number; office_id: ID; name: string; barangay_id: ID };
+export type ItemSummary = { id: ID; version: number; office_id: ID; name: string; unit_code: string; precision: number; active: boolean };
+export interface InventoryContext {
+  contract: 'S07-STOCK-1';
+  capabilities: { view_inventory: boolean; receive_stock: boolean; declare_opening: boolean; view_ledger: boolean; recover_own_commands: boolean };
+  dependencies: { stock_recording: 'available' | 'unavailable'; entitlement: 'unavailable'; distribution: 'unavailable' };
+  warehouses: WarehouseSummary[];
+  items: ItemSummary[];
+}
+export type Opening =
+  | { state: 'unknown'; declaration: null }
+  | { state: 'declared'; declaration: { command_uuid: ID; movement_id: ID; quantity: Decimal; unit: Unit; source: string; occurred_at: string; recorded_at: string; actor_user_id: ID; acting_person_id: string } };
+export interface StockLot {
+  lot_id: ID; lot_version: number; warehouse: WarehouseSummary; item: ItemSummary; lot_code: string;
+  unit: Unit; expiry_kind: 'known' | 'unknown' | 'not_applicable'; expires_on: string | null;
+  opening: Opening;
+  balance: { on_hand: Decimal | null; reserved: Decimal | null; quarantined: Decimal | null; available: Decimal | null; low_stock: boolean | null };
+  receive: { allowed: boolean; reasons: StockReason[] };
+  server_time: string;
+}
+export interface LotBalance {
+  lot_id: ID; lot_version: number; warehouse_id: ID; item_id: ID; unit_code: string; precision: number;
+  expiry_kind: string; expires_on: string | null; authority: 'unavailable' | 'test_only';
+  availability: 'unavailable' | 'expired' | 'expiry_unknown' | 'current'; on_hand: Decimal | null;
+  reserved: Decimal | null; quarantined: Decimal | null; available: Decimal | null; low_stock: boolean | null; server_time: string;
+  inventory: StockLot;
+}
+export interface DeclareOpening {
+  client_uuid: ID; expected_version: number; expected_item_version: number;
+  fields: { quantity: Decimal; occurred_at: string; source: string; reason: string };
+}
+export interface ReceiveStock {
+  client_uuid: ID; expected_version: number; expected_item_version: number;
+  fields: { quantity: Decimal; damaged: Decimal; occurred_at: string; source: string; provider: string; reason: string; follow_up: string; condition: 'usable' };
+}
+export interface StockReceipt {
+  command_uuid: ID; kind: 'stock_opening' | 'stock_receive'; movement_id: ID; lot_id: ID; warehouse_id: ID; item_id: ID;
+  actor_user_id: ID; acting_person_id: string; quantity: Decimal; unit: Unit;
+  lot_before_version: number; lot_after_version: number;
+  before: { on_hand: Decimal | null; reserved: Decimal | null; quarantined: Decimal | null };
+  after: { on_hand: Decimal; reserved: Decimal; quarantined: Decimal };
+  occurred_at: string; recorded_at: string;
+}
+export interface StockOutcome { original: StockReceipt; current: StockLot; server_time: string }
+export type InventoryPage = Page<StockLot> & { server_time: string };
+export interface LedgerEntry extends StockReceipt { source: string; reason: string; provider: string | null }
+export type LedgerPage = Page<LedgerEntry> & { server_time: string };
+export interface StockError { error: { code: string; message: string; details?: unknown } }
+
+/** No float conversion, rounding, trimming or normalization; zero is explicit for opening only. */
+export function exactDecimalValid(value: unknown, precision: number, allowZero = false): value is string {
+  if (typeof value !== 'string' || value !== value.trim() || !Number.isInteger(precision) || precision < 0 || precision > 6) return false;
+  const decimal = precision === 0 ? /^(0|[1-9]\d{0,17})$/ : new RegExp('^(0|[1-9]\\d{0,17})(\\.\\d{1,' + precision + '})?$');
+  return decimal.test(value) && (allowZero || /[1-9]/.test(value));
+}
+
+export const STOCK_PAGE_LIMIT = 50;
+
+@Injectable({ providedIn: 'root' })
+export class ReliefStockApi {
+  private readonly client = inject(ApiClient);
+  async context(signal?: AbortSignal): Promise<InventoryContext | null> {
+    const result = await this.client.get<{ inventory?: InventoryContext }>('/staff/relief-context', { signal });
+    return result.inventory?.contract === 'S07-STOCK-1' ? result.inventory : null;
+  }
+  inventory(warehouse: string, item?: string, cursor?: string, signal?: AbortSignal): Promise<InventoryPage> {
+    return this.client.get('/staff/relief-inventory', { query: { warehouse_id: warehouse, item_id: item || undefined, limit: STOCK_PAGE_LIMIT, cursor }, signal });
+  }
+  ledger(item: string, warehouse: string, lot?: string, cursor?: string, signal?: AbortSignal): Promise<LedgerPage> {
+    return this.client.get('/staff/relief-items/' + encodeURIComponent(item) + '/ledger', { query: { warehouse_id: warehouse, lot_id: lot || undefined, limit: STOCK_PAGE_LIMIT, cursor }, signal });
+  }
+  async balance(lot: string, signal?: AbortSignal): Promise<StockLot> {
+    const result = await this.client.get<LotBalance>('/staff/relief-lots/' + encodeURIComponent(lot) + '/balance', { signal });
+    if (!result.inventory) throw new ApiError(503, 'RELIEF_EXECUTION_NOT_AVAILABLE', 'Stock recording projection unavailable');
+    return result.inventory;
+  }
+  opening(lot: string, body: DeclareOpening): Promise<StockOutcome> {
+    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/opening', body);
+  }
+  receive(lot: string, body: ReceiveStock): Promise<StockOutcome> {
+    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/receive', body);
+  }
+  recover(uuid: string, signal?: AbortSignal): Promise<StockOutcome> {
+    return this.client.get('/staff/relief-stock-commands/' + encodeURIComponent(uuid), { signal });
+  }
+}

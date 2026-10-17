@@ -1,0 +1,121 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
+import { InventoryContext, ReliefStockApi, StockLot, StockOutcome } from '../../core/relief-stock-api';
+import { ReliefStockPage } from './relief-stock';
+
+const person = (actions = ['View', 'Receive stock', 'Declare opening stock']): Person => ({ id: 'staff-person', name: 'Synthetic staff', role: 'Test', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } } });
+const serverTime = '2026-10-17T10:00:00Z';
+function lot(version = 2, declared = true): StockLot {
+  return { lot_id: 'lot', lot_version: version, warehouse: { id: 'warehouse', version: 1, office_id: 'office', name: 'Warehouse', barangay_id: 'barangay' }, item: { id: 'item', version: 7, office_id: 'office', name: 'Rice', unit_code: 'kg', precision: 3, active: true }, lot_code: 'Batch', unit: { unit_code: 'kg', precision: 3, item_version: 7 }, expiry_kind: 'not_applicable', expires_on: null,
+    opening: declared ? { state: 'declared', declaration: { command_uuid: 'opening-key', movement_id: 'opening-movement', quantity: '0', unit: { unit_code: 'kg', precision: 3, item_version: 7 }, source: 'Opening count', occurred_at: serverTime, recorded_at: serverTime, actor_user_id: 'staff-user', acting_person_id: 'staff-person' } } : { state: 'unknown', declaration: null },
+    balance: { on_hand: declared ? '0' : null, reserved: declared ? '0' : null, quarantined: declared ? '0' : null, available: declared ? '0' : null, low_stock: declared ? false : null }, receive: { allowed: declared, reasons: declared ? [] : ['OPENING_UNKNOWN'] }, server_time: serverTime };
+}
+function outcome(uuid: string, kind: 'stock_receive' | 'stock_opening' = 'stock_receive'): StockOutcome {
+  return { original: { command_uuid: uuid, kind, movement_id: 'movement', lot_id: 'lot', warehouse_id: 'warehouse', item_id: 'item', actor_user_id: 'staff-user', acting_person_id: 'staff-person', quantity: kind === 'stock_opening' ? '0' : '1.125', unit: { unit_code: 'kg', precision: 3, item_version: 7 }, lot_before_version: 2, lot_after_version: 3, before: { on_hand: '0', reserved: '0', quarantined: '0' }, after: { on_hand: '1.125', reserved: '0', quarantined: '0' }, occurred_at: serverTime, recorded_at: serverTime }, current: { ...lot(4), balance: { on_hand: '5.125', reserved: '0', quarantined: '0', available: '5.125', low_stock: false } }, server_time: serverTime };
+}
+async function setup() {
+  const current = signal(person()), signedIn = signal({ id: 'staff-user' }), viewingAs = signal<string | null>(null);
+  const context: InventoryContext = { contract: 'S07-STOCK-1', capabilities: { view_inventory: true, receive_stock: true, declare_opening: true, view_ledger: true, recover_own_commands: true }, dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' }, warehouses: [lot().warehouse], items: [lot().item] };
+  const api = { context: vi.fn().mockResolvedValue(context), inventory: vi.fn().mockResolvedValue({ items: [lot()], next_cursor: null, server_time: serverTime }), ledger: vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: serverTime }), balance: vi.fn().mockResolvedValue(lot()), opening: vi.fn(), receive: vi.fn(), recover: vi.fn() };
+  TestBed.configureTestingModule({ imports: [ReliefStockPage], providers: [{ provide: AccessService, useValue: { current, signedIn, viewingAs } }, { provide: ReliefStockApi, useValue: api }, { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } }, { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'stock-receive' } } } }] }).overrideComponent(ReliefStockPage, { set: { template: '', imports: [] } });
+  const fixture = TestBed.createComponent(ReliefStockPage); fixture.detectChanges(); await fixture.whenStable();
+  await vi.waitFor(() => expect(fixture.componentInstance.busy()).toBe(false));
+  const page = fixture.componentInstance; await page.choose('lot');
+  expect(page.selected()?.lot_id).toBe('lot');
+  return { fixture, page, api, current, signedIn, viewingAs };
+}
+function enter(page: ReliefStockPage, quantity = '1.125') {
+  page.set('quantity', quantity); page.set('source', 'Generated delivery record'); page.set('provider', 'Generated supplier'); page.set('reason', 'Stock received'); page.set('occurred_at', '2026-01-01T00:00:00Z'); page.set('confirmed', true);
+}
+
+describe('normal stock command safety', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
+
+  it('retains exact uncertain body/UUID through edits and remount, without a replacement command', async () => {
+    const { page, fixture, api } = await setup(); enter(page);
+    api.receive.mockRejectedValue(new ApiError(0, 'NETWORK', 'Unavailable'));
+    await page.submit(); const original = structuredClone(page.pending());
+    expect(original?.body.fields.quantity).toBe('1.125');
+    page.set('quantity', '9.999'); page.changeMode('opening'); await page.choose('other'); await page.submit();
+    expect(page.pending()).toEqual(original); expect(page.input().quantity).toBe('1.125'); expect(api.receive).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    const reloaded = TestBed.createComponent(ReliefStockPage); reloaded.detectChanges(); await reloaded.whenStable();
+    await vi.waitFor(() => expect(reloaded.componentInstance.busy()).toBe(false));
+    expect(reloaded.componentInstance.pending()).toEqual(original);
+    await reloaded.componentInstance.submit(); expect(api.receive).toHaveBeenCalledTimes(1);
+    await reloaded.componentInstance.sendOriginal();
+    expect(api.receive).toHaveBeenCalledTimes(2);
+    expect(api.receive.mock.calls[1]).toEqual(api.receive.mock.calls[0]);
+    reloaded.destroy();
+  });
+
+  it('treats own404 as unresolved, retains the marker and sends no automatic second command', async () => {
+    const { page, api } = await setup(); enter(page);
+    api.receive.mockRejectedValue(new ApiError(0, 'NETWORK', 'Unavailable')); await page.submit();
+    const original = structuredClone(page.pending());
+    api.recover.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'Not found')); await page.recover();
+    expect(page.pending()).toEqual(original); expect(page.error()).toContain('does not prove');
+    await page.submit(); expect(api.receive).toHaveBeenCalledTimes(1); expect(api.opening).not.toHaveBeenCalled();
+    expect(api.recover).toHaveBeenCalledWith(original!.body.client_uuid, expect.any(AbortSignal));
+  });
+
+  it('keeps an original receipt distinct from a later current balance', async () => {
+    const { page, api } = await setup(); enter(page);
+    api.receive.mockImplementation(async (_id: string, body: { client_uuid: string }) => outcome(body.client_uuid));
+    await page.submit();
+    expect(page.outcome()?.original.lot_after_version).toBe(3);
+    expect(page.outcome()?.original.after.on_hand).toBe('1.125');
+    expect(page.selected()?.lot_version).toBe(4); expect(page.selected()?.balance.on_hand).toBe('5.125');
+    expect(page.pending()).toBeNull(); expect(Object.keys(sessionStorage)).toHaveLength(0);
+  });
+
+  it('does not turn unknown opening into zero and explicitly declares zero with the current revisions', async () => {
+    const { page, api } = await setup(); page.selected.set(lot(2, false)); enter(page);
+    await page.submit(); expect(api.receive).not.toHaveBeenCalled(); expect(page.quantity(null)).toBe('Unknown'); expect(page.quantity('0')).toBe('0');
+    page.changeMode('opening'); enter(page, '0');
+    api.opening.mockImplementation(async (_id: string, body: { client_uuid: string }) => outcome(body.client_uuid, 'stock_opening'));
+    await page.submit();
+    expect(api.opening).toHaveBeenCalledWith('lot', expect.objectContaining({ expected_version: 2, expected_item_version: 7, fields: expect.objectContaining({ quantity: '0' }) }));
+  });
+
+  it('retains stale-version input and requires explicit comparison/adoption and reconfirmation', async () => {
+    const { page, api } = await setup(); enter(page);
+    api.receive.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'Changed')); await page.submit();
+    expect(page.pending()).toBeNull(); expect(page.conflict()).toBe(true); expect(page.input().quantity).toBe('1.125');
+    await page.submit(); expect(api.receive).toHaveBeenCalledTimes(1);
+    api.balance.mockResolvedValue(lot(5)); await page.compare();
+    expect(page.selected()?.lot_version).toBe(2); expect(page.latest()?.lot_version).toBe(5);
+    page.adopt(); expect(page.selected()?.lot_version).toBe(5); expect(page.conflict()).toBe(false);
+    expect(page.input().quantity).toBe('1.125'); expect(page.input().confirmed).toBe(false);
+    await page.submit(); expect(api.receive).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a late successful write after the actor loses authority while preserving the old marker', async () => {
+    const { page, fixture, api, current } = await setup(); enter(page);
+    let finish!: (value: StockOutcome) => void;
+    api.receive.mockImplementation(() => new Promise<StockOutcome>(r => { finish = r; }));
+    const pending = page.submit(), uuid = page.pending()!.body.client_uuid;
+    current.set(person([])); fixture.detectChanges(); await fixture.whenStable();
+    finish(outcome(uuid)); await pending;
+    expect(page.outcome()).toBeNull(); expect(page.selected()).toBeNull(); expect(page.context()).toBeNull();
+    expect(Object.keys(sessionStorage)).toHaveLength(1);
+  });
+
+  it('blocks view-as writes even when stale capability flags say receive is allowed', async () => {
+    const { page, api, fixture, viewingAs } = await setup(); viewingAs.set('other-person'); fixture.detectChanges(); await fixture.whenStable();
+    page.selected.set(lot()); enter(page); expect(page.canWrite()).toBe(false);
+    await page.submit(); expect(api.receive).not.toHaveBeenCalled(); expect(api.opening).not.toHaveBeenCalled();
+  });
+
+  it('never clears a pending marker for a mismatched original command response', async () => {
+    const { page, api } = await setup(); enter(page);
+    api.receive.mockResolvedValue(outcome('OTHER-COMMAND')); await page.submit();
+    expect(page.pending()).not.toBeNull(); expect(page.outcome()).toBeNull();
+    expect(Object.keys(sessionStorage)).toHaveLength(1);
+  });
+});
