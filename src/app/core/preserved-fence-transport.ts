@@ -7,7 +7,8 @@ import { PRESERVED_FENCE_RAW } from './preserved-fence-fixture';
 
 /** Explicit native intent only. The reviewed finite owner and server enforce authorization.
  * No caller-supplied UUID, body, URL, stage grant or outcome can arm this transport.
- * No component currently instantiates it; command-ready screen review is still required.
+ * The dedicated command screen calls it only for explicit intent; finite owner/server gates
+ * remain responsible for current execution authorization.
  */
 class NativeFenceSession extends SessionRecoveryReadTransport {
   private commandAttempted = false;

@@ -95,6 +95,19 @@
                   "with": "src/environments/environment.api.ts"
                 }
               ]
+            },
+            "preserved-fence-command": {
+              "index": "src/index.preserved-fence-command.html",
+              "fileReplacements": [
+                {
+                  "with": "src/environments/environment.api.ts",
+                  "replace": "src/environments/environment.ts"
+                }
+              ],
+              "sourceMap": true,
+              "browser": "src/main.preserved-fence-command.ts",
+              "extractLicenses": false,
+              "optimization": false
             }
           },
           "defaultConfiguration": "production"
@@ -108,7 +121,9 @@
             "scope-recovery-prototype": {
               "buildTarget": "milagros-admin-portal:build:scope-recovery-prototype"
             },
-            "recovery-read": { "buildTarget": "milagros-admin-portal:build:recovery-read" },
+            "recovery-read": {
+              "buildTarget": "milagros-admin-portal:build:recovery-read"
+            },
             "production": {
               "buildTarget": "milagros-admin-portal:build:production"
             },
@@ -118,6 +133,9 @@
             "api": {
               "buildTarget": "milagros-admin-portal:build:api",
               "proxyConfig": "proxy.conf.json"
+            },
+            "preserved-fence-command": {
+              "buildTarget": "milagros-admin-portal:build:preserved-fence-command"
             }
           },
           "defaultConfiguration": "api"

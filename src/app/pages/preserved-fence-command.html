@@ -1,0 +1,241 @@
+<main>
+  <header>
+    <p class="eyebrow">MILAGROS / PRESERVED RECOVERY REQUEST</p>
+    <h1>Review and send the preserved fence once</h1>
+    <p class="banner">
+      Local synthetic recovery. One fixed request; no checkout, replacement UUID or payload import.
+    </p>
+  </header>
+  @if (!available) {
+    <section class="card">
+      <h2>Recovery action unavailable</h2>
+      <p>The reviewed local API origin and finite stage are required. No request has started.</p>
+    </section>
+  } @else {
+    <section class="status-grid" aria-label="Separate recovery facts">
+      <article class="card">
+        <h2>Old browser storage</h2>
+        <p>Unavailable — not certified clean.</p>
+        <p>Server reconciliation cannot clean the lost browser profile.</p>
+      </article>
+      <article class="card">
+        <h2>Fresh profile keys</h2>
+        <p>{{ fresh() }}</p>
+        <button (click)="observeFresh()" [disabled]="!observation || busy()">
+          Observe this profile’s recovery keys
+        </button>
+      </article>
+      <article class="card">
+        <h2>Named server graph</h2>
+        <p>
+          {{
+            reconciliation()?.named_server_graph === 'RECONCILED_NAMED_TARGET_ONLY'
+              ? 'Reconciled named target only'
+              : 'Unresolved'
+          }}
+        </p>
+        <p>Positive checkout and old-storage cleanup remain unavailable.</p>
+      </article>
+    </section>
+    <section class="card">
+      <h2>1. Fresh ordinary staff session</h2>
+      @if (!authAttempted()) {
+        <form (ngSubmit)="signIn()">
+          <label
+            >Password<input
+              name="password"
+              type="password"
+              autocomplete="off"
+              maxlength="128"
+              required
+              [(ngModel)]="password" /></label
+          ><button type="submit" [disabled]="!password || busy()">
+            Sign in once for recovery review
+          </button>
+        </form>
+      }
+      <p role="status" aria-live="polite">{{ notice() }}</p>
+      <button (click)="clear()">End this local session</button>
+      <p>Credentials stay in RAM. Ending locally does not revoke the server session.</p>
+    </section>
+    <section class="card">
+      <h2>2. Current preflight</h2>
+      <p>
+        The verifier reads current scope and both own references privately. Only a redacted
+        observation enters this page.
+      </p>
+      <button
+        (click)="readPreflight()"
+        [disabled]="!authenticated() || busy() || preflightAttempted()"
+      >
+        Read current preflight
+      </button>
+      <p>
+        Observed View/history and Recover/Close grants are data. The finite owner and existing
+        server handler check current authority again before dispatch.
+      </p>
+    </section>
+    @if (observation; as observed) {
+      <section class="card">
+        <h2>Observed scope and fixed intent</h2>
+        <dl>
+          <dt>Observed at</dt>
+          <dd>{{ observed.verified_at }}</dd>
+          <dt>View expires at</dt>
+          <dd>{{ observed.view_expires_at }}</dd>
+          <dt>API origin</dt>
+          <dd>{{ observed.api_origin }}</dd>
+          <dt>Actor</dt>
+          <dd>{{ observed.actor_user_id }} / {{ observed.acting_person_id }}</dd>
+          <dt>Canonical/history View observed</dt>
+          <dd>Present</dd>
+          <dt>Recover and Close observed</dt>
+          <dd>Present</dd>
+          <dt>Preserved fence</dt>
+          <dd>{{ reference.fence }}</dd>
+          <dt>Exact named target</dt>
+          <dd>{{ reference.root }} / checkout</dd>
+        </dl>
+        <p>This view expires within 30 seconds. It does not arm the server’s material phase.</p>
+      </section>
+      <section class="card">
+        <h2>Independent own outcomes</h2>
+        <div class="grid">
+          <article class="result">
+            <h3>Original checkout root</h3>
+            <p>{{ observed.references.root.client_uuid }}</p>
+            <p>{{ observed.references.root.read_state }}</p>
+            @if (observed.references.root.read_state === 'VERIFIED') {
+              <dl>
+                <dt>Original state</dt>
+                <dd>{{ observed.references.root.original.state }}</dd>
+                <dt>Original recorded at</dt>
+                <dd>{{ observed.references.root.original.recorded_at }}</dd>
+                <dt>Definitive nonexecution</dt>
+                <dd>Verified for this root</dd>
+                <dt>Current read time</dt>
+                <dd>{{ observed.references.root.current.server_time }}</dd>
+                <dt>Current aggregate version</dt>
+                <dd>{{ observed.references.root.current.aggregate_version }}</dd>
+              </dl>
+            } @else {
+              <p>Unknown does not establish nonexecution.</p>
+            }
+          </article>
+          <article class="result">
+            <h3>Preserved fence</h3>
+            <p>{{ observed.references.fence.client_uuid }}</p>
+            <p>{{ observed.references.fence.read_state }}</p>
+            @if (observed.references.fence.read_state === 'VERIFIED') {
+              <dl>
+                <dt>Original state</dt>
+                <dd>{{ observed.references.fence.original.state }}</dd>
+                <dt>Original recorded at</dt>
+                <dd>{{ observed.references.fence.original.recorded_at }}</dd>
+                <dt>Recorded target</dt>
+                <dd>
+                  {{ observed.references.fence.original.result.target_uuid }} /
+                  {{ observed.references.fence.original.result.target_kind }}
+                </dd>
+                <dt>Settlement</dt>
+                <dd>{{ observed.references.fence.original.result.settlement }}</dd>
+                <dt>Current read time</dt>
+                <dd>{{ observed.references.fence.current.server_time }}</dd>
+                <dt>Current aggregate version</dt>
+                <dd>{{ observed.references.fence.current.aggregate_version }}</dd>
+              </dl>
+            } @else {
+              <p>
+                Unknown does not establish nonexecution. A fence receipt alone cannot settle the
+                root.
+              </p>
+            }
+          </article>
+        </div>
+      </section>
+      <section class="card">
+        <h2>3. Preserved provenance</h2>
+        <dl>
+          <dt>Raw SHA-256</dt>
+          <dd>{{ observed.provenance.raw_sha256 }}</dd>
+          <dt>Capture SHA-256</dt>
+          <dd>{{ observed.provenance.capture_sha256 }}</dd>
+          <dt>Capture-only closure SHA-256</dt>
+          <dd>{{ observed.provenance.closure_sha256 }}</dd>
+        </dl>
+        <p>
+          Historical authenticity is separate from current execution authority. No body or UUID can
+          be edited or imported.
+        </p>
+        <button (click)="reviewProvenance()" [disabled]="!preflight() || busy() || attempts() > 0">
+          Review preserved provenance
+        </button>
+        @if (provenanceReviewed()) {
+          <details>
+            <summary>Inspect preserved native bytes · staff private</summary>
+            <pre>{{ raw }}</pre>
+          </details>
+        }
+      </section>
+    } @else {
+      <section class="card">
+        <h2>Private recovery details withheld</h2>
+        <p>
+          A fresh valid preflight is required. Provider failure, denied access or stale data cannot
+          enable this action.
+        </p>
+      </section>
+    }
+    <section class="card">
+      <h2>4. Single native attempt</h2>
+      <label class="check"
+        ><input
+          type="checkbox"
+          [checked]="intent()"
+          (change)="setIntent($any($event.target).checked)"
+          [disabled]="
+            !preflight() ||
+            !provenanceReviewed() ||
+            fresh() !== 'Observed no checkout recovery keys in this profile' ||
+            attempts() > 0 ||
+            busy()
+          "
+        />I intend to send this exact preserved fence once to its named root.</label
+      >
+      <button class="primary" (click)="submit()" [disabled]="!ready">
+        Send preserved fence once
+      </button>
+      <p>
+        Attempts: {{ attempts() }}. Delivery: {{ delivery() }}. No automatic retry. A response alone
+        does not reconcile the named graph.
+      </p>
+      @if (delivery() === 'uncertain') {
+        <p class="banner">
+          Native response delivery was uncertain. Independent receipt status is assessed separately;
+          this attempt stays spent.
+        </p>
+      }
+    </section>
+    <section class="card">
+      <h2>5. Independent reconciliation</h2>
+      <button
+        (click)="reconcile()"
+        [disabled]="!authenticated() || busy() || attempts() !== 1 || reconciliationAttempted()"
+      >
+        Read independent root and fence outcomes
+      </button>
+      <p>
+        Only the exact verified root nonexecution receipt plus the matching recorded fence
+        settlement can reconcile the named server graph. Original receipts and current read facts
+        are shown separately.
+      </p>
+      @if (reconciliation()?.named_server_graph === 'RECONCILED_NAMED_TARGET_ONLY') {
+        <h3>Named server graph reconciled</h3>
+        <p>
+          Old storage remains unavailable — not certified clean. Fresh profile observation is
+          separate. No old cleanup gate, new observation or last-member checkout is released.
+        </p>
+      }
+    </section>
+  }
+</main>
