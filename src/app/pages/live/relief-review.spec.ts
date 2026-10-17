@@ -118,6 +118,7 @@ describe('staff administrative relief review', () => {
     const { page, api } = await setup(); input(page);
     api.record.mockRejectedValueOnce(new ApiError(403, 'MISSING_ACTION', 'Action revoked', { tab: 'sakuna', item: 'Relief & logistics', action: 'Approve relief' }));
     await page.save(); const rejectedUuid = api.record.mock.calls[0][1].client_uuid;
+    expect(page.loaded()).toBe(false); expect(page.cursor()).toBeNull(); // Redacted rows are not a verified empty query.
     expect(page.pending()).toBeNull(); expect(sessionStorage.length).toBe(0); expect(page.detail()).toBeNull(); expect(page.history()).toEqual([]); expect(page.receipt()).toBeNull(); expect(page.reason()).toBe(''); expect(page.source()).toBe('');
     await page.save(); expect(api.record).toHaveBeenCalledTimes(1);
     await page.open('request-one'); expect(api.record).toHaveBeenCalledTimes(1); await page.save(); expect(api.record).toHaveBeenCalledTimes(1);

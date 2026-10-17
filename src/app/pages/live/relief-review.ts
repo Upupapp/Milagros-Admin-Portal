@@ -55,7 +55,7 @@ export class ReliefReviewPage {
   }
   private fail(e: unknown) {
     this.error.set(describeError(e));
-    if (e instanceof ApiError && [401, 403].includes(e.status)) { this.detail.set(null); this.latest.set(null); this.rows.set([]); this.history.set([]); this.receipt.set(null); this.reason.set(''); this.source.set(''); }
+    if (e instanceof ApiError && [401, 403].includes(e.status)) { this.loaded.set(false); this.cursor.set(null); this.detail.set(null); this.latest.set(null); this.rows.set([]); this.history.set([]); this.receipt.set(null); this.reason.set(''); this.source.set(''); }
   }
   async loadQueue(more = false) {
     if (this.busy() || this.writing() || !this.canView()) return;
