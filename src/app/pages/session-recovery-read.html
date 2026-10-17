@@ -1,0 +1,134 @@
+<main>
+  <header>
+    <p class="eyebrow">MILAGROS / STAFF RECOVERY REFERENCES</p>
+    <h1>Read recovery outcomes after session loss</h1>
+    <p>
+      Read-only integration candidate. A named server outcome and the lost browser storage are
+      separate facts.
+    </p>
+    <p class="banner">No recovery, observation or checkout command is available from this page.</p>
+  </header>
+  @if (!available) {
+    <section class="card">
+      <h2>Connected review unavailable</h2>
+      <p>
+        This page requires API configuration at the separately reviewed local portal origin. No
+        request has been started.
+      </p>
+    </section>
+  } @else {
+    <section class="status-grid" aria-label="Separate recovery evidence">
+      <article class="card">
+        <h2>Old browser storage</h2>
+        <p>Unavailable — not certified clean.</p>
+        <p>Starting a fresh session cannot prove the lost marker was cleared.</p>
+      </article>
+      <article class="card">
+        <h2>Fresh profile storage</h2>
+        <p>{{ fresh() }}</p>
+        <button (click)="observeFresh()" [disabled]="!view().access || view().busy">
+          Observe this profile’s recovery keys
+        </button>
+      </article>
+      <article class="card">
+        <h2>Server reference graph</h2>
+        <p>{{ reconciled ? 'Both named outcomes verified' : 'Not reconciled' }}</p>
+        <p>Family, office and history scope remains unverified by Unknown responses.</p>
+      </article>
+    </section>
+    <section class="card">
+      <h2>1. Fresh ordinary staff session</h2>
+      <p>
+        One normal sign-in attempt for the reviewed synthetic staff actor. Credentials stay in
+        memory; there is no refresh or automatic retry.
+      </p>
+      @if (!attempted()) {
+        <form (ngSubmit)="signIn()">
+          <label
+            >Password<input
+              name="password"
+              type="password"
+              autocomplete="off"
+              [(ngModel)]="password"
+              maxlength="128"
+              required
+          /></label>
+          <button type="submit" [disabled]="!password || authenticating()">
+            Sign in once for this review
+          </button>
+        </form>
+      }
+      <p role="status" aria-live="polite">{{ authNotice() }}</p>
+      <button (click)="clear()">End this local session</button>
+      <p>
+        Ending this local session discards RAM credentials. It does not revoke the server session or
+        clear lost-browser storage.
+      </p>
+    </section>
+    <section class="card">
+      <h2>2. Read current private access</h2>
+      <button (click)="read('access')" [disabled]="!authenticated() || view().busy">
+        Read current recovery access
+      </button>
+      <p class="notice" role="status" aria-live="polite">{{ view().notice }}</p>
+      @if (view().access; as context) {
+        <p>Current ordinary actor and cohort match. Private Recover access verified.</p>
+        <p>
+          Close permission observed:
+          {{ context.actions.includes('Close checkout commands') ? 'Present' : 'Absent' }}. This
+          does not enable a command or establish full recovery eligibility.
+        </p>
+      }
+    </section>
+    @if (view().access) {
+      <section class="card">
+        <h2>3. Read both own references independently</h2>
+        <div class="grid">
+          <article class="result">
+            <h3>Original checkout root</h3>
+            <p class="identity">{{ reference.root }}</p>
+            <p>{{ view().root.state }}</p>
+            <button (click)="read('root')" [disabled]="view().busy">
+              Read own checkout outcome
+            </button>
+          </article>
+          <article class="result">
+            <h3>Previously captured fence</h3>
+            <p class="identity">{{ reference.fence }}</p>
+            <p>{{ view().fence.state }}</p>
+            <button (click)="read('fence')" [disabled]="view().busy">Read own fence outcome</button>
+          </article>
+        </div>
+        <p>
+          Unknown means unresolved. It does not mean no execution, and it does not verify canonical
+          family, office or history scope. One outcome never substitutes for the other.
+        </p>
+      </section>
+    } @else {
+      <section class="card">
+        <h2>Private references withheld</h2>
+        <p>
+          Fresh normal sign-in and current private recovery access must be verified before reference
+          details appear.
+        </p>
+      </section>
+    }
+    @if (reconciled) {
+      <section class="card recovery-summary">
+        <h2>Named server outcomes reconciled</h2>
+        <p>
+          Both own outcomes were verified independently. This does not clean lost-browser storage or
+          authorize a new observation, checkout or recovery attempt.
+        </p>
+      </section>
+    }
+    <section class="card">
+      <h2>Recovery execution unavailable</h2>
+      <p>
+        This page has no command transport. Historical capture provenance, current canonical scope,
+        a separate reviewed stage and renewed screen approval are required before any future
+        recovery execution.
+      </p>
+    </section>
+  }
+</main>
