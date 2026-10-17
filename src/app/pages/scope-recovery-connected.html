@@ -1,0 +1,173 @@
+<main>
+  <header>
+    <p class="eyebrow">MILAGROS / SCOPE AND PRESERVED REQUEST</p>
+    <h1>Review observed scope and preserved provenance</h1>
+    <p class="banner">
+      Read-only local verification. No recovery, observation or checkout command is available.
+    </p>
+  </header>
+  @if (!available) {
+    <section class="card">
+      <h2>Connected scope review unavailable</h2>
+      <p>
+        This view requires API configuration at the reviewed local portal origin. No request has
+        started.
+      </p>
+    </section>
+  } @else {
+    <section class="status-grid" aria-label="Separate recovery facts">
+      <article class="card">
+        <h2>Old browser storage</h2>
+        <p>Unavailable — not certified clean.</p>
+        <p>A successful scope read does not clean lost browser storage.</p>
+      </article>
+      <article class="card">
+        <h2>Fresh profile keys</h2>
+        <p>{{ fresh() }}</p>
+        <button (click)="observeFresh()" [disabled]="!observation() || busy()">
+          Observe this profile’s recovery keys
+        </button>
+      </article>
+      <article class="card">
+        <h2>Named server graph</h2>
+        <p>Not reconciled</p>
+        <p>Unknown outcomes remain unresolved. No nonexecution or cleanup claim is made.</p>
+      </article>
+    </section>
+    <section class="card">
+      <h2>1. Fresh ordinary staff session</h2>
+      <p>
+        One normal sign-in for the reviewed synthetic staff actor. Credentials stay in RAM; no
+        refresh or automatic retry.
+      </p>
+      @if (!attempted()) {
+        <form (ngSubmit)="signIn()">
+          <label
+            >Password<input
+              name="password"
+              type="password"
+              autocomplete="off"
+              maxlength="128"
+              required
+              [(ngModel)]="password" /></label
+          ><button type="submit" [disabled]="!password || busy()">
+            Sign in once for scope review
+          </button>
+        </form>
+      }
+      <p role="status" aria-live="polite">{{ notice() }}</p>
+      <button (click)="clear()">End this local session</button>
+      <p>
+        Ending locally discards RAM credentials. It does not revoke the server session or clear lost
+        storage.
+      </p>
+    </section>
+    <section class="card">
+      <h2>2. Read observed scope</h2>
+      <p>
+        The scoped verifier reads one exact family response in private memory. Only a redacted
+        observation is shown; names, health details and private family/history data never enter this
+        page.
+      </p>
+      <button
+        (click)="readObservation()"
+        [disabled]="!authenticated() || busy() || observationAttempted()"
+      >
+        Read observed scope
+      </button>
+      <p>
+        View/history observation and Recover/Close grants are separate from a future command’s fresh
+        server authorization.
+      </p>
+    </section>
+    @if (observation(); as observed) {
+      <section class="card">
+        <h2>Observed canonical and history View scope</h2>
+        <dl>
+          <dt>Observed server time</dt>
+          <dd>{{ observed.observed_server_time }}</dd>
+          <dt>Verified at</dt>
+          <dd>{{ observed.verified_at }}</dd>
+          <dt>API origin</dt>
+          <dd>{{ observed.api_origin }}</dd>
+          <dt>Reviewed actor</dt>
+          <dd>{{ observed.actor_user_id }} / {{ observed.acting_person_id }}</dd>
+          <dt>Bound aggregate</dt>
+          <dd>Matched · version {{ observed.aggregate_version }}</dd>
+          <dt>Recover grant observed</dt>
+          <dd>Present</dd>
+          <dt>Close grant observed</dt>
+          <dd>Present</dd>
+        </dl>
+        <p>
+          Existing canonical/history View checks completed at the observed time. This is not atomic
+          permission to close or execute a command. The observation expires after 30 seconds.
+        </p>
+      </section>
+      <section class="card">
+        <h2>Independent own outcomes</h2>
+        <div class="grid">
+          <article class="result">
+            <h3>Original checkout root</h3>
+            <p class="identity">{{ reference.root }}</p>
+            <p>{{ observed.root_state }}</p>
+          </article>
+          <article class="result">
+            <h3>Previously captured fence</h3>
+            <p class="identity">{{ reference.fence }}</p>
+            <p>{{ observed.fence_state }}</p>
+          </article>
+        </div>
+        <p>
+          The scoped verifier read both own references independently. Neither Unknown means no
+          execution; the named graph remains unresolved.
+        </p>
+      </section>
+      <section class="card">
+        <h2>Preserved native request provenance</h2>
+        <p>
+          Historical capture verified separately. No arbitrary JSON, payload, missing checkout body
+          or old marker can be imported.
+        </p>
+        <dl>
+          <dt>Fence UUID</dt>
+          <dd>{{ reference.fence }}</dd>
+          <dt>Named root</dt>
+          <dd>{{ reference.root }} / checkout</dd>
+          <dt>Raw SHA-256</dt>
+          <dd>{{ observed.provenance.raw_sha256 }}</dd>
+          <dt>Validated capture SHA-256</dt>
+          <dd>{{ observed.provenance.capture_sha256 }}</dd>
+          <dt>Capture-only closure SHA-256</dt>
+          <dd>{{ observed.provenance.closure_sha256 }}</dd>
+        </dl>
+        <button (click)="reviewProvenance()">Review preserved provenance</button>
+        @if (provenanceReviewed()) {
+          <details>
+            <summary>Inspect preserved native fence bytes · staff private</summary>
+            <pre>{{ raw }}</pre>
+            <p>
+              Historical bytes only. Their authenticity does not grant current execution permission.
+            </p>
+          </details>
+        }
+      </section>
+    } @else {
+      <section class="card">
+        <h2>Private observation withheld</h2>
+        <p>
+          Fresh normal sign-in and the verified observation connection are required. No file or JSON
+          import is accepted.
+        </p>
+      </section>
+    }
+    <section class="card recovery-summary">
+      <h2>Recovery transport paused</h2>
+      <button disabled>Preserved fence execution unavailable</button>
+      <p>
+        A separate command-ready screen review, fresh server authorization and an exact finite
+        recovery stage are still required. This page cannot send a recovery command.
+      </p>
+    </section>
+  }
+</main>
