@@ -65,8 +65,8 @@ describe('normal centre readiness boundaries',()=>{
     expect(page.pending()).toBeNull();expect(page.detail()).toBeNull();expect(page.draft().source).toBe('');expect(page.reviewed()).toBeNull();expect(page.notice()).toContain('rejected before commit');expect(api.save).toHaveBeenCalledTimes(1);
   });
   it('retains the draft after a stale 409 and requires compare/adopt/review before another command',async()=>{
-    await mount();complete();page.review();api.save.mockRejectedValue(new ApiError(409,'READINESS_BASIS_CHANGED','Changed',{reasons:['Membership changed']}));await page.save();
-    expect(page.pending()).toBeNull();expect(page.conflict()).toBe(true);expect(page.draft().source).toBe('Private generated source');expect(page.error()).toContain('Membership changed');await page.save();expect(api.save).toHaveBeenCalledTimes(1);
+    await mount();complete();page.review();api.save.mockRejectedValue(new ApiError(409,'READINESS_BASIS_CHANGED','Changed',{reasons:['READINESS_IDENTITY_CHANGED']}));await page.save();
+    expect(page.pending()).toBeNull();expect(page.conflict()).toBe(true);expect(page.draft().source).toBe('Private generated source');expect(page.error()).toContain('Canonical identity records changed');await page.save();expect(api.save).toHaveBeenCalledTimes(1);
     const latest=view();latest.basis!.basis_hash='basis-two';api.get.mockResolvedValue(latest);await page.open(id,true);page.adopt();expect(page.draft().source).toBe('Private generated source');expect(page.draft().basis_reviewed).toBe(false);expect(page.reviewed()).toBeNull();
   });
   it('clears old private material when comparison returns a private-withheld projection',async()=>{
