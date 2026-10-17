@@ -118,4 +118,77 @@ describe('normal stock command safety', () => {
     expect(page.pending()).not.toBeNull(); expect(page.outcome()).toBeNull();
     expect(Object.keys(sessionStorage)).toHaveLength(1);
   });
+
+  it('accepts a canonical fixed-precision receipt without rewriting the original request body', async () => {
+    const { page, api } = await setup(); enter(page, '1.25');
+    let originalBody = '';
+    api.receive.mockImplementation(async (_id: string, body: { client_uuid: string; fields: { quantity: string } }) => {
+      originalBody = JSON.stringify(body);
+      const result = outcome(body.client_uuid); result.original.quantity = '1.250'; return result;
+    });
+    await page.submit();
+    expect(page.outcome()?.original.quantity).toBe('1.250'); expect(page.pending()).toBeNull();
+    expect(api.receive.mock.calls[0][1].fields.quantity).toBe('1.25');
+    expect(JSON.stringify(api.receive.mock.calls[0][1])).toBe(originalBody);
+  });
+
+  const invalidReceipts: { name: string; mutate: (result: StockOutcome) => void }[] = [
+    { name: 'unit code', mutate: r => { r.original.unit.unit_code = 'other'; } },
+    { name: 'unit precision', mutate: r => { r.original.unit.precision = 2; } },
+    { name: 'item identity', mutate: r => { r.original.item_id = 'other-item'; } },
+    { name: 'warehouse identity', mutate: r => { r.original.warehouse_id = 'other-warehouse'; } },
+    { name: 'accepted item revision', mutate: r => { r.original.unit.item_version = 8; } },
+    { name: 'lot before revision', mutate: r => { r.original.lot_before_version = 1; } },
+    { name: 'lot after revision', mutate: r => { r.original.lot_after_version = 4; } },
+    { name: 'missing actual actor', mutate: r => { r.original.actor_user_id = ''; } },
+  ];
+  for (const { name, mutate } of invalidReceipts) {
+    it('retains the marker when the original receipt has mismatched ' + name, async () => {
+      const { page, api } = await setup(); enter(page);
+      api.receive.mockImplementation(async (_id: string, body: { client_uuid: string }) => {
+        const result = outcome(body.client_uuid); mutate(result); return result;
+      });
+      await page.submit();
+      expect(page.pending()).not.toBeNull(); expect(page.outcome()).toBeNull();
+      expect(page.error()).toContain('does not match');
+      const key = Object.keys(sessionStorage)[0]!;
+      expect(sessionStorage.getItem(key)).toBe(JSON.stringify(page.pending()));
+    });
+  }
+
+  it('blocks original retry and recovery when stored bytes change, even with identical parsed data', async () => {
+    const { page, api } = await setup(); enter(page);
+    api.receive.mockRejectedValue(new ApiError(0, 'NETWORK', 'Unavailable')); await page.submit();
+    const original = structuredClone(page.pending()), key = Object.keys(sessionStorage)[0]!;
+    const changed = sessionStorage.getItem(key)! + '\n'; sessionStorage.setItem(key, changed);
+    await page.sendOriginal(); await page.recover(); await page.submit();
+    expect(api.receive).toHaveBeenCalledTimes(1); expect(api.recover).not.toHaveBeenCalled();
+    expect(page.storageError()).toBe(true); expect(page.pending()).toEqual(original);
+    expect(sessionStorage.getItem(key)).toBe(changed);
+  });
+
+  it('does not clear altered storage when an in-flight original write succeeds', async () => {
+    const { page, api } = await setup(); enter(page);
+    let finish!: (value: StockOutcome) => void;
+    api.receive.mockImplementation(() => new Promise<StockOutcome>(r => { finish = r; }));
+    const promise = page.submit(), uuid = page.pending()!.body.client_uuid, key = Object.keys(sessionStorage)[0]!;
+    const changed = sessionStorage.getItem(key)! + ' '; sessionStorage.setItem(key, changed);
+    finish(outcome(uuid)); await promise;
+    expect(page.pending()?.body.client_uuid).toBe(uuid); expect(page.outcome()).toBeNull();
+    expect(page.storageError()).toBe(true); expect(sessionStorage.getItem(key)).toBe(changed);
+  });
+
+  it('fails closed on malformed stored recovery data and never deletes it or issues a replacement', async () => {
+    const { page, fixture, api } = await setup(); enter(page);
+    api.receive.mockRejectedValue(new ApiError(0, 'NETWORK', 'Unavailable')); await page.submit();
+    const key = Object.keys(sessionStorage)[0]!, malformed = '{"schema":1,"body":{"client_uuid":"not-valid"}}';
+    sessionStorage.setItem(key, malformed); fixture.destroy();
+    const reloaded = TestBed.createComponent(ReliefStockPage); reloaded.detectChanges(); await reloaded.whenStable();
+    await vi.waitFor(() => expect(reloaded.componentInstance.busy()).toBe(false));
+    const restored = reloaded.componentInstance;
+    expect(restored.storageError()).toBe(true); expect(restored.pending()).toBeNull();
+    await restored.choose('lot'); enter(restored); await restored.submit(); await restored.sendOriginal(); await restored.recover();
+    expect(api.receive).toHaveBeenCalledTimes(1); expect(api.opening).not.toHaveBeenCalled(); expect(api.recover).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(key)).toBe(malformed); reloaded.destroy();
+  });
 });

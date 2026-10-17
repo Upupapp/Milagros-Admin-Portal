@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG } from './api-config';
 import { ApiClient, ApiError } from './api-client';
-import { DeclareOpening, ReceiveStock, ReliefStockApi, StockLot, exactDecimalValid } from './relief-stock-api';
+import { DeclareOpening, ReceiveStock, ReliefStockApi, StockLot, exactDecimalValid, exactDecimalEquivalent } from './relief-stock-api';
 
 describe('normal relief stock API bindings', () => {
   const base = 'https://api.test/api/v1';
@@ -78,6 +78,19 @@ describe('normal relief stock API bindings', () => {
 });
 
 describe('exact stock decimal input', () => {
+  it('compares canonical receipt quantities in exact scaled atoms without changing the request text', () => {
+    const request = { quantity: '1.25' }, original = JSON.stringify(request);
+    expect(exactDecimalEquivalent(request.quantity, '1.250', 3)).toBe(true);
+    expect(JSON.stringify(request)).toBe(original);
+    expect(exactDecimalEquivalent('0', '0.000', 3)).toBe(true);
+    expect(exactDecimalEquivalent('999999999999999999.999999', '999999999999999999.999999', 6)).toBe(true);
+    expect(exactDecimalEquivalent('999999999999999999.999998', '999999999999999999.999999', 6)).toBe(false);
+    expect(exactDecimalEquivalent('1', '1', 0)).toBe(true);
+  });
+  it('does not accept malformed or overprecision text merely because rounding would compare equal', () => {
+    for (const [left, right, precision] of [['1.2500', '1.25', 3], ['1.0', '1', 0], ['1e0', '1', 3], ['01', '1', 3], ['1 ', '1', 3], ['-0', '0', 3], ['1', '1', 7], ['1', '1', 1.5], [1, '1', 3], ['1', null, 3]] as const)
+      expect(exactDecimalEquivalent(left, right, precision)).toBe(false);
+  });
   it('accepts unit precision without converting large or fractional text', () => {
     for (const value of ['1', '999999999999999999', '0.000001', '1.125000']) expect(exactDecimalValid(value, 6)).toBe(true);
     expect(exactDecimalValid('1', 0)).toBe(true);

@@ -63,6 +63,16 @@ export function exactDecimalValid(value: unknown, precision: number, allowZero =
   return decimal.test(value) && (allowZero || /[1-9]/.test(value));
 }
 
+/** Compare accepted unit quantities without changing either original command text. */
+export function exactDecimalEquivalent(left: unknown, right: unknown, precision: number): boolean {
+  if (!exactDecimalValid(left, precision, true) || !exactDecimalValid(right, precision, true)) return false;
+  const atoms = (value: string): bigint => {
+    const [whole, fraction = ''] = value.split('.');
+    return BigInt(whole + fraction.padEnd(precision, '0'));
+  };
+  return atoms(left) === atoms(right);
+}
+
 export const STOCK_PAGE_LIMIT = 50;
 
 @Injectable({ providedIn: 'root' })
