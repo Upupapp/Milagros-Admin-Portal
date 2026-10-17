@@ -1,15 +1,17 @@
 import { Injectable, inject } from '@angular/core';
-import { ApiClient } from './api-client';
+import { ApiClient, ApiError } from './api-client';
 import type { StaffMe } from './access';
 
-/** Normal b080cde S05-READINESS-1 wire contract. Approval never enables physical execution. */
+/** S05 declarations and operation-specific availability. Approval alone never records an arrival. */
+export type RPhysicalExecution = 'unavailable' | 'arrival_only';
+export function isReadinessPhysicalExecution(value: unknown): value is RPhysicalExecution { return value === 'unavailable' || value === 'arrival_only'; }
 export type RFact = 'unknown' | 'yes' | 'no';
 export type RNeed = 'unknown' | 'none' | 'required';
 export interface RRow { id: string; version: number; created_at: string; updated_at: string }
 export interface RActor { user_id: string; person_id: string; viewing_as: boolean }
 export interface RPage<T> { items: T[]; next_cursor: string | null }
 export interface RCentre { id: string; name: string; barangay: string; profile_revision: number }
-export interface RContext { contract: 'S05-READINESS-1'; actor: RActor; actions: string[]; mdrrmo_office: { id: string; version: number; name: string } | null; physical_execution: 'unavailable'; server_time: string }
+export interface RContext { contract: 'S05-READINESS-1'; actor: RActor; actions: string[]; mdrrmo_office: { id: string; version: number; name: string } | null; physical_execution: RPhysicalExecution; server_time: string }
 export interface RAssignment extends RRow { centre_id: string; person_id: string; manager: boolean; mdrrmo: boolean; mdrrmo_office_id: string | null }
 export interface RTotals { present: number; present_families: number; reserved: number; reserved_families: number }
 export interface RCounts extends RTotals { rooms: (RTotals & { room_id: string })[] }
@@ -23,7 +25,7 @@ export interface RDecision { id: string; submission_id: string; kind: 'approved'
 export interface RDeclaration extends RRow { centre_id: string; material_version: number; material: RMaterial | null; material_basis: RBasis | null; state: 'draft' | 'submitted' | 'approved' | 'changes_requested'; submission: RSubmission | null; decision: RDecision | null }
 export interface RCounter extends RRow { centre_id: string; generation: number; population_hash: string; counts: RCounts }
 export interface RReceipt { namespace: 'S05-READINESS-1'; client_uuid: string; kind: 'assignment' | 'material' | 'submit' | 'decision'; centre_id: string; declaration_id: string | null; declaration_version: number; material_version: number; assignment_target: string | null; assignment_version: number; decision_id: string | null; opening_generation: number; counter_version: number; actor_user_id: string; acting_person_id: string; recorded_at: string }
-export interface RView { contract: 'S05-READINESS-1'; centre: { id: string; name: string; profile_revision: number; configuration_id: string | null }; actor: RActor; assignment: RAssignment | null; capabilities: { prepare: boolean; submit: boolean; approve: boolean; view_private: boolean; view_history: boolean; assign: boolean }; basis: RBasis | null; declaration: RDeclaration | null; counter: RCounter | null; applicability: { available: boolean; reasons: string[]; source_authority: 'unavailable' | 'approved_current'; physical_execution: 'unavailable' }; server_time: string }
+export interface RView { contract: 'S05-READINESS-1'; centre: { id: string; name: string; profile_revision: number; configuration_id: string | null }; actor: RActor; assignment: RAssignment | null; capabilities: { prepare: boolean; submit: boolean; approve: boolean; view_private: boolean; view_history: boolean; assign: boolean }; basis: RBasis | null; declaration: RDeclaration | null; counter: RCounter | null; applicability: { available: boolean; reasons: string[]; source_authority: 'unavailable' | 'approved_current'; physical_execution: RPhysicalExecution }; server_time: string }
 export interface ROutcome { original: RReceipt; current: RView }
 export interface RHistory { id: string; action: string; recorded_at: string; actor_user_id: string | null; acting_person_id: string | null; snapshot: RDeclaration }
 export interface RKey { client_uuid: string; expected_version: number }
@@ -38,7 +40,7 @@ export class CentreReadinessApi {
   private root = '/staff/centre-readiness';
   private centre(id: string) { return this.root + '/' + encodeURIComponent(id); }
   identity(signal?: AbortSignal) { return this.client.get<StaffMe>('/staff/me', { signal }); }
-  context(signal?: AbortSignal) { return this.client.get<RContext>(this.root + '/context', { signal }); }
+  async context(signal?: AbortSignal) { const context=await this.client.get<RContext>(this.root + '/context', { signal });if(!isReadinessPhysicalExecution(context.physical_execution))throw new ApiError(409,'READINESS_VIEW_MISMATCH','Unsupported readiness operation availability.');return context; }
   centres(query = '', cursor?: string, signal?: AbortSignal) { return this.client.get<RPage<RCentre>>('/staff/centre-readiness-centres', { query: { limit: 20, query: query || undefined, cursor }, signal }); }
   get(id: string, signal?: AbortSignal) { return this.client.get<RView>(this.centre(id), { signal }); }
   history(id: string, cursor?: string, signal?: AbortSignal) { return this.client.get<RPage<RHistory>>(this.centre(id) + '/history', { query: { limit: 20, cursor }, signal }); }

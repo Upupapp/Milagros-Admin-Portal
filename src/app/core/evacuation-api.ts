@@ -27,13 +27,13 @@ export class EvacuationApi {
  offices(cursor?:string,signal?:AbortSignal){return this.api.get<EvacPage<{id:string;name:string}>>('/staff/evacuation-offices',{query:{limit:25,cursor},signal});}
  identities(office_id:string,cursor?:string,signal?:AbortSignal){return this.api.get<EvacPage<EvacIdentity>>('/staff/evacuation-family-identities',{query:{office_id,limit:25,cursor},signal});}
  identity(family:string,office:string,signal?:AbortSignal){return this.api.get<EvacIdentity>('/staff/evacuation-family-identities/'+encodeURIComponent(family),{query:{office_id:office},signal});}
- register(family_id:string,office_id:string,client_uuid:string){return this.api.post<EvacMutation>(this.root,{family_id,office_id,client_uuid});}
+ register(family_id:string,office_id:string,client_uuid:string){return this.api.post<EvacMutation>(this.root,{family_id,office_id,client_uuid},{retryUnauthorized:false});}
  list(cursor?:string,signal?:AbortSignal){return this.api.get<EvacPage<EvacBundle>>(this.root,{query:{limit:25,cursor},signal});}
  get(id:string,signal?:AbortSignal){return this.api.get<EvacBundle>(this.root+'/'+encodeURIComponent(id),{signal});}
  history(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<EvacPage<EvacHistory>>(this.root+'/'+encodeURIComponent(id)+'/history',{query:{limit:25,cursor},signal});}
  assistance(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<EvacPage<EvacAssistance>>(this.root+'/'+encodeURIComponent(id)+'/assistance',{query:{limit:25,cursor},signal});}
- recordAssistance(id:string,fields:EvacAssistanceFields,key:EvacKey){const{kind,provider,occurred_at,follow_up,citizen_summary,private_note}=fields;return this.api.post<EvacAssistance>(this.root+'/'+encodeURIComponent(id)+'/assistance',{...key,fields:{kind,provider,occurred_at,follow_up,citizen_summary,private_note}});}
- completeAssistance(id:string,source:string,key:EvacKey){return this.api.post<EvacAssistance>('/staff/evacuation-assistance/'+encodeURIComponent(id)+'/complete',{...key,source});}
+ recordAssistance(id:string,fields:EvacAssistanceFields,key:EvacKey){const{kind,provider,occurred_at,follow_up,citizen_summary,private_note}=fields;return this.api.post<EvacAssistance>(this.root+'/'+encodeURIComponent(id)+'/assistance',{...key,fields:{kind,provider,occurred_at,follow_up,citizen_summary,private_note}},{retryUnauthorized:false});}
+ completeAssistance(id:string,source:string,key:EvacKey){return this.api.post<EvacAssistance>('/staff/evacuation-assistance/'+encodeURIComponent(id)+'/complete',{...key,source},{retryUnauthorized:false});}
  assistanceHistory(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<EvacPage<EvacAssistanceHistory>>('/staff/evacuation-assistance/'+encodeURIComponent(id)+'/history',{query:{limit:25,cursor},signal});}
  requests(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<EvacPage<EvacRequest>>(this.root+'/'+encodeURIComponent(id)+'/assistance-requests',{query:{limit:25,cursor},signal});}
  command(uuid:string,signal?:AbortSignal){return this.api.get<EvacCommandReceipt>('/staff/evacuation-assistance-commands/'+encodeURIComponent(uuid),{signal});}

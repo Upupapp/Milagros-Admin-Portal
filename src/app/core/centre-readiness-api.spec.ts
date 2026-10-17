@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ApiClient } from './api-client';
-import { CentreReadinessApi, RAssign, RDecide, RSave, RSubmit } from './centre-readiness-api';
+import { CentreReadinessApi, RAssign, RDecide, RSave, RSubmit, isReadinessPhysicalExecution } from './centre-readiness-api';
 
 function setup() {
   const client = { get: vi.fn().mockResolvedValue({}), post: vi.fn().mockResolvedValue({}) };
@@ -10,12 +10,19 @@ function setup() {
 const key = { client_uuid: 'original-uuid', expected_version: 2 };
 const submit: RSubmit = { ...key, expected_material_version: 3, expected_basis_hash: 'b'.repeat(64) };
 describe('normal S05 readiness wire contract', () => {
+  it('recognizes only the two supported operation availability values',()=>{
+    expect(isReadinessPhysicalExecution('unavailable')).toBe(true);expect(isReadinessPhysicalExecution('arrival_only')).toBe(true);
+    for(const value of ['available','all_operations','test_only','',null,undefined,true,{}])expect(isReadinessPhysicalExecution(value)).toBe(false);
+  });
   it('reads current identity, context and centre separately with abort signals', async () => {
-    const { api, client } = setup(), signal = new AbortController().signal;
+    const { api, client } = setup(), signal = new AbortController().signal;client.get.mockResolvedValue({physical_execution:'arrival_only'});
     await api.identity(signal); await api.context(signal); await api.get('centre/one', signal);
     expect(client.get.mock.calls).toEqual([
       ['/staff/me', { signal }], ['/staff/centre-readiness/context', { signal }], ['/staff/centre-readiness/centre%2Fone', { signal }],
     ]); expect(client.post).not.toHaveBeenCalled();
+  });
+  it('rejects unknown context capability values instead of treating them as admission authority',async()=>{
+    const {api,client}=setup();client.get.mockResolvedValue({physical_execution:'all_operations'});await expect(api.context()).rejects.toMatchObject({code:'READINESS_VIEW_MISMATCH'});expect(client.post).not.toHaveBeenCalled();
   });
   it('keeps bounded search and opaque cursors on assigned centres and history', async () => {
     const { api, client } = setup(), signal = new AbortController().signal;

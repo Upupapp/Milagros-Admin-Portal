@@ -6,7 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { CentreReadinessApi, RBasis, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
-import { LiveCentreReadiness, localReadinessDate, readinessNumber } from './centre-readiness';
+import { LiveCentreReadiness, localReadinessDate, readinessNumber, readinessExecutionCopy } from './centre-readiness';
 
 const id='11111111-1111-4111-8111-111111111111', room='22222222-2222-4222-8222-222222222222', stamp='2026-10-17T12:00:00.000Z';
 const person=():Person=>({id:'manager-person',name:'Generated manager',role:'Manager',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['centre-readiness'],items:{'Centre readiness':['View','View readiness private','Prepare centre readiness','Submit centre readiness','Approve centre readiness','View readiness history']}}}});
@@ -31,6 +31,22 @@ describe('normal centre readiness boundaries',()=>{
     TestBed.overrideComponent(LiveCentreReadiness,{set:{template:''}});
   });
   afterEach(()=>{fixture?.destroy();sessionStorage.clear();});
+
+  it('accepts arrival-only current support without turning approval into admission or another operation',async()=>{
+    const d=view();d.applicability={available:true,reasons:[],source_authority:'approved_current',physical_execution:'arrival_only'};api.get.mockResolvedValue(d);await mount();
+    expect(page.detail()?.applicability.physical_execution).toBe('arrival_only');
+    expect(readinessExecutionCopy('arrival_only')).toContain('separately recheck access');expect(readinessExecutionCopy('arrival_only')).toContain('approval alone grants no admission');expect(readinessExecutionCopy('arrival_only')).toContain('Transfers and checkout remain unavailable');
+    const unavailable=view();api.get.mockResolvedValue(unavailable);await page.open(id);expect(page.detail()?.applicability.physical_execution).toBe('unavailable');expect(readinessExecutionCopy('unavailable')).toContain('Arrival authority is unavailable');expect(api.save).not.toHaveBeenCalled();expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('does not apply an unknown physical operation value to a current view or clear an uncertain receipt marker',async()=>{
+    await mount();complete();page.review();api.save.mockRejectedValue(new ApiError(0,'NETWORK','Unknown delivery'));await page.save();const pending=page.pending();
+    const malformed=view();(malformed.applicability as {physical_execution:string}).physical_execution='all_operations';api.receipt.mockResolvedValue(outcome(pending!.uuid,'material',malformed));await page.recover();
+    expect(page.pending()?.uuid).toBe(pending!.uuid);expect(page.receipt()).toBeNull();expect(page.detail()?.applicability.physical_execution).toBe('unavailable');expect(api.save).toHaveBeenCalledTimes(1);
+  });
+  it('uses current operation support in the readiness receipt notice without recording a physical operation',async()=>{
+    await mount();complete();page.review();api.save.mockImplementation((_id,body)=>{const d=saved(body.material);d.applicability={available:true,reasons:[],source_authority:'approved_current',physical_execution:'arrival_only'};return Promise.resolve(outcome(body.client_uuid,'material',d));});await page.save();
+    expect(page.notice()).toContain('Arrival-only operation support');expect(page.notice()).not.toContain('physical execution remains unavailable');expect(api.save).toHaveBeenCalledTimes(1);expect(api.submit).not.toHaveBeenCalled();
+  });
 
   it('distinguishes unknown and zero and rejects rounded, unsafe or malformed counts/dates',()=>{
     expect(readinessNumber('')).toBeNull();expect(readinessNumber('0')).toBe(0);
