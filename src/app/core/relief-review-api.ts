@@ -40,7 +40,7 @@ export class ReliefReviewApi {
     return this.client.get<ReviewPage<StaffReliefReview>>('/staff/relief-requests/' + encodeURIComponent(id) + '/reviews', { query: { cursor, limit: 20 }, signal });
   }
   record(id: string, body: RecordReliefReview) {
-    return this.client.post<ReliefReviewOutcome>('/staff/relief-requests/' + encodeURIComponent(id) + '/reviews', body);
+    return this.client.post<ReliefReviewOutcome>('/staff/relief-requests/' + encodeURIComponent(id) + '/reviews', body, { retryUnauthorized: false });
   }
   recover(uuid: string, signal?: AbortSignal) {
     return this.client.get<ReliefReviewOutcome>('/staff/relief-review-commands/' + encodeURIComponent(uuid), { signal });

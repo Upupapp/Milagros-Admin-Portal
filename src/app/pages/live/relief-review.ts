@@ -103,7 +103,13 @@ export class ReliefReviewPage {
       this.accept(result, p); await this.loadHistory();
     } catch (e) {
       if (epoch !== this.epoch) return;
-      if (e instanceof ApiError && e.status === 409 && ['VERSION_CONFLICT','RELIEF_REVIEW_VERSION_CONFLICT','RELIEF_IDENTITY_CHANGED','RELIEF_NOT_DRAFT'].includes(e.code)) { this.clearPending(); this.conflict.set(true); this.error.set('This draft or its review changed. Your input is retained. Compare the latest draft and reconsider.'); }
+      const deniedAction = e instanceof ApiError && e.details && typeof e.details === 'object' ? e.details as Record<string, unknown> : null;
+      // Only this newly generated UUID's first POST can use the documented precommit rejection.
+      // Recovery/replay errors cannot establish whether an earlier invocation committed.
+      if (e instanceof ApiError && e.status === 403 && e.code === 'MISSING_ACTION' && deniedAction?.['tab'] === 'sakuna' && deniedAction?.['item'] === 'Relief & logistics' && deniedAction?.['action'] === 'Approve relief' && this.pending()?.uuid === p.uuid && this.pending()?.request_id === d.request.id && this.pending()?.actor === this.actor()) {
+        this.clearPending(); this.fail(e); this.notice.set('This review was rejected before saving. After access is restored, reopen the draft and record a new review explicitly.');
+      }
+      else if (e instanceof ApiError && e.status === 409 && ['VERSION_CONFLICT','RELIEF_REVIEW_VERSION_CONFLICT','RELIEF_IDENTITY_CHANGED','RELIEF_NOT_DRAFT'].includes(e.code)) { this.clearPending(); this.conflict.set(true); this.error.set('This draft or its review changed. Your input is retained. Compare the latest draft and reconsider.'); }
       else if (e instanceof ApiError && [400, 422].includes(e.status)) { this.clearPending(); this.fail(e); }
       else { this.fail(e); this.notice.set('Save status needs checking. The review will not be sent again automatically.'); }
     } finally { if (epoch === this.epoch) this.writing.set(false); }

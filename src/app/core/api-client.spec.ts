@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG, resolveApiConfig } from './api-config';
 import { ApiClient, ApiError, describeError, fieldProblems, toApiError } from './api-client';
+import { ReliefReviewApi } from './relief-review-api';
 
 const BASE = 'http://api.test/api/v1';
 
@@ -37,6 +38,21 @@ describe('API configuration', () => {
 describe('the API client', () => {
   let s: ReturnType<typeof stub> | undefined;
   afterEach(() => s?.restore());
+
+  it('does not redispatch an accountable review POST after a 401 even when session refresh is available', async () => {
+    const api = client(); api.token = () => 'initial'; api.refreshSession = vi.fn().mockResolvedValue(true); api.onUnauthorized = vi.fn();
+    s = stub(401, { error: { code: 'TOKEN_EXPIRED', message: 'Expired' } });
+    await expect(TestBed.inject(ReliefReviewApi).record('request-one', { client_uuid: crypto.randomUUID(), expected_request_version: 1, expected_review_version: 0, disposition: 'needs_information', reason: 'Reason', source: 'Source' })).rejects.toMatchObject({ status: 401 });
+    expect(s.sent).toHaveLength(1); expect(api.refreshSession).not.toHaveBeenCalled(); expect(api.onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('honours explicit no-redispatch when another request changed the token during the POST', async () => {
+    const api = client(); let token = 'initial'; api.token = () => token; api.refreshSession = vi.fn().mockResolvedValue(true); api.onUnauthorized = vi.fn();
+    const original = globalThis.fetch; const fetcher = vi.fn(async () => { token = 'changed'; return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 }); });
+    globalThis.fetch = fetcher;
+    try { await expect(api.post('/accountable-command', {}, { retryUnauthorized: false })).rejects.toMatchObject({ status: 401 }); expect(fetcher).toHaveBeenCalledTimes(1); expect(api.refreshSession).not.toHaveBeenCalled(); }
+    finally { globalThis.fetch = original; }
+  });
 
   it('joins the base URL, path and query, leaving out empty values', () => {
     const api = client();

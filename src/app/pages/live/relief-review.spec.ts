@@ -113,4 +113,41 @@ describe('staff administrative relief review', () => {
     input(page); deny(new ApiError(403, 'FORBIDDEN', 'Old draft scope revoked')); await oldHistory;
     expect(page.detail()?.request.id).toBe('request-two'); expect(page.detail()?.request.private_note).toBe('New draft private note'); expect(page.reason()).toContain('dated needs assessment'); expect(page.error()).toBe('');
   });
+
+  it('releases only a freshly rejected review marker after exact missing-action denial and requires a new explicit save', async () => {
+    const { page, api } = await setup(); input(page);
+    api.record.mockRejectedValueOnce(new ApiError(403, 'MISSING_ACTION', 'Action revoked', { tab: 'sakuna', item: 'Relief & logistics', action: 'Approve relief' }));
+    await page.save(); const rejectedUuid = api.record.mock.calls[0][1].client_uuid;
+    expect(page.pending()).toBeNull(); expect(sessionStorage.length).toBe(0); expect(page.detail()).toBeNull(); expect(page.history()).toEqual([]); expect(page.receipt()).toBeNull(); expect(page.reason()).toBe(''); expect(page.source()).toBe('');
+    await page.save(); expect(api.record).toHaveBeenCalledTimes(1);
+    await page.open('request-one'); expect(api.record).toHaveBeenCalledTimes(1); await page.save(); expect(api.record).toHaveBeenCalledTimes(1);
+    input(page); api.record.mockImplementation(async (_id: string, body: RecordReliefReview) => outcome(body)); await page.save();
+    expect(api.record).toHaveBeenCalledTimes(2); expect(api.record.mock.calls[1][1].client_uuid).not.toBe(rejectedUuid); expect(page.receipt()?.command_uuid).toBe(api.record.mock.calls[1][1].client_uuid); expect(page.pending()).toBeNull();
+  });
+
+  it('retains an uncertain network marker through exact recovery denial and subsequent not-found status', async () => {
+    const { page, api } = await setup(); input(page); api.record.mockRejectedValue(new ApiError(0, 'NETWORK', 'Lost response')); await page.save(); const marker = page.pending();
+    api.recover.mockRejectedValueOnce(new ApiError(403, 'MISSING_ACTION', 'Revoked', { tab: 'sakuna', item: 'Relief & logistics', action: 'Approve relief' })); await page.recover();
+    expect(page.pending()).toEqual(marker); expect(sessionStorage.length).toBe(1); expect(page.detail()).toBeNull();
+    api.recover.mockRejectedValueOnce(new ApiError(404, 'RELIEF_REVIEW_COMMAND_NOT_FOUND', 'Not found')); await page.recover(); expect(page.pending()).toEqual(marker);
+    await page.open('request-one'); input(page); await page.save(); expect(api.record).toHaveBeenCalledTimes(1); expect(page.locked()).toBe(true);
+  });
+
+  it('does not release a restored uncertain marker when recovery loses its review action', async () => {
+    const first = await setup(); input(first.page); first.api.record.mockRejectedValue(new ApiError(0, 'NETWORK', 'Lost')); await first.page.save(); const marker = first.page.pending(); first.fixture.destroy(); TestBed.resetTestingModule();
+    const second = await setup(); expect(second.page.pending()).toEqual(marker);
+    second.api.recover.mockRejectedValue(new ApiError(403, 'MISSING_ACTION', 'Revoked', { tab: 'sakuna', item: 'Relief & logistics', action: 'Approve relief' })); await second.page.recover();
+    expect(second.page.pending()).toEqual(marker); expect(sessionStorage.length).toBe(1); await second.page.open('request-one'); input(second.page); await second.page.save(); expect(second.api.record).not.toHaveBeenCalled(); expect(second.page.locked()).toBe(true);
+  });
+
+  it.each([
+    ['FORBIDDEN', { tab: 'sakuna', item: 'Relief & logistics', action: 'Approve relief' }],
+    ['MISSING_ACTION', { tab: 'access', item: 'Relief & logistics', action: 'Approve relief' }],
+    ['MISSING_ACTION', { tab: 'sakuna', item: 'Command & response', action: 'Approve relief' }],
+    ['MISSING_ACTION', { tab: 'sakuna', item: 'Relief & logistics', action: 'View' }],
+    ['MISSING_ACTION', undefined],
+  ])('retains a fresh uncertain marker for unbound denial %s with details %j', async (code, details) => {
+    const { page, api } = await setup(); input(page); api.record.mockRejectedValue(new ApiError(403, code, 'Denied', details)); await page.save();
+    expect(page.pending()).not.toBeNull(); expect(sessionStorage.length).toBe(1); expect(page.detail()).toBeNull(); await page.open('request-one'); input(page); await page.save(); expect(api.record).toHaveBeenCalledTimes(1); expect(page.locked()).toBe(true);
+  });
 });
