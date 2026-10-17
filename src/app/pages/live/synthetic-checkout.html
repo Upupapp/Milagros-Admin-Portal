@@ -9,6 +9,30 @@
       Admission warnings are separate from the independent synthetic exit policy.
     </p>
   </header>
+  <section class="card" aria-labelledby="resume-boundary-title">
+    <h2 id="resume-boundary-title">Continuing after browser loss</h2>
+    <p>
+      The prior recovery review reconciled the named server records only. The old browser's storage
+      remains unavailable and is not certified clean. No old request or recovery key is restored here.
+    </p>
+    <h3>This browser profile</h3>
+    <p role="status" aria-live="polite">
+      @switch (profileKeys()) {
+        @case ('none') { No checkout recovery keys were found at your last explicit check in this profile. }
+        @case ('present') { Recovery keys are present in this profile. Preserve them and use the existing recovery flow. }
+        @case ('unavailable') { This profile's storage could not be checked. New operations remain unavailable. }
+        @default { This profile's checkout recovery keys have not been observed. }
+      }
+    </p>
+    <button (click)="observeProfileKeys()" [disabled]="model.busy()">
+      Observe this profile's recovery keys
+    </button>
+    <p>
+      This observation says nothing about the lost browser and does not authorize checkout. Current
+      access, the current family and draft, and a new explicit departure observation are still required.
+      An expired observation remains historical; it is never renewed by reading or adopting a draft.
+    </p>
+  </section>
   @if (!model.target.commandsReleased) {
     <section class="card">
       <h2>GET-only connected screen review</h2>
@@ -32,7 +56,8 @@
       >
       <p>
         Default off; clears on access/scope/window/offline changes. This opt-in does not authorize
-        execution.
+        execution. New drafts, departure observations and checkout also require the separate profile
+        check above. Existing reference recovery remains available under its own checks.
       </p>
     </section>
   }
@@ -317,7 +342,7 @@
         <div class="actions">
           <button
             (click)="command('save')"
-            [disabled]="!armed() || !model.canNew('Prepare checkout') || !model.validSelection()"
+            [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Prepare checkout') || !model.validSelection()"
           >
             Save own checkout draft or explicit edit</button
           ><button
@@ -383,6 +408,7 @@
           (click)="command('observe')"
           [disabled]="
             !armed() ||
+            profileKeys() !== 'none' ||
             !model.canNew('Observe checkout') ||
             !model.draftMatches() ||
             model.formChanged ||
@@ -404,7 +430,7 @@
         <button
           class="primary"
           (click)="command('checkout')"
-          [disabled]="!armed() || !model.canNew('Execute checkout') || !model.observationCurrent()"
+          [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Execute checkout') || !model.observationCurrent()"
         >
           Record synthetic checkout once
         </button>

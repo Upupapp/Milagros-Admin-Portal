@@ -28,6 +28,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
     { initialValue: 'checkout' },
   );
   readonly armed = signal(false);
+  readonly profileKeys = signal<'not_observed' | 'none' | 'present' | 'unavailable'>('not_observed');
   private key = '';
   constructor() {
     effect(() => {
@@ -40,6 +41,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
       if (key !== this.key) {
         this.key = key;
         this.armed.set(false);
+        this.profileKeys.set('not_observed');
         this.model.clear();
         this.model.notice.set(
           'Portal access/scope changed. Private forms and outcomes cleared; explicitly read actual checkout access. Durable references preserved.',
@@ -48,10 +50,24 @@ export class LiveSyntheticCheckout implements OnDestroy {
     });
   }
   command(kind: 'save' | 'observe' | 'checkout' | 'fence') {
-    if (this.armed()) void this.model[kind]();
+    if (this.armed() && (kind === 'fence' || this.profileKeys() === 'none'))
+      void this.model[kind]();
+  }
+  observeProfileKeys() {
+    this.armed.set(false);
+    try {
+      const storage = window.sessionStorage;
+      const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+      this.profileKeys.set(
+        keys.some((key) => key?.startsWith('milagros-s06c.remote.')) ? 'present' : 'none',
+      );
+    } catch {
+      this.profileKeys.set('unavailable');
+    }
   }
   readAccess() {
     this.armed.set(false);
+    this.profileKeys.set('not_observed');
     void this.model.readAccess();
   }
   stay(id: string) {
@@ -70,6 +86,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
   }
   @HostListener('window:offline') offline() {
     this.armed.set(false);
+    this.profileKeys.set('not_observed');
     this.model.offline();
   }
   @HostListener('window:online') online() {
@@ -77,6 +94,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
   }
   @HostListener('window:blur') blur() {
     this.armed.set(false);
+    this.profileKeys.set('not_observed');
     this.model.clear();
     this.model.notice.set(
       'Window context left. Private data cleared; explicitly read current scope and own outcomes.',
