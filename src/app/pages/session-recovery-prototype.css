@@ -11,6 +11,14 @@
 .review-controls {
   background: var(--slate-50);
 }
+.recovery-summary {
+  background: var(--blue-50);
+  border-left: 4px solid var(--blue);
+  color: var(--ink);
+}
+.recovery-summary p {
+  color: var(--ink);
+}
 .review-controls p,
 footer {
   color: var(--muted);
