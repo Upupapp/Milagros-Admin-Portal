@@ -26,6 +26,26 @@ export function newSessionId(): string {
 }
 
 export const API_SESSION_KEY = 'milagros-admin.api-session.v1';
+let connectedSessionIdentity: string | null = null;
+
+/** Called before Angular construction by the validated connected entry only. */
+export function apiSessionKeyForScope(identity: string): string {
+  const url = new URL(identity);
+  if (!identity || url.href !== identity || url.pathname !== '/api/v1' ||
+      url.username || url.password || url.search || url.hash ||
+      !['http:', 'https:'].includes(url.protocol)) throw Error('Invalid connected session identity');
+  return API_SESSION_KEY + ':connected:' + encodeURIComponent(identity);
+}
+
+export function configureConnectedSessionScope(identity: string): void {
+  apiSessionKeyForScope(identity);
+  if (connectedSessionIdentity !== null && connectedSessionIdentity !== identity)
+    throw Error('Connected session scope cannot change in this document');
+  connectedSessionIdentity = identity;
+}
+
+const sessionKey = () => connectedSessionIdentity === null
+  ? API_SESSION_KEY : apiSessionKeyForScope(connectedSessionIdentity);
 
 const past = (iso: string | null | undefined, now: number, early = 0) => {
   if (!iso) return false;
@@ -45,7 +65,7 @@ export function isOver(s: StoredSession, now = Date.now()): boolean {
 
 export function loadApiSession(now = Date.now()): StoredSession | null {
   try {
-    const raw = sessionStorage.getItem(API_SESSION_KEY);
+    const raw = sessionStorage.getItem(sessionKey());
     if (!raw) return null;
     const s = JSON.parse(raw) as Partial<StoredSession>;
     if (typeof s?.token !== 'string' || !s.token) return null;
@@ -53,13 +73,13 @@ export function loadApiSession(now = Date.now()): StoredSession | null {
     const session: StoredSession = { token: s.token, expiresAt: str(s.expiresAt), viewAs: str(s.viewAs), refreshToken: str(s.refreshToken), refreshExpiresAt: str(s.refreshExpiresAt), sessionId: str(s.sessionId) };
     // An expired access token is kept while the refresh token can still renew it.
     if (isOver(session, now)) {
-      sessionStorage.removeItem(API_SESSION_KEY);
+      sessionStorage.removeItem(sessionKey());
       return null;
     }
     if (!session.sessionId) {
       // Give it one now, so tabs duplicated from here on share it.
       session.sessionId = newSessionId();
-      sessionStorage.setItem(API_SESSION_KEY, JSON.stringify(session));
+      sessionStorage.setItem(sessionKey(), JSON.stringify(session));
     }
     return session;
   } catch {
@@ -69,8 +89,8 @@ export function loadApiSession(now = Date.now()): StoredSession | null {
 
 export function saveApiSession(s: StoredSession | null) {
   try {
-    if (s) sessionStorage.setItem(API_SESSION_KEY, JSON.stringify(s));
-    else sessionStorage.removeItem(API_SESSION_KEY);
+    if (s) sessionStorage.setItem(sessionKey(), JSON.stringify(s));
+    else sessionStorage.removeItem(sessionKey());
   } catch {
     // Blocked storage only means signing in again after a reload.
   }

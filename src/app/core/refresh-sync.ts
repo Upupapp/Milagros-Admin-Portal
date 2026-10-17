@@ -46,6 +46,8 @@ export interface Bus {
 }
 
 export interface RefreshSyncOptions {
+  /** Validated API identity; omitted for the existing default/API builds. */
+  namespace?: string;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   bus?: Bus | null;
   now?: () => number;
@@ -72,9 +74,9 @@ export function fingerprint(s: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-function defaultBus(): Bus | null {
+function defaultBus(name: string): Bus | null {
   try {
-    return typeof BroadcastChannel === 'function' ? (new BroadcastChannel(CHANNEL_NAME) as unknown as Bus) : null;
+    return typeof BroadcastChannel === 'function' ? (new BroadcastChannel(name) as unknown as Bus) : null;
   } catch {
     return null;
   }
@@ -97,13 +99,19 @@ export class RefreshSync {
   private readonly lockMs;
   private readonly handoffMs;
   private readonly stepMs;
+  private readonly lockPrefix;
+  private readonly donePrefix;
   /** Rotations heard from other tabs (or made here), by spent refresh token. Kept small. */
   private readonly handoffs = new Map<string, RotationMessage>();
   private listeners: ((m: RotationMessage) => void)[] = [];
 
   constructor(o: RefreshSyncOptions = {}) {
+    if (o.namespace !== undefined && !o.namespace) throw Error('Empty refresh namespace');
+    const suffix = o.namespace === undefined ? '' : ':connected:' + encodeURIComponent(o.namespace);
+    this.lockPrefix = o.namespace === undefined ? LOCK_KEY : LOCK_KEY + 'connected:' + encodeURIComponent(o.namespace) + ':';
+    this.donePrefix = o.namespace === undefined ? DONE_KEY : DONE_KEY + 'connected:' + encodeURIComponent(o.namespace) + ':';
     this.storage = o.storage === undefined ? defaultStorage() : o.storage;
-    this.bus = o.bus === undefined ? defaultBus() : o.bus;
+    this.bus = o.bus === undefined ? defaultBus(CHANNEL_NAME + suffix) : o.bus;
     this.now = o.now ?? (() => Date.now());
     this.sleep = o.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
     this.lockMs = o.lockMs ?? 10_000;
@@ -159,8 +167,8 @@ export class RefreshSync {
     const msg: RotationMessage = { ...r, from, sid };
     this.remember(msg);
     // The last few spent tokens, so a tab that slept through several rotations still knows not to send its own.
-    const fps = [fingerprint(from), ...(this.read<{ fps?: string[] }>(DONE_KEY + sid)?.fps ?? [])].slice(0, 8);
-    this.write(DONE_KEY + sid, { fps, at: this.now() });
+    const fps = [fingerprint(from), ...(this.read<{ fps?: string[] }>(this.donePrefix + sid)?.fps ?? [])].slice(0, 8);
+    this.write(this.donePrefix + sid, { fps, at: this.now() });
     this.post({ ...msg, kind: 'rotated' });
     return r;
   }
@@ -203,7 +211,7 @@ export class RefreshSync {
   }
 
   private spentElsewhere(sid: string, from: string): boolean {
-    const d = this.read<{ fps?: string[] }>(DONE_KEY + sid);
+    const d = this.read<{ fps?: string[] }>(this.donePrefix + sid);
     return !!d?.fps?.includes(fingerprint(from));
   }
 
@@ -219,7 +227,7 @@ export class RefreshSync {
   }
 
   private async tryLock(sid: string): Promise<boolean> {
-    const key = LOCK_KEY + sid;
+    const key = this.lockPrefix + sid;
     const held = this.read<{ tab?: string; until?: number }>(key);
     if (held && held.tab !== this.tabId && (held.until ?? 0) > this.now()) return false;
     if (!this.write(key, { tab: this.tabId, until: this.now() + this.lockMs })) return true; // storage blocked: act alone
@@ -229,7 +237,7 @@ export class RefreshSync {
   }
 
   private unlock(sid: string) {
-    const key = LOCK_KEY + sid;
+    const key = this.lockPrefix + sid;
     if (this.read<{ tab?: string }>(key)?.tab === this.tabId) {
       try {
         this.storage?.removeItem(key);

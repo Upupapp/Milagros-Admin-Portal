@@ -6,9 +6,10 @@
     "start": "ng serve",
     "start:local": "ng serve --configuration development",
     "build": "ng build",
+    "build:connected": "node scripts/build-connected.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
-    "check": "node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs && ng test --watch=false && ng build"
+    "check": "node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs scripts/portal-config.test.mjs src/app/core/session-connected.test.mjs && ng test --watch=false && ng build"
   },
   "private": true,
   "packageManager": "npm@11.17.0",

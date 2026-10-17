@@ -23,6 +23,10 @@ h1, h2, h3, p { margin: 0; }
 a { color: var(--blue); }
 button, select, input, textarea { font: inherit; }
 :focus-visible { outline: 2px solid var(--blue-500); outline-offset: 2px; }
+.portal-configuration-state { max-width: 640px; margin: var(--s-8) auto; padding: var(--s-7); border: 1px solid var(--line); border-top: var(--s-1) solid var(--blue); border-radius: var(--r-lg); background: var(--white); }
+.portal-configuration-state h1 { margin: var(--s-4) 0; font-size: var(--fs-3xl); line-height: 1.2; }
+.portal-configuration-brand { color: var(--blue); font-weight: 700; font-size: var(--fs-sm); letter-spacing: .06em; }
+@media (max-width: 680px) { .portal-configuration-state { margin: var(--s-6) var(--s-4); padding: var(--s-6); } }
 .sr-only { position: absolute; left: -9999px; }
 
 /* motion */

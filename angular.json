@@ -49,6 +49,20 @@
               ],
               "outputHashing": "all"
             },
+            "production-connected": {
+              "browser": "src/main.connected.ts",
+              "optimization": true,
+              "extractLicenses": true,
+              "sourceMap": false,
+              "outputHashing": "all",
+              "budgets": [
+                { "type": "initial", "maximumWarning": "500kB", "maximumError": "1MB" },
+                { "type": "anyComponentStyle", "maximumWarning": "6kB", "maximumError": "8kB" }
+              ],
+              "fileReplacements": [
+                { "replace": "src/environments/environment.ts", "with": "src/environments/environment.api.ts" }
+              ]
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
