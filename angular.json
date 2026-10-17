@@ -32,6 +32,13 @@
             "styles": ["src/styles.css"]
           },
           "configurations": {
+            "scope-recovery-prototype": {
+              "browser": "src/main.scope-recovery-prototype.ts",
+              "index": "src/index.scope-recovery-prototype.html",
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            },
             "recovery-read": {
               "browser": "src/main.session-recovery-read.ts",
               "index": "src/index.session-recovery-read.html",
@@ -82,6 +89,9 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
+            "scope-recovery-prototype": {
+              "buildTarget": "milagros-admin-portal:build:scope-recovery-prototype"
+            },
             "recovery-read": { "buildTarget": "milagros-admin-portal:build:recovery-read" },
             "production": {
               "buildTarget": "milagros-admin-portal:build:production"

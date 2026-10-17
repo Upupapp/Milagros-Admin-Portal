@@ -1,0 +1,233 @@
+<main>
+  <header>
+    <p class="eyebrow">MILAGROS / PRESERVED RECOVERY REQUEST</p>
+    <h1>Review scope and a preserved fence</h1>
+    <p class="banner">
+      <strong>Mock design review — transport paused.</strong> No sign-in, API call, storage write or
+      recovery command is sent. Every action below is a fixture exercise.
+    </p>
+  </header>
+  @if (!available) {
+    <section class="card">
+      <h2>Mock review unavailable in API mode</h2>
+      <p>No fixture or recovery operation is available.</p>
+    </section>
+  } @else {
+    <section class="card review-controls">
+      <h2>Review scenarios</h2>
+      <label
+        >Review scenario<select [ngModel]="reviewScenario()" (ngModelChange)="scenario($event)">
+          @for (item of scenarios; track item.id) {
+            <option [value]="item.id">{{ item.label }}</option>
+          }
+        </select></label
+      >
+      <p>
+        A scenario change starts a different mock exercise. It is not a retry of a real command.
+      </p>
+    </section>
+    <section class="status-grid" aria-label="Separate recovery facts">
+      <article class="card">
+        <h2>Old browser storage</h2>
+        <p>Unavailable — not certified clean.</p>
+        <p>Neither a fresh profile nor a settled server record proves lost storage was cleared.</p>
+      </article>
+      <article class="card">
+        <h2>Fresh profile keys</h2>
+        <p>
+          {{
+            base().fresh === 'empty'
+              ? 'Observed no checkout keys · fixture'
+              : base().fresh === 'other_pending'
+                ? 'Other references present · fixture'
+                : 'Not observed'
+          }}
+        </p>
+        <button
+          (click)="act({ type: 'fresh' })"
+          [disabled]="!privateAccess(base()) || base().pending"
+        >
+          Observe fixture profile keys
+        </button>
+      </article>
+      <article class="card">
+        <h2>Named server graph</h2>
+        <p>{{ reconciled(base()) ? 'Reconciled · fixture receipts' : 'Not reconciled' }}</p>
+        <p>Both own outcomes must be read independently. Unknown never proves nonexecution.</p>
+      </article>
+    </section>
+    <section class="card">
+      <h2>1. Current actor and grants</h2>
+      <div class="actions">
+        <button (click)="act({ type: 'access' })" [disabled]="!base().online || base().pending">
+          Read fixture access</button
+        ><button
+          (click)="act({ type: 'environment' })"
+          [disabled]="!base().accessChecked || base().pending"
+        >
+          Verify fixture environment</button
+        ><button (click)="act({ type: base().online ? 'offline' : 'online' })">
+          {{ base().online ? 'Exercise offline' : 'Return online' }}
+        </button>
+      </div>
+      <p>
+        Private Recover: {{ privateAccess(base()) ? 'Observed · fixture' : 'Not verified' }}. Close:
+        {{ closeObserved ? 'Observed · fixture' : 'Absent or not verified' }}.
+      </p>
+      <p>Current grants and a successful View read do not atomically authorize a later command.</p>
+      @if (canRead(base())) {
+        <dl>
+          <dt>Reviewed actor</dt>
+          <dd>{{ reference.actor }} / viewer</dd>
+          <dt>API origin</dt>
+          <dd>{{ reference.origin }}</dd>
+        </dl>
+      }
+    </section>
+    <p class="notice" role="status" aria-live="polite">{{ base().notice }}</p>
+    <section class="card">
+      <h2>2. Observed canonical and history scope</h2>
+      <p>
+        The proposed scoped verifier reads one exact family response in private memory and provides
+        a redacted observation. Names, health details and private history are never shown here.
+      </p>
+      <button
+        (click)="observeScope()"
+        [disabled]="!canRead(base()) || !closeObserved || base().pending"
+      >
+        Read fixture scope observation
+      </button>
+      @if (scopeFresh()) {
+        <p class="banner">Observed — existing canonical/history View path completed · fixture.</p>
+        <dl>
+          <dt>Observed server time</dt>
+          <dd>{{ observedAt() }}</dd>
+          <dt>Bound aggregate</dt>
+          <dd>Matched · version 4 · fixture</dd>
+          <dt>Purpose</dt>
+          <dd>Read-only observation; no material permission</dd>
+        </dl>
+        <p>
+          This observation expires after 30 seconds in the fixture. Any future command must pass fresh
+          server authorization.
+        </p>
+      } @else {
+        <p class="warning banner">
+          {{
+            scope() === 'stale'
+              ? 'Observation expired. Read current scope again.'
+              : scope() === 'denied'
+                ? 'Canonical/history read denied. No scope observation.'
+                : scope() === 'provider_unavailable'
+                  ? 'Verified observation provider unavailable. No JSON or file import is accepted.'
+                  : 'No current scope observation.'
+          }}
+        </p>
+      }
+    </section>
+    @if (canRead(base())) {
+      <section class="card">
+        <h2>3. Read both own outcomes</h2>
+        <div class="grid">
+          <article class="result">
+            <h3>Original checkout root</h3>
+            <p class="identity">{{ reference.root }}</p>
+            <p>{{ base().root }}</p>
+            <button (click)="act({ type: 'root' })" [disabled]="!canRead(base())">
+              Read own root · fixture
+            </button>
+          </article>
+          <article class="result">
+            <h3>Previously captured fence</h3>
+            <p class="identity">{{ reference.fence }}</p>
+            <p>{{ base().fence }}</p>
+            <button (click)="act({ type: 'fence' })" [disabled]="!canRead(base())">
+              Read own fence · fixture
+            </button>
+          </article>
+        </div>
+        <p>
+          Unknown outcomes do not reach canonical family/office/history checks. A recorded fence
+          alone never settles the graph.
+        </p>
+      </section>
+      <section class="card">
+        <h2>4. Preserved native request provenance</h2>
+        <p>
+          Only the fixed historical fence is available. No arbitrary payload, new fence UUID,
+          missing checkout body or old marker can be imported.
+        </p>
+        <dl>
+          <dt>Fence UUID</dt>
+          <dd>{{ reference.fence }}</dd>
+          <dt>Named root</dt>
+          <dd>{{ reference.root }} / checkout</dd>
+          <dt>Raw SHA-256</dt>
+          <dd>{{ reference.rawSha }}</dd>
+          <dt>Validated capture SHA-256</dt>
+          <dd>{{ captureSha }}</dd>
+          <dt>Capture-only closure SHA-256</dt>
+          <dd>{{ closureSha }}</dd>
+        </dl>
+        <button (click)="act({ type: 'artifact' })" [disabled]="!scopeFresh()">
+          Review fixture capture and closure provenance
+        </button>
+        <p>
+          Provenance: {{ base().artifact }}. Historical authenticity is not current execution
+          permission.
+        </p>
+        @if (scopeFresh() && base().artifact === 'reviewed') {
+          <details>
+            <summary>Inspect preserved native fence bytes · private fixture</summary>
+            <pre>{{ raw }}</pre>
+            <p>Read-only historical bytes. No transport is connected.</p>
+          </details>
+        }
+      </section>
+      <section class="card">
+        <h2>5. Proposed single-attempt review</h2>
+        <p>
+          Actual recovery transport is paused. Current scope, preserved provenance, two unresolved
+          own outcomes, observed fresh keys and a separately reviewed finite stage are distinct
+          checks.
+        </p>
+        <label class="check"
+          ><input
+            type="checkbox"
+            [checked]="base().stageReviewed"
+            (change)="act({ type: 'stage', value: $any($event.target).checked })"
+            [disabled]="!scopeFresh() || base().attempts > 0 || base().pending"
+          />Enable this mock’s separately reviewed single attempt</label
+        >
+        <button class="primary" (click)="simulate()" [disabled]="!canSimulate()">
+          Simulate preserved fence once
+        </button>
+        <p>
+          Fixture attempts: {{ base().attempts }}. Delivery: {{ base().delivery }}. No automatic
+          retry or real POST is possible.
+        </p>
+      </section>
+    } @else {
+      <section class="card">
+        <h2>Private references withheld</h2>
+        <p>
+          Current private access and environment must be verified before reference details appear.
+        </p>
+      </section>
+    }
+    @if (reconciled(base())) {
+      <section class="card recovery-summary">
+        <h2>Named server graph reconciled · fixture</h2>
+        <p>
+          Both own terminal receipts were read. The old browser storage remains unavailable; fresh
+          profile observation is separate.
+        </p>
+        <p>
+          Honest replacement condition: named graph reconciled; old storage unavailable; fresh
+          profile observed. It does not certify the old cleanup gate, renew an observation or
+          authorize checkout.
+        </p>
+      </section>
+    }
+  }
+</main>
