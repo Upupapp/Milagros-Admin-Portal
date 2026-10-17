@@ -10,7 +10,9 @@ export class SessionRecoveryReadTransport implements RecoveryReadPort {
   private expires = 0;
   private attempted = false;
   private epoch = 0;
-  constructor(private readonly send: typeof fetch = fetch) {}
+  constructor(
+    private readonly send: typeof fetch = (input, init) => globalThis.fetch(input, init),
+  ) {}
   clear() {
     this.epoch++;
     this.token = null;

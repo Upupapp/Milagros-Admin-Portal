@@ -14,6 +14,20 @@ const session = () => ({
   refresh_token: 'must-not-be-used',
 });
 describe('bounded recovery read transport', () => {
+  it('calls the default native fetch with its global receiver', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockImplementation(function (this: unknown) {
+      expect(this).toBe(globalThis);
+      return Promise.resolve(Response.json(session()));
+    });
+    try {
+      const transport = new SessionRecoveryReadTransport();
+      await transport.signIn('fixture', signal());
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(transport.signedIn).toBe(true);
+    } finally {
+      send.mockRestore();
+    }
+  });
   it('sends exactly one normal sign-in, no credentials cookies/storage/refresh, and then explicit context', async () => {
     const send = vi.fn<typeof fetch>(async () => Response.json(session())),
       t = new SessionRecoveryReadTransport(send);
