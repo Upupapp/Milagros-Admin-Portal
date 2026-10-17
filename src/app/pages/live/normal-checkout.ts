@@ -22,6 +22,8 @@ export class NormalCheckoutPage{
  readonly confirmationLive=computed(()=>{this.now();const f=this.model.confirmation();return !!f&&Number.isFinite(Date.parse(f.expires_at))&&Date.parse(f.expires_at)>this.now();});
  readonly canAttest=computed(()=>this.canManage()&&this.model.canAttest()&&this.physicalDeparture()&&!!this.manualSource().trim()&&Array.from(this.manualSource()).length<=2000);
  readonly canCommit=computed(()=>this.canManage()&&this.model.canCheckout()&&this.confirmationLive()&&this.finalReviewed());
+ readonly knownEmptyPresentSet=computed(()=>{const c=this.model.current();return !!c&&c.authority.status==='unavailable'&&c.authority.reasons.length>0&&c.authority.reasons.every(r=>r.code==='MEMBER_NOT_PRESENT')&&c.capabilities.checkout===false&&c.counters_complete===true&&c.counter_reads.length===0&&c.counters.length===0&&!c.aggregate.state.stays.some(s=>s.state==='present')&&!c.aggregate.state.transfers.some(t=>t.state==='reserved'||t.state==='in_transit');});
+ readonly knownEmptyStatus=computed(()=>this.model.receipt()?.kind==='checkout'?'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.':'No members are currently recorded present. Recorded stays and history remain available.');
  constructor(){
   effect(()=>{const state=JSON.stringify([this.access.signedIn(),this.access.current(),this.access.viewingAs(),this.access.scopeFilter(),this.aggregateId()]);const allowed=this.canView()&&this.actual();untracked(()=>{void state;void this.start(allowed);});});
   effect(()=>{this.model.draft();this.model.pending();this.model.options();untracked(()=>this.clearPhysical());});
