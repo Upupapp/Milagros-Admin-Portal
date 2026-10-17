@@ -1,0 +1,271 @@
+<main>
+  @if (!available) {
+    <section class="card">
+      <h1>Local prototype unavailable in API mode</h1>
+      <p>No fixture actions or backend recovery are available from this page.</p>
+    </section>
+  } @else {
+    <header>
+      <p class="eyebrow">MILAGROS / SAVED-REFERENCE RECOVERY</p>
+      <h1>Recover a captured fence after session loss</h1>
+      <p>
+        Check each server reference independently. The previous browser session cannot be certified
+        clean.
+      </p>
+      <p class="banner">
+        <strong>Disconnected design prototype.</strong> All controls use local fixtures. No backend
+        requests, storage writes or real recovery commands are sent.
+      </p>
+    </header>
+    <section class="card review-controls">
+      <h2>Prototype scenarios</h2>
+      <label
+        >Review state<select [ngModel]="state().scenario" (ngModelChange)="scenario($event)">
+          @for (item of scenarios; track item.id) {
+            <option [value]="item.id">{{ item.label }}</option>
+          }
+        </select></label
+      >
+      <p>
+        Changing this review scenario starts a separate fixture exercise. It is not a retry of a
+        real command.
+      </p>
+    </section>
+    <section class="status-grid" aria-label="Separate recovery evidence">
+      <article class="card">
+        <p class="eyebrow">OLD BROWSER STORAGE</p>
+        <h2>Unavailable</h2>
+        <p>{{ oldStorage() }}</p>
+        <p>Loss of the browser does not prove the old marker was cleared.</p>
+      </article>
+      <article class="card">
+        <p class="eyebrow">FRESH PROFILE STORAGE</p>
+        <h2>
+          {{
+            state().fresh === 'empty'
+              ? 'Observed empty · fixture'
+              : state().fresh === 'other_pending'
+                ? 'Other references present'
+                : 'Not observed'
+          }}
+        </h2>
+        <p>Empty fresh storage describes this profile only.</p>
+        <button
+          (click)="act({ type: 'fresh' })"
+          [disabled]="!privateAccess(state()) || state().pending"
+        >
+          Observe fixture storage
+        </button>
+      </article>
+      <article class="card">
+        <p class="eyebrow">SERVER REFERENCE GRAPH</p>
+        <h2>{{ reconciled(state()) ? 'Reconciled · fixture' : 'Not reconciled' }}</h2>
+        <p>
+          {{
+            reconciled(state())
+              ? 'The named root is terminal and its own fence is recorded. Old storage remains unavailable.'
+              : 'Each own outcome must be read. A 404 remains Unknown.'
+          }}
+        </p>
+      </article>
+    </section>
+    <section class="card">
+      <h2>1. Establish fresh access</h2>
+      <p>
+        Use a fresh ordinary staff session. Current private recovery access is separate from
+        permission to close a command.
+      </p>
+      <div class="actions">
+        <button (click)="act({ type: 'access' })" [disabled]="!state().online || state().pending">
+          Read fixture access
+        </button>
+        <button
+          (click)="act({ type: 'environment' })"
+          [disabled]="!state().accessChecked || !state().online || state().pending"
+        >
+          Verify fixture environment
+        </button>
+        <button (click)="act({ type: state().online ? 'offline' : 'online' })">
+          {{ state().online ? 'Exercise offline state' : 'Return online' }}
+        </button>
+      </div>
+      <p>
+        Access:
+        {{
+          !state().accessChecked
+            ? 'Not checked'
+            : privateAccess(state())
+              ? state().scenario === 'read_only'
+                ? 'Private outcome reads only'
+                : 'Fixture operator · Recover and Close'
+              : 'Withheld or actor does not match'
+        }}.
+      </p>
+      <p>
+        Environment:
+        {{
+          !state().environmentChecked
+            ? 'Not checked'
+            : verifiedEnvironment(state())
+              ? 'Fixture checks passed; no runtime restored'
+              : 'Blocked · origin or integrity mismatch'
+        }}.
+      </p>
+      <p class="warning banner">
+        The earlier departure observation is expired. This recovery view cannot renew it or create a
+        positive checkout.
+      </p>
+    </section>
+    <p class="notice" role="status" aria-live="polite">{{ state().notice }}</p>
+    @if (privateAccess(state())) {
+      <section>
+        <h2>2. Read both own references</h2>
+        <p>
+          One known receipt never substitutes for the other. A fence settles only its named target.
+        </p>
+        <div class="grid references">
+          <article class="card">
+            <p class="eyebrow">ORIGINAL CHECKOUT ROOT</p>
+            <h3>Checkout outcome</h3>
+            <p class="identity">{{ reference.root }}</p>
+            <strong class="result" [class.warning]="state().root === 'unknown'">{{
+              state().root === 'not_read'
+                ? 'Not read'
+                : state().root === 'terminal'
+                  ? 'Closed without execution'
+                  : state().root === 'executed'
+                    ? 'Recorded result · review required'
+                    : state().root === 'error'
+                      ? 'Read failed · unverified'
+                      : 'Unknown · 404'
+            }}</strong>
+            <p>
+              No saved raw checkout request is available. It must never be reconstructed or sent.
+            </p>
+            <button (click)="act({ type: 'root' })" [disabled]="!canRead(state())">
+              Read own root outcome
+            </button>
+          </article>
+          <article class="card">
+            <p class="eyebrow">PREVIOUSLY CAPTURED FENCE</p>
+            <h3>Fence outcome</h3>
+            <p class="identity">{{ reference.fence }}</p>
+            <strong class="result" [class.warning]="state().fence === 'unknown'">{{
+              state().fence === 'not_read'
+                ? 'Not read'
+                : state().fence === 'recorded'
+                  ? 'Recorded · names this root'
+                  : state().fence === 'wrong_target'
+                    ? 'Different target · blocked'
+                    : state().fence === 'error'
+                      ? 'Read failed · unverified'
+                      : 'Unknown · 404'
+            }}</strong>
+            <p>Its own receipt and the root’s terminal proof must agree.</p>
+            <button (click)="act({ type: 'fence' })" [disabled]="!canRead(state())">
+              Read own fence outcome
+            </button>
+          </article>
+        </div>
+      </section>
+      <section class="card">
+        <h2>3. Review the preserved fence</h2>
+        <p>
+          This is a historical capture reference, not current permission. No arbitrary JSON or
+          substitute command is accepted.
+        </p>
+        <dl>
+          <dt>Recorded API origin</dt>
+          <dd>{{ reference.origin }}</dd>
+          <dt>Cohort</dt>
+          <dd>{{ reference.cohort }}</dd>
+          <dt>Recorded ordinary actor</dt>
+          <dd>{{ reference.actor }}</dd>
+          <dt>Validated capture artifact</dt>
+          <dd>{{ reference.artifact }}</dd>
+          <dt>Exact raw request SHA-256</dt>
+          <dd>{{ reference.rawSha }}</dd>
+        </dl>
+        <p>
+          Only the preserved fence payload is available for private local inspection. No missing
+          checkout payload, token or password is available.
+        </p>
+        <button (click)="act({ type: 'artifact' })" [disabled]="!canRead(state())">
+          Review fixture capture provenance
+        </button>
+        <p>
+          Provenance:
+          {{
+            state().artifact === 'reviewed'
+              ? 'Fixture review passed'
+              : state().artifact === 'invalid'
+                ? 'Digest mismatch · blocked'
+                : 'Not reviewed'
+          }}.
+        </p>
+        @if (state().artifact === 'reviewed') {
+          <details>
+            <summary>Inspect preserved fence payload · staff-private fixture</summary>
+            <pre>{{ preservedFence }}</pre>
+            <p>Historical bytes only. This prototype never sends them.</p>
+          </details>
+        }
+      </section>
+      <section class="card">
+        <h2>4. One captured-fence recovery attempt</h2>
+        <p>
+          Only the preserved fence can be considered. Current Recover and Close access, matching
+          environment and provenance, both Unknown outcomes, an observed empty fresh profile, and a
+          separate reviewed stage are required.
+        </p>
+        @if (state().scenario === 'read_only') {
+          <p class="banner warning">
+            Read-only recovery access. Close permission is absent; no recovery attempt can be
+            enabled.
+          </p>
+        }
+        <label class="check"
+          ><input
+            type="checkbox"
+            [checked]="state().stageReviewed"
+            (change)="act({ type: 'stage', value: $any($event.target).checked })"
+            [disabled]="
+              !canRead(state()) || state().scenario === 'read_only' || state().attempts > 0
+            "
+          />Enable this fixture’s separately reviewed single attempt</label
+        >
+        <button class="primary" (click)="submit()" [disabled]="!canSubmit(state())">
+          Exercise captured fence once · fixture
+        </button>
+        <p>
+          Fixture attempts: {{ state().attempts }}. Delivery: {{ state().delivery }}. A missing
+          response never enables automatic retry.
+        </p>
+      </section>
+    } @else {
+      <section class="card">
+        <h2>Private references withheld</h2>
+        <p>
+          Read current private recovery access before viewing staff reference details or capture
+          provenance.
+        </p>
+      </section>
+    }
+    @if (reconciled(state())) {
+      <section class="card banner">
+        <h2>Server graph reconciled · fixture evidence only</h2>
+        <p>
+          Both own outcomes were read independently. This is not cleanup of the lost browser storage
+          and does not authorize a new observation or checkout.
+        </p>
+      </section>
+    }
+    <footer>
+      <p>
+        No previous browser storage is copied or injected. No pending graph is manufactured. Future
+        environment restoration, genuine recovery execution and positive operations require their
+        own review gates.
+      </p>
+    </footer>
+  }
+</main>
