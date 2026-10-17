@@ -78,4 +78,8 @@ describe('normal centre readiness boundaries',()=>{
     current.set({...person(),id:'different-person'});signedIn.set({...person(),id:'different-person'});api.get.mockResolvedValue({...view(),actor:{user_id:'different-user',person_id:'different-person',viewing_as:false}});await settle();
     late.resolve(outcome(sent.client_uuid,'material',saved()));await writing;expect(page.receipt()).toBeNull();expect(page.detail()?.actor.person_id).not.toBe('manager-person');
   });
+  it('rechecks current private access before history and clears prior input even when history is empty',async()=>{
+    await mount();complete();const redacted=view();redacted.basis=null;redacted.capabilities={...redacted.capabilities,view_private:false,prepare:false,submit:false,approve:false};api.get.mockResolvedValue(redacted);
+    await page.loadHistory();expect(page.draft().source).toBe('');expect(page.detail()?.basis).toBeNull();expect(page.detail()?.capabilities.view_private).toBe(false);expect(page.step()).toBe('history');
+  });
 });
