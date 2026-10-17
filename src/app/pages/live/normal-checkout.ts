@@ -22,6 +22,7 @@ export class NormalCheckoutPage{
  readonly confirmationLive=computed(()=>{this.now();const f=this.model.confirmation();return !!f&&Number.isFinite(Date.parse(f.expires_at))&&Date.parse(f.expires_at)>this.now();});
  readonly canAttest=computed(()=>this.canManage()&&this.model.canAttest()&&this.physicalDeparture()&&!!this.manualSource().trim()&&Array.from(this.manualSource()).length<=2000);
  readonly canCommit=computed(()=>this.canManage()&&this.model.canCheckout()&&this.confirmationLive()&&this.finalReviewed());
+ readonly canPrepareAnother=computed(()=>{const c=this.model.current();return this.enabled&&this.canView()&&this.canManage()&&!this.starting()&&!this.model.busy()&&!this.model.pending()&&!this.model.storageError()&&!!c&&(!!this.model.draft()?.consumed_at||this.model.receipt()?.kind==='checkout')&&c.display.members.some(m=>{const s=c.aggregate.state.stays.find(s=>s.member_id===m.member_id);return s?.state==='present'&&!!s.placement&&!this.lockedMember(m.member_id);});});
  readonly knownEmptyPresentSet=computed(()=>{const c=this.model.current();return !!c&&c.authority.status==='unavailable'&&c.authority.reasons.length>0&&c.authority.reasons.every(r=>r.code==='MEMBER_NOT_PRESENT')&&c.capabilities.checkout===false&&c.counters_complete===true&&c.counter_reads.length===0&&c.counters.length===0&&!c.aggregate.state.stays.some(s=>s.state==='present')&&!c.aggregate.state.transfers.some(t=>t.state==='reserved'||t.state==='in_transit');});
  readonly knownEmptyStatus=computed(()=>this.model.receipt()?.kind==='checkout'?'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.':'No members are currently recorded present. Recorded stays and history remain available.');
  constructor(){
@@ -44,4 +45,5 @@ export class NormalCheckoutPage{
  async attest(){if(this.canAttest())await this.model.attest(this.manualSource());}
  async checkout(){if(this.canCommit())await this.model.checkout();}
  async recover(){if(!this.pendingElsewhere())await this.model.recover();}
+ async prepareAnother(){if(!this.canPrepareAnother())return;this.clearPhysical();await this.model.refresh();}
 }
