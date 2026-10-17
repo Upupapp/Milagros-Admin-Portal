@@ -39,6 +39,18 @@ test('base-tag origin escape is rejected without even fetching configuration', a
   assert.equal(calls + boot, 0);
 });
 
+test('nonloopback HTTP portal is rejected before fetch/bootstrap even with an HTTPS API', async () => {
+  for (const apiBaseUrl of ['/api/v1', 'https://api.test/api/v1']) {
+    let calls = 0, boot = 0;
+    assert.equal(await startConnectedPortal({ baseURI: 'http://portal.test/', portalOrigin: 'http://portal.test', fetchFn: async () => { calls++; return response({ ...valid, apiBaseUrl }); }, bootstrap: async () => { boot++; }, showError: () => {} }), false);
+    assert.equal(calls + boot, 0);
+  }
+});
+
+test('literal loopback HTTP can test the artifact without enabling HTTP deployment hosts', async () => {
+  for (const origin of ['http://localhost:4300', 'http://127.0.0.1:4300', 'http://[::1]:4300']) assert.equal(await startConnectedPortal({ baseURI: origin + '/', portalOrigin: origin, fetchFn: async () => response(valid), bootstrap: async () => {}, showError: () => assert.fail() }), true);
+});
+
 test('configuration timeout cannot later bootstrap or retry', async () => {
   let resolveFetch, boot = 0, calls = 0, error = 0;
   const result = startConnectedPortal({ baseURI: 'https://portal.test/', portalOrigin: 'https://portal.test', timeoutMs: 5, fetchFn: () => { calls++; return new Promise(resolve => { resolveFetch = resolve; }); }, bootstrap: async () => { boot++; }, showError: () => { error++; } });

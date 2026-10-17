@@ -58,6 +58,7 @@ export async function startConnectedPortal(options: {
   try {
     const url = new URL('portal-config.json', options.baseURI);
     if (url.origin !== options.portalOrigin || !['https:', 'http:'].includes(url.protocol)) throw Error('CONFIG_INVALID');
+    if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw Error('CONFIG_INVALID');
     const config = await loadPortalConfig(url, options.fetchFn, options.timeoutMs);
     const identity = new URL(config.apiBaseUrl, options.portalOrigin).href;
     await options.bootstrap(config, identity);

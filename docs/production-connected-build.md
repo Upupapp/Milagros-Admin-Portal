@@ -19,6 +19,8 @@ Output: `dist/production-connected/browser/`. The target enables optimization, h
 
 ## Serve and verify locally or in approved staging
 
+The browser directory includes the extracted `3rdpartylicenses.txt`; its bytes are part of the artifact manifest and must stay with the distributed files. Startup enforces HTTPS for the portal origin. HTTP is permitted only for literal localhost,127.0.0.1 or[::1] for local artifact checks; a nonloopback HTTP host is rejected before configuration fetch or app startup, even when the API URL uses HTTPS.
+
 Serve the complete browser directory over HTTP for a loopback test or HTTPS for the approved host. Configure SPA fallback for portal routes. Route `/api/v1/*` to the approved backend **before** applying SPA fallback when using the relative URL. Serve `portal-config.json` as application/json, without redirects and with Cache-Control:no-store; a missing file must remain an error rather than masquerading as a successful API or HTML page. HTML/config/build metadata must not be held in immutable caches; content-hashed application assets may be cached. The Netlify header examples cover config/build metadata, but its default build command is still the existing demo build; no hosting destination or deployment command is changed automatically.
 
 On a subpath, use the correct Angular base href for the served artifact. Configuration resolves from document.baseURI on the same portal origin. The relative API root `/api/v1` intentionally remains at the host root, so configure that proxy separately. Cross-origin HTTPS APIs need an approved backend CORS policy and hosting connect-src policy. No bypass proxy or generic credential-forwarding gateway is provided by the static artifact.

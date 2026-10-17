@@ -1,7 +1,7 @@
 // Explicit local artifact preparation only. Never provisions, uploads or deploys.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, readdirSync, lstatSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, lstatSync, copyFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -20,6 +20,10 @@ execFileSync(process.execPath, [join(root, 'node_modules/@angular/cli/bin/ng.js'
 assert.equal(git('rev-parse', 'HEAD'), revision, 'Source revision changed during build');
 assert.equal(git('status', '--porcelain'), '', 'Source changed during build');
 const output = resolve(root, 'dist/production-connected/browser');
+// Angular emits extracted notices beside browser/. Include them in the distributable itself.
+const licenses = resolve(root, 'dist/production-connected/3rdpartylicenses.txt');
+assert(lstatSync(licenses).isFile(), 'Extracted dependency license notice is required');
+copyFileSync(licenses, join(output, '3rdpartylicenses.txt'));
 writeFileSync(join(output, 'portal-config.json'), JSON.stringify(config, null, 2) + '\n');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const files = {};
@@ -32,7 +36,7 @@ function walk(directory, prefix = '') {
   }
 }
 walk(output);
-assert(files['index.html'] && files['portal-config.json']);
+assert(files['index.html'] && files['portal-config.json'] && files['3rdpartylicenses.txt']);
 assert(Object.keys(files).some(name => /^main-[A-Za-z0-9]+\.js$/.test(name)), 'Hashed entry artifact required');
 const manifest = { schemaVersion: 1, buildTarget: 'production-connected', sourceRevision: revision, sourceTree: tree, nodeVersion: process.versions.node, lockfileSha256: sha(readFileSync(join(root, 'package-lock.json'))), configSha256: files['portal-config.json'], files, deploymentPerformed: false };
 writeFileSync(join(output, 'portal-build.json'), JSON.stringify(manifest, null, 2) + '\n');
