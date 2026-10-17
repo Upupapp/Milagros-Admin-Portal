@@ -108,6 +108,19 @@
               "browser": "src/main.preserved-fence-command.ts",
               "extractLicenses": false,
               "optimization": false
+            },
+            "reload-recovery-read": {
+              "optimization": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "with": "src/environments/environment.api.ts",
+                  "replace": "src/environments/environment.ts"
+                }
+              ],
+              "extractLicenses": false,
+              "index": "src/index.reload-recovery-read.html",
+              "browser": "src/main.reload-recovery-read.ts"
             }
           },
           "defaultConfiguration": "production"
@@ -136,6 +149,9 @@
             },
             "preserved-fence-command": {
               "buildTarget": "milagros-admin-portal:build:preserved-fence-command"
+            },
+            "reload-recovery-read": {
+              "buildTarget": "milagros-admin-portal:build:reload-recovery-read"
             }
           },
           "defaultConfiguration": "api"

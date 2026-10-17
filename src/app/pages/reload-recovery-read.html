@@ -1,0 +1,181 @@
+<main>
+  <header>
+    <p class="eyebrow">MILAGROS / READ-ONLY RECOVERY</p>
+    <h1>Read preserved recovery outcomes after reload</h1>
+    <p class="banner">
+      Read-only review. No recovery command, checkout or automatic replay is available.
+    </p>
+  </header>
+  @if (!available) {
+    <section class="card">
+      <h2>Read-only review unavailable</h2>
+      <p>
+        The reviewed local API origin and finite read stage are required. No request has started.
+      </p>
+    </section>
+  } @else {
+    <section class="status-grid" aria-label="Separate recovery facts">
+      <article class="card">
+        <h2>Old browser storage</h2>
+        <p>Unavailable — not certified clean.</p>
+        <p>These reads cannot restore or clean the lost browser profile.</p>
+      </article>
+      <article class="card">
+        <h2>Fresh profile keys</h2>
+        <p>{{ fresh() }}</p>
+        <button (click)="observeFresh()" [disabled]="!observation() || busy()">
+          Observe this profile’s recovery keys
+        </button>
+      </article>
+      <article class="card">
+        <h2>Named server graph</h2>
+        <p>
+          {{
+            observation()?.named_server_graph === 'RECONCILED_NAMED_TARGET_ONLY'
+              ? 'Reconciled named target only'
+              : 'Unresolved'
+          }}
+        </p>
+        <p>Old-storage cleanup and positive checkout remain unavailable.</p>
+      </article>
+    </section>
+    <section class="card">
+      <h2>1. Sign in for this document</h2>
+      <p>
+        A reload discards this page’s local session and private results. It does not cancel a
+        previously sent request or authorize another command.
+      </p>
+      @if (!authAttempted()) {
+        <form (ngSubmit)="signIn()">
+          <label
+            >Password<input
+              name="password"
+              type="password"
+              autocomplete="off"
+              maxlength="128"
+              required
+              [(ngModel)]="password" /></label
+          ><button type="submit" [disabled]="!password || busy()">
+            Sign in once for read-only review
+          </button>
+        </form>
+      }
+      <p role="status" aria-live="polite">{{ notice() }}</p>
+      <button (click)="clear()">End this local session</button>
+      <p>Credentials stay in RAM. Ending locally does not revoke the server session.</p>
+    </section>
+    <section class="card">
+      <h2>2. Read both independent outcomes</h2>
+      <p>
+        The verifier checks current permission and canonical/history scope privately, then reads
+        each exact own reference. Only redacted receipt facts appear here.
+      </p>
+      <button (click)="read()" [disabled]="!authenticated() || busy() || readAttempted()">
+        Read current root and fence outcomes
+      </button>
+      <p>
+        Observed View/history and Recover/Close grants are data about this read; they do not release
+        a command.
+      </p>
+    </section>
+    @if (observation(); as observed) {
+      <section class="card">
+        <h2>Current read facts</h2>
+        <dl>
+          <dt>Verified at</dt>
+          <dd>{{ observed.verified_at }}</dd>
+          <dt>View expires at</dt>
+          <dd>{{ observed.view_expires_at }}</dd>
+          <dt>Current scope checked at</dt>
+          <dd>{{ observed.current_scope.checked_at }}</dd>
+          <dt>Canonical/history checked at</dt>
+          <dd>{{ observed.current_scope.canonical_history_checked_at }}</dd>
+          <dt>API origin</dt>
+          <dd>{{ observed.api_origin }}</dd>
+          <dt>Actor</dt>
+          <dd>{{ observed.actor_user_id }} / {{ observed.acting_person_id }}</dd>
+        </dl>
+        <p>
+          The current read expires within 30 seconds. Original receipt timestamps below may be older
+          and remain unchanged.
+        </p>
+      </section>
+      <section class="card">
+        <h2>Immutable originals and current reads</h2>
+        <div class="grid">
+          <article class="result">
+            <h3>Original checkout root</h3>
+            <p>{{ observed.references.root.client_uuid }}</p>
+            <p>{{ observed.references.root.read_state }}</p>
+            @if (observed.references.root.read_state === 'VERIFIED') {
+              <dl>
+                <dt>Original state</dt>
+                <dd>{{ observed.references.root.original.state }}</dd>
+                <dt>Original recorded at</dt>
+                <dd>{{ observed.references.root.original.recorded_at }}</dd>
+                <dt>Definitive nonexecution</dt>
+                <dd>Verified for this root</dd>
+                <dt>Current read time</dt>
+                <dd>{{ observed.references.root.current.server_time }}</dd>
+                <dt>Current aggregate version</dt>
+                <dd>{{ observed.references.root.current.aggregate_version }}</dd>
+              </dl>
+            } @else {
+              <p>Unknown does not establish execution or nonexecution.</p>
+            }
+          </article>
+          <article class="result">
+            <h3>Preserved fence</h3>
+            <p>{{ observed.references.fence.client_uuid }}</p>
+            <p>{{ observed.references.fence.read_state }}</p>
+            @if (observed.references.fence.read_state === 'VERIFIED') {
+              <dl>
+                <dt>Original state</dt>
+                <dd>{{ observed.references.fence.original.state }}</dd>
+                <dt>Original recorded at</dt>
+                <dd>{{ observed.references.fence.original.recorded_at }}</dd>
+                <dt>Original target</dt>
+                <dd>
+                  {{ observed.references.fence.original.result.target_uuid }} /
+                  {{ observed.references.fence.original.result.target_kind }}
+                </dd>
+                <dt>Original settlement</dt>
+                <dd>{{ observed.references.fence.original.result.settlement }}</dd>
+                <dt>Current read time</dt>
+                <dd>{{ observed.references.fence.current.server_time }}</dd>
+                <dt>Current aggregate version</dt>
+                <dd>{{ observed.references.fence.current.aggregate_version }}</dd>
+              </dl>
+            } @else {
+              <p>Unknown or a single receipt cannot settle both named references.</p>
+            }
+          </article>
+        </div>
+        @if (observed.named_server_graph === 'RECONCILED_NAMED_TARGET_ONLY') {
+          <h3>Named server graph reconciled</h3>
+          <p>
+            Both exact originals were read independently. Lost storage remains unavailable; this
+            does not satisfy the old cleanup gate or release last-member checkout.
+          </p>
+        }
+      </section>
+    } @else {
+      <section class="card">
+        <h2>Private outcome details withheld</h2>
+        <p>
+          A fresh ordinary session and verified current read are required in this document. No
+          previous result is restored automatically.
+        </p>
+      </section>
+    }
+    <section class="card">
+      <h2>3. Reload and read again explicitly</h2>
+      <p>
+        Reload this document to discard the local session and private results. The new document
+        starts empty. Sign in again and request a new read; neither sign-in nor lookup runs
+        automatically.
+      </p>
+      <button (click)="reload()">Reload this page</button>
+    </section>
+  }
+</main>
