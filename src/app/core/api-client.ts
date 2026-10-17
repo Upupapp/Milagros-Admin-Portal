@@ -82,6 +82,8 @@ export interface RequestOptions {
   anonymous?: boolean;
   /** Internal: this is already the retry after a refresh. */
   retried?: boolean;
+  /** Accountable commands may require explicit recovery instead of a POST retry after a 401. */
+  retryUnauthorized?: boolean;
   signal?: AbortSignal;
 }
 
@@ -178,9 +180,9 @@ export class ApiClient {
     const err = await toApiError(res);
     if (res.status === 401 && token) {
       // The token changed while this call was out (another call refreshed it): just try again with the new one.
-      if (!opts.retried && this.token() && this.token() !== token) return this.request<T>(method, path, { ...opts, retried: true });
+      if (opts.retryUnauthorized !== false && !opts.retried && this.token() && this.token() !== token) return this.request<T>(method, path, { ...opts, retried: true });
       // Otherwise renew once (shared) and try again; a refresh that fails ends the session.
-      if (!opts.retried && this.refreshSession && (await this.refreshOnce())) return this.request<T>(method, path, { ...opts, retried: true });
+      if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.refreshOnce())) return this.request<T>(method, path, { ...opts, retried: true });
       // Any 401 that is left means the session is over (expired, revoked, disabled).
       this.onUnauthorized(err);
     }
