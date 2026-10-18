@@ -1,4 +1,5 @@
 import type {Current,ExistingTransferSelection,Options,Phase,TransferState} from './normal-transfer-types';
+import {canonicalCheckoutJSON} from './normal-checkout-model';
 
 export interface TransferMemberChoice {
   id:string;
@@ -50,7 +51,7 @@ export function counterText(value:number|null|undefined):string {
 /** Check completeness and exact server bindings before presenting a commit review. */
 export function selectionMatchesOptions(options:Options,selection:ExistingTransferSelection,phase:Phase,current:Current):boolean {
   if(options.contract!=='S06-TRANSFER-1'||options.phase!==phase||selection.phase!==phase||
-    !options.counters_complete||options.authority.status!=='available'||!current.counters_complete||current.authority.status!=='available'||
+    !options.counters_complete||options.authority.status!=='available'||!current.counters_complete||
     selection.aggregate_id!==options.aggregate_id||selection.aggregate_version!==options.aggregate_version||
     current.aggregate.id!==options.aggregate_id||current.aggregate.version!==options.aggregate_version||
     selection.source.centre_id===selection.destination.centre_id||
@@ -87,20 +88,37 @@ export function selectionMatchesOptions(options:Options,selection:ExistingTransf
 
   const bindings=selection.sources;
   const affected=new Set([selection.source.centre_id,selection.destination.centre_id]);
-  for(const stay of current.aggregate.state.stays)if(stay.placement)affected.add(stay.placement.centre_id);
+  const alreadyAffected=new Set<string>();
+  for(const stay of current.aggregate.state.stays)if(stay.placement){affected.add(stay.placement.centre_id);alreadyAffected.add(stay.placement.centre_id);}
   for(const transfer of current.aggregate.state.transfers)if(transfer.state==='reserved'||transfer.state==='in_transit') {
     affected.add(transfer.source.centre_id);affected.add(transfer.destination.centre_id);
+    alreadyAffected.add(transfer.source.centre_id);alreadyAffected.add(transfer.destination.centre_id);
   }
   if(!bindings.length||bindings.length>100||new Set(bindings.map(binding=>binding.centre_id)).size!==bindings.length||
     bindings.length!==affected.size||bindings.some(binding=>!affected.has(binding.centre_id))||
-    bindings.length!==options.counter_reads.length||bindings.length!==options.counters.length)return false;
+    options.counter_reads.some(read=>!bindings.some(binding=>binding.centre_id===read.centre_id))||
+    options.counters.length!==options.counter_reads.length)return false;
   return bindings.every(binding=>{
     const read=options.counter_reads.find(candidate=>candidate.centre_id===binding.centre_id);
     const result=options.counters.find(candidate=>candidate.centre_id===binding.centre_id);
     const currentRead=current.counter_reads.find(candidate=>candidate.centre_id===binding.centre_id);
-    return read?.status==='current'&&currentRead?.status==='current'&&!!result&&
+    // Current covers the family's existing references. Options additionally binds a newly chosen destination.
+    const currentMatches=!alreadyAffected.has(binding.centre_id)||currentRead?.status==='current'&&
       currentRead.binding.counter_id===binding.counter_id&&currentRead.binding.opening_generation===binding.opening_generation&&
-      currentRead.binding.counter_version===binding.counter_version&&currentRead.binding.population_hash===binding.population_hash&&
+      currentRead.binding.counter_version===binding.counter_version&&currentRead.binding.population_hash===binding.population_hash;
+    if(!read){
+      // Reserve options' CounterView covers existing family references. Each candidate's exact
+      // positive admission binding and scoped displayed counts cover its additional destination.
+      if(phase!=='reserve'||alreadyAffected.has(binding.centre_id)||binding.centre_id!==selection.destination.centre_id||!currentMatches)return false;
+      const centre=options.items.find(item=>item.centre_id===binding.centre_id),room=centre?.rooms.find(item=>item.room_id===selection.destination.room_id),counts=centre?.counts,roomCounts=counts?.rooms.find(item=>item.room_id===selection.destination.room_id);
+      return !!centre?.available&&!!room?.available&&!!room.selection&&!!counts&&!!roomCounts&&
+        canonicalCheckoutJSON(room.selection)===canonicalCheckoutJSON(selection)&&
+        ['present','present_families','reserved','reserved_families'].every(key=>{
+          const name=key as 'present'|'present_families'|'reserved'|'reserved_families';
+          return Number.isSafeInteger(counts[name])&&counts[name]>=0&&Number.isSafeInteger(roomCounts[name])&&roomCounts[name]>=0&&room[name]===roomCounts[name];
+        });
+    }
+    return read?.status==='current'&&currentMatches&&!!result&&
       read.binding.counter_id===binding.counter_id&&read.binding.opening_generation===binding.opening_generation&&
       read.binding.counter_version===binding.counter_version&&read.binding.population_hash===binding.population_hash&&
       result.opening_generation===binding.opening_generation&&result.counter_version===binding.counter_version;

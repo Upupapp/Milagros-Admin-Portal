@@ -10,7 +10,7 @@ export class NormalTransferApi {
   private readonly root='/staff/normal-transfer';
 
   context(signal?:AbortSignal) {
-    return this.client.get<Transfer.Context>(this.root+'/context',{signal});
+    return this.client.get<Transfer.Context>(this.root+'/context',{query:{contract:NORMAL_TRANSFER_CONTRACT},signal});
   }
 
   current(aggregateId:string,signal?:AbortSignal) {
