@@ -35,7 +35,11 @@
               }
               @if(transfer.state==='in_transit') {<button type="button" [disabled]="model.locked()||!transfer.capabilities.receive.allowed" (click)="review(transfer.id,'receive')">Prepare destination receipt</button>}
             </div>
-            @for(reason of transfer.capabilities[model.phase()==='receive'?'receive':model.phase()==='cancel'?'cancel':'depart'].reasons;track $index){<p class="hint">{{reason.detail}}</p>}
+            @if(transfer.state==='reserved'){
+              @for(reason of transfer.capabilities.depart.reasons;track $index){<p class="hint">Departure: {{reason.detail}}</p>}
+              @for(reason of transfer.capabilities.cancel.reasons;track $index){<p class="hint">Cancellation: {{reason.detail}}</p>}
+            }
+            @if(transfer.state==='in_transit'){@for(reason of transfer.capabilities.receive.reasons;track $index){<p class="hint">Destination receipt: {{reason.detail}}</p>}}
           </article>
         } @empty {<p>No transfer has been recorded for this family.</p>}
         @if(current.transfers.length||model.phase()!=='reserve'){<button type="button" [disabled]="model.locked()||!current.capabilities.reserve.allowed" (click)="model.prepareReservation()">Prepare another reservation</button>}
