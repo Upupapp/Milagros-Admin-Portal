@@ -1,0 +1,20 @@
+import {Component,computed,effect,input,output,signal,untracked} from '@angular/core';
+import {DatePipe} from '@angular/common';import {FormsModule} from '@angular/forms';
+import {blankRuleDraft,completeRuleMaterial,ruleDraftProblems} from '../core/relief-rule-editor';import type {RuleEditorContext,RuleEditorDraft} from '../core/relief-rule-editor';
+export type RuleEditorIntent={kind:'save';draft:RuleEditorDraft;expected_version:number;expected_material_version:number}|{kind:'publish';expected_version:number;expected_material_version:number;reviewed_material_hash:string}|{kind:'revoke';expected_version:number;reason:string}|{kind:'refresh'|'recover'|'compare'};
+@Component({selector:'app-relief-rule-editor',imports:[DatePipe,FormsModule],templateUrl:'./relief-rule-editor.html',styleUrl:'./relief-rule-editor.css'})
+export class ReliefRuleEditor {
+ readonly context=input.required<RuleEditorContext>();readonly busy=input(false);readonly error=input('');readonly uncertain=input('');readonly conflict=input(false);
+ readonly action=output<RuleEditorIntent>();readonly draft=signal<RuleEditorDraft>(blankRuleDraft());readonly dirty=signal(false);readonly reviewed=signal(false);readonly revokeReason=signal('');readonly changed=signal(false);
+ readonly problems=computed(()=>ruleDraftProblems(this.draft(),this.context()));readonly material=computed(()=>completeRuleMaterial(this.draft(),this.context()));
+ readonly locked=computed(()=>this.busy()||!!this.uncertain()||this.conflict()||this.changed()||!this.context().assignment);
+ readonly canPublish=computed(()=>!this.locked()&&!this.dirty()&&this.reviewed()&&this.context().capabilities.publish&&this.context().record?.state==='draft'&&/^[a-f0-9]{64}$/.test(this.context().record?.reviewed_material_hash??'')&&this.context().record?.missing.length===0&&this.problems().length===0);
+ private baseline='';
+ constructor(){effect(()=>{const context=this.context(),stamp=JSON.stringify([context.program.key,context.record,context.assignment,context.capabilities]);untracked(()=>{if(stamp===this.baseline)return;this.reviewed.set(false);if(this.baseline&&this.dirty()){this.changed.set(true);return;}this.baseline=stamp;this.draft.set(structuredClone(context.record?.draft??blankRuleDraft()));this.dirty.set(false);this.revokeReason.set('');this.changed.set(false);});});effect(()=>{this.busy();this.uncertain();this.conflict();untracked(()=>this.reviewed.set(false));});}
+ update(key:keyof RuleEditorDraft,value:string){if(this.locked()||!this.context().capabilities.save)return;this.draft.update(draft=>({...draft,[key]:value}));this.dirty.set(true);this.reviewed.set(false);}
+ adopt(){if(this.busy()||this.uncertain()||this.conflict())return;const context=this.context();this.baseline=JSON.stringify([context.program.key,context.record,context.assignment,context.capabilities]);this.draft.set(structuredClone(context.record?.draft??blankRuleDraft()));this.dirty.set(false);this.changed.set(false);this.reviewed.set(false);this.revokeReason.set('');}
+ save(){if(this.locked()||!this.context().capabilities.save||!this.dirty())return;this.action.emit({kind:'save',draft:structuredClone(this.draft()),expected_version:this.context().record?.version??0,expected_material_version:this.context().record?.material_version??0});}
+ publish(){const record=this.context().record;if(!this.canPublish()||!record?.reviewed_material_hash)return;this.action.emit({kind:'publish',expected_version:record.version,expected_material_version:record.material_version,reviewed_material_hash:record.reviewed_material_hash});}
+ revoke(){const record=this.context().record;if(this.locked()||!this.context().capabilities.revoke||record?.state!=='published'||!this.reviewed()||!this.revokeReason().trim()||this.revokeReason().length>2000)return;this.action.emit({kind:'revoke',expected_version:record.version,reason:this.revokeReason().trim()});}
+ checked(event:Event){return(event.target as HTMLInputElement).checked;}
+}

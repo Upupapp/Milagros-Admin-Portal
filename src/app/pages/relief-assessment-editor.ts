@@ -1,0 +1,30 @@
+import {Component,computed,effect,input,output,signal,untracked} from '@angular/core';import {DatePipe} from '@angular/common';import {FormsModule} from '@angular/forms';
+import {exactDecimalValid} from '../core/relief-stock-api';import type {Unit} from '../core/relief-stock-api';import type {EligibilityResult,MapIntakeForAssessment} from '../core/relief-program-proposal';
+
+/** UI-owned labelled options. Exact normal transport is coordinated separately with backend. */
+export interface ReliefAssessmentContext {
+ request:{id:string;version:number;family_label:string;need:string;stage:'requested'|'under_review'};
+ actor_label:string;assignment:{id:string;version:number;label:string}|null;
+ programs:{key:string;label:string;rule_id:string;rule_version:number;cycle:{id:string;label:string};items:{id:string;label:string;unit:Unit}[]}[];
+ mapped:{program_key:string;rule_version:number;cycle_id:string;item_id:string;unit:Unit;quantity:string}|null;
+ identity:{status:'current'|'needs_verification';source_label:string|null;checked_at:string|null;reasons:string[]};
+ coverage:{status:'current'|'unknown'|'overlap'|'changed';includes_family_and_centre:boolean;binding:string|null;checked_at:string|null;reasons:string[];entries:{id:string;target_label:string;target_kind:'family'|'person'|'centre';quantity:string;unit_code:string;stage:string}[]};
+ evaluation:(EligibilityResult&{binding:string})|null;
+ capabilities:{map:boolean;evaluate:boolean;reasons:string[]};server_time:string;
+}
+export type AssessmentEditorIntent={kind:'map';fields:Omit<MapIntakeForAssessment,'contract'|'client_uuid'|'attempt_id'>}|{kind:'evaluate'|'refresh'|'compare'|'recover'};
+@Component({selector:'app-relief-assessment-editor',imports:[DatePipe,FormsModule],templateUrl:'./relief-assessment-editor.html',styleUrl:'./relief-rule-editor.css'})
+export class ReliefAssessmentEditor {
+ readonly context=input.required<ReliefAssessmentContext>();readonly busy=input(false);readonly uncertain=input('');readonly conflict=input(false);readonly error=input('');readonly action=output<AssessmentEditorIntent>();
+ readonly programKey=signal('');readonly itemId=signal('');readonly quantity=signal('');readonly reviewed=signal(false);
+ readonly program=computed(()=>this.context().programs.find(program=>program.key===this.programKey())??null);
+ readonly item=computed(()=>this.program()?.items.find(item=>item.id===this.itemId())??null);
+ readonly locked=computed(()=>this.busy()||!!this.uncertain()||this.conflict()||!this.context().assignment);
+ readonly valid=computed(()=>!!this.program()&&!!this.item()&&exactDecimalValid(this.quantity(),this.item()!.unit.precision));
+ constructor(){effect(()=>{this.context();this.uncertain();this.conflict();untracked(()=>{this.programKey.set('');this.itemId.set('');this.quantity.set('');this.reviewed.set(false);});});}
+ chooseProgram(value:string){if(this.locked())return;this.programKey.set(value);this.itemId.set('');this.quantity.set('');this.reviewed.set(false);}
+ chooseItem(value:string){if(this.locked())return;this.itemId.set(value);this.quantity.set('');this.reviewed.set(false);}
+ map(){const c=this.context(),program=this.program(),item=this.item();if(this.locked()||!c.capabilities.map||!this.valid()||!this.reviewed()||!program||!item)return;this.action.emit({kind:'map',fields:{intake_id:c.request.id,expected_intake_version:c.request.version,program_key:program.key,expected_rule_version:program.rule_version,cycle_id:program.cycle.id,lines:[{item_id:item.id,unit:structuredClone(item.unit),quantity:this.quantity()}]}});}
+ evaluate(){if(this.locked()||!this.context().capabilities.evaluate||!this.context().mapped)return;this.action.emit({kind:'evaluate'});}
+ checked(event:Event){return(event.target as HTMLInputElement).checked;}
+}

@@ -1,8 +1,8 @@
 import type {ReliefRequestRecord} from './relief-api';
 
 /** Presentation contract only. Wire DTOs and operational authority remain coordinated with backend. */
-export type DistributionPhase=ReliefRequestRecord['phase'];
-export type DistributionStep='program'|'request'|'verification'|'approval'|'reservation'|'handover'|'receipt'|'history';
+export type DistributionPhase=ReliefRequestRecord['phase']|'requested'|'under_review'|'released'|'delivery_recorded'|'declined';
+export type DistributionStep='program'|'request'|'verification'|'approval'|'reservation'|'handover'|'delivery'|'receipt'|'history';
 export interface DistributionEvidence {
   status:'not_supplied'|'current'|'changed'|'unavailable';
   reference:string|null;revision:string|null;checked_at:string|null;reasons:string[];
@@ -20,8 +20,8 @@ export interface DistributionView {
   coverage:{status:'unknown'|'current'|'overlap'|'changed';includes_family_and_centre:boolean;checked_at:string|null;source:string|null;entries:{label:string;target_kind:'family'|'centre';phase:DistributionPhase;quantity:string;unit_code:string;reference:string}[];reasons:string[]};
   stock:{status:'current'|'unknown'|'changed';on_hand:string|null;reserved:string|null;available:string|null;lot_version:number|null;expiry_label:string;source:string|null};
   rules:{reservation_lifetime:string|null;cancellation:string|null;stock_expiry:string|null;actor_separation:string|null;variance:string|null};
-  actions:Record<'submit'|'verify'|'approve'|'reserve'|'release'|'receive',{allowed:boolean;reasons:string[];requires_note:boolean;requires_physical:boolean}>;
-  receipt:{issued:string;received:string|null;damaged:string|null;missing:string|null;unit_code:string;variance_source:string|null;resolution:string|null}|null;
+  actions:Record<'submit'|'verify'|'approve'|'decline'|'reserve'|'release'|'deliver'|'receive',{allowed:boolean;reasons:string[];requires_note:boolean;requires_physical:boolean}>;
+  receipt:{issued:string;received:string|null;usable?:string|null;damaged:string|null;missing:string|null;unit_code:string;variance_source:string|null;resolution:string|null}|null;
   history:{id:string;label:string;recorded_at:string;actor_label:string;source:string;quantity:string|null;unit_code:string|null}[];
 }
 
@@ -29,11 +29,11 @@ export const distributionSteps:{key:DistributionStep;label:string}[]=[
   {key:'program',label:'Program rules'},
   {key:'request',label:'Request'},{key:'verification',label:'Identity and coverage'},
   {key:'approval',label:'Authorized decision'},{key:'reservation',label:'Stock reservation'},
-  {key:'handover',label:'Release and handover'},{key:'receipt',label:'Receipt and variance'},
+  {key:'handover',label:'Release and handover'},{key:'delivery',label:'Delivery record'},{key:'receipt',label:'Receipt and variance'},
   {key:'history',label:'History'},
 ];
 export function distributionPhaseLabel(phase:DistributionPhase):string {
-  return {draft:'Draft',submitted:'Submitted',approved:'Approved',reserved:'Reserved',in_transit:'In transit',received:'Received',distributed:'Distributed',cancelled:'Cancelled'}[phase];
+  return {draft:'Draft',submitted:'Submitted',requested:'Requested',under_review:'Under review',approved:'Approved',reserved:'Reserved',released:'Released',delivery_recorded:'Delivery recorded',declined:'Declined',in_transit:'In transit',received:'Received',distributed:'Distributed',cancelled:'Cancelled'}[phase];
 }
 export const quantityLabel=(quantity:DistributionQuantity|null):string=>quantity?.text===null||!quantity?'Not established':quantity.text+' '+quantity.unit_code;
 export const stockValue=(value:string|null)=>value===null?'Unknown':value;
