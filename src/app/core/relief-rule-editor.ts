@@ -14,9 +14,10 @@ export interface RuleEditorDraft {
 export interface RuleEditorContext {
  program:{key:string;label:string};actor:{person_id:string;label:string};assignment:{id:string;version:number;label:string}|null;
  eligibility:{key:string;label:string;service_version:number;window_version:number}[];
- cycles:{id:string;label:string}[];items:{id:string;label:string;unit:RuleMaterial['items'][number]['unit']}[];
+ cycles:{id:string;label:string;active?:boolean}[];items:{id:string;label:string;unit:RuleMaterial['items'][number]['unit'];active?:boolean}[];
  record:{id:string;version:number;material_version:number;state:'draft'|'published'|'revoked';
-  reviewed_material_hash:string|null;draft:RuleEditorDraft|null;missing:string[];published_at:string|null}|null;
+  reviewed_material_hash:string|null;draft:RuleEditorDraft|null;missing:string[];published_at:string|null;
+  active?:{revision:number;material_hash:string;published_at:string;item_label:string|null;quantity:string;unit_code:string;quantity_kind:'exact'|'maximum'}|null}|null;
  capabilities:{save:boolean;publish:boolean;revoke:boolean;reasons:string[]};
  history:{id:string;actor_label:string;action:string;recorded_at:string;rule_version:number;outcome:string}[];
  server_time:string;
@@ -26,8 +27,8 @@ export const ruleChoices=(draft:RuleEditorDraft)=>draft.citizenQuantities.split(
 export function ruleDraftProblems(draft:RuleEditorDraft,context:RuleEditorContext):string[]{
  const problems:string[]=[],item=context.items.find(item=>item.id===draft.item);
  if(!context.eligibility.some(source=>source.key===draft.eligibility))problems.push('Choose a current published eligibility source.');
- if(!context.cycles.some(cycle=>cycle.id===draft.cycle))problems.push('Choose the program cycle.');
- if(!item)problems.push('Choose a current item and unit.');
+ if(!context.cycles.some(cycle=>cycle.id===draft.cycle&&cycle.active!==false))problems.push('Choose the current program cycle.');
+ if(!item||item.active===false)problems.push('Choose a current item and unit.');
  if(!draft.quantityKind)problems.push('Choose exact allocation or maximum quantity.');
  if(!item||!exactDecimalValid(draft.quantity,item.unit.precision))problems.push('Enter a positive exact quantity in the selected item precision.');
  if(!draft.citizenSelectable)problems.push('Choose whether this item is publicly selectable.');

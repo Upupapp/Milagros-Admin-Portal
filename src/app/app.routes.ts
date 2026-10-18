@@ -13,6 +13,8 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      ...['program-rules','program-rules/:programKey'].map((path):Routes[number]=>({path:'sakuna/relief-and-logistics/'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics'},title:'Relief program rules · Milagros Admin',loadComponent:()=>import('./pages/live/relief-program-rules').then(m=>m.ReliefProgramRulesPage)})),
+      {path:'sakuna/relief-and-logistics/needs/:id/assessment',pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics'},title:'Relief assessment · Milagros Admin',loadComponent:()=>import('./pages/live/relief-operation').then(m=>m.ReliefOperationPage)},
       {path:'sakuna/relief-and-logistics/assessment-preview',canMatch:[()=>inject(API_CONFIG).mode==='local'],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics'},title:'Generated assessment screen review · Milagros Admin',loadComponent:()=>import('./pages/relief-assessment-preview').then(m=>m.ReliefAssessmentPreview)},
       {path:'sakuna/relief-and-logistics/program-rules-preview',canMatch:[()=>inject(API_CONFIG).mode==='local'],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics'},title:'Generated program rule review · Milagros Admin',loadComponent:()=>import('./pages/relief-rule-preview').then(m=>m.ReliefRulePreview)},
       {path:'access/admin-users/:personId/relief-intake-assignments',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'access',sub:'admin-users'},title:'Relief review assignments · Milagros Admin',loadComponent:()=>import('./pages/live/relief-intake-assignments').then(m=>m.ReliefIntakeAssignmentsPage)},
