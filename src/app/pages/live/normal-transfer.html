@@ -1,0 +1,107 @@
+<main class="transfer-page">
+  <header class="page-heading">
+    <div><p class="eyebrow">MILAGROS / Recorded evacuation stays</p><h1>Transfer selected family members</h1>
+      <p>Reserve a destination, record physical departure, then record receipt at the destination.</p></div>
+    <nav aria-label="Transfer navigation"><a [routerLink]="['/sakuna/evacuee-monitoring/family',aggregateId()]">Back to family registry</a><a routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></nav>
+  </header>
+
+  @if (!enabled) {<p class="notice" role="status">Transfer records are unavailable in this environment.</p>}
+  @else if (!canView()) {<p class="notice" role="status">Use your own authorized staff account to view and manage transfer records.</p>}
+  @else {
+    @if (starting()||model.busy()) {<p role="status" aria-live="polite">Checking current transfer records…</p>}
+    @if (model.error()) {<p class="error" role="alert">{{model.error()}}</p>}
+    @if (model.storageError()) {<p class="error" role="alert">The saved recovery reference could not be verified. Keep it and contact your coordinator before starting another command.</p>}
+    @if (model.pending(); as pending) {
+      <section class="card warning"><h2>Check the saved command outcome</h2><p>The response was not confirmed. Check this original command before trying another action.</p>
+        <p>Own command reference <code>{{pending.uuid}}</code></p>
+        @if (pendingElsewhere()) {<a [routerLink]="['/sakuna/evacuee-monitoring/transfer',pending.aggregate_id]">Open the family for this recovery</a>}
+        @else {<button type="button" [disabled]="model.busy()" (click)="model.recover()">Check original result</button>}
+      </section>
+    }
+    @if (model.current(); as current) {
+      <section class="card summary"><div><h2>{{current.display.family_name}}</h2><p>Family revision {{current.aggregate.version}} · Last checked {{current.server_time|date:'medium'}}</p></div>
+        <button type="button" [disabled]="model.busy()||!!model.pending()" (click)="refresh()">Refresh current records</button>
+      </section>
+
+      <section class="card"><h2>Recorded transfers</h2>
+        @for (transfer of current.transfers; track transfer.id) {
+          <article class="transfer-record"><h3>{{transfer.source.centre_label}} → {{transfer.destination.centre_label}}</h3>
+            <p>{{stateText(transfer.state)}}</p><p>{{transfer.member_ids.length}} selected people · {{transfer.source.room_label}} → {{transfer.destination.room_label}}</p>
+            <ul>@for(id of transfer.member_ids;track id){<li>{{memberName(id)}}</li>}</ul>
+            <div class="actions">
+              @if(transfer.state==='reserved') {
+                <button type="button" [disabled]="model.locked()||!transfer.capabilities.depart.allowed" (click)="review(transfer.id,'depart')">Prepare departure</button>
+                <button type="button" [disabled]="model.locked()||!transfer.capabilities.cancel.allowed" (click)="review(transfer.id,'cancel')">Review cancellation</button>
+              }
+              @if(transfer.state==='in_transit') {<button type="button" [disabled]="model.locked()||!transfer.capabilities.receive.allowed" (click)="review(transfer.id,'receive')">Prepare destination receipt</button>}
+            </div>
+            @for(reason of transfer.capabilities[model.phase()==='receive'?'receive':model.phase()==='cancel'?'cancel':'depart'].reasons;track $index){<p class="hint">{{reason.detail}}</p>}
+          </article>
+        } @empty {<p>No transfer has been recorded for this family.</p>}
+        @if(current.transfers.length||model.phase()!=='reserve'){<button type="button" [disabled]="model.locked()||!current.capabilities.reserve.allowed" (click)="model.prepareReservation()">Prepare another reservation</button>}
+      </section>
+
+      @if(ownDrafts().length){<section class="card"><h2>Your saved physical-stage drafts</h2>
+        @for(draft of ownDrafts();track draft.id){<article class="transfer-record"><h3>{{draft.purpose==='departure'?'Departure draft':'Receiving draft'}} · revision {{draft.version}}</h3><p>{{draft.selection.source.centre_label}} → {{draft.selection.destination.centre_label}}</p><p>{{draft.selection.member_ids.length}} selected people · bound family revision {{draft.aggregate_version}}</p><button type="button" [disabled]="model.locked()" (click)="model.resumeDraft(draft.id)">Review this saved draft</button></article>}
+      </section>}
+
+      @if(model.phase()==='reserve') {
+        <section class="card"><h2>1. Choose people from one recorded room</h2><p>Unselected family members keep their recorded places. Existing active transfer members cannot be selected again.</p>
+          <fieldset [disabled]="model.locked()||!current.capabilities.reserve.allowed"><legend>Family members</legend>
+            @for(member of model.members();track member.id){<label class="choice"><input type="checkbox" [checked]="member.selected" [disabled]="!member.eligible&&!member.selected" (change)="chooseMember(member.id,checked($event))"/><span><strong>{{member.name}}</strong>@if(member.isHead){<span> · family head</span>}<small>{{member.state==='unrecorded'?'No recorded stay':member.state==='in_transit'?'Recorded in transit':member.state==='departed'?'Recorded departed':'Recorded present'}}</small>@if(member.reason){<small>{{member.reason}}</small>}</span></label>}
+          </fieldset>
+          <button type="button" [disabled]="model.locked()||!model.selected().length" (click)="model.reviewReservation()">Review source and available destinations</button>
+        </section>
+      }
+
+      @if(model.options();as options) {
+        <section class="card"><h2>{{model.phase()==='reserve'?'2. Review the recorded source and destination':'Review the selected transfer'}}</h2>
+          @if(options.source){<p><strong>Recorded source:</strong> {{options.source.centre_label}} / {{options.source.room_label}}</p><p class="hint">Source {{options.source.label_source==='recorded_snapshot'?'from the recorded snapshot':'from the current record'}} · {{options.source.inventory_status}}</p>}
+          @for(reason of options.authority.reasons;track $index){<p class="notice">{{reason.detail}}</p>}
+          @if(model.phase()==='reserve'){
+            @for(centre of options.items;track centre.centre_id){<fieldset class="destination"><legend>{{centre.label}}</legend>
+              @for(reason of centre.reasons;track $index){<p class="hint">{{reason.detail}}</p>}
+              @for(room of centre.rooms;track room.room_id){<label class="choice"><input type="radio" name="transfer-destination" [checked]="model.selection()?.destination?.centre_id===centre.centre_id&&model.selection()?.destination?.room_id===room.room_id" [disabled]="model.locked()||!localAction()||!current.capabilities.reserve.allowed||options.authority.status!=='available'||!centre.available||!room.available||!room.selection" (change)="chooseDestination(centre.centre_id,room.room_id)"/><span><strong>{{room.label}}</strong><small>Person limit {{count(room.person_limit)}} · Present {{count(room.present)}} · Reserved {{count(room.reserved)}}</small><small>Ready {{room.ready??'Unknown'}} · Accessible {{room.accessible??'Unknown'}} · Medical {{room.medical??'Unknown'}} · Assisted {{room.assisted??'Unknown'}}</small>@for(reason of room.reasons;track $index){<small>{{reason.detail}}</small>}</span></label>}
+            </fieldset>} @empty {<p>No destinations are available on this page. Review any current scope or readiness messages above.</p>}
+            @if(options.next_cursor){<button type="button" [disabled]="model.locked()" (click)="model.reviewReservation(options.next_cursor!)">More destinations</button>}
+          }
+        </section>
+      }
+
+      @if(model.selection();as selection) {
+        <section class="card"><h2>{{phaseName(model.phase())}}</h2><p><strong>{{selection.source.centre_label}} / {{selection.source.room_label}}</strong> → <strong>{{selection.destination.centre_label}} / {{selection.destination.room_label}}</strong></p>
+          <ul>@for(id of selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul>
+          @if(model.phase()==='reserve'){<p class="notice">Reservation keeps these people recorded at the source. Destination reserved counts change when the reservation is recorded.</p>}
+          @else if(model.phase()==='cancel'){<p class="notice">Cancellation releases this reserved destination. It records no physical departure or return.</p>}
+          @else {
+            <h3>{{physicalText()}}</h3><p>Review the exact people and places. Identity or a QR check alone does not record physical movement.</p>
+            <button type="button" [disabled]="!localAction()||!model.canSave()" (click)="save()">Save this physical-stage draft</button>
+            @if(model.draft()&&!model.draftMatchesReview()){<p class="notice">The saved draft differs from the current reviewed records. Save the reviewed selection again before attesting.</p>}
+            <label for="transfer-observation">Manual observation source</label><textarea id="transfer-observation" rows="3" maxlength="2000" [ngModel]="manualSource()" (ngModelChange)="source($event)" [disabled]="!model.canAttest()"></textarea>
+            <label class="choice"><input type="checkbox" [checked]="physical()" [disabled]="!model.canAttest()" (change)="physicalChanged(checked($event))"/><span>I physically checked this exact selected group for {{model.phase()==='depart'?'departure from the recorded source':'receipt at this destination'}}.</span></label>
+            <button type="button" [disabled]="!canAttest()" (click)="attest()">Record this physical attestation</button>
+            @if(model.confirmation();as confirmation){<p class="hint">Attestation valid until {{confirmation.expires_at|date:'mediumTime'}}. Review again if the people, places or current records change.</p>}
+            @if(model.confirmation()&&!confirmationLive()){<p class="notice" role="status">Physical attestation has expired. Check this group again and record a fresh attestation before recording movement.</p>}
+          }
+          <label class="choice review"><input type="checkbox" [checked]="finalReviewed()" [disabled]="model.locked()||!model.reviewed()" (change)="finalReviewed.set(checked($event))"/><span>I reviewed the exact selected people, source, destination and current action above.</span></label>
+          @if(model.phase()==='reserve'){<button type="button" class="primary" [disabled]="!localAction()||!model.canReserve()||!finalReviewed()" (click)="reserve()">Record destination reservation</button>}
+          @else if(model.phase()==='cancel'){<button type="button" [disabled]="!localAction()||!model.canCancel()||!finalReviewed()" (click)="cancel()">Cancel this reservation</button>}
+          @else {<button type="button" class="primary" [disabled]="!canExecute()" (click)="execute()">{{model.phase()==='depart'?'Record selected departure':'Record selected receipt'}}</button>}
+        </section>
+      }
+
+      <section class="card"><h2>Current reconciled counts</h2><p>People and distinct families are separate counts. Reservations are shown separately from recorded presence.</p>
+        @for(counter of current.counters;track counter.centre_id){<article class="counter"><h3>{{centreName(counter.centre_id)}}</h3><p>Present {{counter.counts.present}} people / {{counter.counts.present_families}} families · Reserved {{counter.counts.reserved}} people / {{counter.counts.reserved_families}} families</p><small>Opening {{counter.opening_generation}} · counter revision {{counter.counter_version}}</small></article>}
+        @for(read of current.counter_reads;track read.centre_id){@if(read.status==='unavailable'){@for(reason of read.reasons;track $index){<p class="notice">{{reason.detail}}</p>}}}
+      </section>
+
+      @if(model.receipt();as receipt){<section class="card"><h2>Original command result</h2><h3>{{receiptName(receipt.kind)}}</h3><p>Recorded {{receipt.recorded_at|date:'medium'}} · family revision {{receipt.aggregate_version}}</p><p>{{receiptState(receipt.transfer_state)}}</p><p>{{receipt.selection.source.centre_label}} / {{receipt.selection.source.room_label}} → {{receipt.selection.destination.centre_label}} / {{receipt.selection.destination.room_label}}</p><ul>@for(id of receipt.selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul><p class="hint">This is the immutable original result. The current transfer records and counts above may have advanced.</p>
+        @if(receipt.counter_results.length){<h3>Counts recorded by this original command</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counter.counts.present}} people / {{counter.counts.present_families}} families · Reserved {{counter.counts.reserved}} people / {{counter.counts.reserved_families}} families</p><small>Opening {{counter.opening_generation}} · counter revision {{counter.counter_version}}</small></article>}}@else{<p>This draft or attestation did not change recorded presence or reservations.</p>}
+        <details><summary>Own command reference</summary><code>{{receipt.client_uuid}}</code></details></section>}
+
+      <section class="card"><h2>Compare changed records</h2><p>Get current records before preparing another command after a conflict.</p><button type="button" [disabled]="model.busy()||!!model.pending()" (click)="model.compare()">Compare current records</button>
+        @if(model.comparison();as latest){<p>Saved view revision {{current.aggregate.version}} · latest revision {{latest.aggregate.version}}</p><button type="button" [disabled]="model.busy()||!!model.pending()" (click)="model.adopt()">Adopt current records and review again</button>}
+      </section>
+    }
+  }
+</main>
