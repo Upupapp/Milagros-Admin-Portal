@@ -5,7 +5,7 @@ import {distributionPhaseLabel} from '../core/relief-distribution-view';
 import type {DecisionDetailR2} from '../core/relief-coverage-extension';
 import type {Decide} from '../core/relief-coverage-types';
 type Keys='contract'|'client_uuid'|'attempt_id';
-export type DecisionEditorIntent={kind:'approve';fields:Omit<Extract<Decide,{decision:'approve'}>,Keys>}|{kind:'decline';fields:Omit<Extract<Decide,{decision:'decline'}>,Keys>}|{kind:'refresh'|'compare'|'recover'|'coverage'|'mapping'};
+export type DecisionEditorIntent={kind:'approve';fields:Omit<Extract<Decide,{decision:'approve'}>,Keys>}|{kind:'decline';fields:Omit<Extract<Decide,{decision:'decline'}>,Keys>}|{kind:'refresh'|'compare'|'recover'|'coverage'|'mapping'|'physical'};
 type Form={decision:''|'approve'|'decline';quantity:string;citizenReason:string;note:string;reference:string};
 const blank=():Form=>({decision:'',quantity:'',citizenReason:'',note:'',reference:''});
 @Component({selector:'app-relief-decision-editor',imports:[DatePipe,FormsModule],templateUrl:'./relief-decision-editor.html',styleUrl:'./relief-rule-editor.css'})
