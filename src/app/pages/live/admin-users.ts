@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {RouterLink} from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
@@ -39,7 +40,7 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
  */
 @Component({
   selector: 'app-live-admin-users',
-  imports: [PageFrame, ListState, ConfirmDialog],
+  imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal, which role and barangays each person has." [live]="true" />
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
@@ -70,6 +71,7 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
       <aside class="card side stack" aria-label="Selected person">
         @if (picked(); as u) {
           <h2>{{ u.name }}</h2>
+          @if (mayManageIntakeAssignments()) {<a class="btn" [routerLink]="['/access/admin-users',u.person_id,'relief-intake-assignments']">Manage relief review assignments</a>}
           <dl class="kv">
             <div><dt>Email</dt><dd>{{ u.email }}</dd></div>
             <div><dt>Role</dt><dd>{{ u.role }}@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
@@ -116,7 +118,12 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     }
   `,
   styles: LIST_STYLES + FIELD_STYLES + `
-    .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s-3); align-items: start; }
+    .split > * { min-width: 0; overflow-wrap: anywhere; }
+    .side .btn { white-space: normal; max-width: 100%; }
+    .tablewrap { max-width: 100%; overflow-x: auto; }
+    .tablewrap table { min-width: 34rem; overflow-wrap: normal; }
+    @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .more { margin-top: var(--s-2); }
     tr.picked td { background: var(--blue-50); }
@@ -188,6 +195,10 @@ export class LiveAdminUsers {
   protected may(action: string) {
     const me = this.me();
     return !!me && (me.superAdmin || can(me, 'access', 'Admin users', action));
+  }
+  protected mayManageIntakeAssignments() {
+    return !this.accessSvc.viewingAs() && this.accessSvc.signedIn()?.id === this.me().id &&
+      (can(this.me(),'access','Permissions','Grant') || can(this.me(),'access','Permissions','Revoke'));
   }
   protected lockReason(u: AdminUser) {
     if (u.super_admin) return "The Super Admin's access cannot be changed here.";

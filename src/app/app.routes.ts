@@ -1,3 +1,5 @@
+import {inject} from '@angular/core';
+import {API_CONFIG} from './core/api-config';
 import { Routes } from '@angular/router';
 import { apiMode, authGuard, guestGuard, homeRedirect, subGuard } from './core/guards';
 import { Shell } from './layout/shell';
@@ -11,6 +13,9 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      {path:'access/admin-users/:personId/relief-intake-assignments',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'access',sub:'admin-users'},title:'Relief review assignments · Milagros Admin',loadComponent:()=>import('./pages/live/relief-intake-assignments').then(m=>m.ReliefIntakeAssignmentsPage)},
+      ...['needs','needs/:id'].map((path):Routes[number]=>({path:'sakuna/relief-and-logistics/'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics'},title:'Submitted relief needs · Milagros Admin',loadComponent:()=>import('./pages/live/relief-intakes').then(m=>m.ReliefIntakesPage)})),
+      {path:'sakuna/relief-and-logistics/distribution-preview',canMatch:[()=>inject(API_CONFIG).mode==='local'],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics'},title:'Generated distribution screen review · Milagros Admin',loadComponent:()=>import('./pages/relief-distribution-preview').then(m=>m.ReliefDistributionPreview)},
       ...['approval','approval/:id'].map((view):Routes[number]=>({path:'sakuna/relief-and-logistics/'+view,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics'},title:'Staff relief reviews · Milagros Admin',loadComponent:()=>import('./pages/live/relief-review').then(m=>m.ReliefReviewPage)})),
       ...['inventory','stock-receive','stock-ledger'].map((view):Routes[number]=>({path:'sakuna/relief-and-logistics/'+view,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Relief stock · Milagros Admin',loadComponent:()=>import('./pages/live/relief-stock').then(m=>m.ReliefStockPage)})),
       ...[['','overview'],...['overview','inventory','stock-receive','stock-ledger','request','approval','distribution','delivery','receipt'].map(v=>['/'+v,v]),['/request/:id','request']].map(([path,view]):Routes[number]=>({path:'sakuna/relief-and-logistics'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'relief-and-logistics',view},title:'Bounded relief drafts · Milagros Admin',loadComponent:()=>import('./pages/live/relief-live').then(m=>m.LiveReliefPage)})),
