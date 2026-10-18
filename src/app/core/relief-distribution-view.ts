@@ -10,7 +10,7 @@ export interface DistributionEvidence {
 export interface DistributionQuantity {text:string|null;unit_code:string;precision:number|null;item_version:number|null}
 export interface DistributionView {
   id:string;version:number;phase:DistributionPhase;checked_at:string;
-  family_label:string;recipient_label:string;recipient_kind:'family'|'centre';
+  family_label:string;recipient_label:string;recipient_kind:'family'|'person'|'centre';
   warehouse_label:string;item_label:string;cycle_label:string;lot_label:string|null;
   program:{label:string;status:'draft'|'published'|'changed'|'unavailable';rule_revision:number|null;assigned_manager_label:string|null;supporting_reference:string|null};
   evaluation:{status:'not_evaluated'|'eligible'|'ineligible'|'needs_information'|'unavailable'|'changed';rule_revision:number|null;reasons:string[];checked_at:string|null};

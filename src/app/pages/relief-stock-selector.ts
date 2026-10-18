@@ -1,0 +1,25 @@
+import {Component,computed,effect,input,output,signal,untracked} from '@angular/core';
+import {DatePipe} from '@angular/common';import {FormsModule} from '@angular/forms';
+import {stockChoiceReservable} from '../core/relief-stock-selection';import type {PhysicalStockSelectionView} from '../core/relief-stock-selection';
+export type StockSelectionIntent={kind:'load_more'|'refresh'|'compare'}|{kind:'reserve';fields:{expected_intake_version:number;expected_operation_version:number;claim_id:string;expected_claim_version:number;warehouse_id:string;lot_id:string;expected_lot_version:number;item_id:string;unit:PhysicalStockSelectionView['claim']['unit'];quantity:string;reference:string|null}};
+/** Explicit UI selection only. No API, local reservation, stock decrement or handover. */
+@Component({selector:'app-relief-stock-selector',imports:[DatePipe,FormsModule],templateUrl:'./relief-stock-selector.html',styleUrl:'./relief-rule-editor.css'})
+export class ReliefStockSelector {
+ readonly context=input.required<PhysicalStockSelectionView>();readonly busy=input(false);readonly uncertain=input('');readonly blocked=input(false);readonly conflict=input(false);readonly error=input('');readonly action=output<StockSelectionIntent>();
+ readonly warehouse=signal('');readonly lot=signal('');readonly reference=signal('');readonly reviewed=signal(false);readonly changed=signal(false);readonly dirty=signal(false);readonly previousSelection=signal('');private baseline='';private identity='';
+ readonly warehouses=computed(()=>[...new Map(this.context().options.map(x=>[x.warehouse.id,x.warehouse])).values()]);
+ readonly lots=computed(()=>this.context().options.filter(x=>x.warehouse.id===this.warehouse()));readonly selected=computed(()=>this.lots().find(x=>x.lot_id===this.lot()));
+ readonly locked=computed(()=>this.busy()||!!this.uncertain()||this.blocked()||this.conflict()||this.changed()||!this.context().reserve.allowed);
+ readonly selectedUsable=computed(()=>stockChoiceReservable(this.selected(),this.context().claim));
+ readonly valid=computed(()=>!this.locked()&&this.reviewed()&&this.selectedUsable()&&this.reference().length<=2000&&(!this.context().reference_required||!!this.reference().trim()));
+ private stamp(){const c=this.context(),selected=c.options.find(x=>x.lot_id===this.lot());return JSON.stringify([c.actor,c.intake_id,c.intake_version,c.operation_version,c.claim,c.reserve,c.reference_required,this.lot(),selected?[selected.lot_version,selected.unit,selected.recorded_available,selected.opening,selected.expiry_kind,selected.expires_on,selected.physical_operation]:null]);}
+ constructor(){effect(()=>{const stamp=this.stamp(),identity=JSON.stringify([this.context().actor,this.context().intake_id]);untracked(()=>{if(identity!==this.identity){this.identity=identity;this.clear();this.baseline=this.stamp();return;}if(stamp===this.baseline)return;this.reviewed.set(false);if(this.baseline&&this.dirty()){this.changed.set(true);return;}this.baseline=stamp;this.clear();});});effect(()=>{this.busy();this.uncertain();this.blocked();this.conflict();untracked(()=>this.reviewed.set(false));});}
+ private clear(){this.warehouse.set('');this.lot.set('');this.reference.set('');this.reviewed.set(false);this.changed.set(false);this.dirty.set(false);this.previousSelection.set('');}
+ chooseWarehouse(value:string){if(this.locked())return;this.warehouse.set(value);this.lot.set('');this.previousSelection.set('');this.reviewed.set(false);this.dirty.set(true);this.baseline=this.stamp();}
+ chooseLot(value:string){if(this.locked())return;const row=this.lots().find(x=>x.lot_id===value);if(value&&!row)return;this.lot.set(value);this.previousSelection.set(row?row.warehouse.label+' / '+row.lot_label:'');this.reviewed.set(false);this.dirty.set(true);this.baseline=this.stamp();}
+ updateReference(value:string){if(this.locked())return;this.reference.set(value);this.reviewed.set(false);this.dirty.set(true);}
+ adopt(){if(this.busy()||this.uncertain()||this.conflict())return;this.clear();this.baseline=this.stamp();}
+ acknowledgeRecorded(){this.clear();this.baseline=this.stamp();}
+ checked(event:Event){return(event.target as HTMLInputElement).checked;}
+ reserve(){if(!this.valid())return;const c=this.context(),lot=this.selected()!;this.action.emit({kind:'reserve',fields:{expected_intake_version:c.intake_version,expected_operation_version:c.operation_version,claim_id:c.claim.id,expected_claim_version:c.claim.version,warehouse_id:lot.warehouse.id,lot_id:lot.lot_id,expected_lot_version:lot.lot_version,item_id:c.claim.item_id,unit:structuredClone(c.claim.unit),quantity:c.claim.quantity,reference:this.reference().trim()||null}});}
+}
