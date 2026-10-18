@@ -4,6 +4,7 @@ import {exactDecimalValid} from '../core/relief-stock-api';import type {Unit} fr
 /** UI-owned labelled options. Exact normal transport is coordinated separately with backend. */
 export interface ReliefAssessmentContext {
  request:{id:string;version:number;family_label:string;need:string;stage:'requested'|'under_review'};
+ separate_coverage_review?:boolean;
  actor_label:string;assignment:{id:string;version:number;label:string}|null;
  programs:{key:string;label:string;rule_id:string;rule_version:number;cycle:{id:string;label:string};items:{id:string;label:string;unit:Unit}[]}[];
  mapped:{program_key:string;rule_version:number;cycle_id:string;item_id:string;unit:Unit;quantity:string}|null;
