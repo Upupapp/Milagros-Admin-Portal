@@ -52,7 +52,11 @@ export interface StockReceipt {
 }
 export interface StockOutcome { original: StockReceipt; current: StockLot; server_time: string }
 export type InventoryPage = Page<StockLot> & { server_time: string };
-export interface LedgerEntry extends StockReceipt { source: string; reason: string; provider: string | null }
+export type LedgerMovementKind=StockReceipt['kind']|'stock_reserve'|'stock_unreserve'|'stock_release';
+export type LedgerEntry=Omit<StockReceipt,'kind'>&{kind:LedgerMovementKind;source:string;reason:string;provider:string|null};
+export function stockLedgerLabel(kind:LedgerMovementKind):string{
+  return ({stock_opening:'Opening declaration',stock_receive:'Stock received',stock_reserve:'Stock held',stock_unreserve:'Hold released',stock_release:'Stock issued'} as Record<string,string>)[kind]??'Unrecognized stock movement';
+}
 export type LedgerPage = Page<LedgerEntry> & { server_time: string };
 export interface StockError { error: { code: string; message: string; details?: unknown } }
 
