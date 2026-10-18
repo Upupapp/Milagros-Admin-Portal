@@ -1,0 +1,23 @@
+import {Injectable,inject} from '@angular/core';
+import {ApiClient} from './api-client';
+import type * as T from './relief-coverage-types';
+import type {AddCoverageEntryR2,CorrectCoverageEntryR2,DecisionDetailR2,DecisionOutcomeR2} from './relief-coverage-extension';
+import type {CoverageContextR3,CoverageOutcomeR3} from './relief-coverage-read-types';
+export const COVERAGE_CONTRACT='S07-RELIEF-COVERAGE-1' as const;
+export const DECISION_CONTRACT='S07-RELIEF-DECISION-1' as const;
+/** Candidate B1 normal transport. Pages continue only from the returned scope-bound cursor. */
+@Injectable({providedIn:'root'})
+export class ReliefCoverageApi {
+ private readonly client=inject(ApiClient);
+ private root(id:string){return '/staff/relief-operations/'+encodeURIComponent(id);}
+ context(id:string,signal?:AbortSignal){return this.client.get<CoverageContextR3>(this.root(id)+'/coverage-context',{query:{contract:COVERAGE_CONTRACT},signal});}
+ sources(id:string,cursor:string,signal?:AbortSignal){return this.client.get<CoverageContextR3['sources']>(this.root(id)+'/coverage-sources',{query:{contract:COVERAGE_CONTRACT,limit:20,cursor},signal});}
+ entries(id:string,cursor:string,signal?:AbortSignal){return this.client.get<CoverageContextR3['entries']>(this.root(id)+'/coverage-entries',{query:{contract:COVERAGE_CONTRACT,limit:20,cursor},signal});}
+ add(id:string,body:AddCoverageEntryR2){return this.client.post<CoverageOutcomeR3>(this.root(id)+'/coverage-entries',body,{retryUnauthorized:false});}
+ correct(id:string,entryId:string,body:CorrectCoverageEntryR2){return this.client.post<CoverageOutcomeR3>(this.root(id)+'/coverage-entries/'+encodeURIComponent(entryId)+'/corrections',body,{retryUnauthorized:false});}
+ review(id:string,body:T.ReviewCoverage){return this.client.post<CoverageOutcomeR3>(this.root(id)+'/coverage-reviews',body,{retryUnauthorized:false});}
+ original(uuid:string,signal?:AbortSignal){return this.client.get<CoverageOutcomeR3>('/staff/relief-coverage-commands/'+encodeURIComponent(uuid),{query:{contract:COVERAGE_CONTRACT},signal});}
+ decision(id:string,signal?:AbortSignal){return this.client.get<DecisionDetailR2>(this.root(id)+'/decision',{query:{contract:DECISION_CONTRACT},signal});}
+ decide(id:string,body:T.Decide){return this.client.post<DecisionOutcomeR2>(this.root(id)+'/decision',body,{retryUnauthorized:false});}
+ decisionOriginal(uuid:string,signal?:AbortSignal){return this.client.get<DecisionOutcomeR2>('/staff/relief-decision-commands/'+encodeURIComponent(uuid),{query:{contract:DECISION_CONTRACT},signal});}
+}

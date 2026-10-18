@@ -2,6 +2,8 @@ import {computed,signal} from '@angular/core';
 import {ApiError,describeError} from './api-client';
 import {ASSESSMENT_CONTRACT as C,ReliefIntakeApi} from './relief-intake-api';
 import type * as T from './relief-intake-types';
+import {exactDecimalValid} from './relief-stock-api';
+const stages=['draft','requested','under_review','approved','reserved','released','delivery_recorded','received','declined','cancelled'];
 
 type Actor=T.StaffContext['actor'];
 export interface AssessmentPending {namespace:typeof C;environment:string;actor:Actor;kind:'start_assessment';intake_id:string;uuid:string;attempt_id:string}
@@ -52,9 +54,17 @@ export class ReliefIntakeAssessmentModel {
  private assignmentApplies(assignment:T.Assignment,program:T.ProgramLabel|null){if(!this.assignment(assignment))return false;const known=this.context()?.assignments.find(item=>item.id===assignment.id&&item.version===assignment.version);const sameScope=!!known&&known.scope.kind===assignment.scope.kind&&(known.scope.kind==='tulong_overall'||assignment.scope.kind==='program'&&known.scope.program.key===assignment.scope.program.key);return sameScope&&(program===null?assignment.scope.kind==='tulong_overall':assignment.scope.kind==='tulong_overall'||assignment.scope.kind==='program'&&assignment.scope.program.key===program.key);}
  private checkEntry(value:T.StaffQueue['items'][number]){
   const intake=value?.intake,family=value?.family;
-  if(intake?.contract!=='S07-OWN-RELIEF-1'||!uuid(intake.id)||!version(intake.version)||typeof intake.need!=='string'||!intake.need.trim()||Array.from(intake.need).length>2000||!['requested','under_review'].includes(intake.stage)||typeof intake.history_complete!=='boolean'||!Array.isArray(intake.history)||intake.history.some(event=>!uuid(event.id)||!version(event.version)||!date(event.recorded_at))||!date(intake.server_time)||!uuid(family?.family_id)||!family.family_name?.trim()||!Array.isArray(family.members)||family.members.some(member=>!uuid(member.member_id)||!member.name?.trim()||typeof member.is_head!=='boolean')||new Set(family.members.map(member=>member.member_id)).size!==family.members.length||!capability(value.capabilities?.start_assessment)||!this.assignmentApplies(value.applicable_assignment,value.program)||((intake.program?.key??null)!==(value.program?.key??null)))throw failure();
+  if(intake?.contract!=='S07-OWN-RELIEF-1'||!uuid(intake.id)||!version(intake.version)||typeof intake.need!=='string'||!intake.need.trim()||Array.from(intake.need).length>2000||(!stages.includes(intake.stage)||intake.stage==='draft')||typeof intake.history_complete!=='boolean'||!Array.isArray(intake.history)||intake.history.some(event=>!uuid(event.id)||!version(event.version)||!date(event.recorded_at))||!date(intake.server_time)||!uuid(family?.family_id)||!family.family_name?.trim()||!Array.isArray(family.members)||family.members.some(member=>!uuid(member.member_id)||!member.name?.trim()||typeof member.is_head!=='boolean')||new Set(family.members.map(member=>member.member_id)).size!==family.members.length||!capability(value.capabilities?.start_assessment)||!this.assignmentApplies(value.applicable_assignment,value.program)||((intake.program?.key??null)!==(value.program?.key??null)))throw failure();
   if(value.assessment&&(!date(value.assessment.started_at)||!uuid(value.assessment.actor_user_id)||!value.assessment.acting_person_id||!uuid(value.assessment.assignment_id)||!version(value.assessment.assignment_version)))throw failure();
-  if(intake.approved_quantity!==null||intake.released_quantity!==null||intake.received_quantity!==null||intake.decision!==null||intake.variance!==null||new Set(intake.history.map(event=>event.id)).size!==intake.history.length||intake.history.some(event=>!['draft','requested','under_review'].includes(event.kind)||event.version>intake.version))throw failure();
+  if(new Set(intake.history.map(event=>event.id)).size!==intake.history.length||intake.history.some(event=>!stages.includes(event.kind)||event.version>intake.version))throw failure();
+  const early=['requested','under_review'].includes(intake.stage),item=intake.item;
+  if(item&&(!item.label?.trim()||!item.unit_code?.trim()||!Number.isInteger(item.precision)||item.precision<0||item.precision>6))throw failure();
+  for(const amount of [intake.requested_quantity,intake.approved_quantity,intake.released_quantity,intake.received_quantity])if(amount!==null&&(!item||!exactDecimalValid(amount,item.precision,true)))throw failure();
+  if(intake.variance&&(!item||!exactDecimalValid(intake.variance.recorded,item.precision,true)||typeof intake.variance.follow_up_pending!=='boolean'))throw failure();
+  if(early&&(intake.approved_quantity!==null||intake.released_quantity!==null||intake.received_quantity!==null||intake.decision!==null||intake.variance!==null))throw failure();
+  if(intake.decision&&(!['approve','decline'].includes(intake.decision.kind)||!date(intake.decision.recorded_at)||(intake.decision.citizen_reason!==null&&typeof intake.decision.citizen_reason!=='string')))throw failure();
+  if(['approved','reserved','released','delivery_recorded','received'].includes(intake.stage)&&intake.decision?.kind!=='approve'||intake.stage==='declined'&&(intake.decision?.kind!=='decline'||!intake.decision.citizen_reason?.trim()))throw failure();
+  if(!early&&value.capabilities.start_assessment.allowed)throw failure();
   if(!intake.dependency||!['available','needs_configuration','needs_verification'].includes(intake.dependency.status)||!Array.isArray(intake.dependency.reasons)||intake.dependency.reasons.some(reason=>typeof reason!=='string'))throw failure();
   if(intake.stage==='under_review'&&!value.assessment)throw failure();
  }

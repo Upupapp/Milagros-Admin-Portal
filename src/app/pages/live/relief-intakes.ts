@@ -8,6 +8,7 @@ import {API_CONFIG} from '../../core/api-config';
 import {ReliefIntakeApi} from '../../core/relief-intake-api';
 import {ReliefIntakeAssessmentModel} from '../../core/relief-intake-assessment';
 import type {AssessmentFilter} from '../../core/relief-intake-assessment';
+import {distributionPhaseLabel} from '../../core/relief-distribution-view';
 import type {StaffDetail} from '../../core/relief-intake-types';
 
 @Component({selector:'app-relief-intakes',imports:[DatePipe,FormsModule,RouterLink],templateUrl:'./relief-intakes.html',styleUrl:'./relief-intakes.css'})
@@ -34,5 +35,6 @@ export class ReliefIntakesPage {
  recover(){if(!this.pendingElsewhere())void this.model.recover();}
  checked(event:Event){return(event.target as HTMLInputElement).checked;}
  assessmentActor(detail:StaffDetail){return detail.assessment?.acting_person_id===this.access.current().id?this.access.current().name+' (this account)':'Assigned staff account';}
+ readonly stageLabel=distributionPhaseLabel;
  historyLabel(kind:string){return({draft:'Draft saved',requested:'Request submitted',under_review:'Assessment started'} as Record<string,string>)[kind]??'Recorded stage: '+kind;}
 }

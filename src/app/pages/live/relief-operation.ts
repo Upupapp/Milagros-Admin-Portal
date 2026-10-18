@@ -10,7 +10,7 @@ import {projectAssessment} from '../../core/relief-operation-projections';
 import {ReliefAssessmentEditor} from '../relief-assessment-editor';
 import type {AssessmentEditorIntent} from '../relief-assessment-editor';
 @Component({selector:'app-live-relief-operation',imports:[DatePipe,RouterLink,ReliefAssessmentEditor],template:`
- <nav aria-label="Relief assessment navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Submitted need</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Program rules</a></nav>
+ <nav aria-label="Relief assessment navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Submitted need</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Coverage register</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Decision</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Program rules</a></nav>
  @if(!canView()||!enabled){<p role="status">Current relief access and an API connection are required to assess this need.</p>}
  @else{
   @if(model.busy()&&!view()){<p role="status">Checking current assessment sources…</p>}
