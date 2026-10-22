@@ -4,7 +4,7 @@
   @if(error()){<p class="note bad" role="alert">{{error()}}</p>}
   <button class="btn" type="button" [disabled]="busy()||locked()" (click)="load()">Read current admission evidence</button>
   @if(context();as c){
-    <p class="note" role="status"><strong>{{stateLabel[c.state]}}</strong> · checked {{time(c.checked_at)}}</p>
+    <p class="note" role="status"><strong>{{statusLabel()}}</strong> · checked {{time(c.checked_at)}}</p>
     @if(c.incident_event;as event){<p>Current incident event: {{event.label}} · revision {{event.version}}.</p>}@else{<p>Current incident association is explicitly eventless.</p>}
     @if(c.reason){<p class="note warn">{{c.reason}}</p>}
     @if(stale()){<p class="note warn">This evidence view uses current incident v{{c.case_version}}. Reload the incident before another command; its displayed command snapshot is v{{bundle().incident.version}}.</p>}
@@ -22,7 +22,7 @@
           <p>As of {{link.current.as_of?time(link.current.as_of):'time unavailable'}}. Later movement does not erase the recorded admission.</p>
           <ul>@for(member of link.current.members;track member.member_id){<li>{{memberName(member.member_id)}} · {{movementLabel[member.state]}}@if(member.centre_label){ · {{member.centre_label}}@if(member.room_label){ / {{member.room_label}}}}</li>}</ul>
         }@else{<p>Current movement is unavailable. This does not mean the selected people departed or that occupancy is empty.</p>}
-        @if(link.mdrrmo_review;as review){<p>MDRRMO closure review recorded {{time(review.recorded_at)}} by {{review.by_label}}, for admission revision {{review.link_revision}}.</p>}@else{<p>A different authorized reviewer must complete the existing MDRRMO closure review. Recorder confirmation alone does not close this incident.</p>}
+        @if(link.mdrrmo_review;as review){<p>{{reviewRecorded()?'Current':'Retained historical'}} MDRRMO closure review recorded {{time(review.recorded_at)}} by {{review.by_label}}, for admission revision {{review.link_revision}}.</p>}@else{<p>A different authorized reviewer must complete the existing MDRRMO closure review. Recorder confirmation alone does not close this incident.</p>}
         @if(c.authority.can_confirm){<button class="btn" type="button" [disabled]="locked()||busy()" (click)="beginCorrection()">Prepare a correction and reconfirm</button>}
       </article>
     }
@@ -56,6 +56,6 @@
       </fieldset>
     }
     @if(!c.authority.can_confirm&&c.authority.confirm_reason){<p class="note">Confirmation unavailable: {{c.authority.confirm_reason}}</p>}
-    @if(bundle().incident.evacuees_transported){<aside class="note"><strong>MDRRMO closure review</strong><p>Use the existing independent closure review after a current, complete admission confirmation. Pending, partial, unavailable or review-needed evidence cannot close a transported incident.</p><p>{{c.authority.can_mdrrmo_review?'Current MDRRMO review assignment is available; a different actual user must approve closure.':c.authority.review_reason||'Current explicit MDRRMO assignment and Close authority are required.'}}</p><p>Office acknowledgement is separate from physical admission.</p></aside>}
+    @if(bundle().incident.evacuees_transported){<aside class="note"><strong>MDRRMO closure review</strong><p>Use the existing independent closure review after a current, complete admission confirmation. Pending, partial, unavailable or review-needed evidence cannot close a transported incident.</p>@if(reviewRecorded()){<p>The current admission revision has a recorded independent MDRRMO closure review for this closed incident.</p>}@else{<p>Independent closure approval requires a different actual user with current explicit MDRRMO assignment and Close authority.</p>@if(c.authority.review_reason){<p>{{c.authority.review_reason}}</p>}@if(c.link?.mdrrmo_review){<p>The previous review is retained as history; it does not establish current closure approval.</p>}}<p>Office acknowledgement is separate from physical admission.</p></aside>}
   }
 </section>

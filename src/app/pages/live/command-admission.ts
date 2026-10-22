@@ -17,6 +17,8 @@ export class CommandAdmissionPanel {
   readonly association=signal('');readonly correction=signal('');readonly attested=signal(false);
   readonly correcting=signal(false);readonly time=formatPHT;
   readonly stateLabel={not_transported:'No transport recorded',pending:'Admission confirmation pending',partial:'Selection not fully covered',confirmed:'Recorder confirmed · MDRRMO closure review still required',review_needed:'Correction or reconfirmation required',unavailable:'Admission evidence unavailable'};
+  readonly reviewRecorded=computed(()=>{const c=this.context(),link=c?.link;return !!c&&c.mode==='current_link'&&c.case_version===this.bundle().incident.version&&c.state==='confirmed'&&this.bundle().incident.phase==='closed'&&c.link_revision>0&&link?.revision===c.link_revision&&link.mdrrmo_review?.link_revision===c.link_revision;});
+  readonly statusLabel=computed(()=>this.reviewRecorded()?'Recorder confirmed · MDRRMO closure review recorded':this.stateLabel[this.context()?.state??'unavailable']);
   readonly movementLabel={present:'Recorded present',in_transit:'Recorded in transit',departed:'Recorded departed',unknown:'Current state unavailable'};
   private epoch=0;private controller:AbortController|null=null;
   readonly anchor=computed(()=>this.context()?.anchors.find(a=>a.history_id===this.anchorId())??null);
