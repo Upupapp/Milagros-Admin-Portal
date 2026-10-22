@@ -35,31 +35,31 @@ export class CommandApi{
  person(id:string,office_id:string,signal?:AbortSignal){return this.api.get<{person_id:string;name:string}>('/staff/command-people/'+encodeURIComponent(id),{query:{office_id},signal});}
  list(query:{phase?:CommandPhase;event_id?:string;cursor?:string},signal?:AbortSignal){return this.api.get<CommandPage<CommandCase>>('/staff/command-incidents',{query:{...query,limit:25},signal});}
  get(id:string,signal?:AbortSignal){return this.api.get<CommandBundle>(this.incident(id),{signal});}
- create(body:{client_uuid:string;event_id:string|null;barangay_id:string;office_id:string;reporter:string;source:'hotline'|'walk_in'|'responder'|'barangay'|'other';data:CommandFields}){return this.api.post<CommandBundle>('/staff/command-incidents',body);}
- edit(id:string,body:CommandKey&{data:CommandFields;reason:string;event_id?:string|null}){return this.api.patch<CommandBundle>(this.incident(id),body);}
- verify(id:string,body:CommandKey&{triage:CommandTriage}){return this.api.post<CommandBundle>(this.incident(id)+'/verify',body);}
- dispatch(id:string,body:CommandKey&{resources:{resource_id:string;expected_version:number;quantity:number}[];lead_person_id:string;instructions:string;suitability_attested:true;proposed_destination:string}){return this.api.post<CommandBundle>(this.incident(id)+'/dispatch',body);}
- cancel(id:string,body:CommandKey&{reason:string;resource_versions:Record<string,number>}){return this.api.post<CommandBundle>(this.incident(id)+'/cancel',body);}
- response(id:string,body:CommandKey&{action:'en_route'|'arrived'|'assistance_started'|'evacuees_transported'|'escalation'|'update';occurred_at:string;notes:string;people:number|null;evidence_ids:string[];public_message:string}){return this.api.post<CommandBundle>(this.incident(id)+'/response',body);}
- closure(id:string,body:CommandKey&{closure:Omit<CommandClosure,'response_revision'|'proposed_by_user_id'|'proposed_at'>;public_message:string}){return this.api.post<CommandBundle>(this.incident(id)+'/closure',body);}
- review(id:string,body:CommandKey&{decision:'approve'|'return'|'reopen';reason:string;evidence_attested:boolean;evidence_digest?:string;public_message:string}){return this.api.post<CommandBundle>(this.incident(id)+'/review',body);}
+ create(body:{client_uuid:string;event_id:string|null;barangay_id:string;office_id:string;reporter:string;source:'hotline'|'walk_in'|'responder'|'barangay'|'other';data:CommandFields}){return this.api.post<CommandBundle>('/staff/command-incidents',body,{retryUnauthorized:false});}
+ edit(id:string,body:CommandKey&{data:CommandFields;reason:string;event_id?:string|null}){return this.api.patch<CommandBundle>(this.incident(id),body,{retryUnauthorized:false});}
+ verify(id:string,body:CommandKey&{triage:CommandTriage}){return this.api.post<CommandBundle>(this.incident(id)+'/verify',body,{retryUnauthorized:false});}
+ dispatch(id:string,body:CommandKey&{resources:{resource_id:string;expected_version:number;quantity:number}[];lead_person_id:string;instructions:string;suitability_attested:true;proposed_destination:string}){return this.api.post<CommandBundle>(this.incident(id)+'/dispatch',body,{retryUnauthorized:false});}
+ cancel(id:string,body:CommandKey&{reason:string;resource_versions:Record<string,number>}){return this.api.post<CommandBundle>(this.incident(id)+'/cancel',body,{retryUnauthorized:false});}
+ response(id:string,body:CommandKey&{action:'en_route'|'arrived'|'assistance_started'|'evacuees_transported'|'escalation'|'update';occurred_at:string;notes:string;people:number|null;evidence_ids:string[];public_message:string}){return this.api.post<CommandBundle>(this.incident(id)+'/response',body,{retryUnauthorized:false});}
+ closure(id:string,body:CommandKey&{closure:Omit<CommandClosure,'response_revision'|'proposed_by_user_id'|'proposed_at'>;public_message:string}){return this.api.post<CommandBundle>(this.incident(id)+'/closure',body,{retryUnauthorized:false});}
+ review(id:string,body:CommandKey&{decision:'approve'|'return'|'reopen';reason:string;evidence_attested:boolean;evidence_digest?:string;public_message:string}){return this.api.post<CommandBundle>(this.incident(id)+'/review',body,{retryUnauthorized:false});}
  history(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<CommandHistory>>(this.incident(id)+'/history',{query:{limit:25,cursor},signal});}
  assignments(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<CommandAssignment>>(this.incident(id)+'/assignments',{query:{limit:25,cursor},signal});}
  relation(id:string,signal?:AbortSignal){return this.api.get<{state:'none'|'unavailable'|'scope_mismatch'|'resolved';canonical_id:string|null;verification:'not_established'}>(this.incident(id)+'/relation',{signal});}
  resources(barangay_id:string,cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<CommandResourceBundle>>('/staff/command-resources',{query:{barangay_id,cursor,limit:25},signal});}
  getResource(id:string,signal?:AbortSignal){return this.api.get<CommandResourceBundle>(this.resource(id),{signal});}
- createResource(body:CommandResourceFields&{client_uuid:string}){return this.api.post<CommandResource>('/staff/command-resources',body);}
- editResource(id:string,body:CommandKey&{data:CommandResourceFields}){return this.api.patch<CommandResource>(this.resource(id),body);}
- readiness(id:string,body:CommandKey&{readiness:CommandReadiness}){return this.api.post<CommandResource>(this.resource(id)+'/readiness',body);}
+ createResource(body:CommandResourceFields&{client_uuid:string}){return this.api.post<CommandResource>('/staff/command-resources',body,{retryUnauthorized:false});}
+ editResource(id:string,body:CommandKey&{data:CommandResourceFields}){return this.api.patch<CommandResource>(this.resource(id),body,{retryUnauthorized:false});}
+ readiness(id:string,body:CommandKey&{readiness:CommandReadiness}){return this.api.post<CommandResource>(this.resource(id)+'/readiness',body,{retryUnauthorized:false});}
  resourceHistory(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<CommandRow&{resource_id:string;actor_user_id:string;acting_person_id:string;recorded_at:string;action:string;snapshot:CommandResource}>>(this.resource(id)+'/history',{query:{limit:25,cursor},signal});}
- handoff(id:string,body:CommandKey&{destination_office_id:string;receiver_person_id:string;summary:string;reference:string}){return this.api.post<CommandBundle>(this.incident(id)+'/handoff',body);}
+ handoff(id:string,body:CommandKey&{destination_office_id:string;receiver_person_id:string;summary:string;reference:string}){return this.api.post<CommandBundle>(this.incident(id)+'/handoff',body,{retryUnauthorized:false});}
  getHandoff(id:string,signal?:AbortSignal){return this.api.get<{handoff:CommandHandoff|null;current:boolean}>(this.incident(id)+'/handoff',{signal});}
  receiving(cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<CommandHandoff&{incident_version:number;incident_ref:string;current:boolean}>>('/staff/command-receiving',{query:{limit:25,cursor},signal});}
- acknowledge(id:string,body:CommandKey&{handoff_expected_version:number;acknowledgement:string}){return this.api.post<{handoff:CommandHandoff;incident_version:number}>('/staff/command-receiving/'+id+'/acknowledge',body);}
+ acknowledge(id:string,body:CommandKey&{handoff_expected_version:number;acknowledgement:string}){return this.api.post<{handoff:CommandHandoff;incident_version:number}>('/staff/command-receiving/'+id+'/acknowledge',body,{retryUnauthorized:false});}
  overview(signal?:AbortSignal){return this.api.get<CommandOverview>('/staff/command-overview',{signal});}
  legacy(cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<{id:string;ref:string;version:number;status:string;barangay:string;title:string;command_review:'not_established'}>>('/staff/command-legacy-incidents',{query:{limit:25,cursor},signal});}
- adopt(id:string,body:CommandKey&{office_id:string;event_id:string|null;reason:string}){return this.api.post<CommandBundle>('/staff/command-legacy-incidents/'+id+'/adopt',body);}
- upload(file:File){const body=new FormData();body.append('file',file,file.name);return this.api.post<CommandUploaded>('/files',body,{query:{purpose:'command_staff_evidence'}});}
+ adopt(id:string,body:CommandKey&{office_id:string;event_id:string|null;reason:string}){return this.api.post<CommandBundle>('/staff/command-legacy-incidents/'+id+'/adopt',body,{retryUnauthorized:false});}
+ upload(file:File){const body=new FormData();body.append('file',file,file.name);return this.api.post<CommandUploaded>('/files',body,{query:{purpose:'command_staff_evidence'},retryUnauthorized:false});}
  metadata(id:string,signal?:AbortSignal){return this.api.get<CommandUploaded>('/files/'+id,{signal});}
  raw(id:string,file:string,signal?:AbortSignal){return this.api.getBlob(this.incident(id)+'/evidence/'+file+'/raw',{signal});}
  prepared(file:string,signal?:AbortSignal){return this.api.getBlob('/command-evidence/'+file+'/raw',{signal});}

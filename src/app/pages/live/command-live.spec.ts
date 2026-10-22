@@ -4,6 +4,7 @@ import {ActivatedRoute,convertToParamMap} from '@angular/router';
 import {of} from 'rxjs';
 import {AccessService,Person} from '../../core/access';
 import {CommandApi,CommandBundle,CommandOverview} from '../../core/command-api';
+import {ApiError} from '../../core/api-client';
 import {LiveCommandPage} from './command-live';
 
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>resolve=r);return {promise,resolve};}
@@ -16,6 +17,8 @@ function setup(view='intake'){
  return {page:fixture.componentInstance,fixture,current,api};
 }
 describe('S03 protected command state',()=>{
+ beforeEach(()=>localStorage.clear());
+ afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
  it('does not restore an overview response after authority is cleared',async()=>{
   const {page,fixture,current,api}=setup('command');const pending=deferred<CommandOverview>();api.overview.mockReturnValue(pending.promise);
   current.set(person(['View']));fixture.detectChanges();await Promise.resolve();await Promise.resolve();expect(api.overview).toHaveBeenCalled();
@@ -42,4 +45,32 @@ describe('S03 protected command state',()=>{
   const execute=vi.spyOn(page,'executeCase').mockResolvedValue();page.proposeClosure();expect(execute.mock.calls[0][1]).toBe('Respond');
   page.reviewDecision.set('return');page.review();expect(execute.mock.calls[1][1]).toBe('Close');
  });
+ it('freezes uncertain intake and retries only its original UUID/body, then requires a fresh read',async()=>{
+  const {page,current,fixture,api}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
+  vi.spyOn(page as unknown as {applyCase:(b:CommandBundle)=>void},'applyCase').mockImplementation(()=>{});
+  const create=vi.fn().mockRejectedValueOnce(new ApiError(0,'NETWORK','offline')).mockResolvedValue({incident:{id:'synthetic-case',version:1}});Object.assign(api,{create});
+  page.reporter.set('PRIVATE REPORTER');page.fields.update(f=>({...f,title:'PRIVATE ORIGINAL'}));await page.create();
+  const original=structuredClone(create.mock.calls[0][0]);expect(page.pending()?.client_uuid).toBe(original.client_uuid);expect(page.retryAvailable()).toBe(true);
+  expect(JSON.stringify(localStorage)).not.toContain('PRIVATE');page.fields.update(f=>({...f,title:'CHANGED'}));page.newIntake();await page.create();expect(create).toHaveBeenCalledTimes(1);
+  await page.retryPending();expect(create).toHaveBeenCalledTimes(2);expect(create.mock.calls[1][0]).toEqual(original);expect(page.pending()).toBeNull();expect(page.requiresReload()).toBe(true);
+ });
+ it('retains an unknown outcome after a later rejection and loses executable recovery on scope change',async()=>{
+  const {page,current,fixture}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
+  const send=vi.fn().mockRejectedValueOnce(new ApiError(0,'NETWORK','offline')).mockRejectedValueOnce(new ApiError(404,'NOT_FOUND','unknown'));
+  await page['command']('resource-create',null,'same-reference',send,()=>{});await page.retryPending();expect(send).toHaveBeenCalledTimes(2);expect(page.pending()?.client_uuid).toBe('same-reference');
+  current.set({...person(['View','Edit']),id:'different-actor'});fixture.detectChanges();await fixture.whenStable();expect(page.pending()).toBeNull();expect(page.retryAvailable()).toBe(false);
+  current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();expect(page.pending()?.client_uuid).toBe('same-reference');expect(page.retryAvailable()).toBe(false);await page.retryPending();expect(send).toHaveBeenCalledTimes(2);expect(page['canWrite']('Edit')).toBe(false);
+ });
+ it('blocks before dispatch when reference storage fails and retains malformed-success uncertainty',async()=>{
+  const {page,current,fixture}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
+  const send=vi.fn().mockResolvedValue(null),apply=vi.fn();const storage=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('unavailable');});
+  await page['command']('resource-create',null,'reference',send,apply);expect(send).not.toHaveBeenCalled();expect(page.pendingStorageError()).toBe(true);storage.mockRestore();
+  await page['command']('resource-create',null,'reference',send,apply);expect(send).toHaveBeenCalledTimes(1);expect(apply).not.toHaveBeenCalled();expect(page.pending()).not.toBeNull();expect(page.retryAvailable()).toBe(true);
+ });
+ it('releases a first explicit version rejection without enabling an automatic retry',async()=>{
+  const {page,current,fixture}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);const conflict=vi.fn();
+  await page['command']('resource-edit','resource','reference',()=>Promise.reject(new ApiError(409,'VERSION_CONFLICT','changed')),()=>{},conflict);
+  expect(page.pending()).toBeNull();expect(page.retryAvailable()).toBe(false);expect(conflict).toHaveBeenCalledTimes(1);
+ });
+
 });
