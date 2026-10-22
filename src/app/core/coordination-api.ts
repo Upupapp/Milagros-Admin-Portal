@@ -1,0 +1,52 @@
+import {Injectable,inject} from '@angular/core';
+import {ApiClient} from './api-client';
+export type CoordinationGroup='MDRRMO'|'Responder'|'PNP'|'BFP'|'Hospital'|'Agency';
+export interface CoordinationData{name:string;organization:string;group:CoordinationGroup;office_id:string;barangay_ids:string[];event_ids:string[];centre_ids:string[];phone:string|null;website:string|null;visibility:'internal'|'public';public_location:string|null;private_location:string;public_source_label:string;source_evidence:string;source_checked_at:string;source_expires_at:string;fallback:string;private_note:string;}
+export interface CoordinationVerification{id:string;content_revision:number;verified_by:string|null;recorded_at:string;checked_at:string;expires_at:string;evidence:string;}
+export interface CoordinationPublication{content_revision:number;verification_id:string;published_by:string|null;at:string;}
+export interface CoordinationAvailability{value:'unknown'|'reported_available'|'reported_unavailable';source_evidence:string;checked_at:string|null;expires_at:string|null;}
+export interface CoordinationState{data:CoordinationData;content_revision:number;verification:CoordinationVerification|null;publication:CoordinationPublication|null;revoked_at:string|null;revoked_reason:string|null;availability:CoordinationAvailability;}
+export interface CoordinationContact{id:string;version:number;created_at:string;updated_at:string;state:CoordinationState;verification_current:boolean;publication_current:boolean;server_time:string;}
+export interface CoordinationReceipt{entity_id:string;version:number;content_revision:number;command_uuid:string;recorded_at:string;}
+export interface CoordinationKey{client_uuid:string;expected_version:number;}
+export interface CoordinationScope{lgu:boolean;office_ids:string[];barangay_ids:string[];event_ids:string[];centre_ids:string[];}
+export interface CoordinationAssignment{person_id:string;version:number;scope:CoordinationScope|null;}
+export interface CoordinationContext{person_id:string;super_admin:boolean;scope:CoordinationScope|null;actions:string[];centre_authority:'unavailable';server_time:string;}
+export interface CoordinationPage<T>{items:T[];next_cursor:string|null;}
+export interface CoordinationQuery{limit?:number;cursor?:string;search?:string;group?:CoordinationGroup;}
+export interface CoordinationHistory{id:string;version:number;created_at:string;updated_at:string;contact_id:string;action:string;actor_user_id:string|null;recorded_at:string;reason:string|null;snapshot:CoordinationContact;}
+export interface CoordinationAudit{id:string;at:string;actor_user_id:string|null;acting_person_id:string|null;action:string;revision:unknown;}
+export interface CoordinationCatalogue{tabs:{key:string;subs:{label:string;slug:string}[];actions:string[]}[];bindings:{domain:string;item:string;context:string;centre_authority:'unavailable'}[];role_engine:'existing_roles_and_grants';server_time:string;}
+// Deliberate public allowlist: private verifier/evidence/source and object IDs have no fields here.
+export interface PublicCoordinationContact{id:string;version:number;content_revision:number;name:string;organization:string;group:CoordinationGroup;jurisdiction:string[];phone:string|null;website:string|null;public_location:string|null;public_source_label:string;verification_statement:'Channel verification recorded by authorized staff';checked_at:string;verification_expires_at:string;fallback:string;availability:'unknown'|'reported_available'|'reported_unavailable';availability_checked_at:string|null;availability_expires_at:string|null;server_time:string;valid_until:string;dial_requires_fresh_detail:true;}
+export interface PublicCoordinationPage extends CoordinationPage<PublicCoordinationContact>{availability:'available'|'unavailable';server_time:string;valid_until:string;}
+export const emptyCoordinationData=():CoordinationData=>({name:'',organization:'',group:'MDRRMO',office_id:'',barangay_ids:[],event_ids:[],centre_ids:[],phone:null,website:null,visibility:'internal',public_location:null,private_location:'',public_source_label:'',source_evidence:'',source_checked_at:'',source_expires_at:'',fallback:'',private_note:''});
+export const emptyCoordinationScope=():CoordinationScope=>({lgu:false,office_ids:[],barangay_ids:[],event_ids:[],centre_ids:[]});
+/** Monotonic request elapsed time, never the device wall clock, consumes the server's <=30s lease. */
+export function coordinationLeaseRemaining(contact:Pick<PublicCoordinationContact,'server_time'|'valid_until'|'checked_at'|'verification_expires_at'>,requestStarted:number,now:number):number{
+ const server=Date.parse(contact.server_time),until=Date.parse(contact.valid_until),checked=Date.parse(contact.checked_at),expires=Date.parse(contact.verification_expires_at),elapsed=now-requestStarted;
+ if(![server,until,checked,expires,requestStarted,now,elapsed].every(Number.isFinite)||elapsed<0||checked>server||server>=expires||until<=server||until-server>30000||until>expires)return 0;
+ return Math.max(0,until-server-elapsed);
+}
+@Injectable({providedIn:'root'})
+export class CoordinationApi{
+ private client=inject(ApiClient);private root='/staff/coordination-contacts';
+ context(signal?:AbortSignal){return this.client.get<CoordinationContext>('/staff/coordination-context',{signal});}
+ list(query:CoordinationQuery={},signal?:AbortSignal){return this.client.get<CoordinationPage<CoordinationContact>&{server_time:string}>(this.root,{query:{...query},signal});}
+ get(id:string,signal?:AbortSignal){return this.client.get<CoordinationContact>(this.root+'/'+encodeURIComponent(id),{signal});}
+ create(body:{client_uuid:string;data:CoordinationData}){return this.client.post<CoordinationReceipt>(this.root,body);}
+ edit(id:string,body:CoordinationKey&{data:CoordinationData}){return this.client.patch<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id),body);}
+ adopt(id:string,body:CoordinationKey&{data:CoordinationData}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/adopt',body);}
+ verify(id:string,body:CoordinationKey&{attested:true;checked_at:string;expires_at:string;evidence:string}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/verify',body);}
+ publish(id:string,body:CoordinationKey){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/publish',body);}
+ suppress(id:string,action:'withdraw'|'revoke',body:CoordinationKey&{reason:string}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/'+action,body);}
+ availability(id:string,body:CoordinationKey&{availability:CoordinationAvailability}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/availability',body);}
+ history(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<CoordinationPage<CoordinationHistory>>(this.root+'/'+encodeURIComponent(id)+'/history',{query:{cursor},signal});}
+ audit(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<CoordinationPage<CoordinationAudit>>(this.root+'/'+encodeURIComponent(id)+'/audit',{query:{cursor},signal});}
+ assignment(personId:string,signal?:AbortSignal){return this.client.get<CoordinationAssignment>('/staff/coordination-access/'+encodeURIComponent(personId),{signal});}
+ assign(personId:string,body:CoordinationScope&{expected_version:number}){return this.client.put<CoordinationAssignment>('/staff/coordination-access/'+encodeURIComponent(personId),body);}
+ catalogue(signal?:AbortSignal){return this.client.get<CoordinationCatalogue>('/staff/operational-access-catalogue',{signal});}
+ // Public preview is an explicit guest read: no bearer, staff view-as or refresh-session side effect.
+ publicList(query:CoordinationQuery={},signal?:AbortSignal){return this.client.get<PublicCoordinationPage>('/coordination-contacts',{query:{...query},anonymous:true,signal});}
+ publicDetail(id:string,signal?:AbortSignal){return this.client.get<PublicCoordinationContact>('/coordination-contacts/'+encodeURIComponent(id),{anonymous:true,signal});}
+}
