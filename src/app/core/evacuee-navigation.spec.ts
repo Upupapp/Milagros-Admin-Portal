@@ -6,15 +6,16 @@ import { subGuard } from './guards';
 
 describe('normal registry API navigation isolation', () => {
   const sidebar = [{ key: 'sakuna', subs: [{ label: 'Evacuee monitoring', slug: 'evacuee-monitoring' }] }] as SidebarTab[];
-  it('adds the supported sub only from the server sidebar without changing local demo navigation', () => {
+  it('retains canonical navigation metadata without mutating the local catalog', () => {
     const before = JSON.stringify(TABS);
     expect(tabsFromSidebar(sidebar)[0].subs.some(s => s.slug === 'evacuee-monitoring')).toBe(true);
     expect(JSON.stringify(TABS)).toBe(before);
-    expect(TABS.find(t => t.key === 'sakuna')!.subs.some(s => s.slug === 'evacuee-monitoring')).toBe(false);
-    expect(tabsFromSidebar([{ key: 'sakuna', subs: [{ label: 'Hotlines', slug: 'hotlines' }] }] as SidebarTab[])[0].subs.some(s => s.slug === 'evacuee-monitoring')).toBe(false);
+    expect(TABS.find(t => t.key === 'sakuna')!.subs.some(s => s.slug === 'evacuee-monitoring')).toBe(true);
+    // The merged catalog also supports explicitly local exercises. Catalog presence grants no authority.
+    expect(tabsFromSidebar([])).toEqual([]);
   });
-  for (const [mode, granted, expected] of [['api', true, 'true'], ['api', false, '/no-access'], ['local', true, '/not-found']] as const) {
-    it(`requires API mode and current scope: ${mode}/${granted}`, () => {
+  for (const [mode, granted, expected] of [['api', true, 'true'], ['api', false, '/no-access'], ['local', true, 'true'], ['local', false, '/no-access']] as const) {
+    it(`requires the current grant in either configured mode: ${mode}/${granted}`, () => {
       const person = { superAdmin: false, tabs: { sakuna: { subs: granted ? ['evacuee-monitoring'] : ['evacuation-centres'], items: {} } } };
       TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AccessService, useValue: { mode, current: () => person } }] });
       const result = TestBed.runInInjectionContext(() => subGuard({ paramMap: new Map(), data: { tab: 'sakuna', sub: 'evacuee-monitoring' } } as never, {} as never));
