@@ -1,3 +1,4 @@
+import type {OverviewSource,OverviewCentres,OverviewStock,OverviewAdvisories} from './command-overview';
 import {Injectable,inject} from '@angular/core';
 import {ApiClient} from './api-client';
 export type CommandPhase='received'|'validated'|'dispatched'|'responding'|'closure_review'|'closed'|'legacy_closed';
@@ -22,7 +23,7 @@ export interface CommandHistory extends CommandRow{incident_id:string;actor_user
 export interface CommandPage<T>{items:T[];next_cursor:string|null;}
 export interface CommandPolicy{citizen:{count:number;per_file_bytes:number;total_bytes:number;mimes:string[]};staff:{count:number;per_file_bytes:number;total_bytes:number;mimes:string[]};video:{max_seconds:number;max_pixels:number;codec:string;decoder:string};originals:string;malware_scan:string;}
 export interface CommandContext{person_id:string;offices:{id:string;name:string}[];barangays:{id:string;name:string}[];event_ids:string[]|null;server_time:string;media:CommandPolicy;}
-export interface CommandOverview{phases:Record<string,number>;scope:{office_ids:string[]|null;barangay_ids:string[];event_ids:string[]|null};resources:Record<string,{records:number;total_units:number;allocated_units:number;available_units:number;unavailable_units:number;unknown_units:number}>|null;centres:null;stock:null;advisory_coverage:null;dependencies:string[];}
+export interface CommandOverview{contract?:'command-operational-overview-v1';checked_at?:string;active_incidents?:number|null;affected_barangays?:number|null;command_counts_complete?:boolean;command_counts_reasons?:string[];phases:Record<string,number>;scope:{office_ids:string[]|null;barangay_ids:string[];event_ids:string[]|null};resources:Record<string,{records:number;total_units:number;allocated_units:number;available_units:number;unavailable_units:number;unknown_units:number}>|null;centres:OverviewSource<OverviewCentres>|null;stock:OverviewSource<OverviewStock>|null;advisory_coverage:OverviewSource<OverviewAdvisories>|null;dependencies:string[];}
 export interface CommandKey{client_uuid:string;expected_version:number;}
 export interface CommandUploaded{id:string;mime:string;size:number;sha256:string;original_name:string|null;scan_status:string;attached:boolean;}
 export const emptyCommandFields=():CommandFields=>({type:'other',title:'',reported_urgency:'unknown',description:'',people:null,households:null,location:{mode:'manual',description:'',lat:null,lng:null,accuracy_m:null,observed_at:null},relation:{kind:'none',reported_id:'',source:''},evidence_ids:[]});
