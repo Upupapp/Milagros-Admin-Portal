@@ -72,4 +72,3 @@ export const TAB_ITEMS: Record<string, { group: string; items: string[] }[]> = {
 // Custom services require explicit staff assignment in the service builder.
 const BUILTIN_ROLE_ITEMS = structuredClone(TAB_ITEMS);
 export const roleDefaultItems = (key: string) => BUILTIN_ROLE_ITEMS[key]?.map(g => ({ group: g.group, items: [...g.items] }));
-
