@@ -11,6 +11,8 @@ import {physicalAtoms,physicalKinds,physicalUnit,verifyPhysicalContext,verifyPhy
 import {operationDate,operationUUID,operationVersion,requireOperation,sameOperationValue} from './relief-operation-checks';
 import {exactDecimalEquivalent,exactDecimalValid} from './relief-stock-api';
 import {stockChoiceReservable} from './relief-stock-selection';
+import {reliefReferenceValid} from './relief-qr';
+import {reliefQrReason} from './relief-qr-copy';
 import type * as T from './relief-physical-extension';
 
 type Transport=Pick<ReliefPhysicalApi,'actor'|'context'|'stock'|'history'|'command'|'original'>;
@@ -29,7 +31,7 @@ export class ReliefPhysicalModel{
  constructor(private api:Transport,private storage:AssessmentStorage,readonly environment:string){}
  private key(){return physicalPendingKey(this.environment,this.actor!);}
  private earlier(){if(!this.actor)return;try{this.blockingEarlier.set([readCoveragePending(this.storage,this.environment,this.actor),readDecisionPending(this.storage,this.environment,this.actor),readMappingPending(this.storage,this.environment,this.actor)].some(p=>p?.intake_id===this.id));}catch(error){this.storageError.set(true);throw error;}}
- private fail(error:unknown){this.error.set(error instanceof ApiError&&error.code==='PHYSICAL_COMMAND_UNRESOLVED'?'The original physical result is not confirmed. Keep its reference; another action remains blocked.':error instanceof ApiError?describeError(error):'The physical records could not be verified. Refresh and review before another action.');if(error instanceof ApiError&&([401,403].includes(error.status)||error.status===404&&error.code!=='PHYSICAL_COMMAND_UNRESOLVED')){this.context.set(null);this.options.set(null);this.history.set(null);this.original.set(null);}if(!(error instanceof ApiError)||error.status===0||error.status===409||error.status>=500)this.conflict.set(true);}
+ private fail(error:unknown){this.error.set(error instanceof ApiError&&error.code==='PHYSICAL_COMMAND_UNRESOLVED'?'The original physical result is not confirmed. Keep its reference; another action remains blocked.':error instanceof ApiError&&error.code.startsWith('RELIEF_QR_')?reliefQrReason(error.code):error instanceof ApiError?describeError(error):'The physical records could not be verified. Refresh and review before another action.');if(error instanceof ApiError&&([401,403].includes(error.status)||error.status===404&&error.code!=='PHYSICAL_COMMAND_UNRESOLVED')){this.context.set(null);this.options.set(null);this.history.set(null);this.original.set(null);}if(!(error instanceof ApiError)||error.status===0||error.status===409||error.status>=500)this.conflict.set(true);}
  destroy(){this.epoch++;this.controller.abort();this.controller=new AbortController();this.context.set(null);this.options.set(null);this.history.set(null);this.original.set(null);this.pending.set(null);this.actor=null;this.personId='';this.id='';this.busy.set(false);this.conflict.set(false);this.storageError.set(false);this.blockingEarlier.set(false);this.error.set('');}
  async initialize(personId:string,id:string){this.destroy();this.personId=personId;this.id=id;if(!operationUUID(id)){this.error.set('The request reference is invalid.');return;}const epoch=this.epoch;this.busy.set(true);
   try{const a=await this.api.actor(this.controller.signal);if(epoch!==this.epoch)return;requireOperation(a.contract==='S07-ASSESSMENT-1'&&operationUUID(a.actor.user_id)&&a.actor.person_id===personId);this.actor=a.actor;
@@ -50,6 +52,7 @@ export class ReliefPhysicalModel{
  private fields<K extends T.B2Kind>(kind:K,f:PhysicalFields<K>,c:T.B2Context){
   requireOperation(c.capabilities[kind].allowed&&!!c.applicable_assignment&&Date.parse(c.valid_until)>Date.now()&&f.expected_intake_version===c.intake.version&&f.expected_operation_version===c.operation.version&&f.expected_claim_id===c.current_claim.id&&f.expected_claim_version===c.current_claim.version&&f.expected_physical_version===c.physical.version&&f.expected_decision_id===c.approved.decision.id&&f.expected_decision_version===c.approved.decision.version&&f.expected_binding===c.binding);
   const body=f as unknown as Record<string,unknown>,expectedReservation=ref(c.reservation),expectedRelease=ref(c.release);
+  if(body['distribution_reference']!==undefined){const g=body['distribution_reference'] as {reference:string;reference_version:number};requireOperation((kind==='release'||kind==='receive')&&!!g&&typeof g==='object'&&Object.keys(g).sort().join(',')==='reference,reference_version'&&typeof g.reference==='string'&&reliefReferenceValid(g.reference)&&operationVersion(g.reference_version));}
   if(['reserve','release','deliver','receive'].includes(kind))requireOperation(sameOperationValue(body['unit'],c.approved.unit));
   if(['release','deliver','receive'].includes(kind))requireOperation(body['physical_confirmed']===true&&operationDate(body['occurred_at'])&&Date.parse(body['occurred_at'] as string)<=Date.now()&&text(body['source']));
   if(['cancel','expire','release'].includes(kind))requireOperation(sameOperationValue(body['expected_reservation'],expectedReservation)&&body['expected_lot_version']===(c.reservation?.lot.lot_version??null));

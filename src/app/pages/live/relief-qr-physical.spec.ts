@@ -1,0 +1,26 @@
+import {TestBed} from '@angular/core/testing';
+import {signal} from '@angular/core';
+import {ActivatedRoute,convertToParamMap} from '@angular/router';
+import {of} from 'rxjs';
+import {AccessService,Person} from '../../core/access';
+import {API_CONFIG} from '../../core/api-config';
+import {ReliefPhysicalApi} from '../../core/relief-physical-api';
+import {physicalFixture,physicalFixtureActor,physicalId} from '../../core/relief-physical-fixtures';
+import type {PhysicalFields} from '../../core/relief-physical-api';
+import {ReliefPhysicalPage} from './relief-physical';
+const ref={reference:'MLG-RD1.00000000-0000-4000-8000-000000000099',reference_version:1};
+function setup(){
+ const current=signal({id:physicalFixtureActor.person_id,name:'Synthetic staff',role:'Test',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['relief-and-logistics'],items:{'Relief & logistics':['View']}}}} as Person);
+ TestBed.configureTestingModule({imports:[ReliefPhysicalPage],providers:[{provide:AccessService,useValue:{current,signedIn:signal({id:physicalFixtureActor.person_id}),viewingAs:signal(null),scopeFilter:signal(null)}},{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://synthetic.test/api/v1'}},{provide:ActivatedRoute,useValue:{paramMap:of(convertToParamMap({id:physicalId(1)}))}},{provide:ReliefPhysicalApi,useValue:{}}]}).overrideComponent(ReliefPhysicalPage,{set:{template:'',imports:[]}});
+ const fixture=TestBed.createComponent(ReliefPhysicalPage),page=fixture.componentInstance,context=physicalFixture('reserved');page.model.context.set(context);
+ const command=vi.spyOn(page.model,'command').mockResolvedValue(true);
+ fixture.componentRef.setInput('lookupIntakeId',context.intake.id);fixture.componentRef.setInput('distributionReference',ref);fixture.componentRef.setInput('lookupRecipient',context.recipients[0]);
+ return{fixture,page,command,context};
+}
+describe('QR path around existing physical commands',()=>{
+ afterEach(()=>{TestBed.resetTestingModule();vi.restoreAllMocks();});
+ it('requires QR binding in the QR path, attaches it to deliberate release and does not persist raw code',async()=>{const x=setup();await x.page.dispatch({kind:'release',fields:{} as PhysicalFields<'release'>});expect(x.command).toHaveBeenCalledExactlyOnceWith('release',{distribution_reference:ref});expect(sessionStorage.length).toBe(0);});
+ it('blocks a QR receipt for a different selected household recipient without sending a command',async()=>{const x=setup();await x.page.dispatch({kind:'receive',fields:{recipient:{member_id:physicalId(99),identity_fingerprint:'different'}} as PhysicalFields<'receive'>});expect(x.command).not.toHaveBeenCalled();expect(x.page.lookupError()).toContain('recipient does not match');});
+ it('requires a current canonical recipient match and a non-null guard for QR release',async()=>{const x=setup();x.fixture.componentRef.setInput('distributionReference',null);await x.page.dispatch({kind:'release',fields:{} as PhysicalFields<'release'>});expect(x.command).not.toHaveBeenCalled();x.fixture.componentRef.setInput('distributionReference',ref);x.fixture.componentRef.setInput('lookupRecipient',{...x.context.recipients[0],identity_fingerprint:'stale'});await x.page.dispatch({kind:'release',fields:{} as PhysicalFields<'release'>});expect(x.command).not.toHaveBeenCalled();});
+ it('leaves existing deliberate manual actions without a QR field',async()=>{const x=setup();x.fixture.componentRef.setInput('lookupIntakeId','');await x.page.dispatch({kind:'release',fields:{} as PhysicalFields<'release'>});expect(x.command).toHaveBeenCalledExactlyOnceWith('release',{});});
+});

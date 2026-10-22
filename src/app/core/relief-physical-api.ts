@@ -2,9 +2,10 @@ import {Injectable,inject} from '@angular/core';
 import {ApiClient} from './api-client';
 import type {StaffContext} from './relief-intake-types';
 import type * as T from './relief-physical-extension';
+import type {DistributionReference} from './relief-qr';
 
 export const PHYSICAL_CONTRACT='S07-RELIEF-PHYSICAL-1' as const;
-export type PhysicalCommandMap={reserve:T.B2Reserve;cancel:T.B2Cancel;expire:T.B2Expire;release:T.B2ReleaseBody;deliver:T.B2Deliver;receive:T.B2Receive;resolve_variance:T.B2ResolveVariance};
+export type PhysicalCommandMap={reserve:T.B2Reserve;cancel:T.B2Cancel;expire:T.B2Expire;release:T.B2ReleaseBody&{distribution_reference?:DistributionReference};deliver:T.B2Deliver;receive:T.B2Receive&{distribution_reference?:DistributionReference};resolve_variance:T.B2ResolveVariance};
 export type PhysicalFields<K extends T.B2Kind>=Omit<PhysicalCommandMap[K],'contract'|'client_uuid'|'attempt_id'>;
 const suffix:Record<T.B2Kind,string>={reserve:'reservations',cancel:'pre-release-cancellations',expire:'reservation-expiries',release:'releases',deliver:'deliveries',receive:'receipts',resolve_variance:'variance-resolutions'};
 
