@@ -1,11 +1,10 @@
 import type { Environment } from './environment.types';
 
-/**
- * The default settings: the production build and the unit tests. No API address, so local mode, and the
- * live Netlify demo keeps working unchanged until a backend is hosted. `ng serve` swaps in
- * `environment.api.ts` (angular.json, configuration `api`).
+/** Explicit historical local/demo and unit-test settings.
+ * The default connected build replaces this file with environment.consolidated.ts.
+ * This local environment supplies no backend integration or deployment evidence.
  */
 export const environment: Environment = {
   apiBaseUrl: null,
-  localMode: false,
+  localMode: true,
 };
