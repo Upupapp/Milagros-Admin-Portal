@@ -21,6 +21,8 @@ export const guestGuard: CanActivateFn = async () => {
 
 /** Matches only with a backend configured: the live (server) pages take these addresses, local mode keeps the sample pages. */
 export const apiMode: CanMatchFn = () => inject(AccessService).mode === 'api';
+/** Historical exercise screens are available only through an explicit local-mode build. */
+export const localMode: CanMatchFn = () => inject(AccessService).mode === 'local';
 
 /** Sends a person to the first sub function they were given. */
 export const homeRedirect: CanActivateFn = () => {

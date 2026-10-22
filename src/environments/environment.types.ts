@@ -8,4 +8,6 @@
 export interface Environment {
   apiBaseUrl: string | null;
   localMode: boolean;
+  /** Consolidated connected builds must never select the sample data mode. */
+  requireApi?: boolean;
 }

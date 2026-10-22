@@ -22,6 +22,11 @@ function stub(status: number, body: unknown, headers: Record<string, string> = {
 }
 
 describe('API configuration', () => {
+  it('refuses a consolidated connection configuration that would fall back to samples',()=>{
+    expect(()=>resolveApiConfig({apiBaseUrl:null,localMode:false,requireApi:true})).toThrow('An API connection is required');
+    expect(()=>resolveApiConfig({apiBaseUrl:'/api/v1',localMode:true,requireApi:true})).toThrow('An API connection is required');
+    expect(resolveApiConfig({apiBaseUrl:'/api/v1',localMode:false,requireApi:true})).toEqual({mode:'api',baseUrl:'/api/v1'});
+  });
   it('uses the API when a base URL is set, and local mode when it is not or the flag is on', () => {
     expect(resolveApiConfig({ apiBaseUrl: '/api/v1/', localMode: false })).toEqual({ mode: 'api', baseUrl: '/api/v1' });
     expect(resolveApiConfig({ apiBaseUrl: null, localMode: false })).toEqual({ mode: 'local', baseUrl: null });
@@ -29,7 +34,7 @@ describe('API configuration', () => {
     expect(resolveApiConfig({ apiBaseUrl: 'http://x/api/v1', localMode: true })).toEqual({ mode: 'local', baseUrl: null });
   });
 
-  it('runs the unit tests and the production build in local mode by default', () => {
+  it('keeps the isolated legacy unit-test environment explicitly separate from the connected build', () => {
     expect(TestBed.inject(API_CONFIG).mode).toBe('local');
     expect(TestBed.inject(ApiClient).enabled).toBe(false);
   });

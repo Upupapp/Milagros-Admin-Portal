@@ -3,12 +3,13 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
+    "start": "ng serve --configuration consolidated",
     "start:local": "ng serve --configuration development",
-    "build": "ng build",
+    "build": "ng build --configuration consolidated",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
-    "check": "node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs && ng test --watch=false && ng build"
+    "check": "node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs && ng test --watch=false && ng build",
+    "build:consolidated": "ng build --configuration consolidated"
   },
   "private": true,
   "packageManager": "npm@11.17.0",

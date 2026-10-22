@@ -12,6 +12,7 @@ export interface ApiConfig {
 /** Local mode when forced by the flag, or when no API address is configured; otherwise the API. */
 export function resolveApiConfig(env: Environment): ApiConfig {
   const base = env.apiBaseUrl?.trim().replace(/\/+$/, '') || null;
+  if(env.requireApi&&(!base||env.localMode))throw new Error('An API connection is required for this build.');
   if (env.localMode || !base) return { mode: 'local', baseUrl: null };
   return { mode: 'api', baseUrl: base };
 }
