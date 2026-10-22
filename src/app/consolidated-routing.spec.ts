@@ -18,7 +18,7 @@ describe('consolidated connected navigation boundaries',()=>{
  it('refuses historical prototype entry points in API mode',()=>{
   TestBed.configureTestingModule({providers:[{provide:AccessService,useValue:{mode:'api'}}]});
   const prototypes=routes.filter(r=>r.path?.startsWith('prototype/'));expect(prototypes.length).toBeGreaterThan(0);
-  for(const route of prototypes){expect(route.canMatch).toContain(localMode);expect(TestBed.runInInjectionContext(()=>localMode(route,[]))).toBe(false);}
+  for(const route of prototypes){expect(route.canMatch).toContain(localMode);expect(TestBed.runInInjectionContext(()=>localMode(route,[],{} as Parameters<typeof localMode>[2]))).toBe(false);}
  });
  it('shows canonical coordination navigation only when actually supplied by the server',()=>{
   const side=(subs:SidebarTab['subs']):SidebarTab=>({key:'sakuna',label:'Sakuna',cluster:'Services',lgu_only:false,actions:['View'],subs,visible_barangays:null});
