@@ -1,0 +1,501 @@
+<main class="page">
+  <header>
+    <p class="eyebrow">MILAGROS · Connected synthetic administrative review</p>
+    <h1>Administrative policy and review</h1>
+    <p class="banner">
+      <strong>Synthetic administrative review — operational authority unavailable</strong>
+    </p>
+    <p>
+      This private backend ledger records a technical simulation. Real LGU policy, professional
+      qualification, safety approval and physical admission authority remain unavailable. Reported
+      capacity is a claim; usable capacity, occupancy and reservations remain unavailable.
+    </p>
+    <p>
+      Current-case reads explicitly reconcile observed dependencies: the first invalidation can
+      persist one event and advance case/head versions. Stable reads do not change them. There is no
+      automatic case polling.
+    </p>
+  </header>
+  <section class="card">
+    <h2>Saved centre and actual session</h2>
+    <label
+      >Saved centre<select
+        [ngModel]="centre()"
+        (ngModelChange)="chooseCentre($event)"
+        [disabled]="busy() || !!pending() || corrupt()"
+      >
+        <option value="">Choose saved configuration</option>
+        @for (c of centres(); track c.id) {
+          <option [value]="c.id" [disabled]="!c.configuration_id">
+            {{ c.name }} · {{ c.barangay }}
+          </option>
+        }
+      </select></label
+    >
+    <p>
+      Actual person: {{ ctx()?.person_id || 'Unavailable' }} · actual user:
+      {{ ctx()?.user_id || 'Unavailable' }}. No view-as, Super Admin, role-name or alternate-person
+      fallback.
+    </p>
+    <button (click)="refresh()" [disabled]="busy() || !online()">
+      Refresh current server context
+    </button>
+    <p>
+      Server time: {{ ctx()?.server_time || 'Not verified' }}. These bounded fixture dates are not
+      LGU schedules. Server checks current validity at every action.
+    </p>
+  </section>
+  <nav aria-label="Administrative review views">
+    @for (t of tabs; track t[0]) {
+      <a
+        [routerLink]="['/sakuna/centre-administrative-review', t[0]]"
+        [queryParams]="{ centre: centre() }"
+        [attr.aria-current]="view() === t[0] ? 'page' : null"
+        >{{ t[1] }}</a
+      >
+    }
+  </nav>
+  <p class="notice" role="status" aria-live="polite">
+    {{ busy() ? 'Verifying current server state…' : notice() || 'Read a saved centre explicitly.' }}
+  </p>
+  @if (error()) {
+    <p class="notice" role="alert">{{ error() }}</p>
+  }
+  @if (corrupt()) {
+    <section class="card" role="alert">
+      <h2>Recovery reference unavailable or corrupt</h2>
+      <p>
+        Original raw storage is preserved. All new commands are blocked. No automatic deletion or
+        replacement.
+      </p>
+      <button (click)="retryRetention()" [disabled]="!pending() || busy()">
+        Retain same minimal reference</button
+      ><button (click)="reconcile()">Request manual reconciliation</button>
+    </section>
+  }
+  @if (pending(); as p) {
+    <section class="card">
+      <h2>Unresolved original command</h2>
+      <p>{{ p.kind }} · {{ p.uuid }}</p>
+      <p>
+        Unknown, denied, conflict, unavailable and timeout are not proof of nonexecution. No replay
+        or replacement UUID. Refresh context, then recover the original result.
+      </p>
+      <div class="actions">
+        <button (click)="recover()" [disabled]="busy() || corrupt() || !privateRead()">
+          Read same UUID receipt and current state</button
+        ><button (click)="recover(true)" [disabled]="busy() || corrupt() || !privateRead()">
+          Explicitly fence same UUID
+        </button>
+      </div>
+      <p>
+        A fence is a separate authorized write. It returns the original recorded winner, or terminal
+        nonexecution that blocks late execution. It does not undo a recorded decision.
+      </p>
+    </section>
+  }
+  @if (!privateRead()) {
+    <section class="card">
+      <h2>Private review details withheld</h2>
+      <p>
+        Policy, designations, qualification, case comparison, original decisions, history, receipts
+        and forms are unavailable or cleared. This is not an empty-history or missing-policy claim.
+      </p>
+    </section>
+  }
+  @if (privateRead()) {
+    <section class="card">
+      <h2>Current saved inputs</h2>
+      <p>
+        Configuration {{ configuration() }}.
+        {{
+          policy()?.configured
+            ? 'Fixed synthetic bootstrap is configured'
+            : 'Synthetic policy unavailable; decisions blocked'
+        }}.
+      </p>
+      @if (manifestError()) {
+        <p role="alert">
+          Current manifest unavailable: {{ manifestError() }}. No invented current comparison or
+          repaired original.
+        </p>
+      }
+      <label
+        >Saved review case<select
+          [ngModel]="selectedCase()"
+          (ngModelChange)="openCase($event)"
+          [disabled]="busy()"
+        >
+          <option value="">Choose a case for explicit reconciliation</option>
+          @for (c of cases(); track c.id) {
+            <option [value]="c.id">{{ c.id }} · v{{ c.version }} · {{ c.state }}</option>
+          }
+        </select></label
+      >
+      @if (caseCursor()) {
+        <button (click)="more('cases')" [disabled]="busy()">Load more cases</button>
+      }
+      @if (!cases().length) {
+        <p>No cases in this authorized first page. No administrative decision has been inferred.</p>
+      }
+      @if (current(); as r) {
+        <dl>
+          <div>
+            <dt>Current case / version</dt>
+            <dd>{{ r.case.id }} / {{ r.case.version }} · {{ r.case.state }}</dd>
+          </div>
+          <div>
+            <dt>Current lineage head / version</dt>
+            <dd>
+              {{ r.lineage?.current_case_id || 'No decision head' }} /
+              {{ r.lineage?.version ?? 'Unavailable' }}
+            </dd>
+          </div>
+          <div>
+            <dt>Current administrative applicability</dt>
+            <dd>
+              {{
+                r.applicability.administratively_current
+                  ? 'Synthetic administrative result current — operational authority unavailable'
+                  : 'Not administratively current'
+              }}
+              · {{ r.applicability.reasons.join(', ') || 'No additional server reason' }}
+            </dd>
+          </div>
+          <div>
+            <dt>Invalidation observed at</dt>
+            <dd>
+              {{ r.case.invalidated_at || 'No durable invalidation recorded' }} ·
+              {{ r.case.invalidation_reasons.join(', ') }}
+            </dd>
+          </div>
+        </dl>
+        <p>
+          Preparer {{ r.case.prepared_by }} / {{ r.case.prepared_person_id }} · original reason
+          {{ r.case.reason }}. Predecessor {{ r.case.predecessor_id || 'None' }}.
+        </p>
+      }
+    </section>
+    @if (receipt(); as r) {
+      <section class="card">
+        <h2>Immutable original server receipt</h2>
+        <p>
+          {{ r.kind }} · {{ r.client_uuid }} · {{ r.state }} · resource
+          {{ r.resource_id || 'None' }} / original version {{ r.resource_version ?? 'None' }} ·
+          {{ r.recorded_at }}.
+        </p>
+        <p>
+          Current case/head/applicability can differ. Terminal nonexecution:
+          {{
+            r.definitive_no_execution ? 'Confirmed by explicit serialized fence' : 'Not asserted'
+          }}. This receipt does not confer operational authority.
+        </p>
+      </section>
+    }
+    @switch (view()) {
+      @case ('overview') {
+        <section class="card">
+          <h2>OP01 · Authority overview</h2>
+          <p class="banner">Synthetic administrative review — operational authority unavailable</p>
+          <p>
+            Real policy unavailable. Current synthetic prerequisites:
+            {{
+              manifest()
+                ? 'Canonical manifest captured; server rechecks on submission/decision'
+                : 'Unavailable; decision blocked'
+            }}.
+          </p>
+          <p>
+            Saved proposal inputs and original file identities are administrative evidence only. A
+            hash, timestamp, claimed assessor or uploaded document does not establish qualification,
+            authenticity or safety.
+          </p>
+          <p>
+            There is no S06 activation adapter, physical admission, capacity reservation, member
+            placement, stock or mobile authority in this scope.
+          </p>
+        </section>
+      }
+      @case ('policy') {
+        <section class="card">
+          <h2>OP02 · Policy provenance and prerequisites</h2>
+          @if (policy()?.policy; as p) {
+            <dl>
+              <div>
+                <dt>Fixed synthetic policy / version</dt>
+                <dd>{{ p.id }} / {{ p.version }} · {{ p.fixture_key }}</dd>
+              </div>
+              <div>
+                <dt>Purpose</dt>
+                <dd>{{ p.purpose }}</dd>
+              </div>
+              <div>
+                <dt>Synthetic source / revision</dt>
+                <dd>{{ p.source }} / {{ p.source_revision }}</dd>
+              </div>
+              <div>
+                <dt>Technical fixture validity</dt>
+                <dd>{{ p.effective }} → {{ p.expires }} · revoked {{ p.revoked }}</dd>
+              </div>
+              <div>
+                <dt>Required selected evidence</dt>
+                <dd>
+                  {{ p.required_evidence_ids.join(', ') }} · originals required
+                  {{ p.require_originals }}
+                </dd>
+              </div>
+            </dl>
+          }
+          <h3>Separate editable provenance draft</h3>
+          <p>
+            Only the independently designated actual editor may save. This cannot appoint reviewers,
+            change trust or assert professional qualification. Saved changes invalidate comparisons;
+            existing submitted cases cannot silently adopt them.
+          </p>
+          <label
+            >Synthetic provenance source<textarea
+              [(ngModel)]="source"
+              maxlength="2000"
+              [disabled]="!base() || !designation('editor')"
+            ></textarea></label
+          ><label
+            >Synthetic source revision<input
+              [(ngModel)]="sourceRevision"
+              maxlength="2000"
+              [disabled]="!base() || !designation('editor')" /></label
+          ><label
+            >Synthetic provenance notes<textarea
+              [(ngModel)]="notes"
+              maxlength="2000"
+              [disabled]="!base() || !designation('editor')"
+            ></textarea></label
+          ><button
+            (click)="command('provenance')"
+            [disabled]="
+              !base() ||
+              !designation('editor') ||
+              !can('Edit review provenance') ||
+              !source.trim() ||
+              !sourceRevision.trim() ||
+              !notes.trim()
+            "
+          >
+            Save synthetic provenance draft
+          </button>
+        </section>
+      }
+      @case ('designation') {
+        <section class="card">
+          <h2>OP03 · Designation and purpose qualification</h2>
+          <p>
+            Fixed bootstrap is separate from editable provenance. All input authors, evidence
+            recorders, original uploaders, configuration-history authors and provenance editor are
+            excluded from reviewing their own inputs.
+          </p>
+          @for (d of policy()?.policy?.designations ?? []; track d.user_id) {
+            <article>
+              <h3>Synthetic {{ d.role }}</h3>
+              <p>{{ d.user_id }} / actual person {{ d.person_id }}</p>
+              <p>
+                Purpose {{ d.purpose }} · qualification source {{ d.qualification_source }} /
+                revision {{ d.qualification_revision }}.
+              </p>
+              <p>{{ d.effective }} → {{ d.expires }} · revoked {{ d.revoked }}.</p>
+            </article>
+          }
+          <p>
+            No actual LGU signatory or professional qualification is asserted. Current action,
+            historical scope, actual identity and qualification are rechecked on the server.
+          </p>
+        </section>
+      }
+      @case ('compare') {
+        <section class="card">
+          <h2>OP04 · Exact-case comparison and submission</h2>
+          <p>
+            Prepare requires a reason and the complete fresh canonical manifest. Opening a case is
+            explicit reconciliation; recapture is an explicit new command allowed only for its
+            original preparer's draft.
+          </p>
+          <label
+            >Synthetic preparation reason<textarea
+              [(ngModel)]="reason"
+              maxlength="2000"
+              [disabled]="!base()"
+            ></textarea></label
+          ><button (click)="command('prepare')" [disabled]="!canNew() || !reason.trim()">
+            Prepare new synthetic review draft
+          </button>
+          @if (current(); as c) {
+            <p>
+              Original versus current exact inputs:
+              {{
+                matches()
+                  ? 'Match at the last verified read; server rechecks on command'
+                  : 'Changed or unavailable — no silent adoption'
+              }}.
+            </p>
+            <div class="actions">
+              <button (click)="command('recapture')" [disabled]="!canCapture()">
+                Explicitly recapture current draft inputs</button
+              ><button (click)="command('submit')" [disabled]="!canSubmit()">
+                Submit synthetic administrative case
+              </button>
+            </div>
+          }
+          <p>
+            A root draft requires the known current lineage. After a decision, use a separate
+            explicit replacement below.
+          </p>
+        </section>
+      }
+      @case ('decision') {
+        <section class="card">
+          <h2>OP05 · Synthetic administrative decision</h2>
+          <p class="banner">Synthetic administrative review — operational authority unavailable</p>
+          <p>
+            Only a distinct currently purpose-qualified reviewer with the explicit action may decide
+            the submitted exact manifest. Missing prerequisites, stale versions or changed lineage
+            block it. Rejection also advances the administrative lineage.
+          </p>
+          @if (current()?.decision; as d) {
+            <h3>Immutable original synthetic decision</h3>
+            <p>
+              {{
+                d.outcome === 'administratively_approved'
+                  ? 'Synthetic administrative approval recorded'
+                  : 'Synthetic administrative rejection recorded'
+              }}
+              · {{ d.reason }}
+            </p>
+            <p>
+              Decision {{ d.id }} / {{ d.version }} · original decision-input case version
+              {{ d.case_version }} · actual reviewer {{ d.actor_user_id }} /
+              {{ d.acting_person_id }} · {{ d.recorded_at }}.
+            </p>
+            <details>
+              <summary>Original reviewer qualification and authority revisions</summary>
+              <pre>{{
+                json({
+                  designation: d.reviewer_designation,
+                  profile_version: d.reviewer_profile_version,
+                  grants: d.reviewer_grants,
+                  token_version: d.reviewer_token_version,
+                })
+              }}</pre>
+            </details>
+          }
+          <label
+            >Synthetic decision reason<textarea
+              [(ngModel)]="reason"
+              maxlength="2000"
+              [disabled]="!canDecide()"
+            ></textarea>
+          </label>
+          <div class="actions">
+            <button
+              (click)="command('decide', 'administratively_approved')"
+              [disabled]="!canDecide() || !reason.trim()"
+            >
+              Record synthetic administrative approval</button
+            ><button
+              (click)="command('decide', 'administratively_rejected')"
+              [disabled]="!canDecide() || !reason.trim()"
+            >
+              Record synthetic administrative rejection
+            </button>
+          </div>
+        </section>
+      }
+      @case ('lifecycle') {
+        <section class="card">
+          <h2>OP06 · Revocation and separate replacement</h2>
+          <p class="banner">Synthetic administrative review — operational authority unavailable</p>
+          <p>
+            Revocation requires the exact current case/decision, current dedicated reviewer and
+            reason. It can remove an administrative result while original bytes are unavailable; it
+            does not repair or delete bytes. Original decision remains immutable.
+          </p>
+          <label
+            >Synthetic lifecycle reason<textarea
+              [(ngModel)]="reason"
+              maxlength="2000"
+              [disabled]="!base()"
+            ></textarea>
+          </label>
+          <div class="actions">
+            <button (click)="command('revoke')" [disabled]="!canRevoke() || !reason.trim()">
+              Record synthetic administrative revocation</button
+            ><button
+              (click)="command('prepare', undefined, true)"
+              [disabled]="!canReplace() || !reason.trim()"
+            >
+              Prepare separate synthetic replacement
+            </button>
+          </div>
+          <p>
+            A replacement draft never supersedes a decision. Only an atomic new decision against the
+            exact lineage can become current; stale sibling attempts conflict. Revoke advances
+            current head version. A revoked/invalidated/expired original never revives by restoring
+            values, bytes, grants or clock.
+          </p>
+        </section>
+      }
+      @case ('history') {
+        <section class="card">
+          <h2>OP07 · Immutable history and recovery</h2>
+          <p>
+            History uses current privacy and every historical centre scope. An original event
+            snapshot is not a current applicability result. Read a selected case separately to
+            reconcile current state.
+          </p>
+          <button (click)="history()" [disabled]="busy() || !can('View review history')">
+            Read authorized immutable history
+          </button>
+          @for (e of events(); track e.id) {
+            <article>
+              <h3>Synthetic event · {{ e.action }}</h3>
+              <p>
+                {{ e.case_id || 'No case' }} · {{ e.reason }} · {{ e.actor_user_id }} /
+                {{ e.acting_person_id }} · {{ e.recorded_at }}
+              </p>
+              <details>
+                <summary>Immutable recorded case snapshot and full bound inputs</summary>
+                <pre>{{ json(e.snapshot) }}</pre>
+              </details>
+            </article>
+          }
+          @if (eventCursor()) {
+            <button (click)="more('history')" [disabled]="busy()">Load more history</button>
+          }
+          <p>No loaded events is not a claim that none exist. Explicit history read is required.</p>
+        </section>
+      }
+    }
+    @if (view() === 'compare' || view() === 'decision' || view() === 'lifecycle') {
+      <section class="card">
+        <h2>Reviewed source inputs and current comparison</h2>
+        <p>
+          Full source/qualification/designation/provenance and original-link identity are available
+          below. Original submitted/decided inputs remain unchanged; the current read may be
+          unavailable. File identity is not qualification.
+        </p>
+        @if (current(); as c) {
+          <details>
+            <summary>Immutable original decision manifest / bound case manifest</summary>
+            <pre>{{ json(c.decision?.manifest ?? c.case.manifest) }}</pre>
+          </details>
+          <details>
+            <summary>Current canonical comparison manifest</summary>
+            <pre>{{ json(c.current_manifest) }}</pre>
+          </details>
+        } @else {
+          <details>
+            <summary>Fresh canonical preparation manifest</summary>
+            <pre>{{ json(manifest()) }}</pre>
+          </details>
+        }
+      </section>
+    }
+  }
+</main>

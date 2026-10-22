@@ -27,7 +27,7 @@ export const homeRedirect: CanActivateFn = () => {
   const access = inject(AccessService);
   const router = inject(Router);
   const me = access.current();
-  for (const tab of TABS) {
+  for (const tab of access.tabs()) {
     const sub = tab.subs.find((s) => canOpenSub(me, tab.key, s.slug));
     if (sub) return router.createUrlTree(['/', tab.key, sub.slug]);
   }
@@ -40,7 +40,8 @@ export const subGuard: CanActivateFn = (route) => {
   const router = inject(Router);
   const tab = route.paramMap.get('tab') ?? (route.data['tab'] as string);
   const sub = route.paramMap.get('sub') ?? (route.data['sub'] as string);
-  const known = tabByKey(tab)?.subs.some((s) => s.slug === sub);
+  const known = tabByKey(tab)?.subs.some((s) => s.slug === sub)
+    || (access.mode === 'api' && tab === 'sakuna' && ['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness'].includes(sub));
   if (!known) return router.createUrlTree(['/not-found']);
   if (canOpenSub(access.current(), tab, sub)) return true;
   return router.createUrlTree(['/no-access']);

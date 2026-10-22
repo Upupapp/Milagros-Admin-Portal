@@ -1,0 +1,327 @@
+<main class="page">
+  <header>
+    <p class="eyebrow">MILAGROS · S06-A NEW local volatile fixture</p>
+    <h1>Selected-member arrival and operation outcome</h1>
+    <p class="banner">
+      <strong>Synthetic execution prototype — no real evacuation movement</strong>
+    </p>
+    <p>
+      This frontend simulation has no backend connection, real qualification, occupancy, saved
+      admission or QR verification. NEW fixture policy, people, roles, limits and dates are examples
+      only. The local fixture resets on full reload; a pending reference from the previous fixture
+      stays unresolved. Earlier planning and administrative review acceptance confer no execution
+      authority.
+    </p>
+  </header>
+  @if (model; as m) {
+    <section class="card">
+      <h2>Explicit fixture controls</h2>
+      <label
+        >Synthetic fixture actor<select
+          [ngModel]="m.role()"
+          (ngModelChange)="m.role.set($event); roleChanged()"
+        >
+          <option value="operator">NEW synthetic ordinary operator</option>
+          <option value="limited">NEW synthetic private action denied</option>
+        </select></label
+      ><label
+        ><input type="checkbox" [(ngModel)]="revoked" (ngModelChange)="contextChanged()" />Simulate
+        action revoked</label
+      ><label
+        ><input type="checkbox" [(ngModel)]="viewAs" (ngModelChange)="contextChanged()" />Simulate
+        view-as · no authority</label
+      ><label
+        >NEW synthetic dependency scenario<select
+          [(ngModel)]="scenario"
+          (ngModelChange)="m.configure($event)"
+        >
+          @for (s of scenarios; track s) {
+            <option [value]="s">{{ s }}</option>
+          }
+        </select></label
+      ><label
+        >Simulation delivery<select [(ngModel)]="m.transport">
+          <option value="deliver">Deliver local result normally</option>
+          <option value="lose_after_commit">Commit locally, lose response delivery</option>
+          <option value="drop_before_forward">Drop before local forwarding</option>
+          <option value="delay">Delay local request until explicit release</option>
+        </select></label
+      >
+      <div class="actions">
+        <button (click)="m.read()" [disabled]="m.busy() || !m.online()">
+          Read current local fixture</button
+        ><button (click)="m.advance(120000)" [disabled]="m.busy()">
+          Advance synthetic clock by 120 seconds</button
+        ><button (click)="m.advance(3600000)" [disabled]="m.busy()">
+          Advance synthetic clock by 1 hour
+        </button>
+      </div>
+      <p>
+        Fixed NEW synthetic clock only, never rewound. Expiry controls do not renew a receipt or
+        release a hold. No test adapter, backend DTO or physical runtime is enabled.
+      </p>
+    </section>
+    <nav aria-label="Arrival prototype views">
+      <a
+        routerLink="/prototype/arrival/arrival"
+        [attr.aria-current]="view() === 'arrival' ? 'page' : null"
+        >A01 Arrival workbench</a
+      ><a
+        routerLink="/prototype/arrival/outcome"
+        [attr.aria-current]="view() === 'outcome' ? 'page' : null"
+        >A02 My operation outcome</a
+      >
+    </nav>
+    <p class="notice" role="status" aria-live="polite">
+      {{ m.busy() ? 'Local fixture command in progress…' : m.notice() }}
+    </p>
+    @if (m.pending(); as p) {
+      <section class="card">
+        <h2>Original operation remains pending</h2>
+        <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+        <p>
+          Kind {{ p.kind }} · UUID {{ p.uuid }} · fixture actor {{ p.actor }} · API identity
+          {{ p.api }}.
+        </p>
+        <p>
+          Do not replace this UUID, infer success from counts, or treat404 as nonexecution. A new
+          local operation is blocked. Full reload resets the fixture ledger, not this pending
+          reference.
+        </p>
+        <div class="actions">
+          <a routerLink="/prototype/arrival/outcome">Open accessible outcome and recovery panel</a>
+        </div>
+      </section>
+    }
+    @if (m.storageFault()) {
+      <section class="card">
+        <h2>Recovery storage blocked</h2>
+        <p>
+          Write/readback, parsing or cleanup did not verify. No replacement operation, automatic
+          retry or private payload is stored. Keep the original reference and resolve under a
+          supported recovery policy; do not discard it to escape.
+        </p>
+      </section>
+    }
+    @if (!m.current()) {
+      <section class="card">
+        <h2>Private fixture details withheld or not read</h2>
+        <p>
+          Identity, needs, selected mapping, manual evidence, current presence and original receipts
+          are cleared. This does not mean no records exist. Read explicitly after context
+          restoration.
+        </p>
+      </section>
+    }
+    @if (view() === 'arrival') {
+      @if (m.current(); as c) {
+        <section class="card">
+          <h2>A01 · Existing registered fixture family</h2>
+          <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+          <p>
+            Family {{ c.family_id }} · centre {{ c.centre_id }} · {{ c.members.length }} canonical
+            fixture members. Identity registration is not physical presence. Source
+            {{ c.source_id }} revision {{ c.source_revision }} / needs {{ c.needs_revision }} /
+            aggregate {{ c.aggregate_version }}.
+          </p>
+          <p>
+            Current synthetic clock {{ date(c.clock) }}; purpose-qualified NEW fixture expiry
+            {{ date(c.qualification_expires) }} · qualification
+            {{ c.qualified ? 'SYNTHETIC fixture current' : 'Unavailable' }}. Starting baseline
+            {{
+              c.baseline_known
+                ? 'Known0, explicitly established for this NEW volatile fixture'
+                : 'UNKNOWN — not empty space'
+            }}. Shared synthetic limit {{ c.shared_limit }} persons.
+          </p>
+          <fieldset [disabled]="!m.canAct()">
+            <legend>Selected canonical members ·1–31 into ONE room</legend>
+            @for (person of m.showAll ? c.members : c.members.slice(0, 3); track person.id) {
+              <label
+                ><input
+                  type="checkbox"
+                  [checked]="m.selected.includes(person.id)"
+                  (change)="m.select(person.id, $any($event.target).checked)"
+                />{{ person.label }} · {{ person.id }} · selected mobility
+                {{ person.mobility }}</label
+              >
+            }
+            <button type="button" (click)="m.showAll = !m.showAll">
+              {{ m.showAll ? 'Show first3 examples' : 'Show all33 fixture members' }}</button
+            ><label
+              >One canonical destination room<select
+                [ngModel]="m.room"
+                (ngModelChange)="m.setRoom($event)"
+              >
+                <option value="">Choose a room</option>
+                @for (r of c.rooms; track r.id) {
+                  <option [value]="r.id">
+                    {{ r.label }} · limit {{ r.limit }} persons · accessible {{ r.accessible }}
+                  </option>
+                }
+              </select></label
+            >
+            <p>
+              {{ m.selected.length }} selected people / {{ m.selected.length ? 1 : 0 }} selected
+              family. Unselected required/unknown needs do not determine this selected subset. Each
+              selected ID maps to this same room; no multiroom command.
+            </p>
+            <button (click)="m.saveDraft()" [disabled]="!m.selected.length || !m.room">
+              {{
+                m.activeDraft ? 'Save explicit local draft edit' : 'Create local arrival draft'
+              }}</button
+            ><button (click)="m.freshDraft()">Start a fresh local form</button>
+          </fieldset>
+          @if (c.draft; as d) {
+            <h3>Current own saved LOCAL draft</h3>
+            <p>
+              {{ d.id }} v{{ d.version }} · selection revision {{ d.selection_revision }} ·
+              aggregate {{ d.aggregate_version }} · source {{ d.source_revision }} / needs
+              {{ d.needs_revision }} ·
+              {{ d.consumed ? 'Consumed by local simulated arrival' : 'Not consumed' }}.
+            </p>
+            <button (click)="m.adoptDraft()" [disabled]="!m.canAct()">
+              Explicitly adopt current draft for review
+            </button>
+            <details>
+              <summary>Current selected IDs and room</summary>
+              <pre>{{ json({ members: d.member_ids, room: d.room_id }) }}</pre>
+            </details>
+            <h3>Explicit physical-observation simulation</h3>
+            <p>
+              Manual identity evidence, observed presence and qualified room authority are separate.
+              No QR verification is promised. A local confirmation is120simulated seconds, not an
+              admission or a renewable result.
+            </p>
+            <label
+              >Private manual observation source<textarea
+                [(ngModel)]="m.manualSource"
+                [disabled]="!m.canAct()"
+                maxlength="1000"
+              ></textarea></label
+            ><label
+              ><input type="checkbox" [(ngModel)]="m.observed" [disabled]="!m.canAct()" />I
+              explicitly observed this selected subset in this SYNTHETIC rehearsal.</label
+            ><button
+              (click)="m.confirm()"
+              [disabled]="
+                !m.canAct() ||
+                !m.formMatches() ||
+                !m.observed ||
+                !m.manualSource.trim() ||
+                d.consumed
+              "
+            >
+              Confirm local physical-observation simulation
+            </button>
+            <p>
+              Current confirmation
+              {{
+                c.confirmation_current
+                  ? 'Matches current fixture inputs and clock'
+                  : 'Unavailable, expired, changed or consumed'
+              }}.
+              @if (d.confirmation) {
+                Original expiry {{ date(d.confirmation.expires) }}.
+              }
+              Unsaved selection/room change-and-revert does not revive review; save and explicitly
+              reconfirm.
+            </p>
+            <button
+              (click)="m.arrive()"
+              [disabled]="
+                !m.canAct() ||
+                !m.formMatches() ||
+                !c.confirmation_current ||
+                m.confirmationReviewBlocked()
+              "
+            >
+              Record SYNTHETIC selected-member arrival
+            </button>
+          }
+        </section>
+        <section class="card">
+          <h2>Current simulated presence from committed fixture events</h2>
+          <p>
+            {{ c.present_persons }} present people / {{ c.present_families }} distinct present
+            families. Unselected members keep their actual fixture state. This is not real occupancy
+            or a planning delta.
+          </p>
+          @for (person of c.members.slice(0, 3); track person.id) {
+            <p>
+              {{ person.label }}:
+              {{
+                present(person.id) ? 'Present in LOCAL fixture' : 'Not present in LOCAL fixture'
+              }}.
+            </p>
+          }
+          <pre>{{ json(c.room_counts) }}</pre>
+          <details>
+            <summary>Immutable event history readback</summary>
+            <pre>{{ json(c.events) }}</pre>
+          </details>
+          <p>
+            Wrong committed person/room needs controlled authorized reconciliation, unavailable
+            here. No silent history/counter edit, automatic checkout, compensation, return or
+            correction write.
+          </p>
+        </section>
+      }
+    }
+    @if (view() === 'outcome') {
+      <section class="card">
+        <h2>A02 · My original operation outcome</h2>
+        <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+        <p>
+          LOCAL provisional typed recovery and terminal fence cover draft creation, edit,
+          confirmation and arrival. They are not existing backend endpoints. Only strict
+          actor/API/kind/UUID is retained in session storage; never forms, needs, manual evidence,
+          selected-room payload or confirmation tokens.
+        </p>
+        <div class="actions">
+          <button (click)="m.recover()" [disabled]="!m.pending() || m.busy() || !m.online()">
+            Read original local UUID outcome</button
+          ><button
+            (click)="m.fence()"
+            [disabled]="!m.pending() || m.busy() || !m.online() || m.storageFault()"
+          >
+            Explicitly close LOCAL original without execution</button
+          ><button
+            (click)="m.releaseDelayed()"
+            [disabled]="!m.hasDelayed() || m.busy() || !m.online()"
+          >
+            Release delayed test request
+          </button>
+        </div>
+        <p>
+          A committed winner returns its immutable receipt. A fence winner blocks late same-UUID
+          execution, without consuming confirmation or changing presence. A missing response/404
+          stays unknown. If the volatile fixture reset, neither recovery nor a new-fixture fence can
+          prove the old outcome; keep unresolved. Clearing context also removes private original
+          request data, which may prevent closing an unforwarded command safely.
+        </p>
+      </section>
+    }
+    @if (m.original(); as r) {
+      <section class="card">
+        <h2>Immutable original LOCAL receipt</h2>
+        <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+        <p>
+          {{ r.kind }} · {{ r.outcome }} · {{ r.uuid }}. This original result is separate from
+          current source/family/room/confirmation state; it cannot renew an expired or consumed
+          confirmation.
+        </p>
+        <pre>{{ json(r) }}</pre>
+        <p>
+          Re-read the current fixture explicitly. The current source may have expired or changed
+          after this original outcome.
+        </p>
+      </section>
+    }
+  } @else {
+    <section class="card">
+      <h2>Local prototype unavailable in API mode</h2>
+      <p>No physical adapter, backend route or execution capability is enabled.</p>
+    </section>
+  }
+</main>

@@ -1,0 +1,101 @@
+import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
+import { CentreReadinessApi, RBasis, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
+import { LiveCentreReadiness, localReadinessDate, readinessNumber, readinessExecutionCopy } from './centre-readiness';
+
+const id='11111111-1111-4111-8111-111111111111', room='22222222-2222-4222-8222-222222222222', stamp='2026-10-17T12:00:00.000Z';
+const person=():Person=>({id:'manager-person',name:'Generated manager',role:'Manager',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['centre-readiness'],items:{'Centre readiness':['View','View readiness private','Prepare centre readiness','Submit centre readiness','Approve centre readiness','View readiness history']}}}});
+function basis():RBasis{return {centre_id:id,configuration_id:'configuration',profile_revision:1,configuration_version:1,inventory_revision:1,dependency_revision:1,policy_revision:1,source_hash:'source-hash',membership_hash:'members',needs_hash:'needs',population_hash:'population',basis_hash:'basis-one',counter_version:0,opening_generation:0,rooms:[{room_id:room,zone_id:'zone',name:'Generated room'}],evidence:[{id:'evidence-one',version:2,kind:'assessment',room_id:null,subject:'Generated assessment',status:'Ready',source:'Generated source',source_revision:'r1',effective:stamp,expires:null,withdrawn:false,bindings:{profile_revision:1,inventory_revision:1,policy_revision:1},authorization:'unverified',current:true,reasons:[]}],present:[],reservations:[],scope_centre_ids:[id],scope_barangay_ids:[],counts:{present:0,present_families:0,reserved:0,reserved_families:0,rooms:[]},checked_at:stamp};}
+function view():RView{return {contract:'S05-READINESS-1',centre:{id,name:'Generated centre',profile_revision:1,configuration_id:'configuration'},actor:{user_id:'auth-user',person_id:'manager-person',viewing_as:false},assignment:null,capabilities:{prepare:true,submit:true,approve:false,view_private:true,view_history:true,assign:false},basis:basis(),declaration:null,counter:null,applicability:{available:false,reasons:['Not approved'],source_authority:'unavailable',physical_execution:'unavailable'},server_time:stamp};}
+function material():RMaterial{return {source:'Private generated source',source_revision:'r1',evidence:[{id:'evidence-one',version:2}],effective:stamp,expires:null,centre_limit:0,ready:'yes',rooms:[{room_id:room,limit:0,ready:'yes',accessible:'yes',medical:'no',assisted:'yes'}],opening:{intent:'establish',source:'Private opening source',remaining_present:0,remaining_reserved:0,basis_reviewed:true,non_overlap:true}};}
+function saved(m=material()):RView{const d=view();d.declaration={id:'declaration',version:1,created_at:stamp,updated_at:stamp,centre_id:id,material_version:1,material:m,material_basis:basis(),state:'draft',submission:null,decision:null};return d;}
+function outcome(uuid:string,kind:'material'|'submit'|'decision',current:RView):ROutcome{return {original:{namespace:'S05-READINESS-1',client_uuid:uuid,kind,centre_id:id,declaration_id:'declaration',declaration_version:current.declaration?.version??0,material_version:1,assignment_target:null,assignment_version:0,decision_id:null,opening_generation:0,counter_version:0,actor_user_id:'auth-user',acting_person_id:'manager-person',recorded_at:stamp},current};}
+function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>resolve=r);return {promise,resolve};}
+
+describe('normal centre readiness boundaries',()=>{
+  let fixture:ComponentFixture<LiveCentreReadiness>,page:LiveCentreReadiness;
+  let current:ReturnType<typeof signal<Person>>,signedIn:ReturnType<typeof signal<Person|null>>,viewingAs:ReturnType<typeof signal<string|null>>;
+  let api:{centres:ReturnType<typeof vi.fn>;get:ReturnType<typeof vi.fn>;history:ReturnType<typeof vi.fn>;save:ReturnType<typeof vi.fn>;submit:ReturnType<typeof vi.fn>;decide:ReturnType<typeof vi.fn>;receipt:ReturnType<typeof vi.fn>};
+  async function settle(){fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();}
+  async function mount(){fixture=TestBed.createComponent(LiveCentreReadiness);page=fixture.componentInstance;await settle();}
+  function complete(){page.update('source','Private generated source');page.update('source_revision','r1');page.update('evidence',['evidence-one']);page.update('effective','2026-10-17T12:00');page.update('centre_limit','0');page.update('ready','yes');page.update('opening_source','Private opening source');page.update('remaining_present','0');page.update('remaining_reserved','0');page.update('basis_reviewed',true);page.update('non_overlap',true);page.room(room,'limit','0');page.room(room,'ready','yes');page.room(room,'accessible','yes');page.room(room,'medical','no');page.room(room,'assisted','yes');}
+  beforeEach(()=>{
+    sessionStorage.clear();current=signal(person());signedIn=signal<Person|null>(person());viewingAs=signal<string|null>(null);
+    api={centres:vi.fn().mockResolvedValue({items:[],next_cursor:null}),get:vi.fn().mockResolvedValue(view()),history:vi.fn().mockResolvedValue({items:[],next_cursor:null}),save:vi.fn(),submit:vi.fn(),decide:vi.fn(),receipt:vi.fn()};
+    TestBed.configureTestingModule({imports:[LiveCentreReadiness],providers:[{provide:AccessService,useValue:{current,signedIn,viewingAs}},{provide:CentreReadinessApi,useValue:api},{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'/api/v1'}},{provide:ActivatedRoute,useValue:{paramMap:of(convertToParamMap({id}))}}]});
+    TestBed.overrideComponent(LiveCentreReadiness,{set:{template:''}});
+  });
+  afterEach(()=>{fixture?.destroy();sessionStorage.clear();});
+
+  it('accepts arrival-only current support without turning approval into admission or another operation',async()=>{
+    const d=view();d.applicability={available:true,reasons:[],source_authority:'approved_current',physical_execution:'arrival_only'};api.get.mockResolvedValue(d);await mount();
+    expect(page.detail()?.applicability.physical_execution).toBe('arrival_only');
+    expect(readinessExecutionCopy('arrival_only')).toContain('separately recheck access');expect(readinessExecutionCopy('arrival_only')).toContain('approval alone grants no admission');expect(readinessExecutionCopy('arrival_only')).toContain('Transfers and checkout remain unavailable');
+    const unavailable=view();api.get.mockResolvedValue(unavailable);await page.open(id);expect(page.detail()?.applicability.physical_execution).toBe('unavailable');expect(readinessExecutionCopy('unavailable')).toContain('Arrival authority is unavailable');expect(api.save).not.toHaveBeenCalled();expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('does not apply an unknown physical operation value to a current view or clear an uncertain receipt marker',async()=>{
+    await mount();complete();page.review();api.save.mockRejectedValue(new ApiError(0,'NETWORK','Unknown delivery'));await page.save();const pending=page.pending();
+    const malformed=view();(malformed.applicability as {physical_execution:string}).physical_execution='all_operations';api.receipt.mockResolvedValue(outcome(pending!.uuid,'material',malformed));await page.recover();
+    expect(page.pending()?.uuid).toBe(pending!.uuid);expect(page.receipt()).toBeNull();expect(page.detail()?.applicability.physical_execution).toBe('unavailable');expect(api.save).toHaveBeenCalledTimes(1);
+  });
+  it('uses current operation support in the readiness receipt notice without recording a physical operation',async()=>{
+    await mount();complete();page.review();api.save.mockImplementation((_id,body)=>{const d=saved(body.material);d.applicability={available:true,reasons:[],source_authority:'approved_current',physical_execution:'arrival_only'};return Promise.resolve(outcome(body.client_uuid,'material',d));});await page.save();
+    expect(page.notice()).toContain('Arrival-only operation support');expect(page.notice()).not.toContain('physical execution remains unavailable');expect(api.save).toHaveBeenCalledTimes(1);expect(api.submit).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes unknown and zero and rejects rounded, unsafe or malformed counts/dates',()=>{
+    expect(readinessNumber('')).toBeNull();expect(readinessNumber('0')).toBe(0);
+    for(const value of ['01','-1','1.5','1e3',' 0','9007199254740992'])expect(()=>readinessNumber(value)).toThrow();
+    expect(localReadinessDate('2026-10-17T12:00')).toBe(new Date('2026-10-17T12:00').toISOString());
+    for(const value of ['', 'not a date', '2026-02-30T12:00', '2026-10-17T25:00'])expect(()=>localReadinessDate(value)).toThrow();
+  });
+  it('separates local review, material save, fresh saved review and submission',async()=>{
+    await mount();complete();page.review();expect(api.save).not.toHaveBeenCalled();expect(api.submit).not.toHaveBeenCalled();
+    api.save.mockImplementation((_id,body)=>Promise.resolve(outcome(body.client_uuid,'material',saved(body.material))));
+    await page.save();expect(api.save).toHaveBeenCalledTimes(1);expect(api.submit).not.toHaveBeenCalled();expect(page.reviewed()).toBeNull();
+    await page.submit();expect(api.submit).not.toHaveBeenCalled();page.review();
+    api.submit.mockImplementation((_id,body)=>{const d=saved();d.declaration!.material=structuredClone(page.reviewed()!.material);d.declaration!.version=2;d.declaration!.state='submitted';return Promise.resolve(outcome(body.client_uuid,'submit',d));});
+    await page.submit();expect(api.submit).toHaveBeenCalledTimes(1);expect(api.submit.mock.calls[0][1]).toMatchObject({expected_version:1,expected_material_version:1,expected_basis_hash:'basis-one'});
+  });
+  it('requires actual actor, current bound submission and explicit approval capability',async()=>{
+    const d=saved();d.declaration!.state='submitted';d.declaration!.submission={id:'submission',material_version:1,material_hash:'material-hash',basis_hash:'basis-one',preparer_user_id:'auth-user',preparer_person_id:'manager-person',assignment_id:'assignment',assignment_version:1,recorded_at:stamp};api.get.mockResolvedValue(d);await mount();page.reason.set('Generated approval explanation');page.decisionReviewed.set(true);
+    await page.decide('approved');expect(api.decide).not.toHaveBeenCalled();page.detail.update(v=>({...v!,capabilities:{...v!.capabilities,approve:true}}));
+    viewingAs.set('another-person');await settle();await page.decide('approved');expect(api.decide).not.toHaveBeenCalled();viewingAs.set(null);await settle();
+    page.detail.set({...d,capabilities:{...d.capabilities,approve:true}});page.reason.set('Generated approval explanation');page.decisionReviewed.set(true);
+    api.decide.mockImplementation((_id,body)=>Promise.resolve(outcome(body.client_uuid,'decision',d)));await page.decide('approved');expect(api.decide).toHaveBeenCalledTimes(1);
+  });
+  it('retains only a minimal marker through unknown delivery, reload, missing and denied recovery without another write',async()=>{
+    await mount();complete();page.review();api.save.mockRejectedValue(new ApiError(0,'NETWORK','Network'));await page.save();
+    const p=page.pending();expect(p).not.toBeNull();expect(Object.keys(p!).sort()).toEqual(['actor','centre','kind','namespace','uuid']);
+    const key=Object.keys(sessionStorage).find(k=>k.startsWith('milagros.readiness.pending.v1:'))!,bytes=sessionStorage.getItem(key);expect(bytes).not.toContain('Private generated source');
+    fixture.destroy();await mount();expect(page.pending()?.uuid).toBe(p!.uuid);expect(api.save).toHaveBeenCalledTimes(1);
+    for(const error of [new ApiError(404,'READINESS_COMMAND_NOT_FOUND','Missing'),new ApiError(403,'MISSING_ACTION','Denied')]){api.receipt.mockRejectedValue(error);await page.recover();expect(page.pending()?.uuid).toBe(p!.uuid);expect(sessionStorage.getItem(key)).toBe(bytes);expect(api.save).toHaveBeenCalledTimes(1);}
+  });
+  it('clears a newly rejected marker and private input on an initial documented 403',async()=>{
+    await mount();complete();page.review();api.save.mockRejectedValue(new ApiError(403,'READINESS_ASSIGNMENT_REQUIRED','Denied'));await page.save();
+    expect(page.pending()).toBeNull();expect(page.detail()).toBeNull();expect(page.draft().source).toBe('');expect(page.reviewed()).toBeNull();expect(page.notice()).toContain('rejected before commit');expect(api.save).toHaveBeenCalledTimes(1);
+  });
+  it('retains the draft after a stale 409 and requires compare/adopt/review before another command',async()=>{
+    await mount();complete();page.review();api.save.mockRejectedValue(new ApiError(409,'READINESS_BASIS_CHANGED','Changed',{reasons:['READINESS_IDENTITY_CHANGED']}));await page.save();
+    expect(page.pending()).toBeNull();expect(page.conflict()).toBe(true);expect(page.draft().source).toBe('Private generated source');expect(page.error()).toContain('Canonical identity records changed');await page.save();expect(api.save).toHaveBeenCalledTimes(1);
+    const latest=view();latest.basis!.basis_hash='basis-two';api.get.mockResolvedValue(latest);await page.open(id,true);page.adopt();expect(page.draft().source).toBe('Private generated source');expect(page.draft().basis_reviewed).toBe(false);expect(page.reviewed()).toBeNull();
+  });
+  it('clears old private material when comparison returns a private-withheld projection',async()=>{
+    await mount();complete();const redacted=view();redacted.basis=null;redacted.capabilities={...redacted.capabilities,prepare:false,submit:false,approve:false,view_private:false};api.get.mockResolvedValue(redacted);await page.open(id,true);
+    expect(page.draft().source).toBe('');expect(page.reviewed()).toBeNull();expect(page.history()).toEqual([]);expect(page.detail()?.basis??null).toBeNull();
+  });
+  it('ignores a late successful write after actual actor changes',async()=>{
+    await mount();complete();page.review();const late=deferred<ROutcome>();api.save.mockReturnValue(late.promise);const writing=page.save();const sent=api.save.mock.calls[0][1];
+    current.set({...person(),id:'different-person'});signedIn.set({...person(),id:'different-person'});api.get.mockResolvedValue({...view(),actor:{user_id:'different-user',person_id:'different-person',viewing_as:false}});await settle();
+    late.resolve(outcome(sent.client_uuid,'material',saved()));await writing;expect(page.receipt()).toBeNull();expect(page.detail()?.actor.person_id).not.toBe('manager-person');
+  });
+  it('rechecks current private access before history and clears prior input even when history is empty',async()=>{
+    await mount();complete();const redacted=view();redacted.basis=null;redacted.capabilities={...redacted.capabilities,view_private:false,prepare:false,submit:false,approve:false};api.get.mockResolvedValue(redacted);
+    await page.loadHistory();expect(page.draft().source).toBe('');expect(page.detail()?.basis).toBeNull();expect(page.detail()?.capabilities.view_private).toBe(false);expect(page.step()).toBe('history');
+  });
+});

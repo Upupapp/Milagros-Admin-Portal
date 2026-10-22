@@ -54,6 +54,43 @@ describe('the API client', () => {
     finally { globalThis.fetch = original; }
   });
 
+  it('keeps preflight refresh before the first dispatch of an opted-out command', async () => {
+    const api = client(); let token = 'initial'; api.token = () => token; api.tokenExpiring = () => true;
+    api.refreshSession = vi.fn(async () => { token = 'renewed'; return true; });
+    s = stub(200, { ok: true });
+    expect(await api.post('/accountable-command', {}, { retryUnauthorized: false })).toEqual({ ok: true });
+    expect(api.refreshSession).toHaveBeenCalledTimes(1); expect(s.sent).toHaveLength(1);
+    expect((s.sent[0].init.headers as Record<string, string>)['authorization']).toBe('Bearer renewed');
+  });
+
+  it('keeps the default one refresh and retry after a 401', async () => {
+    const api = client(); let token = 'initial'; api.token = () => token; api.onUnauthorized = vi.fn();
+    api.refreshSession = vi.fn(async () => { token = 'renewed'; return true; });
+    const original = globalThis.fetch; const tokens: string[] = [];
+    globalThis.fetch = (async (_url, init) => {
+      tokens.push((init?.headers as Record<string, string>)['authorization']);
+      return tokens.length === 1 ? new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 }) : new Response(JSON.stringify({ ok: true }));
+    }) as typeof fetch;
+    try {
+      expect(await api.post('/default-command', {})).toEqual({ ok: true });
+      expect(tokens).toEqual(['Bearer initial', 'Bearer renewed']); expect(api.refreshSession).toHaveBeenCalledTimes(1); expect(api.onUnauthorized).not.toHaveBeenCalled();
+    } finally { globalThis.fetch = original; }
+  });
+
+  it('keeps the default retry with a concurrently renewed token without another refresh', async () => {
+    const api = client(); let token = 'initial'; api.token = () => token; api.refreshSession = vi.fn().mockResolvedValue(true);
+    const original = globalThis.fetch; const tokens: string[] = [];
+    globalThis.fetch = (async (_url, init) => {
+      tokens.push((init?.headers as Record<string, string>)['authorization']);
+      if (tokens.length === 1) { token = 'concurrent'; return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 }); }
+      return new Response(JSON.stringify({ ok: true }));
+    }) as typeof fetch;
+    try {
+      expect(await api.get('/default-read')).toEqual({ ok: true });
+      expect(tokens).toEqual(['Bearer initial', 'Bearer concurrent']); expect(api.refreshSession).not.toHaveBeenCalled();
+    } finally { globalThis.fetch = original; }
+  });
+
   it('joins the base URL, path and query, leaving out empty values', () => {
     const api = client();
     expect(api.url('/staff/users', { limit: 10, q: 'a b', cursor: undefined, x: null })).toBe(BASE + '/staff/users?limit=10&q=a+b');

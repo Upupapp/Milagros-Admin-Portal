@@ -1,0 +1,57 @@
+/** Staff copy only. Wire values and authority decisions stay unchanged. */
+const states:Record<string,string>={draft:'Draft',submitted:'Submitted for MDRRMO review',approved:'Approved',changes_requested:'Changes requested'};
+const actions:Record<string,string>={material:'Material saved',submit:'Submitted for MDRRMO review',decision:'Decision recorded',assignment:'Assignment updated'};
+const reasons:Record<string,string>={
+ EXPLICIT_MDRRMO_APPROVAL_REQUIRED:'MDRRMO approval required. Obtain designated MDRRMO approval for this exact material.',
+ READINESS_BASIS_CHANGED:'The source or opening basis changed. Compare the latest centre basis, review the retained input and resubmit current material.',
+ READINESS_MATERIAL_CONFLICT:'The saved material changed. Compare the latest revision before saving again.',
+ READINESS_NOT_APPLICABLE:'Readiness cannot be confirmed. Resolve the source, room facts and opening reconciliation before submitting.',
+ READINESS_ASSIGNMENT_REQUIRED:'An explicit centre assignment is required. Ask an authorized administrator to review the assignment.',
+ READINESS_ACTUAL_ACTOR:'Use your own authenticated staff account to record this command.',
+ READINESS_PREPARER_CHANGED:'The preparer’s authority changed. Review, save and submit a new material revision.',
+ READINESS_SUBMISSION_CHANGED:'The submission changed. Read and review the current exact submission before deciding.',
+ READINESS_RESUBMISSION_REQUIRED:'Edit and save the material, review the returned draft, then submit it explicitly.',
+ READINESS_OPENING_EXISTS:'An opening already exists. Review whether to preserve it or explicitly reconcile a new generation.',
+ READINESS_OPENING_UNKNOWN:'The opening has not been established. Review and source an explicit initial opening.',
+ READINESS_EVIDENCE_REFERENCE:'Select current evidence references and exact revisions from the centre’s evidence list.',
+ READINESS_DECLARATION_REQUIRED:'Save and review sourced material before submitting a declaration.',
+ READINESS_PRIVATE_REQUIRED:'Private readiness access is required. Ask an authorized administrator to review your access.',
+ SOURCE_NOT_EFFECTIVE:'The source is not yet effective. Check the sourced start date before submitting.',
+ SOURCE_ENDED:'The source period has ended. Review and save current sourced material before resubmitting.',
+ DUPLICATE_EVIDENCE:'Evidence is selected more than once. Review the selected references.',
+ EVIDENCE_NOT_CURRENT:'Selected evidence is no longer current. Review its revision and source bindings.',
+ EVIDENCE_BINDING_CHANGED:'Evidence source bindings changed. Review the current evidence before resubmitting.',
+ EVIDENCE_ENDED:'The evidence period has ended. Select current sourced evidence.',
+ EVIDENCE_NOT_EFFECTIVE:'The evidence is not yet effective. Check its sourced start date.',
+ EVIDENCE_WITHDRAWN:'The evidence was withdrawn. Select current evidence before resubmitting.',
+ CENTRE_FACTS_UNKNOWN_OR_NOT_READY:'Centre readiness or its person limit is unknown or not ready. Complete the sourced centre facts.',
+ OPENING_NOT_FULLY_RECONCILED:'Opening reconciliation is incomplete. Review all people and reservations, resolve overlap and source the remaining counts.',
+ ACTIVE_ROOM_REQUIRED:'An active configured room is required. Review the centre configuration.',
+ ROOM_SET_CHANGED:'The configured rooms changed. Compare the latest basis and review every current room.',
+ CENTRE_OVER_CAPACITY:'Present and reserved people exceed the centre limit. Resolve the counts or source a valid limit.',
+ ROOM_OVER_CAPACITY:'Present and reserved people exceed a room limit. Review the affected room and reconcile its counts.',
+ ROOM_FACTS_UNKNOWN_OR_NOT_READY:'Room readiness, capacity or support facts are incomplete or not ready. Review every room.',
+ PERSON_NEEDS_UNKNOWN:'A person’s needs are unknown. Resolve the canonical needs before approval.',
+ PERSON_SUPPORT_UNAVAILABLE:'A room cannot support a person’s recorded needs. Review the person and room support facts.',
+ APPROVED_MATERIAL_CHANGED:'Approved material or its source changed. Save, review and submit a new material revision for MDRRMO approval.',
+ OPENING_GENERATION_CHANGED:'The approved opening changed. Review the current opening and obtain approval for the matching generation.',
+ CANONICAL_COUNTER_RECONCILIATION_REQUIRED:'Canonical people or reservations do not match the opening counter. Explicitly reconcile and review the current opening.',
+ READINESS_CONFIGURATION_REQUIRED:'A current centre configuration is required before readiness can be declared.',
+ READINESS_IDENTITY_CHANGED:'Canonical identity records changed. Reconcile current people before reviewing the opening.',
+ READINESS_INDEX_INCOMPLETE:'Canonical opening records are incomplete. Ask an authorized administrator to reconcile them; no zero count is inferred.',
+ READINESS_INDEX_INCONSISTENT:'Canonical opening records disagree. Reconcile the records before proceeding.',
+ READINESS_LOCAL_LIMIT:'The current scope exceeds the supported local limit. Narrow the scope; incomplete counts cannot be used.',
+ READINESS_MANAGED_REQUIRED:'A managed centre profile is required before readiness can be declared.',
+ READINESS_MEMBER_SCOPE:'Current access cannot cover the complete member scope. Ask an authorized administrator to review access.',
+ READINESS_OVERLAP:'Canonical presence and reservations overlap. Reconcile duplicate people before approval.',
+ READINESS_PROJECTION_MISMATCH:'Canonical member placements disagree. Reconcile the source records before approval.',
+ READINESS_ROOM_UNAVAILABLE:'A referenced room is missing or inactive. Review the current room configuration.',
+ READINESS_SOURCE_CHANGED:'The source changed. Compare the latest basis, review and resubmit current material.',
+ READINESS_SYNTHETIC_SOURCE:'This source cannot establish normal readiness. Use normal, sourced records.'
+};
+export function readinessStateLabel(value?:string|null):string{return value?states[value]??'Status unavailable':'No declaration';}
+export function readinessActionLabel(value:string):string{return actions[value]??'History entry';}
+export function readinessReasonLabel(code:string,state?:string):string{
+ if(code==='EXPLICIT_MDRRMO_APPROVAL_REQUIRED'&&state==='changes_requested')return 'MDRRMO requested changes. Edit and save the material, review the returned draft, then resubmit for approval.';
+ return reasons[code]??'Readiness could not be confirmed. Review the source and current centre basis before proceeding.';
+}

@@ -1,0 +1,52 @@
+import { Injectable, inject } from '@angular/core';
+import { ApiClient, ApiError } from './api-client';
+import type { StaffMe } from './access';
+
+/** S05 declarations and operation-specific availability. Approval alone never records an arrival. */
+export type RPhysicalExecution = 'unavailable' | 'arrival_only';
+export function isReadinessPhysicalExecution(value: unknown): value is RPhysicalExecution { return value === 'unavailable' || value === 'arrival_only'; }
+export type RFact = 'unknown' | 'yes' | 'no';
+export type RNeed = 'unknown' | 'none' | 'required';
+export interface RRow { id: string; version: number; created_at: string; updated_at: string }
+export interface RActor { user_id: string; person_id: string; viewing_as: boolean }
+export interface RPage<T> { items: T[]; next_cursor: string | null }
+export interface RCentre { id: string; name: string; barangay: string; profile_revision: number }
+export interface RContext { contract: 'S05-READINESS-1'; actor: RActor; actions: string[]; mdrrmo_office: { id: string; version: number; name: string } | null; physical_execution: RPhysicalExecution; server_time: string }
+export interface RAssignment extends RRow { centre_id: string; person_id: string; manager: boolean; mdrrmo: boolean; mdrrmo_office_id: string | null }
+export interface RTotals { present: number; present_families: number; reserved: number; reserved_families: number }
+export interface RCounts extends RTotals { rooms: (RTotals & { room_id: string })[] }
+export interface RPerson { member_id: string; family_id: string; aggregate_id: string; room_id: string; label: string; barangay_id: string; identity_key: string; mobility: RNeed; medical: RNeed; assisted: RNeed }
+export interface REvidence { id: string; version: number; kind: 'capacity' | 'assessment' | 'service'; room_id: string | null; subject: string; status: 'Not assessed' | 'Ready' | 'Being set up' | 'Attention' | 'Unavailable'; source: string; source_revision: string; effective: string | null; expires: string | null; withdrawn: boolean; bindings: { profile_revision: number; inventory_revision: number; policy_revision: number }; authorization: 'unverified'; current: boolean; reasons: string[] }
+export interface RBasis { centre_id: string; configuration_id: string; profile_revision: number; configuration_version: number; inventory_revision: number; dependency_revision: number; policy_revision: number; source_hash: string; membership_hash: string; needs_hash: string; population_hash: string; basis_hash: string; counter_version: number; opening_generation: number; rooms: { room_id: string; zone_id: string; name: string }[]; evidence: REvidence[]; present: RPerson[]; reservations: (RPerson & { transfer_id: string })[]; scope_centre_ids: string[]; scope_barangay_ids: string[]; counts: RCounts; checked_at: string }
+export interface RMaterial { source: string; source_revision: string; evidence: { id: string; version: number }[]; effective: string; expires: string | null; centre_limit: number | null; ready: RFact; rooms: { room_id: string; limit: number | null; ready: RFact; accessible: RFact; medical: RFact; assisted: RFact }[]; opening: { intent: 'establish' | 'preserve' | 'reconcile'; source: string; remaining_present: number | null; remaining_reserved: number | null; basis_reviewed: boolean; non_overlap: boolean } }
+export interface RSubmission { id: string; material_version: number; material_hash: string; basis_hash: string; preparer_user_id: string; preparer_person_id: string; assignment_id: string; assignment_version: number; recorded_at: string }
+export interface RDecision { id: string; submission_id: string; kind: 'approved' | 'changes_requested'; reason: string; actor_user_id: string; acting_person_id: string; assignment_id: string; assignment_version: number; material_version: number; source_hash: string; opening_generation: number; counter_version: number; recorded_at: string }
+/** Private fields are deliberately nullable in current/history projections. */
+export interface RDeclaration extends RRow { centre_id: string; material_version: number; material: RMaterial | null; material_basis: RBasis | null; state: 'draft' | 'submitted' | 'approved' | 'changes_requested'; submission: RSubmission | null; decision: RDecision | null }
+export interface RCounter extends RRow { centre_id: string; generation: number; population_hash: string; counts: RCounts }
+export interface RReceipt { namespace: 'S05-READINESS-1'; client_uuid: string; kind: 'assignment' | 'material' | 'submit' | 'decision'; centre_id: string; declaration_id: string | null; declaration_version: number; material_version: number; assignment_target: string | null; assignment_version: number; decision_id: string | null; opening_generation: number; counter_version: number; actor_user_id: string; acting_person_id: string; recorded_at: string }
+export interface RView { contract: 'S05-READINESS-1'; centre: { id: string; name: string; profile_revision: number; configuration_id: string | null }; actor: RActor; assignment: RAssignment | null; capabilities: { prepare: boolean; submit: boolean; approve: boolean; view_private: boolean; view_history: boolean; assign: boolean }; basis: RBasis | null; declaration: RDeclaration | null; counter: RCounter | null; applicability: { available: boolean; reasons: string[]; source_authority: 'unavailable' | 'approved_current'; physical_execution: RPhysicalExecution }; server_time: string }
+export interface ROutcome { original: RReceipt; current: RView }
+export interface RHistory { id: string; action: string; recorded_at: string; actor_user_id: string | null; acting_person_id: string | null; snapshot: RDeclaration }
+export interface RKey { client_uuid: string; expected_version: number }
+export interface RSave extends RKey { expected_material_version: number; expected_basis_hash: string; material: RMaterial }
+export interface RSubmit extends RKey { expected_material_version: number; expected_basis_hash: string }
+export interface RDecide extends RSubmit { submission_id: string; decision: 'approved' | 'changes_requested'; reason: string }
+export interface RAssign extends RKey { manager: boolean; mdrrmo: boolean; mdrrmo_office_id: string | null }
+
+@Injectable({ providedIn: 'root' })
+export class CentreReadinessApi {
+  private client = inject(ApiClient);
+  private root = '/staff/centre-readiness';
+  private centre(id: string) { return this.root + '/' + encodeURIComponent(id); }
+  identity(signal?: AbortSignal) { return this.client.get<StaffMe>('/staff/me', { signal }); }
+  async context(signal?: AbortSignal) { const context=await this.client.get<RContext>(this.root + '/context', { signal });if(!isReadinessPhysicalExecution(context.physical_execution))throw new ApiError(409,'READINESS_VIEW_MISMATCH','Unsupported readiness operation availability.');return context; }
+  centres(query = '', cursor?: string, signal?: AbortSignal) { return this.client.get<RPage<RCentre>>('/staff/centre-readiness-centres', { query: { limit: 20, query: query || undefined, cursor }, signal }); }
+  get(id: string, signal?: AbortSignal) { return this.client.get<RView>(this.centre(id), { signal }); }
+  history(id: string, cursor?: string, signal?: AbortSignal) { return this.client.get<RPage<RHistory>>(this.centre(id) + '/history', { query: { limit: 20, cursor }, signal }); }
+  receipt(uuid: string, signal?: AbortSignal) { return this.client.get<ROutcome>('/staff/centre-readiness-commands/' + encodeURIComponent(uuid), { signal }); }
+  save(id: string, body: RSave) { return this.client.post<ROutcome>(this.centre(id) + '/material', body, { retryUnauthorized: false }); }
+  submit(id: string, body: RSubmit) { return this.client.post<ROutcome>(this.centre(id) + '/submit', body, { retryUnauthorized: false }); }
+  decide(id: string, body: RDecide) { return this.client.post<ROutcome>(this.centre(id) + '/decisions', body, { retryUnauthorized: false }); }
+  assign(id: string, personId: string, body: RAssign) { return this.client.post<ROutcome>(this.centre(id) + '/assignments/' + encodeURIComponent(personId), body, { retryUnauthorized: false }); }
+}

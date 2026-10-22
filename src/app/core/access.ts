@@ -125,7 +125,10 @@ export function personFromServer(me: StaffMe): Person {
 /** The portal's tabs (icons, routes) for the sidebar entries the server sent, in the portal's order. */
 export function tabsFromSidebar(sidebar: SidebarTab[]): Tab[] {
   const keys = new Set(sidebar.filter((t) => t.subs.length).map((t) => t.key));
-  return TABS.filter((t) => keys.has(t.key));
+  return TABS.filter((t) => keys.has(t.key)).map(t=>{
+    const extra=t.key==='sakuna'?(sidebar.find(s=>s.key===t.key)?.subs.filter(s=>['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness'].includes(s.slug)&&!t.subs.some(old=>old.slug===s.slug))??[]):[];
+    return extra.length?{...t,subs:[...t.subs,...extra]}:t;
+  });
 }
 
 /** Barangays a sidebar entry shows; `undefined` when the tab is not in the sidebar. */

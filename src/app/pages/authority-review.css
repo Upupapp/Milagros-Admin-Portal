@@ -1,0 +1,14 @@
+label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+input[type='checkbox'] {
+  width: auto;
+  flex: 0 0 auto;
+  margin-block-start: var(--s-1);
+}
+article {
+  border-top: 1px solid var(--border, #d8dee7);
+  padding-block: var(--s-4);
+}
