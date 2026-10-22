@@ -1,3 +1,4 @@
+import {commandOverviewReason} from '../../core/command-overview-reasons';
 import {Component,computed,input} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {CommandOverview} from '../../core/command-api';
@@ -33,9 +34,11 @@ export class CommandOverviewPanel {
  readonly countsCurrent=computed(()=>this.supported()&&this.overview().command_counts_complete===true&&count(this.overview().active_incidents)&&count(this.overview().affected_barangays));
  readonly phases=[['received','Received'],['validated','Validated'],['dispatched','Dispatched'],['responding','Responding'],['closure_review','Closure review'],['closed','Closed'],['legacy_closed','Legacy closed']];
  readonly kinds=['team','vehicle','equipment'];readonly time=formatPHT;
+ readonly reasonText=commandOverviewReason;
+ reasonList(reasons:string[]){return reasons.map(commandOverviewReason).join(' ');}
  readonly labels={available:'Complete scoped read',partial:'Partial read',denied:'Access required',unavailable:'Unavailable'};
  value(v:number|string|null|undefined){return v===null||v===undefined?'Unavailable':String(v);}
  state(s:Source<unknown>|null){return s?this.labels[s.status]:'Unavailable';}
  scope(s:Source<unknown>|null){return s?.scope?.kind.replaceAll('_',' ')??'Source scope unavailable';}
- reasons(s:Source<unknown>|null){return s?.reasons??['This connection did not return a supported, valid source summary.'];}
+ reasons(s:Source<unknown>|null){return s?.reasons.map(commandOverviewReason)??['This source summary is unavailable. Refresh or review the source page.'];}
 }
