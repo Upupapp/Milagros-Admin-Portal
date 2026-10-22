@@ -1,0 +1,51 @@
+import {Component,DestroyRef,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {RouterLink} from '@angular/router';
+import {AccessService,can} from '../../core/access';
+import {ApiError,describeError} from '../../core/api-client';
+import {CommandBundle} from '../../core/command-api';
+import {AdmissionCommand,AdmissionContext,AdmissionReviewState,AdmissionSource,CommandAdmissionApi} from '../../core/command-admission-api';
+import {formatPHT} from '../../core/command-review';
+
+@Component({selector:'app-command-admission',imports:[FormsModule,RouterLink],templateUrl:'./command-admission.html',styleUrls:['../vulnerability.css','../command.css','./command-admission.css']})
+export class CommandAdmissionPanel {
+  readonly bundle=input.required<CommandBundle>();readonly locked=input(false);
+  readonly command=output<AdmissionCommand>();readonly denied=output<unknown>();readonly reviewState=output<AdmissionReviewState|null>();
+  private api=inject(CommandAdmissionApi);private access=inject(AccessService);
+  readonly context=signal<AdmissionContext|null>(null);readonly busy=signal(false);readonly error=signal('');
+  readonly reference=signal('');readonly anchorId=signal('');readonly selected=signal<string[]>([]);
+  readonly association=signal('');readonly correction=signal('');readonly attested=signal(false);
+  readonly correcting=signal(false);readonly time=formatPHT;
+  readonly stateLabel={not_transported:'No transport recorded',pending:'Admission confirmation pending',partial:'Selection not fully covered',confirmed:'Recorder confirmed · MDRRMO closure review still required',review_needed:'Correction or reconfirmation required',unavailable:'Admission evidence unavailable'};
+  readonly movementLabel={present:'Recorded present',in_transit:'Recorded in transit',departed:'Recorded departed',unknown:'Current state unavailable'};
+  private epoch=0;private controller:AbortController|null=null;
+  readonly anchor=computed(()=>this.context()?.anchors.find(a=>a.history_id===this.anchorId())??null);
+  readonly preview=computed(()=>this.context()?.preview??null);
+  readonly countMatches=computed(()=>!!this.anchor()&&this.selected().length===this.anchor()!.people);
+  readonly timeMatches=computed(()=>!!this.anchor()&&!!this.preview()&&Date.parse(this.preview()!.source.recorded_at)>=Date.parse(this.anchor()!.occurred_at));
+  readonly stale=computed(()=>!!this.context()&&this.context()!.case_version!==this.bundle().incident.version);
+  readonly canConfirm=computed(()=>!this.locked()&&!this.busy()&&!this.stale()&&!!this.context()?.authority.can_confirm&&!!this.preview()&&this.countMatches()&&this.timeMatches()&&this.attested()&&!!this.association().trim()&&(!this.context()?.link_revision||!!this.correction().trim()));
+  constructor(){effect(()=>{const b=this.bundle(),p=this.access.current();const actor=JSON.stringify([this.access.signedIn?.()?.id,p.id,p.scope,p.tabs]);void actor;untracked(()=>{this.clear();if(can(p,'sakuna','Command & response','View'))void this.load(false,b.incident.id);});});inject(DestroyRef).onDestroy(()=>{this.epoch++;this.controller?.abort();});}
+  private clear(){this.reviewState.emit(null);this.epoch++;this.controller?.abort();this.controller=new AbortController();this.context.set(null);this.reference.set('');this.anchorId.set('');this.selected.set([]);this.association.set('');this.correction.set('');this.attested.set(false);this.correcting.set(false);this.busy.set(false);this.error.set('');}
+  private parseReference(){const match=/^(S06-ARRIVAL-1|S06-TRANSFER-1):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(this.reference().trim());return match?{source_contract:match[1].toUpperCase() as AdmissionSource,original_command_uuid:match[2].toLowerCase()}:null;}
+  async load(withPreview=false,id=this.bundle().incident.id){
+    if(this.busy()||withPreview&&this.locked())return;const ref=withPreview?this.parseReference():undefined;
+    if(withPreview&&!ref){this.error.set('Copy the complete admission reference from your completed arrival or receiving receipt.');return;}
+    const epoch=this.epoch;this.busy.set(true);this.error.set('');this.attested.set(false);this.selected.set([]);
+    if(withPreview)this.context.update(c=>c?{...c,preview:null}:null);
+    try{const c=await this.api.get(id,ref??undefined,this.controller?.signal);if(epoch!==this.epoch)return;if(c.contract!=='S03-TRANSPORT-ADMISSION-1'||!Number.isInteger(c.case_version)||!Array.isArray(c.anchors)||!c.authority)throw new Error('Unsupported admission contract');this.context.set(c);const link=c.link,anchor=link?c.anchors.find(a=>a.history_id===link.transport_history_id):null;this.reviewState.emit({revision:c.link_revision,ready:c.state==='confirmed'&&!!link&&link.revision===c.link_revision&&(link.event===null&&c.incident_event===null||!!link.event&&!!c.incident_event&&link.event.id===c.incident_event.id&&link.event.version===c.incident_event.version)&&!!anchor&&link.selected_count===anchor.people&&link.members.length===link.selected_count&&c.case_version===this.bundle().incident.version,can_review:c.authority.can_mdrrmo_review});if(!c.anchors.some(a=>a.history_id===this.anchorId()))this.anchorId.set(c.anchors.length===1?c.anchors[0].history_id:'');}
+    catch(e){if(epoch!==this.epoch)return;this.context.set(null);this.reviewState.emit(null);this.selected.set([]);this.error.set(e instanceof ApiError&&e.status===404?'Admission linking is not available from this connection. Transport closure remains blocked.':describeError(e));if(e instanceof ApiError&&[401,403].includes(e.status)){this.reference.set('');this.association.set('');this.correction.set('');this.denied.emit(e);}}
+    finally{if(epoch===this.epoch)this.busy.set(false);}
+  }
+  setReference(value:string){this.reference.set(value);this.context.update(c=>c?{...c,preview:null}:null);this.selected.set([]);this.attested.set(false);}
+  chooseAnchor(id:string){this.anchorId.set(id);this.selected.set([]);this.attested.set(false);}
+  chooseMember(id:string,checked:boolean){if(!this.preview()?.members.some(m=>m.member_id===id))return;this.selected.update(ids=>checked?[...new Set([...ids,id])]:ids.filter(x=>x!==id));this.attested.set(false);}
+  setAssociation(value:string){this.association.set(value);this.attested.set(false);}
+  setCorrection(value:string){this.correction.set(value);this.attested.set(false);}
+  beginCorrection(){if(this.locked()||this.busy())return;this.correcting.set(true);this.reference.set('');this.selected.set([]);this.association.set('');this.correction.set('');this.attested.set(false);this.context.update(c=>c?{...c,preview:null}:null);}
+  confirm(){if(!this.canConfirm())return;const c=this.context()!,p=this.preview()!,id=this.bundle().incident.id;
+    const payload={expected_link_revision:c.link_revision,transport_history_id:this.anchor()!.history_id,family_id:p.family_id,aggregate_id:p.aggregate_id,member_ids:[...this.selected()].sort(),source_contract:p.source.contract,original_command_uuid:p.source.original_command_uuid,event_association_source:this.association().trim(),correction_reason:this.correction().trim(),selection_attested:true as const};
+    this.command.emit({kind:'admission',action:'Respond',payload,submit:key=>this.api.confirm(id,{...key,...payload})});
+  }
+  memberName(id:string){return this.context()?.link?.members.find(m=>m.member_id===id)?.display_name??this.preview()?.members.find(m=>m.member_id===id)?.display_name??'Selected person';}
+}

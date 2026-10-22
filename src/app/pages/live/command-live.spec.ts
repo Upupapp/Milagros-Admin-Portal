@@ -73,4 +73,12 @@ describe('S03 protected command state',()=>{
   expect(page.pending()).toBeNull();expect(page.retryAvailable()).toBe(false);expect(conflict).toHaveBeenCalledTimes(1);
  });
 
+ it('keeps transported closure blocked until the backend replacement is implemented and requires explicit MDRRMO review state',()=>{
+  const {page}=setup();page.bundle.set({incident:{id:'case',version:5,phase:'closure_review',evacuees_transported:true,closure:{exception:'Synthetic fixture exception',evidence_ids:[]}},evidence:[],evidence_digest:'digest'} as unknown as CommandBundle);page.reviewDecision.set('approve');page.reviewAttested.set(true);page.admissionAttested.set(true);const execute=vi.spyOn(page,'executeCase').mockResolvedValue();
+  page.admissionReview.set({revision:2,ready:true,can_review:false});page.review();expect(execute).not.toHaveBeenCalled();
+  page.admissionReview.set({revision:2,ready:false,can_review:true});page.review();expect(execute).not.toHaveBeenCalled();
+  page.admissionReview.set({revision:2,ready:true,can_review:true});expect(page.closureEligible()).toBe(false);page.review();expect(execute).toHaveBeenCalledWith('review','Close',expect.objectContaining({expected_admission_revision:2,admission_review_attested:true}),expect.any(Function));
+ });
+ it('invalidates MDRRMO admission attestation when current proof is reloaded',()=>{const {page}=setup();page.admissionAttested.set(true);page.setAdmissionReview({revision:3,ready:true,can_review:true});expect(page.admissionAttested()).toBe(false);});
+
 });
