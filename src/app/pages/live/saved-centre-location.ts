@@ -49,7 +49,8 @@ export class SavedCentreLocationView {
  constructor(){effect(()=>{this.centre();this.externalAllowed();this.consent.set(false);this.stopProvider();});inject(DestroyRef).onDestroy(()=>clearTimeout(this.timer));}
  async openExternal(directions:boolean){
   if(this.checking()||!this.canNavigate()||!this.recheck())return;
-  const basis=JSON.stringify(this.centre()),popup=window.open('about:blank','_blank');if(popup)popup.opener=null;
+  const basis=JSON.stringify(this.centre());let popup:Window|null=null;
+  try{popup=window.open('about:blank','_blank');if(popup)popup.opener=null;}catch{/* A blocked external window still gets the coordinate/address fallback. */}
   this.checking.set(true);this.handoffNotice.set('Checking the current shared destination…');
   try{const fresh=await this.recheck()!();if(!fresh||basis!==JSON.stringify(this.centre())||!this.canNavigate()){popup?.close();this.consent.set(false);this.handoffNotice.set('Destination changed or is unavailable. Read and review the current public profile before trying again.');return;}const url=directions?this.directionsUrl():this.mapUrl();if(popup&&url){popup.location.replace(url);this.handoffNotice.set('External map opened. Its route and availability are not confirmed here.');}else this.handoffNotice.set('External map could not open. Use the supplied coordinates and address above, or allow a new window and try again.');}
   catch{popup?.close();this.consent.set(false);this.handoffNotice.set('Current destination could not be checked. Refresh the public profile; no external destination was opened.');}
