@@ -43,6 +43,7 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
   imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal, which role and barangays each person has." [live]="true" />
+    @if(mayCreate()){<a class="btn primary" routerLink="/access/admin-users/create">Create staff account</a>}
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
@@ -155,6 +156,7 @@ export class LiveAdminUsers {
   protected readonly lgu = signal(true);
   protected readonly chosen = signal<string[]>([]);
   private readonly me = computed(() => this.accessSvc.current());
+  protected mayCreate(){return !this.accessSvc.viewingAs()&&can(this.me(),'access','Permissions','Grant');}
 
   constructor() {
     effect(() => {
