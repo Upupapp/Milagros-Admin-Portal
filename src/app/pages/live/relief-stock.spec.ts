@@ -17,14 +17,14 @@ function lot(version = 2, declared = true): StockLot {
 function outcome(uuid: string, kind: 'stock_receive' | 'stock_opening' = 'stock_receive'): StockOutcome {
   return { original: { command_uuid: uuid, kind, movement_id: 'movement', lot_id: 'lot', warehouse_id: 'warehouse', item_id: 'item', actor_user_id: 'staff-user', acting_person_id: 'staff-person', quantity: kind === 'stock_opening' ? '0' : '1.125', unit: { unit_code: 'kg', precision: 3, item_version: 7 }, lot_before_version: 2, lot_after_version: 3, before: { on_hand: '0', reserved: '0', quarantined: '0' }, after: { on_hand: '1.125', reserved: '0', quarantined: '0' }, occurred_at: serverTime, recorded_at: serverTime }, current: { ...lot(4), balance: { on_hand: '5.125', reserved: '0', quarantined: '0', available: '5.125', low_stock: false } }, server_time: serverTime };
 }
-async function setup() {
+async function setup(requested?: string) {
   const current = signal(person()), signedIn = signal({ id: 'staff-user' }), viewingAs = signal<string | null>(null);
   const context: InventoryContext = { contract: 'S07-STOCK-1', capabilities: { view_inventory: true, receive_stock: true, declare_opening: true, view_ledger: true, recover_own_commands: true }, dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' }, warehouses: [lot().warehouse], items: [lot().item] };
-  const api = { context: vi.fn().mockResolvedValue(context), inventory: vi.fn().mockResolvedValue({ items: [lot()], next_cursor: null, server_time: serverTime }), ledger: vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: serverTime }), balance: vi.fn().mockResolvedValue(lot()), opening: vi.fn(), receive: vi.fn(), recover: vi.fn() };
-  TestBed.configureTestingModule({ imports: [ReliefStockPage], providers: [{ provide: AccessService, useValue: { current, signedIn, viewingAs } }, { provide: ReliefStockApi, useValue: api }, { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } }, { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'stock-receive' } } } }] }).overrideComponent(ReliefStockPage, { set: { template: '', imports: [] } });
+  const api = { context: vi.fn().mockResolvedValue(context), inventory: vi.fn().mockResolvedValue({ items: [requested ? lot(1, false) : lot()], next_cursor: null, server_time: serverTime }), ledger: vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: serverTime }), balance: vi.fn().mockResolvedValue(requested ? lot(1, false) : lot()), opening: vi.fn(), receive: vi.fn(), recover: vi.fn() };
+  TestBed.configureTestingModule({ imports: [ReliefStockPage], providers: [{ provide: AccessService, useValue: { current, signedIn, viewingAs } }, { provide: ReliefStockApi, useValue: api }, { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } }, { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'stock-receive' }, queryParamMap: {get: (key: string) => key === 'lot' ? requested ?? null : null} } } }] }).overrideComponent(ReliefStockPage, { set: { template: '', imports: [] } });
   const fixture = TestBed.createComponent(ReliefStockPage); fixture.detectChanges(); await fixture.whenStable();
   await vi.waitFor(() => expect(fixture.componentInstance.busy()).toBe(false));
-  const page = fixture.componentInstance; await page.choose('lot');
+  const page = fixture.componentInstance; if (!requested) await page.choose('lot');
   expect(page.selected()?.lot_id).toBe('lot');
   return { fixture, page, api, current, signedIn, viewingAs };
 }
@@ -35,6 +35,10 @@ function enter(page: ReliefStockPage, quantity = '1.125') {
 describe('normal stock command safety', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
+
+  it('opens the explicitly linked current batch without declaring or receiving stock', async () => {
+    const {page, api} = await setup('lot'); expect(api.balance).toHaveBeenCalledTimes(1); expect(page.selected()?.opening.state).toBe('unknown'); expect(page.selected()?.balance.on_hand).toBeNull(); expect(page.input().quantity).toBe(''); expect(api.opening).not.toHaveBeenCalled(); expect(api.receive).not.toHaveBeenCalled();
+  });
 
   it('retains exact uncertain body/UUID through edits and remount, without a replacement command', async () => {
     const { page, fixture, api } = await setup(); enter(page);
