@@ -152,7 +152,7 @@ import { describeError } from '../core/api-client';
     .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
     @media (max-width: 1099px) {
       .crumbs .up { display: none; }
-      .crumbs > * { white-space: nowrap; }
+      .crumbs > b, .crumbs > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
       .me .who { display: none; }
       .viewas { position: relative; padding: 0 var(--s-1); }
       .viewas select { position: absolute; inset: 0; width: 100%; max-width: none; opacity: 0; }

@@ -11,7 +11,7 @@ export type WarehouseSummary = { id: ID; version: number; office_id: ID; name: s
 export type ItemSummary = { id: ID; version: number; office_id: ID; name: string; unit_code: string; precision: number; active: boolean };
 export interface InventoryContext {
   contract: 'S07-STOCK-1';
-  capabilities: { view_inventory: boolean; receive_stock: boolean; declare_opening: boolean; view_ledger: boolean; recover_own_commands: boolean };
+  capabilities: { view_inventory: boolean; receive_stock: boolean; declare_opening: boolean; view_ledger: boolean; recover_own_commands: boolean; adjust_stock?: boolean };
   dependencies: { stock_recording: 'available' | 'unavailable'; entitlement: 'unavailable'; distribution: 'unavailable' };
   warehouses: WarehouseSummary[];
   items: ItemSummary[];
@@ -25,6 +25,7 @@ export interface StockLot {
   opening: Opening;
   balance: { on_hand: Decimal | null; reserved: Decimal | null; quarantined: Decimal | null; available: Decimal | null; low_stock: boolean | null };
   receive: { allowed: boolean; reasons: StockReason[] };
+  adjust?: { allowed: boolean; reasons: string[] };
   server_time: string;
 }
 export interface LotBalance {
@@ -52,10 +53,10 @@ export interface StockReceipt {
 }
 export interface StockOutcome { original: StockReceipt; current: StockLot; server_time: string }
 export type InventoryPage = Page<StockLot> & { server_time: string };
-export type LedgerMovementKind=StockReceipt['kind']|'stock_reserve'|'stock_unreserve'|'stock_release';
+export type LedgerMovementKind=StockReceipt['kind']|'stock_reserve'|'stock_unreserve'|'stock_release'|'stock_adjustment';
 export type LedgerEntry=Omit<StockReceipt,'kind'>&{kind:LedgerMovementKind;source:string;reason:string;provider:string|null};
 export function stockLedgerLabel(kind:LedgerMovementKind):string{
-  return ({stock_opening:'Opening declaration',stock_receive:'Stock received',stock_reserve:'Stock held',stock_unreserve:'Hold released',stock_release:'Stock issued'} as Record<string,string>)[kind]??'Unrecognized stock movement';
+  return ({stock_opening:'Opening declaration',stock_receive:'Stock received',stock_reserve:'Stock held',stock_unreserve:'Hold released',stock_release:'Stock issued',stock_adjustment:'Physical count correction'} as Record<string,string>)[kind]??'Unrecognized stock movement';
 }
 export type LedgerPage = Page<LedgerEntry> & { server_time: string };
 export interface StockError { error: { code: string; message: string; details?: unknown } }

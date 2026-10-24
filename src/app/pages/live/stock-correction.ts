@@ -1,0 +1,163 @@
+import {Component, DestroyRef, computed, effect, inject, signal, untracked} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {RouterLink} from '@angular/router';
+import {AccessService, can, canOpenSub} from '../../core/access';
+import {API_CONFIG} from '../../core/api-config';
+import {ApiError, describeError} from '../../core/api-client';
+import {InventoryContext, LedgerEntry, ReliefStockApi, StockLot, exactDecimalEquivalent, exactDecimalValid, stockLedgerLabel} from '../../core/relief-stock-api';
+import {CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount} from '../../core/stock-correction-api';
+import {reliefLocalTime, reliefTimeFromPHT} from '../../core/relief-time';
+
+type Input = {count: string; occurred: string; source: string; reason: string};
+type Pending = {schema: 1; actor: string; lot: string; body: CorrectStock; binding: {item: string; warehouse: string; unit: string; precision: number; before: string; held: string; quarantined: string}};
+const blank = (): Input => ({count: '', occurred: '', source: '', reason: ''});
+const string = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
+export function validCorrectionPending(value: unknown, actor: string): value is Pending {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Partial<Pending>, b = p.body, u = p.binding, f = b?.fields;
+  return p.schema === 1 && p.actor === actor && string(p.lot, 200) && !!b && !!u && !!f && string(b.client_uuid, 100) &&
+    Number.isSafeInteger(b.expected_version) && b.expected_version >= 1 && Number.isSafeInteger(b.expected_item_version) && b.expected_item_version >= 1 &&
+    string(u.item, 200) && string(u.warehouse, 200) && string(u.unit, 100) &&
+    [u.before, u.held, u.quarantined, f.counted_on_hand].every(q => exactDecimalValid(q, u.precision, true)) &&
+    string(f.source, 2000) && string(f.reason, 2000) && string(f.occurred_at, 40) && Number.isFinite(Date.parse(f.occurred_at)) &&
+    Object.keys(f).sort().join(',') === 'counted_on_hand,occurred_at,reason,source' &&
+    Object.keys(b).sort().join(',') === 'client_uuid,expected_item_version,expected_version,fields';
+}
+@Component({
+  selector: 'app-stock-correction', imports: [FormsModule, RouterLink], templateUrl: './stock-correction.html',
+  styleUrls: ['../vulnerability.css', '../centres.css'],
+  styles: [':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,select,textarea{min-width:0;max-width:100%}p,code{overflow-wrap:anywhere}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}.balances strong{display:block}']
+})
+export class StockCorrectionPage {
+  readonly stock = inject(ReliefStockApi); readonly api = inject(StockCorrectionApi); readonly access = inject(AccessService); private config = inject(API_CONFIG);
+  readonly context = signal<InventoryContext | null>(null); readonly warehouse = signal(''); readonly item = signal(''); readonly lots = signal<StockLot[]>([]); readonly cursor = signal<string | null>(null);
+  readonly selected = signal<StockLot | null>(null); readonly latest = signal<StockLot | null>(null); readonly input = signal(blank()); readonly review = signal(false);
+  readonly pending = signal<Pending | null>(null); readonly outcome = signal<CorrectionOutcome | null>(null); readonly entries = signal<LedgerEntry[]>([]);
+  readonly busy = signal(false); readonly writing = signal(false); readonly conflict = signal(false); readonly authorityLost = signal(false); readonly storageError = signal(false);
+  readonly error = signal(''); readonly notice = signal(''); readonly ledgerError = signal('');
+  readonly actor = computed(() => JSON.stringify([this.access.signedIn()?.id, this.access.current().id, this.access.viewingAs()]));
+  readonly canView = computed(() => !this.access.viewingAs() && canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') && can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'));
+  readonly canAdjust = computed(() => this.canView() && !this.authorityLost() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Adjust stock') && this.context()?.capabilities.adjust_stock === true);
+  readonly preview = computed(() => previewCount(this.selected(), this.input().count));
+  readonly locked = computed(() => this.busy() || this.writing() || !!this.pending() || this.conflict());
+  readonly valid = computed(() => {
+    const d = this.input(), p = this.preview();
+    return !!p?.protected && string(d.source, 2000) && string(d.reason, 2000) && !!d.occurred && Number.isFinite(Date.parse(d.occurred)) && Date.parse(d.occurred) <= Date.now();
+  });
+  readonly canSubmit = computed(() => this.canAdjust() && this.selected()?.adjust?.allowed === true && this.context()?.dependencies.stock_recording === 'available' && this.valid() && this.review() && !this.locked() && !this.storageError());
+  readonly time = reliefLocalTime; readonly movementLabel = stockLedgerLabel;
+  private epoch = 0; private controller: AbortController | null = null;
+  constructor() {
+    effect(() => { this.actor(); this.canView(); untracked(() => this.reset()); });
+    inject(DestroyRef).onDestroy(() => { this.epoch++; this.controller?.abort(); });
+  }
+  link(view: string) { return ['/sakuna/relief-and-logistics', view]; }
+  quantity(v: string | null) { return v === null ? 'Unknown' : v; }
+  reason(code: string) { return ({ACTION_REQUIRED: 'Current Adjust stock action is required', ASSIGNMENT_REQUIRED: 'Explicit office and warehouse assignment is required, including for administrators', OPENING_UNKNOWN: 'An opening count must be declared first', REFERENCE_INACTIVE: 'Item or warehouse is inactive', UNIT_CHANGED: 'Current item and original lot unit differ'} as Record<string, string>)[code] ?? code; }
+  private key() { return 'milagros.stock-correction.pending.v1:' + encodeURIComponent(this.config.baseUrl ?? 'unconfigured') + ':' + encodeURIComponent(this.actor()); }
+  private reset() {
+    this.epoch++; this.controller?.abort(); this.controller = new AbortController();
+    this.context.set(null); this.selected.set(null); this.latest.set(null); this.lots.set([]); this.cursor.set(null); this.warehouse.set(''); this.item.set('');
+    this.input.set(blank()); this.review.set(false); this.pending.set(null); this.outcome.set(null); this.entries.set([]); this.busy.set(false); this.writing.set(false); this.conflict.set(false); this.authorityLost.set(false); this.storageError.set(false); this.error.set(''); this.notice.set(''); this.ledgerError.set('');
+    if (!this.canView()) return;
+    try { const raw = sessionStorage.getItem(this.key()); if (raw) { const p: unknown = JSON.parse(raw); if (!validCorrectionPending(p, this.actor())) throw Error('Invalid retained command'); this.pending.set(p); } }
+    catch { this.storageError.set(true); this.error.set('Earlier correction status cannot be read safely. No correction will be sent.'); }
+    void this.load();
+  }
+  private handle(e: unknown) {
+    this.error.set(describeError(e));
+    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+      this.authorityLost.set(true); this.context.set(null); this.selected.set(null); this.latest.set(null); this.lots.set([]); this.entries.set([]); this.outcome.set(null); this.input.set(blank()); this.review.set(false); this.notice.set('');
+    }
+  }
+  async load() {
+    if (!this.canView() || this.busy() || this.writing() || this.authorityLost()) return;
+    const epoch = this.epoch; this.busy.set(true);
+    try { const c = await this.stock.context(this.controller?.signal); if (epoch !== this.epoch) return; this.context.set(c); if (c?.warehouses.length === 1) this.warehouse.set(c.warehouses[0]!.id); if (this.warehouse() && c?.capabilities.view_inventory) await this.readLots(false); }
+    catch (e) { if (epoch === this.epoch) this.handle(e); } finally { if (epoch === this.epoch) this.busy.set(false); }
+  }
+  private async readLots(more: boolean) {
+    const epoch = this.epoch, w = this.warehouse(), i = this.item(); const page = await this.stock.inventory(w, i || undefined, more ? this.cursor() ?? undefined : undefined, this.controller?.signal);
+    if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
+    this.lots.set(more ? [...this.lots(), ...page.items] : page.items); this.cursor.set(page.next_cursor);
+  }
+  async filters(warehouse: string, item: string) {
+    if (this.locked()) return; this.warehouse.set(warehouse); this.item.set(item); this.selected.set(null); this.outcome.set(null); this.latest.set(null); this.entries.set([]); this.lots.set([]); this.cursor.set(null); this.input.set(blank()); this.review.set(false);
+    await this.inventory();
+  }
+  async inventory(more = false) {
+    if (!this.warehouse() || this.busy() || this.writing() || this.authorityLost()) return;
+    const epoch = this.epoch; this.busy.set(true); try { await this.readLots(more); } catch (e) { if (epoch === this.epoch) this.handle(e); } finally { if (epoch === this.epoch) this.busy.set(false); }
+  }
+  async choose(id: string) {
+    if (this.locked()) return; this.selected.set(null); this.latest.set(null); this.outcome.set(null); this.entries.set([]); this.input.set(blank()); this.review.set(false); this.error.set(''); this.notice.set('');
+    if (!id) return; const epoch = this.epoch; this.busy.set(true);
+    try { const l = await this.stock.balance(id, this.controller?.signal); if (epoch === this.epoch) { if (l.lot_id !== id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs'); this.selected.set(l); } }
+    catch (e) { if (epoch === this.epoch) this.handle(e); } finally { if (epoch === this.epoch) this.busy.set(false); }
+  }
+  set(key: keyof Input, value: string) { if (this.locked()) return; this.input.update(d => ({...d, [key]: value})); this.review.set(false); this.error.set(''); }
+  setTime(value: string) { this.set('occurred', reliefTimeFromPHT(value)); }
+  prepareReview() { if (this.valid() && this.canAdjust() && this.selected()?.adjust?.allowed && !this.locked()) this.review.set(true); }
+  private retained(p: Pending) {
+    try { if (!validCorrectionPending(p, this.actor()) || sessionStorage.getItem(this.key()) !== JSON.stringify(p)) throw Error('Marker changed'); return true; }
+    catch { this.storageError.set(true); this.error.set('Retained correction changed or is unreadable. No retry or replacement is allowed.'); return false; }
+  }
+  private clear(p: Pending) {
+    if (!this.retained(p)) return false;
+    try { sessionStorage.removeItem(this.key()); this.pending.set(null); return true; } catch { this.storageError.set(true); this.error.set('Original result is available, but submitted status could not be cleared. Another correction remains blocked.'); return false; }
+  }
+  async submit() {
+    const l = this.selected(), d = this.input(); if (!l || !this.canSubmit()) return;
+    if (!Number.isFinite(Date.parse(d.occurred)) || Date.parse(d.occurred) > Date.now()) { this.review.set(false); this.error.set('Count time is in the future or invalid. Review the actual observed time before submitting.'); return; }
+    const p: Pending = {schema: 1, actor: this.actor(), lot: l.lot_id, body: {client_uuid: crypto.randomUUID(), expected_version: l.lot_version, expected_item_version: l.item.version, fields: {counted_on_hand: d.count, occurred_at: d.occurred, source: d.source.trim(), reason: d.reason.trim()}}, binding: {item: l.item.id, warehouse: l.warehouse.id, unit: l.unit.unit_code, precision: l.unit.precision, before: l.balance.on_hand!, held: l.balance.reserved!, quarantined: l.balance.quarantined!}};
+    try { if (sessionStorage.getItem(this.key()) !== null) throw Error('Earlier command exists'); sessionStorage.setItem(this.key(), JSON.stringify(p)); this.pending.set(p); }
+    catch { this.storageError.set(true); this.error.set('Cannot retain the exact correction safely. No command was sent.'); return; }
+    await this.sendOriginal();
+  }
+  private matches(result: CorrectionOutcome, p: Pending) {
+    const r = result?.original, b = p.binding, precision = b.precision;
+    if (!r || r.kind !== 'stock_adjustment' || r.command_uuid !== p.body.client_uuid || r.lot_id !== p.lot || r.item_id !== b.item || r.warehouse_id !== b.warehouse || r.acting_person_id !== this.access.current().id || !string(r.actor_user_id, 200) || r.unit?.unit_code !== b.unit || r.unit.precision !== precision || r.unit.item_version !== p.body.expected_item_version || r.lot_before_version !== p.body.expected_version || r.source !== p.body.fields.source || r.reason !== p.body.fields.reason || Date.parse(r.occurred_at) !== Date.parse(p.body.fields.occurred_at) || !Number.isFinite(Date.parse(r.recorded_at))) return false;
+    if (!r.before || !r.after || !exactDecimalEquivalent(r.before.on_hand, b.before, precision) || !exactDecimalEquivalent(r.before.reserved, b.held, precision) || !exactDecimalEquivalent(r.before.quarantined, b.quarantined, precision) || !exactDecimalEquivalent(r.after.reserved, b.held, precision) || !exactDecimalEquivalent(r.after.quarantined, b.quarantined, precision) || !exactDecimalEquivalent(r.counted_on_hand, p.body.fields.counted_on_hand, precision) || !exactDecimalEquivalent(r.after.on_hand, r.counted_on_hand, precision)) return false;
+    const before = countAtoms(b.before, precision), after = countAtoms(r.after.on_hand, precision), held = countAtoms(b.held, precision), q = countAtoms(b.quarantined, precision);
+    if (before === null || after === null || held === null || q === null || after < held + q) return false;
+    const delta = after - before, changed = delta !== 0n;
+    if (r.quantity !== countText(delta, precision) || r.changed !== changed || r.lot_after_version !== p.body.expected_version + (changed ? 1 : 0) || (changed ? !string(r.movement_id, 200) : r.movement_id !== null)) return false;
+    return result.current?.lot_id === p.lot && result.current.item.id === b.item && result.current.warehouse.id === b.warehouse && result.current.lot_version >= r.lot_after_version && Number.isFinite(Date.parse(result.server_time));
+  }
+  private async accepted(result: CorrectionOutcome, p: Pending) {
+    if (!this.retained(p)) return;
+    if (!this.matches(result, p)) { this.error.set('Returned original does not match the reviewed correction. Keep its reference; no replacement command is permitted.'); return; }
+    this.outcome.set(result); this.selected.set(result.current); this.warehouse.set(result.current.warehouse.id); this.item.set(result.current.item.id); this.clear(p); this.input.set(blank()); this.review.set(false); this.conflict.set(false);
+    this.notice.set(result.original.changed ? 'Correction recorded. The immutable original and separately returned current stock are shown below.' : 'Count recorded with no stock change. No movement or lot version change was created.');
+    if (this.context()?.capabilities.view_ledger) await this.readLedger();
+  }
+  async sendOriginal() {
+    const p = this.pending(); if (!p || this.busy() || this.writing() || !this.canAdjust() || this.storageError() || !this.retained(p)) return;
+    const epoch = this.epoch; this.writing.set(true); this.error.set(''); this.notice.set('');
+    try { const r = await this.api.correct(p.lot, p.body); if (epoch === this.epoch) await this.accepted(r, p); }
+    catch (e) { if (epoch === this.epoch) { const rejected = e instanceof ApiError && ([400, 422].includes(e.status) || e.status === 409 && ['VERSION_CONFLICT', 'RELIEF_STOCK_UNIT_CHANGED', 'RELIEF_OPENING_UNKNOWN', 'RELIEF_QUANTITY', 'RELIEF_UNIT_PRECISION'].includes(e.code)); if (rejected) { this.clear(p); this.conflict.set(true); this.review.set(false); } this.handle(e); if (!rejected && !this.authorityLost()) this.notice.set('Outcome unresolved. Keep the original reference/body; recover it or deliberately retry that exact command. No new correction is allowed.'); } }
+    finally { if (epoch === this.epoch) this.writing.set(false); }
+  }
+  async recover() {
+    const p = this.pending(); if (!p || this.busy() || this.writing() || !this.canAdjust() || !this.retained(p)) return;
+    const epoch = this.epoch; this.busy.set(true); this.error.set('');
+    try { const r = await this.api.recover(p.body.client_uuid, this.controller?.signal); if (epoch === this.epoch) await this.accepted(r, p); }
+    catch (e) { if (epoch === this.epoch) { if (e instanceof ApiError && e.status === 404) this.error.set('Original result not found or visible. This is not proof of noncommit; the exact submitted correction remains retained.'); else this.handle(e); } }
+    finally { if (epoch === this.epoch) this.busy.set(false); }
+  }
+  async compare() {
+    const id = this.selected()?.lot_id ?? this.pending()?.lot; if (!id || this.busy() || this.writing() || this.authorityLost()) return;
+    const epoch = this.epoch; this.busy.set(true); this.latest.set(null);
+    try { const l = await this.stock.balance(id, this.controller?.signal); if (epoch === this.epoch) { if (l.lot_id !== id) throw new ApiError(409, 'TARGET_MISMATCH', 'Current batch differs'); this.latest.set(l); } }
+    catch (e) { if (epoch === this.epoch) this.handle(e); } finally { if (epoch === this.epoch) this.busy.set(false); }
+  }
+  adopt() {
+    const l = this.latest(); if (!l || this.pending() || this.busy() || this.writing()) return;
+    this.selected.set(l); this.latest.set(null); this.outcome.set(null); this.entries.set([]); this.conflict.set(false); this.review.set(false); this.input.update(d => ({...d, count: '', occurred: ''})); this.notice.set('Current batch adopted. Recount and enter a new count/time before reviewing a new correction.');
+  }
+  private async readLedger() {
+    const l = this.selected(); if (!l) return; const epoch = this.epoch;
+    try { const r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal); if (epoch === this.epoch) { this.entries.set(r.items); this.ledgerError.set(r.next_cursor ? 'Showing the current ledger page; older rows remain in Item ledger.' : ''); } }
+    catch (e) { if (epoch === this.epoch) { if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e); else this.ledgerError.set('Original recorded; ledger refresh unavailable. Do not submit the count again.'); } }
+  }
+}
