@@ -284,11 +284,11 @@ export class ResidentsApi {
     return this.api.delete<HouseholdDetail>('/staff/households/' + this.id(id) + '/members/' + this.id(memberId), { query: { expected_version: version } });
   }
 
-  duplicates(q: Query) {
-    return this.api.get<Page<DuplicatePair>>('/staff/duplicates', { query: q });
+  duplicates(q: Query, signal?: AbortSignal) {
+    return this.api.get<Page<DuplicatePair>>('/staff/duplicates', { query: q, signal });
   }
-  duplicate(id: string) {
-    return this.api.get<DuplicatePair>('/staff/duplicates/' + this.id(id));
+  duplicate(id: string, signal?: AbortSignal) {
+    return this.api.get<DuplicatePair>('/staff/duplicates/' + this.id(id), { signal });
   }
   resolve(id: string, decision: 'same' | 'different', version: number, mergeRequests = false) {
     return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/resolve', { decision, merge_requests: mergeRequests, expected_version: version });

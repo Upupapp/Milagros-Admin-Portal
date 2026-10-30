@@ -210,23 +210,28 @@ describe('residents from the server (API mode, A2)', () => {
   it('settles a duplicate pair with its version, then reopens it with a reason', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/duplicate-accounts');
     await settle(() => text().includes('DUP-0001'));
-    click('Same person: keep the verified account');
+    click('Review DUP-0001');
+    await settle(() => text().includes('Same person: keep first account'));
+    click('Same person: keep first account');
     const dialog = body.querySelector('[role=alertdialog]')!;
-    expect(dialog.textContent).toContain('MM-RES-2024-9002-DUP (Perlita Quiambao) will be blocked');
-    expect(dialog.textContent).toContain('This can be reopened from Settled.');
+    expect(dialog.textContent).toContain('Block the second sign-up from verification');
+    expect(dialog.textContent).toContain('Neither account is deleted, and requests will not be moved.');
     expect(document.activeElement!.textContent!.trim()).toBe('Cancel');
-    click('Yes, same person');
+    click('Confirm same');
     await settle(() => db.duplicates[0].status === 'settled');
     expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/resolve')[0].body).toEqual({ decision: 'same', merge_requests: false, expected_version: 1 });
     await settle(() => !text().includes('Saving…'));
-    click('Settled');
+    const filter = body.querySelector<HTMLSelectElement>('app-live-duplicates select')!;
+    filter.value = 'settled'; filter.dispatchEvent(new Event('change')); harness.detectChanges();
+    await settle(() => text().includes('Review DUP-0001'));
+    click('Review DUP-0001');
     await settle(() => text().includes('Reopen this pair'));
     click('Reopen this pair');
     const why = body.querySelector<HTMLTextAreaElement>('textarea')!;
     why.value = 'Wrong pair, checked again';
     why.dispatchEvent(new Event('input'));
     harness.detectChanges();
-    click('Reopen the pair');
+    click('Confirm reopen');
     await settle(() => db.duplicates[0].status === 'open');
     expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/reopen')[0].body).toEqual({ reason: 'Wrong pair, checked again' });
   });
@@ -234,7 +239,7 @@ describe('residents from the server (API mode, A2)', () => {
   it('shows the viewer duplicates without the decision buttons', async () => {
     const { settle, text, buttons } = await open('viewer', '/residents/duplicate-accounts');
     await settle(() => text().includes('DUP-0001'));
-    expect(buttons()).not.toContain('Same person: keep the verified account');
+    expect(buttons()).not.toContain('Same person: keep first account');
     expect(buttons()).not.toContain('Different people');
   });
 
@@ -257,6 +262,8 @@ describe('residents from the server (API mode, A2)', () => {
     expect(r.text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     await r.harness.navigateByUrl('/residents/duplicate-accounts');
     await r.settle(() => r.text().includes('DUP-0001'));
+    r.click('Review DUP-0001');
+    await r.settle(() => r.text().includes('Birth date'));
     expect(r.text()).toContain('Birth date');
     expect(r.text()).not.toContain('Birthday');
     expect(r.text()).toContain('4 Feb 2001');

@@ -12,10 +12,11 @@ export interface StaffWorkItem {
 export interface StaffWorkQueue { total: number; counts: Record<string, number>; items: StaffWorkItem[] }
 
 /** Only destinations implemented in API mode. A server link is never an external URL. */
-export function workDestination(item: StaffWorkItem): { commands: string[]; exact: boolean } | null {
+export function workDestination(item: StaffWorkItem): { commands: string[]; exact: boolean; query?: Record<string, string> } | null {
   if (!item.id) return null;
   if (item.kind === 'verification') return { commands: ['/residents/verification', item.id], exact: true };
   if (item.kind === 'dokyu' || item.kind === 'tulong') return { commands: ['/requests', item.kind, item.id], exact: true };
+  if (item.kind === 'duplicate') return { commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } };
   const sections: Record<string, string> = {
     incident: '/sakuna/incident-reports', problem_report: '/support/problem-reports', privacy_request: '/support/privacy-requests',
   };
@@ -52,7 +53,7 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
                   <span class="muted">Next action: {{ item.action }}. Availability is checked again when you open the record.</span>
                 </div>
                 @if (destination(item); as target) {
-                  <a class="btn small" [routerLink]="target.commands">{{ target.exact ? 'Open record' : 'Open section' }}<span class="sr-only">: {{ item.ref }}</span></a>
+                  <a class="btn small" [routerLink]="target.commands" [queryParams]="target.query ?? null">{{ target.exact ? 'Open record' : 'Open section' }}<span class="sr-only">: {{ item.ref }}</span></a>
                 } @else {
                   <span class="muted">Connected review is not available for this record type.</span>
                 }

@@ -1,194 +1,192 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub } from '../../core/access';
-import { describeError } from '../../core/api-client';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AccessService, Person, can, canOpenSub } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError, describeError } from '../../core/api-client';
+import { ResidentsApi, DuplicatePair as StaffDuplicate, fieldLabel, humanDates, manilaDate } from '../../core/residents-api';
 import { tabByKey } from '../../core/nav';
-import { pageFor } from '../../core/pages';
-import { RemoteList } from '../../core/remote-list';
-import { DuplicatePair, ResidentsApi, fieldLabel, humanDates, manilaDate } from '../../core/residents-api';
-import { initials } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
+import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
 
-type Ask = { id: string; kind: 'same' | 'different' | 'reopen' } | null;
+type Decision = 'same' | 'different' | 'reopen';
+interface Pending { schema: 1; id: string; version: number; action: Decision }
+export function validDuplicatePending(v: unknown): v is Pending {
+  if (!v || typeof v !== 'object') return false;
+  const p = v as Pending;
+  return p.schema === 1 && typeof p.id === 'string' && !!p.id && p.id.length <= 200 && Number.isInteger(p.version) && p.version > 0
+    && ['same', 'different', 'reopen'].includes(p.action) && Object.keys(p).sort().join(',') === 'action,id,schema,version';
+}
 
-/**
- * Residents › Duplicate accounts from the server: flagged pairs in the person's barangays, reported first.
- * Same person (keep the verified account, optionally move the second sign-up's requests) or different
- * people; a settled pair can be reopened with a reason. Each needs Verify on Duplicate accounts.
- */
-@Component({
-  selector: 'app-live-duplicates',
-  imports: [PageFrame, RouterLink, ListState, ConfirmDialog, CursorPager],
-  template: `
-    <app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [desc]="desc" [live]="true" />
-    <div class="toolbar rise">
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
-        @for (s of ['Open', 'Settled']; track s) {
-          <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button>
-        }
-      </div>
-      <label class="search">
-        <span class="sr-only">Search pairs</span>
-        <input type="search" style="padding-left: var(--s-2)" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Pair, name or resident number" />
-      </label>
-    </div>
-    @if (done()) { <p class="notice ok" role="status">{{ done() }}</p> }
-    <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="flagged pairs" [empty]="status() === 'Open' ? (query() || access.scopeFilter() !== 'ALL' ? 'No pair matches these filters.' : 'No possible duplicates are waiting in your barangays.') : 'No settled pairs yet.'" (retry)="list.retry()" />
-    @for (p of list.items(); track p.id) {
-      <section class="card stack rise d2" style="gap: var(--s-3)" [attr.aria-label]="p.ref">
-        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-          <h2>{{ p.ref }} · Brgy. {{ p.barangay }}</h2>
-          <span class="pill" [class]="'pill tone-' + (p.status === 'open' ? 'gold' : 'green')">{{ p.outcome || 'Possible duplicate' }}</span>
-        </div>
-        <p class="muted">Matched on {{ p.match.fields.join(', ') }} · flagged {{ date(p.detected_at) }} by {{ p.detected_by === 'scan' ? 'the nightly check' : p.detected_by }}@if (p.citizen_response) { · the resident said: {{ p.citizen_response }} }</p>
-        <div class="grid">
-          @for (s of p.sides; track s.account_id) {
-            <div class="side">
-              <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
-                <span class="avatar" [class]="'avatar tone-' + (s.verified ? 'green' : 'gold')" style="width: var(--ctl-lg); height: var(--ctl-lg); font-size: var(--fs-md)">{{ initialsOf(s.name) }}</span>
-                <div class="stack" style="gap: var(--s-0)"><span style="font-size: var(--fs-md); font-weight: 500">{{ s.name }}</span><span class="muted">{{ s.resident_no }} · {{ human(s.kind) }}@if (s.blocked) { · blocked }</span></div>
-              </div>
-              @for (f of s.fields; track f[0]; let i = $index) {
-                <div class="wrap" style="justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); flex-wrap: nowrap">
-                  <span style="color: var(--muted)">{{ label(f[0]) }}</span>
-                  <span [class.same]="p.same[i]" style="font-weight: 500; text-align: right">{{ human(f[1]) }}@if (p.same[i]) { <span class="sr-only"> (matches)</span> }</span>
-                </div>
-              }
-              @if (canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', s.account_id]" style="align-self: flex-start">{{ s.verified ? 'Open the verified resident' : 'Open this account' }}</a> }
-            </div>
-          }
-        </div>
-        <p class="muted">Details in green are the same on both accounts. No password or ID photo from either account is shown.</p>
-
-        @if (asking()?.id === p.id && asking()!.kind === 'same') {
-          @let second = p.sides[1];
-          <app-confirm-dialog title="Same person: keep the verified account?" confirmLabel="Yes, same person" [busy]="busy()" (confirm)="confirm(p)" (cancel)="asking.set(null)">
-            <p>{{ second.resident_no }} ({{ second.name }}) will be blocked: it stays on record but can never be verified, and its open verification is rejected as a duplicate. {{ p.sides[0].resident_no }} stays verified and is not changed. Nothing is deleted.</p>
-            <label class="tick"><input type="checkbox" [checked]="merge()" (change)="merge.set($any($event.target).checked)" /> Also move {{ second.resident_no }}'s requests to {{ p.sides[0].resident_no }}</label>
-            <p class="muted">This can be reopened from Settled.</p>
-            @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
-          </app-confirm-dialog>
-        }
-        @if (asking()?.id === p.id && asking()!.kind !== 'same') {
-          <div class="note warn stack" style="gap: var(--s-2)" role="group" [attr.aria-label]="'Confirm ' + p.ref">
-            @if (asking()!.kind === 'reopen') {
-              <label class="field">Why is this pair being reopened? (at least 10 characters)<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
-              <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="why().trim().length < 10 || busy()" (click)="confirm(p)">Reopen the pair</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
-            } @else {
-              <span>The second sign-up will be treated as a different resident and sent on to the verification queue.</span>
-              <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy()" (click)="confirm(p)">{{ busy() ? 'Saving…' : 'Yes, different people' }}</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
-            }
-            @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
-          </div>
-        } @else if (asking()?.id === p.id) {
-        } @else if (p.status !== 'open') {
-          @if (p.merged_request_ids.length) { <p class="note">{{ p.merged_request_ids.length }} {{ p.merged_request_ids.length === 1 ? 'request was' : 'requests were' }} moved to the verified account.</p> }
-          @if (p.can_reopen && canDecide()) { <button type="button" class="btn small" style="align-self: flex-start" (click)="ask(p.id, 'reopen')">Reopen this pair</button> }
-        } @else if (canDecide()) {
-          <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" (click)="ask(p.id, 'same')">Same person: keep the verified account</button>
-            <button type="button" class="btn" (click)="ask(p.id, 'different')">Different people</button>
-          </div>
-        }
-        @if (!canDecide()) { <p class="muted">You can view this, but your access does not include: Verify.</p> }
-        @if (p.history.length) {
-          <details><summary class="muted">History ({{ p.history.length }})</summary>
-            <ul class="hist">@for (h of p.history; track $index) { <li><b>{{ h.what }}</b> <span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ul>
-          </details>
-        }
-      </section>
-    }
-    <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of pairs" (prev)="list.prev()" (next)="list.next()" />
-  `,
-  styles:
-    LIST_STYLES +
-    `
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); }
-    .side { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); }
-    .same { color: var(--green); }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
-    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); } .field textarea { padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; font-size: var(--fs-md); }
-    .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
-    .hist { margin: var(--s-2) 0 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); } .hist b { font-weight: 500; }
-  `,
-})
+@Component({ selector: 'app-live-duplicates', imports: [PageFrame, ConfirmDialog, CursorPager, RouterLink], templateUrl: './duplicates.html',
+  styles: [FIELD_STYLES, `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}section.stack{gap:var(--s-2)}.heading{justify-content:space-between;gap:var(--s-2)}.pair-list{list-style:none;margin:0;padding:0}.pair-list li{padding:var(--s-2) 0;border-bottom:1px solid var(--line)}.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--s-3)}.side{border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0}.field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}dl{margin:0}dd{margin:0 0 var(--s-2)}dt{color:var(--slate);font-size:var(--fs-sm)}p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.confirm{border:1px solid var(--gold-600);border-radius:var(--r-md);padding:var(--s-3)}.history{padding-left:var(--s-4)}`] })
 export class LiveDuplicates {
-  protected readonly access = inject(AccessService);
-  private readonly api = inject(ResidentsApi);
-  protected readonly tab = tabByKey('residents')!;
-  protected readonly desc = pageFor('residents', 'duplicate-accounts')?.desc ?? 'Two accounts that may be one person.';
-  protected readonly status = signal('Open');
-  protected readonly asking = signal<Ask>(null);
-  protected readonly why = signal('');
-  protected readonly merge = signal(false);
-  protected readonly busy = signal(false);
-  protected readonly failed = signal('');
-  protected readonly done = signal('');
-  /** Links to a resident's page only for someone who may open the registry (the server's rule for that page). */
-  protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
-  protected readonly canDecide = computed(() => can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
-
-  protected readonly typed = signal('');
-  protected readonly query = signal('');
+  readonly fieldLabel = fieldLabel;
+  readonly human = humanDates;
+  readonly date = manilaDate;
+  readonly api = inject(ResidentsApi);
+  private readonly access = inject(AccessService);
+  private readonly config = inject(API_CONFIG);
+  private requested = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
+  private previousPerson: Person | null = null;
+  private previousActor: Person | null = null;
+  readonly tab = tabByKey('residents')!;
+  readonly allowed = computed(() => !!this.access.signedIn() && canOpenSub(this.access.current(), 'residents', 'duplicate-accounts'));
+  readonly canRegistry = computed(() => this.allowed() && canOpenSub(this.access.current(), 'residents', 'resident-registry'));
+  readonly canVerify = computed(() => this.allowed() && can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
+  readonly status = signal('open');
+  readonly typed = signal('');
+  readonly query = signal('');
+  readonly page = signal(0);
+  private cursors: (string | null)[] = [null];
   private timer: ReturnType<typeof setTimeout> | undefined;
-
-  /** v1.1.1: the server pages this list and takes the barangay filter and a search. */
-  protected readonly list = new RemoteList<DuplicatePair>(
-    (cursor) =>
-      this.api.duplicates({
-        status: this.status() === 'Open' ? 'open' : 'settled',
-        q: this.query() || undefined,
-        barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
-        cursor,
-        limit: 10,
-      }),
-    10,
-  );
-
-  protected type(v: string) {
-    this.typed.set(v);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.query.set(v.trim()), 300);
-  }
-
+  readonly items = signal<StaffDuplicate[]>([]);
+  readonly total = signal<number | null>(null);
+  readonly next = signal<string | null>(null);
+  readonly detail = signal<StaffDuplicate | null>(null);
+  readonly loading = signal(false);
+  readonly reading = signal(false);
+  readonly writing = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly denied = signal(false);
+  readonly asking = signal<Decision | null>(null);
+  readonly reason = signal('');
+  readonly pending = signal<Pending | null>(null);
+  readonly storageError = signal(false);
+  readonly changedAfterPending = computed(() => {
+    const p = this.pending(), d = this.detail();
+    return !!p && !!d && d.id === p.id && d.version !== p.version;
+  });
+  readonly mayAct = computed(() => this.canVerify() && !this.writing() && !this.reading() && !this.pending() && !this.storageError() && !this.denied());
+  private epoch = 0;
+  private listSeq = 0;
+  private detailSeq = 0;
+  private abort: AbortController | null = null;
+  private storageKey = '';
   constructor() {
     effect(() => {
-      this.status();
-      this.query();
-      this.access.scopeFilter();
-      this.access.current();
-      untracked(() => void this.list.reload());
+      const actor = this.access.signedIn(), person = this.access.current();
+      this.status(); this.query(); this.access.scopeFilter();
+      const allowed = this.allowed();
+      untracked(() => {
+        if (this.previousPerson !== person || this.previousActor !== actor) {
+          this.previousPerson = person; this.previousActor = actor;
+          clearTimeout(this.timer); this.typed.set(''); this.query.set('');
+        }
+        this.reset();
+        this.storageKey = 'milagros.duplicate.pending.v1:' + encodeURIComponent(this.config.baseUrl ?? '') + ':' + encodeURIComponent(actor?.id ?? '') + ':' + encodeURIComponent(person.id);
+        if (allowed) { this.loadPending(); void this.loadList(); }
+      });
     });
+    inject(DestroyRef).onDestroy(() => { clearTimeout(this.timer); this.reset(); });
   }
-
-  protected ask(id: string, kind: 'same' | 'different' | 'reopen') {
-    this.asking.set({ id, kind });
-    this.why.set('');
-    this.merge.set(false);
-    this.failed.set('');
-    this.done.set('');
+  private reset() {
+    this.epoch++; this.listSeq++; this.detailSeq++; this.abort?.abort(); this.abort = new AbortController();
+    this.items.set([]); this.total.set(null); this.next.set(null); this.page.set(0); this.cursors = [null]; this.detail.set(null); this.asking.set(null); this.reason.set('');
+    this.loading.set(false); this.reading.set(false); this.writing.set(false); this.error.set(''); this.notice.set(''); this.denied.set(false); this.pending.set(null); this.storageError.set(false);
   }
-
-  protected async confirm(p: DuplicatePair) {
-    const a = this.asking();
-    if (!a || this.busy()) return;
-    this.busy.set(true);
-    this.failed.set('');
+  private loadPending() {
     try {
-      if (a.kind === 'reopen') await this.api.reopen(p.id, this.why().trim());
-      else await this.api.resolve(p.id, a.kind, p.version, a.kind === 'same' && this.merge());
-      this.asking.set(null);
-      this.done.set(a.kind === 'reopen' ? p.ref + ' is open again.' : p.ref + (a.kind === 'same' ? ' settled: same person.' : ' settled: different people.'));
-      await this.list.reload();
-    } catch (e) {
-      this.failed.set(describeError(e));
-    } finally {
-      this.busy.set(false);
-    }
+      const raw = sessionStorage.getItem(this.storageKey);
+      if (!raw) return;
+      const p: unknown = JSON.parse(raw);
+      if (validDuplicatePending(p)) this.pending.set(p); else this.storageError.set(true);
+    } catch { this.storageError.set(true); }
   }
-  protected initialsOf = initials;
-  protected date = manilaDate;
-  protected human = humanDates;
-  protected label = fieldLabel;
+  private retain(p: Pending): boolean {
+    try {
+      if (sessionStorage.getItem(this.storageKey) !== null) throw new Error('An earlier operation is retained');
+      sessionStorage.setItem(this.storageKey, JSON.stringify(p));
+      if (sessionStorage.getItem(this.storageKey) !== JSON.stringify(p)) throw new Error('Storage verification failed');
+      this.pending.set(p); return true;
+    } catch { this.storageError.set(true); this.error.set('The action was not sent because its recovery marker could not be retained.'); return false; }
+  }
+  private clearPending(): boolean {
+    try { sessionStorage.removeItem(this.storageKey); if (sessionStorage.getItem(this.storageKey) !== null) throw new Error('Storage unavailable'); this.pending.set(null); return true; }
+    catch { this.storageError.set(true); return false; }
+  }
+  private failure(e: unknown) {
+    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+      this.epoch++; this.listSeq++; this.detailSeq++; this.abort?.abort(); this.abort = new AbortController(); this.loading.set(false); this.reading.set(false); this.writing.set(false); this.denied.set(true); this.items.set([]); this.total.set(null); this.next.set(null); this.detail.set(null); this.asking.set(null);
+    } else this.error.set(describeError(e));
+  }
+  type(value: string) { this.typed.set(value); clearTimeout(this.timer); this.timer = setTimeout(() => this.query.set(value.trim()), 300); }
+  async loadList(more = false, previous = false) {
+    if (!this.allowed() || this.writing()) return;
+    const epoch = this.epoch, seq = ++this.listSeq, cursor = more ? this.next() : previous ? this.cursors[this.page() - 1] ?? null : null, owner = this.access.current(), actor = this.access.signedIn();
+    const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
+    if ((more && !cursor) || (previous && this.page() === 0)) return;
+    const index = more ? this.page() + 1 : previous ? this.page() - 1 : 0;
+    this.items.set([]); this.total.set(null); this.next.set(null); this.detail.set(null); this.asking.set(null); this.detailSeq++;
+    this.loading.set(true); this.error.set(''); this.denied.set(false);
+    try {
+      const page = await this.api.duplicates({ status: this.status() === 'all' ? undefined : this.status(), barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(), q: this.query() || undefined, cursor, limit: 10 }, this.abort?.signal);
+      if (!current() || seq !== this.listSeq) return;
+      this.items.set(page.items); this.page.set(index); if (index === 0) this.cursors = [null]; this.cursors[index] = cursor;
+      this.total.set(typeof page.total === 'number' ? page.total : null); this.next.set(page.next_cursor ?? null);
+      if (index === 0 && this.requested && !this.pending()) { const id = this.requested; this.requested = null; await this.readDetail(id); }
+    } catch (e) { if (current() && seq === this.listSeq) { this.items.set([]); this.total.set(null); this.next.set(null); this.failure(e); } }
+    finally { if (epoch === this.epoch && seq === this.listSeq) this.loading.set(false); }
+  }
+  async readDetail(id: string, clearMessages = true) {
+    if (!this.allowed() || this.writing()) return;
+    const epoch = this.epoch, seq = ++this.detailSeq, owner = this.access.current(), actor = this.access.signedIn();
+    const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
+    this.detail.set(null); this.asking.set(null); this.reason.set(''); this.reading.set(true);
+    if (clearMessages) { this.error.set(''); this.notice.set(''); }
+    try {
+      const d = await this.api.duplicate(id, this.abort?.signal);
+      if (current() && seq === this.detailSeq) this.detail.set(d);
+    } catch (e) { if (current() && seq === this.detailSeq) this.failure(e); }
+    finally { if (epoch === this.epoch && seq === this.detailSeq) this.reading.set(false); }
+  }
+  prepare(action: Decision) {
+    const d = this.detail();
+    if (!d || !this.mayAct() || (action === 'reopen' ? !d.can_reopen || d.status !== 'settled' : d.status !== 'open')) return;
+    this.asking.set(action); this.reason.set(''); this.notice.set(''); this.error.set('');
+  }
+  async submit() {
+    const d = this.detail(), action = this.asking(), reason = this.reason().trim();
+    if (!d || !action || !this.mayAct() || (action === 'reopen' && (!d.can_reopen || reason.length < 10 || reason.length > 500))) return;
+    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn();
+    const currentContext = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
+    this.writing.set(true); this.error.set(''); this.notice.set('');
+    try {
+      const current = await this.api.duplicate(d.id, this.abort?.signal);
+      if (!currentContext()) return;
+      if (!this.canVerify()) { this.detail.set(null); return; }
+      if (current.version !== d.version || current.status !== d.status || (action === 'reopen' && !current.can_reopen)) {
+        this.detail.set(current); this.asking.set(null); this.notice.set('The record changed. No action was sent. Review the current record before deciding.'); return;
+      }
+      const marker: Pending = { schema: 1, id: d.id, version: d.version, action };
+      if (!this.retain(marker)) return;
+      const receipt = action === 'reopen' ? await this.api.reopen(d.id, reason) : await this.api.resolve(d.id, action, d.version, false);
+      if (!currentContext()) return;
+      this.asking.set(null); this.reason.set('');
+      if (!this.clearPending()) { this.detail.set(null); this.notice.set('A saved response was received. Read current state before any further action.'); return; }
+      this.detail.set(null);
+      try {
+        const latest = await this.api.duplicate(receipt.id, this.abort?.signal);
+        if (!currentContext()) return;
+        this.detail.set(latest);
+        try {
+          const list = await this.api.duplicates({ status: this.status() === 'all' ? undefined : this.status(), barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(), q: this.query() || undefined, cursor: null, limit: 10 }, this.abort?.signal);
+          if (!currentContext()) return;
+          this.items.set(list.items); this.total.set(typeof list.total === 'number' ? list.total : null); this.next.set(list.next_cursor ?? null); this.page.set(0); this.cursors = [null];
+        } catch (e) { if (currentContext()) this.failure(e); }
+        if (!currentContext()) return;
+        this.notice.set('Saved response received. Current record and history are shown below.');
+      } catch (e) { if (currentContext()) { this.failure(e); this.notice.set('Saved response received, but the current read failed. No action was repeated.'); } }
+    } catch (e) {
+      if (!currentContext()) return;
+      this.asking.set(null);
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) { this.clearPending(); this.failure(e); this.notice.set('The action was refused. Read the current record before deciding again.'); this.detail.set(null); }
+      else { this.detail.set(null); this.error.set(describeError(e)); this.notice.set(this.pending() ? 'The result is uncertain. Read the current record; this action will not be repeated automatically.' : 'The current read failed. No action was sent.'); }
+    } finally { if (epoch === this.epoch) this.writing.set(false); }
+  }
+  async readPending() { const p = this.pending(); if (p) await this.readDetail(p.id); }
+  acknowledgeCurrent() {
+    if (!this.changedAfterPending() || this.reading() || this.writing()) return;
+    if (this.clearPending()) this.notice.set('Current-state review completed. This does not prove who caused the change. No action was repeated.');
+  }
 }

@@ -71,7 +71,8 @@ describe('API work queue currentness and privacy', () => {
   it('labels truncated lists and does not treat unknown or legacy destinations as connected records', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);
     expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 records');
-    expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toBeNull();
+    expect(workDestination({ ...item, kind: 'unknown', link: 'https://example.test' })).toBeNull();
+    expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toEqual({ commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } });
     expect(workDestination({ ...item, kind: 'verification' })?.commands).toEqual(['/residents/verification', 'request-1']);
     expect(workDestination({ ...item, kind: 'incident' })?.exact).toBe(false);
   });

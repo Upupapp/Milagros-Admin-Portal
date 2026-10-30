@@ -1,0 +1,55 @@
+<app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts using the current server record. Matching details are evidence to review, not proof of identity." />
+@if (!allowed() || denied()) {
+  <p class="card" role="status">Your current access does not include these records. No account details are displayed.</p>
+} @else {
+  @if (storageError()) { <p class="note warn" role="alert">Recovery information could not be read or saved. Decisions are disabled; no retained action is retried.</p> }
+  @if (pending(); as p) {
+    <section class="card stack" aria-label="Uncertain action recovery">
+      <h2>Review an earlier action</h2><p>A {{ p.action }} action may have been sent for this pair. It is not retried automatically.</p>
+      <button class="btn" type="button" [disabled]="reading() || writing()" (click)="readPending()">Read current record</button>
+      @if (changedAfterPending()) { <p>A different current revision is available. It does not prove this action caused the change.</p><button class="btn" type="button" (click)="acknowledgeCurrent()">Acknowledge current state</button> }
+      @else { <p>No later revision has been confirmed. Further decisions remain disabled. Ask an administrator to investigate if this persists.</p> }
+    </section>
+  }
+  @if (notice()) { <p class="note" role="status">{{ notice() }}</p> }
+  @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+  <section class="card stack" aria-labelledby="pairs-heading" [attr.aria-busy]="loading()">
+    <div class="wrap heading"><h2 id="pairs-heading">Flagged pairs</h2><button type="button" class="btn" [disabled]="loading() || writing()" (click)="loadList()">Refresh pairs</button></div>
+    <label class="field">Show pairs<select [value]="status()" [disabled]="writing()" (change)="status.set($any($event.target).value)"><option value="all">All</option><option value="open">Open</option><option value="settled">Settled</option></select></label>
+    <label class="field">Search pairs<input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Pair, name or resident number" [disabled]="writing()" /></label>
+    @if (loading()) { <p role="status">Loading flagged pairs…</p> }
+    @if (total() !== null) { <p class="muted">{{ total() }} in this list · {{ items().length }} shown</p> }
+    <p class="muted">Review opens the current record. Refresh pairs updates this list.</p>
+    <ul class="pair-list">@for (p of items(); track p.id) { <li><button type="button" class="btn" [disabled]="writing()" (click)="readDetail(p.id)">Review {{ p.ref }}</button><p>{{ p.barangay }} · {{ p.status }} · listed version {{ p.version }}</p></li> }</ul>
+    @if (!loading() && total() === 0) { <p>No flagged pairs match this view.</p> }
+    <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="10" [busy]="loading() || writing()" label="Pages of pairs" (prev)="loadList(false,true)" (next)="loadList(true)" />
+  </section>
+  @if (reading()) { <p class="card" role="status">Reading current account details…</p> }
+  @if (detail(); as d) {
+    <section class="card stack" aria-labelledby="pair-heading" [attr.aria-busy]="writing()">
+      <h2 id="pair-heading">{{ d.ref }} · {{ d.barangay }}</h2><p>{{ d.status }} · version {{ d.version }}@if (d.resolution) { · decision: {{ d.resolution }} }</p>
+      <p class="muted">Match rule: {{ d.match.rule }} · score {{ d.match.score }} · fields: {{ d.match.fields.join(', ') }}. Detected {{ date(d.detected_at) }} ({{ d.detected_by }}).</p>
+      <p>Resident response: {{ d.citizen_response || 'No response recorded' }}</p>
+      <div class="sides">@for (side of d.sides; track side.account_id; let index = $index) {
+        <section class="side stack"><h3>{{ index === 0 ? 'First account (kept for Same person)' : 'Second sign-up' }}</h3><strong>{{ side.name }}</strong><span>{{ side.resident_no }} · {{ human(side.kind) }}</span><p>Status: {{ side.status }} · {{ side.verified ? 'Verified' : 'Not verified' }} · {{ side.blocked ? 'Blocked from verification' : 'Not blocked' }}</p>
+          @if (canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident',side.account_id]">Open this account</a> }
+          <dl>@for (field of side.fields; track $index; let fieldIndex = $index) { <dt>{{ fieldLabel(field[0]) }}</dt><dd [class.match]="d.same[fieldIndex]">{{ human(field[1]) || 'Not supplied' }}@if (d.same[fieldIndex]) { <span> (matches)</span> }</dd> }</dl>
+        </section>
+      }</div>
+      <p class="muted">Neither account is deleted. This screen does not move requests or automatically verify either account.</p>
+      @if (d.merged_request_ids.length) { <p>Earlier request moves recorded: {{ d.merged_request_ids.length }}. These earlier moves are not reversed here.</p> }
+      @if (!canVerify()) { <p>Your access allows review but does not include Verify. Decisions are disabled.</p> }
+      @if (asking(); as action) {
+        <app-confirm-dialog [title]="action === 'same' ? 'Same person' : action === 'different' ? 'Different people' : 'Reopen pair'" [confirmLabel]="'Confirm ' + action" [busy]="writing()" [disabled]="!mayAct() || (action === 'reopen' && (reason().trim().length < 10 || reason().trim().length > 500))" (confirm)="submit()" (cancel)="asking.set(null)">
+          @if (action === 'same') { <h3>Confirm same person</h3><p>Keep the first account. Block the second sign-up from verification and reject its open verification submissions. Neither account is deleted, and requests will not be moved.</p> }
+          @else if (action === 'different') { <h3>Confirm different people</h3><p>Treat the accounts separately and remove the second account's block. This does not approve verification or restore earlier rejected submissions.</p> }
+          @else { <h3>Confirm reopening</h3><p>Put this pair back on hold and lift its block. Earlier verification rejections and earlier request moves remain. The server checks eligibility again when you confirm.</p><label class="field">Reason for reopening (10–500 characters)<textarea maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label> }
+        </app-confirm-dialog>
+      } @else if (d.status === 'open' && canVerify()) {
+        <div class="wrap"><button type="button" class="btn primary" [disabled]="!mayAct()" (click)="prepare('same')">Same person: keep first account</button><button type="button" class="btn" [disabled]="!mayAct()" (click)="prepare('different')">Different people</button></div>
+      } @else if (d.can_reopen && canVerify()) { <button type="button" class="btn" [disabled]="!mayAct()" (click)="prepare('reopen')">Reopen this pair</button> }
+      @else if (d.status === 'settled' && !d.can_reopen) { <p>This settled pair is not eligible for reopening.</p> }
+      <section aria-labelledby="pair-history"><h3 id="pair-history">Account decision history</h3><ol class="history">@for (h of d.history; track $index) { <li>{{ h.what }} · {{ h.by }} · <time [attr.datetime]="h.at">{{ date(h.at) }}</time></li> }</ol>@if (!d.history.length) { <p>No decision history recorded.</p> }</section>
+    </section>
+  }
+}
