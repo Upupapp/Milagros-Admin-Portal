@@ -25,7 +25,8 @@ describe('server dashboard totals', () => {
     expect(s.get).toHaveBeenCalledWith('/staff/dashboard', expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(s.fixture.nativeElement.querySelectorAll('dd')[0].textContent).toBe('2');
     expect(s.fixture.nativeElement.querySelectorAll('dd')[1].textContent).toBe('0');
-    expect(s.fixture.nativeElement.textContent).toContain('Assigned barangays: Tawad');
+    expect(s.fixture.nativeElement.textContent).toContain('Dashboard access scope: Tawad');
+    expect(s.fixture.nativeElement.textContent).toContain('Each section follows its own assigned access and may cover different barangays.');
     expect(s.fixture.nativeElement.querySelector('time').getAttribute('datetime')).toBe(data.generated_at);
     expect(s.fixture.nativeElement.querySelector('a[href="/support/problem-reports"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).not.toContain('18%');
@@ -57,17 +58,17 @@ describe('server dashboard totals', () => {
     s.current.set({ ...person, id: 'staff-b', tabs: { dashboard: person.tabs['dashboard'] } }); s.actor.set({ ...person, id: 'staff-b' }); s.fixture.detectChanges();
     resolve(data); await settled(s);
     expect(s.page.snapshot()?.cards).toEqual([]); expect(s.page.sectionLink('support')).toBeNull();
-    expect(s.fixture.nativeElement.textContent).not.toContain('Assigned barangays: Tawad');
+    expect(s.fixture.nativeElement.textContent).not.toContain('Dashboard access scope: Tawad');
   });
   it('distinguishes the header selection from the server-assigned scope without making unsupported filter requests', async () => {
     const s = setup(); await settled(s); s.scopeFilter.set('Bacolod'); s.fixture.detectChanges();
-    expect(s.fixture.nativeElement.textContent).toContain('These totals still cover your assigned scope');
-    expect(s.page.scopeLabel()).toBe('Assigned barangays: Tawad'); expect(s.get).toHaveBeenCalledTimes(1);
+    expect(s.fixture.nativeElement.textContent).toContain('This selection does not filter the section totals');
+    expect(s.page.scopeLabel()).toBe('Dashboard access scope: Tawad'); expect(s.get).toHaveBeenCalledTimes(1);
   });
   it('preserves server units and does not sum overlapping cards or navigate to unknown/sample destinations', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, scope: null, cards: [{ tab: 'payments', key: 'paid_today_centavos', label: 'Collected today (centavos)', value: 12345 }] }));
     await settled(s); expect(s.fixture.nativeElement.querySelector('dt').textContent).toContain('(centavos)');
-    expect(s.fixture.nativeElement.querySelectorAll('dd')).toHaveLength(1); expect(s.page.scopeLabel()).toBe('Assigned scope: whole LGU');
+    expect(s.fixture.nativeElement.querySelectorAll('dd')).toHaveLength(1); expect(s.page.scopeLabel()).toBe('Dashboard access scope: whole LGU');
     expect(s.page.sectionLink('unknown')).toBeNull(); expect(s.page.sectionLink('payments')).toBeNull();
   });
   it('rejects malformed responses instead of displaying fallback figures', async () => {

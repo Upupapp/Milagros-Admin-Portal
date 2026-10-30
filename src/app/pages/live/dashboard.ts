@@ -34,9 +34,10 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
         <p>No saved or sample totals are shown. Use Refresh totals to try again.</p>
       } @else if (snapshot(); as data) {
         <p class="scope">{{ scopeLabel() }}</p>
+        <p class="muted">Each section follows its own assigned access and may cover different barangays.</p>
         <p class="muted">Snapshot: <time [attr.datetime]="data.generated_at">{{ snapshotTime() }}</time> · Philippine time. Refresh after records change.</p>
         @if (access.scopeFilter() !== 'ALL') {
-          <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. These totals still cover your assigned scope; this dashboard does not filter by that selection.</p>
+          <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the section totals shown here.</p>
         }
         @if (!data.cards.length) {
           <p role="status">No totals are available for your assigned sections.</p>
@@ -72,7 +73,7 @@ export class LiveDashboard {
   readonly snapshot = signal<DashboardSnapshot | null>(null);
   readonly scopeLabel = computed(() => {
     const scope = this.snapshot()?.scope;
-    return scope === null ? 'Assigned scope: whole LGU' : scope?.length ? 'Assigned barangays: ' + scope.join(', ') : 'No barangays assigned';
+    return scope === null ? 'Dashboard access scope: whole LGU' : scope?.length ? 'Dashboard access scope: ' + scope.join(', ') : 'Dashboard access scope: no barangays assigned';
   });
   readonly snapshotTime = computed(() => {
     const value = this.snapshot()?.generated_at;
