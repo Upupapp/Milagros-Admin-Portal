@@ -90,7 +90,7 @@ import { describeError } from '../core/api-client';
             }
           </form>
           @if (canSeeQueue()) {
-            <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() + ' records in my work queue that I can act on'" [title]="waiting() + ' you can act on'">
+            <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() === null ? 'My work queue' : waiting() + ' records in my work queue that I can act on'" [title]="waiting() === null ? 'My work queue' : waiting() + ' you can act on'">
               <app-icon name="bell" />@if (waiting()) { <span>{{ waiting() }}</span> }
             </a>
           }
@@ -236,7 +236,8 @@ export class Shell {
 
   private readonly data = inject(PageData);
   protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
-  protected readonly waiting = computed(() => (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
+  // API-mode queue membership is server-owned; local sample counts are never a server badge.
+  protected readonly waiting = computed(() => this.access.mode === 'api' ? null : (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
 
   protected readonly searchSvc = inject(SearchService);
   protected readonly typed = signal('');
