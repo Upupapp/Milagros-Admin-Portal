@@ -1,3 +1,4 @@
+import { ContentApi } from './content-api';
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG, resolveApiConfig } from './api-config';
 import { ApiClient, ApiError, describeError, fieldProblems, toApiError } from './api-client';
@@ -230,4 +231,18 @@ describe('duplicate commands actual transport', () => {
       } finally {globalThis.fetch = original;}
     });
   }
+});
+
+
+describe('support Reply actual transport', () => {
+  it('does not replay a Reply401 after the token changes', async () => {
+    const api=client();let token='first';api.token=()=>token;api.refreshSession=vi.fn().mockResolvedValue(true);
+    const original=globalThis.fetch;const send=vi.fn(async()=>{token='replacement';return new Response(JSON.stringify({error:{code:'TOKEN_EXPIRED',message:'Expired'}}),{status:401});});globalThis.fetch=send;
+    try {await expect(TestBed.inject(ContentApi).act('/staff/problem-reports','report','reply',{text:'A single reviewed reply'},undefined,()=>true)).rejects.toMatchObject({status:401});expect(send).toHaveBeenCalledTimes(1);expect(api.refreshSession).not.toHaveBeenCalled();}finally{globalThis.fetch=original;}
+  });
+  it('rechecks Reply context after delayed refresh before sending', async () => {
+    const api=client();api.token=()=>'first';api.tokenExpiring=()=>true;let current=true,release!:(value:boolean)=>void;api.refreshSession=()=>new Promise(resolve=>release=resolve);
+    const original=globalThis.fetch;const send=vi.fn();globalThis.fetch=send;
+    try {const pending=TestBed.inject(ContentApi).act('/staff/problem-reports','report','reply',{text:'A single reviewed reply'},undefined,()=>current);current=false;release(true);await expect(pending).rejects.toMatchObject({name:'AbortError'});expect(send).not.toHaveBeenCalled();}finally{globalThis.fetch=original;}
+  });
 });

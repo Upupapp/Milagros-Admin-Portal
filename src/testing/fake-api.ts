@@ -76,6 +76,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       if (!(id in STAFF_ME) || password !== 'demo') return envelope(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password');
       return { status: 200, body: { ...issue(id), user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id } } };
     }
+    if (c.method === 'GET' && c.path === '/auth/methods') return { status: 200, body: { provider: 'mock', password: true, phone_otp: true, refresh: true, dev_accounts: { items: Object.keys(STAFF_ME).map((id) => ({ kind: 'staff', email: id + '@milagros-admin.test' })) } } };
     if (c.method === 'GET' && c.path === '/dev/users') return { status: 200, body: { password: 'demo', staff: Object.keys(STAFF_ME).map((id) => ({ person_id: id, email: id + '@milagros-admin.test' })) } };
 
     const auth = c.headers['authorization'];

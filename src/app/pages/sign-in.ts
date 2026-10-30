@@ -34,7 +34,7 @@ import { initials } from '../core/ui';
         @if (api) {
           <form class="detail signin" (submit)="submit($event, ident.value, pw.value)" novalidate>
             @if (notice()) { <p class="note warn" role="status">{{ notice() }}</p> }
-            <label class="field">Email or mobile number<input #ident name="identifier" type="text" autocomplete="username" spellcheck="false" [readOnly]="busy()" (input)="error.set('')" /></label>
+            <label class="field">{{ emailOnly() ? 'Staff email' : 'Email or mobile number' }}<input #ident name="identifier" type="text" autocomplete="username" spellcheck="false" [readOnly]="busy()" (input)="error.set('')" /></label>
             <div class="field">
               <label for="signin-pw">Password</label>
               <span class="pw">
@@ -45,17 +45,9 @@ import { initials } from '../core/ui';
             @if (error()) { <p class="note bad" role="alert" aria-live="assertive">{{ error() }}</p> }
             <button type="submit" class="btn primary go" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
           </form>
-          <section class="dev" aria-labelledby="dev-h">
-            <h3 id="dev-h">Testing only</h3>
-            @if (demo().length) {
-              <p>Mock sign-in. Staff accounts, password "demo":</p>
-              <ul class="emails">@for (e of demo(); track e) { <li>{{ e }}</li> }</ul>
-            }
-            <p>Your access comes from the server. Records on the pages are still sample data kept in this browser until each page is connected. Do not enter real resident data here.</p>
-            <div class="wrap" style="align-items: center; gap: var(--s-2)">
-              <button type="button" class="btn small" [class.danger]="sure" (click)="reset()">{{ sure ? 'Click again to clear every change' : 'Reset sample data' }}</button>
-              <span>Everything changed in this browser is kept here until it is reset.</span>
-            </div>
+          <section class="dev" aria-label="Connected sign-in information">
+            <p>Your access and connected records come from the server. Use only authorized test accounts and synthetic data in staging.</p>
+            @if (demo().length) { <h3>Local mock accounts</h3><p>These accounts are offered by this server for local testing only.</p><ul class="emails">@for (e of demo(); track e) { <li>{{ e }}</li> }</ul> }
           </section>
         } @else {
         <ul>
@@ -115,14 +107,17 @@ export class SignIn implements OnInit {
   protected readonly notice = signal(this.endedNotice());
   /** Mock-auth staff emails, listed only when the server offers its dev account list. */
   protected readonly demo = signal<string[]>([]);
+  protected readonly emailOnly = signal(true);
 
   ngOnInit() {
     if (!this.api) return;
     this.access.endedReason.set(null);
-    this.client
-      .get<{ staff?: { email: string }[] }>('/dev/users', { anonymous: true })
-      .then((r) => this.demo.set((r.staff ?? []).map((u) => u.email)))
-      .catch(() => this.demo.set([]));
+    this.client.get<{ provider: string; dev_accounts?: { items?: { kind: string; email?: string }[] } }>('/auth/methods', { anonymous: true })
+      .then((r) => {
+        this.emailOnly.set(r.provider !== 'mock');
+        this.demo.set(r.provider === 'mock' ? (r.dev_accounts?.items ?? []).filter((u) => u.kind === 'staff' && !!u.email).map((u) => u.email!) : []);
+      })
+      .catch(() => { this.emailOnly.set(true); this.demo.set([]); });
   }
 
   private endedNotice() {

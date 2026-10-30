@@ -489,6 +489,7 @@ export class LiveContentBoard {
   protected async run(x: ContentItem, a: Action) {
     const v: Record<string, unknown> = {};
     for (const f of a.ask ?? []) v[f.key] = this.askVals()[f.key] ?? f.options?.[0] ?? '';
+    if (this.area.path === '/staff/problem-reports' && a.verb === 'reply') { await this.replyOnce(x, a, v); return; }
     await this.write(x, async () => {
       const ev = this.versionOf(x);
       const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id, ev) : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev));
@@ -496,6 +497,31 @@ export class LiveContentBoard {
       this.acting.set(null);
       return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
     });
+  }
+
+  private async replyOnce(x: ContentItem, a: Action, values: Record<string, unknown>) {
+    if (this.busy()) return;
+    const actor = this.access.signedIn(), person = this.access.current();
+    const current = () => !!actor && actor === this.access.signedIn() && person === this.access.current() && this.may('Reply');
+    this.busy.set(true); this.clearMessages();
+    try {
+      await this.api.act(this.area.path, x.id, 'reply', a.body ? a.body(x, values) as Record<string, unknown> : {}, this.versionOf(x), current);
+      if (!current()) return;
+      this.acting.set(null);
+      const fresh = await this.api.one(this.area.path, x.id);
+      if (!current()) return;
+      this.picked.set(fresh); this.notice.set(a.done);
+    } catch (e) {
+      if (!current()) return;
+      this.acting.set(null); this.picked.set(null);
+      this.problem.set('The reply was not repeated. Read the current report before choosing any further action. ' + describeError(e));
+      try {
+        const fresh = await this.api.one(this.area.path, x.id);
+        if (!current()) return;
+        this.picked.set(fresh);
+        this.notice.set('Current report read. Its state does not prove whether the earlier reply was saved. Review its replies before any new attempt.');
+      } catch { /* Keep details cleared when current read is unavailable. */ }
+    } finally { if (current()) this.busy.set(false); }
   }
 
   /** The version the person saw, sent as `expected_version` (v1.1.3); incident moves carry their own. */
