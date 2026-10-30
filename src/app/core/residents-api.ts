@@ -290,11 +290,11 @@ export class ResidentsApi {
   duplicate(id: string, signal?: AbortSignal) {
     return this.api.get<DuplicatePair>('/staff/duplicates/' + this.id(id), { signal });
   }
-  resolve(id: string, decision: 'same' | 'different', version: number, mergeRequests = false) {
-    return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/resolve', { decision, merge_requests: mergeRequests, expected_version: version });
+  resolve(id: string, decision: 'same' | 'different', version: number, mergeRequests = false, dispatchGuard?: () => boolean) {
+    return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/resolve', { decision, merge_requests: mergeRequests, expected_version: version }, { retryUnauthorized: false, dispatchGuard });
   }
-  reopen(id: string, reason: string) {
-    return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/reopen', { reason });
+  reopen(id: string, reason: string, dispatchGuard?: () => boolean) {
+    return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/reopen', { reason }, { retryUnauthorized: false, dispatchGuard });
   }
 
 }

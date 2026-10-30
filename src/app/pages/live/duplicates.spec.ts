@@ -33,7 +33,7 @@ describe('canonical duplicate review and write recovery', () => {
   });
   it('sends one confirmed resolve using the reviewed current version and rereads after successful response', async () => {
     const s = setup(); await review(s); s.page.prepare('same'); s.api.duplicate.mockResolvedValueOnce(pair()).mockResolvedValue(settled());
-    await s.page.submit(); s.fixture.detectChanges(); expect(s.api.resolve).toHaveBeenCalledExactlyOnceWith('pair-a', 'same', 1, false);
+    await s.page.submit(); s.fixture.detectChanges(); expect(s.api.resolve).toHaveBeenCalledExactlyOnceWith('pair-a', 'same', 1, false, expect.any(Function));
     expect(s.page.detail()?.version).toBe(2); expect(s.page.pending()).toBeNull(); expect(s.page.notice()).toContain('Saved response received');
     await s.page.submit(); expect(s.api.resolve).toHaveBeenCalledTimes(1);
   });
@@ -62,7 +62,7 @@ describe('canonical duplicate review and write recovery', () => {
   });
   it('requires Verify as well as can_reopen and a 10–500 character reason; no client CAS invented', async () => {
     const s = setup(); await review(s, settled()); s.page.prepare('reopen'); s.page.reason.set('short'); await s.page.submit(); expect(s.api.reopen).not.toHaveBeenCalled();
-    s.page.reason.set('Synthetic reviewed reason'); await s.page.submit(); expect(s.api.reopen).toHaveBeenCalledExactlyOnceWith('pair-a', 'Synthetic reviewed reason');
+    s.page.reason.set('Synthetic reviewed reason'); await s.page.submit(); expect(s.api.reopen).toHaveBeenCalledExactlyOnceWith('pair-a', 'Synthetic reviewed reason', expect.any(Function));
     const viewOnly = { ...person, role: 'Super Admin', tabs: { residents: { subs: ['duplicate-accounts'], items: { 'Duplicate accounts': ['View'] } } } };
     s.current.set(viewOnly); s.fixture.detectChanges(); await ready(s); await review(s, settled()); s.page.prepare('reopen'); expect(s.page.asking()).toBeNull();
   });

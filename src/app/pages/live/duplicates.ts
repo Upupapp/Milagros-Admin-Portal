@@ -160,7 +160,7 @@ export class LiveDuplicates {
       }
       const marker: Pending = { schema: 1, id: d.id, version: d.version, action };
       if (!this.retain(marker)) return;
-      const receipt = action === 'reopen' ? await this.api.reopen(d.id, reason) : await this.api.resolve(d.id, action, d.version, false);
+      const receipt = action === 'reopen' ? await this.api.reopen(d.id, reason, currentContext) : await this.api.resolve(d.id, action, d.version, false, currentContext);
       if (!currentContext()) return;
       this.asking.set(null); this.reason.set('');
       if (!this.clearPending()) { this.detail.set(null); this.notice.set('A saved response was received. Read current state before any further action.'); return; }

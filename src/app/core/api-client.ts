@@ -87,6 +87,8 @@ export interface RequestOptions {
   /** Accountable commands may require explicit recovery instead of a POST retry after a 401. */
   retryUnauthorized?: boolean;
   signal?: AbortSignal;
+  /** Recheck reviewed identity/authority after asynchronous refresh, immediately before dispatch. */
+  dispatchGuard?: () => boolean;
 }
 
 /**
@@ -166,6 +168,8 @@ export class ApiClient {
         body = JSON.stringify(opts.body);
       }
     }
+
+    if (opts.signal?.aborted || (opts.dispatchGuard && !opts.dispatchGuard())) throw new DOMException('Request context changed', 'AbortError');
 
     let res: Response;
     try {

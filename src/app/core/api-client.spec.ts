@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG, resolveApiConfig } from './api-config';
 import { ApiClient, ApiError, describeError, fieldProblems, toApiError } from './api-client';
+import { ResidentsApi } from './residents-api';
 import { ReliefReviewApi } from './relief-review-api';
 
 const BASE = 'http://api.test/api/v1';
@@ -191,4 +192,42 @@ describe('the API client', () => {
     expect(describeError(new ApiError(409, 'SOMETHING_NEW', 'Server words'))).toBe('Server words (SOMETHING_NEW)');
     expect(describeError(new Error('boom'))).toBe('Something went wrong. Try again.');
   });
+});
+
+
+describe('duplicate commands actual transport', () => {
+  for (const command of ['resolve', 'reopen'] as const) {
+    const send = (guard: () => boolean) => {
+      const residents = TestBed.inject(ResidentsApi);
+      return command === 'resolve' ? residents.resolve('pair', 'same', 7, false, guard) : residents.reopen('pair', 'Reviewed reopening reason', guard);
+    };
+    for (const changedToken of [false, true]) it(`${command}: 401 never repeats (changed token ${changedToken})`, async () => {
+      const api = client(); let token = 'initial'; api.token = () => token;
+      api.refreshSession = vi.fn().mockResolvedValue(true);
+      const original = globalThis.fetch;
+      const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) => { if (changedToken) token = 'changed'; return new Response(JSON.stringify({error:{code:'TOKEN_EXPIRED',message:'Expired'}}), {status:401}); });
+      globalThis.fetch = fetcher;
+      try {
+        await expect(send(() => true)).rejects.toMatchObject({status:401});
+        expect(fetcher).toHaveBeenCalledTimes(1); expect(api.refreshSession).not.toHaveBeenCalled();
+        const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+        expect(body).toEqual(command === 'resolve' ? {decision:'same',merge_requests:false,expected_version:7} : {reason:'Reviewed reopening reason'});
+      } finally {globalThis.fetch = original;}
+    });
+    for (const change of ['actor','viewAs','logout','cancel']) it(`${command}: delayed refresh ${change} prevents dispatch`, async () => {
+      const api = client(); let token: string | null = 'initial', context = 'reviewed';
+      api.token = () => token; api.tokenExpiring = () => true;
+      let release!: (value: boolean) => void;
+      api.refreshSession = () => new Promise<boolean>(resolve => release = resolve);
+      const original = globalThis.fetch; const fetcher = vi.fn(); globalThis.fetch = fetcher;
+      try {
+        const pending = send(() => context === 'reviewed');
+        context = change; if (change === 'logout') token = null;
+        if (change === 'viewAs') api.viewAs = () => 'replacement';
+        release(true);
+        await expect(pending).rejects.toMatchObject({name:'AbortError'});
+        expect(fetcher).not.toHaveBeenCalled();
+      } finally {globalThis.fetch = original;}
+    });
+  }
 });
