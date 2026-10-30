@@ -1,10 +1,12 @@
+import { By } from '@angular/platform-browser';
+import { LiveContentBoard } from './content-board';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { changedFields, stamp } from '../../core/content-api';
+import { ContentApi, ContentItem, changedFields, stamp } from '../../core/content-api';
 import { Fitted, ImageCropper } from '../../core/content-image';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeContent } from '../../../testing/fake-content';
@@ -59,6 +61,29 @@ describe('A4 content pages from the server (API mode)', () => {
     TestBed.inject(AccessService).signOut();
     api.restore();
     sessionStorage.clear();
+  });
+
+  it('refreshes support queue row and counters after one Reply', async () => {
+    let replied=false;
+    const row=()=>({id:'support-one',ref:'PR-SYNTHETIC',category:'App issue',text:'Synthetic report',name:'Synthetic resident',barangay:'Tawad',status:replied?'Replied':'New',replies:replied?[{text:'Synthetic reviewed reply',by:'Assigned staff'}]:[],created_at:'2026-10-30T01:00:00Z'});
+    api.on(c=>{
+      if(c.path==='/staff/problem-reports'&&c.method==='GET')return {status:200,body:{items:[row()],counts:{all:1,new:replied?0:1,replied:replied?1:0,closed:0}}};
+      if(c.path==='/staff/problem-reports/support-one'&&c.method==='GET')return {status:200,body:row()};
+      if(c.path==='/staff/problem-reports/support-one/reply'&&c.method==='POST'){replied=true;return {status:200,body:row()};}
+      return undefined;
+    },true);
+    const ui=await open('sa','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC'));ui.click('PR-SYNTHETIC');await ui.settle(()=>!!ui.find('Reply'));ui.click('Reply');ui.type('Reply to the resident','Synthetic reviewed reply');ui.click('Reply','[role=alertdialog] button');await ui.settle(()=>ui.text().includes('Reply sent.'));
+    expect(calls('/staff/problem-reports/support-one/reply','POST')).toHaveLength(1);
+    expect(ui.body.querySelector('tbody tr')?.textContent).toContain('Replied');expect(ui.text()).toContain('New · 0');expect(ui.text()).toContain('Replied · 1');
+  });
+
+  it('does not publish a delayed queue result after captured context changes', async () => {
+    const ui=await open('sa','/balita/balita-posts');await ui.settle(()=>ui.text().includes('Coastal cleanup'));
+    const page=ui.harness.routeDebugElement!.query(By.directive(LiveContentBoard)).componentInstance as {load:(cursor:null,guard:()=>boolean)=>Promise<void>;items:()=>ContentItem[];counts:()=>Record<string,number>};
+    const before=JSON.stringify(page.items()),counts=JSON.stringify(page.counts());let current=true;let release!:(result:{items:ContentItem[];counts:Record<string,number>})=>void;
+    vi.spyOn(TestBed.inject(ContentApi),'list').mockImplementationOnce(()=>new Promise(resolve=>release=resolve));
+    const pending=page.load(null,()=>current);current=false;release({items:[{id:'late-private',status:'Replied'}],counts:{all:99,replied:99}});await pending;
+    expect(JSON.stringify(page.items())).toBe(before);expect(JSON.stringify(page.counts())).toBe(counts);
   });
 
   it('writes a Balita post as a draft, then publishes it (editor1)', async () => {

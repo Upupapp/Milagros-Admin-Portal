@@ -253,12 +253,17 @@ export class LiveContentBoard {
     if (c) void this.load(c);
   }
 
-  async load(cursor: string | null = null) {
+  private listRead = 0;
+
+  async load(cursor: string | null = null, context?: () => boolean) {
+    const read = ++this.listRead;
+    const current = () => read === this.listRead && (!context || context());
     this.loading.set(true);
     this.error.set('');
     try {
       const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
       const r = await this.api.list(this.area.path, { status: this.status() === 'All' ? undefined : this.status(), q: this.area.search ? this.q().trim() || undefined : undefined, barangay: scope, limit: PAGE, cursor: cursor ?? undefined });
+      if (!current()) return;
       const k = this.area.idKey;
       const rows = k ? r.items.map((x) => ({ ...x, id: String(x[k]) })) : r.items;
       this.items.update((all) => (cursor ? [...all, ...rows.filter((x) => !all.some((y) => y.id === x.id))] : rows));
@@ -274,10 +279,12 @@ export class LiveContentBoard {
       const p = this.picked();
       if (p) this.picked.set(rows.find((x) => x.id === p.id) ?? null);
     } catch (e) {
+      if (!current()) return;
       if (!cursor) this.items.set([]);
+      if (context) { this.counts.set({}); this.next.set(null); }
       this.error.set(describeError(e));
     } finally {
-      this.loading.set(false);
+      if (current()) this.loading.set(false);
     }
   }
 
@@ -501,14 +508,16 @@ export class LiveContentBoard {
 
   private async replyOnce(x: ContentItem, a: Action, values: Record<string, unknown>) {
     if (this.busy()) return;
-    const actor = this.access.signedIn(), person = this.access.current();
-    const current = () => !!actor && actor === this.access.signedIn() && person === this.access.current() && this.may('Reply');
+    const actor = this.access.signedIn(), person = this.access.current(), scope = this.access.scopeFilter(), status = this.status(), query = this.q();
+    const current = () => scope === this.access.scopeFilter() && status === this.status() && query === this.q() && !!actor && actor === this.access.signedIn() && person === this.access.current() && this.may('Reply');
     this.busy.set(true); this.clearMessages();
     try {
       await this.api.act(this.area.path, x.id, 'reply', a.body ? a.body(x, values) as Record<string, unknown> : {}, this.versionOf(x), current);
       if (!current()) return;
       this.acting.set(null);
       const fresh = await this.api.one(this.area.path, x.id);
+      if (!current()) return;
+      await this.load(null, current);
       if (!current()) return;
       this.picked.set(fresh); this.notice.set(a.done);
     } catch (e) {
@@ -517,6 +526,8 @@ export class LiveContentBoard {
       this.problem.set('The reply was not repeated. Read the current report before choosing any further action. ' + describeError(e));
       try {
         const fresh = await this.api.one(this.area.path, x.id);
+        if (!current()) return;
+        await this.load(null, current);
         if (!current()) return;
         this.picked.set(fresh);
         this.notice.set('Current report read. Its state does not prove whether the earlier reply was saved. Review its replies before any new attempt.');
