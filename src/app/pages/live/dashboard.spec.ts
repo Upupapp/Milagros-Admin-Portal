@@ -1,0 +1,86 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, it, expect, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { ApiClient, ApiError } from '../../core/api-client';
+import { DashboardSnapshot, LiveDashboard, validDashboard } from './dashboard';
+
+const person: Person = { id: 'staff-a', name: 'Synthetic staff A', role: 'Descriptive title', superAdmin: false, scope: ['Tawad'], tabs: {
+  dashboard: { subs: ['overview', 'my-work-queue'], items: { Overview: ['View'] } }, support: { subs: ['problem-reports'], items: { 'Problem reports': ['View'] } },
+} };
+const data: DashboardSnapshot = { generated_at: '2026-10-30T01:00:00Z', figures: 'live', note: 'Assigned records', scope: ['Tawad'], cards: [
+  { tab: 'support', key: 'open_problem_reports', label: 'Open problem reports', value: 2 }, { tab: 'support', key: 'open_privacy_requests', label: 'Open privacy requests', value: 0 },
+] };
+function setup(get = vi.fn().mockResolvedValue(data)) {
+  const current = signal(person), actor = signal<Person | null>(person), scopeFilter = signal('ALL');
+  TestBed.configureTestingModule({ imports: [LiveDashboard], providers: [provideRouter([]), { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter } }, { provide: ApiClient, useValue: { get } }] });
+  const fixture = TestBed.createComponent(LiveDashboard); fixture.detectChanges();
+  return { fixture, page: fixture.componentInstance, get, current, actor, scopeFilter };
+}
+async function settled(s: ReturnType<typeof setup>) { await Promise.resolve(); await Promise.resolve(); s.fixture.detectChanges(); }
+describe('server dashboard totals', () => {
+  it('renders actual card labels/values, scope and Philippine snapshot time with permitted section links', async () => {
+    const s = setup(); await settled(s);
+    expect(s.get).toHaveBeenCalledWith('/staff/dashboard', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(s.fixture.nativeElement.querySelectorAll('dd')[0].textContent).toBe('2');
+    expect(s.fixture.nativeElement.querySelectorAll('dd')[1].textContent).toBe('0');
+    expect(s.fixture.nativeElement.textContent).toContain('Assigned barangays: Tawad');
+    expect(s.fixture.nativeElement.querySelector('time').getAttribute('datetime')).toBe(data.generated_at);
+    expect(s.fixture.nativeElement.querySelector('a[href="/support/problem-reports"]')).not.toBeNull();
+    expect(s.fixture.nativeElement.textContent).not.toContain('18%');
+    expect(s.fixture.nativeElement.textContent).not.toContain('Requests this week');
+  });
+  it('treats zero-valued cards separately from an empty response and never invents missing cards', async () => {
+    const s = setup(vi.fn().mockResolvedValue({ ...data, cards: [] })); await settled(s);
+    expect(s.fixture.nativeElement.textContent).toContain('No totals are available');
+    expect(s.fixture.nativeElement.querySelector('dd')).toBeNull();
+  });
+  it('clears old figures for loading/failure and retry reads authoritative changed totals', async () => {
+    const s = setup(); await settled(s); let reject!: (e: unknown) => void;
+    s.get.mockImplementationOnce(() => new Promise((_r, j) => reject = j)); const task = s.page.refresh(); s.fixture.detectChanges();
+    expect(s.page.snapshot()).toBeNull(); expect(s.fixture.nativeElement.querySelector('dd')).toBeNull();
+    reject(new ApiError(0, 'NETWORK', 'lost')); await task; s.fixture.detectChanges();
+    expect(s.fixture.nativeElement.textContent).toContain('No saved or sample totals');
+    s.get.mockResolvedValueOnce({ ...data, cards: [{ ...data.cards[0], value: 1 }] }); await s.page.refresh(); s.fixture.detectChanges();
+    expect(s.fixture.nativeElement.querySelector('dd').textContent).toBe('1');
+  });
+  it('clears data on authority loss regardless of role title and on server403', async () => {
+    const s = setup(); await settled(s); s.get.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'revoked'));
+    await s.page.refresh(); s.fixture.detectChanges(); expect(s.page.denied()).toBe(true); expect(s.page.snapshot()).toBeNull();
+    s.current.set({ ...person, role: 'Super Admin', tabs: {} }); s.fixture.detectChanges(); expect(s.page.allowed()).toBe(false);
+    expect(s.fixture.nativeElement.querySelector('dd')).toBeNull();
+  });
+  it('ignores late responses from another account and removes sections the new person cannot open', async () => {
+    let resolve!: (v: DashboardSnapshot) => void;
+    const s = setup(vi.fn().mockImplementationOnce(() => new Promise(r => resolve = r)).mockResolvedValue({ ...data, scope: ['Bacolod'], cards: [] }));
+    s.current.set({ ...person, id: 'staff-b', tabs: { dashboard: person.tabs['dashboard'] } }); s.actor.set({ ...person, id: 'staff-b' }); s.fixture.detectChanges();
+    resolve(data); await settled(s);
+    expect(s.page.snapshot()?.cards).toEqual([]); expect(s.page.sectionLink('support')).toBeNull();
+    expect(s.fixture.nativeElement.textContent).not.toContain('Assigned barangays: Tawad');
+  });
+  it('distinguishes the header selection from the server-assigned scope without making unsupported filter requests', async () => {
+    const s = setup(); await settled(s); s.scopeFilter.set('Bacolod'); s.fixture.detectChanges();
+    expect(s.fixture.nativeElement.textContent).toContain('These totals still cover your assigned scope');
+    expect(s.page.scopeLabel()).toBe('Assigned barangays: Tawad'); expect(s.get).toHaveBeenCalledTimes(1);
+  });
+  it('preserves server units and does not sum overlapping cards or navigate to unknown/sample destinations', async () => {
+    const s = setup(vi.fn().mockResolvedValue({ ...data, scope: null, cards: [{ tab: 'payments', key: 'paid_today_centavos', label: 'Collected today (centavos)', value: 12345 }] }));
+    await settled(s); expect(s.fixture.nativeElement.querySelector('dt').textContent).toContain('(centavos)');
+    expect(s.fixture.nativeElement.querySelectorAll('dd')).toHaveLength(1); expect(s.page.scopeLabel()).toBe('Assigned scope: whole LGU');
+    expect(s.page.sectionLink('unknown')).toBeNull(); expect(s.page.sectionLink('payments')).toBeNull();
+  });
+  it('rejects malformed responses instead of displaying fallback figures', async () => {
+    expect(validDashboard({ ...data, generated_at: 'invalid' })).toBe(false);
+    expect(validDashboard({ ...data, cards: [{ ...data.cards[0], value: NaN }] })).toBe(false);
+    const s = setup(vi.fn().mockResolvedValue({ ...data, figures: 'sample' })); await settled(s);
+    expect(s.page.snapshot()).toBeNull(); expect(s.page.error()).not.toBe('');
+  });
+  it('aborts pending requests on destruction and rejects a late result after sign-out', async () => {
+    let resolve!: (v: DashboardSnapshot) => void;
+    const s = setup(vi.fn().mockImplementation(() => new Promise(r => resolve = r)));
+    const pending = s.get.mock.calls[0][1].signal as AbortSignal; s.actor.set(null); s.fixture.detectChanges();
+    resolve(data); await settled(s); expect(s.page.snapshot()).toBeNull(); expect(pending.aborted).toBe(true);
+    s.fixture.destroy();
+  });
+});
