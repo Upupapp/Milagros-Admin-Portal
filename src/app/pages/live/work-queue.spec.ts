@@ -1,0 +1,78 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, it, expect, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { ApiClient, ApiError } from '../../core/api-client';
+import { LiveWorkQueue, StaffWorkItem, StaffWorkQueue, workDestination } from './work-queue';
+
+const person: Person = { id: 'staff-a', name: 'Synthetic staff A', role: 'Not authority', superAdmin: false, scope: 'lgu', tabs: { dashboard: { subs: ['my-work-queue'], items: {} } } };
+const item: StaffWorkItem = { kind: 'dokyu', id: 'request-1', ref: 'DEMO-1', title: 'Synthetic request', who: 'Synthetic citizen', barangay: 'Tawad', status: 'Under Review', since: '2026-10-30T00:00:00Z', action: 'Approve', link: '/dokyu/request-queue?open=DEMO-1' };
+const queue: StaffWorkQueue = { total: 1, counts: { dokyu: 1 }, items: [item] };
+function setup(get = vi.fn().mockResolvedValue(queue)) {
+  const current = signal(person), actor = signal<Person | null>(person);
+  TestBed.configureTestingModule({ imports: [LiveWorkQueue], providers: [provideRouter([]), { provide: AccessService, useValue: { current, signedIn: actor } }, { provide: ApiClient, useValue: { get } }] });
+  const fixture = TestBed.createComponent(LiveWorkQueue);
+  fixture.detectChanges();
+  return { fixture, page: fixture.componentInstance, current, actor, get };
+}
+async function settled(s: ReturnType<typeof setup>) { await Promise.resolve(); await Promise.resolve(); s.fixture.detectChanges(); }
+describe('API work queue currentness and privacy', () => {
+  it('loads canonical read-only work and uses the existing request detail route', async () => {
+    const s = setup(); await settled(s);
+    expect(s.get).toHaveBeenCalledWith('/staff/work-queue', expect.objectContaining({ query: { limit: 100 } }));
+    expect(s.fixture.nativeElement.textContent).toContain('Synthetic citizen');
+    expect(s.fixture.nativeElement.querySelector('a[href="/requests/dokyu/request-1"]')).not.toBeNull();
+    expect(s.fixture.nativeElement.textContent).toContain('Next action: Approve');
+  });
+  it('does not show a fake zero or retained records while a read is loading or failing', async () => {
+    const s = setup(); await settled(s);
+    let reject!: (e: unknown) => void;
+    s.get.mockImplementationOnce(() => new Promise((_r, j) => reject = j));
+    const task = s.page.refresh(); s.fixture.detectChanges();
+    expect(s.page.result()).toBeNull(); expect(s.fixture.nativeElement.textContent).toContain('Loading current work');
+    reject(new ApiError(0, 'NETWORK', 'lost')); await task; s.fixture.detectChanges();
+    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
+    expect(s.fixture.nativeElement.textContent).toContain('No saved queue');
+    expect(s.page.result()).toBeNull();
+  });
+  it('refreshes after an action and shows canonical empty rather than a locally removed row', async () => {
+    const s = setup(); await settled(s); s.get.mockResolvedValueOnce({ total: 0, counts: {}, items: [] });
+    await s.page.refresh(); s.fixture.detectChanges();
+    expect(s.fixture.nativeElement.textContent).toContain('Nothing is waiting');
+    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
+  });
+  it('clears private records on permission loss without granting from a role title', async () => {
+    const s = setup(); await settled(s); s.current.set({ ...person, role: 'Super Admin', tabs: {} }); s.fixture.detectChanges();
+    expect(s.page.allowed()).toBe(false); expect(s.page.result()).toBeNull();
+    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
+    expect(s.fixture.nativeElement.textContent).toContain('does not include this queue');
+  });
+  it('rejects a late old-account response after switching identities', async () => {
+    let resolve!: (v: StaffWorkQueue) => void;
+    const get = vi.fn().mockImplementationOnce(() => new Promise(r => resolve = r)).mockResolvedValue({ total: 0, counts: {}, items: [] });
+    const s = setup(get); s.current.set({ ...person, id: 'staff-b' }); s.actor.set({ ...person, id: 'staff-b' }); s.fixture.detectChanges();
+    resolve(queue); await settled(s);
+    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
+    expect(s.page.result()?.items).toEqual([]);
+  });
+  it('handles a server denial by clearing the queue, not falling back to samples', async () => {
+    const s = setup(); await settled(s); s.get.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'revoked'));
+    await s.page.refresh(); s.fixture.detectChanges(); expect(s.page.denied()).toBe(true); expect(s.page.result()).toBeNull();
+    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
+  });
+  it('aborts and discards work when the component is destroyed', async () => {
+    let resolve!: (v: StaffWorkQueue) => void;
+    const s = setup(vi.fn().mockImplementation(() => new Promise(r => resolve = r)));
+    const signal = s.get.mock.calls[0][1].signal as AbortSignal;
+    s.fixture.destroy(); resolve(queue); await Promise.resolve(); await Promise.resolve();
+    expect(signal.aborted).toBe(true); expect(s.page.result()).toBeNull();
+  });
+  it('labels truncated lists and does not treat unknown or legacy destinations as connected records', async () => {
+    const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);
+    expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 records');
+    expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toBeNull();
+    expect(workDestination({ ...item, kind: 'verification' })?.commands).toEqual(['/residents/verification', 'request-1']);
+    expect(workDestination({ ...item, kind: 'incident' })?.exact).toBe(false);
+  });
+});
