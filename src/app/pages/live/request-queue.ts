@@ -1,6 +1,7 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import {ApiError} from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
@@ -100,8 +101,11 @@ export class LiveRequestQueue {
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  protected readonly list = new RemoteList<RequestRow>((cursor) =>
-    this.api.requests({
+  private destroyed=false;
+  protected readonly list = new RemoteList<RequestRow>(async(cursor) => {
+    const actor=this.access.signedIn(),person=this.access.current();
+    if(!actor||!canOpenSub(person,this.kind(),this.sub()))throw new ApiError(403,'NO_ACCESS','Current request queue access is required');
+    const page=await this.api.requests({
       kind: this.kind(),
       status: this.status(),
       q: this.query() || undefined,
@@ -109,8 +113,10 @@ export class LiveRequestQueue {
       barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
       cursor,
       limit: 20,
-    }),
-  );
+    });
+    if(this.destroyed||actor!==this.access.signedIn()||person!==this.access.current())throw new DOMException('Request queue context changed','AbortError');
+    return page;
+  });
 
   /** Open services this person can file at the counter (Process on the item), from the public catalogue. */
   private readonly catalogue = signal<CatalogItem[]>([]);
@@ -124,14 +130,20 @@ export class LiveRequestQueue {
   }
 
   constructor() {
+    inject(DestroyRef).onDestroy(()=>{this.destroyed=true;clearTimeout(this.timer);});
     this.api.catalogue().then((c) => this.catalogue.set(this.kind() === 'tulong' ? c.tulong : c.dokyu), () => this.catalogue.set([]));
+    let lastActor=this.access.signedIn(),lastPerson=this.access.current();
     effect(() => {
+      const actor=this.access.signedIn(),person=this.access.current();
       this.query();
       this.status();
       this.mine();
       this.access.scopeFilter();
       this.access.current();
-      untracked(() => void this.list.reload());
+      untracked(() => {
+        if(actor!==lastActor||person!==lastPerson){clearTimeout(this.timer);this.typed.set('');this.query.set('');this.list.items.set([]);this.list.total.set(null);this.list.hasNext.set(false);this.list.loaded.set(false);lastActor=actor;lastPerson=person;}
+        void this.list.reload();
+      });
     });
   }
 

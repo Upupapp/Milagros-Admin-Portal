@@ -1,8 +1,8 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, canRecordPayment } from '../../core/access';
+import { AccessService, can, canOpenSub, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { humanDates, manilaDate } from '../../core/residents-api';
@@ -48,6 +48,13 @@ export function requestError(e: unknown): string {
   host: { class: 'detail' },
   imports: [RouterLink, Icon, NotHere],
   template: `
+    @if (uncertain()) {
+      <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
+        <p>The transition was not repeated. Read the current status and history before choosing another action. A current read alone does not prove whether the earlier attempt was recorded.</p>
+        <button class="btn" [disabled]="busy()" (click)="load()">Read current request</button>
+        @if (uncertainRead()) { <button class="btn" (click)="reviewUncertain()">I reviewed the current status and history</button> }
+      </section>
+    }
     @if (missing()) {
       <app-not-here what="request" [why]="missing()" [to]="queueUrl()" label="Back to the queue" />
     } @else if (!r()) {
@@ -119,14 +126,14 @@ export function requestError(e: unknown): string {
                 @if (d.payment.needs_fee) {
                   <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
                     <label class="field" style="flex: 0 1 220px">Fee for this request, in pesos<input type="number" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
-                    <button type="button" class="btn primary" [disabled]="busy() || !(+amount() >= 1)" (click)="setFee()">Set the fee</button>
+                    <button type="button" class="btn primary" [disabled]="busy() || uncertain() || !(+amount() >= 1)" (click)="setFee()">Set the fee</button>
                   </div>
                 } @else {
                   <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
                     <label class="field" style="flex: 0 1 220px">How was it paid?
                       <select (change)="method.set($any($event.target).value)">@for (m of methods; track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
                     </label>
-                    <button type="button" class="btn primary" [disabled]="busy()" (click)="pay()">Record {{ d.payment.fee }}</button>
+                    <button type="button" class="btn primary" [disabled]="busy() || uncertain()" (click)="pay()">Record {{ d.payment.fee }}</button>
                   </div>
                   <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments go through the mock provider; nothing is charged.' }}</p>
                 }
@@ -159,10 +166,10 @@ export function requestError(e: unknown): string {
             <div class="claim">
               @if (d.claimed_by_name) {
                 <span class="muted">{{ mineClaim() ? 'You are working on this.' : d.claimed_by_name + ' is working on this.' }}</span>
-                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy()" (click)="claim(false)">Stop working on this</button> }
+                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(false)">Stop working on this</button> }
               } @else {
                 <span class="muted">Nobody is working on this yet.</span>
-                <button type="button" class="btn small" [disabled]="busy()" (click)="claim(true)">Claim it</button>
+                <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(true)">Claim it</button>
               }
             </div>
           }
@@ -210,18 +217,18 @@ export function requestError(e: unknown): string {
               }
             }
             <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn" [class.primary]="!s.danger" [class.danger]="s.danger" [class.solid]="s.danger" [disabled]="busy() || !ready()" (click)="submit()">{{ busy() ? 'Saving…' : s.label }}</button>
-              <button type="button" class="btn" [disabled]="busy()" (click)="step.set(null)">Cancel</button>
+              <button type="button" class="btn" [class.primary]="!s.danger" [class.danger]="s.danger" [class.solid]="s.danger" [disabled]="busy() || uncertain() || !ready()" (click)="submit()">{{ busy() ? 'Saving…' : s.label }}</button>
+              <button type="button" class="btn" [disabled]="busy() || uncertain()" (click)="step.set(null)">Cancel</button>
             </div>
           } @else {
             @for (s of d.steps; track s.to + s.label) {
-              <button type="button" class="btn step" [class.primary]="$first && s.allowed && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!s.allowed || !!s.blocked" [disabled]="!s.allowed || !!s.blocked || busy()" [attr.title]="!s.allowed ? 'Your access does not include ' + s.action : s.blocked || null" (click)="choose(s)">@if (!s.allowed || s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
+              <button type="button" class="btn step" [class.primary]="$first && s.allowed && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!s.allowed || !!s.blocked" [disabled]="!s.allowed || !!s.blocked || busy() || uncertain()" [attr.title]="!s.allowed ? 'Your access does not include ' + s.action : s.blocked || null" (click)="choose(s)">@if (!s.allowed || s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
               @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
             }
             @if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
             @else if (lockedSteps().length) { <p class="muted">You can view this, but your access does not include: {{ lockedSteps().join(', ') }}.</p> }
-            @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy()" (click)="reissue()">Send the resident a new claim code</button> }
+            @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="reissue()">Send the resident a new claim code</button> }
           }
         </section>
       </div>
@@ -256,6 +263,17 @@ export class LiveRequestPage {
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly busy = signal(false);
+  protected readonly uncertain = signal(false);
+  protected readonly uncertainRead = signal(false);
+  private generation = 0;
+  private readSequence = 0;
+  private destroyed = false;
+
+  private currentContext() {
+    const generation=this.generation,id=this.id(),tab=this.tabKey(),actor=this.access.signedIn(),person=this.access.current();
+    return () => !this.destroyed && generation===this.generation && id===this.id() && tab===this.tabKey() && actor===this.access.signedIn() && person===this.access.current();
+  }
+  protected reviewUncertain(){if(this.uncertainRead()&&this.r()&&!this.busy()){this.uncertain.set(false);this.uncertainRead.set(false);this.step.set(null);this.problem.set('Current state reviewed. Any later action is a new deliberate action, not a retry of the earlier transition.');}}
   protected readonly panel = signal<Panel>('details');
   protected readonly step = signal<Step | null>(null);
   protected readonly text = signal('');
@@ -275,10 +293,17 @@ export class LiveRequestPage {
   protected readonly CLOSED = CLOSED;
 
   constructor() {
+    inject(DestroyRef).onDestroy(()=>{this.destroyed=true;this.generation++;this.readSequence++;});
     effect(() => {
       this.id();
+      this.tabKey();
       this.access.current();
+      this.access.signedIn();
       untracked(() => {
+        this.generation++;
+        this.busy.set(false);
+        this.uncertain.set(false);this.uncertainRead.set(false);
+        this.text.set('');this.guidance.set('');this.code.set('');this.releasedTo.set('');this.requirement.set('');this.idType.set('');this.last4.set('');this.idChecked.set(false);this.amount.set('');this.panel.set('details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
         this.r.set(null);
         this.notice.set('');
         this.problem.set('');
@@ -289,13 +314,21 @@ export class LiveRequestPage {
   }
 
   async load() {
+    const current=this.currentContext(),sequence=++this.readSequence;
+    this.r.set(null);this.step.set(null);this.uncertainRead.set(false);
     this.error.set('');
     this.missing.set('');
+    const person=this.access.current(),tab=this.tabKey();
+    if(!this.access.signedIn()||!['dokyu','tulong'].includes(tab)||!canOpenSub(person,tab,tab==='tulong'?'applications':'request-queue')){this.missing.set('Your current access does not include this request queue.');return null;}
     try {
       const d = await this.api.request(this.id());
+      if(!current()||sequence!==this.readSequence)return null;
+      if(d.kind!==tab||!can(this.access.current(),d.kind,d.item,'View')){this.missing.set('Your current access does not include this request item.');return null;}
       this.r.set(d);
+      if(this.uncertain())this.uncertainRead.set(true);
       return d;
     } catch (e) {
+      if(!current()||sequence!==this.readSequence)return null;
       if (e instanceof ApiError && (e.status === 404 || e.code === 'OUT_OF_SCOPE' || e.code === 'NO_ACCESS')) this.missing.set('It may be outside your barangays or items, or the reference may be wrong.');
       else this.error.set(describeError(e));
       return null;
@@ -356,6 +389,7 @@ export class LiveRequestPage {
   });
 
   protected choose(s: Step) {
+    if(this.busy()||this.uncertain()||!s.allowed||s.blocked)return;
     this.notice.set('');
     this.problem.set('');
     this.text.set('');
@@ -372,7 +406,8 @@ export class LiveRequestPage {
   protected async submit() {
     const s = this.step();
     const d = this.r();
-    if (!s || !d) return;
+    if (!s || !d || this.busy() || this.uncertain() || !s.allowed || s.blocked || !this.ready() || !can(this.access.current(),d.kind,d.item,s.action)) return;
+    const current=this.currentContext();
     const t = this.text().trim();
     const body: Transition = { to: s.to, version: d.version };
     switch (this.form()) {
@@ -387,7 +422,7 @@ export class LiveRequestPage {
         break;
       default: if (t) body.remarks = t;
     }
-    await this.write(() => this.api.transition(d.id, body), s.label + ' done. ' + this.after(s.to));
+    await this.write(() => this.api.transition(d.id, body, current), s.label + ' done. ' + this.after(s.to), false, true);
   }
 
   private after(to: string): string {
@@ -424,7 +459,9 @@ export class LiveRequestPage {
   protected readonly changedKeys = signal(new Set<string>());
 
   /** Runs a write; on success shows its reply, on a conflict reloads and says so, otherwise explains the error. */
-  private async write(run: () => Promise<RequestDetail>, done: string, keepStep = false) {
+  private async write(run: () => Promise<RequestDetail>, done: string, keepStep = false, transition = false) {
+    if(this.busy()||this.uncertain()||!this.r())return;
+    const current=this.currentContext(),sequence=++this.readSequence;
     this.busy.set(true);
     this.notice.set('');
     this.problem.set('');
@@ -434,14 +471,19 @@ export class LiveRequestPage {
     const before = this.r();
     try {
       const d = await run();
+      if(!current()||sequence!==this.readSequence)return;
       this.r.set(d);
       if (!keepStep) this.step.set(null);
       this.notice.set(done);
     } catch (e) {
+      if(!current()||sequence!==this.readSequence)return;
+      if(e instanceof ApiError&&[401,403].includes(e.status)){this.r.set(null);this.step.set(null);this.missing.set(requestError(e));return;}
+      if(transition&&(!(e instanceof ApiError)||e.status===0||e.status>=500)){this.uncertain.set(true);this.uncertainRead.set(false);this.step.set(null);this.problem.set('The transition outcome is unknown. No automatic retry was sent. Read the current request and review its history.');return;}
       if (isConflict(e)) {
         // v1.1.5: 409 VERSION_CONFLICT (details.legacy_code STALE until 1.2.0). Reload and show what moved, in yellow.
         this.step.set(null);
         await this.load();
+        if(!current())return;
         const diff = requestChanges(before, this.r());
         this.changed.set(diff.map((x) => x.text));
         this.changedKeys.set(new Set(diff.map((x) => x.key)));
@@ -455,7 +497,7 @@ export class LiveRequestPage {
         }
       }
     } finally {
-      this.busy.set(false);
+      if(current())this.busy.set(false);
     }
   }
 

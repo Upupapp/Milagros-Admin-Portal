@@ -255,8 +255,8 @@ export class ServicesApi {
   request(id: string) {
     return this.api.get<RequestDetail>('/staff/requests/' + this.id(id));
   }
-  transition(id: string, t: Transition) {
-    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/transition', t);
+  transition(id: string, t: Transition, dispatchGuard?: () => boolean) {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/transition', t, {retryUnauthorized:false,dispatchGuard});
   }
   claim(id: string, force = false) {
     return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/claim', force ? { force: true } : {});
