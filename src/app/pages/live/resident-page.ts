@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -166,22 +166,32 @@ export class LiveResidentPage {
   });
   protected readonly tone = computed(() => statusTone(this.statusLabel()));
 
+  private readSequence = 0;
+  private destroyed = false;
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => { this.destroyed = true; this.readSequence++; });
     effect(() => {
       this.id();
       this.access.current();
+      this.access.signedIn();
       untracked(() => void this.load());
     });
   }
 
   async load() {
-    this.error.set('');
-    this.missing.set('');
+    const read = ++this.readSequence, id = this.id(), actor = this.access.signedIn(), person = this.access.current();
+    const current = () => !this.destroyed && read === this.readSequence && id === this.id() && actor === this.access.signedIn() && person === this.access.current() && canOpenSub(person, 'residents', 'resident-registry');
+    this.r.set(null); this.verification.set(null); this.mode.set('view'); this.f.set({}); this.why.set(''); this.to.set(''); this.failed.set(''); this.saved.set('');
+    this.error.set(''); this.missing.set('');
+    if (!actor || !canOpenSub(person, 'residents', 'resident-registry')) { this.missing.set('Your current access does not include the resident registry.'); return; }
     try {
-      const r = await this.api.resident(this.id());
+      const r = await this.api.resident(id);
+      if (!current()) return;
       this.r.set(r);
-      void this.findVerification(r);
+      void this.findVerification(r, current);
     } catch (e) {
+      if (!current()) return;
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no resident with this link.' : describeError(e));
       else this.error.set(describeError(e));
     }
@@ -191,12 +201,12 @@ export class LiveResidentPage {
    * The latest verification (v1.1.1 `latest_verification_id`), for the link to its page and to show an open
    * info request as "Info requested" rather than Rejected.
    */
-  private async findVerification(r: ResidentDetail) {
+  private async findVerification(r: ResidentDetail, current: () => boolean = () => true) {
     this.verification.set(null);
     if (!r.latest_verification_id || !canOpenSub(this.me(), 'residents', 'verification-queue')) return;
     try {
       const v = await this.api.verification(r.latest_verification_id);
-      if (this.r()?.id === r.id) this.verification.set(v.submission);
+      if (current() && this.r()?.id === r.id) this.verification.set(v.submission);
     } catch {
       // The link is a convenience; the queue page still lists it.
     }

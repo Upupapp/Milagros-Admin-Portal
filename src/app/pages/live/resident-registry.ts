@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService } from '../../core/access';
+import { AccessService, canOpenSub } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
@@ -15,6 +15,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
   imports: [PageFrame, RouterLink, Icon, ListState, CursorPager],
   template: `
     <app-page-frame [tab]="tab" active="resident-registry" title="Resident registry" [desc]="desc" [live]="true" />
+    @if (!allowed()) { <p class="card" role="status">Your current access does not include the resident registry. No resident details are displayed.</p> } @else {
     <div class="toolbar rise">
       <label class="search">
         <span class="sr-only">Search residents</span>
@@ -54,6 +55,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       }
       <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of residents" (prev)="list.prev()" (next)="list.next()" />
     </section>
+    }
   `,
   styles: LIST_STYLES,
 })
@@ -62,30 +64,44 @@ export class LiveResidentRegistry {
   private readonly api = inject(ResidentsApi);
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc = pageFor('residents', 'resident-registry')?.desc ?? 'Every resident registered in the app.';
+  protected readonly allowed = computed(() => !!this.access.signedIn() && canOpenSub(this.access.current(), 'residents', 'resident-registry'));
   protected readonly statuses = ['All', 'Verified', 'Unverified', 'Rejected'];
   protected readonly status = signal('All');
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  protected readonly list = new RemoteList<ResidentRow>((cursor) =>
-    this.api.residents({
+  protected readonly list = new RemoteList<ResidentRow>(async (cursor) => {
+    const actor = this.access.signedIn(), person = this.access.current();
+    if (!actor || !canOpenSub(person, 'residents', 'resident-registry')) return { items: [], total: 0 };
+    const page = await this.api.residents({
       q: this.query() || undefined,
       status: this.status() === 'All' ? undefined : this.status(),
       // The top bar's barangay filter is sent to the server; the server refuses a barangay outside the person's scope.
       barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
       cursor,
       limit: 20,
-    }),
-  );
+    });
+    return actor === this.access.signedIn() && person === this.access.current() ? page : { items: [], total: 0 };
+  });
+
+  private owner: ReturnType<AccessService['current']> | null = null;
+  private actor: ReturnType<AccessService['signedIn']> | null = null;
 
   constructor() {
     effect(() => {
       this.query();
       this.status();
       this.access.scopeFilter();
-      this.access.current();
-      untracked(() => void this.list.reload());
+      const person = this.access.current(), actor = this.access.signedIn();
+      untracked(() => {
+        if (this.owner !== person || this.actor !== actor) {
+          this.owner = person; this.actor = actor;
+          clearTimeout(this.timer); this.typed.set(''); this.query.set('');
+          this.list.items.set([]); this.list.total.set(null); this.list.error.set(''); this.list.hasNext.set(false);
+        }
+        void this.list.reload();
+      });
     });
   }
 
