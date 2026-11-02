@@ -47,6 +47,8 @@ export interface ResidentRow {
 
 export interface ResidentDetail extends ResidentRow {
   householdId: string | null;
+  /** Own-profile household facts already returned by the Resident registry detail API. */
+  household?: { housingOwnership?: string | null } | null;
   /** v1.1.1: the resident's latest verification submission (null if none). */
   latest_verification_id?: string | null;
   completenessSections?: { overall: number; sections: Record<string, string> };

@@ -109,6 +109,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not given' }}</dd></div>
             <div><dt>Education</dt><dd>{{ p.education || 'Not given' }}</dd></div>
             <div><dt>Address</dt><dd>{{ p.address || 'Not given' }}</dd></div>
+            <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not given' }}</dd></div>
             <div><dt>Sectors</dt><dd>{{ p.classes.length ? p.classes.join(', ') : 'None' }}</dd></div>
             <div><dt>Profile complete</dt><dd>{{ p.completeness }}%</dd></div>
             @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ p.emergency!.relationship }}) {{ p.emergency!.phone }}</dd></div> }
