@@ -2,12 +2,29 @@ import {TestBed} from '@angular/core/testing';
 import {ReliefPhysicalEditor} from './relief-physical-editor';
 import {physicalClone,physicalFixture,physicalFixtureTime,physicalId,physicalStockFixture} from '../core/relief-physical-fixtures';
 import {reliefLocalTime} from '../core/relief-time';
+import {By} from '@angular/platform-browser';
+import {ReliefStockSelector} from './relief-stock-selector';
 
 async function setup(c=physicalFixture()){
  TestBed.configureTestingModule({imports:[ReliefPhysicalEditor]});const fixture=TestBed.createComponent(ReliefPhysicalEditor);fixture.componentRef.setInput('context',c);fixture.detectChanges();await fixture.whenStable();return{fixture,page:fixture.componentInstance};
 }
 function receiptFields(page:ReliefPhysicalEditor){page.choose('receive');page.update('source','SYNTHETIC observed recipient receipt');page.update('occurredAt',reliefLocalTime(physicalFixtureTime));page.update('recipient',physicalId(30));}
 describe('normal physical action presentation boundaries',()=>{
+ for(const expired of ['context','options'] as const){
+ it(`shows actionable refresh guidance when ${expired} expires after reservation review, without emitting a command`,async()=>{
+  const c=physicalFixture(),p=physicalStockFixture(c),until=Date.now()+60000;
+  c.valid_until=new Date(until+60000).toISOString();p.valid_until=new Date(until+60000).toISOString();
+  if(expired==='context')c.valid_until=new Date(until).toISOString();else p.valid_until=new Date(until).toISOString();
+  const {fixture,page}=await setup(c);fixture.componentRef.setInput('options',p);fixture.detectChanges();await fixture.whenStable();
+  const child=fixture.debugElement.query(By.directive(ReliefStockSelector)).componentInstance as ReliefStockSelector;
+  child.chooseWarehouse(p.items[0].warehouse.id);child.chooseLot(p.items[0].lot_id);child.updateReference('SYNTHETIC reviewed stock source');child.reviewed.set(true);fixture.detectChanges();
+  const button=Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(x=>x.textContent?.trim()==='Reserve the approved quantity')!;
+  expect(button.disabled).toBe(false);const emit=vi.spyOn(page.action,'emit');const now=vi.spyOn(Date,'now').mockReturnValue(until+1);
+  try{button.click();fixture.detectChanges();await fixture.whenStable();
+   expect(emit).not.toHaveBeenCalled();expect(fixture.nativeElement.textContent).toContain('Stock evidence expired. Refresh physical records and available stock, then review your selection again.');
+   expect(child.reviewed()).toBe(false);expect(button.disabled).toBe(true);expect(child.reference()).toBe('SYNTHETIC reviewed stock source');
+  }finally{now.mockRestore();}
+ });}
  it('cancels the whole entitlement explicitly without manufacturing a stock return or new approval',async()=>{const{page}=await setup(),emit=vi.spyOn(page.action,'emit');page.choose('cancel');page.reviewed.set(true);page.submit();expect(emit).not.toHaveBeenCalled();page.update('reason','SYNTHETIC reviewed cancellation');page.update('citizenReason','SYNTHETIC safe cancellation reason');page.reviewed.set(true);page.submit();expect(emit).toHaveBeenCalledExactlyOnceWith({kind:'cancel',fields:{expected_intake_version:5,expected_operation_version:2,expected_claim_id:physicalId(21),expected_claim_version:1,expected_physical_version:0,expected_decision_id:physicalId(20),expected_decision_version:1,expected_binding:'SYNTHETIC physical binding 0',expected_reservation:null,expected_lot_version:null,reason:'SYNTHETIC reviewed cancellation',citizen_reason:'SYNTHETIC safe cancellation reason'}});expect(page.context().current_claim.state).toBe('approved');expect(page.context().physical.id).toBeNull();});
  it('keeps due-hold expiry separate from entitlement cancellation and physical issue',async()=>{const c=physicalFixture('due'),{page}=await setup(c),emit=vi.spyOn(page.action,'emit');page.choose('expire');page.update('source','SYNTHETIC due hold review');page.reviewed.set(true);page.submit();expect(emit).toHaveBeenCalledOnce();const intent=emit.mock.calls[0][0];expect(intent.kind).toBe('expire');if(intent.kind==='expire'){expect(intent.fields.expected_reservation).toEqual({id:c.reservation!.id,version:c.reservation!.version});expect(intent.fields.source).toBe('SYNTHETIC due hold review');expect(intent.fields).not.toHaveProperty('physical_confirmed');expect(intent.fields).not.toHaveProperty('citizen_reason');}expect(page.context().current_claim.state).toBe('reserved');expect(page.context().reservation?.lot.balance?.on_hand).toBe('5.000');});
  it('does not infer a due hold from browser time when the server has not reported it',async()=>{const c=physicalFixture('reserved');c.reservation!.expires_at=new Date(Date.now()-60000).toISOString();c.reservation!.due=false;c.capabilities.expire.allowed=true;const{page}=await setup(c),emit=vi.spyOn(page.action,'emit');page.choose('expire');page.update('source','SYNTHETIC attempted cleanup');page.reviewed.set(true);page.submit();expect(emit).not.toHaveBeenCalled();});
