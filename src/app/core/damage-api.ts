@@ -33,9 +33,9 @@ export class DamageApi {
  owner(person:string,office_id:string,barangay_id:string,signal?:AbortSignal){return this.api.get<DamageOwner>('/staff/damage-owners/'+encodeURIComponent(person),{query:{office_id,barangay_id},signal});}
  create(b:{client_uuid:string;event_id:string;barangay_id:string;office_id:string;data:DamageContent},dispatchGuard?:()=>boolean){return this.api.post<DamageBundle>('/staff/damage-assessments',b,{retryUnauthorized:false,dispatchGuard});}
  save(id:string,b:{client_uuid:string;expected_version:number;data:DamageContent},dispatchGuard?:()=>boolean){return this.api.patch<DamageBundle>('/staff/damage-assessments/'+id,b,{retryUnauthorized:false,dispatchGuard});}
- command(id:string,kind:'submit'|'validate'|'correction',b:{client_uuid:string;expected_version:number;source:string;reason?:string;evidence_attested?:boolean;evidence_digest?:string}){return this.api.post<DamageBundle>('/staff/damage-assessments/'+id+'/'+kind,b);}
+ command(id:string,kind:'submit'|'validate'|'correction',b:{client_uuid:string;expected_version:number;source:string;reason?:string;evidence_attested?:boolean;evidence_digest?:string},dispatchGuard?:()=>boolean){return this.api.post<DamageBundle>('/staff/damage-assessments/'+id+'/'+kind,b,kind==='submit'?{retryUnauthorized:false,dispatchGuard}:{});}
  aggregate(event:string,signal?:AbortSignal){return this.api.get<DamageAggregate>('/staff/damage-events/'+event+'/consolidation',{signal});}
- upload(file:File){const data=new FormData();data.append('file',file,file.name);return this.api.post<DamageFile>('/files',data,{query:{purpose:'damage_evidence'}});}
+ upload(file:File,dispatchGuard?:()=>boolean){const data=new FormData();data.append('file',file,file.name);return this.api.post<DamageFile>('/files',data,{query:{purpose:'damage_evidence'},retryUnauthorized:false,dispatchGuard});}
  metadata(id:string,signal?:AbortSignal){return this.api.get<DamageFile>('/files/'+id,{signal});}
  raw(assessment:string,file:string,signal?:AbortSignal){return this.api.getBlob('/staff/damage-assessments/'+assessment+'/evidence/'+file+'/raw',{signal});}
 }
