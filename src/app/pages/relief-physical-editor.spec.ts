@@ -23,6 +23,12 @@ describe('normal physical action presentation boundaries',()=>{
   try{button.click();fixture.detectChanges();await fixture.whenStable();
    expect(emit).not.toHaveBeenCalled();expect(fixture.nativeElement.textContent).toContain('Stock evidence expired. Refresh physical records and available stock, then review your selection again.');
    expect(child.reviewed()).toBe(false);expect(button.disabled).toBe(true);expect(child.reference()).toBe('SYNTHETIC reviewed stock source');
+   const fresh=physicalClone(c),freshStock=physicalClone(p);fresh.binding+=' fresh read';freshStock.binding+=' fresh read';fresh.valid_until=new Date(until+120000).toISOString();freshStock.valid_until=fresh.valid_until;
+   fixture.componentRef.setInput('context',fresh);fixture.componentRef.setInput('options',freshStock);fixture.detectChanges();await fixture.whenStable();
+   expect(page.stockExpired()).toBe(false);expect(emit).not.toHaveBeenCalled();expect(child.reviewed()).toBe(false);expect(child.changed()).toBe(true);
+   child.adopt();child.chooseWarehouse(freshStock.items[0].warehouse.id);child.chooseLot(freshStock.items[0].lot_id);child.updateReference('SYNTHETIC freshly reviewed stock source');fixture.detectChanges();
+   expect(button.disabled).toBe(true);expect(emit).not.toHaveBeenCalled();child.reviewed.set(true);fixture.detectChanges();expect(button.disabled).toBe(false);button.click();
+   expect(emit).toHaveBeenCalledOnce();expect(emit.mock.calls[0][0].kind).toBe('reserve');
   }finally{now.mockRestore();}
  });}
  it('cancels the whole entitlement explicitly without manufacturing a stock return or new approval',async()=>{const{page}=await setup(),emit=vi.spyOn(page.action,'emit');page.choose('cancel');page.reviewed.set(true);page.submit();expect(emit).not.toHaveBeenCalled();page.update('reason','SYNTHETIC reviewed cancellation');page.update('citizenReason','SYNTHETIC safe cancellation reason');page.reviewed.set(true);page.submit();expect(emit).toHaveBeenCalledExactlyOnceWith({kind:'cancel',fields:{expected_intake_version:5,expected_operation_version:2,expected_claim_id:physicalId(21),expected_claim_version:1,expected_physical_version:0,expected_decision_id:physicalId(20),expected_decision_version:1,expected_binding:'SYNTHETIC physical binding 0',expected_reservation:null,expected_lot_version:null,reason:'SYNTHETIC reviewed cancellation',citizen_reason:'SYNTHETIC safe cancellation reason'}});expect(page.context().current_claim.state).toBe('approved');expect(page.context().physical.id).toBeNull();});
