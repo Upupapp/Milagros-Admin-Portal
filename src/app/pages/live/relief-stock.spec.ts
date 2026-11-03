@@ -18,7 +18,7 @@ function outcome(uuid: string, kind: 'stock_receive' | 'stock_opening' = 'stock_
   return { original: { command_uuid: uuid, kind, movement_id: 'movement', lot_id: 'lot', warehouse_id: 'warehouse', item_id: 'item', actor_user_id: 'staff-user', acting_person_id: 'staff-person', quantity: kind === 'stock_opening' ? '0' : '1.125', unit: { unit_code: 'kg', precision: 3, item_version: 7 }, lot_before_version: 2, lot_after_version: 3, before: { on_hand: '0', reserved: '0', quarantined: '0' }, after: { on_hand: '1.125', reserved: '0', quarantined: '0' }, occurred_at: serverTime, recorded_at: serverTime }, current: { ...lot(4), balance: { on_hand: '5.125', reserved: '0', quarantined: '0', available: '5.125', low_stock: false } }, server_time: serverTime };
 }
 async function setup(requested?: string) {
-  const current = signal(person()), signedIn = signal({ id: 'staff-user' }), viewingAs = signal<string | null>(null);
+  const current = signal(person()), signedIn = signal({ id: 'staff-person' }), viewingAs = signal<string | null>(null);
   const context: InventoryContext = { contract: 'S07-STOCK-1', capabilities: { view_inventory: true, receive_stock: true, declare_opening: true, view_ledger: true, recover_own_commands: true }, dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' }, warehouses: [lot().warehouse], items: [lot().item] };
   const api = { context: vi.fn().mockResolvedValue(context), inventory: vi.fn().mockResolvedValue({ items: [requested ? lot(1, false) : lot()], next_cursor: null, server_time: serverTime }), ledger: vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: serverTime }), balance: vi.fn().mockResolvedValue(requested ? lot(1, false) : lot()), opening: vi.fn(), receive: vi.fn(), recover: vi.fn() };
   TestBed.configureTestingModule({ imports: [ReliefStockPage], providers: [{ provide: AccessService, useValue: { current, signedIn, viewingAs } }, { provide: ReliefStockApi, useValue: api }, { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } }, { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'stock-receive' }, queryParamMap: {get: (key: string) => key === 'lot' ? requested ?? null : null} } } }] }).overrideComponent(ReliefStockPage, { set: { template: '', imports: [] } });
@@ -35,6 +35,18 @@ function enter(page: ReliefStockPage, quantity = '1.125') {
 describe('normal stock command safety', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
+
+  it('binds the transport dispatch guard to the retained actual actor before asynchronous refresh finishes', async () => {
+    const {page,api,signedIn}=await setup();enter(page);
+    let reject!:(error:unknown)=>void;let guard!:(()=>boolean);
+    api.receive.mockImplementation((_id:string,_body:unknown,captured:()=>boolean)=>{
+      guard=captured;expect(guard()).toBe(true);return new Promise((_resolve,fail)=>reject=fail);
+    });
+    const request=page.submit();expect(api.receive).toHaveBeenCalledTimes(1);
+    signedIn.set({id:'another-actor'});expect(guard()).toBe(false);
+    reject(new DOMException('Request context changed','AbortError'));await request;
+    expect(page.outcome()).toBeNull();expect(api.receive).toHaveBeenCalledTimes(1);
+  });
 
   it('opens the explicitly linked current batch without declaring or receiving stock', async () => {
     const {page, api} = await setup('lot'); expect(api.balance).toHaveBeenCalledTimes(1); expect(page.selected()?.opening.state).toBe('unknown'); expect(page.selected()?.balance.on_hand).toBeNull(); expect(page.input().quantity).toBe(''); expect(api.opening).not.toHaveBeenCalled(); expect(api.receive).not.toHaveBeenCalled();
@@ -54,7 +66,7 @@ describe('normal stock command safety', () => {
     await reloaded.componentInstance.submit(); expect(api.receive).toHaveBeenCalledTimes(1);
     await reloaded.componentInstance.sendOriginal();
     expect(api.receive).toHaveBeenCalledTimes(2);
-    expect(api.receive.mock.calls[1]).toEqual(api.receive.mock.calls[0]);
+    expect(api.receive.mock.calls[1].slice(0,2)).toEqual(api.receive.mock.calls[0].slice(0,2));
     reloaded.destroy();
   });
 
@@ -102,7 +114,7 @@ describe('normal stock command safety', () => {
     page.changeMode('opening'); enter(page, '0');
     api.opening.mockImplementation(async (_id: string, body: { client_uuid: string }) => outcome(body.client_uuid, 'stock_opening'));
     await page.submit();
-    expect(api.opening).toHaveBeenCalledWith('lot', expect.objectContaining({ expected_version: 2, expected_item_version: 7, fields: expect.objectContaining({ quantity: '0' }) }));
+    expect(api.opening).toHaveBeenCalledWith('lot', expect.objectContaining({ expected_version: 2, expected_item_version: 7, fields: expect.objectContaining({ quantity: '0' }) }), expect.any(Function));
   });
 
   it('retains stale-version input and requires explicit comparison/adoption and reconfirmation', async () => {

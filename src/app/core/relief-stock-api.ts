@@ -98,11 +98,11 @@ export class ReliefStockApi {
     if (!result.inventory) throw new ApiError(503, 'RELIEF_EXECUTION_NOT_AVAILABLE', 'Stock recording projection unavailable');
     return result.inventory;
   }
-  opening(lot: string, body: DeclareOpening): Promise<StockOutcome> {
-    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/opening', body);
+  opening(lot: string, body: DeclareOpening, dispatchGuard?: () => boolean): Promise<StockOutcome> {
+    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/opening', body, {retryUnauthorized:false, dispatchGuard});
   }
-  receive(lot: string, body: ReceiveStock): Promise<StockOutcome> {
-    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/receive', body);
+  receive(lot: string, body: ReceiveStock, dispatchGuard?: () => boolean): Promise<StockOutcome> {
+    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/receive', body, {retryUnauthorized:false, dispatchGuard});
   }
   recover(uuid: string, signal?: AbortSignal): Promise<StockOutcome> {
     return this.client.get('/staff/relief-stock-commands/' + encodeURIComponent(uuid), { signal });
