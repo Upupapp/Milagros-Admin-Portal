@@ -43,8 +43,8 @@ export function previewCount(lot: StockLot | null, count: string): CountPreview 
 @Injectable({providedIn: 'root'})
 export class StockCorrectionApi {
   private client = inject(ApiClient);
-  correct(lot: string, body: CorrectStock): Promise<CorrectionOutcome> {
-    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/adjust', body);
+  correct(lot: string, body: CorrectStock, dispatchGuard?: () => boolean): Promise<CorrectionOutcome> {
+    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/adjust', body, {retryUnauthorized:false, dispatchGuard});
   }
   recover(uuid: string, signal?: AbortSignal): Promise<CorrectionOutcome> {
     return this.client.get('/staff/relief-stock-commands/' + encodeURIComponent(uuid), {signal});

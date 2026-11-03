@@ -132,9 +132,11 @@ export class StockCorrectionPage {
     if (this.context()?.capabilities.view_ledger) await this.readLedger();
   }
   async sendOriginal() {
-    const p = this.pending(); if (!p || this.busy() || this.writing() || !this.canAdjust() || this.storageError() || !this.retained(p)) return;
-    const epoch = this.epoch; this.writing.set(true); this.error.set(''); this.notice.set('');
-    try { const r = await this.api.correct(p.lot, p.body); if (epoch === this.epoch) await this.accepted(r, p); }
+    const p = this.pending(); if (!p || this.busy() || this.writing() || !this.canAdjust() || !this.access.signedIn() || this.access.signedIn()?.id !== this.access.current().id || this.storageError() || !this.retained(p)) return;
+    const epoch = this.epoch, actor = this.actor();
+    const dispatchGuard = () => epoch === this.epoch && actor === this.actor() && p.actor === this.actor() && this.pending() === p && !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs() && this.canAdjust() && !this.storageError() && this.retained(p);
+    this.writing.set(true); this.error.set(''); this.notice.set('');
+    try { const r = await this.api.correct(p.lot, p.body, dispatchGuard); if (epoch === this.epoch) await this.accepted(r, p); }
     catch (e) { if (epoch === this.epoch) { const rejected = e instanceof ApiError && ([400, 422].includes(e.status) || e.status === 409 && ['VERSION_CONFLICT', 'RELIEF_STOCK_UNIT_CHANGED', 'RELIEF_OPENING_UNKNOWN', 'RELIEF_QUANTITY', 'RELIEF_UNIT_PRECISION'].includes(e.code)); if (rejected) { this.clear(p); this.conflict.set(true); this.review.set(false); } this.handle(e); if (!rejected && !this.authorityLost()) this.notice.set('Outcome unresolved. Keep the original reference/body; recover it or deliberately retry that exact command. No new correction is allowed.'); } }
     finally { if (epoch === this.epoch) this.writing.set(false); }
   }
