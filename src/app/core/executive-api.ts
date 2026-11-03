@@ -21,7 +21,7 @@ export class ExecutiveApi{
  private api=inject(ApiClient);
  context(signal?:AbortSignal){return this.api.get<ExecutiveContext>('/staff/disaster-report-context',{signal});}
  list(params:Pick<ExecutiveParams,'event_id'|'office_ids'|'barangay_ids'>,cursor?:string,signal?:AbortSignal){return this.api.get<ExecutivePage<ExecutiveReport>>('/staff/disaster-reports',{query:{event_id:params.event_id,office_ids:params.office_ids.join(','),barangay_ids:params.barangay_ids.join(','),limit:25,cursor},signal});}
- generate(params:ExecutiveParams,client_uuid:string){return this.api.post<ExecutiveReport>('/staff/disaster-reports',{...params,client_uuid});}
+ generate(params:ExecutiveParams,client_uuid:string,dispatchGuard?:()=>boolean){return this.api.post<ExecutiveReport>('/staff/disaster-reports',{...params,client_uuid},{retryUnauthorized:false,dispatchGuard});}
  get(id:string,signal?:AbortSignal){return this.api.get<ExecutiveReport>('/staff/disaster-reports/'+id,{signal});}
  export(id:string,format:'json'|'csv',signal?:AbortSignal){return this.api.getBlob('/staff/disaster-reports/'+id+'/export',{query:{format},signal});}
  compare(id:string,other:string,signal?:AbortSignal){return this.api.get<ExecutiveComparison>('/staff/disaster-reports/'+id+'/compare/'+other,{signal});}
