@@ -53,7 +53,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
             <tbody>
               @for (r of list.items(); track r.id) {
                 <tr>
-                  <td><a class="link" [routerLink]="['/requests', tab().key, r.id]">{{ r.reference_no }}</a></td>
+                  <td><a class="link request-reference" [routerLink]="['/requests', tab().key, r.id]">{{ r.reference_no }}</a></td>
                   <td>{{ r.applicant_name }}</td>
                   <td>{{ r.type_name }}</td>
                   <td>{{ r.barangay }}</td>
@@ -76,6 +76,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
     </section>
   `,
   styles: LIST_STYLES + `
+    .request-reference { display: inline-block; white-space: nowrap; }
     .walkin { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; font-size: var(--fs-sm); }
     .walkin label { color: var(--slate); font-weight: 500; white-space: nowrap; } .walkin select { min-height: var(--ctl-sm); }
   `,
