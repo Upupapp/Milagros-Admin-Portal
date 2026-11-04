@@ -1,9 +1,23 @@
 import {TestBed} from '@angular/core/testing';
 import {API_CONFIG} from './api-config';
-import {ApiError} from './api-client';
+import {ApiClient,ApiError} from './api-client';
 import {AlertsApi,emptyAlertContent} from './alerts-api';
 function setup(){TestBed.configureTestingModule({providers:[{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}}]});return TestBed.inject(AlertsApi);}
 describe('S04 canonical advisory transport',()=>{
+ it('does not replay publication after a real signed-in 401',async()=>{
+  const api=setup(),client=TestBed.inject(ApiClient);let token='original',calls=0;
+  client.token=()=>token;client.refreshSession=async()=>{token='renewed';return true;};
+  vi.stubGlobal('fetch',async()=>{calls++;return new Response('{}',{status:401});});
+  await expect(api.decision('a','publish',{client_uuid:'one',expected_version:3,reason:'Synthetic'})).rejects.toMatchObject({status:401});
+  expect(calls).toBe(1);
+ });
+ it('rechecks the reviewed command immediately after deferred token refresh',async()=>{
+  const api=setup(),client=TestBed.inject(ApiClient);let valid=true,release!:(v:boolean)=>void,calls=0;
+  client.token=()=> 'signed';client.tokenExpiring=()=>true;client.refreshSession=()=>new Promise<boolean>(r=>release=r);
+  vi.stubGlobal('fetch',async()=>{calls++;return new Response('{}');});
+  const pending=api.decision('a','withdraw',{client_uuid:'one',expected_version:3,reason:'Synthetic'},()=>valid);
+  const result=expect(pending).rejects.toMatchObject({name:'AbortError'});valid=false;release(true);await result;expect(calls).toBe(0);
+ });
  afterEach(()=>vi.unstubAllGlobals());
  it('keeps approval evidence distinct from publication reason and preserves the exact UUID/version',async()=>{
   const api=setup(),requests:{url:string;body:unknown}[]=[];vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{requests.push({url,body:JSON.parse(init.body as string)});return new Response('{}');});

@@ -27,15 +27,15 @@ export class AlertsApi{
  context(signal?:AbortSignal){return this.client.get<AlertContext>('/staff/alert-context',{signal});}
  list(query:{state?:AlertStage;office_id?:string;level?:string;cursor?:string}={},signal?:AbortSignal){return this.client.get<AlertPage<CanonicalAlert>>(this.root,{query,signal});}
  get(id:string,signal?:AbortSignal){return this.client.get<AlertBundle>(this.root+'/'+id,{signal});}
- create(body:{client_uuid:string;content:AlertContent}){return this.client.post<AlertBundle>(this.root,body);}
- edit(id:string,body:AlertKey&{content:AlertContent;reason:string}){return this.client.patch<AlertBundle>(this.root+'/'+id,body);}
- review(id:string,body:AlertKey&{checks:AlertChecks;source:string}){return this.client.post<AlertBundle>(this.root+'/'+id+'/review',body);}
- approve(id:string,body:AlertKey&{checks:AlertChecks;source:string}){return this.client.post<AlertBundle>(this.root+'/'+id+'/approve',body);}
- decision(id:string,action:'publish'|'withdraw',body:AlertKey&{reason:string}){return this.client.post<AlertBundle>(this.root+'/'+id+'/'+action,body);}
- supersede(id:string,body:AlertKey&{reason:string;replacement_id:string}){return this.client.post<AlertBundle>(this.root+'/'+id+'/supersede',body);}
+ create(body:{client_uuid:string;content:AlertContent},dispatchGuard?:()=>boolean){return this.client.post<AlertBundle>(this.root,body,{retryUnauthorized:false,dispatchGuard});}
+ edit(id:string,body:AlertKey&{content:AlertContent;reason:string},dispatchGuard?:()=>boolean){return this.client.patch<AlertBundle>(this.root+'/'+id,body,{retryUnauthorized:false,dispatchGuard});}
+ review(id:string,body:AlertKey&{checks:AlertChecks;source:string},dispatchGuard?:()=>boolean){return this.client.post<AlertBundle>(this.root+'/'+id+'/review',body,{retryUnauthorized:false,dispatchGuard});}
+ approve(id:string,body:AlertKey&{checks:AlertChecks;source:string},dispatchGuard?:()=>boolean){return this.client.post<AlertBundle>(this.root+'/'+id+'/approve',body,{retryUnauthorized:false,dispatchGuard});}
+ decision(id:string,action:'publish'|'withdraw',body:AlertKey&{reason:string},dispatchGuard?:()=>boolean){return this.client.post<AlertBundle>(this.root+'/'+id+'/'+action,body,{retryUnauthorized:false,dispatchGuard});}
+ supersede(id:string,body:AlertKey&{reason:string;replacement_id:string},dispatchGuard?:()=>boolean){return this.client.post<AlertBundle>(this.root+'/'+id+'/supersede',body,{retryUnauthorized:false,dispatchGuard});}
  audience(id:string,signal?:AbortSignal){return this.client.get<AlertAudience>(this.root+'/'+id+'/audience',{signal});}
- outreach(id:string,body:AlertKey&{community_id:string;source:string;occurred_at:string}){return this.client.post<AlertBundle>(this.root+'/'+id+'/outreach',body);}
- followup(id:string,body:AlertKey&{community_id:string;owner_person_id:string;finding:string;action:string;due_on:string}){return this.client.post<AlertBundle>(this.root+'/'+id+'/followup',body);}
+ outreach(id:string,body:AlertKey&{community_id:string;source:string;occurred_at:string},dispatchGuard?:()=>boolean){return this.client.post<AlertBundle>(this.root+'/'+id+'/outreach',body,{retryUnauthorized:false,dispatchGuard});}
+ followup(id:string,body:AlertKey&{community_id:string;owner_person_id:string;finding:string;action:string;due_on:string},dispatchGuard?:()=>boolean){return this.client.post<AlertBundle>(this.root+'/'+id+'/followup',body,{retryUnauthorized:false,dispatchGuard});}
  tasks(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertTask>>(this.root+'/'+id+'/followups',{query:{cursor},signal});}
  complete(id:string,body:AlertKey&{advisory_expected_version:number;source:string}){return this.client.post<AlertTask>('/staff/alert-followups/'+id+'/complete',body);}
  history(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertHistory>&{withheld_scopes:boolean}>(this.root+'/'+id+'/history',{query:{cursor},signal});}
