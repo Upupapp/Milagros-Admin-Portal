@@ -1,7 +1,25 @@
 import {Injectable,inject} from '@angular/core';
 import {ApiClient} from './api-client';
 
+export const reportedServiceFields = [
+ {key:'water',label:'Water'}, {key:'hygiene',label:'Hygiene'}, {key:'medical_support',label:'Medical support'},
+ {key:'generator',label:'Generator'}, {key:'food',label:'Food'}, {key:'child_friendly_space',label:'Child-friendly space'},
+ {key:'accessible_zones',label:'Accessible zones'}, {key:'security',label:'Security'}, {key:'relief',label:'Relief'},
+] as const;
+export type ReportedServiceKey = typeof reportedServiceFields[number]['key'];
+export type ReportedServiceStatus = 'unknown'|'available'|'unavailable';
+export type ReportedServices = Record<ReportedServiceKey,ReportedServiceStatus>;
+export const unknownReportedServices = ():ReportedServices => Object.fromEntries(reportedServiceFields.map(f=>[f.key,'unknown'])) as ReportedServices;
+/** Missing old-server fields or malformed/partial facts cannot establish availability. */
+export function normalizedReportedServices(value:unknown):ReportedServices {
+ const unknown=unknownReportedServices();
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==reportedServiceFields.length)return unknown;
+ const record=value as Record<string,unknown>;
+ if(!reportedServiceFields.every(f=>Object.hasOwn(record,f.key)&&typeof record[f.key]==='string'&&['unknown','available','unavailable'].includes(record[f.key] as string)))return unknown;
+ return Object.fromEntries(reportedServiceFields.map(f=>[f.key,record[f.key]])) as ReportedServices;
+}
 export interface CentreProfile {
+ reported_services?:ReportedServices;
  name:string;barangay_id:string;address:string;manager:string;contact:string;
  reported_capacity:number|null;reported_status:'Standby'|'Open'|'Full'|'Closed';
  latitude:number|null;longitude:number|null;location_source:string;source_evidence:string;
@@ -18,6 +36,7 @@ export interface CentreContext {person_id:string;actions:string[];operational_au
 export interface CentrePage<T> {items:T[];next_cursor:string|null;}
 export interface CentreHistory {id:string;version:number;centre_id:string;action:string;actor_user_id:string|null;snapshot:ManagedCentre;created_at:string;updated_at:string;}
 export interface PublicCentre {
+ reported_services?:ReportedServices;services_checked_at?:string;
  id:string;version:number;content_revision:number;name:string;barangay:string;address:string;
  latitude:number|null;longitude:number|null;location_state:'supplied_unconfirmed';reported_capacity:number|null;reported_status:CentreProfile['reported_status'];
  occupancy:null;usable_capacity:null;admission:'unavailable';navigation_authority:'unavailable';shared_at:string;expires_at:string;server_time:string;valid_until:string;
@@ -36,11 +55,11 @@ export class CentreProfilesApi {
  barangays(signal?:AbortSignal){return this.api.get<{items:{id:string;name:string}[]}>('/barangays',{anonymous:true,signal});}
  list(cursor?:string,signal?:AbortSignal){return this.api.get<CentrePage<ManagedCentre>>(this.root,{query:{cursor},signal});}
  get(id:string,signal?:AbortSignal){return this.api.get<ManagedCentre>(this.root+'/'+encodeURIComponent(id),{signal});}
- create(profile:CentreProfile,client_uuid:string){return this.api.post<CentreReceipt>(this.root,{profile,client_uuid});}
- edit(id:string,profile:CentreProfile,key:CentreKey){return this.api.patch<CentreReceipt>(this.root+'/'+encodeURIComponent(id),{profile,...key});}
- adopt(id:string,profile:CentreProfile,key:CentreKey){return this.api.post<CentreReceipt>(this.root+'/'+encodeURIComponent(id)+'/adopt',{profile,...key});}
- share(id:string,key:CentreKey,attestation:{attested:true;checked_at:string;expires_at:string;evidence:string}){return this.api.post<CentreReceipt>(this.root+'/'+encodeURIComponent(id)+'/share',{...key,...attestation});}
- withdraw(id:string,key:CentreKey){return this.api.post<CentreReceipt>(this.root+'/'+encodeURIComponent(id)+'/withdraw',key);}
+ create(profile:CentreProfile,client_uuid:string,dispatchGuard?:()=>boolean){return this.api.post<CentreReceipt>(this.root,{profile,client_uuid},{retryUnauthorized:false,dispatchGuard});}
+ edit(id:string,profile:CentreProfile,key:CentreKey,dispatchGuard?:()=>boolean){return this.api.patch<CentreReceipt>(this.root+'/'+encodeURIComponent(id),{profile,...key},{retryUnauthorized:false,dispatchGuard});}
+ adopt(id:string,profile:CentreProfile,key:CentreKey,dispatchGuard?:()=>boolean){return this.api.post<CentreReceipt>(this.root+'/'+encodeURIComponent(id)+'/adopt',{profile,...key},{retryUnauthorized:false,dispatchGuard});}
+ share(id:string,key:CentreKey,attestation:{attested:true;checked_at:string;expires_at:string;evidence:string},dispatchGuard?:()=>boolean){return this.api.post<CentreReceipt>(this.root+'/'+encodeURIComponent(id)+'/share',{...key,...attestation},{retryUnauthorized:false,dispatchGuard});}
+ withdraw(id:string,key:CentreKey,dispatchGuard?:()=>boolean){return this.api.post<CentreReceipt>(this.root+'/'+encodeURIComponent(id)+'/withdraw',key,{retryUnauthorized:false,dispatchGuard});}
  history(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<CentrePage<CentreHistory>>(this.root+'/'+encodeURIComponent(id)+'/history',{query:{cursor},signal});}
  publicList(cursor?:string,signal?:AbortSignal){return this.api.get<PublicCentrePage>('/centre-profiles',{query:{cursor},anonymous:true,signal});}
  publicDetail(id:string,signal?:AbortSignal){return this.api.get<PublicCentre>('/centre-profiles/'+encodeURIComponent(id),{anonymous:true,signal});}
