@@ -19,7 +19,7 @@ export class NormalTransferPage {
   private readonly route=inject(ActivatedRoute);
   private readonly params=toSignal(this.route.paramMap);
   private readonly query=toSignal(this.route.queryParamMap);
-  readonly model=new NormalTransferModel(this.api,{getItem:key=>sessionStorage.getItem(key),setItem:(key,value)=>sessionStorage.setItem(key,value),removeItem:key=>sessionStorage.removeItem(key)},this.config.baseUrl??'none');
+  readonly model:NormalTransferModel=new NormalTransferModel(this.api,{getItem:key=>sessionStorage.getItem(key),setItem:(key,value)=>sessionStorage.setItem(key,value),removeItem:key=>sessionStorage.removeItem(key)},this.config.baseUrl??'none',()=>this.actual()&&this.canView()&&this.localAction()?JSON.stringify([this.access.signedIn(),this.access.current(),this.access.scopeFilter(),this.access.viewingAs(),this.aggregateId(),this.query()?.get('transfer'),this.query()?.get('phase')]):null);
   readonly enabled=this.config.mode==='api'&&!!this.config.baseUrl;
   readonly aggregateId=computed(()=>this.params()?.get('id')??'');
   readonly starting=signal(false);

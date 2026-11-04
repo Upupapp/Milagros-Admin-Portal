@@ -1,5 +1,8 @@
 // Generated local test data only. This adapter is never imported by production routes.
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
+import {TestBed} from '@angular/core/testing';
+import {API_CONFIG} from './api-config';
+import {ApiClient} from './api-client';
 import {NormalTransferModel,TransferStorage} from './normal-transfer-model';
 import {NormalTransferApi} from './normal-transfer-api';
 import {ApiError} from './api-client';
@@ -8,7 +11,7 @@ import type * as T from './normal-transfer-types';
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const clone=<V>(value:V):V=>structuredClone(value);
 const cap=():T.Capability=>({allowed:true,reasons:[]});
-function fixture(){
+function fixture(ownerBinding?:()=>string|null){
  const now=new Date().toISOString(),actor={user_id:id(80),person_id:'generated-staff'},aggregate=id(90),family=id(91),members=[id(21),id(22)];
  const source:T.RecordedSource={centre_id:id(1),room_id:id(3),centre_label:'Generated source',room_label:'Source room',label_source:'recorded_snapshot',inventory_status:'current',readonly:true};
  const destination:T.Destination={centre_id:id(5),room_id:id(6),centre_label:'Generated destination',room_label:'Destination room',label_source:'current_lookup'};
@@ -51,10 +54,35 @@ function fixture(){
   const outcome:T.Outcome={original:{namespace:'S06-TRANSFER-1',kind,client_uuid:body.client_uuid,attempt_id:body.attempt_id,actor_user_id:actor.user_id,acting_person_id:actor.person_id,aggregate_id:aggregate,aggregate_version:current.aggregate.version,family_id:family,office_id:id(96),transfer_id:transferId,transfer_state:state,draft_id:draft?.id??null,draft_version:draft?.version??0,confirmation_id:draft?.confirmation?.token_id??null,selection:clone(s),selection_hash:'f'.repeat(64),counter_results:physical?clone(current.counters):[],recorded_at:now},current:clone(current)};last=clone(outcome);if(lost)throw new ApiError(502,'BAD_GATEWAY','Unconfirmed');return outcome;
  }
  const api={context:async()=>clone(context),current:async()=>clone(current),options:async(_id:string,query:T.OptionsQuery)=>options(query),receipt:async()=>{gets++;if(!last)throw new ApiError(404,'NOT_FOUND','Unknown');return {...clone(last),current:clone(current)};},...Object.fromEntries(['reserve','draft','confirm','depart','receive','cancel'].map(kind=>[kind,(body:T.Key&Record<string,unknown>)=>mutate(kind as T.Kind,body)]))} as unknown as NormalTransferApi;
- const model=new NormalTransferModel(api,storage,'generated');
+ const model=new NormalTransferModel(api,storage,'generated',ownerBinding);
  return {model,context,actor,aggregate,members,store,api,options,get current(){return current;},get posts(){return posts;},get gets(){return gets;},set lost(value:boolean){lost=value;},async init(){await model.initialize(actor,aggregate);},async reviewReserve(){model.toggleMember(members[0],true);await model.reviewReservation();model.chooseDestination(id(5),id(6));},async reserved(){await this.init();await this.reviewReserve();await model.reserve();},async physical(phase:'depart'|'receive'){await model.reviewTransfer(current.transfers[0].id,phase);await model.save();await model.attest('Generated physical observation');await model.execute();}};
 }
 describe('normal transfer bounded workflow',()=>{
+ it.each(['destroy','actual owner','permission','selection','family version','pending marker'])('does not dispatch reservation after %s changes during real token refresh',async(change)=>{
+  let owner:string|null='reviewed-actual';const f=fixture(()=>owner);await f.init();await f.reviewReserve();
+  TestBed.configureTestingModule({providers:[{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}}]});
+  const real=TestBed.inject(NormalTransferApi),client=TestBed.inject(ApiClient);let release!:(v:boolean)=>void,calls=0;
+  client.token=()=> 'original';client.tokenExpiring=()=>true;client.refreshSession=()=>new Promise<boolean>(r=>release=r);
+  f.api.reserve=(...args)=>real.reserve(...args);vi.stubGlobal('fetch',async()=>{calls++;return new Response('{}');});
+  try{const pending=f.model.reserve();await vi.waitFor(()=>expect(release).toBeTypeOf('function'));if(change==='destroy')f.model.destroy();if(change==='actual owner')owner='different-actual';if(change==='permission')f.model.context.update(c=>({...c!,capabilities:{...c!.capabilities,reserve:{allowed:false,reasons:[]}}}));if(change==='selection')f.model.selected.set([]);if(change==='family version')f.model.current.update(c=>({...c!,aggregate:{...c!.aggregate,version:2}}));if(change==='pending marker')f.store.clear();release(true);await pending;expect(calls).toBe(0);}
+  finally{vi.unstubAllGlobals();TestBed.resetTestingModule();}
+ });
+ it('dispatches the unchanged reviewed reservation once after real proactive refresh',async()=>{
+  const f=fixture();await f.init();await f.reviewReserve();const original=f.api.reserve.bind(f.api);
+  TestBed.configureTestingModule({providers:[{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}}]});const real=TestBed.inject(NormalTransferApi),client=TestBed.inject(ApiClient);let calls=0;
+  client.token=()=> 'same';client.tokenExpiring=()=>true;client.refreshSession=async()=>true;f.api.reserve=(...args)=>real.reserve(...args);
+  vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{calls++;return new Response(JSON.stringify(await original(JSON.parse(init.body as string))));});
+  try{await f.model.reserve();expect(calls).toBe(1);expect(f.model.error()).toBe('');expect(f.model.receipt()?.kind).toBe('reserve');expect(f.model.pending()).toBeNull();}finally{vi.unstubAllGlobals();TestBed.resetTestingModule();}
+ });
+ it.each(['depart','receive'] as const)('keeps the reviewed %s physical dispatch bound through refresh and blocks expired confirmation',async(phase)=>{
+  for(const expired of [false,true]){
+   const f=fixture();await f.reserved();if(phase==='receive')await f.physical('depart');await f.model.reviewTransfer(f.current.transfers[0].id,phase);await f.model.save();await f.model.attest('Generated physical observation');
+   const original=f.api[phase].bind(f.api);TestBed.configureTestingModule({providers:[{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}}]});const real=TestBed.inject(NormalTransferApi),client=TestBed.inject(ApiClient);let release!:(v:boolean)=>void,calls=0;
+   client.token=()=> 'same';client.tokenExpiring=()=>true;client.refreshSession=()=>new Promise<boolean>(r=>release=r);f.api[phase]=(...args)=>real[phase](...args);
+   vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{calls++;return new Response(JSON.stringify(await original(JSON.parse(init.body as string))));});
+   try{const pending=f.model.execute();await vi.waitFor(()=>expect(release).toBeTypeOf('function'));if(expired)vi.spyOn(Date,'now').mockReturnValue(Date.parse(f.model.confirmation()!.expires_at)+1);release(true);await pending;expect(calls).toBe(expired?0:1);if(!expired){expect(f.model.error()).toBe('');expect(f.model.receipt()?.kind).toBe(phase);}}finally{vi.restoreAllMocks();vi.unstubAllGlobals();TestBed.resetTestingModule();}
+  }
+ });
  it('reserves without moving, departs to null placement and receives the full subset while preserving others',async()=>{const f=fixture();await f.reserved();expect(f.model.error()).toBe('');expect(f.current.aggregate.state.stays[0].placement?.centre_id).toBe(id(1));expect(f.current.counters[1].counts.reserved).toBe(1);await f.physical('depart');expect(f.model.error()).toBe('');expect(f.current.aggregate.state.stays[0].placement).toBeNull();expect(f.current.counters[0].counts.present).toBe(1);await f.physical('receive');expect(f.model.error()).toBe('');expect(f.current.aggregate.state.stays[0].placement?.centre_id).toBe(id(5));expect(f.current.aggregate.state.stays[1].placement?.centre_id).toBe(id(1));expect(f.current.counters[1].counts.reserved).toBe(0);expect(f.current.counters[1].counts.present).toBe(1);expect(f.store.size).toBe(0);});
  it('cancels before departure without changing source presence',async()=>{const f=fixture();await f.reserved();await f.model.reviewTransfer(f.current.transfers[0].id,'cancel');await f.model.cancel();expect(f.model.error()).toBe('');expect(f.current.transfers[0].state).toBe('cancelled');expect(f.current.counters[0].counts.present).toBe(2);expect(f.current.counters[1].counts.reserved).toBe(0);});
  it('requires explicit receiving assignment even with receiving capability',async()=>{const f=fixture();await f.reserved();await f.physical('depart');f.model.context.update(c=>({...c!,receiving_centre_ids:[],receiving_centres:[]}));await f.model.reviewTransfer(f.current.transfers[0].id,'receive');expect(f.model.canSave()).toBe(false);});

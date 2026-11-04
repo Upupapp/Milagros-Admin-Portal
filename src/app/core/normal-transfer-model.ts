@@ -81,7 +81,7 @@ export class NormalTransferModel {
   private epoch=0;
   private controller=new AbortController();
 
-  constructor(private readonly api:NormalTransferApi,private readonly storage:TransferStorage,readonly environment:string){}
+  constructor(private readonly api:NormalTransferApi,private readonly storage:TransferStorage,readonly environment:string,private readonly ownerBinding:()=>string|null=()=> 'standalone'){}
 
   private key(){return 'milagros.normal-transfer.pending.v1:'+encodeURIComponent(this.environment)+':'+encodeURIComponent(canonicalJSON(this.actor));}
   private invalidateReview(){this.options.set(null);this.selection.set(null);this.selectionHash.set(null);this.confirmation.set(null);}
@@ -202,7 +202,7 @@ export class NormalTransferModel {
     const selection=this.selection(),selectionHash=this.selectionHash();
     if(!this.canReserve()||selection?.phase!=='reserve'||!selectionHash)return;
     await this.command('reserve',key=>({...key,aggregate_id:this.aggregate,expected_version:selection.aggregate_version,
-      transfer_id:crypto.randomUUID(),selection:structuredClone(selection),selection_hash:selectionHash}),body=>this.api.reserve(body));
+      transfer_id:crypto.randomUUID(),selection:structuredClone(selection),selection_hash:selectionHash}),(body,guard)=>this.api.reserve(body,guard));
   }
 
   async save(){
@@ -210,14 +210,14 @@ export class NormalTransferModel {
     if(!this.canSave()||!selection||!['depart','receive'].includes(selection.phase)||!selectionHash)return;
     const physicalSelection=selection as T.DraftBody['selection'];
     await this.command('draft',key=>({...key,aggregate_id:this.aggregate,expected_version:selection.aggregate_version,
-      draft_id:draft?.id??null,expected_draft_version:draft?.version??0,selection:structuredClone(physicalSelection),selection_hash:selectionHash}),body=>this.api.draft(body));
+      draft_id:draft?.id??null,expected_draft_version:draft?.version??0,selection:structuredClone(physicalSelection),selection_hash:selectionHash}),(body,guard)=>this.api.draft(body,guard));
   }
 
   async attest(manualSource:string){
     manualSource=manualSource.trim();const draft=this.draft();
     if(!this.canAttest()||!draft||!manualSource||Array.from(manualSource).length>2000)return;
     await this.command('confirm',key=>({...key,aggregate_id:this.aggregate,draft_id:draft.id,
-      expected_draft_version:draft.version,selection_hash:draft.selection_hash,physical_confirmed:true as const,manual_source:manualSource}),body=>this.api.confirm(body));
+      expected_draft_version:draft.version,selection_hash:draft.selection_hash,physical_confirmed:true as const,manual_source:manualSource}),(body,guard)=>this.api.confirm(body,guard));
   }
 
   async execute(){
@@ -225,7 +225,7 @@ export class NormalTransferModel {
     if(!this.canExecute()||!draft||!confirmation||Date.parse(confirmation.expires_at)<=Date.now()||(phase!=='depart'&&phase!=='receive'))return;
     await this.command(phase,key=>({...key,aggregate_id:this.aggregate,expected_version:draft.aggregate_version,
       transfer_id:draft.selection.transfer_id!,draft_id:draft.id,expected_draft_version:draft.version,
-      confirmation_id:confirmation.token_id,selection_hash:draft.selection_hash}),body=>phase==='depart'?this.api.depart(body):this.api.receive(body));
+      confirmation_id:confirmation.token_id,selection_hash:draft.selection_hash}),(body,guard)=>phase==='depart'?this.api.depart(body,guard):this.api.receive(body,guard));
   }
 
   async cancel(){
@@ -233,7 +233,7 @@ export class NormalTransferModel {
     if(!this.canCancel()||selection?.phase!=='cancel'||!selectionHash)return;
     const cancelSelection=selection as T.CancelBody['selection'];
     await this.command('cancel',key=>({...key,aggregate_id:this.aggregate,expected_version:selection.aggregate_version,
-      transfer_id:selection.transfer_id,selection:structuredClone(cancelSelection),selection_hash:selectionHash}),body=>this.api.cancel(body));
+      transfer_id:selection.transfer_id,selection:structuredClone(cancelSelection),selection_hash:selectionHash}),(body,guard)=>this.api.cancel(body,guard));
   }
 
   private exactDraft(){
@@ -287,8 +287,10 @@ export class NormalTransferModel {
       proof.invocation==='rejected_no_commit'&&proof.original_uuid==='not_resolved_by_this_proof'&&proof.first_dispatch_only===true;
   }
 
-  private async command<B extends T.Key>(kind:T.Kind,build:(key:T.Key)=>B,send:(body:B)=>Promise<T.Outcome>){
+  private async command<B extends T.Key>(kind:T.Kind,build:(key:T.Key)=>B,send:(body:B,guard:()=>boolean)=>Promise<T.Outcome>){
     if(this.locked()||!this.actor)return;
+    const owner=this.ownerBinding();if(owner===null)return;
+    const reviewed=()=>canonicalJSON([this.actor,this.aggregate,this.context(),this.current(),this.options(),this.selection(),this.selectionHash(),this.selected(),this.phase(),this.transferId(),this.draft(),this.confirmation()]),binding=reviewed();
     const epoch=this.epoch,pending:TransferPending={namespace:C,environment:this.environment,actor:structuredClone(this.actor),
       aggregate_id:this.aggregate,kind,uuid:crypto.randomUUID(),attempt_id:crypto.randomUUID()},
       body=build({contract:C,client_uuid:pending.uuid,attempt_id:pending.attempt_id});
@@ -298,7 +300,8 @@ export class NormalTransferModel {
       const serialized=JSON.stringify(pending);this.storage.setItem(this.key(),serialized);
       if(this.storage.getItem(this.key())!==serialized)throw mismatch();this.pending.set(pending);
       let outcome:T.Outcome;
-      try{dispatched=true;outcome=await send(body);}
+      const guard=()=>epoch===this.epoch&&owner===this.ownerBinding()&&binding===reviewed()&&this.pending()===pending&&this.storage.getItem(this.key())===serialized&&this.allowed()&&this.reviewed()&&(!['depart','receive'].includes(kind)||(!!this.confirmation()&&Date.parse(this.confirmation()!.expires_at)>Date.now()));
+      try{dispatched=true;outcome=await send(body,guard);}
       catch(error){
         if(epoch!==this.epoch)return;
         if(this.rejection(error,pending,bodyHash)&&this.storage.getItem(this.key())===serialized){
