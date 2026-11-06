@@ -101,7 +101,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                               @case ('muted') { <span style="color: var(--muted)">{{ row.cells[i] }}</span> }
                               @case ('pill') { <span class="pill" [class]="'pill tone-' + tone(row.cells[i])">{{ row.cells[i] }}</span> }
                               @case ('bar') {
-                                <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="row.cells[row.cells.length - 1]" style="background: var(--blue-300)"></span></span><span style="color: var(--slate)">{{ row.cells[i] }}</span></span>
+                                <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="row.cells[row.cells.length - 1]" style="background: var(--brand-300)"></span></span><span style="color: var(--slate)">{{ row.cells[i] }}</span></span>
                               }
                               @default { <span style="color: var(--slate)">{{ row.cells[i] }}</span> }
                             }
@@ -169,11 +169,11 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
     .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
-    .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
+    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
     .empty { padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); } .facts div { display: flex; flex-direction: column; gap: var(--s-0); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
-    tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--blue-50); }
+    tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--brand-50); }
     .link { min-height: var(--ctl); padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; text-align: left; }
   `,
 })

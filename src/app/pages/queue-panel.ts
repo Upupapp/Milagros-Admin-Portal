@@ -59,7 +59,7 @@ import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
   styles: `
     .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
     .steps li { display: flex; align-items: center; gap: var(--s-2); } .steps .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #cbd5e1; flex: none; }
-    .steps li.done .dot { background: var(--blue); border-color: var(--blue); } .steps li.now { color: var(--ink); font-weight: 500; }
+    .steps li.done .dot { background: var(--brand); border-color: var(--brand); } .steps li.now { color: var(--ink); font-weight: 500; }
   `,
 })
 export class QueuePanel {

@@ -106,7 +106,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
     }
   `,
   styles: [`
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--blue-50); color: var(--blue-800); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
   `],
 })

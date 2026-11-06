@@ -48,7 +48,7 @@ import { NotHere } from './not-here';
       <app-not-here what="QR check" why="The link may be wrong, or the scan log is not in your access." />
     }
   `,
-  styles: [`.payload { margin: 0; padding: var(--s-3); border-radius: var(--r-md); background: var(--navy); color: var(--white); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }`],
+  styles: [`.payload { margin: 0; padding: var(--s-3); border-radius: var(--r-md); background: var(--ink); color: var(--white); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }`],
 })
 export class ScanPage {
   private readonly access = inject(AccessService);

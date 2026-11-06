@@ -61,7 +61,7 @@ export function initialsOf(name: string): string {
   `,
   styles: `
     :host { display: contents; }
-    .when { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--blue-800); } .body { font-size: var(--fs-sm); line-height: 1.5; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .when { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--brand-700); } .body { font-size: var(--fs-sm); line-height: 1.5; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
     .tile { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
     .tile .zoom { aspect-ratio: 16 / 9; }

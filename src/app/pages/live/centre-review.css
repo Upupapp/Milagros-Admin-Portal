@@ -15,7 +15,7 @@ summary {
   border-radius: var(--r-sm);
 }
 summary:focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--brand);
   outline-offset: 3px;
 }
 details {

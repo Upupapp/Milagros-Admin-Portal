@@ -15,7 +15,7 @@ import { PageFrame } from './page-frame';
       <section class="card stack rise d2" style="flex: 1 1 380px; gap: var(--s-3)" aria-labelledby="c-h">
         <h2 id="c-h">Resident ID, front</h2>
         <div class="idcard lift" role="img" [attr.aria-label]="'Sample resident ID showing ' + shownLabels()">
-          <svg viewBox="0 0 300 190" aria-hidden="true"><circle cx="270" cy="20" r="95" fill="none" stroke="#1D47D6" opacity=".6" /><circle class="orbit" cx="270" cy="20" r="58" fill="none" stroke="#F2D24F" stroke-width="1.5" stroke-dasharray="4 8" opacity=".7" /></svg>
+          <svg class="rings" viewBox="0 0 300 190" aria-hidden="true"><circle class="halo" cx="290" cy="6" r="110" /><circle class="halo" cx="290" cy="6" r="66" /><path class="arc" d="M206 196 C 224 128, 256 96, 304 84" /></svg>
           <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
             <img src="img/seal.png" alt="" width="38" height="38" />
             <div class="stack"><span class="dim">Municipality of Milagros, Masbate</span><span style="font-size: var(--fs-md); font-weight: 500">Resident Digital ID</span></div>
@@ -50,14 +50,14 @@ import { PageFrame } from './page-frame';
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .idcard { position: relative; overflow: hidden; max-width: 440px; padding: var(--s-4); border-radius: var(--r-lg); background: var(--navy); color: var(--white); display: flex; flex-direction: column; gap: var(--s-3); }
+    .idcard { position: relative; overflow: hidden; max-width: 440px; padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); display: flex; flex-direction: column; gap: var(--s-3); }
     .idcard > svg { position: absolute; inset: 0; width: 100%; height: 100%; } .idcard > div { position: relative; }
     .idcard img { border-radius: 50%; background: var(--white); padding: var(--s-0); }
-    .dim { font-size: var(--fs-xs); color: var(--blue-200); }
-    .photo { width: 64px; height: 76px; flex: none; border-radius: var(--r-md); background: var(--navy-700); color: var(--gold); font-size: var(--fs-xl); font-weight: 500; display: flex; align-items: center; justify-content: center; }
-    .qr { width: 56px; height: 56px; margin-left: auto; flex: none; padding: var(--s-1); border-radius: var(--r-md); background: var(--white); fill: none; stroke: var(--navy); stroke-width: 1.6; }
+    .dim { font-size: var(--fs-xs); color: var(--brand-200); }
+    .photo { width: 64px; height: 76px; flex: none; border-radius: var(--r-md); background: var(--on-brand-soft); color: var(--white); font-size: var(--fs-xl); font-weight: 500; display: flex; align-items: center; justify-content: center; }
+    .qr { width: 56px; height: 56px; margin-left: auto; flex: none; padding: var(--s-1); border-radius: var(--r-md); background: var(--white); fill: none; stroke: var(--brand-700); stroke-width: 1.6; }
     .row { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); font-size: var(--fs-sm); cursor: pointer; } .row:hover { background: var(--paper); }
-    input { width: 18px; height: 18px; accent-color: var(--blue); }
+    input { width: 18px; height: 18px; accent-color: var(--brand); }
   `,
 })
 export class IdTemplate {

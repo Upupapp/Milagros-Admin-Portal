@@ -13,6 +13,11 @@ import { initials } from '../core/ui';
     <div class="page">
       <section class="brand">
         <!-- No original photo behind the brand panel (Paul's rule); the GPT-made hero goes here later. -->
+        <svg class="rings" viewBox="0 0 600 900" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
+          <circle class="halo" cx="600" cy="0" r="420" />
+          <circle class="halo" cx="600" cy="0" r="260" />
+          <path class="arc" d="M300 900 C 360 620, 470 470, 610 420" />
+        </svg>
         <span class="no-photo">No image yet</span>
         <div class="veil"></div>
         <div class="brand-in">
@@ -54,7 +59,7 @@ import { initials } from '../core/ui';
           @for (p of people(); track p.id) {
             <li>
               <button type="button" class="acct lift" (click)="enter(p.id)">
-                <span class="avatar" [class]="'avatar tone-' + (p.superAdmin ? 'navy' : 'blue')" style="width: var(--ctl-lg); height: var(--ctl-lg); font-size: var(--fs-md)">{{ p.initials }}</span>
+                <span class="avatar" [class]="'avatar tone-' + (p.superAdmin ? 'brand' : 'brand-soft')" style="width: var(--ctl-lg); height: var(--ctl-lg); font-size: var(--fs-md)">{{ p.initials }}</span>
                 <span class="stack" style="gap: var(--s-0); flex: 1; text-align: left"><b>{{ p.name }}</b><small>{{ p.role }} · {{ p.scope }}</small></span>
                 <small>{{ p.tabs }} of 14 tabs</small>
               </button>
@@ -74,21 +79,21 @@ import { initials } from '../core/ui';
   `,
   styles: `
     .page { min-height: 100vh; display: flex; flex-wrap: wrap; }
-    .brand { position: relative; flex: 1 1 380px; min-height: 280px; background: var(--navy); color: var(--white); display: flex; align-items: flex-end; overflow: hidden; }
-    .no-photo { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 1; font-size: var(--fs-xs); color: #cbd5e1; } .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: rgba(11, 23, 48, .72); }
+    .brand { position: relative; flex: 1 1 380px; min-height: 280px; background: var(--banner); color: var(--white); display: flex; align-items: flex-end; overflow: hidden; }
+    .no-photo { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 1; font-size: var(--fs-xs); color: var(--brand-100); } .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 46, 0, 0) 45%, rgba(18, 46, 0, .35) 100%); }
     .brand-in { position: relative; padding: var(--s-6); display: flex; flex-direction: column; gap: var(--s-2); max-width: 460px; }
     .brand-in > img { border-radius: 50%; background: var(--white); padding: var(--s-0); }
-    .hello { font-size: var(--fs-md); color: var(--gold); } h1 { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; } .brand-in p:last-child { font-size: var(--fs-md); line-height: 1.55; color: var(--blue-100); }
-    .panel { flex: 1 1 420px; padding: var(--s-6); display: flex; flex-direction: column; justify-content: center; gap: var(--s-4); max-width: 640px; }
+    .hello { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1.15; color: var(--gold-300); } h1 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; } .brand-in p:last-child { font-size: var(--fs-md); line-height: 1.55; color: var(--brand-100); }
+    .panel { flex: 1 1 420px; padding: var(--s-6); background: radial-gradient(900px 380px at 100% 0, var(--glow), var(--glow-clear) 70%) no-repeat; display: flex; flex-direction: column; justify-content: center; gap: var(--s-4); max-width: 640px; }
     h2 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; }
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
-    .acct { width: 100%; min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; display: flex; align-items: center; gap: var(--s-3); }
+    .acct { width: 100%; min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); color: var(--ink); cursor: pointer; display: flex; align-items: center; gap: var(--s-3); }
     .acct b { font-size: var(--fs-md); font-weight: 500; } .acct small { font-size: var(--fs-xs); color: var(--muted); }
     .signin, .dev { max-width: 420px; } .signin .go { width: 100%; min-height: var(--ctl-lg); justify-content: center; font-size: var(--fs-lg); }
     .pw { position: relative; display: block; } .signin .pw input { padding-right: calc(var(--s-8) + var(--s-4)); }
-    .eye { position: absolute; right: var(--s-1); top: 50%; transform: translateY(-50%); min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--blue); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
-    .eye:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-    .dev { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); color: var(--slate); font-size: var(--fs-sm); line-height: 1.5; }
+    .eye { position: absolute; right: var(--s-1); top: 50%; transform: translateY(-50%); min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .eye:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+    .dev { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--brand-100); border-radius: var(--r-lg); background: var(--brand-wash); color: var(--slate); font-size: var(--fs-sm); line-height: 1.5; }
     .dev h3 { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--slate); }
     .dev .emails { gap: 0; font-family: ui-monospace, monospace; color: var(--ink); }
     @media (max-width: 760px) { .brand-in, .panel { padding: var(--s-4); } }

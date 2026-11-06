@@ -14,7 +14,7 @@ import {QrReader} from '../core/qr-reader';
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
  </section>
- `,styleUrl:'./relief-rule-editor.css',styles:`h1,h2,h3,label,dt,dd{overflow-wrap:anywhere}.btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;min-width:0}:host{display:block;min-width:0}video{display:block;width:100%;max-height:320px;object-fit:contain;background:var(--navy);border-radius:var(--r-md)}video[hidden]{display:none}.actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}input{max-width:100%;min-width:0}p{overflow-wrap:anywhere}`})
+ `,styleUrl:'./relief-rule-editor.css',styles:`h1,h2,h3,label,dt,dd{overflow-wrap:anywhere}.btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;min-width:0}:host{display:block;min-width:0}video{display:block;width:100%;max-height:320px;object-fit:contain;background:var(--ink);border-radius:var(--r-md)}video[hidden]{display:none}.actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}input{max-width:100%;min-width:0}p{overflow-wrap:anywhere}`})
 export class FamilyRecordCapture{
  readonly disabled=input(false);readonly context=input('');readonly decoded=output<string>();
  readonly active=signal(false);readonly working=signal(false);readonly message=signal('');

@@ -96,9 +96,9 @@ import { requestError } from './request-page';
   styles: [`
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .must, .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-2); } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
-    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); }
+    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--blue-50); color: var(--blue-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `],
 })
 export class LiveWalkIn {

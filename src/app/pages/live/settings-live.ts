@@ -76,7 +76,7 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) => JSON.
     .day { display: grid; grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); align-items: center; }
     .day.head span { font-size: var(--fs-xs); color: var(--slate); } .day .closed { grid-column: 2 / span 2; font-size: var(--fs-sm); }
     .time { width: 100%; min-width: 0; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
-    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl); } input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--blue); }
+    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl); } input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
   `,
 })
 export class LiveHours {

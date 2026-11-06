@@ -11,10 +11,9 @@ import { Icon } from '../core/ui';
   template: `
     <section class="banner rise">
       <svg class="rings" viewBox="0 0 600 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-        <circle cx="520" cy="30" r="150" fill="none" stroke="#1D47D6" stroke-width="1.2" opacity=".55" />
-        <circle cx="520" cy="30" r="105" fill="none" stroke="#2F62F5" stroke-width="1.2" opacity=".45" />
-        <circle class="orbit" cx="520" cy="30" r="62" fill="none" stroke="#F2D24F" stroke-width="2" stroke-dasharray="6 12" opacity=".8" />
-        <path d="M0 210 C 120 170, 220 240, 340 200 S 520 190, 600 215 L 600 240 L 0 240 Z" fill="#12203F" />
+        <circle class="halo" cx="560" cy="10" r="190" />
+        <circle class="halo" cx="560" cy="10" r="120" />
+        <path class="wave" d="M0 214 C 120 176, 230 240, 350 204 S 520 192, 600 218 L 600 240 L 0 240 Z" />
       </svg>
       <span class="chip"><app-icon [name]="tab().icon" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
@@ -22,7 +21,7 @@ import { Icon } from '../core/ui';
         <p>{{ desc() }}</p>
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
-        <span class="pill plain" style="background: var(--navy-700); color: var(--blue-100); font-weight: 400">{{ live() ? 'Live data' : 'Sample data' }}</span>
+        <span class="pill plain on-brand">{{ live() ? 'Live data' : 'Sample data' }}</span>
         @if (action()) {
           <button type="button" class="btn gold" (click)="act.emit()">{{ action() }}</button>
         }

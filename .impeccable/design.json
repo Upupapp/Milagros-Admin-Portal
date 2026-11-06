@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-06T00:00:00Z",
+  "title": "Design System: Milagros Admin Portal",
+  "extensions": {
+    "origin": {
+      "palette": "Milagros-Mobile/Milagros-Mobile-App/lib/theme/app_colors.dart (brand*, gold*, processing*) and lib/theme/soft_widget.dart (SoftColors: page, line, ink, muted, headerGlow, verified/pending/danger ink and wash, chipWash)",
+      "shippedTokens": "src/styles.css :root",
+      "scale": "docs/STYLE.md"
+    },
+    "colorMeta": {
+      "brand": { "role": "primary", "displayName": "Seal Green", "canonical": "#347800", "tonalRamp": ["#122e00", "#194000", "#245500", "#2c6600", "#347800", "#a1c879", "#c2dda8", "#e1eed4"] },
+      "brand-600": { "role": "primary", "displayName": "Pressed Green", "canonical": "#2c6600", "tonalRamp": ["#122e00", "#194000", "#245500", "#2c6600", "#347800", "#a1c879", "#c2dda8", "#e1eed4"] },
+      "brand-700": { "role": "primary", "displayName": "Deep Banner Green", "canonical": "#245500", "tonalRamp": ["#122e00", "#194000", "#245500", "#2c6600", "#347800", "#a1c879", "#c2dda8", "#e1eed4"] },
+      "brand-800": { "role": "primary", "displayName": "Forest Night", "canonical": "#194000" },
+      "brand-900": { "role": "primary", "displayName": "Forest Night Deep", "canonical": "#122e00" },
+      "brand-300": { "role": "primary", "displayName": "Green Tint 300", "canonical": "#a1c879" },
+      "brand-200": { "role": "primary", "displayName": "Green Tint 200", "canonical": "#c2dda8" },
+      "brand-100": { "role": "primary", "displayName": "Green Tint 100", "canonical": "#e1eed4" },
+      "brand-50": { "role": "primary", "displayName": "Soft Green Disc", "canonical": "#eff5e9" },
+      "brand-wash": { "role": "primary", "displayName": "Green Wash", "canonical": "#f7faf4" },
+      "glow": { "role": "neutral", "displayName": "Header Glow", "canonical": "#ddebce" },
+      "gold": { "role": "secondary", "displayName": "Seal Gold", "canonical": "#ff9f16", "tonalRamp": ["#8a5a00", "#b48414", "#ff9f16", "#ffa833", "#ffb957", "#ffd391", "#ffebc6", "#fff6e0"] },
+      "gold-300": { "role": "secondary", "displayName": "Light Gold", "canonical": "#ffb957" },
+      "gold-600": { "role": "secondary", "displayName": "Old Gold", "canonical": "#b48414" },
+      "gold-800": { "role": "status", "displayName": "Waiting Gold Ink", "canonical": "#8a5a00" },
+      "gold-50": { "role": "status", "displayName": "Waiting Gold Wash", "canonical": "#fff6e0" },
+      "processing": { "role": "status", "displayName": "Processing Blue", "canonical": "#2f62f5" },
+      "processing-700": { "role": "status", "displayName": "Processing Blue Ink", "canonical": "#1836a8" },
+      "processing-50": { "role": "status", "displayName": "Processing Blue Wash", "canonical": "#eef4ff" },
+      "green": { "role": "status", "displayName": "Done Green", "canonical": "#1a7a45" },
+      "green-50": { "role": "status", "displayName": "Done Green Wash", "canonical": "#e6f7ed" },
+      "rose": { "role": "status", "displayName": "Rejected Rose", "canonical": "#b7393d" },
+      "rose-50": { "role": "status", "displayName": "Rejected Rose Wash", "canonical": "#ffe8e8" },
+      "slate": { "role": "status", "displayName": "Neutral Slate", "canonical": "#475569" },
+      "slate-50": { "role": "status", "displayName": "Neutral Slate Wash", "canonical": "#f0f2f6" },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1a2336" },
+      "text": { "role": "neutral", "displayName": "Body Slate", "canonical": "#334155" },
+      "muted": { "role": "neutral", "displayName": "Muted", "canonical": "#5f6a7d" },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#e6ecf5" },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#f4f6fa" },
+      "white": { "role": "neutral", "displayName": "White", "canonical": "#ffffff" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Dashboard greeting in Light Gold on green; large KPI figures." },
+      "headline": { "displayName": "Headline", "purpose": "Page title in the green banner; sign-in heading; live-dashboard totals." },
+      "title-lg": { "displayName": "Title Large", "purpose": "Stat-tile figures and panel titles." },
+      "title": { "displayName": "Title", "purpose": "Card headings; live-dashboard section headings in Deep Banner Green with the gold underline." },
+      "body": { "displayName": "Body", "purpose": "Default text, buttons, inputs." },
+      "body-sm": { "displayName": "Body Small", "purpose": "Table cells, sub-menu links, sub-function pills, secondary text." },
+      "label": { "displayName": "Label", "purpose": "Status pills, captions, table headers." }
+    },
+    "gradients": [
+      { "name": "banner", "value": "linear-gradient(145deg, #245500 0%, #347800 100%)", "purpose": "Every page banner, the dashboard hero, the sign-in brand panel." },
+      { "name": "header-glow", "value": "radial-gradient(1100px 420px at 100% 0, #ddebce, rgba(221, 235, 206, 0) 72%)", "purpose": "Top-right wash of the main column and sign-in panel; fade to clear glow, never transparent." }
+    ],
+    "shadows": [
+      { "name": "shadow-sm", "value": "0 4px 14px rgba(30, 53, 24, .06)", "purpose": "Rest: cards, stat tiles, bell, seal mark, button hover." },
+      { "name": "shadow", "value": "0 8px 28px rgba(30, 53, 24, .08)", "purpose": "Raised: hover lift on linked tiles, search suggestions." },
+      { "name": "shadow-brand", "value": "0 8px 20px rgba(52, 120, 0, .25)", "purpose": "Only under seal-green fills: current-tab disc, active pill and tab, current step, primary hover." },
+      { "name": "shadow-feature", "value": "0 12px 28px rgba(36, 85, 0, .26)", "purpose": "Green banner and hero; white-pill hover on green." },
+      { "name": "focus-ring", "value": "0 0 0 3px rgba(52, 120, 0, .15)", "purpose": "Inputs and selects on focus." }
+    ],
+    "motion": [
+      { "name": "ease-rise", "value": "cubic-bezier(.2, .7, .2, 1)", "purpose": "Entry rise (0.55s, 12px), bar grow (0.8s), and the raised-disc fill (0.2s)." },
+      { "name": "hover", "value": "0.15s ease", "purpose": "Background, border and colour changes on buttons, rows, tabs." },
+      { "name": "lift", "value": "0.18s ease, translateY(-2px)", "purpose": "Linked tiles on hover." },
+      { "name": "press", "value": "0.12s ease, scale(.98)", "purpose": "Button active state." },
+      { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce", "purpose": "Disables rise, grow, draw, orbit and hover transitions." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "480px" },
+      { "name": "narrow", "value": "760px" },
+      { "name": "coarse-pointer", "value": "(pointer: coarse)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one seal-green action on a surface.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Approve</button>",
+      "css": ".ds-btn { min-height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #e2e8f0; background: #fff; color: #1a2336; font: 400 14px/1.45 Inter, system-ui, sans-serif; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: transform .12s ease, box-shadow .15s ease, background-color .15s ease, border-color .15s ease; } .ds-btn:active { transform: scale(.98); } .ds-btn:focus-visible { outline: 2px solid #347800; outline-offset: 2px; } .ds-btn-primary { border-color: #347800; background: #347800; color: #fff; font-weight: 500; } .ds-btn-primary:hover { border-color: #2c6600; background: #2c6600; box-shadow: 0 8px 20px rgba(52, 120, 0, .25); }"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "White pill for secondary actions; green wash on hover.",
+      "html": "<button class=\"ds-btn-default\">Open</button>",
+      "css": ".ds-btn-default { min-height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #e2e8f0; background: #fff; color: #1a2336; font: 400 14px/1.45 Inter, system-ui, sans-serif; cursor: pointer; transition: box-shadow .15s ease, background-color .15s ease, border-color .15s ease; } .ds-btn-default:hover { border-color: #c2dda8; background: #f7faf4; box-shadow: 0 4px 14px rgba(30, 53, 24, .06); } .ds-btn-default:active { transform: scale(.98); } .ds-btn-default:focus-visible { outline: 2px solid #347800; outline-offset: 2px; }"
+    },
+    {
+      "name": "Green Banner",
+      "kind": "custom",
+      "refersTo": "page-banner",
+      "description": "Opens every page: title, description, data-mode pill, main action as a white pill.",
+      "html": "<section class=\"ds-banner\"><span class=\"ds-banner-chip\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/></svg></span><div class=\"ds-banner-text\"><h1>Request queue</h1><p>Every document request from the app. Open one to move it along.</p></div><span class=\"ds-banner-pill\">Live data</span><button class=\"ds-banner-action\">New request</button></section>",
+      "css": ".ds-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 20px; border-radius: 22px; background: linear-gradient(145deg, #245500 0%, #347800 100%); color: #fff; box-shadow: 0 12px 28px rgba(36, 85, 0, .26); font-family: Inter, system-ui, sans-serif; } .ds-banner-chip { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .14); } .ds-banner-text { flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px; } .ds-banner h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.4px; } .ds-banner p { margin: 0; font-size: 14px; line-height: 1.5; color: #e1eed4; max-width: 560px; } .ds-banner-pill { padding: 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .14); font-size: 12px; } .ds-banner-action { min-height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #fff; background: #fff; color: #245500; font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; transition: background-color .15s ease, box-shadow .15s ease; } .ds-banner-action:hover { background: #eff5e9; border-color: #eff5e9; box-shadow: 0 12px 28px rgba(36, 85, 0, .26); } .ds-banner-action:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Sidebar Tab with Raised Disc",
+      "kind": "nav",
+      "refersTo": "nav-tab-active",
+      "description": "Sidebar tabs; the current tab's icon sits in the app's raised green disc.",
+      "html": "<nav class=\"ds-side\"><a class=\"ds-tab ds-tab-active\" href=\"#\"><span class=\"ds-tab-icon\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5\"/></svg></span>Dokyu</a><a class=\"ds-tab\" href=\"#\"><span class=\"ds-tab-icon\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z\"/></svg></span>Tulong</a></nav>",
+      "css": ".ds-side { width: 248px; padding: 16px 12px; background: #fff; border-right: 1px solid #e6ecf5; display: flex; flex-direction: column; gap: 4px; font-family: Inter, system-ui, sans-serif; } .ds-tab { min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; border-radius: 999px; text-decoration: none; font-size: 14px; color: #334155; transition: background .15s ease, color .15s ease; } .ds-tab-icon { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #5f6a7d; transition: background .2s cubic-bezier(.2, .7, .2, 1), color .2s ease, box-shadow .2s ease; } .ds-tab:hover { background: #f7faf4; color: #1a2336; } .ds-tab:hover .ds-tab-icon { color: #347800; } .ds-tab:focus-visible { outline: 2px solid #347800; outline-offset: 2px; } .ds-tab-active { background: #eff5e9; color: #245500; font-weight: 500; } .ds-tab-active .ds-tab-icon { background: #347800; color: #fff; box-shadow: 0 8px 20px rgba(52, 120, 0, .25); }"
+    },
+    {
+      "name": "Sub-function Pills",
+      "kind": "nav",
+      "refersTo": "subtab-active",
+      "description": "Pills under the banner; the active one is solid seal green.",
+      "html": "<nav class=\"ds-subtabs\"><a class=\"ds-subtab ds-subtab-active\" href=\"#\">Request queue</a><a class=\"ds-subtab\" href=\"#\">Services catalogue</a><a class=\"ds-subtab\" href=\"#\">Fees</a></nav>",
+      "css": ".ds-subtabs { display: flex; flex-wrap: wrap; gap: 8px; font-family: Inter, system-ui, sans-serif; } .ds-subtab { min-height: 32px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; text-decoration: none; font-size: 13px; background: #fff; color: #475569; border: 1px solid #e2e8f0; transition: background-color .15s ease, border-color .15s ease; } .ds-subtab:hover { background: #f7faf4; border-color: #c2dda8; color: #1a2336; } .ds-subtab:focus-visible { outline: 2px solid #347800; outline-offset: 2px; } .ds-subtab-active, .ds-subtab-active:hover { background: #347800; color: #fff; border-color: #347800; font-weight: 500; box-shadow: 0 8px 20px rgba(52, 120, 0, .25); }"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "chip",
+      "refersTo": "status-pill-green",
+      "description": "Dot-led status tags in the five tones; labels from the app's status list.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill ds-green\">Approved</span><span class=\"ds-pill ds-gold\">Pending Review</span><span class=\"ds-pill ds-blue\">Under Verification</span><span class=\"ds-pill ds-rose\">Rejected</span><span class=\"ds-pill ds-slate\">Draft</span></div>",
+      "css": ".ds-pills { display: flex; flex-wrap: wrap; gap: 8px; font-family: Inter, system-ui, sans-serif; } .ds-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; } .ds-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; } .ds-green { background: #e6f7ed; color: #1a7a45; } .ds-gold { background: #fff6e0; color: #8a5a00; } .ds-blue { background: #eef4ff; color: #1836a8; } .ds-rose { background: #ffe8e8; color: #b7393d; } .ds-slate { background: #f0f2f6; color: #475569; }"
+    },
+    {
+      "name": "Stat Tile",
+      "kind": "card",
+      "refersTo": "stat-tile",
+      "description": "A linked figure: soft green icon disc, tabular figure, muted caption; lifts on hover.",
+      "html": "<a class=\"ds-stat\" href=\"#\"><span class=\"ds-stat-chip\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m8 12 3 3 5-6\"/></svg></span><span><b>256</b><small>Awaiting verification</small></span></a>",
+      "css": ".ds-stat { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: #fff; border: 1px solid #e6ecf5; box-shadow: 0 4px 14px rgba(30, 53, 24, .06); color: #1a2336; text-decoration: none; font-family: Inter, system-ui, sans-serif; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; } .ds-stat:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(30, 53, 24, .08); border-color: #e1eed4; } .ds-stat:focus-visible { outline: 2px solid #347800; outline-offset: 2px; } .ds-stat-chip { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #eff5e9; color: #347800; } .ds-stat b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; } .ds-stat small { font-size: 12px; color: #5f6a7d; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "White field, 12px corners; seal-green border and soft ring on focus.",
+      "html": "<label class=\"ds-field\">Email or mobile number<input type=\"text\" placeholder=\"name@milagros.gov.ph\"></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; font: 400 13px Inter, system-ui, sans-serif; color: #475569; } .ds-field input { min-height: 36px; padding: 4px 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: #fff; color: #1a2336; font: 400 14px Inter, system-ui, sans-serif; caret-color: #347800; } .ds-field input:focus { outline: none; border-color: #347800; box-shadow: 0 0 0 3px rgba(52, 120, 0, .15); }"
+    },
+    {
+      "name": "Section Heading",
+      "kind": "custom",
+      "refersTo": "title",
+      "description": "App-style in-card section heading on the live dashboard: deep green with a short gold underline.",
+      "html": "<h3 class=\"ds-section\">Dokyu requests</h3>",
+      "css": ".ds-section { margin: 0; font: 600 16px Inter, system-ui, sans-serif; color: #245500; } .ds-section::after { content: ''; display: block; width: 28px; height: 3px; margin-top: 4px; border-radius: 999px; background: #ff9f16; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Other Side of the Same App",
+    "overview": "The portal is the staff side of the Milagros citizen app, and it looks like it. It turns down the usual admin look (navy rail, royal-blue buttons) and uses the app's seal palette instead: seal green for whatever staff can act on, deep green for the banner that opens every page, gold as a small warm accent, and pale, green-glowing paper behind white cards. The palette is a port of the mobile app's `lib/theme/app_colors.dart` (the `brand*` and `gold*` ramps from the official municipal seal) and `lib/theme/soft_widget.dart` (`SoftColors`: page, line, ink, muted, header glow, the verified, pending and danger inks and washes). If a value here and one in those files disagree, the app files are the origin, and the portal's `:root` in `src/styles.css` is what ships.\n\nThis is an Operate surface: queues, records and next steps, read at a glance on office desktops. The page is dense but soft. Every control is a pill, every card has generous 16px corners, shadows are faint and tinted green, and the type is one family (Inter) in three weights. The atmosphere comes from three places only: the green banner, the raised green disc on the current tab, and the glow in the top right of the page. Everything else stays quiet so that status pills carry the information.\n\nSpacing, type sizes, control heights, corners and page rules are defined in `docs/STYLE.md`, and `scripts/style-check.test.mjs` enforces them. This file adds the visual world on top of that scale and does not restate or override it.",
+    "keyCharacteristics": [
+      "Seal green (`brand`) for actions, links and the current tab, and for nothing decorative.",
+      "A deep-to-seal green banner on every page, with the page's main action as a white pill.",
+      "The current sidebar tab's icon sits in a raised green disc, as in the app's centre nav action.",
+      "Soft, green-tinted shadows. No grey or hard-offset depth.",
+      "Pill buttons, pill tabs, pill status tags; cards at 16px, banners at 22px.",
+      "Inter, weights 400/500/600 only."
+    ],
+    "rules": [
+      { "name": "The Seal Green Rule", "body": "`brand` marks what can be acted on or where you are: actions, links, the current tab. It is never a decorative fill.", "section": "colors" },
+      { "name": "The Blue Is a Status Rule", "body": "Processing blue appears only as the \"blue\" status tone. It is never a brand colour, a button, or an icon tile. A blue-toned avatar or stat icon is redrawn in the soft green disc (`brand-50` with `brand` or `brand-700`) because a person or a figure is not a status.", "section": "colors" },
+      { "name": "The Open Tone Map Rule", "body": "Live request lists use their own map (`requestTone` in `src/app/core/services-api.ts`). It differs from `STATUS_TONE`: for example, it shows \"Mark to Release\" and \"Open\" as blue and \"Cancelled\" and \"Closed\" as rose. The owner has not yet decided whether to align them. Do not resolve this in either direction without that decision, and do not add a third map.", "section": "colors" },
+      { "name": "The Three Weights Rule", "body": "Use 400 for reading, 500 for emphasis and active states, and 600 only for headings and large figures. No other weights.", "section": "typography" },
+      { "name": "The Green-Tinted Shadow Rule", "body": "Every shadow is cast from the green family (`rgba(30, 53, 24, …)` or the brand greens). There are no neutral-black drop shadows and no hard offset shadows.", "section": "elevation" },
+      { "name": "The Brand Shadow Follows Brand Fill Rule", "body": "The Brand shadow sits only under a surface filled with seal green. A white card never gets it.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** take every colour from the `:root` tokens in `src/styles.css`, which trace to the app's `app_colors.dart` and `soft_widget.dart`.",
+      "**Do** open every page with the green banner and put its main action there as a white pill.",
+      "**Do** show the current tab with the Raised Disc, and use only one disc at a time.",
+      "**Do** colour status pills only through `toneOf()` and `STATUS_TONE`, with labels from the app's status list.",
+      "**Do** keep shadows in the green-tinted vocabulary (Rest, Raised, Brand, Feature, Focus).",
+      "**Do** use spacing, type, control and corner values from `docs/STYLE.md` and never raw px.",
+      "**Do** fade the header glow to `rgba(221, 235, 206, 0)`."
+    ],
+    "donts": [
+      "**Don't** use processing blue (`processing`) as a brand, button, link or icon-tile colour. It is the \"blue\" status tone only.",
+      "**Don't** bring back the navy rail or royal-blue actions that this world replaced.",
+      "**Don't** draw the gold arc anywhere without a photo slot. Page banners don't carry it.",
+      "**Don't** fill large areas with gold or use gold as an action colour. Gold is a small accent on green or white.",
+      "**Don't** use neutral-black, grey or hard offset shadows.",
+      "**Don't** use a weight other than 400, 500 or 600, or a typeface other than Inter.",
+      "**Don't** align `requestTone` with `STATUS_TONE` (or the reverse) without the owner's decision.",
+      "**Don't** put uppercase letter-spaced labels above headings. Uppercase tracking is only for the sidebar group toggles."
+    ]
+  }
+}

@@ -47,17 +47,23 @@ Touch sizes apply on devices with a coarse pointer, so targets stay finger-sized
 
 | Token | Size | Use |
 |---|---|---|
-| `--r-sm` | 6px | Small tiles, highlights |
-| `--r-md` | 8px | Buttons, inputs, list rows |
-| `--r-lg` | 12px | Cards, banners, panels |
+| `--r-sm` | 8px | Small tiles, highlights |
+| `--r-md` | 12px | Inputs, list rows |
+| `--r-lg` | 16px | Cards, panels |
+| `--r-xl` | 22px | Banners, the ID card, summary panels |
+| `--r-pill` | 999px | Buttons, pills, tabs, the search box |
 
-Pills and avatars are fully round.
+Buttons, pills and avatars are fully round, as in the mobile app.
 
 ## Layout rules
 
 - Cards are 16px inside, 12px apart.
 - A page is: banner, sub-function pills, four figures, toolbar, content, each 12px apart.
-- Colours are the tokens at the top of `src/styles.css`; do not add new ones.
+- Colours are the tokens at the top of `src/styles.css`; do not add new ones. They are the mobile app's palette
+  (`lib/theme/app_colors.dart`, `soft_widget.dart`): seal green for actions, links and the current tab; gold only
+  as an accent; the app's processing blue only as the "blue" status tone, never as a brand colour. (The live request
+  lists still use their own tone map, `requestTone` in `core/services-api.ts`; aligning it with `STATUS_TONE` is open.)
+- Each page opens on the green banner (`--banner`). Depth is the app's soft, green-tinted shadow (`--shadow-*`).
 
 ## Page rules (owner, 2026-10-03)
 

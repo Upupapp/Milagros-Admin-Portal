@@ -82,7 +82,7 @@ import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
     .eyebrow {
       font-size: var(--fs-xs);
       font-weight: 700;
-      color: var(--blue-800);
+      color: var(--brand-700);
     }
     code {
       word-break: break-word;

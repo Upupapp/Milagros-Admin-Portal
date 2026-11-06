@@ -6,9 +6,9 @@ export const LIST_STYLES = `
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
   .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
-  .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
-  .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
-  .link { padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; cursor: pointer; text-align: left; } .link:hover { color: var(--blue); }
+  .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+  .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
+  .link { padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; cursor: pointer; text-align: left; } .link:hover { color: var(--brand); }
   td { color: var(--slate); font-size: var(--fs-sm); }
 `;
 

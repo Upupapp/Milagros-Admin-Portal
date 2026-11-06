@@ -70,10 +70,10 @@ import { Icon } from '../core/ui';
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .big { position: relative; display: flex; align-items: center; color: var(--muted); } .big app-icon { position: absolute; left: 14px; }
-    .big input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-lg); border: 1px solid var(--blue-100); background: var(--paper); color: var(--ink); font-size: var(--fs-lg); }
-    .chipb { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; } .chipb.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
+    .big input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-lg); border: 1px solid var(--brand-100); background: var(--paper); color: var(--ink); font-size: var(--fs-lg); }
+    .chipb { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; } .chipb.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .hit { width: 100%; min-height: var(--ctl-lg); display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) var(--s-2); border: 0; border-radius: var(--r-md); background: transparent; text-align: left; text-decoration: none; color: var(--ink); cursor: pointer; transition: background .15s ease; } .hit:hover { background: var(--paper); }
-    .hit app-icon { color: var(--blue); } .hit b { display: block; font-size: var(--fs-md); font-weight: 500; } .hit small { display: block; font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+    .hit app-icon { color: var(--brand); } .hit b { display: block; font-size: var(--fs-md); font-weight: 500; } .hit small { display: block; font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
     .m { background: var(--gold-50); color: var(--gold-800); border-radius: 3px; }
   `,
 })

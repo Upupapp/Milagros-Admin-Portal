@@ -70,7 +70,7 @@ import { NotHere } from './not-here';
   styles: [`
     .none { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--paper); border-bottom: 1px dashed #cbd5e1; } .none span { font-size: var(--fs-xs); color: var(--muted); }
     .phone { flex: 0 1 340px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); overflow: hidden; display: flex; flex-direction: column; }
-    .bar { padding: var(--s-2) var(--s-3); background: var(--navy); color: var(--white); font-size: var(--fs-sm); font-weight: 500; }
+    .bar { padding: var(--s-2) var(--s-3); background: var(--brand-700); color: var(--white); font-size: var(--fs-sm); font-weight: 500; }
     .phone img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
     .in { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); }
     .in h2 { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }

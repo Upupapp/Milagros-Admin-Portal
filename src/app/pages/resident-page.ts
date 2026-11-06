@@ -22,7 +22,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
-        <span class="avatar" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg); background: var(--navy-700); color: var(--gold)">{{ initialsOf(r.name) }}</span>
+        <span class="avatar" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg); background: var(--brand); color: var(--white)">{{ initialsOf(r.name) }}</span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>{{ r.name }}</h1>
           <p>{{ r.status === 'Verified' ? r.id : 'No Resident ID yet' }} · Brgy. {{ r.barangay }} · joined {{ r.joined }} · profile {{ r.completeness }}% complete</p>

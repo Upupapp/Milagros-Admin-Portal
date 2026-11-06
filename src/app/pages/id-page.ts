@@ -44,7 +44,7 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
                 <div class="head"><span>Municipality of Milagros, Masbate</span><b>Resident Digital ID</b></div>
                 @if (!back()) {
                   <div class="wrap" style="gap: var(--s-3); align-items: center; flex-wrap: nowrap">
-                    <span class="avatar tone-navy" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(r.name) }}</span>
+                    <span class="avatar tone-brand" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(r.name) }}</span>
                     <dl class="mini"><div><dt>Name</dt><dd>{{ r.name }}</dd></div><div><dt>Resident ID</dt><dd>{{ r.card.number }}</dd></div>@if (template.on('barangay')) { <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div> }@if (template.on('until')) { <div><dt>Valid until</dt><dd>{{ r.card.until }}</dd></div> }@if (template.on('birthday')) { <div><dt>Birthday</dt><dd>{{ r.birthdate }}</dd></div> }@if (template.on('blood')) { <div><dt>Blood type</dt><dd>Chosen by the resident</dd></div> }</dl>
                   </div>
                 } @else {
@@ -107,12 +107,12 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
     }
   `,
   styles: [`
-    .idcard { display: flex; flex-direction: column; gap: var(--s-3); max-width: 440px; padding: var(--s-4); border-radius: var(--r-lg); background: var(--navy); color: var(--white); }
+    .idcard { display: flex; flex-direction: column; gap: var(--s-3); max-width: 440px; padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); }
     .idcard.dim { opacity: .65; }
-    .head { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--blue-200); } .head b { font-size: var(--fs-lg); font-weight: 600; color: var(--gold); }
-    .mini { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-3); flex: 1; } .mini dt { font-size: var(--fs-xs); color: var(--blue-200); } .mini dd { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
-    .qr { flex: none; display: flex; align-items: center; justify-content: center; width: var(--ctl-xl); height: var(--ctl-xl); border-radius: var(--r-md); background: var(--white); color: var(--navy); }
-    .foot { font-size: var(--fs-xs); color: var(--blue-200); }
+    .head { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--brand-200); } .head b { font-size: var(--fs-lg); font-weight: 600; color: var(--gold); }
+    .mini { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-3); flex: 1; } .mini dt { font-size: var(--fs-xs); color: var(--brand-200); } .mini dd { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+    .qr { flex: none; display: flex; align-items: center; justify-content: center; width: var(--ctl-xl); height: var(--ctl-xl); border-radius: var(--r-md); background: var(--white); color: var(--brand-700); }
+    .foot { font-size: var(--fs-xs); color: var(--brand-200); }
     .off { opacity: .5; pointer-events: none; }
   `],
 })

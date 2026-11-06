@@ -77,11 +77,11 @@ import { PageFrame } from './page-frame';
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     input, textarea { padding: var(--s-2) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; font-size: var(--fs-md); line-height: 1.5; color: var(--ink); } input { min-height: var(--ctl); } textarea { resize: vertical; }
-    .opt { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; } .opt.on { border-color: var(--blue); background: var(--blue-50); color: var(--blue-800); font-weight: 500; }
-    .tag { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tag.on { border-color: var(--blue); background: var(--blue); color: var(--white); }
-    .preview { flex: 1 1 300px; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--radius); background: var(--navy); color: var(--white); } .preview h2 { font-size: var(--fs-lg); font-weight: 600; }
+    .opt { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; } .opt.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .tag { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tag.on { border-color: var(--brand); background: var(--brand); color: var(--white); }
+    .preview { flex: 1 1 300px; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); } .preview h2 { font-size: var(--fs-lg); font-weight: 600; }
     .alert { display: flex; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); } .alert img { border-radius: var(--r-md); flex: none; }
-    .dim { font-size: var(--fs-xs); color: var(--blue-200); }
+    .dim { font-size: var(--fs-xs); color: var(--brand-200); }
   `,
 })
 export class Broadcasts {

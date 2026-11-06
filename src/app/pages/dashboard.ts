@@ -20,17 +20,17 @@ const sample = (pop: number) => ({
   template: `
     <section class="hero rise">
       <svg class="rings" viewBox="0 0 600 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-        <circle cx="520" cy="30" r="150" fill="none" stroke="#1D47D6" stroke-width="1.2" opacity=".55" />
-        <circle cx="520" cy="30" r="105" fill="none" stroke="#2F62F5" stroke-width="1.2" opacity=".45" />
-        <circle class="orbit" cx="520" cy="30" r="62" fill="none" stroke="#F2D24F" stroke-width="2" stroke-dasharray="6 12" opacity=".8" />
-        <path d="M0 210 C 120 170, 220 240, 340 200 S 520 190, 600 215 L 600 240 L 0 240 Z" fill="#12203F" />
+        <circle class="halo" cx="560" cy="10" r="190" />
+        <circle class="halo" cx="560" cy="10" r="120" />
+        <path class="arc" d="M445 250 C 478 160, 532 104, 606 82" />
+        <path class="wave" d="M0 214 C 120 176, 230 240, 350 204 S 520 192, 600 218 L 600 240 L 0 240 Z" />
       </svg>
       <div class="stack" style="flex: 1 1 360px; gap: var(--s-3)">
         <span class="pill plain note">Counts are samples. Barangay names and populations are real.</span>
         <div class="stack" style="gap: var(--s-1)">
-          <span style="font-size: var(--fs-md); color: var(--gold)">Hamos sa Milagros!</span>
+          <span style="font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1.15; color: var(--gold-300)">Hamos sa Milagros!</span>
           <h1>{{ title() }}</h1>
-          <span style="font-size: var(--fs-md); color: var(--blue-200)">{{ subtitle() }}</span>
+          <span style="font-size: var(--fs-md); color: var(--brand-100)">{{ subtitle() }}</span>
         </div>
         <div class="wrap" style="gap: var(--s-2)">
           @for (a of actions(); track a.label) {
@@ -44,7 +44,7 @@ const sample = (pop: number) => ({
         <div class="float rise d3">
           <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
             <circle cx="23" cy="23" r="18" fill="none" stroke="#E2E8F0" stroke-width="6" />
-            <circle cx="23" cy="23" r="18" fill="none" stroke="#1D47D6" stroke-width="6" stroke-linecap="round" [attr.stroke-dasharray]="ring()" transform="rotate(-90 23 23)" />
+            <circle cx="23" cy="23" r="18" fill="none" stroke="#347800" stroke-width="6" stroke-linecap="round" [attr.stroke-dasharray]="ring()" transform="rotate(-90 23 23)" />
           </svg>
           <div><b>{{ share() }}%</b><span class="muted">of residents use the app</span></div>
         </div>
@@ -75,13 +75,13 @@ const sample = (pop: number) => ({
       <section class="card stack rise d2" style="flex: 999 1 460px; min-width: 0; gap: var(--s-2)" aria-labelledby="trend-h">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
           <h2 id="trend-h">Requests this week</h2>
-          <span class="wrap muted" style="gap: var(--s-3)"><span class="key" style="--c: var(--blue)">Dokyu</span><span class="key" style="--c: var(--gold-600)">Tulong</span></span>
+          <span class="wrap muted" style="gap: var(--s-3)"><span class="key" style="--c: var(--brand)">Dokyu</span><span class="key" style="--c: var(--gold-600)">Tulong</span></span>
         </div>
         <svg viewBox="0 0 700 180" preserveAspectRatio="none" role="img" aria-label="Line chart of Dokyu and Tulong requests per day this week, sample data" style="width: 100%; height: 180px; display: block">
           <path d="M0 45H700M0 90H700M0 135H700" stroke="#F1F5F9" fill="none" />
-          <path [attr.d]="trend().area" fill="#EEF4FF" />
-          <path class="draw" [attr.d]="trend().dokyu" fill="none" stroke="#1D47D6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-          <path class="draw" [attr.d]="trend().tulong" fill="none" stroke="#D9A91B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+          <path [attr.d]="trend().area" fill="#EFF5E9" />
+          <path class="draw" [attr.d]="trend().dokyu" fill="none" stroke="#347800" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+          <path class="draw" [attr.d]="trend().tulong" fill="none" stroke="#B48414" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
         </svg>
         <div class="days muted"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       </section>
@@ -144,7 +144,7 @@ const sample = (pop: number) => ({
           @for (b of rows(); track b.name) {
             <button type="button" class="brgy lift" [class.on]="b.name === access.scopeFilter()" (click)="choose(b.name)">
               <span class="wrap" style="align-items: center; gap: var(--s-1); flex-wrap: nowrap"><app-icon name="pin" [size]="14" /><b>{{ b.name }}</b></span>
-              <span class="track"><span class="grow" [style.width.%]="b.pct" style="background: var(--blue-300)"></span></span>
+              <span class="track"><span class="grow" [style.width.%]="b.pct" style="background: var(--brand-300)"></span></span>
               <span class="muted">{{ b.pop }} people · {{ b.residents }} on the app · {{ b.open }} open</span>
             </button>
           }
@@ -154,18 +154,19 @@ const sample = (pop: number) => ({
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-4); }
-    .hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-lg); background: var(--navy); color: var(--white); }
+    .hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); }
     .hero > *:not(.rings) { position: relative; } .rings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .hero h1 { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1.15; }
-    .note { align-self: flex-start; background: var(--navy-700); color: var(--blue-100); font-weight: 400; white-space: normal; }
+    .hero h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; line-height: 1.2; }
+    .note { align-self: flex-start; background: var(--on-brand-soft); color: var(--white); font-weight: 400; white-space: normal; }
     .hero > div { min-width: 0; }
     @media (max-width: 760px) { .hero { padding: var(--s-4); } .hero h1 { font-size: var(--fs-2xl); } .float { left: 8px; bottom: -10px; } }
-    .btn.ghost { border-color: var(--navy-600); background: var(--navy-800); color: var(--white); } .btn.ghost app-icon { color: var(--blue-300); }
-    .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: var(--r-lg); height: 168px; border: 3px solid var(--navy-600); } .photo .none { display: flex; align-items: center; justify-content: center; background: var(--navy-700, #1e293b); border-style: dashed; } .photo .none span { font-size: var(--fs-xs); color: #cbd5e1; } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: 0 12px 28px rgba(0, 0, 0, .25); } .float b { display: block; font-size: var(--fs-lg); font-weight: 600; }
+    .hero .btn.gold { border-color: var(--white); background: var(--white); color: var(--brand-700); } .hero .btn.gold:hover { background: var(--brand-50); }
+    .btn.ghost { border-color: var(--on-brand-line); background: var(--on-brand-soft); color: var(--white); } .btn.ghost:hover { background: var(--on-brand-line); border-color: var(--on-brand-line); } .btn.ghost app-icon { color: var(--brand-200); }
+    .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: var(--r-lg); height: 168px; border: 3px solid var(--on-brand-line); } .photo .none { display: flex; align-items: center; justify-content: center; background: var(--on-brand-soft); border-style: dashed; } .photo .none span { font-size: var(--fs-xs); color: var(--brand-100); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-feature); } .float b { display: block; font-size: var(--fs-lg); font-weight: 600; }
     .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
-    .views button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; }
-    .views button.on { background: var(--navy); border-color: var(--navy); color: var(--white); font-weight: 500; } .views .clear { border-color: var(--blue-100); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-sm); }
+    .views button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; }
+    .views button.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); } .views .clear { border-color: var(--brand-100); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); }
     a.kpi { text-decoration: none; color: var(--ink); } a.kpi.plain, .legend.plain, .stage.plain { pointer-events: none; }
     .legend, .stage, .rec { text-decoration: none; color: var(--ink); } .legend { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl-sm); padding: 0 var(--s-1); border-radius: var(--r-md); } .legend b { font-weight: 500; }
     .legend:hover, .stage:hover, .rec:hover { background: var(--paper); }
@@ -173,14 +174,14 @@ const sample = (pop: number) => ({
     .rec { display: flex; align-items: center; gap: var(--s-2); border-radius: var(--r-md); }
     .more { font-size: var(--fs-sm); text-decoration: none; }
     .brgys { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s-2); }
-    .brgy { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-align: left; cursor: pointer; } .brgy b { font-size: var(--fs-md); font-weight: 500; } .brgy app-icon { color: var(--blue); } .brgy.on { border-color: var(--blue); background: var(--blue-50); }
+    .brgy { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-align: left; cursor: pointer; } .brgy b { font-size: var(--fs-md); font-weight: 500; } .brgy app-icon { color: var(--brand); } .brgy.on { border-color: var(--brand); background: var(--brand-50); }
     .kpi { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); } .kpi b { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1; }
     .key { display: flex; align-items: center; gap: var(--s-1); } .key::before { content: ''; width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
     .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
     .sq { width: 10px; height: 10px; border-radius: 3px; flex: none; }
     .ok { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green); font-size: var(--fs-sm); }
-    .pick { min-height: var(--ctl); padding: 0 var(--s-1); border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: var(--s-2); } .pick app-icon { color: var(--blue); }
-    tr.on { background: var(--blue-50); }
+    .pick { min-height: var(--ctl); padding: 0 var(--s-1); border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: var(--s-2); } .pick app-icon { color: var(--brand); }
+    tr.on { background: var(--brand-50); }
   `,
 })
 export class Dashboard {
@@ -252,7 +253,7 @@ export class Dashboard {
 
   protected readonly pipeline = computed(() => {
     const base = this.totals().dokyu + this.totals().tulong;
-    const stages: [string, number, string][] = [['Submitted', 0.22, '#8AB0FF'], ['Under Verification', 0.34, '#2F62F5'], ['Under Review', 0.12, '#D9A91B'], ['Approved', 0.1, '#1836A8'], ['Mark to Release', 0.14, '#047857'], ['Released this week', 0.3, '#047857']];
+    const stages: [string, number, string][] = [['Submitted', 0.22, '#8AB0FF'], ['Under Verification', 0.34, '#2F62F5'], ['Under Review', 0.12, '#B48414'], ['Approved', 0.1, '#1836A8'], ['Mark to Release', 0.14, '#047857'], ['Released this week', 0.3, '#047857']];
     const values = stages.map(([, f]) => Math.round(base * f));
     const max = Math.max(1, ...values);
     const queue = this.link('dokyu', 'request-queue');
@@ -274,7 +275,7 @@ export class Dashboard {
     return { dokyu: line(dk), tulong: line(tl), area: line(dk) + ' L650 180 L50 180 Z' };
   });
 
-  private readonly parts = computed<[string, number, string][]>(() => [['Dokyu', this.totals().dokyu, '#1D47D6'], ['Tulong', this.totals().tulong, '#D9A91B'], ['Verification', this.totals().verif, '#8AB0FF']]);
+  private readonly parts = computed<[string, number, string][]>(() => [['Dokyu', this.totals().dokyu, '#347800'], ['Tulong', this.totals().tulong, '#B48414'], ['Verification', this.totals().verif, '#A1C879']]);
   protected readonly mix = computed(() => {
     const c = 2 * Math.PI * 44;
     const whole = Math.max(1, this.parts().reduce((t, p) => t + p[1], 0));

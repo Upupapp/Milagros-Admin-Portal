@@ -136,7 +136,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-1); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
-    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .opt input { width: 18px; height: 18px; accent-color: var(--blue); }
+    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .opt input { width: 18px; height: 18px; accent-color: var(--brand); }
     .brgys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-1) var(--s-3); max-height: 220px; overflow: auto; }
   `,
 })

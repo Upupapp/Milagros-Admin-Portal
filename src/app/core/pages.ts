@@ -181,10 +181,10 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'settings', sub: 'Branding',
     desc: 'The name and colours used across the app and this portal. The seal is government insignia and must not imply endorsement.',
-    stats: [['App name', 'Milagros', 'tag', 'blue'], ['Product name', 'Milagros, Masbate Mobile', 'layout', 'gold'], ['Colours', '4', 'image', 'green'], ['Typeface', 'Plus Jakarta Sans', 'doc', 'slate']],
+    stats: [['App name', 'Milagros', 'tag', 'blue'], ['Product name', 'Milagros, Masbate Mobile', 'layout', 'gold'], ['Colours', '4', 'image', 'green'], ['Typeface', 'Inter', 'doc', 'slate']],
     title: 'Names and colours',
     cols: [{ head: 'Setting', key: 'k', type: 'bold' }, { head: 'Value', key: 'v', type: 'text' }, { head: 'Used for', key: 'use', type: 'muted' }],
-    rows: [['Launcher name', 'Milagros', 'Under the app icon'], ['Product name', 'Milagros, Masbate Mobile', 'Store listing and About'], ['Brand line', 'Munisipalidad ng Milagros, Masbate', 'Welcome screens'], ['Greeting', 'Hamos sa Milagros!', 'Home banner and posters'], ['Navy', '#0B1730', 'Sidebar, banners, headings'], ['Blue', '#1D47D6', 'Buttons, links, charts'], ['Gold', '#F2D24F', 'Highlights and accents'], ['Paper', '#F6F8FB', 'Page background']],
+    rows: [['Launcher name', 'Milagros', 'Under the app icon'], ['Product name', 'Milagros, Masbate Mobile', 'Store listing and About'], ['Brand line', 'Munisipalidad ng Milagros, Masbate', 'Welcome screens'], ['Greeting', 'Hamos sa Milagros!', 'Home banner and posters'], ['Seal green', '#347800', 'Buttons, links, the current tab'], ['Deep green', '#245500', 'Banners and the ID card'], ['Gold', '#FF9F16', 'Highlights and accents'], ['Page', '#F4F6FA', 'Page background']],
     note: 'The seal comes from the LGU website. Confirm with the LGU before any public release.', rowAction: 'Edit',
   },
 ];

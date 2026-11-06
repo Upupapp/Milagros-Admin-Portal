@@ -105,7 +105,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
     }
   `,
   styles: [`
-    .photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); min-height: 160px; max-width: 320px; border-radius: var(--r-lg); border: 2px dashed var(--blue-200); background: var(--blue-50); color: var(--blue-800); font-size: var(--fs-md); text-align: center; padding: var(--s-3); }
+    .photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); min-height: 160px; max-width: 320px; border-radius: var(--r-lg); border: 2px dashed var(--brand-200); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-md); text-align: center; padding: var(--s-3); }
     .photo.round { border-radius: 50%; width: 180px; min-height: 180px; } .photo small { font-size: var(--fs-xs); color: var(--muted); }
     
   `],

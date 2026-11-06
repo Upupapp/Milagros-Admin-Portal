@@ -1,7 +1,7 @@
 .map-layout { display:grid; grid-template-columns:minmax(160px,1fr) minmax(0,3fr); gap:var(--s-3); }
 .map-layout > * { min-width:0; }
 .map-choice { text-align:left; }
-.map-choice[aria-pressed=true] { border-color:var(--blue-600); }
+.map-choice[aria-pressed=true] { border-color:var(--brand-600); }
 .point-map { position:relative; width:100%; aspect-ratio:3/2; overflow:hidden; border:1px solid var(--line); border-radius:var(--r-md); }
 .point-map svg { display:block; width:100%; height:100%; }
 .map-background { fill:#e8edf4; }

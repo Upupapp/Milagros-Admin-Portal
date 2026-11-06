@@ -6,7 +6,7 @@
 .media-list article { min-width: 0; overflow-wrap: anywhere; }
 .steps { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: 0; list-style: none; }
 .steps li { padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-md); }
-.steps [aria-current=step] { background: var(--blue-50); border-color: var(--blue); }
+.steps [aria-current=step] { background: var(--brand-50); border-color: var(--brand); }
 .dependency { border-left: 3px solid var(--gold-600); padding-left: var(--s-3); }
 .operation-table { min-width: 760px; }
 input[type=file] { white-space: normal; }

@@ -127,11 +127,11 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .more { margin-top: var(--s-2); }
-    tr.picked td { background: var(--blue-50); }
+    tr.picked td { background: var(--brand-50); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
     .upd { margin-left: var(--s-1); }
-    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .opt input { width: 18px; height: 18px; accent-color: var(--blue); }
+    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .opt input { width: 18px; height: 18px; accent-color: var(--brand); }
     .brgys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-1) var(--s-3); max-height: 260px; overflow: auto; padding: var(--s-1) 0; }
   `,
 })

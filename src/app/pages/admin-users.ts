@@ -20,7 +20,7 @@ import { PageFrame } from './page-frame';
           <tbody>
             @for (r of rows(); track r.id) {
               <tr>
-                <td><span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar" [class]="'avatar tone-' + (r.superAdmin ? 'navy' : 'blue')">{{ r.initials }}</span><span style="font-weight: 500">{{ r.name }}</span></span></td>
+                <td><span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar" [class]="'avatar tone-' + (r.superAdmin ? 'brand' : 'brand-soft')">{{ r.initials }}</span><span style="font-weight: 500">{{ r.name }}</span></span></td>
                 <td style="color: var(--slate)">{{ r.role }}</td>
                 <td><span class="pill plain" [class]="'pill plain tone-' + (r.lgu ? 'gold' : 'blue')"><app-icon name="pin" [size]="12" />{{ r.scope }}</span></td>
                 <td><span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="track" style="width: 56px"><span class="grow" [style.width.%]="r.pct"></span></span><span style="color: var(--slate)">{{ r.tabs }} of 14</span></span></td>

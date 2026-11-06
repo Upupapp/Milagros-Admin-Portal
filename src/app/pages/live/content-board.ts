@@ -172,7 +172,7 @@ const PAGE = 50;
     .upload { display: flex; flex-direction: column; gap: var(--s-1); }
     h3 { font-size: var(--fs-sm); font-weight: 600; }
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
-    tr.picked td { background: var(--blue-50); }
+    tr.picked td { background: var(--brand-50); }
     .upd { margin-left: var(--s-1); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
