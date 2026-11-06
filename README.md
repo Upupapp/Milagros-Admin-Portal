@@ -64,6 +64,10 @@ runs only `npm run build`; cancels deploy previews and branch deploys; skips a b
 documentation changed (`scripts/netlify-ignore.mjs`, which builds whenever it is unsure); and caches the
 hashed files for good while keeping `index.html` fresh.
 
+The deployed portal calls `/api/v1` on its own site, and `netlify.toml` forwards `/api/*` to the staging backend
+(`milagros-api.staging.lguids.com.ph`), so the browser never makes a cross-origin call. Staging signs staff in
+with Firebase: only accounts created there work, not the local demo logins.
+
 There is no CI. `scripts/hooks/pre-push` is the gate.
 
 Open items: [PENDING.md](PENDING.md).
