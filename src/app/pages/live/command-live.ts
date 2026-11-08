@@ -23,7 +23,7 @@ interface UploadJob{id:string;file:File;stage:'assessment'|'response'|'closure';
 /** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
 export const COMMAND_FIELD_LABELS:Record<string,FieldLabels>={
  validate:{'/triage/decision':'Triage decision','/triage/severity':'Reviewed severity','/triage/source':'Triage source','/triage/notes':'Private triage notes','/triage/duplicate_of':'Canonical duplicate incident ID',
-  '/triage/requirements/*/capability':'Required capability {n}','/triage/requirements/*/quantity':'Required quantity {n}','/triage/requirements/*/unit':'Required unit {n}',
+  '/triage/requirements':'Required capability','/triage/requirements/*/capability':'Required capability {n}','/triage/requirements/*/quantity':'Required quantity {n}','/triage/requirements/*/unit':'Required unit {n}',
   '/triage/location_reviewed':'Reviewed location_reviewed','/triage/source_checked':'Reviewed source_checked','/triage/needs_reviewed':'Reviewed needs_reviewed','/triage/duplicates_checked':'Reviewed duplicates_checked'},
  dispatch:{'/lead_person_id':'Assignment lead from selected canonical roster','/instructions':'Dispatch instructions','/proposed_destination':'Proposed destination (unconfirmed)','/reason':'Unstarted dispatch cancellation reason'},
  response:{'/action':'Response action','/occurred_at':'Response occurred (PHT)','/people':'Response people (blank unknown)','/notes':'Private response evidence / notes','/public_message':'Citizen-safe response message (optional)',

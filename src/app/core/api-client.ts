@@ -106,10 +106,14 @@ function plainProblem(message: string): string {
   return /^[A-Z][a-z]/.test(m) ? m.charAt(0).toLowerCase() + m.slice(1) : m;
 }
 
+/** Codes whose `details[]` name form fields as `{path, message}`: schema validation, and the command triage checks. */
+const FIELD_DETAIL_CODES = ['VALIDATION_FAILED', 'TRIAGE_EVIDENCE_REQUIRED', 'DUPLICATE_REVIEW_REQUIRED'];
+
 /**
  * A clean sentence for any error the portal shows: known codes get the portal's copy, the rest name their code.
- * Pass the form's {@link FieldLabels} to have a `VALIDATION_FAILED` name each field by its visible label
- * ("Some details need fixing. Private triage notes: fill this in."); without them the first problem is shown as sent.
+ * Pass the form's {@link FieldLabels} to have a `VALIDATION_FAILED`, or a triage check that lists its missing items,
+ * name each field by its visible label ("Some details need fixing. Private triage notes: fill this in."). Without
+ * labels, or when no path has one, the message is the same as before.
  */
 export function describeError(err: unknown, labels?: FieldLabels): string {
   if (!(err instanceof ApiError)) return 'Something went wrong. Try again.';
@@ -117,13 +121,12 @@ export function describeError(err: unknown, labels?: FieldLabels): string {
     const s = err.retryAfter && err.retryAfter > 0 ? err.retryAfter : 60;
     return `Too many tries. Wait ${s} ${s === 1 ? 'second' : 'seconds'} and try again.`;
   }
+  if (labels && FIELD_DETAIL_CODES.includes(err.code)) {
+    const named = fieldProblems(err).flatMap((p) => { const label = fieldLabel(p.path, labels); return label ? [label + ': ' + plainProblem(p.message) + '.'] : []; });
+    if (named.length) return [COPY['VALIDATION_FAILED'], ...new Set(named)].slice(0, 6).join(' ');
+  }
   if (err.code === 'VALIDATION_FAILED') {
-    const problems = fieldProblems(err);
-    const named = labels
-      ? problems.flatMap((p) => { const label = fieldLabel(p.path, labels); return label ? [label + ': ' + plainProblem(p.message) + '.'] : []; })
-      : [];
-    if (named.length) return [COPY['VALIDATION_FAILED'], ...new Set(named)].slice(0, 4).join(' ');
-    const first = problems[0];
+    const first = fieldProblems(err)[0];
     if (first) return COPY['VALIDATION_FAILED'] + ' ' + first.message + '.';
   }
   if (!COPY[err.code] && err.status >= 500) return `Something went wrong on the server (${err.code}). Try again in a moment.`;

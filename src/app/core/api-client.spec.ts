@@ -168,6 +168,18 @@ describe('the API client', () => {
     expect(fieldLabel('', labels)).toBeNull();
   });
 
+  it('names the missing triage items of TRIAGE_EVIDENCE_REQUIRED and DUPLICATE_REVIEW_REQUIRED when labels are given', () => {
+    const labels = { '/triage/location_reviewed': 'Reviewed location_reviewed', '/triage/requirements': 'Required capability', '/triage/duplicates_checked': 'Reviewed duplicates_checked' };
+    const evidence = new ApiError(400, 'TRIAGE_EVIDENCE_REQUIRED', 'Before validating: confirm the location was reviewed; add at least one capability requirement', [
+      { path: '/triage/location_reviewed', message: 'Confirm the location was reviewed' }, { path: '/triage/requirements', message: 'Add at least one capability requirement' },
+    ]);
+    expect(describeError(evidence, labels)).toBe('Some details need fixing. Reviewed location_reviewed: confirm the location was reviewed. Required capability: add at least one capability requirement.');
+    const dup = new ApiError(400, 'DUPLICATE_REVIEW_REQUIRED', 'Confirm duplicates were checked before recording triage', [{ path: '/triage/duplicates_checked', message: 'Confirm duplicates were checked' }]);
+    expect(describeError(dup, labels)).toBe('Some details need fixing. Reviewed duplicates_checked: confirm duplicates were checked.');
+    // Without labels the server's sentence is shown, as before.
+    expect(describeError(dup)).toBe('Confirm duplicates were checked before recording triage (DUPLICATE_REVIEW_REQUIRED)');
+  });
+
   it('reads Retry-After on a 429', async () => {
     const api = client();
     s = stub(429, { error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { 'retry-after': '42' });
