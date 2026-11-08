@@ -7,14 +7,47 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
-import { Broadcast, POLL_MAX, POLL_MIN, manilaDateTime, manilaToIso, nextDelay, phaseOf } from './broadcasts-live';
+import { Broadcast, BroadcastProgress, POLL_MAX, POLL_MIN, isActive, manilaDateTime, manilaToIso, nextDelay, phaseOf, progressText } from './broadcasts-live';
 
 describe('broadcast helpers', () => {
   const b = (o: Partial<Broadcast>) => ({ status: 'Scheduled', scheduled_at: '2026-10-04T12:00:00.000Z', ...o }) as Broadcast;
-  it('shows a Scheduled broadcast past its time as Sending (no chunk progress on the server)', () => {
-    expect(phaseOf(b({}), Date.parse('2026-10-04T12:00:01Z'))).toBe('Sending');
-    expect(phaseOf(b({}), Date.parse('2026-10-04T11:59:00Z'))).toBe('Scheduled');
+  const pr = (o: Partial<BroadcastProgress>) => ({ status: 'sending', total: 0, sent: 0, skipped: 0, failed: 0, pending: 0, chunks_total: 0, chunks_done: 0, chunks_failed: 0, percent: 0, ...o }) as BroadcastProgress;
+  const before = Date.parse('2026-10-04T11:59:00Z');
+  const after = Date.parse('2026-10-04T12:00:01Z');
+  it('without progress (older replies), shows a Scheduled broadcast past its time as Sending', () => {
+    expect(phaseOf(b({}), after)).toBe('Sending');
+    expect(phaseOf(b({}), before)).toBe('Scheduled');
     expect(phaseOf(b({ status: 'Sent' }))).toBe('Sent');
+    expect(phaseOf(b({ status: 'Cancelled' }))).toBe('Cancelled');
+  });
+  it('with progress, follows the server: done is Sent, cancelled is Cancelled, sending is Sending, queued goes by the time', () => {
+    expect(phaseOf(b({ progress: pr({ status: 'done' }) }), before)).toBe('Sent');
+    expect(phaseOf(b({ progress: pr({ status: 'cancelled' }) }), after)).toBe('Cancelled');
+    expect(phaseOf(b({ progress: pr({ status: 'sending' }) }), before)).toBe('Sending');
+    expect(phaseOf(b({ progress: pr({ status: 'queued' }) }), after)).toBe('Sending');
+    expect(phaseOf(b({ progress: pr({ status: 'queued' }) }), before - 3_600_000)).toBe('Scheduled');
+  });
+  it('counts a broadcast as active while it is queued or sending and due within a minute', () => {
+    const hourBefore = before - 3_600_000;
+    expect(isActive(b({ progress: pr({ status: 'sending' }) }), after)).toBe(true);
+    expect(isActive(b({ progress: pr({ status: 'queued' }) }), after)).toBe(true);
+    expect(isActive(b({ progress: pr({ status: 'queued' }) }), before)).toBe(true); // due in a minute
+    expect(isActive(b({ progress: pr({ status: 'queued' }) }), hourBefore)).toBe(false);
+    expect(isActive(b({ progress: pr({ status: 'done' }) }), after)).toBe(false);
+    expect(isActive(b({ status: 'Scheduled', progress: pr({ status: 'cancelled' }) }), after)).toBe(false);
+    // Without progress: a Scheduled one due within a minute.
+    expect(isActive(b({}), after)).toBe(true);
+    expect(isActive(b({}), hourBefore)).toBe(false);
+    expect(isActive(b({ status: 'Sent' }), after)).toBe(false);
+  });
+  it('writes the progress line while a broadcast is going out, and nothing once it is over', () => {
+    expect(progressText(pr({ total: 200, sent: 88, failed: 2, pending: 110, percent: 45 }))).toBe('45% · 90 of 200 done · 2 failed');
+    expect(progressText(pr({ total: 6, sent: 2, pending: 4, percent: 33 }))).toBe('33% · 2 of 6 done');
+    expect(progressText(pr({ status: 'queued' }))).toBe('Waiting to start');
+    expect(progressText(pr({ status: 'sending' }))).toBe('Starting');
+    expect(progressText(pr({ status: 'done', total: 6, sent: 6, percent: 100 }))).toBe('');
+    expect(progressText(pr({ status: 'cancelled', total: 6, sent: 2, pending: 4, percent: 33 }))).toBe('');
+    expect(progressText(undefined)).toBe('');
   });
   it('backs off from 2 s to 30 s and resets when a count moves', () => {
     expect(nextDelay(POLL_MIN, false)).toBe(4000);
@@ -64,6 +97,8 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     return { body, settle, text, click, type };
   }
   const gets = () => api.calls.filter((c) => c.path === '/staff/broadcasts' && c.method === 'GET').length;
+  const oneGets = (id?: string) => api.calls.filter((c) => c.method === 'GET' && (id ? c.path === '/staff/broadcasts/' + id : /^\/staff\/broadcasts\/[^/]+$/.test(c.path))).length;
+  const row = (o: Record<string, unknown>) => ({ title: 'Notice', body: 'Text.', category: 'advisories', level: 'info', audience_barangays: [], audience: 'Whole LGU', status: 'Scheduled', sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: '2026-10-04T00:00:00.000Z', delivery: {}, ...o });
 
   it('sends after the confirm, polls while it is sending, and stops once it is Sent', async () => {
     const { body, settle, text, click, type } = await open('/notifications/broadcasts');
@@ -76,13 +111,34 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     await settle(() => text().includes('Sending. The list shows'));
     expect(api.calls.find((c) => c.path === '/staff/broadcasts' && c.method === 'POST')!.body).toEqual({ title: 'Water interruption', body: 'No water in Tawad from 1 to 5 PM.', category: 'advisories', level: 'info', audience_barangays: [] });
     expect(body.querySelector('td .pill')!.textContent!.trim()).toBe('Sending');
+    expect(text()).toContain('Waiting to start'); // from the create reply, without reading the list again
+    expect(gets()).toBe(1);
     expect(text()).toContain('the list updates by itself');
+    await settle(() => text().includes('33% · 2 of 6 done'), 15000);
     await settle(() => body.querySelector('td .pill')?.textContent?.trim() === 'Sent', 15000);
     expect(text()).toContain('6 residents · 3 sent to a phone, 3 have no phone');
-    const after = gets();
+    expect(gets()).toBe(1); // only the single GET while sending
+    const after = oneGets();
+    expect(after).toBe(3);
     await new Promise((r) => setTimeout(r, POLL_MIN + 500));
-    expect(gets()).toBe(after); // polling stopped
+    expect(oneGets()).toBe(after); // polling stopped
     expect(text()).not.toContain('the list updates by itself');
+  }, 30000);
+
+  it('while one is sending, re-reads only that one with its own GET, not the list or the finished and later ones', async () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    fa.broadcasts.push(
+      row({ id: 'bc-go', title: 'Going out now', scheduled_at: past }),
+      row({ id: 'bc-done', title: 'Already sent', status: 'Sent', scheduled_at: past, sent_at: past, recipients: 4, delivery: { sent: 4 } }),
+      row({ id: 'bc-later', title: 'Next year', scheduled_at: '2099-01-01T00:00:00.000Z' }),
+    );
+    const { settle, text } = await open('/notifications/broadcasts');
+    await settle(() => text().includes('Next year') && text().includes('33% · 2 of 6 done'));
+    expect(gets()).toBe(1);
+    await settle(() => oneGets('bc-go') > 0, 10000);
+    expect(oneGets()).toBe(oneGets('bc-go'));
+    expect(gets()).toBe(1);
+    await settle(() => text().includes('66% · 4 of 6 done'));
   }, 30000);
 
   it('cancels a scheduled broadcast only after the red confirm', async () => {

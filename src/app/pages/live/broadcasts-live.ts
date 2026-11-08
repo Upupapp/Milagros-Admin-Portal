@@ -24,7 +24,11 @@ export interface Broadcast {
   created_by: string;
   created_at: string;
   delivery: Delivery;
+  /** v1.1.5: fan-out progress from per-chunk counters (on the list, the create reply and `GET /staff/broadcasts/:id`). */
+  progress?: BroadcastProgress;
 }
+/** `total` residents picked; `sent` inbox notices written; `skipped` turned the channel off; `failed` in chunks that failed for good. */
+export interface BroadcastProgress { status: 'queued' | 'sending' | 'done' | 'cancelled'; total: number; sent: number; skipped: number; failed: number; pending: number; chunks_total: number; chunks_done: number; chunks_failed: number; percent: number }
 
 export const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
 export const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone', muted: 'Turned off by resident', paused: 'Held (template paused)' };
@@ -40,11 +44,28 @@ export function manilaDateTime(iso: string | null | undefined): string {
 }
 
 /**
- * What the list shows for a broadcast. The server keeps a broadcast `Scheduled` while its chunks go out (chunk
- * progress is not in the reply), so a Scheduled one whose time has passed is shown as Sending.
+ * What the list shows for a broadcast. v1.1.5 replies carry `progress.status` (queued, sending, done, cancelled),
+ * which wins; a queued one whose time has passed is going out, so it shows as Sending. Older replies without
+ * progress fall back to the time: a Scheduled one past its time is Sending.
  */
 export function phaseOf(b: Broadcast, now = Date.now()): 'Scheduled' | 'Sending' | 'Sent' | 'Cancelled' {
+  const p = b.progress?.status;
+  if (p === 'done') return 'Sent';
+  if (p === 'cancelled') return 'Cancelled';
+  if (p === 'sending') return 'Sending';
   return b.status === 'Scheduled' && Date.parse(b.scheduled_at) <= now ? 'Sending' : b.status;
+}
+/** Still going out (or due within a minute): re-read with `GET /staff/broadcasts/:id` while the page polls. */
+export function isActive(b: Broadcast, now = Date.now()): boolean {
+  const due = Date.parse(b.scheduled_at) <= now + 60_000;
+  if (b.progress) return (b.progress.status === 'queued' || b.progress.status === 'sending') && due;
+  return b.status === 'Scheduled' && due;
+}
+/** "45% · 90 of 200 done · 2 failed" while sending; done counts every resident handled, as the percent does. */
+export function progressText(p: BroadcastProgress | undefined): string {
+  if (!p || p.status === 'done' || p.status === 'cancelled') return '';
+  if (!p.total) return p.status === 'queued' ? 'Waiting to start' : 'Starting';
+  return `${p.percent}% · ${p.total - p.pending} of ${p.total} done` + (p.failed ? ` · ${p.failed} failed` : '');
 }
 const PHASE_TONE: Record<string, string> = { Scheduled: 'blue', Sending: 'gold', Sent: 'green', Cancelled: 'slate' };
 export const deliveredTotal = (d: Delivery) => Object.values(d).reduce((a: number, n) => a + (n ?? 0), 0);
@@ -59,8 +80,9 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
 
 /**
  * Notifications › Broadcasts (API mode): compose (`POST /staff/broadcasts`, now or at a time), the list with
- * delivery counts, and Cancel for ones not yet sent (`POST /:id/cancel`, red confirm). While one is sending the list
- * is read again with backoff; polling pauses while the browser tab is hidden and stops when nothing is sending.
+ * delivery counts, and Cancel for ones not yet sent (`POST /:id/cancel`, red confirm). While one is queued or sending
+ * (v1.1.5 `progress`), only those are read again, each with `GET /staff/broadcasts/:id`, with backoff; polling pauses
+ * while the browser tab is hidden and stops when nothing is going out.
  */
 @Component({
   selector: 'app-live-broadcasts',
@@ -92,7 +114,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
               }
             </tbody>
           </table></div>
-          <p class="muted small">"Reached" counts residents notified so far and what happened on their phones. The server does not report how many batches are left, so a broadcast shows Sending until it is marked Sent.</p>
+          <p class="muted small">"Reached" counts residents notified so far and what happened on their phones. While a broadcast is sending, it shows how far it has got.</p>
         }
       </section>
       <aside class="card side stack" aria-labelledby="new-h">
@@ -194,8 +216,7 @@ export class LiveBroadcasts {
     });
   }
 
-  async load(): Promise<boolean> {
-    const before = JSON.stringify(this.items().map((b) => [b.id, b.status, b.recipients, b.delivery]));
+  async load(): Promise<void> {
     this.loading.set(true);
     this.error.set('');
     try {
@@ -207,13 +228,26 @@ export class LiveBroadcasts {
       this.loading.set(false);
     }
     this.watch();
-    return before !== JSON.stringify(this.items().map((b) => [b.id, b.status, b.recipients, b.delivery]));
   }
 
-  /** Starts or stops polling: only while a broadcast is sending (or due within a minute). */
+  /** One poll: only the broadcasts still going out, each from its own GET (a failed read keeps the row). True when any count moved. */
+  async refreshActive(): Promise<boolean> {
+    const active = this.items().filter((b) => isActive(b));
+    const sig = (b: Broadcast) => JSON.stringify([b.status, b.recipients, b.delivery, b.progress]);
+    const fresh = await Promise.all(active.map((b) => this.api.get<Broadcast>('/staff/broadcasts/' + encodeURIComponent(b.id)).catch(() => b)));
+    let moved = false;
+    this.items.update((all) => all.map((b) => {
+      const f = fresh.find((x) => x.id === b.id);
+      if (f && sig(f) !== sig(b)) moved = true;
+      return f ?? b;
+    }));
+    this.watch();
+    return moved;
+  }
+
+  /** Starts or stops polling: only while a broadcast is queued or sending (or due within a minute). */
   private watch() {
-    const soon = Date.now() + 60_000;
-    const active = this.items().some((b) => b.status === 'Scheduled' && Date.parse(b.scheduled_at) <= soon);
+    const active = this.items().some((b) => isActive(b));
     this.polling.set(active);
     if (!active) this.stop();
     else if (!this.timer) this.schedule(this.delay);
@@ -223,7 +257,7 @@ export class LiveBroadcasts {
     if (document.hidden) return; // picked up again on visibilitychange
     this.timer = setTimeout(async () => {
       this.timer = null;
-      const moved = await this.load();
+      const moved = await this.refreshActive();
       if (this.polling() && !this.timer) this.schedule(nextDelay(this.delay, moved));
     }, ms);
   }
@@ -245,6 +279,8 @@ export class LiveBroadcasts {
   protected reached(b: Broadcast) {
     if (b.status === 'Cancelled' && !b.recipients) return 'Nobody';
     if (phaseOf(b) === 'Scheduled') return 'Not sent yet';
+    const going = progressText(b.progress);
+    if (going) return going;
     const parts = Object.entries(b.delivery).filter(([, n]) => n).map(([k, n]) => n + ' ' + (REACHED_WORDS[k] ?? k));
     return b.recipients + (b.recipients === 1 ? ' resident' : ' residents') + (parts.length ? ' · ' + parts.join(', ') : '');
   }
@@ -260,13 +296,15 @@ export class LiveBroadcasts {
     try {
       const body: Record<string, unknown> = { title: this.title().trim(), body: this.body().trim(), category: this.cat(), level: this.level(), audience_barangays: this.whole() ? [] : this.chosen() };
       if (!this.now()) body['scheduled_at'] = manilaToIso(this.at());
-      await this.api.post<Broadcast>('/staff/broadcasts', body);
+      const made = await this.api.post<Broadcast>('/staff/broadcasts', body);
       this.confirming.set(false);
       this.notice.set(this.now() ? 'Sending. The list shows how many residents it has reached.' : 'Scheduled for ' + this.atText() + '.');
       this.title.set('');
       this.body.set('');
       this.delay = POLL_MIN;
-      await this.load();
+      // The create reply carries progress: show it and start polling from it, without reading the whole list again.
+      this.items.update((all) => [made, ...all.filter((x) => x.id !== made.id)]);
+      this.watch();
     } catch (e) {
       this.confirming.set(false);
       this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));

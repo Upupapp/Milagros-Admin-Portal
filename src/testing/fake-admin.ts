@@ -68,22 +68,38 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     { id: 'd2', at: '2026-10-04T10:53:31.169Z', status: 'sent', transport: 'push', provider: 'mock', error: null, kind: 'broadcast', title: 'Water interruption', barangay: 'Tawad', broadcast_id: 'bc-old' },
   ];
   api.on((c) => {
-    // A5 broadcasts: a sending one gains recipients on each read and is Sent on the third; cancel; delivery log.
+    // A5 broadcasts: a sending one gains 2 of 6 recipients on each read (list or single GET) and is Sent on the third;
+    // every reply carries v1.1.5 `progress`; cancel; delivery log.
+    const advance = (b: Record<string, unknown>) => {
+      if (b['status'] !== 'Scheduled' || Date.parse(String(b['scheduled_at'])) > Date.now()) return;
+      b['reads'] = Number(b['reads'] ?? 0) + 1;
+      b['recipients'] = Number(b['reads']) * 2;
+      b['delivery'] = { sent: Number(b['reads']), no_device: Number(b['reads']) };
+      if (Number(b['reads']) >= 3) Object.assign(b, { status: 'Sent', sent_at: new Date().toISOString() });
+    };
+    const reply = ({ reads, ...b }: Record<string, unknown>) => {
+      const split = reads !== undefined;
+      const status = b['status'] === 'Cancelled' ? 'cancelled' : b['status'] === 'Sent' ? 'done' : split ? 'sending' : 'queued';
+      const sent = Number(b['recipients'] ?? 0);
+      const total = split ? 6 : status === 'done' ? sent : 0;
+      return { ...b, progress: { status, total, sent, skipped: 0, failed: 0, pending: Math.max(0, total - sent), chunks_total: split ? 3 : 0, chunks_done: split ? Number(reads) : 0, chunks_failed: 0, percent: status === 'done' ? 100 : total ? Math.floor((sent / total) * 100) : 0 } };
+    };
     if (c.path === '/staff/broadcasts' && c.method === 'GET') {
-      for (const b of broadcasts) {
-        if (b['status'] !== 'Scheduled' || Date.parse(String(b['scheduled_at'])) > Date.now()) continue;
-        b['reads'] = Number(b['reads'] ?? 0) + 1;
-        b['recipients'] = Number(b['reads']) * 2;
-        b['delivery'] = { sent: Number(b['reads']), no_device: Number(b['reads']) };
-        if (Number(b['reads']) >= 3) Object.assign(b, { status: 'Sent', sent_at: new Date().toISOString() });
-      }
-      return { status: 200, body: { items: broadcasts.map(({ reads: _r, ...b }) => b) } };
+      broadcasts.forEach(advance);
+      return { status: 200, body: { items: broadcasts.map(reply) } };
+    }
+    const one = /^\/staff\/broadcasts\/([^/]+)$/.exec(c.path);
+    if (one && c.method === 'GET') {
+      const b = broadcasts.find((x) => x['id'] === one[1]);
+      if (!b) return envelope(404, 'NOT_FOUND');
+      advance(b);
+      return { status: 200, body: reply(b) };
     }
     if (c.path === '/staff/broadcasts' && c.method === 'POST') {
       const b = c.body as Record<string, unknown>;
       const x = { id: 'bc-' + n++, category: 'advisories', level: 'info', audience_barangays: [], ...b, audience: 'All barangays', status: 'Scheduled', scheduled_at: (b['scheduled_at'] as string) ?? new Date(Date.now() - 1000).toISOString(), sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: new Date().toISOString(), delivery: {} };
       broadcasts.unshift(x);
-      return { status: 201, body: x };
+      return { status: 201, body: reply(x) };
     }
     const cm = /^\/staff\/broadcasts\/([^/]+)\/cancel$/.exec(c.path);
     if (cm && c.method === 'POST') {
