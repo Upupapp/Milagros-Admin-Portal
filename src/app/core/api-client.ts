@@ -58,15 +58,72 @@ const COPY: Record<string, string> = {
   INTERNAL: 'Something went wrong on the server. Try again in a moment.',
 };
 
-/** A clean sentence for any error the portal shows: known codes get the portal's copy, the rest name their code. */
-export function describeError(err: unknown): string {
+/**
+ * A form's visible labels by the JSON-pointer `path` the server puts in `details[]`, e.g.
+ * `{'/triage/notes': 'Private triage notes'}`. A `*` segment matches one array index, and `{n}` in the
+ * label becomes that index plus one: `{'/triage/requirements/* /quantity': 'Required quantity {n}'}` (no space).
+ */
+export type FieldLabels = Readonly<Record<string, string>>;
+
+/** The visible label for a problem's path, or `null` when the form has none for it. Accepts `a.b` paths too. */
+export function fieldLabel(path: string, labels: FieldLabels): string | null {
+  const segs = (path.startsWith('/') ? path : '/' + path.replace(/\./g, '/')).split('/').slice(1);
+  if (!segs.length || !segs[0]) return null;
+  for (const [pattern, label] of Object.entries(labels)) {
+    const want = pattern.split('/').slice(1);
+    if (want.length !== segs.length) continue;
+    let index: number | null = null;
+    if (want.every((w, i) => w === segs[i] || (w === '*' && /^\d+$/.test(segs[i]) && ((index ??= Number(segs[i])), true)))) {
+      return index === null ? label : label.replace('{n}', String(index + 1));
+    }
+  }
+  return null;
+}
+
+/** zod's default wording, which the server passes through in `details[].message`, said the portal's way. */
+const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^(?:Required|Too small: expected string to have >=?1 characters?|Invalid input: expected \w+, received (?:undefined|null))$/i, () => 'fill this in'],
+  [/^Too small: expected string to have >=(\d+) characters?$/i, (m) => `use at least ${m[1]} characters`],
+  [/^Too big: expected string to have <=(\d+) characters?$/i, (m) => `use ${m[1]} characters or fewer`],
+  [/^Too small: expected (?:number|int|bigint) to be >=(-?[\d.]+)$/i, (m) => `enter ${m[1]} or more`],
+  [/^Too small: expected (?:number|int|bigint) to be >(-?[\d.]+)$/i, (m) => `enter more than ${m[1]}`],
+  [/^Too big: expected (?:number|int|bigint) to be <=(-?[\d.]+)$/i, (m) => `enter ${m[1]} or less`],
+  [/^Too big: expected (?:number|int|bigint) to be <(-?[\d.]+)$/i, (m) => `enter less than ${m[1]}`],
+  [/^Too small: expected array to have >=(\d+) items?$/i, (m) => `add at least ${m[1]}`],
+  [/^Too big: expected array to have <=(\d+) items?$/i, (m) => `add no more than ${m[1]}`],
+  [/^Invalid (?:option|enum value)\b/i, () => 'choose one of the options'],
+  [/^Invalid (?:UUID|GUID)\b/i, () => 'enter a valid ID'],
+  [/^Invalid input: expected \w+, received \w+$/i, () => 'check this value'],
+];
+
+/** One field's problem as a short clause: zod's defaults reworded; a server's own (friendlier) sentence kept. */
+function plainProblem(message: string): string {
+  const m = message.trim().replace(/\.+$/, '');
+  for (const [re, say] of PLAIN) {
+    const hit = m.match(re);
+    if (hit) return say(hit);
+  }
+  return /^[A-Z][a-z]/.test(m) ? m.charAt(0).toLowerCase() + m.slice(1) : m;
+}
+
+/**
+ * A clean sentence for any error the portal shows: known codes get the portal's copy, the rest name their code.
+ * Pass the form's {@link FieldLabels} to have a `VALIDATION_FAILED` name each field by its visible label
+ * ("Some details need fixing. Private triage notes: fill this in."); without them the first problem is shown as sent.
+ */
+export function describeError(err: unknown, labels?: FieldLabels): string {
   if (!(err instanceof ApiError)) return 'Something went wrong. Try again.';
   if (err.code === 'RATE_LIMITED') {
     const s = err.retryAfter && err.retryAfter > 0 ? err.retryAfter : 60;
     return `Too many tries. Wait ${s} ${s === 1 ? 'second' : 'seconds'} and try again.`;
   }
   if (err.code === 'VALIDATION_FAILED') {
-    const first = fieldProblems(err)[0];
+    const problems = fieldProblems(err);
+    const named = labels
+      ? problems.flatMap((p) => { const label = fieldLabel(p.path, labels); return label ? [label + ': ' + plainProblem(p.message) + '.'] : []; })
+      : [];
+    if (named.length) return [COPY['VALIDATION_FAILED'], ...new Set(named)].slice(0, 4).join(' ');
+    const first = problems[0];
     if (first) return COPY['VALIDATION_FAILED'] + ' ' + first.message + '.';
   }
   if (!COPY[err.code] && err.status >= 500) return `Something went wrong on the server (${err.code}). Try again in a moment.`;

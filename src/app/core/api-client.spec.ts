@@ -1,7 +1,7 @@
 import { ContentApi } from './content-api';
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG, resolveApiConfig } from './api-config';
-import { ApiClient, ApiError, describeError, fieldProblems, toApiError } from './api-client';
+import { ApiClient, ApiError, describeError, fieldLabel, fieldProblems, toApiError } from './api-client';
 import { ResidentsApi } from './residents-api';
 import { ReliefReviewApi } from './relief-review-api';
 
@@ -144,6 +144,28 @@ describe('the API client', () => {
     expect([err.status, err.code, err.serverMessage]).toEqual([400, 'VALIDATION_FAILED', 'Invalid body']);
     expect(fieldProblems(err)).toEqual([{ path: '/identifier', message: 'Required' }]);
     expect(describeError(err)).toBe('Some details need fixing. Required.');
+  });
+
+  it('names each field by its visible label when the form gives its labels', () => {
+    const labels = { '/triage/notes': 'Private triage notes', '/triage/source': 'Triage source', '/triage/requirements/*/quantity': 'Required quantity {n}' };
+    const failed = (...details: unknown[]) => new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', details);
+    // zod's default wording, as the server sends it today.
+    const today = failed({ path: '/triage/notes', message: 'Too small: expected string to have >=1 characters' });
+    expect(describeError(today, labels)).toBe('Some details need fixing. Private triage notes: fill this in.');
+    // A friendlier server sentence is kept, with the same path.
+    const friendly = new ApiError(400, 'VALIDATION_FAILED', 'Add private triage notes', [{ path: '/triage/notes', message: 'Add private triage notes', params: { origin: 'string', minimum: 1 } }]);
+    expect(describeError(friendly, labels)).toBe('Some details need fixing. Private triage notes: add private triage notes.');
+    // Array items, several fields, limits and a dotted path.
+    const many = failed(
+      { path: '/triage/requirements/1/quantity', message: 'Too small: expected number to be >=1' },
+      { path: 'triage.source', message: 'Too big: expected string to have <=1000 characters' },
+    );
+    expect(describeError(many, labels)).toBe('Some details need fixing. Required quantity 2: enter 1 or more. Triage source: use 1000 characters or fewer.');
+    // A path the form has no label for, or no labels at all: shown as before.
+    expect(describeError(failed({ path: '/client_uuid', message: 'Invalid UUID' }), labels)).toBe('Some details need fixing. Invalid UUID.');
+    expect(describeError(today)).toBe('Some details need fixing. Too small: expected string to have >=1 characters.');
+    expect(fieldLabel('/triage/requirements/x/quantity', labels)).toBeNull();
+    expect(fieldLabel('', labels)).toBeNull();
   });
 
   it('reads Retry-After on a 429', async () => {

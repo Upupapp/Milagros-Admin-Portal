@@ -67,6 +67,15 @@ describe('S03 protected command state',()=>{
   await page['command']('resource-create',null,'reference',send,apply);expect(send).not.toHaveBeenCalled();expect(page.pendingStorageError()).toBe(true);storage.mockRestore();
   await page['command']('resource-create',null,'reference',send,apply);expect(send).toHaveBeenCalledTimes(1);expect(apply).not.toHaveBeenCalled();expect(page.pending()).not.toBeNull();expect(page.retryAvailable()).toBe(true);
  });
+ it('names the triage field a 400 rejects by its visible label, with the current and a friendlier server message',async()=>{
+  const {page,current,fixture}=setup('validate');current.set(person(['View','Verify']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
+  const reject=(message:string)=>page['command']('verify','case','reference',()=>Promise.reject(new ApiError(400,'VALIDATION_FAILED','Invalid body',[{path:'/triage/notes',message}])),()=>{});
+  await reject('Too small: expected string to have >=1 characters');
+  expect(page.error()).toBe('Some details need fixing. Private triage notes: fill this in.');
+  await reject('Add private triage notes');
+  expect(page.error()).toBe('Some details need fixing. Private triage notes: add private triage notes.');
+  expect(page.pending()).toBeNull();
+ });
  it('releases a first explicit version rejection without enabling an automatic retry',async()=>{
   const {page,current,fixture}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);const conflict=vi.fn();
   await page['command']('resource-edit','resource','reference',()=>Promise.reject(new ApiError(409,'VERSION_CONFLICT','changed')),()=>{},conflict);
