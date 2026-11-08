@@ -32,6 +32,25 @@ describe('server dashboard totals', () => {
     expect(s.fixture.nativeElement.textContent).not.toContain('18%');
     expect(s.fixture.nativeElement.textContent).not.toContain('Requests this week');
   });
+  it('links the command cards to the command queue only for someone who can open Command & response', async () => {
+    const sakuna: DashboardSnapshot = { ...data, cards: [
+      { tab: 'sakuna', key: 'new_incidents', label: 'New incident reports', value: 1 },
+      { tab: 'sakuna', key: 'command_received', label: 'New command reports', value: 4 }, { tab: 'sakuna', key: 'command_active', label: 'Active command incidents', value: 7 },
+    ] };
+    const s = setup(vi.fn().mockResolvedValue(sakuna));
+    s.current.set({ ...person, tabs: { ...person.tabs, sakuna: { subs: ['incident-reports', 'command-and-response'], items: { 'Incident reports': ['View'], 'Command & response': ['View'] } } } });
+    s.fixture.detectChanges(); await settled(s);
+    const el = s.fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('a[href="/sakuna/command-and-response/queue"]')).toHaveLength(2);
+    expect(el.querySelector('a[href="/sakuna/incident-reports"]')?.textContent).toContain('Open incident reports');
+    expect(s.page.cardLink(sakuna.cards[0])).toBeNull();
+    // Without Command & response the figures stay, with no link to a page the person cannot open.
+    s.current.set({ ...person, tabs: { ...person.tabs, sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View'] } } } });
+    s.fixture.detectChanges(); await settled(s);
+    expect(el.textContent).toContain('Active command incidents');
+    expect(el.querySelector('a[href="/sakuna/command-and-response/queue"]')).toBeNull();
+    expect(el.querySelector('a[href="/sakuna/incident-reports"]')).not.toBeNull();
+  });
   it('treats zero-valued cards separately from an empty response and never invents missing cards', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, cards: [] })); await settled(s);
     expect(s.fixture.nativeElement.textContent).toContain('No totals are available');

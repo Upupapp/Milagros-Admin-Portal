@@ -68,6 +68,20 @@ describe('API work queue currentness and privacy', () => {
     s.fixture.destroy(); resolve(queue); await Promise.resolve(); await Promise.resolve();
     expect(signal.aborted).toBe(true); expect(s.page.result()).toBeNull();
   });
+  it('opens a command incident on its own case page and keeps older incidents on their list', async () => {
+    const id = '27dab834-0000-4000-8000-000000000001';
+    const command: StaffWorkItem = { kind: 'command_incident', id, ref: 'IR-2026-0004', title: 'Synthetic flood report', who: 'Synthetic reporter', barangay: 'Tawad', status: 'received', since: '2026-11-08T00:00:00Z', action: 'Verify', link: '/sakuna/command-and-response/incident/' + id };
+    expect(workDestination(command)).toEqual({ commands: ['/sakuna/command-and-response/incident', id], exact: true });
+    // A link that is not exactly the in-app case address is never followed; the case id is used instead.
+    for (const link of ['https://example.test/x', '//evil.test/sakuna/command-and-response/incident/' + id, '/sakuna/command-and-response/incident/../../access', '/sakuna/command-and-response/incident/' + id + '?x=1', ''])
+      expect(workDestination({ ...command, link })).toEqual({ commands: ['/sakuna/command-and-response/incident', id], exact: true });
+    expect(workDestination({ ...command, id: '' })).toBeNull();
+    expect(workDestination({ ...item, kind: 'incident', link: '/sakuna/incident-reports?open=INC-1' })).toEqual({ commands: ['/sakuna/incident-reports'], exact: false });
+    const s = setup(vi.fn().mockResolvedValue({ total: 1, counts: { command_incident: 1 }, items: [command] })); await settled(s);
+    const a = s.fixture.nativeElement.querySelector('a[href="/sakuna/command-and-response/incident/' + id + '"]');
+    expect(a?.textContent).toContain('Open record');
+    expect(s.fixture.nativeElement.textContent).not.toContain('Connected review is not available');
+  });
   it('labels truncated lists and does not treat unknown or legacy destinations as connected records', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);
     expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 records');

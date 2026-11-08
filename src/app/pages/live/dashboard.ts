@@ -47,7 +47,9 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
               <h3 [id]="'totals-' + group.key">{{ group.label }}</h3>
               <dl class="totals-grid">
                 @for (card of group.cards; track card.key) {
-                  <div class="total"><dt>{{ card.label }}</dt><dd>{{ number(card.value) }}</dd></div>
+                  <div class="total"><dt>{{ card.label }}</dt><dd>{{ number(card.value) }}</dd>
+                    @if (cardLink(card); as link) { <a class="link card-link" [routerLink]="link.commands">{{ link.label }}</a> }
+                  </div>
                 }
               </dl>
               @if (sectionLink(group.key); as link) { <a class="link section-link" [routerLink]="link.commands">{{ link.label }}</a> }
@@ -59,7 +61,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     </section>
     @if (canQueue()) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
+  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
 })
 export class LiveDashboard {
   private readonly api = inject(ApiClient);
@@ -98,6 +100,11 @@ export class LiveDashboard {
     const focus = () => { if (this.allowed()) void this.refresh(); };
     window.addEventListener('focus', focus);
     inject(DestroyRef).onDestroy(() => { this.clear(); window.removeEventListener('focus', focus); });
+  }
+  /** A card with its own page: the Command & response cards open the command queue, for those who can open it. */
+  cardLink(card: DashboardCard): { commands: string[]; label: string } | null {
+    return card.tab === 'sakuna' && card.key.startsWith('command_') && canOpenSub(this.access.current(), 'sakuna', 'command-and-response')
+      ? { commands: ['/sakuna/command-and-response/queue'], label: 'Open command queue' } : null;
   }
   sectionLink(tab: string): { commands: string[]; label: string } | null {
     const sections: Record<string, [string, string]> = {

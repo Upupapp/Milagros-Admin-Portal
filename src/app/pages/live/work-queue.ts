@@ -11,12 +11,21 @@ export interface StaffWorkItem {
 }
 export interface StaffWorkQueue { total: number; counts: Record<string, number>; items: StaffWorkItem[] }
 
+const COMMAND_INCIDENT = '/sakuna/command-and-response/incident';
+
 /** Only destinations implemented in API mode. A server link is never an external URL. */
 export function workDestination(item: StaffWorkItem): { commands: string[]; exact: boolean; query?: Record<string, string> } | null {
   if (!item.id) return null;
   if (item.kind === 'verification') return { commands: ['/residents/verification', item.id], exact: true };
   if (item.kind === 'dokyu' || item.kind === 'tulong') return { commands: ['/requests', item.kind, item.id], exact: true };
   if (item.kind === 'duplicate') return { commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } };
+  // An app or staff incident under Command & response opens its own case. The server's link is used only when it is
+  // exactly that in-app address; anything else is rebuilt from the case id.
+  if (item.kind === 'command_incident') {
+    const own = /^\/sakuna\/command-and-response\/incident\/([A-Za-z0-9-]+)$/.exec(item.link ?? '');
+    return { commands: [COMMAND_INCIDENT, own ? own[1] : item.id], exact: true };
+  }
+  // Older incident reports have no connected record page yet, so they open their list.
   const sections: Record<string, string> = {
     incident: '/sakuna/incident-reports', problem_report: '/support/problem-reports', privacy_request: '/support/privacy-requests',
   };
