@@ -3,36 +3,62 @@
 The super admin portal for the **Milagros, Masbate** citizen app. It manages everything a resident sees in
 the mobile app (`Upupapp/Milagros-Mobile`), and decides which staff member can open which part.
 
-Angular 22, hosted on Netlify. Sign-in and access come from the backend (`Upupapp/Milagros-Backend`) when one
-is configured; the pages' records are still sample data held in `src/app/core/` until each page is connected
-(phases A2 to A6). Barangays, office heads, office hours, and the service, program and ID names are real.
+Angular 22. There are two kinds of build:
+
+- **API builds** (`npm start`, `npm run build`: the `consolidated` configuration). Sign-in, access and most pages'
+  records come from the backend (`Upupapp/Milagros-Backend`). The pages with no server version yet still open
+  their sample version and say so with a "Sample data, not live LGU records" notice; [PENDING.md](PENDING.md)
+  item 1 lists them.
+- **The sample-data build** (`production` and `development` configurations, `npm run start:local`). No backend:
+  everything is sample data held in `src/app/core/` and saved in the browser. This is what the Netlify site serves.
+
+Barangays, office heads, office hours, and the service, program and ID names are real; the rest is sample data.
+
+## Status
+
+| | |
+|---|---|
+| Implemented and unit-tested | The API client, sign-in, refresh and sign-out, access from `GET /staff/me`, and the connected pages in `src/app/pages/live/`. The tests run against a fake backend (`src/testing/fake-api.ts`), not a real one. |
+| Checked by hand only | API builds against a local backend (`npm start`). There is no automated end-to-end test against a real backend, and no CI. |
+| External, not in this repo | The backend, its identity provider (mock password sign-in today; a real provider is backend item L2), the staging backend and its Firebase sign-in, and Netlify hosting. |
+| Production approval | None. Nothing here is approved for production use or for real resident data. Pushing and deploying need the owner's approval. |
 
 ## Run it
 
 ```sh
 sh scripts/install-hooks.sh   # once per clone: the pre-push gate
 npm install
-npm start                     # http://localhost:4200, API mode: needs the backend on 127.0.0.1:3000
-npm run start:local           # the sample-data demo, no backend, no passwords
-npm run check                 # the build-skip test, the unit tests, then the build
+npm start                     # http://localhost:4200, API build: needs the backend on 127.0.0.1:3000
+npm run start:local           # the sample-data build, no backend, no passwords
+npm run check                 # the style and build-skip checks, the unit tests, then the API build
 ```
 
 **API mode.** Start the backend (`npm run dev` in Milagros-Backend), then `npm start`. The dev server proxies
 `/api` to `http://127.0.0.1:3000` (`proxy.conf.json`), so no CORS setup is needed. Sign in as a demo staff
 member, `<id>@milagros-admin.test` with the password `demo` (ids `sa`, `mswdo2`, `tawad1`, `editor1`, `viewer`).
 
-**Where the API is set.** `src/environments/environment.ts` (production build and unit tests: `apiBaseUrl: null`,
-so local mode) and `environment.api.ts` (`ng serve` and `ng build --configuration api`: `/api/v1`). Set
-`localMode: true` to force the sample-data demo even when an API address is set. The client is
+**Where the API is set.** Each build configuration swaps `src/environments/environment.ts` for its own file
+(`angular.json`):
+
+| Configuration | Used by | File | API |
+|---|---|---|---|
+| `consolidated` (the default) | `npm start`, `npm run build`, `ng serve`, `ng build`, `npm run check` | `environment.consolidated.ts` | `/api/v1`, `requireApi: true`: refuses to start without an API address and never falls back to sample data |
+| `production`, `development` | the Netlify site, `npm run start:local`, and the unit tests | `environment.ts` (not swapped) | none (`apiBaseUrl: null`, `localMode: true`): sample data |
+| `api` | `ng build --configuration api` | `environment.api.ts` | `/api/v1` |
+| `staging` | `ng build --configuration staging` | `environment.staging.ts` | the staging backend's full address, `requireApi: true` |
+
+`localMode: true` forces sample data in a build without `requireApi`. The client is
 `core/api-client.ts`: it adds the token, reads the error envelope's `code` (never the message), and sends a 401
 back to sign-in. The session is kept in sessionStorage for the browser tab (`core/session.ts`).
 Residents (registry, verification, households, duplicates) are live in API mode; see `docs/RESIDENTS_AND_ID.md`.
+On a form, `describeError(e, labels)` names the field a `VALIDATION_FAILED` points at by its visible label
+(`FieldLabels`, used on Sakuna › Command & response).
 
 Node 24 (`.nvmrc`).
 
 ## How it is organised
 
-14 tabs in 5 clusters, 54 sub functions. `src/app/core/nav.ts` is the one list.
+14 tabs in 5 clusters, 61 sub functions. `src/app/core/nav.ts` is the one list.
 
 | Cluster | Tabs |
 |---|---|
@@ -50,6 +76,9 @@ Node 24 (`.nvmrc`).
 - `pages/service-builder.ts` adds a Dokyu service or Tulong program from its form document (`docs/service-builder/`).
 - Custom pages: `dashboard`, `admin-users`, `access-editor`, `duplicates`, `id-template`, `broadcasts`.
 - `layout/shell.ts` is the sidebar and top bar.
+- `pages/live/` holds the API-build pages. In `app.routes.ts` each comes before its sample page with
+  `canMatch: [apiMode]`; an address with no live page falls through to the sample one, which then shows
+  `<app-sample-notice>` (`pages/sample-notice.ts`) in an API build.
 
 **Try the access model:** sign in as any demo staff member (API mode) or sample account (local mode), or sign in as the Super Admin and use "View the portal as" in the top bar. The
 sidebar, the sub function pills, the table rows and the buttons all change to what that person was given.
@@ -58,15 +87,24 @@ Edit a person under Access control › Permissions and switch to them to see the
 ## Deploying
 
 Live at https://milagros-admin.netlify.app. The site is **not** linked to GitHub, so a push does not deploy.
-Deploy by hand with `npm run build` then `npx netlify-cli deploy --prod --no-build --dir dist/milagros-admin-portal/browser`,
-which uploads the local build and uses no build minutes. If the repo is ever linked, Netlify would build on a push to `main`. Netlify bills build minutes, so `netlify.toml`:
-runs only `npm run build`; cancels deploy previews and branch deploys; skips a build when only
-documentation changed (`scripts/netlify-ignore.mjs`, which builds whenever it is unsure); and caches the
-hashed files for good while keeping `index.html` fresh.
+What it serves is the **sample-data build**, uploaded by hand (last on 2026-11-08, see PENDING.md item 2):
 
-The deployed portal calls `/api/v1` on its own site, and `netlify.toml` forwards `/api/*` to the staging backend
-(`milagros-api.staging.lguids.com.ph`), so the browser never makes a cross-origin call. Staging signs staff in
-with Firebase: only accounts created there work, not the local demo logins.
+```sh
+npx ng build --configuration production
+npx netlify-cli deploy --prod --no-build --dir dist/milagros-admin-portal/browser
+```
+
+This uploads the local build and uses no build minutes. Note that `npm run build` does **not** make that build:
+it makes the `consolidated` API build. If the repo is ever linked, Netlify would run `npm run build` on a push to
+`main`, so the site would become the API build. Netlify bills build minutes, so `netlify.toml`: runs only
+`npm run build`; cancels deploy previews and branch deploys; skips a build when only documentation changed
+(`scripts/netlify-ignore.mjs`, which builds whenever it is unsure); and caches the hashed files for good while
+keeping `index.html` fresh.
+
+An API build served from the site would call `/api/v1` on its own site; `netlify.toml` forwards `/api/*` to the
+staging backend (`milagros-api.staging.lguids.com.ph`), so the browser never makes a cross-origin call. Staging
+signs staff in with Firebase: only accounts created there work, not the local demo logins. The forwarding is
+configured (783267e) but not in use while the site serves the sample-data build.
 
 There is no CI. `scripts/hooks/pre-push` is the gate.
 

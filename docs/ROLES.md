@@ -46,6 +46,23 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
 - A test checks that every role names only tabs, sub functions, items and actions that exist
   (`sweep.spec.ts`).
 
+## Where the code differs from this page (checked 8 November 2026)
+
+Nothing below was changed; which office gets what is for the owner and the LGU to decide (PENDING.md item 13).
+
+- **The MDRRMO does not open "all of Sakuna".** In `src/app/core/roles.ts`, and in the backend's own list
+  (`src/modules/access/portal/roles.ts` in Milagros-Backend), the MDRRMO head and staff open 4 of Sakuna's 10 sub
+  functions: Incident reports, Hotlines, Evacuation centres, Advisories & alerts. Command & response, Evacuee
+  monitoring, Relief & logistics, Damage & needs, Reports & executive and Barangay preparedness are not in it.
+- **Command & response is in no role by default in API builds.** The backend's list decides there, and its tab
+  list has only the 4 Sakuna sub functions above, so only the Super Admin has Command & response until someone is
+  given it under Access control › Permissions.
+- In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and
+  the unlisted View-only auditor get View on every Sakuna sub function, Command & response included. No role gets
+  an action there.
+- In API builds, Access control › Roles lists the backend's roles (`GET /staff/roles`). A role's own page
+  (`/access/roles/<key>`, `pages/role-page.ts`) still shows the portal's list there and says it is sample data.
+
 ## Not covered
 
 - The lupong tagapamayapa has no role: nothing in the app belongs to it.

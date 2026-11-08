@@ -27,7 +27,8 @@ Rules:
   or reject, Release to release, Verify for residents, Respond for incident reports (`core/workflow.ts`).
   A step the person lacks is shown disabled, with the missing action named.
 
-**Who decides (A1, 4 Oct 2026).** With the backend configured (API mode, `ng serve`), the server's access
+**Who decides (A1, 4 Oct 2026).** With the backend configured (API mode: `npm start` and `npm run build`, the
+`consolidated` configuration), the server's access
 engine is the authority. The portal signs in with `POST /auth/sign-in` (backend 1.1; mock password auth today) and signs out with
 `POST /auth/sign-out`, which revokes that session on the server. It loads the person's
 grants tree and sidebar from `GET /staff/me`, and the server refuses any call outside them (`403 NO_ACCESS`,
@@ -49,8 +50,16 @@ A change the Super Admin made shows without a reload: the sidebar and buttons fo
 longer open sends them to the no-access page. A 401 ends the session as on any call; any other failure keeps the
 access shown and is tried again later (`AccessService.refresh`).
 
-In local mode (the production build until a backend is hosted, or `environment.localMode`) the same helpers
-read the sample people in `access.ts`, with no passwords. That is a demonstration, not security.
+In local mode (the sample-data build: the `production` and `development` configurations, which keep
+`environment.ts` with no API address; it is what the Netlify site serves) the same helpers read the sample
+people in `access.ts`, with no passwords. That is a demonstration, not security. The default `consolidated`
+build never falls back to local mode.
+
+**Default roles.** In API builds the role list in use is the backend's (`GET /staff/roles`, from
+`src/modules/access/portal/roles.ts` in Milagros-Backend). None of its roles grants Sakuna › Command & response,
+so by default only the Super Admin has it; anyone else needs it given under Permissions. The portal's own
+`roles.ts` and `docs/ROLES.md` do not match this exactly; see PENDING.md item 13. Which office gets what is an
+owner and LGU decision.
 
 ## Rules added by the sweep of 3 October 2026
 

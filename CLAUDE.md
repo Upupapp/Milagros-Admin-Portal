@@ -9,7 +9,11 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
   cluster. In API mode the backend decides (`GET /staff/me`); `core/access.ts` only maps that to what is shown.
   Keep `access.spec.ts`, `access-api.spec.ts` and `shell.spec.ts` passing.
 - **Talk to the backend only through `core/api-client.ts`.** Read `error.code`, never the message; show
-  `describeError()`. The base URL is in `src/environments/`; local mode (sample data) stays behind the flag.
+  `describeError()`, and on a form pass its `FieldLabels` so a `VALIDATION_FAILED` names the field. The base URL
+  is in `src/environments/`: the default `consolidated` build requires the API; local mode (sample data) is only
+  the `production`/`development` configurations.
+- **API builds never pass sample data off as live.** A page that still opens its sample version in an API build
+  shows `<app-sample-notice>`; keep PENDING.md item 1 and `sample-notice.spec.ts` in step with the routes.
 - **Weights:** 400 body, 500 emphasis, 600 only for headings and large figures. Colours are the tokens in
   `src/styles.css`; do not add new ones.
 - **One scale** for spacing (`--s-*`), type (`--fs-*`), control heights (`--ctl-*`) and corners (`--r-*`), in
