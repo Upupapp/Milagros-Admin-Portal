@@ -429,9 +429,42 @@ describe('A4 review fixes (Ericson)', () => {
     harness.detectChanges();
     expect(confirm.disabled).toBe(false);
   });
+
+  it('shows residents\' comments on a Balita post and hides one with a reason', async () => {
+    let hidden = false;
+    const comment = (id: string, body: string, at: string, mine = false) => ({ id, post_id: 'p1', post_title: 'Coastal cleanup this Saturday', author: 'Synthetic resident', body, status: mine && hidden ? 'Hidden' : 'Visible', created_at: at, moderated_by: mine && hidden ? 'Super Admin' : null, moderated_at: null, moderation_reason: mine && hidden ? 'Off-topic synthetic text' : null });
+    const rows = () => [comment('c2', 'Second synthetic comment', '2026-11-08T02:00:00Z', true), comment('c1', 'First synthetic comment', '2026-11-08T01:00:00Z')];
+    api.on((c) => {
+      if (c.path === '/staff/comments' && c.method === 'GET') return { status: 200, body: { items: rows() } };
+      if (c.path === '/staff/comments/c2/moderate' && c.method === 'POST') { hidden = true; return { status: 200, body: rows()[0] }; }
+      return undefined;
+    }, true);
+    const { settle, text, click, body, harness } = await open('sa', '/balita/balita-posts');
+    await settle(() => text().includes('Coastal cleanup this Saturday'));
+    click('Coastal cleanup this Saturday');
+    await settle(() => text().includes('Comments (2)'));
+    // Oldest first, as residents read them.
+    expect(text().indexOf('First synthetic comment')).toBeLessThan(text().indexOf('Second synthetic comment'));
+    const hide = Array.from(body.querySelectorAll<HTMLButtonElement>('app-post-comments button')).filter((b) => b.textContent!.trim() === 'Hide');
+    expect(hide).toHaveLength(2);
+    hide[1].click();
+    harness.detectChanges();
+    const confirm = Array.from(body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find((b) => b.textContent!.trim() === 'Hide')!;
+    expect(confirm.disabled).toBe(true); // a reason is required
+    const ta = body.querySelector<HTMLTextAreaElement>('[role=alertdialog] textarea')!;
+    ta.value = 'Off-topic synthetic text';
+    ta.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    harness.detectChanges();
+    await settle(() => text().includes('Hidden from the app by Super Admin'));
+    expect(calls('/staff/comments/c2/moderate', 'POST')[0].body).toEqual({ action: 'hide', reason: 'Off-topic synthetic text' });
+    expect(text()).toContain('Restore');
+  });
 });
 
-const find2 = (body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((x) => x.textContent!.trim() === label);
+const find2 =(body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((x) => x.textContent!.trim() === label);
 
 describe('content change detection', () => {
   it('compares app content on the text the editor shows (draft, else live)', () => {

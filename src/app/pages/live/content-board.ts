@@ -14,6 +14,7 @@ import { A5_AREAS } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { ContentThumb } from './content-thumb';
+import { PostComments } from './post-comments';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -26,7 +27,7 @@ const PAGE = 50;
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb],
+  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments],
   template: `
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()" />
     @if (area.statuses || area.search) {
@@ -133,6 +134,7 @@ const PAGE = 50;
             <h3>History</h3>
             <ol class="hist">@for (h of history(x); track $index) { <li><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ol>
           }
+          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" /> }
           <div class="stack" style="gap: var(--s-2)">
             @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
             @for (a of actionsFor(x); track a.label) {
@@ -457,6 +459,10 @@ export class LiveContentBoard {
   }
   protected allowed(a: Action) {
     return this.may(a.need);
+  }
+  /** Balita posts: hiding or restoring a resident's comment needs Publish (the backend checks it too). */
+  protected mayPublish() {
+    return this.may('Publish');
   }
   protected locked(x: ContentItem) {
     return this.actionsFor(x).filter((a) => !this.allowed(a)).map((a) => a.label);
