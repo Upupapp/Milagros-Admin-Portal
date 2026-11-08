@@ -22,6 +22,7 @@ import { Editor, Field, ListEditor } from './list-editor';
 import { PageFrame } from './page-frame';
 import { Pager, pageOf } from './pager';
 import { QueuePanel } from './queue-panel';
+import { SampleNotice } from './sample-notice';
 
 type Row = (string | number)[];
 
@@ -35,11 +36,12 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
   selector: 'app-config-page',
-  imports: [PageFrame, Icon, RouterLink, Pager, QueuePanel, ListEditor, CardGrid],
+  imports: [PageFrame, Icon, RouterLink, Pager, QueuePanel, ListEditor, CardGrid, SampleNotice],
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
         <app-page-frame [tab]="t" [active]="slug()" [title]="p.sub" [desc]="p.desc" [stats]="p.stats" />
+        <app-sample-notice [detail]="sampleDetail()" />
 
         <div class="toolbar rise">
           @if(t.key==='sakuna'&&slug()==='advisories-and-alerts'){<a class="btn" routerLink="/sakuna/advisories-and-alerts/operations">Targeted advisories</a>}
@@ -245,6 +247,11 @@ export class ConfigPage {
   /** Balita posts and events open on a preview of how residents see them. */
   protected readonly previews = computed(() => this.key() === 'balita/balita-posts' || this.key() === 'balita/events');
   protected readonly isReports = computed(() => this.key() === 'dashboard/reports-and-exports');
+  /** The API-build notice: what on this page is not the server's. */
+  protected readonly sampleDetail = computed(() =>
+    this.key() === 'access/scopes' ? "The staff counts read the server's admin users; the figures and the rest of this page are samples."
+    : this.isReports() ? "Reports download the sample rows, not the server's records."
+    : 'This page is not connected to the server yet.');
   /** Where a tab has an Export action, taking rows out needs it. */
   protected readonly canExport = computed(() => {
     const tab = this.tab();

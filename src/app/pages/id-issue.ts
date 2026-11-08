@@ -4,6 +4,7 @@ import { AccessService, can } from '../core/access';
 import { monthIn, today } from '../core/dates';
 import { ResidentStore } from '../core/resident-store';
 import { Icon } from '../core/ui';
+import { SampleNotice } from './sample-notice';
 
 const STEPS = ['Resident', 'Check the details', 'Validity'];
 const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed phones'];
@@ -12,8 +13,9 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
 @Component({
   selector: 'app-id-issue',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, SampleNotice],
   template: `
+    <app-sample-notice />
     <section class="banner rise">
       <span class="chip"><app-icon name="id" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">

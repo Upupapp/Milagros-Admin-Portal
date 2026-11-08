@@ -7,13 +7,15 @@ import { tabByKey } from '../core/nav';
 import { ResidentStore } from '../core/resident-store';
 import { Icon, toneOf } from '../core/ui';
 import { NotHere } from './not-here';
+import { SampleNotice } from './sample-notice';
 
 /** One QR check from the scan log: who showed the ID, where, the result, and what the scanner read. */
 @Component({
   selector: 'app-scan-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, SampleNotice],
   template: `
+    <app-sample-notice />
     @if (scan(); as s) {
       <section class="banner rise">
         <span class="chip"><app-icon name="qr" [size]="24" /></span>

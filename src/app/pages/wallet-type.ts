@@ -7,13 +7,15 @@ import { idTypeByKey } from '../core/id-types';
 import { ResidentStore } from '../core/resident-store';
 import { Icon } from '../core/ui';
 import { NotHere } from './not-here';
+import { SampleNotice } from './sample-notice';
 
 /** One government ID type: what the app asks for, and the residents who added one. */
 @Component({
   selector: 'app-wallet-type',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, SampleNotice],
   template: `
+    <app-sample-notice />
     @if (type(); as t) {
       <section class="banner rise">
         <span class="chip"><app-icon name="card" [size]="24" /></span>

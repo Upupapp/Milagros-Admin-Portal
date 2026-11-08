@@ -4,13 +4,15 @@ import { IdTemplateStore } from '../core/id-template-store';
 import { tabByKey } from '../core/nav';
 import { pageFor } from '../core/pages';
 import { PageFrame } from './page-frame';
+import { SampleNotice } from './sample-notice';
 
 /** The Resident ID as it appears in the app, changing as details are switched on or off. */
 @Component({
   selector: 'app-id-template',
-  imports: [PageFrame],
+  imports: [PageFrame, SampleNotice],
   template: `
     <app-page-frame [tab]="tab" active="id-card-templates" title="ID card templates" [desc]="config.desc" [stats]="stats()" />
+    <app-sample-notice detail="The card design is kept in this browser and is not sent to the server or the app." />
     <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
       <section class="card stack rise d2" style="flex: 1 1 380px; gap: var(--s-3)" aria-labelledby="c-h">
         <h2 id="c-h">Resident ID, front</h2>

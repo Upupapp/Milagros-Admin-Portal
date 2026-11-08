@@ -9,6 +9,7 @@ import { ServiceStore } from '../core/service-store';
 import { WorkflowStore } from '../core/workflow';
 import { Icon } from '../core/ui';
 import { FormPreview } from './form-preview';
+import { SampleNotice } from './sample-notice';
 
 const OFFICES = ['Barangay hall', "Mayor's Office", 'Municipal Civil Registrar', 'MSWDO', 'MDRRMO', 'Municipal Health Office', "Treasurer's Office"];
 const STEPS = ['Start', 'Basics', 'Form questions', 'Requirements', 'What they get', 'Who and when', 'Staff and decisions', 'Review and publish'];
@@ -21,8 +22,9 @@ type Start = '' | 'document' | 'copy' | 'blank';
 @Component({
   selector: 'app-service-builder',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, FormPreview],
+  imports: [RouterLink, Icon, FormPreview, SampleNotice],
   template: `
+    <app-sample-notice detail="A service or program made here is not sent to the server or the app." />
     <section class="banner rise">
       <span class="chip"><app-icon [name]="tab.icon" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">

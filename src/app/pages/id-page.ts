@@ -7,6 +7,7 @@ import { IdTemplateStore } from '../core/id-template-store';
 import { ResidentStore } from '../core/resident-store';
 import { Icon, initials, toneOf } from '../core/ui';
 import { NotHere } from './not-here';
+import { SampleNotice } from './sample-notice';
 
 type View = 'card' | 'wallet' | 'scans' | 'history';
 const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 'The resident asked for it after losing their phone.', 'The account is under review as a possible duplicate.', 'The resident has moved out of Milagros.'];
@@ -15,8 +16,9 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
 @Component({
   selector: 'app-id-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, SampleNotice],
   template: `
+    <app-sample-notice />
     @if (rec(); as r) {
       <section class="banner rise">
         <span class="chip"><app-icon name="id" [size]="24" /></span>

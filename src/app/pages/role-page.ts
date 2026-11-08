@@ -6,13 +6,15 @@ import { AccessService, can, canOpenSub } from '../core/access';
 import { describeRole, roleByKey } from '../core/roles';
 import { Icon } from '../core/ui';
 import { NotHere } from './not-here';
+import { SampleNotice } from './sample-notice';
 
 /** One role: where the position comes from, what it opens, who holds it, and giving it to a person. */
 @Component({
   selector: 'app-role-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, SampleNotice],
   template: `
+    <app-sample-notice detail="This role is from the portal's built-in list, not the server's. Giving it here does not change anyone's access on the server." />
     @if (role(); as r) {
       <section class="banner rise">
         <span class="chip"><app-icon name="shield" [size]="24" /></span>

@@ -6,6 +6,7 @@ import { AccessService, can } from '../core/access';
 import { ResidentStore, VERIFY_REJECTIONS } from '../core/resident-store';
 import { Icon } from '../core/ui';
 import { NotHere } from './not-here';
+import { SampleNotice } from './sample-notice';
 
 const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decision'];
 
@@ -16,8 +17,9 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
 @Component({
   selector: 'app-verify-review',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, SampleNotice],
   template: `
+    <app-sample-notice />
     @if (rec(); as r) {
       <section class="banner rise">
         <span class="chip"><app-icon name="check" [size]="24" /></span>

@@ -11,13 +11,15 @@ import { QUEUE_SLUG, RequestStore, SAMPLE_PAYMENT } from '../core/request-store'
 import { ResidentStore } from '../core/resident-store';
 import { Icon, toneOf } from '../core/ui';
 import { NotHere } from './not-here';
+import { SampleNotice } from './sample-notice';
 
 /** A record's own page: what it is, what has happened to it, and the next step. */
 @Component({
   selector: 'app-record-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, SampleNotice],
   template: `
+    <app-sample-notice />
     @if (rec(); as r) {
       <section class="banner rise">
         <span class="chip"><app-icon [name]="r.spec.icon" [size]="24" /></span>

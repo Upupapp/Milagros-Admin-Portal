@@ -10,13 +10,15 @@ import { Icon, toneOf } from '../core/ui';
 import { WorkflowStore } from '../core/workflow';
 import { RETIRED } from './card-grid';
 import { NotHere } from './not-here';
+import { SampleNotice } from './sample-notice';
 
 /** A Balita post or an event as residents will see it in the app, with publishing beside it. */
 @Component({
   selector: 'app-content-preview',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, SampleNotice],
   template: `
+    <app-sample-notice />
     @if (card(); as c) {
       <section class="banner rise">
         <span class="chip"><app-icon [name]="isEvent() ? 'calendar' : 'news'" [size]="24" /></span>

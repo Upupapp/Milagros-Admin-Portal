@@ -6,12 +6,14 @@ import { AccessService } from '../core/access';
 import { Hit, ResultType, highlight } from '../core/search';
 import { SearchService, TYPE_LABEL, TYPE_ORDER } from '../core/search-service';
 import { Icon } from '../core/ui';
+import { SampleNotice } from './sample-notice';
 
 /** The full results: grouped by kind, filterable, highlighted, and only what the person can open. */
 @Component({
   selector: 'app-search',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, SampleNotice],
   template: `
+    <app-sample-notice detail="Search looks through the portal's sample records, not the server's." />
     <section class="card stack rise" style="gap: var(--s-3)">
       <h1 style="font-size: var(--fs-xl); font-weight: 600">Search</h1>
       <form class="big" role="search" (submit)="$event.preventDefault(); go(box.value)">
