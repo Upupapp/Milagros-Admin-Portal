@@ -47,6 +47,7 @@ describe('A5 admin users (API mode)', () => {
     expect(text()).toContain("The Super Admin's access cannot be changed here.");
     click('MSWDO Staff 2', 'td button');
     expect(text()).toContain('Brgy. Tawad, Bacolod');
+    expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')?.textContent?.trim()).toBe('Office assignments');
     click('Give a role');
     await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
     const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;

@@ -1,0 +1,137 @@
+<app-page-frame [tab]="tab" active="permissions" title="Office assignments" desc="Which offices, warehouses, receiving centres and events each staff member works in. An assignment never gives an action." [live]="live" />
+<nav class="wrap" aria-label="Permissions pages"><a class="btn" routerLink="/access/permissions">Staff permissions</a></nav>
+
+@if (!canView()) {
+  <section class="card"><h2>Permissions access required</h2><p>Your account cannot open Access control › Permissions, so it cannot see office assignments.</p></section>
+} @else {
+  @if (!live) { <p class="sample" role="note"><b>Sample data.</b> Synthetic offices and assignments, kept in this browser only. Nothing is sent to a server.</p> }
+  <section class="card why" aria-labelledby="why-h">
+    <h2 id="why-h">Why is a queue empty?</h2>
+    <p>A Sakuna work queue shows only records from the offices assigned to that person. Someone with a function such as Command &amp; response but no office sees an empty queue. Giving the function is done on <a routerLink="/access/permissions">Staff permissions</a>; who gets which office is the LGU's decision.</p>
+  </section>
+
+  <nav class="domains" aria-label="Sakuna functions">
+    @for (d of domains; track d.key) {
+      <button type="button" class="filter" [class.on]="d.key === domain().key" [attr.aria-pressed]="d.key === domain().key" (click)="chooseDomain(d.key)">{{ d.item }}</button>
+    }
+  </nav>
+
+  @if (notice()) { <p class="msg ok" role="status">{{ notice() }}</p> }
+  @if (conflict()) { <p class="msg warn" role="alert">{{ conflict() }}</p> }
+  @if (problem()) { <p class="msg bad" role="alert">{{ problem() }}</p> }
+  @if (error()) { <p class="msg bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="loadAll()">Try again</button></p> }
+  @if (refs()?.missing?.length) { <p class="msg warn" role="note">Your account cannot read the {{ refs()!.missing.join(', ') }} list, so those are shown by reference only.</p> }
+
+  <div class="split">
+    <section class="card" aria-labelledby="held-h">
+      <div class="head"><h2 id="held-h">Who holds what · {{ domain().item }}</h2>@if (loading()) { <span class="muted" role="status">Loading…</span> }</div>
+      @if (holdingsError()) {
+        <p class="msg bad" role="alert">{{ holdingsError() }} <button type="button" class="btn small" (click)="loadHoldings()">Try again</button></p>
+      } @else {
+        <div class="filters" role="group" aria-label="Show">
+          @for (f of filters; track f[0]) {
+            <button type="button" class="filter" [class.on]="filter() === f[0]" [attr.aria-pressed]="filter() === f[0]" (click)="setFilter(f[0])">{{ f[1] }} · {{ counts()[f[0]] }}</button>
+          }
+        </div>
+        @if (holdings() && !shown().length) { <p class="muted">No staff in this view.</p> }
+        @if (visible().length) {
+          <div class="tablewrap"><table>
+            <thead><tr><th>Staff member</th><th>Offices</th>@if (domain().extra) { <th>{{ extraHeading() }}</th> }<th>Queue</th></tr></thead>
+            <tbody>
+              @for (r of visible(); track r.staff.person_id) {
+                <tr [class.picked]="r.staff.person_id === pickedId()">
+                  <td><button type="button" class="link" [attr.aria-pressed]="r.staff.person_id === pickedId()" (click)="pick(r.staff.person_id)">{{ r.staff.name }}</button><div class="muted small">{{ r.staff.role }}@if (r.staff.disabled_at) { · turned off }</div></td>
+                  <td>@if (r.staff.super_admin) { Every office } @else if (r.holding.office_ids.length) { {{ officeNames(r.holding).join(', ') }} } @else { <span class="muted">None</span> }</td>
+                  @if (domain().extra) { <td>@if (r.staff.super_admin) { All } @else { {{ extraText(r.holding) }} }</td> }
+                  <td><span class="state" [class.warn]="r.state === 'empty'" [class.ok]="r.state === 'assigned'">{{ stateText(r) }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table></div>
+          <app-pager [total]="shown().length" [(page)]="page" label="Pages of staff" />
+        }
+      }
+    </section>
+
+    <aside class="card side stack" aria-label="Selected staff member">
+      @if (picked(); as p) {
+        <h2>{{ p.staff.name }}</h2>
+        <p class="muted">{{ p.staff.role }} · {{ domain().item }}</p>
+        @if (!p.staff.super_admin) {
+          @if (p.fn) { <p>Has {{ domain().item }}, so the {{ domain().queue }} shows records from the offices below.</p> }
+          @else {
+            <p class="msg warn">Cannot open {{ domain().item }} yet. Offices assigned here take effect once the function is given.
+              @if (mayOpenPermissions()) { <a [routerLink]="['/access/permissions']" [queryParams]="{ person: p.staff.id }">Review {{ p.staff.name }}'s permissions</a> }
+            </p>
+          }
+          @if (p.holding.at) { <p class="muted small">Last changed {{ fmtDate(p.holding.at) }} by {{ p.holding.by }}.</p> }
+        }
+        @if (lockReason(); as why) { <p class="muted">{{ why }}</p> }
+        @else {
+          @if (!canEdit()) { <p class="msg warn">{{ editReason() }}</p> }
+          <fieldset class="stack" [disabled]="locked()">
+            <legend>Offices</legend>
+            <div class="choices">
+              @for (o of refs()?.offices ?? []; track o.id) {
+                <label class="opt"><input type="checkbox" [checked]="has(o.id)" (change)="toggleOffice(o.id)" /> {{ o.name }}</label>
+              }
+            </div>
+            @if (!(refs()?.offices ?? []).length) { <p class="muted">No offices to choose from.</p> }
+          </fieldset>
+          @switch (domain().extra) {
+            @case ('events') {
+              <fieldset class="stack" [disabled]="locked()">
+                <legend>Events</legend>
+                <label class="opt"><input type="radio" name="ev" [checked]="draft().extra === null" (change)="allEvents(true)" /> Every event</label>
+                <label class="opt"><input type="radio" name="ev" [checked]="draft().extra !== null" (change)="allEvents(false)" /> Only these events</label>
+                @if (draft().extra !== null) {
+                  <div class="choices">@for (e of refs()?.events ?? []; track e.id) { <label class="opt"><input type="checkbox" [checked]="hasExtra(e.id)" (change)="toggleExtra(e.id)" /> {{ e.name }}</label> }</div>
+                  <p class="muted small">Incidents not filed under any event stay visible.@if (!(refs()?.events ?? []).length) { No disaster events are registered yet. }</p>
+                }
+              </fieldset>
+            }
+            @case ('centres') {
+              <fieldset class="stack" [disabled]="locked()">
+                <legend>Receiving centres</legend>
+                <p class="muted small">Transfers arrive in this person's receiving inbox only for these centres.</p>
+                <div class="choices">@for (c of refs()?.centres ?? []; track c.id) { <label class="opt"><input type="checkbox" [checked]="hasExtra(c.id)" (change)="toggleExtra(c.id)" /> {{ c.name }}</label> }</div>
+                @if (!(refs()?.centres ?? []).length) { <p class="muted">No managed centre profiles yet.</p> }
+              </fieldset>
+            }
+            @case ('warehouses') {
+              <fieldset class="stack" [disabled]="locked()">
+                <legend>Warehouses</legend>
+                <p class="muted small">A warehouse can be chosen only under one of the offices above.</p>
+                <div class="choices">@for (w of warehousesForDraft(); track w.id) { <label class="opt"><input type="checkbox" [checked]="hasExtra(w.id)" (change)="toggleExtra(w.id)" /> {{ w.name }} · {{ label('office', w.office_id ?? '') }}</label> }</div>
+                @if (!warehousesForDraft().length) { <p class="muted">No warehouses under the chosen offices.</p> }
+              </fieldset>
+              @if (mayOpenIntake()) {
+                <p class="msg">Submitted relief needs also need a relief review assignment. <a [routerLink]="['/access/admin-users', p.staff.person_id, 'relief-intake-assignments']">Manage {{ p.staff.name }}'s relief review assignments</a></p>
+              }
+            }
+          }
+          <section class="stack changes" aria-label="Changes to save">
+            <h3>Review</h3>
+            @if (!changes().length) { <p class="muted">No changes yet.</p> }
+            @else {
+              <ul>@for (c of changes(); track c.kind + c.id) { <li><span [class]="c.give ? 'give' : 'take'">{{ c.give ? 'Give' : 'Take away' }}</span> {{ changeText(c) }}</li> }</ul>
+            }
+          </section>
+          <div class="wrap">
+            <button type="button" class="btn primary" [disabled]="locked() || !changes().length" (click)="review()">Save assignment</button>
+            <button type="button" class="btn" [disabled]="locked() || !changes().length" (click)="resetDraft()">Discard changes</button>
+            <button type="button" class="btn danger" [disabled]="locked() || !draft().office_ids.length" (click)="takeAll()">Take away every office</button>
+          </div>
+        }
+      } @else { <p class="muted">Choose a staff member to see and change their {{ domain().item }} assignment.</p> }
+    </aside>
+  </div>
+
+  @if (confirming() && picked(); as p) {
+    <app-confirm-dialog [title]="'Save ' + p.staff.name + '\'s ' + domain().item + ' assignment?'" confirmLabel="Save assignment" [danger]="!draft().office_ids.length" [busy]="saving()" (confirm)="run()" (cancel)="confirming.set(false)">
+      <ul>@for (c of changes(); track c.kind + c.id) { <li>{{ c.give ? 'Give' : 'Take away' }} · {{ changeText(c) }}</li> }</ul>
+      @if (!draft().office_ids.length && p.fn) { <p>With no office, {{ p.staff.name }}'s {{ domain().queue }} will be empty.</p> }
+      <p class="muted small">This changes where {{ p.staff.name }} works, not what they may do. It is recorded in the audit log.</p>
+    </app-confirm-dialog>
+  }
+}

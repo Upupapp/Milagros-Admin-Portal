@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import {RouterLink} from '@angular/router';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
@@ -73,6 +73,7 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
         @if (picked(); as u) {
           <h2>{{ u.name }}</h2>
           @if (mayManageIntakeAssignments()) {<a class="btn" [routerLink]="['/access/admin-users',u.person_id,'relief-intake-assignments']">Manage relief review assignments</a>}
+          @if (mayOpenOfficeAccess() && !u.super_admin) {<a class="btn" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }">Office assignments</a>}
           <dl class="kv">
             <div><dt>Email</dt><dd>{{ u.email }}</dd></div>
             <div><dt>Role</dt><dd>{{ u.role }}@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
@@ -201,6 +202,10 @@ export class LiveAdminUsers {
   protected mayManageIntakeAssignments() {
     return !this.accessSvc.viewingAs() && this.accessSvc.signedIn()?.id === this.me().id &&
       (can(this.me(),'access','Permissions','Grant') || can(this.me(),'access','Permissions','Revoke'));
+  }
+  /** Office assignments live under Access control › Permissions. */
+  protected mayOpenOfficeAccess() {
+    return canOpenSub(this.me(), 'access', 'permissions') && can(this.me(), 'access', 'Permissions', 'View');
   }
   protected lockReason(u: AdminUser) {
     if (u.super_admin) return "The Super Admin's access cannot be changed here.";
