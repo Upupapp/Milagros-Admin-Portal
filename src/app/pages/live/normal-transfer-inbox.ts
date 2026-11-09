@@ -67,5 +67,7 @@ export class NormalTransferInbox {
     this.page.set(page);
   }
   private message(error:unknown){return error instanceof Error&&'status' in error?describeError(error):'Receiving records could not be verified. Refresh current records before proceeding.';}
+  /** Other offices' incoming transfers, as a count only: no names, no link. Nothing when absent, zero or malformed. */
+  restrictedText(page:Inbox){const n=page.restricted_incoming?.transfers;if(typeof n!=='number'||!Number.isSafeInteger(n)||n<1)return '';return n+(n===1?' transfer':' transfers')+' from other offices (details restricted)';}
   memberNames(row:Inbox['items'][number]){return row.transfer.member_ids.map(id=>row.display.members.find(m=>m.member_id===id)!.name).join(', ');}
 }

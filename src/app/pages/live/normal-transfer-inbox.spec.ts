@@ -49,3 +49,35 @@ describe('AC 1.3 office assignment hint on the receiving inbox',()=>{
   expect(hintText(fixture)).toBe('');
  });
 });
+
+describe('I-13 other offices\' incoming transfers on the receiving inbox',()=>{
+ async function render(page:Inbox){
+  const p:Person={id:actor.person_id,name:'Generated staff',role:'Test',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['evacuee-monitoring'],items:{'Evacuee monitoring':['View']}}}};
+  const api={context:vi.fn().mockResolvedValue(structuredClone(context)),inbox:vi.fn().mockResolvedValue(page)};
+  TestBed.configureTestingModule({imports:[NormalTransferInbox],providers:[provideRouter([]),{provide:AccessService,useValue:{current:signal(p),signedIn:signal<Person|null>(p),scopeFilter:signal('ALL'),viewingAs:signal<string|null>(null),mode:'api'}},{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'/api/v1'}},{provide:NormalTransferApi,useValue:api},officeHint({offices:1,extra:1}).provider]});
+  const fixture=TestBed.createComponent(NormalTransferInbox);
+  await until(()=>!fixture.componentInstance.busy()&&!!fixture.componentInstance.page(),()=>fixture.detectChanges());
+  fixture.detectChanges();
+  const el=fixture.nativeElement as HTMLElement;
+  return {el,note:el.querySelector('.restricted')};
+ }
+ afterEach(()=>vi.restoreAllMocks());
+ it('says how many transfers from other offices are held back, with no names and no link',async()=>{
+  const {el,note}=await render({...structuredClone(empty),restricted_incoming:{families:1,transfers:2}});
+  expect(note?.textContent?.trim()).toBe('2 transfers from other offices (details restricted)');
+  expect(note?.querySelector('a')).toBeNull();
+  expect(el.textContent).toContain('No matching transfers on this page.');
+ });
+ it('uses the singular for one transfer',async()=>{
+  const {note}=await render({...structuredClone(empty),restricted_incoming:{families:1,transfers:1}});
+  expect(note?.textContent?.trim()).toBe('1 transfer from other offices (details restricted)');
+ });
+ it('shows nothing when the count is zero or the backend does not send it',async()=>{
+  const zero=await render({...structuredClone(empty),restricted_incoming:{families:0,transfers:0}});
+  expect(zero.note).toBeNull();
+  TestBed.resetTestingModule();
+  const older=await render(structuredClone(empty));
+  expect(older.note).toBeNull();
+  expect(older.el.textContent).not.toContain('other offices');
+ });
+});

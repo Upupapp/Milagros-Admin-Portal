@@ -162,6 +162,9 @@ export type Inbox = {
   contract: Contract; actor: Actor; centre_id: UUID;
   items: { aggregate_id: UUID; aggregate_version: Version; family_id: UUID;
     display: FamilyDisplay; transfer: TransferView }[];
+  /** Incoming transfers to this centre of families outside the person's office or barangay scope, across all pages:
+   * counted, never listed or identified. Absent from older backends. */
+  restricted_incoming?: { families: number; transfers: number };
   next_cursor: string | null; complete_page: true; server_time: Timestamp;
 };
 /** Proposed routes, all under /api/v1/staff/normal-transfer:
