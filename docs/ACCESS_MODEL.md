@@ -44,6 +44,15 @@ share one refresh (`ApiClient.refreshOnce`), then retry once with the new token;
 close the session (REFRESH_REUSED). A refresh that fails signs the person out. Both tokens stay in sessionStorage
 for the browser tab.
 
+- **Tabs the portal opens use `noopener`.** A tab opened with an opener (for example `window.open('about:blank')`
+  and `opener = null` afterwards) gets a copy of this tab's sessionStorage, and with it the tokens. The copy is made
+  when the tab opens and outlives sign-out. Open new tabs with `openInNewTab()` (`src/app/core/new-tab.ts`), a
+  `noopener noreferrer` link, so the new tab starts with an empty sessionStorage.
+- **A failed file fetch shows its signed link in Chrome's console.** When the fetch of a signed file link fails
+  (404, 503), Chrome itself logs "Failed to load resource" with the link. The portal cannot stop that. The link is
+  short-lived (`FILES_URL_TTL_S`, 300 seconds by default), is asked for again on each open, and is not stored
+  (`src/app/core/files-api.ts`).
+
 **Access changes apply while signed in (A2).** In API mode the portal asks `GET /staff/me` again every 5 minutes
 and when the browser tab gets focus (at most once in 30 seconds), with the view-as person when viewing as.
 A change the Super Admin made shows without a reload: the sidebar and buttons follow, and a page the person may no
