@@ -63,7 +63,7 @@ export const REGISTER_PAGE = 10;
     </div>
 
     <div class="views" role="tablist" aria-label="Incident reports views">
-      <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" [class.on]="view() === 'list'" (click)="view.set('list')">Reports</button>
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" [class.on]="view() === 'list'" (click)="view.set('list')">List</button>
       <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
     </div>
 
