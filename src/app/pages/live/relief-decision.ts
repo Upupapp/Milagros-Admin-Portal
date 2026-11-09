@@ -1,4 +1,4 @@
-import {Component,DestroyRef,ViewChild,computed,effect,inject,untracked} from '@angular/core';
+import {Component,DestroyRef,ElementRef,Injector,ViewChild,computed,effect,inject,untracked} from '@angular/core';
 import {ActivatedRoute,Router,RouterLink} from '@angular/router';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {AccessService,can,canOpenSub} from '../../core/access';
@@ -7,6 +7,7 @@ import {ReliefCoverageApi} from '../../core/relief-coverage-api';
 import {ReliefDecisionModel} from '../../core/relief-decision-model';
 import {ReliefDecisionEditor} from '../relief-decision-editor';
 import type {DecisionEditorIntent} from '../relief-decision-editor';
+import {revealAlert} from '../reveal-alert';
 @Component({selector:'app-live-relief-decision',imports:[RouterLink,ReliefDecisionEditor],template:`
 <nav aria-label="Relief workflow"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Submitted need</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Assessment</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Coverage register</a></nav>
 @if(!canView()||!enabled){<p role="status">Current relief access and an API connection are required.</p>}@else{
@@ -26,8 +27,8 @@ readonly canView=computed(()=>!!this.access.signedIn()&&this.access.signedIn()?.
 readonly canNote=computed(()=>this.canView()&&can(this.access.current(),'sakuna','Relief & logistics','View relief notes'));
 readonly model=new ReliefDecisionModel(inject(ReliefCoverageApi),{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},this.config.baseUrl??'unconfigured');
 readonly pendingElsewhere=computed(()=>!!this.model.pending()&&this.model.pending()!.intake_id!==this.id());
-@ViewChild(ReliefDecisionEditor)private editor?:ReliefDecisionEditor;
+@ViewChild(ReliefDecisionEditor)private editor?:ReliefDecisionEditor;private readonly host=inject<ElementRef<HTMLElement>>(ElementRef);private readonly injector=inject(Injector);
 constructor(){effect(()=>{const allowed=this.canView(),id=this.id(),binding=JSON.stringify([this.access.signedIn(),this.access.current(),this.access.viewingAs(),this.access.scopeFilter()]);untracked(()=>{void binding;this.model.destroy();if(allowed&&this.enabled)void this.model.initialize(this.access.current().id,id);});});inject(DestroyRef).onDestroy(()=>this.model.destroy());}
 refresh(){if(!this.canView()||!this.enabled)return;if(this.model.context()&&!this.model.pending())void this.model.refresh();else void this.model.initialize(this.access.current().id,this.id());}
-async dispatch(intent:DecisionEditorIntent){if(!this.canView()||!this.enabled||this.pendingElsewhere())return;let ok=false;switch(intent.kind){case 'approve':ok=await this.model.decide('approve',intent.fields);break;case 'decline':ok=await this.model.decide('decline',intent.fields);break;case 'coverage':void this.router.navigate(['/sakuna/relief-and-logistics/needs',this.id(),'coverage']);return;case 'mapping':void this.router.navigate(['/sakuna/relief-and-logistics/needs',this.id(),'assessment']);return;case 'physical':void this.router.navigate(['/sakuna/relief-and-logistics/needs',this.id(),'physical']);return;case 'recover':await this.model.recover();return;case 'compare':case 'refresh':this.refresh();return;}const context=this.model.context();if(ok&&context)this.editor?.acknowledgeRecorded(context);}
+async dispatch(intent:DecisionEditorIntent){if(!this.canView()||!this.enabled||this.pendingElsewhere())return;let ok=false;switch(intent.kind){case 'approve':ok=await this.model.decide('approve',intent.fields);break;case 'decline':ok=await this.model.decide('decline',intent.fields);break;case 'coverage':void this.router.navigate(['/sakuna/relief-and-logistics/needs',this.id(),'coverage']);return;case 'mapping':void this.router.navigate(['/sakuna/relief-and-logistics/needs',this.id(),'assessment']);return;case 'physical':void this.router.navigate(['/sakuna/relief-and-logistics/needs',this.id(),'physical']);return;case 'recover':await this.model.recover();return;case 'compare':case 'refresh':this.refresh();return;}const context=this.model.context();if(ok&&context)this.editor?.acknowledgeRecorded(context);else revealAlert(this.host,this.injector);}
 }
