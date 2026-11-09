@@ -117,3 +117,123 @@ export class TrendColumns {
     return manilaDate(d);
   }
 }
+
+/** One slice of a donut: its share in whole percent (largest-remainder rounding, so the shares add up to 100). */
+export interface DonutSlice { key: string; label: string; value: number; pct: number; tone: string; members?: { label: string; value: number }[] }
+
+/**
+ * The slices of a donut from counts, in the caller's fixed order, so each category keeps its colour whatever its rank
+ * ("colour follows the entity"). Zero rows are dropped. At most three coloured slices plus "Other": the three token
+ * colours that pass the colour checks together, and a grey (Kim's rule allows five; the token palette only three).
+ * With five or more parts the three biggest keep their names and the rest fold into "Other", which lists what it holds.
+ * Returns null when a donut would mislead: fewer than three parts (a number or a meter says it better) or an empty whole.
+ */
+export function donutSlices(rows: { key: string; label: string; value: number }[]): DonutSlice[] | null {
+  const tones = ['var(--brand)', 'var(--gold-600)', 'var(--processing)', 'var(--slate)'];
+  const parts = rows.map((r, i) => ({ ...r, at: i })).filter((r) => r.value > 0);
+  const total = parts.reduce((n, r) => n + r.value, 0);
+  if (parts.length < 3 || total <= 0) return null;
+  let named = parts, tail: typeof parts = [];
+  if (parts.length > 4) {
+    const top = new Set([...parts].sort((x, y) => y.value - x.value || x.at - y.at).slice(0, 3).map((r) => r.key));
+    named = parts.filter((r) => top.has(r.key));
+    tail = parts.filter((r) => !top.has(r.key));
+  }
+  // Each named part keeps the colour of its place in the caller's order; a part past the third takes a free colour.
+  const used = new Set<number>();
+  const slices: Omit<DonutSlice, 'pct'>[] = named.map((r) => {
+    let t = r.at < 3 && !used.has(r.at) ? r.at : [0, 1, 2, 3].find((i) => !used.has(i))!;
+    if (tail.length && t === 3) t = [0, 1, 2].find((i) => !used.has(i)) ?? 3;
+    used.add(t);
+    return { key: r.key, label: r.label, value: r.value, tone: tones[t] };
+  });
+  if (tail.length) slices.push({ key: '_other', label: 'Other', value: tail.reduce((n, r) => n + r.value, 0), tone: tones[3], members: tail.map((r) => ({ label: r.label, value: r.value })) });
+  // Largest remainder: floor every share, then give the leftover points to the biggest remainders.
+  const raw = slices.map((x) => (x.value * 100) / total);
+  const pct = raw.map(Math.floor);
+  let left = 100 - pct.reduce((n, p) => n + p, 0);
+  raw.map((r, i) => [r - Math.floor(r), i] as const).sort((x, y) => y[0] - x[0] || x[1] - y[1]).forEach(([, i]) => { if (left > 0) { pct[i]++; left--; } });
+  return slices.map((x, i) => ({ ...x, pct: pct[i] }));
+}
+
+/**
+ * Sakuna v2 §3: a donut for one real whole split into a few parts (Kim's request). Every slice is named with its
+ * count and share in the legend beside it, the total and unit sit in the middle, and the table view lists everything,
+ * including what "Other" holds. The parent passes `note` instead of rows when any part is denied or unavailable: then
+ * no donut is drawn, because a missing slice would be hidden.
+ */
+@Component({
+  selector: 'app-donut',
+  template: `
+    <figure class="stack" style="gap: var(--s-2); margin: 0">
+      <figcaption class="cap">{{ caption() }}</figcaption>
+      @if (note()) {
+        <p class="muted" role="status">{{ note() }}</p>
+      } @else if (slices(); as s) {
+        <div class="donut">
+          <svg viewBox="0 0 120 120" role="img" [attr.aria-label]="caption() + ': ' + total() + ' ' + unit() + '. ' + summary()">
+            @for (a of arcs(); track a.key) {
+              <circle cx="60" cy="60" r="46" fill="none" [attr.stroke]="a.tone" stroke-width="18" [attr.stroke-dasharray]="a.dash" [attr.stroke-dashoffset]="a.offset" transform="rotate(-90 60 60)"><title>{{ a.label }}: {{ a.value }} ({{ a.pct }}%)</title></circle>
+            }
+            <text x="60" y="58" text-anchor="middle" class="tot">{{ total() }}</text>
+            <text x="60" y="74" text-anchor="middle" class="unit">{{ unit() }}</text>
+          </svg>
+          <ul class="legend">
+            @for (x of s; track x.key) {
+              <li><span class="sw" [style.background]="x.tone"></span><span class="lab">{{ x.label }}</span><b>{{ x.value }}</b><span class="muted">{{ x.pct }}%</span></li>
+            }
+          </ul>
+        </div>
+        <details><summary class="muted">Show as a table</summary>
+          <table><thead><tr><th>Part</th><th>Count</th><th>Share</th></tr></thead>
+            <tbody>
+              @for (x of s; track x.key) {
+                <tr><td>{{ x.label }}</td><td>{{ x.value }}</td><td>{{ x.pct }}%</td></tr>
+                @for (m of x.members ?? []; track m.label) { <tr class="member"><td>· {{ m.label }}</td><td>{{ m.value }}</td><td></td></tr> }
+              }
+              <tr><td><b>Total</b></td><td><b>{{ total() }}</b></td><td>100%</td></tr>
+            </tbody></table>
+        </details>
+      } @else {
+        <p class="muted" role="status">{{ fallback() }}</p>
+      }
+    </figure>
+  `,
+  styles: `
+    .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .donut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+    .donut svg { width: 120px; height: 120px; flex: none; }
+    .tot { font-size: var(--fs-xl); font-weight: 600; fill: var(--ink); }
+    .unit { font-size: var(--fs-xs); fill: var(--muted); }
+    .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); flex: 1 1 160px; min-width: 0; }
+    .legend li { display: grid; grid-template-columns: max-content 1fr max-content max-content; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+    .legend b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .sw { width: var(--s-3); height: var(--s-3); border-radius: var(--r-sm); }
+    .lab { color: var(--text); overflow-wrap: anywhere; }
+    tr.member td { color: var(--muted); }
+    details table { max-width: 360px; }
+  `,
+})
+export class Donut {
+  readonly caption = input.required<string>();
+  /** The unit of the whole, shown under the total: "reports", "centres". */
+  readonly unit = input('');
+  readonly rows = input<{ key: string; label: string; value: number }[]>([]);
+  readonly note = input('');
+  /** Said when there are too few parts for a donut. */
+  readonly fallback = input('Too few parts to draw; see the figures above.');
+  protected readonly slices = computed(() => donutSlices(this.rows()));
+  protected readonly total = computed(() => (this.slices() ?? []).reduce((n, s) => n + s.value, 0));
+  protected readonly summary = computed(() => (this.slices() ?? []).map((s) => s.label + ' ' + s.value + ' (' + s.pct + '%)').join(', '));
+  /** Each slice as a dash on one circle, with a 2-unit gap of surface between slices. */
+  protected readonly arcs = computed(() => {
+    const c = 2 * Math.PI * 46, total = this.total() || 1, gap = 2;
+    let at = 0;
+    return (this.slices() ?? []).map((s) => {
+      const len = (s.value / total) * c;
+      const arc = { ...s, dash: Math.max(0.5, len - gap) + ' ' + (c - Math.max(0.5, len - gap)), offset: -at };
+      at += len;
+      return arc;
+    });
+  });
+}

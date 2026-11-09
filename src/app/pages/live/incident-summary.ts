@@ -3,7 +3,8 @@ import { INCIDENT_TYPE_LABELS, PHASE_LABELS, sourceReason } from '../../core/inc
 import { IncidentAnalytics, Timing, barRows, duration, usable } from '../../core/sakuna-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { RegisterSource } from '../../core/incident-register-api';
-import { BarList, TrendColumns } from './sakuna-charts';
+import { BarList, Donut, TrendColumns } from './sakuna-charts';
+import { blockState } from '../../core/sakuna-analytics-api';
 
 /** Why a block shows no figures: denied, unavailable or partial, in plain words. */
 export function blockNote(b: RegisterSource<unknown> | null | undefined, what: string): string {
@@ -22,7 +23,7 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
  */
 @Component({
   selector: 'app-incident-summary',
-  imports: [BarList, TrendColumns],
+  imports: [BarList, TrendColumns, Donut],
   template: `
     @if (error()) {
       <p class="note bad" role="alert">{{ error() }}</p>
@@ -33,6 +34,7 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
       @for (n of notes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
       <div class="grid2">
         <app-trend-columns caption="Reports received" [bucket]="trend().bucket" [points]="trend().points" [note]="allClosed()" />
+        <app-donut caption="Where the reports came from" unit="reports" [rows]="sourceRows()" [note]="sourceNote()" [fallback]="sourceFallback()" />
         <app-bar-list caption="By status (as stored)" unit="reports" [rows]="statusRows()" [note]="allClosed()" />
         <app-bar-list caption="By type" unit="reports" [rows]="typeRows()" [note]="allClosed()" />
         <app-bar-list caption="By barangay" unit="reports" [rows]="barangayRows()" [limit]="10" [note]="allClosed()" />
@@ -89,6 +91,25 @@ export class IncidentSummary {
     ...barRows(this.cmd()?.by_phase, (k) => PHASE_LABELS[k] ?? k),
     ...barRows(this.leg()?.by_status, (k) => k + ' (older app)').map((r) => ({ ...r, key: 'legacy:' + r.key })),
   ].sort((a, b) => b.value - a.value));
+  /**
+   * The source split (Kim's donut): resident app, staff, and older-app reports (unadopted plus adopted). Drawn only when
+   * both stores were fully read; a store ruled out by the person's own filter counts as an empty part, not a missing one.
+   */
+  readonly sourceNote = computed(() => {
+    const a = this.data();
+    if (!a) return '';
+    const off = [blockState(a.command), blockState(a.legacy)];
+    return off.some((s) => s === 'closed' || s === 'unavailable') ? 'Not drawn: part of the whole is not in your access or not available, so the split would hide it. See the figures above.' : '';
+  });
+  readonly sourceRows = computed(() => {
+    const c = this.cmd(), l = this.leg();
+    return [
+      { key: 'resident_app', label: 'Resident (app)', value: c?.by_source['resident_app'] ?? 0 },
+      { key: 'staff_intake', label: 'Staff', value: c?.by_source['staff_intake'] ?? 0 },
+      { key: 'older_app', label: 'Older app (incl. adopted)', value: (l?.total ?? 0) + (c?.by_source['legacy_adopted'] ?? 0) },
+    ];
+  });
+  readonly sourceFallback = computed(() => this.sourceRows().map((r) => r.label + ' ' + r.value).join(' · ') + '. Too few kinds of report to draw a split.');
   readonly typeRows = computed(() => barRows(sum(this.cmd()?.by_type, this.leg()?.by_type), (k) => INCIDENT_TYPE_LABELS[k] ?? k));
   readonly barangayRows = computed(() => {
     const m: Record<string, number> = {};

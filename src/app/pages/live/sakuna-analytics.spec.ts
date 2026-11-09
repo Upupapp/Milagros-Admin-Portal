@@ -164,6 +164,27 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
     expect(t).not.toContain('until their readiness is approved');
   });
 
+  it('shows approved capacity in use as a meter (two parts are not a pie) only when every assigned centre was read, and splits profiles by status in a donut', async () => {
+    const managed = (status: 'available' | 'partial') => ({ status, reasons: status === 'partial' ? ['SOME_CENTRES_UNKNOWN'] : [], complete: status === 'available', checked_at: T0, data: {
+      assigned_centres: 2, evaluated_centres: 2, reported_open_centres: 2, current_approved_centres: 2, unknown_centres: 0,
+      present_people: 30, present_families: 9, reserved_people: 5, approved_capacity_people: 80, capacity_residual_people: 45,
+      by_centre: [], excluded: status === 'partial' ? [{ centre_id: 'c3', label: 'Sample centre C (test only)', reasons: ['READINESS_NOT_APPROVED'] }] : [],
+    } });
+    const profiles = ok({ total: 6, sample_origin: 0, by_reported_status: { Open: 3, Standby: 2, Full: 1 }, reported_capacity: { label: 'reported_not_approved', people: null, unknown_centres: 0 } });
+    stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, profiles, managed: managed('available') }) });
+    let f = TestBed.createComponent(CentreSummary);
+    f.detectChanges();
+    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    expect(words(f.nativeElement.querySelector('.meter')!)).toContain('35 of 80 places in use (30 present, 5 reserved) · 45 left, 2 approved centres');
+    expect(Array.from(f.nativeElement.querySelectorAll('app-donut .legend li')).map((li) => words(li as Node))).toEqual(['Standby 2 33%', 'Open 3 50%', 'Full 1 17%']);
+    TestBed.resetTestingModule();
+    stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, profiles, managed: managed('partial') }) });
+    f = TestBed.createComponent(CentreSummary);
+    f.detectChanges();
+    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    expect(f.nativeElement.querySelector('.meter')).toBeNull();
+  });
+
   it('a refused read shows a message, not figures', async () => {
     const { ApiError } = await import('../../core/api-client');
     stubs({ centres: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'no')) });

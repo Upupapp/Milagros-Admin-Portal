@@ -4,7 +4,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { AdvisoryAnalytics, SakunaAnalyticsApi, barRows, last90, usable } from '../../core/sakuna-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { blockNote } from './incident-summary';
-import { BarList, TrendColumns } from './sakuna-charts';
+import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { ExportButtons } from './export-buttons';
 import { can } from '../../core/access';
 
@@ -20,7 +20,7 @@ const STATE = (s: string) => (s === 'In_review' ? 'In review' : s);
  */
 @Component({
   selector: 'app-advisory-summary',
-  imports: [BarList, TrendColumns, ExportButtons],
+  imports: [BarList, TrendColumns, ExportButtons, Donut],
   template: `
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="as-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -43,7 +43,7 @@ const STATE = (s: string) => (s === 'In_review' ? 'In review' : s);
           <summary>Show the breakdown</summary>
           <div class="grid2">
             <app-bar-list caption="By state (as stored)" unit="advisories created in range" [rows]="stateRows()" [note]="noneNote()" />
-            <app-bar-list caption="By level" unit="advisories created in range" [rows]="levelRows()" [note]="noneNote()" />
+            <app-donut caption="By level" unit="advisories" [rows]="levelSplit()" [note]="levelNote()" [fallback]="levelFallback()" />
             <app-bar-list caption="By audience (managed advisories)" unit="advisories" [rows]="audienceRows()" [note]="managedNote()" />
             <app-trend-columns caption="Advisories published" [bucket]="trend().bucket" [points]="trend().points" [note]="noneNote()" />
           </div>
@@ -108,6 +108,11 @@ export class AdvisorySummary {
     for (const src of [this.m()?.by_level, this.l()?.by_level]) for (const [k, v] of Object.entries(src ?? {})) sum[k] = (sum[k] ?? 0) + v;
     return barRows(sum, (k) => LEVEL[k] ?? k);
   });
+  /** The level split is drawn only when both stores were read: a store not in access would be a hidden slice. */
+  readonly levelNote = computed(() => (this.m() && this.l() ? '' : 'Not drawn: ' + (this.m() || this.l() ? 'part of the advisories is not in your access' : 'not in your access') + ', so the split would hide it.'));
+  /** Levels in their fixed order (Info, Warning, Danger), so each keeps its colour. */
+  readonly levelSplit = computed(() => { const by = Object.fromEntries(this.levelRows().map((r) => [r.key, r.value])); return ['info', 'warning', 'danger'].map((k) => ({ key: k, label: LEVEL[k], value: by[k] ?? 0 })); });
+  readonly levelFallback = computed(() => (this.levelRows().map((r) => r.label + ' ' + r.value).join(' · ') || 'No advisories created in this range') + '.');
   readonly audienceRows = computed(() => barRows(this.m()?.by_audience, (k) => AUDIENCE[k] ?? k));
   readonly trend = computed(() => {
     const a = this.m()?.published_trend, b = this.l()?.published_trend;

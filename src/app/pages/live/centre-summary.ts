@@ -6,7 +6,7 @@ import { CentreAnalytics, SakunaAnalyticsApi, barRows, last90, usable } from '..
 import { manilaDate } from '../../core/residents-api';
 import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { blockNote } from './incident-summary';
-import { BarList, TrendColumns } from './sakuna-charts';
+import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { ExportButtons } from './export-buttons';
 import { can } from '../../core/access';
 
@@ -41,7 +41,7 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
  */
 @Component({
   selector: 'app-centre-summary',
-  imports: [BarList, TrendColumns, ExportButtons],
+  imports: [BarList, TrendColumns, ExportButtons, Donut],
   template: `
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="cs-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -66,8 +66,17 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
           <summary>Show the breakdown</summary>
           <div class="grid2">
             <app-bar-list caption="People recorded present, by centre" unit="people, your evacuation offices and barangays" [rows]="presentRows()" [note]="rosterNote()" empty="No one is recorded present." />
-            <app-bar-list caption="Capacity left, approved centres" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No centre has approved readiness." />
-            <app-bar-list caption="Centre profiles by reported status (as stored)" unit="centres" [rows]="statusRows()" [note]="profilesNote()" />
+            <div class="stack" style="gap: var(--s-2)">
+              @if (capacity(); as c) {
+                <figure class="stack meter" style="gap: var(--s-1); margin: 0">
+                  <figcaption class="cap">Approved capacity in use</figcaption>
+                  <div class="track" role="img" [attr.aria-label]="c.used + ' of ' + c.total + ' places in use'"><span [style.width.%]="c.pct"></span></div>
+                  <p class="muted">{{ c.used }} of {{ c.total }} places in use ({{ c.present }} present{{ c.reserved ? ', ' + c.reserved + ' reserved' : '' }}) · {{ c.left }} left, {{ c.centres }} approved {{ c.centres === 1 ? 'centre' : 'centres' }}</p>
+                </figure>
+              }
+              <app-bar-list caption="Capacity left, approved centres" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No centre has approved readiness." />
+            </div>
+            <app-donut caption="Centre profiles by reported status (as stored)" unit="centres" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
             <app-trend-columns caption="People arriving" [bucket]="flowBucket()" [points]="arrivals()" [note]="flowsNote()" />
           </div>
           <p class="muted">{{ rangeText() }}@if (departed() !== null) { · {{ departed() }} people checked out or transferred out in this range }</p>
@@ -87,6 +96,7 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
     .fig { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
     .fig b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s-4); padding-top: var(--s-3); }
+    .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     summary { cursor: pointer; font-size: var(--fs-sm); color: var(--brand-700); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `,
@@ -134,6 +144,23 @@ export class CentreSummary {
   readonly statusRows = computed(() => barRows(this.profiles()?.by_reported_status));
   readonly presentRows = computed(() => (this.roster()?.by_centre ?? []).map((c) => ({ key: c.centre_id, label: c.name + ' · ' + c.present_families + (c.present_families === 1 ? ' family' : ' families'), value: c.present_people })).sort((a, b) => b.value - a.value));
   readonly residualRows = computed(() => (this.managed()?.by_centre ?? []).filter((c) => c.residual !== null).map((c) => ({ key: c.centre_id, label: c.name + ' · ' + c.present + ' of ' + c.capacity, value: c.residual as number })).sort((a, b) => b.value - a.value));
+  /**
+   * Approved capacity used against left: a whole with two parts, so a meter rather than a two-slice pie. Shown only when
+   * every assigned centre was evaluated (not partial) and the parts add up to the whole.
+   */
+  readonly capacity = computed(() => {
+    const a = this.data(), m = this.managed();
+    if (!m || a?.managed.status !== 'available' || m.approved_capacity_people === null || m.capacity_residual_people === null || m.present_people === null) return null;
+    const total = m.approved_capacity_people, reserved = m.reserved_people ?? 0, used = m.present_people + reserved;
+    if (total <= 0 || used + m.capacity_residual_people !== total) return null;
+    return { total, used, present: m.present_people, reserved, left: m.capacity_residual_people, centres: m.current_approved_centres, pct: Math.min(100, (used / total) * 100) };
+  });
+  /** Reported statuses in a fixed order (the centre form's own order), so each keeps its colour; any other stored word follows. */
+  readonly statusSplit = computed(() => {
+    const by = this.profiles()?.by_reported_status ?? {}, order = ['Standby', 'Open', 'Full', 'Closed'];
+    return [...order, ...Object.keys(by).filter((k) => !order.includes(k))].map((k) => ({ key: k, label: k, value: by[k] ?? 0 }));
+  });
+  readonly statusFallback = computed(() => (this.statusRows().map((r) => r.label + ' ' + r.value).join(' · ') || 'No centre profiles') + '.');
   readonly flowBucket = computed(() => this.flows()?.bucket ?? 'day');
   readonly arrivals = computed(() => (this.flows()?.points ?? []).map((p) => ({ start: p.start, count: p.arrived_people })));
   readonly departed = computed(() => { const f = this.flows(); return f ? f.points.reduce((n, p) => n + p.checked_out_people + p.transfer_departed_people, 0) : null; });
