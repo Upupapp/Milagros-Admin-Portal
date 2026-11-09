@@ -34,7 +34,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
         <p class="muted" role="status">No centre in your scope has people recorded present.</p>
       } @else {
         <div class="scroll-x"><table>
-          <thead><tr><th></th><th>Centre</th><th>Barangay</th><th>People present</th><th>Families</th><th>Export</th></tr></thead>
+          <thead><tr><th></th><th>Centre</th><th>Barangay</th><th>People present (your scope)</th><th>Families (your scope)</th><th>Export</th></tr></thead>
           <tbody>@for (c of centres(); track c.centre_id) {
             <tr [class.on]="c.centre_id === centreId()">
               <td><input type="radio" name="fp-centre" [id]="'fp-' + c.centre_id" [checked]="c.centre_id === centreId()" (change)="pick(c.centre_id)" /></td>
