@@ -1,0 +1,337 @@
+import {Component,DestroyRef,computed,effect,inject,output,signal,untracked} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
+import {FormsModule} from '@angular/forms';
+import {AccessService,can,canOpenSub,visibleBarangays} from '../../core/access';
+import {API_CONFIG} from '../../core/api-config';
+import {ApiError,describeError} from '../../core/api-client';
+import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
+import {exactDecimalValid} from '../../core/relief-stock-api';
+import {ReliefApi} from '../../core/relief-api';
+import type {ReliefBarangayOption,ReliefContext,ReliefCycle,ReliefCycleData,ReliefItem,ReliefItemData,ReliefOfficeOption,ReliefReferenceKind,ReliefWarehouse,ReliefWarehouseData} from '../../core/relief-api';
+
+/** Everything the three forms can hold. Each kind sends only its own fields. */
+export interface ReferenceDraft{office_id:string;barangay_id:string;name:string;unit_code:string;precision:string;low_buffer:string;code:string;opens_at:string;closes_at:string;event_id:string;active:boolean;source:string;checked_at:string;expires_at:string;}
+export type DraftField=keyof ReferenceDraft;
+export type ReferenceData=ReliefWarehouseData|ReliefItemData|ReliefCycleData;
+export type ReferenceRecord=ReliefWarehouse|ReliefItem|ReliefCycle;
+/**
+ * A create or an edit whose outcome is not known yet. It keeps its UUID: for a create the UUID is also the new
+ * record's ID, for an edit the server binds it to the command, so resending it can never apply twice.
+ */
+export type ReferencePending=
+ |{kind:ReliefReferenceKind;op:'create';id:string;body:{client_uuid:string;data:ReferenceData}}
+ |{kind:ReliefReferenceKind;op:'edit';id:string;body:{client_uuid:string;expected_version:number;data:ReferenceData}};
+/** Fields the server keeps fixed while other records use this one. */
+export interface ReferenceLock{fields:DraftField[];referenced_by:string[]}
+
+export const blankReferenceDraft=():ReferenceDraft=>({office_id:'',barangay_id:'',name:'',unit_code:'',precision:'0',low_buffer:'0',code:'',opens_at:'',closes_at:'',event_id:'',active:true,source:'',checked_at:'',expires_at:''});
+export const referenceKindLabel:Record<ReliefReferenceKind,string>={warehouse:'Warehouse',item:'Item',cycle:'Relief cycle'};
+export const referenceFieldLabel:Record<DraftField,string>={office_id:'Office',barangay_id:'Barangay',name:'Name',unit_code:'Unit',precision:'Decimal places',low_buffer:'Low-stock level',code:'Cycle code',opens_at:'Opens',closes_at:'Closes',event_id:'Damage event ID',active:'Active',source:'Where these details come from',checked_at:'Details checked',expires_at:'Check again by'};
+const usedByLabel:Record<string,string>={stock_batches:'stock batches',stock_movements:'stock movements',relief_requests:'relief request drafts',coverage_entries:'coverage entries',coverage_claims:'coverage claims',rule_publications:'published relief rules',staff_assignments:'staff relief assignments'};
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const text=(v:string,max=2000)=>!!v.trim()&&v.length<=max;
+/** Ends a message with a full stop so joined messages read as separate sentences. */
+export const sentence=(s:string)=>{const t=s.trim();return !t||/[.!?]$/.test(t)?t:t+'.';};
+const join=(...parts:string[])=>parts.map(sentence).filter(Boolean).join(' ');
+const list=(words:string[])=>words.length<2?words.join(''):words.slice(0,-1).join(', ')+' and '+words[words.length-1];
+
+type Problem={problem:string;fields:DraftField[]};
+/**
+ * Builds the create or edit body for one kind from the shared draft, or says what is wrong and which field. It
+ * mirrors the server's checks so most mistakes are caught before sending; the server still has the last word.
+ */
+export function referenceData(kind:ReliefReferenceKind,d:ReferenceDraft,now=Date.now()):{data:ReferenceData}|Problem{
+ if(!uuid.test(d.office_id))return{problem:'Choose the office this record belongs to.',fields:['office_id']};
+ if(!text(d.name))return{problem:'Enter a name.',fields:['name']};
+ if(!text(d.source))return{problem:'Enter where these details come from.',fields:['source']};
+ const checked=Date.parse(d.checked_at),expires=Date.parse(d.expires_at);
+ if(!Number.isFinite(checked)||!Number.isFinite(expires))return{problem:'Enter when the details were checked and when they need checking again.',fields:[...(Number.isFinite(checked)?[]:['checked_at' as const]),...(Number.isFinite(expires)?[]:['expires_at' as const])]};
+ if(checked>now)return{problem:'The checked time cannot be in the future.',fields:['checked_at']};
+ if(expires<=now||expires<=checked)return{problem:'The re-check time must be in the future and after the checked time.',fields:['expires_at']};
+ const provenance={source:d.source.trim(),checked_at:d.checked_at,expires_at:d.expires_at},name=d.name.trim();
+ if(kind==='warehouse'){
+  if(!uuid.test(d.barangay_id))return{problem:'Choose the warehouse barangay.',fields:['barangay_id']};
+  return{data:{office_id:d.office_id,barangay_id:d.barangay_id,name,active:d.active,provenance}};
+ }
+ if(kind==='item'){
+  const precision=Number(d.precision);
+  if(!text(d.unit_code,40))return{problem:'Enter the unit, for example kg or pack.',fields:['unit_code']};
+  if(!/^[0-6]$/.test(d.precision))return{problem:'Choose 0 to 6 decimal places.',fields:['precision']};
+  if(!exactDecimalValid(d.low_buffer,precision,true))return{problem:'Enter the low-stock level as an exact number with up to '+precision+' decimal places.',fields:['low_buffer']};
+  return{data:{office_id:d.office_id,name,unit_code:d.unit_code.trim(),precision,low_buffer:d.low_buffer,active:d.active,provenance}};
+ }
+ const opens=Date.parse(d.opens_at),closes=Date.parse(d.closes_at);
+ if(!text(d.code,80))return{problem:'Enter a short cycle code.',fields:['code']};
+ if(!Number.isFinite(opens)||!Number.isFinite(closes))return{problem:'Enter when the cycle opens and closes.',fields:[...(Number.isFinite(opens)?[]:['opens_at' as const]),...(Number.isFinite(closes)?[]:['closes_at' as const])]};
+ if(closes<=opens)return{problem:'The cycle must close after it opens.',fields:['closes_at']};
+ if(d.event_id.trim()&&!uuid.test(d.event_id.trim()))return{problem:'The damage event ID must be a full record ID, or left empty.',fields:['event_id']};
+ return{data:{office_id:d.office_id,code:d.code.trim(),name,opens_at:d.opens_at,closes_at:d.closes_at,event_id:d.event_id.trim()||null,active:d.active,provenance}};
+}
+
+/** The draft that edits a record: every field as read, so an unchanged save sends the record back as it is. */
+export function referenceDraftOf(kind:ReliefReferenceKind,r:ReferenceRecord):ReferenceDraft{
+ const d={...blankReferenceDraft(),office_id:r.office_id,name:r.name,active:r.active,source:r.provenance.source,checked_at:r.provenance.checked_at,expires_at:r.provenance.expires_at};
+ if(kind==='warehouse')return{...d,barangay_id:(r as ReliefWarehouse).barangay_id};
+ if(kind==='item'){const i=r as ReliefItem;return{...d,unit_code:i.unit_code,precision:String(i.precision),low_buffer:i.low_buffer};}
+ const c=r as ReliefCycle;return{...d,code:c.code,opens_at:c.opens_at,closes_at:c.closes_at,event_id:c.event_id??''};
+}
+
+/** True when a record read from the server is the record `id` holding exactly `data`. */
+export function referenceMatches(record:ReferenceRecord|null|undefined,id:string,data:ReferenceData):boolean{
+ if(!record||record.id!==id)return false;
+ const r=record as unknown as Record<string,unknown>;
+ return Object.entries(data).every(([key,value])=>{
+  if(key!=='provenance')return r[key]===value;
+  const got=r['provenance'] as Record<string,unknown>|undefined,want=value as unknown as Record<string,unknown>;
+  return !!got&&Object.keys(want).every(k=>got[k]===want[k]);
+ });
+}
+
+const is=(e:unknown,status:number,...codes:string[]):e is ApiError=>e instanceof ApiError&&e.status===status&&(!codes.length||codes.includes(e.code));
+const detail=<T>(e:ApiError,key:string)=>(e.details as Record<string,unknown>|undefined)?.[key] as T|undefined;
+/** A 409 that means a record with this exact ID already exists, so an earlier send of the same create may have worked. */
+function alreadyExists(e:unknown){
+ if(is(e,409,'RELIEF_REFERENCE_EXISTS'))return true;
+ const fields=e instanceof ApiError?detail<unknown>(e,'fields'):undefined;
+ return is(e,409,'DUPLICATE')&&Array.isArray(fields)&&fields.length===1&&fields[0]==='id';
+}
+/** Plain words for the refusals this form can meet, with the fields they concern; everything else uses the shared wording. */
+export function referenceError(e:unknown):Problem{
+ if(is(e,409,'RELIEF_CYCLE_CODE_EXISTS'))return{problem:'This office already has a relief cycle with that code. Use a different code.',fields:['code']};
+ if(is(e,409,'DUPLICATE')){const fields=detail<unknown>(e,'fields');if(Array.isArray(fields)&&fields.includes('code'))return{problem:'This office already has a relief cycle with that code. Use a different code.',fields:['code']};}
+ if(is(e,422,'RELIEF_SOURCE_NOT_CURRENT'))return{problem:'The checked time must not be in the future, and the re-check time must still be ahead.',fields:['checked_at','expires_at']};
+ if(is(e,422,'RELIEF_CYCLE_WINDOW'))return{problem:'The cycle must close after it opens.',fields:['closes_at']};
+ if(is(e,422,'RELIEF_NEGATIVE_BUFFER'))return{problem:'The low-stock level cannot be negative.',fields:['low_buffer']};
+ if(is(e,409,'IDEMPOTENCY_CONFLICT'))return{problem:'The server already used this request reference for a different change.',fields:[]};
+ const fields:DraftField[]=[];
+ if(e instanceof ApiError&&Array.isArray(e.details))for(const d of e.details as {path?:unknown}[]){const last=typeof d?.path==='string'?d.path.split('/').pop():'';if(last&&last in referenceFieldLabel&&!fields.includes(last as DraftField))fields.push(last as DraftField);}
+ return{problem:describeError(e),fields};
+}
+/** Outcomes where the server may have applied the command even though no clear answer arrived. */
+function uncertain(e:unknown){return !(e instanceof ApiError)||e.status===0||e.status>=500;}
+/** The in-use refusal of an edit: which fields stay fixed, and which kinds of record use this one. */
+export function referenceLock(e:unknown):ReferenceLock|null{
+ if(!is(e,409,'RELIEF_ITEM_IN_USE','RELIEF_WAREHOUSE_IN_USE','RELIEF_CYCLE_IN_USE'))return null;
+ const fields=(detail<unknown[]>(e,'fields')??[]).filter((f):f is DraftField=>typeof f==='string'&&f in referenceFieldLabel);
+ const by=(detail<unknown[]>(e,'referenced_by')??[]).filter((f):f is string=>typeof f==='string');
+ return{fields,referenced_by:by};
+}
+export function lockMessage(kind:ReliefReferenceKind,lock:ReferenceLock){
+ const used=lock.referenced_by.map(r=>usedByLabel[r]??r.replace(/_/g,' '));
+ return 'This '+referenceKindLabel[kind].toLowerCase()+' is in use'+(used.length?' by '+list(used):'')+', so '+list(lock.fields.map(f=>referenceFieldLabel[f]))+' cannot change. Those fields are back to their saved values; everything else can still be edited.';
+}
+
+@Component({selector:'app-relief-references',imports:[FormsModule,NgTemplateOutlet],templateUrl:'./relief-references.html',styleUrls:['../vulnerability.css','../centres.css'],styles:[`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:end}fieldset{min-width:0}legend{font-weight:600}.field{min-width:0}input,select,textarea{min-width:0;max-width:100%}p,code{overflow-wrap:anywhere}[aria-pressed=true]{background:var(--brand-50);border-color:var(--brand)}[aria-invalid=true]{border-color:var(--rose)}input:disabled,select:disabled,textarea:disabled{opacity:.6;cursor:not-allowed}.list-head{align-items:center}.note{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);color:var(--text)}.note.warn{background:var(--gold-50);color:var(--gold-800)}.note.bad{background:var(--rose-50);color:var(--rose)}.muted{color:var(--slate)}table{width:100%}.scroll-x{overflow-x:auto}ul.records{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s-2)}ul.records li{display:flex;flex-wrap:wrap;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--line)}`]})
+export class ReliefReferencesPanel{
+ readonly api=inject(ReliefApi);readonly access=inject(AccessService);private config=inject(API_CONFIG);
+ /** Fires after a record is saved, so the host page can read its lists again. */
+ readonly changed=output<{kind:ReliefReferenceKind;id:string}>();
+ readonly sample=this.config.mode!=='api'||!this.config.baseUrl;
+ readonly kindLabel=referenceKindLabel;readonly fieldLabel=referenceFieldLabel;readonly kinds:ReliefReferenceKind[]=['warehouse','item','cycle'];readonly precisions=['0','1','2','3','4','5','6'];
+ readonly localTime=reliefLocalTime;readonly fieldName=(f:DraftField)=>referenceFieldLabel[f];
+ readonly kind=signal<ReliefReferenceKind>('warehouse');readonly draft=signal<ReferenceDraft>(blankReferenceDraft());
+ /** The record being edited, as last read from the server (its version is the one an edit sends). */
+ readonly editing=signal<{kind:ReliefReferenceKind;record:ReferenceRecord}|null>(null);
+ readonly lock=signal<ReferenceLock|null>(null);readonly conflictWith=signal<ReferenceRecord|null>(null);readonly invalid=signal<DraftField[]>([]);
+ readonly context=signal<ReliefContext|null>(null);readonly directory=signal<ReliefOfficeOption[]|null>(null);readonly barangayList=signal<ReliefBarangayOption[]>([]);
+ readonly cycles=signal<ReliefCycle[]>([]);readonly cycleCursor=signal<string|null>(null);readonly cycleOffice=signal('');readonly cyclesRead=signal(false);
+ readonly pending=signal<ReferencePending|null>(null);readonly existing=signal<ReferenceRecord|null>(null);readonly saved=signal<{kind:ReliefReferenceKind;record:ReferenceRecord}|null>(null);
+ readonly lookupKind=signal<'warehouse'|'item'>('warehouse');readonly lookupId=signal('');readonly found=signal<{kind:ReliefReferenceKind;record:ReferenceRecord}|null>(null);
+ readonly busy=signal(false);readonly writing=signal(false);readonly error=signal('');readonly notice=signal('');
+ readonly actual=computed(()=>!!this.access.signedIn()&&this.access.signedIn()?.id===this.access.current().id&&!this.access.viewingAs());
+ readonly canView=computed(()=>canOpenSub(this.access.current(),'sakuna','relief-and-logistics')&&can(this.access.current(),'sakuna','Relief & logistics','View'));
+ readonly canManage=computed(()=>this.canView()&&this.actual()&&can(this.access.current(),'sakuna','Relief & logistics','Manage relief catalogue'));
+ /** Office names come with the relief context. Super Admin (office_ids null) chooses any office; others only their relief offices. */
+ readonly offices=computed<ReliefOfficeOption[]>(()=>{
+  const c=this.context();if(!c)return[];
+  const known=c.offices??this.directory()??[],named=new Map(known.map(o=>[o.id,o.name]));
+  if(c.office_ids===null)return known.map(o=>({id:o.id,name:o.name}));
+  return c.office_ids.map(id=>({id,name:named.get(id)??null}));
+ });
+ readonly barangays=computed(()=>{const allowed=visibleBarangays(this.access.current());return allowed===null?this.barangayList():this.barangayList().filter(b=>allowed.includes(b.name));});
+ readonly warehouses=computed(()=>this.context()?.inventory?.warehouses??[]);readonly items=computed(()=>this.context()?.inventory?.items??[]);
+ /** Staff with an explicit warehouse list cannot use a new warehouse until it is added to their relief access. */
+ readonly needsAssignment=computed(()=>this.context()?.warehouse_ids!==null);
+ readonly formLocked=computed(()=>this.writing()||!!this.pending());
+ private epoch=0;private controller:AbortController|null=null;
+ private key:{scope:string;payload:string;uuid:string}|null=null;
+
+ constructor(){
+  effect(()=>{JSON.stringify([this.access.signedIn()?.id,this.access.current(),this.access.viewingAs()]);this.canManage();untracked(()=>this.reset());});
+  inject(DestroyRef).onDestroy(()=>{this.epoch++;this.controller?.abort();});
+ }
+ officeName(o:ReliefOfficeOption){return o.name??'Office '+o.id.slice(0,8);}
+ /** `aria-invalid` and `aria-describedby` for one field: the error, or the in-use note for a fixed field. */
+ bad(f:DraftField){return this.invalid().includes(f)?'true':null;}
+ described(f:DraftField,help?:string){const ids=[help,this.invalid().includes(f)?'ref-error':'',this.fixed(f)?'ref-lock':''].filter(Boolean);return ids.length?ids.join(' '):null;}
+ fixed(f:DraftField){return !!this.editing()&&!!this.lock()?.fields.includes(f);}
+ private fail(problem:string,fields:DraftField[]=[]){this.error.set(sentence(problem));this.invalid.set(fields);}
+ private reset(){
+  this.epoch++;this.controller?.abort();this.controller=new AbortController();this.key=null;
+  this.context.set(null);this.directory.set(null);this.barangayList.set([]);this.draft.set(blankReferenceDraft());this.editing.set(null);this.lock.set(null);this.conflictWith.set(null);this.invalid.set([]);
+  this.cycles.set([]);this.cycleCursor.set(null);this.cycleOffice.set('');this.cyclesRead.set(false);
+  this.pending.set(null);this.existing.set(null);this.saved.set(null);this.found.set(null);this.lookupId.set('');
+  this.busy.set(false);this.writing.set(false);this.error.set('');this.notice.set('');
+  if(!this.sample&&this.canManage())void this.load();
+ }
+ async load(){
+  if(this.busy()||this.sample||!this.canManage())return;
+  const epoch=this.epoch,signal=this.controller?.signal;this.busy.set(true);
+  try{
+   const [context,barangays]=await Promise.all([this.api.context(signal),this.api.barangays(signal)]);
+   if(epoch!==this.epoch)return;this.context.set(context);this.barangayList.set(barangays);this.error.set('');
+   // Older servers send no office names: fall back to the canonical office list, and to IDs if that is refused.
+   if(!context.offices){try{const offices=await this.api.offices(signal);if(epoch===this.epoch)this.directory.set(offices);}catch{if(epoch===this.epoch)this.directory.set(null);}}
+   await this.readCycles(false,epoch);
+  }catch(e){if(epoch===this.epoch)this.fail(describeError(e));}
+  finally{if(epoch===this.epoch)this.busy.set(false);}
+ }
+ private async readContext(){const epoch=this.epoch;try{const c=await this.api.context(this.controller?.signal);if(epoch===this.epoch)this.context.set(c);}catch{/* The lists stay as they were; Refresh lists reads again. */}}
+ private async readCycles(more:boolean,epoch=this.epoch){
+  const office=this.cycleOffice();
+  try{
+   const page=await this.api.cycles({office_id:office||undefined,cursor:more?this.cycleCursor()??undefined:undefined},this.controller?.signal);
+   if(epoch!==this.epoch||office!==this.cycleOffice())return;
+   this.cycles.set(more?[...this.cycles(),...page.items]:page.items);this.cycleCursor.set(page.next_cursor);this.cyclesRead.set(true);
+  }catch(e){if(epoch===this.epoch){this.cyclesRead.set(false);this.fail(join('Relief cycles could not be listed',describeError(e)));}}
+ }
+ async cyclesFor(office:string){if(this.busy())return;this.cycleOffice.set(office);this.cycles.set([]);this.cycleCursor.set(null);await this.guarded(()=>this.readCycles(false));}
+ async moreCycles(){if(this.busy()||!this.cycleCursor())return;await this.guarded(()=>this.readCycles(true));}
+ async refreshLists(){if(this.busy()||this.writing())return;await this.guarded(async()=>{await this.readContext();await this.readCycles(false);});}
+ private async guarded(work:()=>Promise<void>){const epoch=this.epoch;this.busy.set(true);try{await work();}finally{if(epoch===this.epoch)this.busy.set(false);}}
+
+ choose(kind:ReliefReferenceKind){if(this.formLocked()||this.editing())return;this.kind.set(kind);this.error.set('');this.notice.set('');this.invalid.set([]);}
+ set<K extends DraftField>(key:K,value:ReferenceDraft[K]){if(this.formLocked()||this.fixed(key))return;this.draft.update(d=>({...d,[key]:value}));this.error.set('');this.invalid.set(this.invalid().filter(f=>f!==key));}
+ time(key:'checked_at'|'expires_at'|'opens_at'|'closes_at',value:string){this.set(key,reliefTimeFromPHT(value));}
+ /** One UUID per target and body. A retry of the same command reuses it; a changed body or version gets a new one. */
+ private uuidFor(scope:string,data:ReferenceData){const payload=JSON.stringify(data);if(this.key?.scope===scope&&this.key.payload===payload)return this.key.uuid;const id=crypto.randomUUID();this.key={scope,payload,uuid:id};return id;}
+ private send(p:ReferencePending):Promise<ReferenceRecord>{
+  const b=p.body as never;
+  if(p.op==='edit')return p.kind==='warehouse'?this.api.editWarehouse(p.id,b):p.kind==='item'?this.api.editItem(p.id,b):this.api.editCycle(p.id,b);
+  return p.kind==='warehouse'?this.api.createWarehouse(b):p.kind==='item'?this.api.createItem(b):this.api.createCycle(b);
+ }
+ private read(kind:ReliefReferenceKind,id:string,signal?:AbortSignal):Promise<ReferenceRecord>{return kind==='warehouse'?this.api.warehouse(id,signal):kind==='item'?this.api.item(id,signal):this.api.cycle(id,signal);}
+
+ /** Saves the form: a create, or an edit of the record being edited at its last-read version. */
+ async save(){
+  if(this.sample||!this.canManage()||this.busy()||this.formLocked())return;
+  const kind=this.kind(),checked=referenceData(kind,this.draft()),editing=this.editing();
+  if('problem' in checked){this.fail(join(checked.problem,'Nothing was sent'),checked.fields);return;}
+  this.invalid.set([]);
+  if(editing){
+   const version=editing.record.version,id=editing.record.id;
+   await this.dispatch({kind,op:'edit',id,body:{client_uuid:this.uuidFor('edit:'+kind+':'+id+':'+version,checked.data),expected_version:version,data:checked.data}});
+  }else{
+   const client_uuid=this.uuidFor('create:'+kind,checked.data);
+   await this.dispatch({kind,op:'create',id:client_uuid,body:{client_uuid,data:checked.data}});
+  }
+ }
+ /** Kept for callers of the create-only panel. */
+ create(){return this.save();}
+ /** Sends exactly the retained command again (same UUID, same body). */
+ async resend(){const p=this.pending();if(p&&this.canManage()&&!this.busy()&&!this.writing())await this.dispatch(p);}
+ private async dispatch(p:ReferencePending){
+  const epoch=this.epoch;this.writing.set(true);this.error.set('');this.notice.set('');this.saved.set(null);this.existing.set(null);
+  try{
+   const record=await this.send(p);if(epoch!==this.epoch)return;
+   if(!referenceMatches(record,p.id,p.body.data)){this.pending.set(p);this.fail('The server answered with a record that does not match what was sent. Check the saved record before sending anything else.');return;}
+   this.accept(p,record);
+  }catch(e){
+   if(epoch!==this.epoch)return;
+   if(p.op==='create'&&alreadyExists(e)){
+    const current=e instanceof ApiError?detail<ReferenceRecord>(e,'current'):undefined;
+    this.pending.set(p);
+    if(!current){this.writing.set(false);await this.confirm();return;}
+    if(referenceMatches(current,p.id,p.body.data)){this.accept(p,current);return;}
+    this.existing.set(current);this.fail('A different record already uses this reference. Compare it below; set your entry aside to start again.');return;
+   }
+   if(p.op==='edit'&&is(e,409,'VERSION_CONFLICT')){this.pending.set(null);this.key=null;this.writing.set(false);await this.reloadAfterConflict(p);return;}
+   const lock=p.op==='edit'?referenceLock(e):null;
+   if(lock&&p.op==='edit'){this.applyLock(p.kind,lock);return;}
+   if(uncertain(e)){this.pending.set(p);this.fail(join(describeError(e),'The '+(p.op==='edit'?'change':'record')+' may or may not have been saved','Check it before sending again'));return;}
+   // A definite refusal saved nothing: keep the entries and use a new UUID next time.
+   this.pending.set(null);this.key=null;const r=referenceError(e);this.fail(join(r.problem,'Nothing was saved','Your entries are kept'),r.fields);
+  }finally{if(epoch===this.epoch)this.writing.set(false);}
+ }
+ /** In use: put the fixed fields back to their saved values and keep them fixed, keep every other change. */
+ private applyLock(kind:ReliefReferenceKind,lock:ReferenceLock){
+  const editing=this.editing();this.pending.set(null);this.key=null;
+  if(editing){const saved=referenceDraftOf(kind,editing.record);this.draft.update(d=>{const next={...d};for(const f of lock.fields)(next as Record<string,unknown>)[f]=saved[f];return next;});}
+  this.lock.set(lock);this.fail(join(lockMessage(kind,lock),'Nothing was saved'));this.invalid.set([]);
+ }
+ /** Stale version: read the current record, keep the user's changes, and show what changed on the server. */
+ private async reloadAfterConflict(p:ReferencePending){
+  const epoch=this.epoch;this.busy.set(true);
+  try{
+   const current=await this.read(p.kind,p.id,this.controller?.signal);if(epoch!==this.epoch)return;
+   this.editing.set({kind:p.kind,record:current});this.conflictWith.set(current);
+   this.fail('Someone else saved this '+referenceKindLabel[p.kind].toLowerCase()+' (now version '+current.version+') while you were editing. Your changes are kept. Check them against the current values below, then save again.');
+  }catch(e){if(epoch===this.epoch)this.fail(join('This record changed on the server and could not be read again',describeError(e),'Your changes are kept'));}
+  finally{if(epoch===this.epoch)this.busy.set(false);}
+ }
+ private accept(p:ReferencePending,record:ReferenceRecord){
+  const kind=p.kind;this.pending.set(null);this.existing.set(null);this.key=null;this.saved.set({kind,record});this.draft.set(blankReferenceDraft());
+  this.editing.set(null);this.lock.set(null);this.conflictWith.set(null);this.invalid.set([]);this.error.set('');
+  this.notice.set(join(referenceKindLabel[kind]+' saved as version '+record.version,kind==='warehouse'&&p.op==='create'&&this.needsAssignment()?'Ask a Super Admin to add it to your relief access before you use it for stock':''));
+  this.changed.emit({kind,id:record.id});
+  void (kind==='cycle'?this.readCycles(false):this.readContext());
+ }
+ /**
+  * Reads the retained target back. A create found with the same data, or an edit whose data is now saved: it worked.
+  * A create not found, or an edit still at the version it was sent against: it did not, and resending is safe.
+  */
+ async confirm(){
+  const p=this.pending();if(!p||this.busy()||this.writing())return;
+  const epoch=this.epoch;this.busy.set(true);this.error.set('');this.notice.set('');
+  try{
+   const record=await this.read(p.kind,p.id,this.controller?.signal);if(epoch!==this.epoch)return;
+   if(referenceMatches(record,p.id,p.body.data)){this.accept(p,record);return;}
+   if(p.op==='edit'&&record.version===p.body.expected_version){this.notice.set('Not saved yet. Sending again uses the same reference, so it cannot apply twice.');return;}
+   if(p.op==='edit'){this.pending.set(null);this.key=null;this.busy.set(false);await this.reloadAfterConflict(p);return;}
+   this.existing.set(record);this.fail('A different record already uses this reference. Compare it below; set your entry aside to start again.');
+  }catch(e){
+   if(epoch!==this.epoch)return;
+   if(p.op==='create'&&is(e,404))this.notice.set('Not saved yet. Sending again uses the same reference, so it cannot make a second record.');
+   else if(is(e,403))this.fail(join(describeError(e),'The record may exist outside your relief access; ask a Super Admin to check it'));
+   else this.fail(describeError(e));
+  }finally{if(epoch===this.epoch)this.busy.set(false);}
+ }
+ /** Drops the retained command without sending it. The entries stay for review. */
+ discard(){if(this.writing()||this.busy())return;this.pending.set(null);this.existing.set(null);this.key=null;this.error.set('');this.invalid.set([]);this.notice.set('The unconfirmed request was set aside. Check the saved records before sending it again.');}
+
+ /** Opens a record for editing from its current server copy. */
+ async edit(kind:ReliefReferenceKind,id:string){
+  if(this.sample||!this.canManage()||this.busy()||this.formLocked())return;
+  const epoch=this.epoch;this.busy.set(true);this.error.set('');this.notice.set('');
+  try{
+   const record=await this.read(kind,id,this.controller?.signal);if(epoch!==this.epoch)return;
+   this.key=null;this.kind.set(kind);this.editing.set({kind,record});this.draft.set(referenceDraftOf(kind,record));this.lock.set(null);this.conflictWith.set(null);this.invalid.set([]);this.saved.set(null);
+   this.notice.set('Editing '+referenceKindLabel[kind].toLowerCase()+' "'+record.name+'" at version '+record.version+'. Update "Details checked" if you checked the details again.');
+  }catch(e){if(epoch===this.epoch)this.fail(describeError(e));}
+  finally{if(epoch===this.epoch)this.busy.set(false);}
+ }
+ cancelEdit(){if(this.formLocked())return;this.editing.set(null);this.lock.set(null);this.conflictWith.set(null);this.invalid.set([]);this.key=null;this.draft.set(blankReferenceDraft());this.error.set('');this.notice.set('');}
+ /** Server values that differ from the user's kept changes, after a stale-version conflict. */
+ readonly conflictRows=computed(()=>{
+  const current=this.conflictWith(),editing=this.editing();if(!current||!editing)return[];
+  const server=referenceDraftOf(editing.kind,current),mine=this.draft();
+  return (Object.keys(server) as DraftField[]).filter(f=>String(server[f])!==String(mine[f])).map(f=>({field:referenceFieldLabel[f],server:this.show(f,server[f]),mine:this.show(f,mine[f])}));
+ });
+ private show(f:DraftField,v:string|boolean){
+  if(typeof v==='boolean')return v?'Active':'Inactive';
+  if(f==='office_id')return this.officeLabel(v);if(f==='barangay_id')return this.barangayName(v);
+  if(['opens_at','closes_at','checked_at','expires_at'].includes(f))return reliefLocalTime(v)+' PHT';
+  return v||'(empty)';
+ }
+ async lookup(){
+  const kind=this.lookupKind(),id=this.lookupId().trim();if(this.busy()||this.writing()||this.sample||!this.canManage())return;
+  if(!uuid.test(id)){this.fail('Enter a full record ID.');return;}
+  const epoch=this.epoch;this.busy.set(true);this.found.set(null);this.error.set('');
+  try{const record=await this.read(kind,id,this.controller?.signal);if(epoch===this.epoch)this.found.set({kind,record});}
+  catch(e){if(epoch===this.epoch)this.fail(describeError(e));}
+  finally{if(epoch===this.epoch)this.busy.set(false);}
+ }
+ asWarehouse(r:ReferenceRecord){return r as ReliefWarehouse;}asItem(r:ReferenceRecord){return r as ReliefItem;}asCycle(r:ReferenceRecord){return r as ReliefCycle;}
+ barangayName(id:string){return this.barangayList().find(b=>b.id===id)?.name??id;}
+ officeLabel(id:string){const o=this.offices().find(o=>o.id===id)??this.context()?.offices?.find(o=>o.id===id)??this.directory()?.find(o=>o.id===id);return o?this.officeName(o):'Office '+id.slice(0,8);}
+}

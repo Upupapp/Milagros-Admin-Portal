@@ -1,0 +1,281 @@
+import {TestBed} from '@angular/core/testing';
+import {signal} from '@angular/core';
+import {AccessService,Person} from '../../core/access';
+import {API_CONFIG} from '../../core/api-config';
+import {ApiError} from '../../core/api-client';
+import type {ReliefContext,ReliefCycle,ReliefItem,ReliefWarehouse} from '../../core/relief-api';
+import {ReliefApi} from '../../core/relief-api';
+import {ReliefReferencesPanel,ReferenceDraft,blankReferenceDraft,lockMessage,referenceData,referenceDraftOf,referenceLock,referenceMatches,sentence} from './relief-references';
+
+const office='00000000-0000-4000-8000-0000000000a1',barangay='00000000-0000-4000-8000-0000000000b1',other='00000000-0000-4000-8000-0000000000a2';
+const itemId='00000000-0000-4000-8000-0000000000e1',cycleId='00000000-0000-4000-8000-0000000000d1';
+const now=Date.now(),HOUR=3600_000,DAY=24*HOUR,at=(ms:number)=>new Date(now+ms).toISOString();
+const person=(actions=['View','Manage relief catalogue'],extra:Partial<Person>={}):Person=>({id:'staff-person',name:'Synthetic relief staff',role:'Test',superAdmin:false,scope:['Tawad'],tabs:{sakuna:{subs:['relief-and-logistics'],items:{'Relief & logistics':actions}}},...extra});
+const source={source:'Sample setup (synthetic)',checked_at:at(-HOUR),expires_at:at(365*DAY)};
+const draft=(over:Partial<ReferenceDraft>={}):ReferenceDraft=>({...blankReferenceDraft(),office_id:office,barangay_id:barangay,name:'Sample warehouse (synthetic)',...source,...over});
+const context=(over:Partial<ReliefContext>={}):ReliefContext=>({offices:[{id:office,name:'Sample office'}],inventory:{warehouses:[],items:[]},office_ids:[office],warehouse_ids:[],policy:'unavailable',submission:'unavailable',stock:'unavailable',centre_dependency:'unavailable',server_time:at(0),...over});
+const row={created_at:at(0),updated_at:at(0)};
+const item=(over:Partial<ReliefItem>={}):ReliefItem=>({id:itemId,version:2,office_id:office,name:'Sample item (synthetic)',unit_code:'kg',precision:3,low_buffer:'1.000',active:true,provenance:source,...row,...over});
+const cycle=(over:Partial<ReliefCycle>={}):ReliefCycle=>({id:cycleId,version:1,office_id:office,code:'SAMPLE-1',name:'Sample cycle (synthetic)',opens_at:at(DAY),closes_at:at(30*DAY),event_id:null,active:true,provenance:source,...row,...over});
+const echo=async (b:{client_uuid:string;data:object})=>({...b.data,...row,version:1,id:b.client_uuid});
+
+async function setup(opts:{who?:Person;mode?:'api'|'local';ctx?:ReliefContext;viewingAs?:string|null}={}){
+ const who=opts.who??person(),current=signal(who),signedIn=signal<{id:string}|null>({id:who.id}),viewingAs=signal<string|null>(opts.viewingAs??null);
+ const api={context:vi.fn().mockResolvedValue(opts.ctx??context()),barangays:vi.fn().mockResolvedValue([{id:barangay,name:'Tawad'},{id:'00000000-0000-4000-8000-0000000000b2',name:'Bacolod'}]),offices:vi.fn().mockResolvedValue([{id:office,name:'Directory office'},{id:other,name:'Other office'}]),
+  cycles:vi.fn().mockResolvedValue({items:[],next_cursor:null,server_time:at(0)}),
+  createWarehouse:vi.fn(),createItem:vi.fn(),createCycle:vi.fn(),editWarehouse:vi.fn(),editItem:vi.fn(),editCycle:vi.fn(),warehouse:vi.fn(),item:vi.fn(),cycle:vi.fn()};
+ TestBed.configureTestingModule({imports:[ReliefReferencesPanel],providers:[{provide:AccessService,useValue:{current,signedIn,viewingAs}},{provide:ReliefApi,useValue:api},{provide:API_CONFIG,useValue:opts.mode==='local'?{mode:'local',baseUrl:null}:{mode:'api',baseUrl:'https://api.test/api/v1'}}]});
+ const fixture=TestBed.createComponent(ReliefReferencesPanel);fixture.detectChanges();await fixture.whenStable();
+ const panel=fixture.componentInstance;await vi.waitFor(()=>expect(panel.busy()).toBe(false));fixture.detectChanges();
+ const emitted:string[]=[];panel.changed.subscribe(e=>emitted.push(e.kind+':'+e.id));
+ const el=()=>fixture.nativeElement as HTMLElement,text=()=>el().textContent??'';
+ const render=()=>{fixture.detectChanges();return text();};
+ return{fixture,panel,api,current,signedIn,viewingAs,emitted,text,render,el};
+}
+const fill=(panel:ReliefReferencesPanel,d:ReferenceDraft)=>{for(const [k,v] of Object.entries(d))panel.set(k as keyof ReferenceDraft,v as never);};
+const cycleDraft=()=>draft({name:'Sample cycle (synthetic)',code:'SAMPLE-1',opens_at:at(DAY),closes_at:at(30*DAY)});
+
+describe('relief reference body checks',()=>{
+ it('builds each kind with only its own fields',()=>{
+  expect(referenceData('warehouse',draft(),now)).toEqual({data:{office_id:office,barangay_id:barangay,name:'Sample warehouse (synthetic)',active:true,provenance:source}});
+  expect(referenceData('item',draft({name:'Sample item (synthetic)',unit_code:'kg',precision:'3',low_buffer:'1.500'}),now)).toEqual({data:{office_id:office,name:'Sample item (synthetic)',unit_code:'kg',precision:3,low_buffer:'1.500',active:true,provenance:source}});
+  expect(referenceData('cycle',cycleDraft(),now)).toEqual({data:{office_id:office,code:'SAMPLE-1',name:'Sample cycle (synthetic)',opens_at:at(DAY),closes_at:at(30*DAY),event_id:null,active:true,provenance:source}});
+ });
+ it('names the problem and the field instead of sending a body the server would refuse',()=>{
+  const problem=(kind:'warehouse'|'item'|'cycle',over:Partial<ReferenceDraft>)=>{const r=referenceData(kind,draft(over),now);return 'problem' in r?r.fields.join(',')+': '+r.problem:'';};
+  expect(problem('warehouse',{office_id:''})).toBe('office_id: Choose the office this record belongs to.');
+  expect(problem('warehouse',{barangay_id:''})).toContain('barangay_id:');
+  expect(problem('warehouse',{checked_at:at(DAY)})).toContain('checked_at: The checked time cannot be in the future');
+  expect(problem('warehouse',{expires_at:at(-DAY)})).toContain('expires_at:');
+  expect(problem('item',{unit_code:'kg',precision:'2',low_buffer:'1.125'})).toContain('low_buffer: Enter the low-stock level as an exact number with up to 2 decimal places');
+  expect(problem('cycle',{code:'C',opens_at:at(30*DAY),closes_at:at(DAY)})).toContain('closes_at:');
+  expect(problem('cycle',{code:'C',opens_at:at(DAY),closes_at:at(30*DAY),event_id:'event'})).toContain('event_id:');
+ });
+ it('matches a read-back record only when the ID and every sent field agree',()=>{
+  const data=(referenceData('warehouse',draft(),now) as {data:ReliefWarehouse}).data,id='00000000-0000-4000-8000-0000000000c1';
+  const record={...data,...row,version:1,id} as ReliefWarehouse;
+  expect(referenceMatches(record,id,data)).toBe(true);
+  expect(referenceMatches({...record,name:'Other'},id,data)).toBe(false);
+  expect(referenceMatches(record,'00000000-0000-4000-8000-0000000000c2',data)).toBe(false);
+  expect(referenceMatches({...record,provenance:{...record.provenance,source:'Other'}},id,data)).toBe(false);
+ });
+ it('turns a record back into a draft that rebuilds the same data, so an unchanged edit sends the record as it is',()=>{
+  const i=item(),c=cycle();
+  expect(referenceData('item',referenceDraftOf('item',i),now)).toEqual({data:{office_id:i.office_id,name:i.name,unit_code:i.unit_code,precision:i.precision,low_buffer:i.low_buffer,active:i.active,provenance:i.provenance}});
+  expect((referenceData('cycle',referenceDraftOf('cycle',c),now) as {data:object}).data).toMatchObject({code:'SAMPLE-1',event_id:null});
+ });
+ it('reads the in-use refusal and says plainly what is fixed and why',()=>{
+  const lock=referenceLock(new ApiError(409,'RELIEF_ITEM_IN_USE','In use',{fields:['unit_code','precision'],referenced_by:['stock_batches','relief_requests']}))!;
+  expect(lock).toEqual({fields:['unit_code','precision'],referenced_by:['stock_batches','relief_requests']});
+  expect(lockMessage('item',lock)).toBe('This item is in use by stock batches and relief request drafts, so Unit and Decimal places cannot change. Those fields are back to their saved values; everything else can still be edited.');
+  expect(referenceLock(new ApiError(409,'VERSION_CONFLICT','Stale'))).toBeNull();
+ });
+ it('ends every joined message with a full stop',()=>{expect(sentence('Server cannot be reached')).toBe('Server cannot be reached.');expect(sentence('Done.')).toBe('Done.');});
+});
+
+describe('ReliefReferencesPanel',()=>{
+ afterEach(()=>{TestBed.resetTestingModule();vi.restoreAllMocks();});
+
+ it('says Sample data in the sample build and calls nothing',async()=>{
+  const x=await setup({mode:'local'});
+  expect(x.text()).toContain('Sample data.');expect(x.api.context).not.toHaveBeenCalled();
+  fill(x.panel,draft());await x.panel.save();expect(x.api.createWarehouse).not.toHaveBeenCalled();
+ });
+
+ it('needs Manage relief catalogue',async()=>{
+  const x=await setup({who:person(['View'])});
+  expect(x.text()).toContain('Manage relief catalogue');expect(x.api.context).not.toHaveBeenCalled();
+  fill(x.panel,draft());await x.panel.save();expect(x.api.createWarehouse).not.toHaveBeenCalled();
+ });
+
+ it('sends nothing while viewing as someone else, even with a complete form',async()=>{
+  const x=await setup({viewingAs:'someone-else'});
+  expect(x.panel.canManage()).toBe(false);
+  fill(x.panel,draft());expect('data' in referenceData('warehouse',x.panel.draft())).toBe(true);
+  await x.panel.save();
+  expect(x.api.createWarehouse).not.toHaveBeenCalled();
+  x.viewingAs.set(null);x.render();await vi.waitFor(()=>expect(x.panel.context()).not.toBeNull());
+  x.api.createWarehouse.mockImplementation(echo);fill(x.panel,draft());await x.panel.save();
+  expect(x.api.createWarehouse).toHaveBeenCalledOnce();
+ });
+
+ it('names offices from the relief context, without the fallback office list',async()=>{
+  const staff=await setup();
+  expect(staff.panel.offices()).toEqual([{id:office,name:'Sample office'}]);expect(staff.api.offices).not.toHaveBeenCalled();
+  expect(staff.panel.barangays().map(b=>b.name)).toEqual(['Tawad']);
+  TestBed.resetTestingModule();
+  const sa=await setup({who:person([],{superAdmin:true,scope:'lgu',tabs:{}}),ctx:context({office_ids:null,warehouse_ids:null,offices:[{id:office,name:'Sample office'},{id:other,name:'Other office'}]})});
+  expect(sa.panel.offices().map(o=>o.name)).toEqual(['Sample office','Other office']);expect(sa.panel.needsAssignment()).toBe(false);
+  TestBed.resetTestingModule();
+  const old=await setup({ctx:{...context(),offices:undefined}});
+  expect(old.api.offices).toHaveBeenCalledOnce();expect(old.panel.offices()).toEqual([{id:office,name:'Directory office'}]);
+ });
+
+ it('creates a warehouse once, reports it, asks for an assignment and reads the lists again',async()=>{
+  const x=await setup();fill(x.panel,draft());x.api.createWarehouse.mockImplementation(echo);
+  const reads=x.api.context.mock.calls.length;
+  await x.panel.save();
+  const body=x.api.createWarehouse.mock.calls[0][0];
+  expect(body.data).toEqual({office_id:office,barangay_id:barangay,name:'Sample warehouse (synthetic)',active:true,provenance:source});
+  expect(x.panel.saved()?.record.id).toBe(body.client_uuid);expect(x.emitted).toEqual(['warehouse:'+body.client_uuid]);
+  expect(x.panel.notice()).toBe('Warehouse saved as version 1. Ask a Super Admin to add it to your relief access before you use it for stock.');
+  await vi.waitFor(()=>expect(x.api.context.mock.calls.length).toBe(reads+1));
+  expect(x.render()).toContain('Warehouse saved');
+ });
+
+ it('marks the field at fault and sends nothing when the entries are incomplete',async()=>{
+  const x=await setup();x.panel.choose('item');fill(x.panel,draft({name:'Sample item (synthetic)'}));
+  await x.panel.save();
+  expect(x.api.createItem).not.toHaveBeenCalled();expect(x.panel.error()).toBe('Enter the unit, for example kg or pack. Nothing was sent.');
+  x.render();const unit=x.el().querySelector('input[name=ref-unit]')!;
+  expect(unit.getAttribute('aria-invalid')).toBe('true');expect(unit.getAttribute('aria-describedby')).toBe('ref-unit-help ref-error');
+  expect(x.el().querySelector('#ref-error')?.textContent).toContain('Enter the unit');
+  expect(x.el().querySelector('input[name=ref-name]')!.getAttribute('aria-invalid')).toBeNull();
+  x.panel.set('unit_code','kg');x.render();expect(unit.getAttribute('aria-invalid')).toBeNull();
+ });
+
+ it('ties a server validation problem to its field',async()=>{
+  const x=await setup();fill(x.panel,draft());
+  x.api.createWarehouse.mockRejectedValueOnce(new ApiError(400,'VALIDATION_FAILED','Name is required',[{path:'/data/name',message:'Too small'}]));
+  await x.panel.save();x.render();
+  expect(x.panel.invalid()).toEqual(['name']);expect(x.el().querySelector('input[name=ref-name]')!.getAttribute('aria-describedby')).toBe('ref-error');
+  expect(x.panel.error()).toMatch(/\. Nothing was saved\. Your entries are kept\.$/);
+ });
+
+ it('keeps the entries and uses a new UUID after a definite refusal',async()=>{
+  const x=await setup();x.panel.choose('cycle');fill(x.panel,cycleDraft());
+  x.api.createCycle.mockRejectedValueOnce(new ApiError(409,'DUPLICATE','Exists',{fields:['office_id','code']}));
+  await x.panel.save();
+  expect(x.panel.error()).toBe('This office already has a relief cycle with that code. Use a different code. Nothing was saved. Your entries are kept.');
+  expect(x.panel.invalid()).toEqual(['code']);expect(x.panel.pending()).toBeNull();expect(x.panel.draft().code).toBe('SAMPLE-1');
+  x.api.createCycle.mockImplementation(echo);x.panel.set('code','SAMPLE-2');await x.panel.save();
+  expect(x.api.createCycle.mock.calls[1][0].client_uuid).not.toBe(x.api.createCycle.mock.calls[0][0].client_uuid);
+  expect(x.panel.saved()?.kind).toBe('cycle');
+ });
+
+ it('retains an unanswered create, confirms it by reading the same ID, and never sends a second UUID',async()=>{
+  const x=await setup();x.panel.choose('item');fill(x.panel,draft({name:'Sample item (synthetic)',unit_code:'kg',precision:'3',low_buffer:'0'}));
+  x.api.createItem.mockRejectedValueOnce(new ApiError(0,'NETWORK','The server cannot be reached'));
+  await x.panel.save();
+  const sent=x.api.createItem.mock.calls[0][0];
+  expect(x.panel.pending()?.body).toEqual(sent);expect(x.panel.error()).toBe('The server can\'t be reached. Check your connection and try again. The record may or may not have been saved. Check it before sending again.');
+  x.panel.set('name','Changed while pending');expect(x.panel.draft().name).toBe('Sample item (synthetic)');
+  await x.panel.save();expect(x.api.createItem).toHaveBeenCalledTimes(1);
+  x.api.item.mockRejectedValueOnce(new ApiError(404,'NOT_FOUND','Missing'));
+  await x.panel.confirm();expect(x.panel.notice()).toContain('Not saved yet');expect(x.panel.pending()).not.toBeNull();
+  x.api.createItem.mockRejectedValueOnce(new ApiError(409,'DUPLICATE','Exists',{fields:['id']}));
+  x.api.item.mockResolvedValueOnce({...sent.data,...row,version:1,id:sent.client_uuid} as ReliefItem);
+  await x.panel.resend();
+  expect(x.api.createItem.mock.calls[1][0]).toEqual(sent);expect(x.panel.pending()).toBeNull();expect(x.panel.saved()?.record.id).toBe(sent.client_uuid);expect(x.emitted).toEqual(['item:'+sent.client_uuid]);
+ });
+
+ it('treats a server error (5xx) as an outcome that may or may not have been saved',async()=>{
+  const x=await setup();fill(x.panel,draft());
+  x.api.createWarehouse.mockRejectedValueOnce(new ApiError(502,'BAD_GATEWAY','Upstream failed'));
+  await x.panel.save();
+  expect(x.panel.pending()).not.toBeNull();expect(x.panel.error()).toContain('The record may or may not have been saved. Check it before sending again.');
+  x.api.createWarehouse.mockImplementation(echo);await x.panel.resend();
+  expect(x.api.createWarehouse.mock.calls[1][0].client_uuid).toBe(x.api.createWarehouse.mock.calls[0][0].client_uuid);expect(x.panel.saved()).not.toBeNull();
+ });
+
+ it('accepts an existing warehouse from the conflict details when it is the one sent, without another read',async()=>{
+  const x=await setup();fill(x.panel,draft());
+  x.api.createWarehouse.mockImplementationOnce(async (b:{client_uuid:string;data:object})=>{throw new ApiError(409,'RELIEF_REFERENCE_EXISTS','Exists',{current:{...b.data,...row,version:1,id:b.client_uuid}});});
+  await x.panel.save();
+  expect(x.api.warehouse).not.toHaveBeenCalled();expect(x.panel.pending()).toBeNull();expect(x.panel.saved()).not.toBeNull();
+ });
+
+ it('shows a real conflict from the details, and setting it aside clears the alert',async()=>{
+  const x=await setup();fill(x.panel,draft());
+  x.api.createWarehouse.mockImplementationOnce(async (b:{client_uuid:string;data:object})=>{throw new ApiError(409,'RELIEF_REFERENCE_EXISTS','Exists',{current:{...b.data,...row,version:2,name:'Edited elsewhere',id:b.client_uuid}});});
+  await x.panel.save();
+  expect(x.panel.saved()).toBeNull();expect(x.panel.existing()?.name).toBe('Edited elsewhere');expect(x.emitted).toEqual([]);
+  expect(x.render()).toContain('Edited elsewhere');expect(x.el().querySelector('[role=alert]')).not.toBeNull();
+  x.panel.discard();x.render();
+  expect(x.panel.pending()).toBeNull();expect(x.panel.error()).toBe('');expect(x.el().querySelector('[role=alert]')).toBeNull();
+ });
+
+ it('edits an item at its read version with the full data, and a retry reuses the same UUID',async()=>{
+  const x=await setup();x.api.item.mockResolvedValue(item());
+  await x.panel.edit('item',itemId);
+  expect(x.panel.editing()?.record.version).toBe(2);expect(x.panel.draft().unit_code).toBe('kg');
+  expect(x.render()).toContain('Edit item · version 2');
+  x.panel.set('name','Sample item renamed (synthetic)');
+  x.api.editItem.mockRejectedValueOnce(new ApiError(0,'NETWORK','Offline'));
+  await x.panel.save();
+  const first=x.api.editItem.mock.calls[0];
+  expect(first[0]).toBe(itemId);expect(first[1]).toEqual({client_uuid:expect.any(String),expected_version:2,data:{office_id:office,name:'Sample item renamed (synthetic)',unit_code:'kg',precision:3,low_buffer:'1.000',active:true,provenance:source}});
+  expect(x.panel.pending()?.op).toBe('edit');expect(x.panel.error()).toContain('The change may or may not have been saved.');
+  x.api.item.mockResolvedValueOnce(item());await x.panel.confirm();
+  expect(x.panel.notice()).toBe('Not saved yet. Sending again uses the same reference, so it cannot apply twice.');
+  x.api.editItem.mockResolvedValueOnce(item({version:3,name:'Sample item renamed (synthetic)'}));
+  await x.panel.resend();
+  expect(x.api.editItem.mock.calls[1]).toEqual(first);
+  expect(x.panel.editing()).toBeNull();expect(x.panel.notice()).toBe('Item saved as version 3.');expect(x.emitted).toEqual(['item:'+itemId]);
+ });
+
+ it('confirms an unanswered edit that did apply by reading the record',async()=>{
+  const x=await setup();x.api.item.mockResolvedValue(item());await x.panel.edit('item',itemId);
+  x.panel.set('low_buffer','2.000');x.api.editItem.mockRejectedValueOnce(new ApiError(503,'UNAVAILABLE','Down'));
+  await x.panel.save();
+  x.api.item.mockResolvedValueOnce(item({version:3,low_buffer:'2.000'}));await x.panel.confirm();
+  expect(x.panel.pending()).toBeNull();expect(x.panel.saved()?.record.version).toBe(3);expect(x.api.editItem).toHaveBeenCalledOnce();
+ });
+
+ it('reloads after a stale version, keeps the user\'s changes, shows what changed and saves against the new version',async()=>{
+  const x=await setup();x.api.cycle.mockResolvedValueOnce(cycle());
+  await x.panel.edit('cycle',cycleId);x.panel.set('name','My new name (synthetic)');
+  x.api.editCycle.mockRejectedValueOnce(new ApiError(409,'VERSION_CONFLICT','Stale',{expected:1,actual:2}));
+  x.api.cycle.mockResolvedValueOnce(cycle({version:2,active:false}));
+  await x.panel.save();
+  expect(x.panel.draft().name).toBe('My new name (synthetic)');expect(x.panel.editing()?.record.version).toBe(2);
+  expect(x.panel.error()).toBe('Someone else saved this relief cycle (now version 2) while you were editing. Your changes are kept. Check them against the current values below, then save again.');
+  expect(x.panel.conflictRows().map(r=>r.field)).toEqual(['Name','Active']);
+  expect(x.render()).toContain('Changed on the server');
+  x.api.editCycle.mockImplementationOnce(async (id:string,b:{data:object})=>({...b.data,...row,id,version:3}));
+  await x.panel.save();
+  expect(x.api.editCycle.mock.calls[1][1].expected_version).toBe(2);
+  expect(x.api.editCycle.mock.calls[1][1].client_uuid).not.toBe(x.api.editCycle.mock.calls[0][1].client_uuid);
+  expect(x.panel.saved()?.record.version).toBe(3);
+ });
+
+ it('fixes the in-use fields at their saved values, explains why, and keeps the other changes',async()=>{
+  const x=await setup();x.api.item.mockResolvedValue(item());await x.panel.edit('item',itemId);
+  x.panel.set('unit_code','sack');x.panel.set('name','Renamed (synthetic)');
+  x.api.editItem.mockRejectedValueOnce(new ApiError(409,'RELIEF_ITEM_IN_USE','In use',{fields:['unit_code','precision'],referenced_by:['stock_batches']}));
+  await x.panel.save();
+  expect(x.panel.draft().unit_code).toBe('kg');expect(x.panel.draft().name).toBe('Renamed (synthetic)');
+  expect(x.panel.error()).toBe('This item is in use by stock batches, so Unit and Decimal places cannot change. Those fields are back to their saved values; everything else can still be edited. Nothing was saved.');
+  x.panel.set('unit_code','box');expect(x.panel.draft().unit_code).toBe('kg');
+  x.render();await x.fixture.whenStable();x.render();
+  const unit=x.el().querySelector('input[name=ref-unit]') as HTMLInputElement;
+  expect(unit.disabled).toBe(true);expect(unit.getAttribute('aria-describedby')).toBe('ref-unit-help ref-lock');
+  expect(x.text()).toContain('Fixed while in use: Unit, Decimal places.');
+  x.api.editItem.mockImplementationOnce(async (id:string,b:{data:object})=>({...b.data,...row,id,version:3}));
+  await x.panel.save();
+  expect(x.api.editItem.mock.calls[1][1].data).toMatchObject({unit_code:'kg',precision:3,name:'Renamed (synthetic)'});
+  expect(x.panel.lock()).toBeNull();
+ });
+
+ it('lists cycles page by page, scoped to one office on request',async()=>{
+  const x=await setup();
+  expect(x.api.cycles).toHaveBeenCalledWith({office_id:undefined,cursor:undefined},expect.anything());
+  x.api.cycles.mockResolvedValueOnce({items:[cycle()],next_cursor:'p2',server_time:at(0)});
+  await x.panel.cyclesFor(office);
+  expect(x.api.cycles).toHaveBeenLastCalledWith({office_id:office,cursor:undefined},expect.anything());
+  x.api.cycles.mockResolvedValueOnce({items:[cycle({id:'00000000-0000-4000-8000-0000000000d2',code:'SAMPLE-2'})],next_cursor:null,server_time:at(0)});
+  await x.panel.moreCycles();
+  expect(x.api.cycles).toHaveBeenLastCalledWith({office_id:office,cursor:'p2'},expect.anything());
+  expect(x.panel.cycles().map(c=>c.code)).toEqual(['SAMPLE-1','SAMPLE-2']);expect(x.panel.cycleCursor()).toBeNull();
+  expect(x.render()).toContain('SAMPLE-2');
+ });
+
+ it('drops a late answer after the account changes',async()=>{
+  const x=await setup();fill(x.panel,draft());
+  let resolve!:(w:ReliefWarehouse)=>void;x.api.createWarehouse.mockReturnValue(new Promise<ReliefWarehouse>(r=>resolve=r));
+  const pending=x.panel.save();
+  x.current.set(person(['View']));x.fixture.detectChanges();
+  const body=x.api.createWarehouse.mock.calls[0][0];resolve({...body.data,...row,version:1,id:body.client_uuid});await pending;
+  expect(x.panel.saved()).toBeNull();expect(x.emitted).toEqual([]);
+ });
+});

@@ -5,6 +5,7 @@ import {AccessService,can,canOpenSub} from '../../core/access';
 import {API_CONFIG} from '../../core/api-config';
 import {ApiError,describeError} from '../../core/api-client';
 import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
+import {ReliefReferencesPanel} from './relief-references';
 import {ReliefStockApi,InventoryContext,StockLot,LedgerEntry,StockOutcome,DeclareOpening,ReceiveStock,exactDecimalValid,exactDecimalEquivalent,stockLedgerLabel} from '../../core/relief-stock-api';
 
 type Input={quantity:string;source:string;provider:string;reason:string;occurred_at:string;confirmed:boolean};
@@ -24,7 +25,7 @@ export function validStockPending(value:unknown,actor:string):value is Pending{
 }
 const blank=():Input=>({quantity:'',source:'',provider:'',reason:'',occurred_at:'',confirmed:false});
 
-@Component({selector:'app-relief-stock',imports:[FormsModule,RouterLink],templateUrl:'./relief-stock.html',styleUrls:['../vulnerability.css','../centres.css'],styles:[`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,textarea,select{min-width:0;max-width:100%}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}small{display:block}code{overflow-wrap:anywhere}table{width:100%;min-width:760px}.balances strong{display:block;margin-top:var(--s-1)}.field{min-width:0}td,th{vertical-align:top}.scroll-x{overflow-x:auto}`]})
+@Component({selector:'app-relief-stock',imports:[FormsModule,RouterLink,ReliefReferencesPanel],templateUrl:'./relief-stock.html',styleUrls:['../vulnerability.css','../centres.css'],styles:[`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,textarea,select{min-width:0;max-width:100%}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}small{display:block}code{overflow-wrap:anywhere}table{width:100%;min-width:760px}.balances strong{display:block;margin-top:var(--s-1)}.field{min-width:0}td,th{vertical-align:top}.scroll-x{overflow-x:auto}`]})
 export class ReliefStockPage{
  readonly movementLabel=stockLedgerLabel;
  readonly api=inject(ReliefStockApi);readonly access=inject(AccessService);private config=inject(API_CONFIG);
@@ -50,6 +51,8 @@ export class ReliefStockPage{
  }
  private handle(e:unknown){this.error.set(describeError(e));if(e instanceof ApiError&&[401,403].includes(e.status)){this.context.set(null);this.lots.set([]);this.selected.set(null);this.latest.set(null);this.entries.set([]);this.outcome.set(null);this.input.set(blank());}}
  async load(){if(this.busy())return;const epoch=this.epoch;this.busy.set(true);try{const c=await this.api.context(this.controller?.signal);if(epoch!==this.epoch)return;this.context.set(c);if(!c){this.notice.set('Stock recording is not yet available on this server. No balances or successful receipt are inferred.');return;}if(!this.warehouse()&&c.warehouses.length===1)this.warehouse.set(c.warehouses[0]!.id);const requested=this.route.snapshot.queryParamMap?.get('lot');if(requested&&!this.pending()&&c.capabilities.view_inventory){const selected=await this.api.balance(requested,this.controller?.signal);if(epoch!==this.epoch)return;if(selected.lot_id!==requested)throw new ApiError(409,'TARGET_MISMATCH','Requested batch differs from the server record');this.selected.set(selected);this.warehouse.set(selected.warehouse.id);this.item.set(selected.item.id);}if(this.warehouse()&&c.capabilities.view_inventory)await this.readInventory(false);if(this.view==='stock-ledger'&&this.selected())await this.readLedger(false);}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
+ /** A new warehouse or item changes the choices: read the context again, keeping the current selection. */
+ referencesChanged(){if(!this.busy()&&!this.writing())void this.load();}
  async filters(warehouse:string,item:string){if(this.locked())return;this.notice.set('');this.warehouse.set(warehouse);this.item.set(item);this.selected.set(null);this.latest.set(null);this.entries.set([]);this.lots.set([]);this.cursor.set(null);this.outcome.set(null);this.conflict.set(false);this.error.set('');if(warehouse)await this.inventory();}
  private async readInventory(more:boolean){const epoch=this.epoch,w=this.warehouse(),i=this.item();const r=await this.api.inventory(w,i||undefined,more?this.cursor()??undefined:undefined,this.controller?.signal);if(epoch!==this.epoch||w!==this.warehouse()||i!==this.item())return;this.lots.set(more?[...this.lots(),...r.items]:r.items);this.cursor.set(r.next_cursor);this.checked.set(r.server_time);}
  async inventory(more=false){if(this.busy()||this.writing()||!this.warehouse())return;this.busy.set(true);const epoch=this.epoch;try{await this.readInventory(more);this.error.set('');}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}

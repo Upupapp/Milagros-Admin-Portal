@@ -18,7 +18,10 @@ function setup(){
  return{fixture,page,command,context};
 }
 describe('QR path around existing physical commands',()=>{
- afterEach(()=>{TestBed.resetTestingModule();vi.restoreAllMocks();});
+ // The unit-test runner shares one jsdom (and its sessionStorage) across spec files in a worker. Start and end every
+ // test with empty storage, so a key left by another file can neither fail nor hide the no-persistence check below.
+ beforeEach(()=>sessionStorage.clear());
+ afterEach(()=>{TestBed.resetTestingModule();vi.restoreAllMocks();sessionStorage.clear();});
  it('requires QR binding in the QR path, attaches it to deliberate release and does not persist raw code',async()=>{const x=setup();await x.page.dispatch({kind:'release',fields:{} as PhysicalFields<'release'>});expect(x.command).toHaveBeenCalledExactlyOnceWith('release',{distribution_reference:ref});expect(sessionStorage.length).toBe(0);});
  it('blocks a QR receipt for a different selected household recipient without sending a command',async()=>{const x=setup();await x.page.dispatch({kind:'receive',fields:{recipient:{member_id:physicalId(99),identity_fingerprint:'different'}} as PhysicalFields<'receive'>});expect(x.command).not.toHaveBeenCalled();expect(x.page.lookupError()).toContain('recipient does not match');});
  it('requires a current canonical recipient match and a non-null guard for QR release',async()=>{const x=setup();x.fixture.componentRef.setInput('distributionReference',null);await x.page.dispatch({kind:'release',fields:{} as PhysicalFields<'release'>});expect(x.command).not.toHaveBeenCalled();x.fixture.componentRef.setInput('distributionReference',ref);x.fixture.componentRef.setInput('lookupRecipient',{...x.context.recipients[0],identity_fingerprint:'stale'});await x.page.dispatch({kind:'release',fields:{} as PhysicalFields<'release'>});expect(x.command).not.toHaveBeenCalled();});
