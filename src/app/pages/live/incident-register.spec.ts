@@ -39,6 +39,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let register: (c: Call) => { status: number; body: unknown };
   let legacy = legacyRecord();
+  let analytics: (c: Call) => { status: number; body: unknown } = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -48,6 +49,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     register = () => ({ status: 200, body: { items: [APP, STAFF, LEGACY], next_cursor: null, sources: { command: ok(2), legacy: ok(1) } } satisfies RegisterPage });
     api.on((c) => {
       if (c.method === 'GET' && c.path === '/staff/incident-register') return register(c);
+      if (c.method === 'GET' && c.path === '/staff/sakuna-analytics/incidents') return analytics(c);
       if (c.method === 'GET' && c.path === '/barangays') return { status: 200, body: { items: [{ id: 'b-tawad', name: 'Tawad' }, { id: 'b-bacolod', name: 'Bacolod' }] } };
       if (c.method === 'GET' && (c.path === '/staff/incidents/i1' || c.path === '/staff/incidents/IR-2026-0001')) return { status: 200, body: legacy };
       if (c.method === 'GET' && c.path === '/staff/incidents/i1/photo') return { status: 200, body: 'synthetic-bytes', headers: { 'content-type': 'image/png' } };
@@ -160,6 +162,30 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     await t.settle(() => t.text().includes('IR-2026-0002'));
     expect(t.text()).not.toContain('are not listed');
     expect(t.text()).not.toContain('handled in Command & response');
+  });
+
+  it('shows four figures and a Summary from the analytics over the same filters, and dashes for a store not in access (§3)', async () => {
+    const blk = (data: unknown) => ({ status: 'available', reasons: [], complete: true, checked_at: T0, data });
+    analytics = () => ({ status: 200, body: {
+      contract: 'sakuna-analytics-incidents-v1', range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
+      command: blk({ total: 2, by_phase: { received: 2 }, by_type: { flood: 1, fire: 1 }, by_barangay: [{ barangay: 'Tawad', count: 2 }], by_source: { resident_app: 1, staff_intake: 1 }, trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 2 }] }, timings: {} }),
+      legacy: blk({ total: 1, by_status: { New: 1 }, by_type: { flood: 1 }, by_barangay: [{ barangay: 'Tawad', count: 1 }], trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 1 }] }, timings: {} }),
+      not_available: [],
+    } });
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.body.querySelectorAll('.stats .stat').length === 4);
+    const figs = Array.from(t.body.querySelectorAll('.stats .stat')).map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
+    expect(figs).toEqual(['3Reports in range', '1From residents (app)', '1Entered by staff', '1Older app, not adopted']);
+    // No dates chosen: the figures use the register's own 90 days, so they match the list.
+    const q = new URLSearchParams(t.calls('/staff/sakuna-analytics/incidents')[0].search);
+    expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    t.button('Summary')!.click(); t.harness.detectChanges();
+    await t.settle(() => t.text().includes('By status (as stored)'));
+    expect(t.text()).toContain('New (older app)');
+    analytics = () => ({ status: 200, body: { contract: 'x', range: { from: '2026-08-12', to: '2026-11-09' }, command: { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null }, legacy: blk({ total: 1, by_status: { New: 1 }, by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} }), not_available: [] } });
+    t.access.scopeFilter.set('Tawad');
+    await t.settle(() => t.text().includes('From residents (app): not in your access'));
+    expect(t.text()).toContain('Reports in range (your access)');
   });
 
   it('pages with the server cursor, forwards and back', async () => {

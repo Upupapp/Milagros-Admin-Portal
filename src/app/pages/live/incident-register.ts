@@ -11,6 +11,8 @@ import { manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
+import { IncidentAnalytics, SakunaAnalyticsApi, last90, usable } from '../../core/sakuna-analytics-api';
+import { IncidentSummary } from './incident-summary';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
 export const REGISTER_PAGE = 10;
@@ -23,9 +25,9 @@ export const REGISTER_PAGE = 10;
  */
 @Component({
   selector: 'app-live-incident-register',
-  imports: [PageFrame, ListState, CursorPager, Icon, RouterLink],
+  imports: [PageFrame, ListState, CursorPager, Icon, RouterLink, IncidentSummary],
   template: `
-    <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true"
+    <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true" [stats]="figures()"
       desc="Reports from residents (the app) and from staff (hotline, walk-in, responders), newest first. Open a report to review it and act. Nothing here replaces a call to 911." />
 
     <div class="toolbar rise" role="group" aria-label="Filter reports">
@@ -58,6 +60,18 @@ export const REGISTER_PAGE = 10;
       @if (filtered()) { <button type="button" class="btn small" (click)="clearFilters()">Clear filters</button> }
     </div>
 
+    <div class="views" role="tablist" aria-label="Incident reports views">
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" [class.on]="view() === 'list'" (click)="view.set('list')">Reports</button>
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
+    </div>
+
+    @if (view() === 'summary') {
+      <section class="card stack rise" style="gap: var(--s-3)" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">
+        <h2 id="ir-sum">Summary</h2>
+        @if (filters().phase || filters().legacy_status || filters().q) { <p class="muted">The status and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
+        <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
+      </section>
+    } @else {
     @for (n of sourceNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
 
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
@@ -90,6 +104,7 @@ export const REGISTER_PAGE = 10;
       }
       <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
     </section>
+    }
   `,
   styles:
     LIST_STYLES +
@@ -97,13 +112,40 @@ export const REGISTER_PAGE = 10;
     .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .title { display: block; color: var(--ink); } td .muted { display: block; }
-    .nowrap { white-space: nowrap; }`,
+    .nowrap { white-space: nowrap; }
+    .views { display: flex; gap: var(--s-1); }
+    .views button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
+    .views button.on { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 500; }`,
 })
 export class LiveIncidentRegister {
   private readonly api = inject(IncidentRegisterApi);
   private readonly ids = inject(BarangayIds);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
+  private readonly analyticsApi = inject(SakunaAnalyticsApi);
+  /** The list, or the Summary (Sakuna v2 §3). */
+  readonly view = signal<'list' | 'summary'>('list');
+  readonly analytics = signal<IncidentAnalytics | null>(null);
+  readonly aLoading = signal(false);
+  readonly aError = signal('');
+  /**
+   * The four figures above the list, from the analytics over the same dates, source, type and barangay. A store the
+   * person cannot read shows a dash and says so: never a zero.
+   */
+  readonly figures = computed<string[][]>(() => {
+    const a = this.analytics();
+    if (!a) return [];
+    const cmd = usable(a.command), leg = usable(a.legacy);
+    const n = (v: number | undefined | null, ok: unknown) => (ok && v !== undefined && v !== null ? String(v) : '—');
+    const total = cmd || leg ? String((cmd?.total ?? 0) + (leg?.total ?? 0)) : '—';
+    const both = !!cmd && !!leg;
+    return [
+      ['Reports in range' + (both || (!cmd && !leg) ? '' : ' (your access)'), total, 'alert', 'blue'],
+      ['From residents (app)' + (cmd ? '' : ': not in your access'), n(cmd?.by_source['resident_app'] ?? 0, cmd), 'users', 'blue'],
+      ['Entered by staff' + (cmd ? '' : ': not in your access'), n(cmd?.by_source['staff_intake'] ?? 0, cmd), 'shield', 'blue'],
+      ['Older app, not adopted' + (leg ? '' : ': not in your access'), n(leg?.total, leg), 'doc', 'blue'],
+    ];
+  });
   readonly tab = tabByKey('sakuna')!;
   readonly pageSize = REGISTER_PAGE;
   readonly sources: [RegisterFilters['source'], string][] = [['', 'All sources'], ['resident', 'Residents (app)'], ['staff', 'Staff'], ['legacy', 'Older app']];
@@ -186,9 +228,9 @@ export class LiveIncidentRegister {
     if (open && /^[A-Za-z0-9-]+$/.test(open)) void this.router.navigate(['/sakuna/incident-reports', open], { replaceUrl: true });
     effect(() => {
       this.access.current(); this.access.signedIn(); this.access.scopeFilter(); this.filters();
-      untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); });
+      untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); void this.loadAnalytics(); });
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); });
+    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); this.aEpoch++; this.aAbort?.abort(); });
   }
 
   set(patch: Partial<RegisterFilters>) {
@@ -214,6 +256,33 @@ export class LiveIncidentRegister {
     this.cursor = t[t.length - 1];
     this.trail.set(t.slice(0, -1));
     void this.load();
+  }
+
+  private aEpoch = 0;
+  private aAbort: AbortController | null = null;
+  /** The analytics for the same filters. With no dates chosen, the register's own 90 days, so the figures match the list. */
+  async loadAnalytics() {
+    this.aEpoch++; this.aAbort?.abort();
+    this.aError.set('');
+    if (!this.allowed()) { this.analytics.set(null); this.aLoading.set(false); return; }
+    const epoch = this.aEpoch, owner = this.access.current(), scope = this.access.scopeFilter();
+    const abort = (this.aAbort = new AbortController());
+    const current = () => epoch === this.aEpoch && owner === this.access.current() && scope === this.access.scopeFilter();
+    this.aLoading.set(true);
+    try {
+      const f = this.filters();
+      const range = f.from || f.to ? { from: f.from, to: f.to } : last90();
+      const query = { ...range, source: f.source || undefined, type: f.type || undefined, barangay_id: scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined };
+      if (scope !== 'ALL' && !query.barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
+      const a = await this.analyticsApi.incidents(query, abort.signal);
+      if (current()) this.analytics.set(a);
+    } catch (e) {
+      if (!current() || abort.signal.aborted) return;
+      this.analytics.set(null);
+      this.aError.set(e instanceof ApiError && e.code === 'OUT_OF_SCOPE' ? noAccessText(scope, 'figures') : e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : 'The summary could not be loaded. ' + describeError(e));
+    } finally {
+      if (epoch === this.aEpoch) this.aLoading.set(false);
+    }
   }
 
   async load() {

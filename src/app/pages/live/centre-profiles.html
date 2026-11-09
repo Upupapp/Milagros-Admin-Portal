@@ -9,7 +9,7 @@
  @if(next()){<button class="btn" [disabled]="busy()" (click)="refresh(true)">Load more centres</button>}</section>
  @if(savedLocation();as location){<app-saved-centre-location [centre]="location"/><section class="card stack"><h2>Check the citizen destination</h2><button class="btn" [disabled]="busy()" (click)="previewPublic()">Read fresh public profile</button><p role="status">{{publicNotice()}}</p>@if(publicRecord();as p){<app-saved-centre-location [centre]="p" [externalAllowed]="true" [recheck]="recheckDestination"/>}</section>}
 }
-@if(view==='registry'){
+@if(view==='registry'){<app-centre-summary />
 <section class="card stack"><div class="row wrap"><button class="btn" [disabled]="busy()" (click)="refresh()">Refresh directory</button>@if(canEdit()){<a class="btn primary" routerLink="/sakuna/centre-profiles/profile/new">Add centre</a>}<a class="btn" routerLink="/sakuna/evacuation-centres/intake/bulk">Bulk upload</a></div>
 @for(c of rows();track c.id){<article class="member stack"><h2>{{c.state.profile.name}}</h2><p>{{barangayName(c.state.profile.barangay_id)}} · {{c.state.profile.address}}</p><p>Reported status: {{c.state.profile.reported_status}} · reported people capacity: {{c.state.profile.reported_capacity===null?'Unknown':c.state.profile.reported_capacity}}</p><p>{{c.sharing_current?'Currently shared':'Not currently shared'}} · version {{c.version}} · supplied coordinates unconfirmed</p><a class="btn" [routerLink]="['/sakuna/centre-profiles/profile',c.id]">Review saved profile</a></article>}@empty{<p>No managed profiles loaded for your scope.</p>}@if(next()){<button class="btn" [disabled]="busy()" (click)="refresh(true)">Load more centres</button>}</section>}
 @if(view==='profile'){
