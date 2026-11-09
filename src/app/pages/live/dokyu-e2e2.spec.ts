@@ -226,3 +226,43 @@ describe('E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
     expect(t.row('PAY-4').querySelector('button')).toBeNull();
   });
 });
+
+describe('E2E2-02 (QA follow-up) Refund follows the same cashier rule as Mark paid', () => {
+  const paid = (id: string, handled_by: Payment['handled_by']) => ({
+    id, ref: 'PAY-' + id, request_id: 'req-' + id, request_reference: 'DR-' + id, method: 'Onsite', provider: 'counter', amount_centavos: 5000, amount: '₱50.00',
+    status: 'paid', paid_at: '2026-11-10T01:00:00Z', refunded_centavos: 0, created_at: '2026-11-10T01:00:00Z', barangay: 'Tawad', item: 'x', refunds: [], version: 1, handled_by,
+  }) as Payment;
+  function setup(person: Person, list: Payment[], refund = vi.fn()) {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } }, { provide: ServicesApi, useValue: { payments: vi.fn().mockResolvedValue({ items: list, next_cursor: null }), refund } }],
+    });
+    const fixture = TestBed.createComponent(LivePayments);
+    const tick = () => fixture.detectChanges();
+    const row = (ref: string) => [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')].find((r) => r.textContent!.includes(ref))!;
+    const refundBtn = (ref: string) => [...(row(ref)?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Refund');
+    return { fixture, tick, row, refundBtn, refund, text: () => document.body.textContent!.replace(/\s+/g, ' ') };
+  }
+  // A custom Refund grant (Q-01) on a Barangay Treasurer.
+  const brgyTreasurer = { ...who('barangay-treasurer', ['Tawad']), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View', 'Refund'] } } } };
+
+  it('offers Refund on a barangay payment but not on a municipal one, even with a Refund grant', async () => {
+    const t = setup(brgyTreasurer, [paid('1', 'barangay'), paid('2', 'lgu')]);
+    await until(() => !!t.row('PAY-2'), t.tick);
+    expect(t.refundBtn('PAY-1')).toBeTruthy();
+    expect(t.refundBtn('PAY-2')).toBeUndefined();
+  });
+
+  it('a refused refund hides the button on that payment and speaks of refunds, not recording', async () => {
+    const refund = vi.fn().mockRejectedValue(new ApiError(403, 'WRONG_LEVEL', 'no'));
+    const t = setup(brgyTreasurer, [paid('1', 'barangay'), paid('3', 'barangay')], refund);
+    await until(() => !!t.refundBtn('PAY-1'), t.tick);
+    t.refundBtn('PAY-1')!.click(); t.tick();
+    const box = document.querySelector('[role=alertdialog] textarea') as HTMLTextAreaElement;
+    box.value = 'Synthetic test refund reason'; box.dispatchEvent(new Event('input')); t.tick();
+    [...document.querySelectorAll('[role=alertdialog] button')].find((b) => b.textContent?.trim() === 'Refund')!.dispatchEvent(new Event('click'));
+    await until(() => t.text().includes('cannot be refunded at the barangay'), t.tick);
+    expect(t.text()).not.toContain('cannot be recorded');
+    expect(t.refundBtn('PAY-1')).toBeUndefined();
+    expect(t.refundBtn('PAY-3')).toBeTruthy();
+  });
+});

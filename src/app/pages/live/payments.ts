@@ -50,7 +50,7 @@ const PAGE = 50;
                   @if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="markPaid(p)">Mark paid</button> }
                   @else { <span class="muted who">{{ whoRecords(p) }}</span> }
                 }
-                @if (p.status === 'paid' && canRefund()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="reason.set(''); refunding.set(p)">Refund</button> }
+                @if (p.status === 'paid' && canRefundRow(p)) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="reason.set(''); refunding.set(p)">Refund</button> }
               </td>
             </tr>
           }</tbody>
@@ -154,11 +154,23 @@ export class LivePayments {
   }
   /** The payment being marked, so a WRONG_LEVEL refusal hides Mark paid on that row only. */
   private pendingId: string | null = null;
+  private pendingAction: 'mark' | 'refund' = 'mark';
   protected markPaid(p: Payment) {
     this.pendingId = p.id;
+    this.pendingAction = 'mark';
     void this.write(() => this.api.markPaid(p.id), p.ref + ' marked paid. The request has its receipt.');
   }
+  /**
+   * Refunds need Refund on Transactions and, like Mark paid, the cashier rule at the fee's level (the server runs the
+   * same check, `assertCashierFor`), so a refused level or role hides it the same way.
+   */
+  protected canRefundRow(p: Payment) {
+    const me = this.access.current();
+    return this.canRefund() && !!me && !this.cashierRefused() && !this.levelRefused().has(p.id) && canRecordPayment(me, { handledBy: p.handled_by ?? null, barangay: p.barangay });
+  }
   protected refund(p: Payment) {
+    this.pendingId = p.id;
+    this.pendingAction = 'refund';
     void this.write(() => this.api.refund(p.id, this.reason().trim()), p.ref + ' refunded.');
   }
 
@@ -176,10 +188,15 @@ export class LivePayments {
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
       if (e instanceof ApiError && e.code === 'WRONG_LEVEL') {
         if (this.pendingId) this.levelRefused.update((s) => new Set([...s, this.pendingId!]));
-        this.problem.set("This fee is paid at the municipal Treasurer's Office, so it cannot be recorded at the barangay.");
+        this.problem.set(this.pendingAction === 'refund'
+          ? "This fee was paid at the municipal Treasurer's Office, so it cannot be refunded at the barangay."
+          : "This fee is paid at the municipal Treasurer's Office, so it cannot be recorded at the barangay.");
         return;
       }
-      if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') { this.problem.set("Only the Treasurer's office records payments. Ask a cashier to record it."); return; }
+      if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') {
+        this.problem.set(this.pendingAction === 'refund' ? "Only the Treasurer's office gives refunds. Ask a cashier to refund it." : "Only the Treasurer's office records payments. Ask a cashier to record it.");
+        return;
+      }
       this.problem.set(isConflict(e) ? 'Someone else changed this payment. The list has been reloaded.' : e instanceof ApiError && e.status === 409 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
       if (isConflict(e) || (e instanceof ApiError && e.status === 409)) await this.load();
     } finally {
