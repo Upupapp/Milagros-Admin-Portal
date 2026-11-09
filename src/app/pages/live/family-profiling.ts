@@ -100,7 +100,10 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
       @if (summary(); as s) {
         <section class="card stack" style="gap: var(--s-2)" aria-labelledby="fp-d">
           <h2 id="fp-d">3. Download</h2>
-          @if (!canExport()) {
+          @if (nothingInScope()) {
+            <!-- Nobody the person may see is present: no file can be made, so no tick and no button (QA follow-up). -->
+            <p class="note warn" role="status">No one in your scope is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} outside your scope}. There is nothing to export.</p>
+          } @else if (!canExport()) {
             <p class="note warn" role="status">Downloading this file needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision (Q-17).</p>
           } @else if (!s.export.allowed && !s.export.needs_partial_confirmation) {
             <p class="note warn" role="status">The file cannot be made: {{ reasonsText(s.export.reasons) }}.</p>
@@ -153,6 +156,8 @@ export class FamilyProfiling {
   readonly partialAsked = signal(false);
   readonly withheld = signal({ families: 0, people: 0 });
   readonly canExport = computed(() => can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Export reports'));
+  /** No one in the person's scope is present (the server says PROFILING_EMPTY, or the file would hold no one). */
+  readonly nothingInScope = computed(() => { const s = this.summary(); return !!s && (s.people === 0 || s.export.reasons.includes('PROFILING_EMPTY')); });
   /** Rooms the server names with an id (a whole-centre file is always possible). */
   readonly roomOptions = signal<{ id: string; label: string }[]>([]);
   readonly differences = computed(() => (this.summary()?.template_differences ?? []).filter((d) => d.people > 0).map((d) => ({ ...d, text: DIFFERENCE_TEXT[d.code] ?? d.code })));

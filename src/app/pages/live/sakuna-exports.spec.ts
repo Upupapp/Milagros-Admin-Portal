@@ -146,6 +146,20 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     expect((Array.from(f.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).some((b) => b.textContent!.includes('Download'))).toBe(false);
   });
 
+  it('when no one in the person\'s scope is present it says so plainly, with no partial tick and no download (QA follow-up)', async () => {
+    const exp = vi.fn();
+    const empty = SUMMARY({ families: 0, people: 0, withheld_families: 1, withheld_people: 1, export: { allowed: false, needs_partial_confirmation: true, reasons: ['PROFILING_EMPTY', 'PROFILING_SCOPE_INCOMPLETE'] } });
+    const f = setup({ centres, summary: vi.fn().mockResolvedValue(empty), export: exp });
+    await until(() => !!f.nativeElement.querySelector('input[type=radio]'), () => f.detectChanges());
+    (f.nativeElement.querySelector('input[type=radio]') as HTMLInputElement).dispatchEvent(new Event('change'));
+    await until(() => !!f.componentInstance.summary(), () => f.detectChanges());
+    const note = f.nativeElement.querySelector('section[aria-labelledby="fp-d"] .note')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(note).toBe('No one in your scope is recorded present here; the 1 family there is outside your scope. There is nothing to export.');
+    expect(f.nativeElement.querySelector('.tick')).toBeNull();
+    expect((Array.from(f.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).some((b) => b.textContent!.includes('Download'))).toBe(false);
+    expect(exp).not.toHaveBeenCalled();
+  });
+
   it('a person with no evacuation office is told so instead of an empty list', async () => {
     const f = setup({ centres: vi.fn().mockRejectedValue(new ApiError(403, 'EVAC_OFFICE_UNASSIGNED', '')) });
     await until(() => !!f.componentInstance.centresError(), () => f.detectChanges());
