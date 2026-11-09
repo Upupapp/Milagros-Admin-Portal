@@ -46,7 +46,10 @@ const PAGE = 50;
               <td><span [class]="'pill tone-' + tone(p.status)">{{ label(p.status) }}</span></td>
               <td>{{ date(p.paid_at || p.created_at) }}</td>
               <td style="text-align: right; white-space: nowrap">
-                @if (p.status === 'pending' && p.provider === 'counter' && canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="markPaid(p)">Mark paid</button> }
+                @if (p.status === 'pending' && p.provider === 'counter') {
+                  @if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="markPaid(p)">Mark paid</button> }
+                  @else { <span class="muted who">{{ whoRecords(p) }}</span> }
+                }
                 @if (p.status === 'paid' && canRefund()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="reason.set(''); refunding.set(p)">Refund</button> }
               </td>
             </tr>
@@ -63,7 +66,7 @@ const PAGE = 50;
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); }
+  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; }
     .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }`,
 })
 export class LivePayments {
@@ -133,13 +136,26 @@ export class LivePayments {
     if (c) void this.load(c);
   }
 
-  /** Counter payments: the cashier roles only (the server's rule, E2E2-02); a 403 CASHIER_ROLE_REQUIRED still hides it. */
+  /**
+   * Counter payments: the cashier roles only, at the fee's level (the server's rule, E2E2-02). A 403
+   * CASHIER_ROLE_REQUIRED hides every Mark paid; a 403 WRONG_LEVEL hides it on that payment.
+   */
   protected readonly cashierRefused = signal(false);
+  protected readonly levelRefused = signal<ReadonlySet<string>>(new Set());
   protected canMark(p: Payment) {
     const me = this.access.current();
-    return !!me && !this.cashierRefused() && canRecordPayment(me, { barangay: p.barangay });
+    return !!me && !this.cashierRefused() && !this.levelRefused().has(p.id) && canRecordPayment(me, { handledBy: p.handled_by ?? null, barangay: p.barangay });
   }
+  /** Who takes a counter payment the person cannot record. */
+  protected whoRecords(p: Payment) {
+    if (p.handled_by === 'barangay') return "The Barangay Treasurer or the municipal Treasurer's Office records it.";
+    if (p.handled_by === 'lgu' || p.handled_by === 'municipal') return "The municipal Treasurer's Office records it.";
+    return "The Treasurer's office for this fee records it.";
+  }
+  /** The payment being marked, so a WRONG_LEVEL refusal hides Mark paid on that row only. */
+  private pendingId: string | null = null;
   protected markPaid(p: Payment) {
+    this.pendingId = p.id;
     void this.write(() => this.api.markPaid(p.id), p.ref + ' marked paid. The request has its receipt.');
   }
   protected refund(p: Payment) {
@@ -158,6 +174,12 @@ export class LivePayments {
     } catch (e) {
       this.refunding.set(null);
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
+      if (e instanceof ApiError && e.code === 'WRONG_LEVEL') {
+        if (this.pendingId) this.levelRefused.update((s) => new Set([...s, this.pendingId!]));
+        this.problem.set("This fee is paid at the municipal Treasurer's Office, so it cannot be recorded at the barangay.");
+        return;
+      }
+      if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') { this.problem.set("Only the Treasurer's office records payments. Ask a cashier to record it."); return; }
       this.problem.set(isConflict(e) ? 'Someone else changed this payment. The list has been reloaded.' : e instanceof ApiError && e.status === 409 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
       if (isConflict(e) || (e instanceof ApiError && e.status === 409)) await this.load();
     } finally {

@@ -74,7 +74,8 @@ export const CASHIER_ROLE_KEYS = ['treasurer', 'treasurer-staff', 'barangay-trea
 export function canRecordPayment(p: Person, where: { handledBy?: string | null; barangay?: string | null } = {}): boolean {
   if (p.superAdmin) return true;
   if (!(CASHIER_ROLE_KEYS as readonly string[]).includes(p.roleKey ?? '')) return false;
-  if (where.handledBy === 'lgu' && p.roleKey === 'barangay-treasurer') return false;
+  // A Barangay Treasurer records barangay fees only; a municipal fee, or one whose level is not known, is not offered.
+  if (p.roleKey === 'barangay-treasurer' && where.handledBy !== 'barangay') return false;
   if (where.barangay && Array.isArray(p.scope) && !p.scope.includes(where.barangay)) return false;
   return true;
 }

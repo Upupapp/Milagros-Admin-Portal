@@ -166,6 +166,8 @@ export interface Payment {
   created_at: string;
   barangay: string;
   item: string;
+  /** Which level takes the fee (BE, after QA of E2E2-02): a Barangay Treasurer may record only barangay fees. Missing on older servers. */
+  handled_by?: 'barangay' | 'lgu' | 'municipal' | null;
   refunds: { refund_ref: string; amount_centavos: number; reason: string; by: string; at: string }[];
   version: number;
 }

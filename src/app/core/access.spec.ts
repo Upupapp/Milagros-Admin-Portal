@@ -74,6 +74,9 @@ describe('access model', () => {
     expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'barangay', barangay: 'Tawad' })).toBe(true);
     expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'lgu', barangay: 'Tawad' })).toBe(false);
     expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'barangay', barangay: 'Bacolod' })).toBe(false);
+    // A fee whose level is not known is not offered to a Barangay Treasurer (the server would answer WRONG_LEVEL for a municipal one).
+    expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { barangay: 'Tawad' })).toBe(false);
+    expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'municipal', barangay: 'Tawad' })).toBe(false);
   });
 });
 

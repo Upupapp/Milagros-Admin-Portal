@@ -7,11 +7,12 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { FilesApi } from '../../core/files-api';
-import { RequestDetail, ServicesApi } from '../../core/services-api';
+import { Payment, RequestDetail, ServicesApi } from '../../core/services-api';
 import { until } from '../../../testing/until';
 import { LiveRequestPage } from './request-page';
 import { LiveDokyuPickup } from './dokyu-pickup';
 import { LiveDokyuCatalogueReference } from './dokyu-catalogue-reference';
+import { LivePayments } from './payments';
 
 /** E2E2 Dokyu fixes (E2E-FINDINGS.md): the cashier rule, refusals that keep the page, reissue, access text, live lists. */
 const who = (roleKey: string, scope: Person['scope'], items: Record<string, string[]> = { 'Barangay Clearance': ['View', 'Process', 'Approve', 'Release'] }): Person =>
@@ -175,5 +176,53 @@ describe('E2E2-11 "Last 4 digits" keeps the last four digits', () => {
     await until(() => transition.mock.calls.length === 1, t.tick);
     expect(transition.mock.calls[0][1]).toMatchObject({ to: 'Released', last4: '9012' });
     expect(JSON.stringify(transition.mock.calls[0][1])).not.toContain('12345678');
+  });
+});
+
+describe('E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only at the fee\'s level', () => {
+  const pay = (id: string, handled_by: Payment['handled_by'] | undefined, item: string) => ({
+    id, ref: 'PAY-' + id, request_id: 'req-' + id, request_reference: 'DR-' + id, method: 'Onsite', provider: 'counter', amount_centavos: 5000, amount: '₱50.00',
+    status: 'pending', paid_at: null, refunded_centavos: 0, created_at: '2026-11-10T01:00:00Z', barangay: 'Tawad', item, refunds: [], version: 1,
+    ...(handled_by === undefined ? {} : { handled_by }),
+  }) as Payment;
+  function payments(person: Person, list: Payment[], markPaid = vi.fn()) {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } }, { provide: ServicesApi, useValue: { payments: vi.fn().mockResolvedValue({ items: list, next_cursor: null }), markPaid } }],
+    });
+    const fixture = TestBed.createComponent(LivePayments);
+    const tick = () => fixture.detectChanges();
+    const row = (ref: string) => [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')].find((r) => r.textContent!.includes(ref))!;
+    return { fixture, tick, row, markPaid, text: () => (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ') };
+  }
+  const list = [pay('1', 'barangay', 'Barangay Clearance'), pay('2', 'lgu', 'Real Property Tax'), pay('3', undefined, 'Live Birth (copy)')];
+
+  it('a Barangay Treasurer gets Mark paid on a barangay fee only; municipal and unknown-level fees say who records them', async () => {
+    const t = payments({ ...who('barangay-treasurer', ['Tawad']), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View'] } } } }, list);
+    await until(() => !!t.row('PAY-3'), t.tick);
+    expect(t.row('PAY-1').querySelector('button')?.textContent).toContain('Mark paid');
+    expect(t.row('PAY-2').querySelector('button')).toBeNull();
+    expect(t.row('PAY-2').textContent).toContain("The municipal Treasurer's Office records it.");
+    expect(t.row('PAY-3').querySelector('button')).toBeNull();
+    expect(t.row('PAY-3').textContent).toContain("The Treasurer's office for this fee records it.");
+  });
+
+  it('the municipal Treasurer staff get Mark paid on all three', async () => {
+    const t = payments({ ...who('treasurer-staff', 'lgu'), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View'] } } } }, list);
+    await until(() => !!t.row('PAY-3'), t.tick);
+    for (const ref of ['PAY-1', 'PAY-2', 'PAY-3']) expect(t.row(ref).querySelector('button')?.textContent, ref).toContain('Mark paid');
+  });
+
+  it('a WRONG_LEVEL refusal hides Mark paid on that payment and says why; CASHIER_ROLE_REQUIRED hides it everywhere', async () => {
+    const markPaid = vi.fn().mockRejectedValueOnce(new ApiError(403, 'WRONG_LEVEL', "This fee is paid at the municipal Treasurer's Office"));
+    const t = payments({ ...who('barangay-treasurer', ['Tawad']), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View'] } } } }, [pay('1', 'barangay', 'Barangay Clearance'), pay('4', 'barangay', 'Barangay Clearance')], markPaid);
+    await until(() => !!t.row('PAY-4'), t.tick);
+    (t.row('PAY-1').querySelector('button') as HTMLButtonElement).click();
+    await until(() => t.text().includes('cannot be recorded at the barangay'), t.tick);
+    expect(t.row('PAY-1').querySelector('button')).toBeNull();
+    expect(t.row('PAY-4').querySelector('button')).not.toBeNull();
+    markPaid.mockRejectedValueOnce(new ApiError(403, 'CASHIER_ROLE_REQUIRED', 'no'));
+    (t.row('PAY-4').querySelector('button') as HTMLButtonElement).click();
+    await until(() => t.text().includes("Only the Treasurer's office records payments"), t.tick);
+    expect(t.row('PAY-4').querySelector('button')).toBeNull();
   });
 });
