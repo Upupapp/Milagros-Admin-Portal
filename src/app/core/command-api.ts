@@ -58,6 +58,7 @@ export class CommandApi{
  receiving(cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<CommandHandoff&{incident_version:number;incident_ref:string;current:boolean}>>('/staff/command-receiving',{query:{limit:25,cursor},signal});}
  acknowledge(id:string,body:CommandKey&{handoff_expected_version:number;acknowledgement:string}){return this.api.post<{handoff:CommandHandoff;incident_version:number}>('/staff/command-receiving/'+id+'/acknowledge',body,{retryUnauthorized:false});}
  overview(signal?:AbortSignal){return this.api.get<CommandOverview>('/staff/command-overview',{signal});}
+ reporter(id:string){return this.api.get<{name:string;mobile:string|null}>('/staff/command-incidents/'+encodeURIComponent(id)+'/reporter');}
  legacy(cursor?:string,signal?:AbortSignal){return this.api.get<CommandPage<{id:string;ref:string;version:number;status:string;barangay:string;title:string;command_review:'not_established'}>>('/staff/command-legacy-incidents',{query:{limit:25,cursor},signal});}
  adopt(id:string,body:CommandKey&{office_id:string;event_id:string|null;reason:string}){return this.api.post<CommandBundle>('/staff/command-legacy-incidents/'+id+'/adopt',body,{retryUnauthorized:false});}
  upload(file:File){const body=new FormData();body.append('file',file,file.name);return this.api.post<CommandUploaded>('/files',body,{query:{purpose:'command_staff_evidence'},retryUnauthorized:false});}

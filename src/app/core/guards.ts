@@ -48,3 +48,29 @@ export const subGuard: CanActivateFn = (route) => {
   if (canOpenSub(access.current(), tab, sub)) return true;
   return router.createUrlTree(['/no-access']);
 };
+
+/**
+ * Sakuna v2: a page that merges several sub functions opens for anyone who holds at least one of them
+ * (`data.subs`; `data.sub` stays the page's own, for the crumb). The server still filters each source by its own
+ * permission, so nobody sees more than before.
+ */
+export const anySubGuard: CanActivateFn = (route) => {
+  const access = inject(AccessService);
+  const router = inject(Router);
+  const tab = route.data['tab'] as string;
+  const subs = (route.data['subs'] as string[] | undefined) ?? [route.data['sub'] as string];
+  return subs.some((s) => canOpenSub(access.current(), tab, s)) ? true : router.createUrlTree(['/no-access']);
+};
+
+/**
+ * Sakuna › Evacuation centres in API builds is the managed centre directory (Centre profiles). Someone who holds
+ * Evacuation centres but not Centre profiles gets a page that says so, instead of a "no access" dead end (Sakuna v2 D1).
+ */
+export const centresEntryGuard: CanActivateFn = () => {
+  const access = inject(AccessService);
+  const router = inject(Router);
+  const me = access.current();
+  if (canOpenSub(me, 'sakuna', 'centre-profiles')) return true;
+  if (canOpenSub(me, 'sakuna', 'evacuation-centres')) return router.createUrlTree(['/sakuna/evacuation-centres/not-available']);
+  return router.createUrlTree(['/no-access']);
+};

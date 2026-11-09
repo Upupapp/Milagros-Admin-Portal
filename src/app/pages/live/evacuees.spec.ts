@@ -1,3 +1,4 @@
+import {SakunaAnalyticsApi} from '../../core/sakuna-analytics-api';
 import {TestBed} from '@angular/core/testing';
 import {signal} from '@angular/core';
 import {BehaviorSubject} from 'rxjs';
@@ -62,7 +63,7 @@ describe('AC 1.3 office assignment hint on the family registry',()=>{
   sessionStorage.setItem(API_SESSION_KEY,JSON.stringify({token:'synthetic-unit-session',sessionId:'session-a'}));
   const current=signal(person()),signedIn=signal<Person|null>(person()),viewingAs=signal(false),hint=officeHint({offices,extra});
   const api={context:vi.fn().mockResolvedValue({office_ids:[],receiving_centre_ids:[],admission:'unavailable',relief:'unavailable',server_time:'now'}),list:vi.fn().mockResolvedValue({items,next_cursor:null})};
-  TestBed.configureTestingModule({imports:[LiveEvacuees],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:new BehaviorSubject(new Map()),snapshot:{data:{view:'registry'},paramMap:new Map()}}},{provide:AccessService,useValue:{current,signedIn,viewingAs,mode:'api'}},{provide:EvacuationApi,useValue:api},hint.provider]});
+  TestBed.configureTestingModule({imports:[LiveEvacuees],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:new BehaviorSubject(new Map()),snapshot:{data:{view:'registry'},paramMap:new Map()}}},{provide:AccessService,useValue:{current,signedIn,viewingAs,mode:'api',scopeFilter:signal('ALL')}},{provide:EvacuationApi,useValue:api},{provide:SakunaAnalyticsApi,useValue:{centres:vi.fn().mockReturnValue(new Promise(()=>{}))}},hint.provider]});
   const fixture=TestBed.createComponent(LiveEvacuees);
   const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
   await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Synthetic canonical family':'No scoped family identities loaded'),()=>fixture.detectChanges());

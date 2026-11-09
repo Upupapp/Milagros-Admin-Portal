@@ -1,9 +1,10 @@
-import {Component,DestroyRef,effect,inject,signal,untracked} from '@angular/core';
+import {CentreSummary} from './centre-summary';
+import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute,Router,RouterLink} from '@angular/router';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
-import {AccessService,can} from '../../core/access';
+import {AccessService,can,canOpenSub} from '../../core/access';
 import {ApiError,describeError} from '../../core/api-client';
 import {loadApiSession} from '../../core/session';
 import {EvacuationApi,EvacContext,EvacIdentity,EvacBundle,EvacAssistance,EvacAssistanceFields,EvacHistory,EvacRequest,EvacAssistanceHistory,EvacPreparation,EvacPreparationFields,EvacCommandReceipt,EvacKey} from '../../core/evacuation-api';
@@ -16,9 +17,11 @@ interface PendingRef {uuid:string;kind:Kind;}
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const blankAid=():EvacAssistanceFields=>({kind:'',provider:'',occurred_at:'',follow_up:'',citizen_summary:'',private_note:''});
 const blankPreparation=():EvacPreparationFields=>({purpose:'arrival',member_ids:[],placement:null,transfer_id:null,destination:'',follow_up:''});
-@Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture,OfficeAssignmentHint],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}']})
+@Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture,OfficeAssignmentHint,CentreSummary],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}']})
 export class LiveEvacuees {
- readonly access=inject(AccessService);private api=inject(EvacuationApi);private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
+ readonly access=inject(AccessService);private api=inject(EvacuationApi);
+ /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
+ readonly canOpenCentreDirectory=computed(()=>canOpenSub(this.access.current(),'sakuna','centre-profiles'));private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
  readonly view=this.route.snapshot.data['view'] as 'registry'|'identity'|'family'|'preparation'|'unavailable';private params=toSignal(this.route.paramMap.pipe(map(p=>({id:p.get('id'),draft:p.get('draftId')}))),{initialValue:{id:this.route.snapshot.paramMap.get('id'),draft:this.route.snapshot.paramMap.get('draftId')}});get id(){return this.params().id;}get draftId(){return this.params().draft;}
  readonly context=signal<EvacContext|null>(null);readonly offices=signal<{id:string;name:string}[]>([]);readonly officeNext=signal<string|null>(null);readonly office=signal('');readonly identities=signal<EvacIdentity[]>([]);readonly identityNext=signal<string|null>(null);readonly identity=signal<EvacIdentity|null>(null);readonly reviewed=signal(false);readonly rows=signal<EvacBundle[]>([]);readonly next=signal<string|null>(null);readonly record=signal<EvacBundle|null>(null);readonly latest=signal<EvacBundle|null>(null);
  readonly aid=signal(blankAid());readonly assistance=signal<EvacAssistance[]>([]);readonly assistanceNext=signal<string|null>(null);readonly requests=signal<EvacRequest[]>([]);readonly requestNext=signal<string|null>(null);readonly history=signal<EvacHistory[]>([]);readonly historyNext=signal<string|null>(null);readonly assistanceHistory=signal<EvacAssistanceHistory[]>([]);readonly assistanceHistoryNext=signal<string|null>(null);readonly assistanceHistoryId=signal('');readonly completing=signal<EvacAssistance|null>(null);readonly completionSource=signal('');readonly preparation=signal<EvacPreparation|null>(null);readonly preparationFields=signal(blankPreparation());

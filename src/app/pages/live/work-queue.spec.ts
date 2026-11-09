@@ -76,19 +76,21 @@ describe('API work queue currentness and privacy', () => {
     for (const link of ['https://example.test/x', '//evil.test/sakuna/command-and-response/incident/' + id, '/sakuna/command-and-response/incident/../../access', '/sakuna/command-and-response/incident/' + id + '?x=1', ''])
       expect(workDestination({ ...command, link })).toEqual({ commands: ['/sakuna/command-and-response/incident', id], exact: true });
     expect(workDestination({ ...command, id: '' })).toBeNull();
-    expect(workDestination({ ...item, kind: 'incident', link: '/sakuna/incident-reports?open=INC-1' })).toEqual({ commands: ['/sakuna/incident-reports'], exact: false });
+    // An older-app report opens its own record page by id (Sakuna v2 §2); the server's link is never followed.
+    expect(workDestination({ ...item, kind: 'incident', id: 'inc-1', link: 'https://example.test/x' })).toEqual({ commands: ['/sakuna/incident-reports', 'inc-1'], exact: true });
+    expect(workDestination({ ...item, kind: 'incident', id: '../access' })).toEqual({ commands: ['/sakuna/incident-reports'], exact: false });
     const s = setup(vi.fn().mockResolvedValue({ total: 1, counts: { command_incident: 1 }, items: [command] })); await settled(s);
     const a = s.fixture.nativeElement.querySelector('a[href="/sakuna/command-and-response/incident/' + id + '"]');
     expect(a?.textContent).toContain('Open record');
     expect(s.fixture.nativeElement.textContent).not.toContain('Connected review is not available');
   });
-  it('labels truncated lists and does not treat unknown or legacy destinations as connected records', async () => {
+  it('labels truncated lists and does not treat unknown destinations as connected records', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);
     expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 records');
     expect(workDestination({ ...item, kind: 'unknown', link: 'https://example.test' })).toBeNull();
     expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toEqual({ commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } });
     expect(workDestination({ ...item, kind: 'verification' })?.commands).toEqual(['/residents/verification', 'request-1']);
-    expect(workDestination({ ...item, kind: 'incident' })?.exact).toBe(false);
+    expect(workDestination({ ...item, kind: 'incident' })?.exact).toBe(true);
   });
   it("re-reads quietly: rows keep their place, new work is marked, and Mark as seen clears the marks", async () => {
     const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;

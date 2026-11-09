@@ -28,14 +28,13 @@ import { Icon } from '../core/ui';
       </div>
     </section>
 
+    <!-- Sakuna's sections are the shell's group tabs (Sakuna v2), so its pages do not repeat a row of sub-pills. -->
+    @if (tab().key !== 'sakuna') {
     <nav class="subtabs" [attr.aria-label]="tab().label + ' sub functions'">
       @for (s of subs(); track s.slug) {
         <a [routerLink]="['/', tab().key, s.slug]" [class.active]="s.slug === active()" [attr.aria-current]="s.slug === active() ? 'page' : null">{{ s.label }}</a>
       }
     </nav>
-
-    @if (tab().key === 'sakuna' && active() === 'hotlines') {
-      <nav class="wrap" aria-label="Coordination review"><a class="btn" routerLink="/sakuna/hotlines/coordination">Coordination directory review screens</a></nav>
     }
     @if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
       <nav class="wrap" aria-label="Operational access review"><a class="btn" [routerLink]="active() === 'roles' ? '/access/roles/disaster' : active() === 'permissions' ? '/access/permissions/operational' : '/access/audit-log/operational'">Operational scope review screens</a></nav>

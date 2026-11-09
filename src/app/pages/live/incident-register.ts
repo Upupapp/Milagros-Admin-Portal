@@ -1,0 +1,340 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import {
+  BarangayIds, INCIDENT_TYPE_LABELS, IncidentRegisterApi, LEGACY_STATUSES, PHASE_LABELS, RegisterFilters, RegisterItem, RegisterPage, RegisterSource, StoreMatch,
+  recordRoute, sourceLabel, sourceReason, sourceTone, statusLabel, statusTone, typeLabel,
+} from '../../core/incident-register-api';
+import { tabByKey } from '../../core/nav';
+import { manilaDate } from '../../core/residents-api';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
+import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } from '../../core/sakuna-analytics-api';
+import { IncidentSummary } from './incident-summary';
+import { ExportButtons } from './export-buttons';
+
+/** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
+export const REGISTER_PAGE = 10;
+
+/**
+ * Sakuna › Incident reports in API builds (Sakuna v2 §2): every report the person may see, from both stores, newest
+ * first. Resident app reports, staff-entered reports and older-app reports are labelled apart. Each row opens its own
+ * record: a command case under Command & response, or an older-app report at `/sakuna/incident-reports/<id>`.
+ * Nothing here is sample data: a store the person cannot read is named, never shown as zero.
+ */
+@Component({
+  selector: 'app-live-incident-register',
+  imports: [PageFrame, ListState, CursorPager, Icon, RouterLink, IncidentSummary, ExportButtons],
+  template: `
+    <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true" [stats]="figures()"
+      desc="Reports from residents (the app) and from staff (hotline, walk-in, responders), newest first. Open a report to review it and act. Nothing here replaces a call to 911." />
+
+    @if (figuresIgnore() && view() === 'list') { <p class="muted" role="status">{{ figuresIgnore() }}</p> }
+    <div class="toolbar rise" role="group" aria-label="Filter reports">
+      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by source">
+        @for (s of sources; track s[0]) {
+          <button type="button" class="filter" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="set({ source: s[0] })">{{ s[1] }}</button>
+        }
+      </div>
+      <label class="pick"><span class="sr-only">Status</span>
+        <select [value]="statusValue()" (change)="setStatus($any($event.target).value)">
+          <option value="">Any status</option>
+          <optgroup label="Command & response">
+            @for (p of phases; track p[0]) { <option [value]="'phase:' + p[0]" [selected]="statusValue() === 'phase:' + p[0]">{{ p[1] }}</option> }
+          </optgroup>
+          <optgroup label="Older app reports">
+            @for (s of legacyStatuses; track s) { <option [value]="'legacy:' + s" [selected]="statusValue() === 'legacy:' + s">{{ s }}</option> }
+          </optgroup>
+        </select>
+      </label>
+      <label class="pick"><span class="sr-only">Type</span>
+        <select [value]="filters().type ?? ''" (change)="set({ type: $any($event.target).value })">
+          <option value="">Any type</option>
+          @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
+        </select>
+      </label>
+      <label class="pick date">From<input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
+      <label class="pick date">To<input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
+      <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
+        <input type="search" placeholder="Search ref, title, place" [value]="filters().q ?? ''" (change)="set({ q: $any($event.target).value })" (keyup.enter)="set({ q: $any($event.target).value })" /></label>
+      @if (filtered()) { <button type="button" class="btn small" (click)="clearFilters()">Clear filters</button> }
+    </div>
+
+    <div class="views" role="tablist" aria-label="Incident reports views">
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" [class.on]="view() === 'list'" (click)="view.set('list')">List</button>
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
+    </div>
+
+    @if (view() === 'summary') {
+      <section class="card stack rise" style="gap: var(--s-3)" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">
+        <h2 id="ir-sum">Summary</h2>
+        @if (filters().phase || filters().legacy_status || filters().q) { <p class="muted">The status and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
+        <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
+        @if (analytics()) { <app-export-buttons dataset="incident-analytics" [query]="analyticsQuery()" label="Export this summary" /> }
+      </section>
+    } @else {
+    @for (n of sourceNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
+    @if (canExport()) { <app-export-buttons dataset="incident-register" [query]="exportQuery()" label="Export this list (every matching report, not just this page)" /> }
+
+    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+        <h2 id="ir-h">Reports</h2>
+        <span class="muted">{{ countText() }}</span>
+      </div>
+      @if (rangeText()) { <p class="muted" role="status">{{ rangeText() }}</p> }
+      @if (denied()) {
+        <p class="note warn" role="status">{{ denied() }}</p>
+      } @else {
+        <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports"
+          [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
+      }
+      @if (rows().length) {
+        <div class="scroll-x"><table style="min-width: 760px">
+          <thead><tr><th>Report</th><th>What happened</th><th>Barangay</th><th>Source</th><th>Status</th><th>Received</th><th>Evidence</th></tr></thead>
+          <tbody>@for (x of rows(); track x.kind + x.id) {
+            <tr>
+              <td class="nowrap"><a class="link" [routerLink]="route(x)">{{ x.ref }}</a></td>
+              <td><span class="title">{{ x.title || 'Untitled' }}</span><span class="muted">{{ typeLabel(x.type) }}@if (x.reporter_name) { · {{ x.reporter_name }} }</span></td>
+              <td>{{ x.barangay || 'Not recorded' }}</td>
+              <td><span [class]="'pill plain tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
+              <td><span [class]="'pill tone-' + statusTone(x)">{{ statusLabel(x) }}</span></td>
+              <td class="nowrap">{{ date(x.received_at) }}</td>
+              <td>{{ x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None' }}</td>
+            </tr>
+          }</tbody>
+        </table></div>
+      }
+      <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
+    </section>
+    }
+  `,
+  styles:
+    LIST_STYLES +
+    `.pick { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
+    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .title { display: block; color: var(--ink); } td .muted { display: block; }
+    .nowrap { white-space: nowrap; }
+    .views { display: flex; gap: var(--s-1); }
+    .views button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
+    .views button.on { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 500; }`,
+})
+export class LiveIncidentRegister {
+  private readonly api = inject(IncidentRegisterApi);
+  private readonly ids = inject(BarangayIds);
+  private readonly access = inject(AccessService);
+  private readonly router = inject(Router);
+  private readonly analyticsApi = inject(SakunaAnalyticsApi);
+  /** The list, or the Summary (Sakuna v2 §3). */
+  readonly view = signal<'list' | 'summary'>('list');
+  readonly analytics = signal<IncidentAnalytics | null>(null);
+  /** The query the figures were read with, for the summary export. */
+  readonly analyticsQuery = signal<object>({});
+  /** The top-bar barangay as its server id, once resolved, for the list export. */
+  private readonly scopeId = signal<string | undefined>(undefined);
+  readonly exportQuery = computed(() => ({ ...this.filters(), barangay_id: this.scopeId() }));
+  /** Record exports need Export reports on the sub that owns the rows (API-CONTRACT §3); the server checks it per store. */
+  readonly canExport = computed(() => { const me = this.access.current(); return can(me, 'sakuna', 'Incident reports', 'Export reports') || can(me, 'sakuna', 'Command & response', 'Export reports'); });
+  readonly aLoading = signal(false);
+  readonly aError = signal('');
+  /**
+   * The four figures above the list, from the analytics over the same dates, source, type and barangay. A store the
+   * person cannot read shows a dash and says so: never a zero.
+   */
+  readonly figures = computed<string[][]>(() => {
+    const a = this.analytics();
+    if (!a) return [];
+    const cmd = usable(a.command), leg = usable(a.legacy), src = this.filters().source ?? '';
+    // Why a figure is empty: the person's own filter rules it out, or their access does not include it (QA R2).
+    const cmdOff = blockState(a.command), legOff = blockState(a.legacy);
+    // Access comes first: a store the person cannot read is said so even when their filter would also rule it out.
+    const say = (state: ReturnType<typeof blockState>, filtered = false) => (state === 'closed' ? ': not in your access' : filtered || state === 'filtered' ? ': not included by your filter' : state === 'unavailable' ? ': not available' : '');
+    const val = (v: number | undefined | null, ok: boolean) => (ok && v !== undefined && v !== null ? String(v) : '—');
+    const total = cmd || leg ? String((cmd?.total ?? 0) + (leg?.total ?? 0)) : '—';
+    const partOfAccess = cmdOff === 'closed' || legOff === 'closed';
+    const residentsOut = src === 'staff' || src === 'legacy', staffOut = src === 'resident' || src === 'legacy';
+    return [
+      ['Reports in range' + (partOfAccess && (cmd || leg) ? ' (your access)' : '') + (src ? ' (your filter)' : ''), total, 'alert', 'blue'],
+      ['From residents (app)' + say(cmdOff, residentsOut), val(cmd?.by_source['resident_app'] ?? 0, !!cmd && !residentsOut), 'users', 'blue'],
+      ['Entered by staff' + say(cmdOff, staffOut), val(cmd?.by_source['staff_intake'] ?? 0, !!cmd && !staffOut), 'shield', 'blue'],
+      ['Older app, not adopted' + say(legOff), val(leg?.total, !!leg), 'doc', 'blue'],
+    ];
+  });
+  /** The figures use the dates, source, type and barangay; the status and search filters apply to the list only (QA R3). */
+  readonly figuresIgnore = computed(() => {
+    const f = this.filters();
+    return f.phase || f.legacy_status || f.q ? 'The figures above count the dates, source, type and barangay only. The status and search filters narrow the list below, not the figures.' : '';
+  });
+  readonly tab = tabByKey('sakuna')!;
+  readonly pageSize = REGISTER_PAGE;
+  readonly sources: [RegisterFilters['source'], string][] = [['', 'All sources'], ['resident', 'Residents (app)'], ['staff', 'Staff'], ['legacy', 'Older app']];
+  readonly phases = Object.entries(PHASE_LABELS);
+  readonly legacyStatuses = LEGACY_STATUSES;
+  readonly types = Object.entries(INCIDENT_TYPE_LABELS);
+  readonly typeLabel = typeLabel;
+  readonly sourceLabel = sourceLabel;
+  readonly sourceTone = sourceTone;
+  readonly statusLabel = statusLabel;
+  readonly statusTone = statusTone;
+  readonly route = recordRoute;
+  readonly date = manilaDate;
+
+  /** Command & response holders see the merged list too: each store is still filtered by the server. */
+  readonly allowed = computed(() => {
+    const me = this.access.current();
+    return !!this.access.signedIn() && (canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response'));
+  });
+  readonly filters = signal<RegisterFilters>({ source: '' });
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly denied = signal('');
+  readonly result = signal<RegisterPage | null>(null);
+  readonly rows = computed(() => this.result()?.items ?? []);
+  readonly next = computed(() => this.result()?.next_cursor ?? null);
+  /** Cursors of the pages before this one (page 0 has none). */
+  private readonly trail = signal<(string | null)[]>([]);
+  readonly page = computed(() => this.trail().length);
+  private cursor: string | null = null;
+
+  readonly filtered = computed(() => {
+    const f = this.filters();
+    return !!(f.source || f.phase || f.legacy_status || f.type || f.from || f.to || f.q);
+  });
+  readonly statusValue = computed(() => (this.filters().phase ? 'phase:' + this.filters().phase : this.filters().legacy_status ? 'legacy:' + this.filters().legacy_status : ''));
+  /** Rows matched across the stores that answered completely; null when either store is denied or partial. */
+  readonly matched = computed<number | null>(() => {
+    const s = this.result()?.sources;
+    if (!s) return null;
+    const blocks = [s.command, s.legacy].filter((b) => b.status !== 'denied');
+    if (!blocks.length || blocks.some((b) => b.status !== 'available' || !b.data)) return null;
+    return blocks.reduce((n, b) => n + (b.data?.matched ?? 0), 0);
+  });
+  readonly countText = computed(() => {
+    if (!this.result()) return '';
+    const m = this.matched();
+    return m === null ? this.rows().length + ' shown' : m + (m === 1 ? ' report' : ' reports');
+  });
+  /** The dates the list covers, as the server applied them (the last 90 days when no dates are chosen). */
+  readonly rangeText = computed(() => {
+    const r = this.result()?.range;
+    if (!r) return '';
+    const span = r.from && r.to ? manilaDate(r.from) + ' to ' + manilaDate(r.to) : r.from ? 'from ' + manilaDate(r.from) : r.to ? 'up to ' + manilaDate(r.to) : 'all dates';
+    return 'Reports received ' + span + (r.defaulted ? ' (the last 90 days; choose dates to see older reports)' : '') + ', Manila time.';
+  });
+  /** One line per store that is not fully readable, so a missing store never looks like "no reports". */
+  readonly sourceNotes = computed(() => {
+    const s = this.result()?.sources;
+    if (!s) return [];
+    const out: string[] = [];
+    const say = (b: RegisterSource<StoreMatch>, what: string, denied: string) => {
+      if (b.data?.excluded_by_filter) return; // the person's own filter rules this store out: nothing to warn about
+      if (b.status === 'denied' && b.reasons.some((r) => r !== 'NO_ACCESS')) out.push(what + ' are not listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
+      else if (b.status === 'denied') out.push(denied);
+      else if (b.status === 'unavailable') out.push(what + ' could not be listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
+      else if (b.status === 'partial' || !b.complete) out.push(what + ' are only partly listed' + (b.reasons.length ? ': ' + b.reasons.map(sourceReason).join('; ') : '') + '.');
+    };
+    say(s.command, 'App and staff reports', 'Reports from the app and from staff are handled in Command & response, and your access does not include them. Only older-app reports are listed.');
+    say(s.legacy, 'Older-app reports', 'Older-app reports need Incident reports access, which yours does not include. Only Command & response reports are listed.');
+    return out;
+  });
+
+  private epoch = 0;
+  private abort: AbortController | null = null;
+
+  constructor() {
+    // A work-queue or bookmark link `?open=<ref>` goes straight to that record.
+    const open = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
+    if (open && /^[A-Za-z0-9-]+$/.test(open)) void this.router.navigate(['/sakuna/incident-reports', open], { replaceUrl: true });
+    effect(() => {
+      this.access.current(); this.access.signedIn(); this.access.scopeFilter(); this.filters();
+      untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); void this.loadAnalytics(); });
+    });
+    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); this.aEpoch++; this.aAbort?.abort(); });
+  }
+
+  set(patch: Partial<RegisterFilters>) {
+    this.filters.update((f) => ({ ...f, ...patch }));
+  }
+  setStatus(v: string) {
+    const [kind, value] = v.split(':');
+    this.set({ phase: kind === 'phase' ? value : undefined, legacy_status: kind === 'legacy' ? value : undefined });
+  }
+  clearFilters() {
+    this.filters.set({ source: '' });
+  }
+  more() {
+    const n = this.next();
+    if (!n) return;
+    this.trail.update((t) => [...t, this.cursor]);
+    this.cursor = n;
+    void this.load();
+  }
+  prev() {
+    const t = this.trail();
+    if (!t.length) return;
+    this.cursor = t[t.length - 1];
+    this.trail.set(t.slice(0, -1));
+    void this.load();
+  }
+
+  private aEpoch = 0;
+  private aAbort: AbortController | null = null;
+  /** The analytics for the same filters. With no dates chosen, the register's own 90 days, so the figures match the list. */
+  async loadAnalytics() {
+    this.aEpoch++; this.aAbort?.abort();
+    this.aError.set('');
+    if (!this.allowed()) { this.analytics.set(null); this.aLoading.set(false); return; }
+    const epoch = this.aEpoch, owner = this.access.current(), scope = this.access.scopeFilter();
+    const abort = (this.aAbort = new AbortController());
+    const current = () => epoch === this.aEpoch && owner === this.access.current() && scope === this.access.scopeFilter();
+    this.aLoading.set(true);
+    try {
+      const f = this.filters();
+      const range = f.from || f.to ? { from: f.from, to: f.to } : last90();
+      const query = { ...range, source: f.source || undefined, type: f.type || undefined, barangay_id: scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined };
+      if (scope !== 'ALL' && !query.barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
+      const a = await this.analyticsApi.incidents(query, abort.signal);
+      if (current()) { this.analytics.set(a); this.analyticsQuery.set(query); }
+    } catch (e) {
+      if (!current() || abort.signal.aborted) return;
+      this.analytics.set(null);
+      this.aError.set(e instanceof ApiError && e.code === 'OUT_OF_SCOPE' ? noAccessText(scope, 'figures') : e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : 'The summary could not be loaded. ' + describeError(e));
+    } finally {
+      if (epoch === this.aEpoch) this.aLoading.set(false);
+    }
+  }
+
+  async load() {
+    this.epoch++; this.abort?.abort();
+    this.error.set(''); this.denied.set('');
+    if (!this.allowed()) { this.result.set(null); this.loading.set(false); this.denied.set('Your access does not include incident reports.'); return; }
+    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn(), scope = this.access.scopeFilter();
+    const abort = (this.abort = new AbortController());
+    const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && scope === this.access.scopeFilter();
+    this.loading.set(true);
+    try {
+      const filters: RegisterFilters = { ...this.filters() };
+      if (scope !== 'ALL') {
+        const id = (await this.ids.byName()).get(scope);
+        if (!id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
+        filters.barangay_id = id;
+      }
+      this.scopeId.set(filters.barangay_id);
+      const page = await this.api.list(filters, this.cursor, REGISTER_PAGE, abort.signal);
+      if (current()) this.result.set(page);
+    } catch (e) {
+      if (!current() || abort.signal.aborted) return;
+      this.result.set(null);
+      if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.denied.set(noAccessText(scope, 'incident reports'));
+      else if (e instanceof ApiError && e.status === 403) this.denied.set('Your access does not include incident reports. No records are shown.');
+      else if (e instanceof ApiError && e.code === 'REGISTER_LOCAL_LIMIT') this.error.set('Too many reports match. Choose a shorter date range.');
+      else this.error.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.loading.set(false);
+    }
+  }
+}
+
+export type { RegisterItem };
