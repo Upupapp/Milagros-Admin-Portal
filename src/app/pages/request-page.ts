@@ -14,6 +14,7 @@ import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
 import { NotHere } from './not-here';
+import { RequestFiles } from './live/request-files';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
 type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'reverse' | 'appeal' | 'grant' | 'deny' };
@@ -22,7 +23,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
 @Component({
   selector: 'app-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, RequestFiles],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -65,6 +66,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
                   <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag" (change)="toggleReceived(i)" /><span>{{ q.label }}</span></label>
                   @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag }}</span> } @else { <span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span> }
                 </div>
+                <app-request-files [requirement]="q.label" />
               }
               @if (!r.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
             }
