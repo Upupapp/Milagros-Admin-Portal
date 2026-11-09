@@ -11,13 +11,18 @@ export interface ReliefFields{warehouse_id:string;item_id:string;cycle_id:string
 export interface ReliefRequestRecord extends ReliefRow,ReliefFields{owner_account_id:string|null;owner_user_id:string|null;recipient_barangay_id:string|null;private_note:string;phase:'draft'|'submitted'|'approved'|'reserved'|'in_transit'|'received'|'distributed'|'cancelled';quantity_atoms:string|null;unit_code:string|null;precision:number|null;identity_fingerprint:string|null;person_keys:string[];policy_revision:string|null;approved_by:string|null;approved_at:string|null;lot_id:string|null;reservation_expires_at:string|null;issued_by:string|null;issued_at:string|null;received_by:string|null;received_at:string|null;received_atoms:string|null;damaged_atoms:string|null;returned_atoms:string;variance:string|null;follow_up:string|null;origin:'local_reference'|'test_only';}
 export interface ReliefReceipt{entity_id:string;version:number;kind:'warehouse'|'item'|'cycle'|'lot'|'request'|'draft';command_uuid:string;recorded_at:string;}
 export interface ReliefHistory extends ReliefRow{request_id:string;action:string;actor_user_id:string;recorded_at:string;snapshot:ReliefRequestRecord;}
-export interface ReliefContext{office_ids:string[]|null;warehouse_ids:string[]|null;policy:'unavailable';submission:'unavailable';stock:'unavailable';centre_dependency:'unavailable';server_time:string;}
+/** Warehouse and item summaries the stock context lists (the caller's assigned warehouses and their offices' items). */
+export interface ReliefContextInventory{warehouses:{id:string;version:number;office_id:string;name:string;barangay_id:string}[];items:{id:string;version:number;office_id:string;name:string;unit_code:string;precision:number;active:boolean}[];}
+/** `offices` names the caller's relief offices (all offices for the Super Admin); older servers leave it out. */
+export interface ReliefContext{offices?:{id:string;name:string}[];inventory?:ReliefContextInventory|null;office_ids:string[]|null;warehouse_ids:string[]|null;policy:'unavailable';submission:'unavailable';stock:'unavailable';centre_dependency:'unavailable';server_time:string;}
 /** The body of a warehouse, item or cycle create: the record without its server-set row fields. */
 export type ReliefWarehouseData=Omit<ReliefWarehouse,keyof ReliefRow>;
 export type ReliefItemData=Omit<ReliefItem,keyof ReliefRow>;
 export type ReliefCycleData=Omit<ReliefCycle,keyof ReliefRow>;
 export type ReliefReferenceKind='warehouse'|'item'|'cycle';
 export interface ReliefReferenceCreate<T>{client_uuid:string;data:T;}
+export interface ReliefReferenceEdit<T>{client_uuid:string;expected_version:number;data:T;}
+export interface ReliefCyclePage{items:ReliefCycle[];next_cursor:string|null;server_time:string;}
 /** An office a relief record can belong to. The label is null when the office directory cannot be read. */
 export interface ReliefOfficeOption{id:string;name:string|null;}
 export interface ReliefBarangayOption{id:string;name:string;}
@@ -41,10 +46,15 @@ export class ReliefApi{
  createWarehouse(body:ReliefReferenceCreate<ReliefWarehouseData>){return this.client.post<ReliefWarehouse>('/staff/relief-warehouses',body);}
  createItem(body:ReliefReferenceCreate<ReliefItemData>){return this.client.post<ReliefItem>('/staff/relief-items',body);}
  createCycle(body:ReliefReferenceCreate<ReliefCycleData>){return this.client.post<ReliefCycle>('/staff/relief-cycles',body);}
+ /** Edits send the full create data with the changes. The same client_uuid makes a retry of an applied edit answer the current record. */
+ editWarehouse(id:string,body:ReliefReferenceEdit<ReliefWarehouseData>){return this.client.patch<ReliefWarehouse>('/staff/relief-warehouses/'+encodeURIComponent(id),body);}
+ editItem(id:string,body:ReliefReferenceEdit<ReliefItemData>){return this.client.patch<ReliefItem>('/staff/relief-items/'+encodeURIComponent(id),body);}
+ editCycle(id:string,body:ReliefReferenceEdit<ReliefCycleData>){return this.client.patch<ReliefCycle>('/staff/relief-cycles/'+encodeURIComponent(id),body);}
+ /** Cycles in the caller's relief offices, or one of them; the server refuses an office outside that scope. */
+ cycles(query:{office_id?:string;cursor?:string;limit?:number}={},signal?:AbortSignal){return this.client.get<ReliefCyclePage>('/staff/relief-cycles',{query:{office_id:query.office_id||undefined,cursor:query.cursor,limit:query.limit??25},signal});}
  /**
-  * Canonical office labels for the relief forms. The backend has no relief office list, so this reads the canonical
-  * office list the evacuation module serves (all offices for the Super Admin, assigned ones for others). Staff
-  * without evacuation access get a refusal; callers treat that as "labels unavailable" and show office IDs.
+  * Fallback office labels for servers whose relief context has no `offices` yet: the canonical office list the
+  * evacuation module serves. Staff without evacuation access get a refusal; callers then show office IDs.
   */
  async offices(signal?:AbortSignal):Promise<ReliefOfficeOption[]>{
   const out:ReliefOfficeOption[]=[];let cursor:string|undefined;
