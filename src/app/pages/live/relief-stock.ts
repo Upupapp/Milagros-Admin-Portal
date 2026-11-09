@@ -7,6 +7,7 @@ import {ApiError,describeError} from '../../core/api-client';
 import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
 import {ReliefReferencesPanel} from './relief-references';
 import {ReliefStockApi,InventoryContext,StockLot,LedgerEntry,StockOutcome,DeclareOpening,ReceiveStock,exactDecimalValid,exactDecimalEquivalent,stockLedgerLabel} from '../../core/relief-stock-api';
+import {OfficeAssignmentHint} from './office-access';
 
 type Input={quantity:string;source:string;provider:string;reason:string;occurred_at:string;confirmed:boolean};
 type Pending={schema:1;actor:string;lot:string;kind:'opening'|'receive';binding:{item_id:string;warehouse_id:string;unit_code:string;precision:number};body:DeclareOpening|ReceiveStock};
@@ -25,7 +26,7 @@ export function validStockPending(value:unknown,actor:string):value is Pending{
 }
 const blank=():Input=>({quantity:'',source:'',provider:'',reason:'',occurred_at:'',confirmed:false});
 
-@Component({selector:'app-relief-stock',imports:[FormsModule,RouterLink,ReliefReferencesPanel],templateUrl:'./relief-stock.html',styleUrls:['../vulnerability.css','../centres.css'],styles:[`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,textarea,select{min-width:0;max-width:100%}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}small{display:block}code{overflow-wrap:anywhere}table{width:100%;min-width:760px}.balances strong{display:block;margin-top:var(--s-1)}.field{min-width:0}td,th{vertical-align:top}.scroll-x{overflow-x:auto}`]})
+@Component({selector:'app-relief-stock',imports:[FormsModule,RouterLink,ReliefReferencesPanel,OfficeAssignmentHint],templateUrl:'./relief-stock.html',styleUrls:['../vulnerability.css','../centres.css'],styles:[`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,textarea,select{min-width:0;max-width:100%}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}small{display:block}code{overflow-wrap:anywhere}table{width:100%;min-width:760px}.balances strong{display:block;margin-top:var(--s-1)}.field{min-width:0}td,th{vertical-align:top}.scroll-x{overflow-x:auto}`]})
 export class ReliefStockPage{
  readonly movementLabel=stockLedgerLabel;
  readonly api=inject(ReliefStockApi);readonly access=inject(AccessService);private config=inject(API_CONFIG);

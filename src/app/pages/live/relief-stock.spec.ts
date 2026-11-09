@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { InventoryContext, ReliefStockApi, StockLot, StockOutcome } from '../../core/relief-stock-api';
 import { ReliefStockPage } from './relief-stock';
+import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
+import { until } from '../../../testing/until';
 
 const person = (actions = ['View', 'Receive stock', 'Declare opening stock']): Person => ({ id: 'staff-person', name: 'Synthetic staff', role: 'Test', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } } });
 const serverTime = '2026-10-17T10:00:00Z';
@@ -238,5 +240,40 @@ describe('stock page and the warehouse, item and cycle panel', () => {
     expect(api.context.mock.calls.length).toBe(reads + 1);
     page.writing.set(true); page.referencesChanged();
     expect(api.context.mock.calls.length).toBe(reads + 1);
+  });
+});
+
+describe('AC 1.3 office assignment hint on stock work', () => {
+  async function render(scope: { offices: number | null; extra: number | null }, warehouses = 0) {
+    const current = signal(person()), signedIn = signal({ id: 'staff-person' }), viewingAs = signal<string | null>(null), hint = officeHint(scope);
+    const context: InventoryContext = { contract: 'S07-STOCK-1', capabilities: { view_inventory: true, receive_stock: true, declare_opening: true, view_ledger: true, recover_own_commands: true }, dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' }, warehouses: warehouses ? [lot().warehouse] : [], items: [lot().item] };
+    const api = { context: vi.fn().mockResolvedValue(context), inventory: vi.fn().mockResolvedValue({ items: [lot()], next_cursor: null, server_time: serverTime }), ledger: vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: serverTime }), balance: vi.fn().mockResolvedValue(lot()), opening: vi.fn(), receive: vi.fn(), recover: vi.fn() };
+    TestBed.configureTestingModule({ imports: [ReliefStockPage], providers: [provideRouter([]), { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api' } }, { provide: ReliefStockApi, useValue: api }, hint.provider, { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } }, { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'stock-receive' }, queryParamMap: { get: () => null } } } }] });
+    const fixture = TestBed.createComponent(ReliefStockPage);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent!;
+    await until(() => api.context.mock.calls.length > 0 && !fixture.componentInstance.busy() && text().includes('Choose warehouse and item'), () => fixture.detectChanges());
+    if (!warehouses) await settleHint(fixture, hint.asked);
+    else { await fixture.whenStable(); fixture.detectChanges(); }
+    return { fixture, hint };
+  }
+  afterEach(() => { vi.restoreAllMocks(); sessionStorage.clear(); });
+  it('explains stock work with no warehouse to staff who hold Relief & logistics', async () => {
+    const { fixture, hint } = await render({ offices: 1, extra: 0 });
+    expect(hint.asked).toEqual(['relief']);
+    expect(hintText(fixture)).toContain('Why is this queue empty?');
+    expect(hintText(fixture)).toContain('Stock work shows only warehouses assigned to you, and you have none yet.');
+  });
+  it('explains it to staff with no office either', async () => {
+    const { fixture } = await render({ offices: 0, extra: 0 });
+    expect(hintText(fixture)).toContain('Relief & logistics stock and relief work shows only records from the offices assigned to you');
+  });
+  it('stays hidden when the person\'s own scope has a warehouse', async () => {
+    const { fixture } = await render({ offices: 1, extra: 1 });
+    expect(hintText(fixture)).toBe('');
+  });
+  it('is not shown when warehouses are in scope', async () => {
+    const { fixture, hint } = await render({ offices: 0, extra: 0 }, 1);
+    expect(hint.asked).toEqual([]);
+    expect(hintText(fixture)).toBe('');
   });
 });
