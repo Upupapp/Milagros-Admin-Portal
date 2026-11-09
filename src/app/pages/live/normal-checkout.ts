@@ -28,9 +28,22 @@ export class NormalCheckoutPage{
  constructor(){
   effect(()=>{const state=JSON.stringify([this.access.signedIn(),this.access.current(),this.access.viewingAs(),this.access.scopeFilter(),this.aggregateId()]);const allowed=this.canView()&&this.actual();untracked(()=>{void state;void this.start(allowed);});});
   effect(()=>{this.model.draft();this.model.pending();this.model.options();untracked(()=>this.clearPhysical());});
+  effect(()=>{const c=this.model.current();untracked(()=>{if(c)void this.loadPlaceNames(c);});});
+  effect(()=>{const s=this.model.options()?.source;if(s)untracked(()=>this.learn(s));});
   const timer=setInterval(()=>this.now.set(Date.now()),1000);inject(DestroyRef).onDestroy(()=>{clearInterval(timer);this.epoch++;this.model.destroy();});
  }
- private async start(allowed:boolean){const epoch=++this.epoch;this.model.destroy();this.starting.set(false);this.startError.set('');this.clearPhysical();if(!allowed||!this.enabled||!this.aggregateId())return;this.starting.set(true);try{const c=await this.api.context();if(epoch!==this.epoch)return;if(c.contract!=='S06-CHECKOUT-1'||c.actor.person_id!==this.access.current().id||!this.actual())throw Error('Checkout access does not match the actual signed-in staff identity.');await this.model.initialize(c.actor,this.aggregateId());}catch(e){if(epoch===this.epoch)this.startError.set(describeError(e));}finally{if(epoch===this.epoch)this.starting.set(false);}}
+ private async start(allowed:boolean){const epoch=++this.epoch;this.placeNames.set({});this.model.destroy();this.starting.set(false);this.startError.set('');this.clearPhysical();if(!allowed||!this.enabled||!this.aggregateId())return;this.starting.set(true);try{const c=await this.api.context();if(epoch!==this.epoch)return;if(c.contract!=='S06-CHECKOUT-1'||c.actor.person_id!==this.access.current().id||!this.actual())throw Error('Checkout access does not match the actual signed-in staff identity.');await this.model.initialize(c.actor,this.aggregateId());}catch(e){if(epoch===this.epoch)this.startError.set(describeError(e));}finally{if(epoch===this.epoch)this.starting.set(false);}}
+ /** Centre and room names by `centre_id|room_id`, so a recorded stay shows names, not IDs (Final-QA L-4). */
+ readonly placeNames=signal<Record<string,string>>({});
+ private placeKey(p:{centre_id:string;room_id:string}){return p.centre_id+'|'+p.room_id;}
+ /** Reads each recorded room's names once, through the same source review the checkout uses. A failed read leaves the fallback text. */
+ private async loadPlaceNames(c:NonNullable<ReturnType<NormalCheckoutModel['current']>>){const epoch=this.epoch,seen=new Set(Object.keys(this.placeNames()));
+  for(const stay of c.aggregate.state.stays){if(stay.state!=='present'||!stay.placement)continue;const key=this.placeKey(stay.placement);if(seen.has(key))continue;seen.add(key);
+   try{const o=await this.api.options(c.aggregate.id,[stay.member_id]);if(epoch!==this.epoch||!o.source||this.placeKey(o.source)!==key)continue;this.learn(o.source);}catch{/* the fallback text stays */}}}
+ private learn(s:{centre_id:string;room_id:string;centre_label:string;room_label:string}){this.placeNames.update(all=>({...all,[this.placeKey(s)]:s.room_label,[s.centre_id]:s.centre_label}));}
+ placeLabel(p:{centre_id:string;room_id:string}){const centre=this.placeNames()[p.centre_id],room=this.placeNames()[this.placeKey(p)];return centre&&room?'Recorded in '+centre+' / '+room:'Recorded centre and room (names unavailable)';}
+ centreName(id:string){return this.placeNames()[id]??'Centre (name unavailable)';}
+ roomName(centre:string,room:string,index:number){return this.placeNames()[centre+'|'+room]??`Room ${index+1} (name unavailable)`;}
  clearPhysical(){this.manualSource.set('');this.physicalDeparture.set(false);this.finalReviewed.set(false);}
  chooseMember(id:string,on:boolean){this.clearPhysical();this.model.toggleMember(id,on);}
  note(field:'reported_destination'|'follow_up_note',status:''|'recorded'|'not_known_or_not_provided',detail=''){this.clearPhysical();this.model.setNote(field,status||null,detail);}
