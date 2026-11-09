@@ -90,4 +90,36 @@ describe('API work queue currentness and privacy', () => {
     expect(workDestination({ ...item, kind: 'verification' })?.commands).toEqual(['/residents/verification', 'request-1']);
     expect(workDestination({ ...item, kind: 'incident' })?.exact).toBe(false);
   });
+  it("re-reads quietly: rows keep their place, new work is marked, and Mark as seen clears the marks", async () => {
+    const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;
+    const first = el.querySelector("li.work-item");
+    const fresh: StaffWorkItem = { ...item, kind: "command_incident", id: "case-2", ref: "IR-2026-0009", title: "Synthetic SOS report", link: "" };
+    let resolve!: (v: StaffWorkQueue) => void;
+    s.get.mockImplementationOnce(() => new Promise(r => resolve = r));
+    const task = s.page.poll(); s.fixture.detectChanges();
+    expect(el.textContent).toContain("Synthetic citizen"); expect(el.textContent).not.toContain("Loading current work");
+    resolve({ total: 2, counts: { dokyu: 1, command_incident: 1 }, items: [item, fresh] });
+    expect(await task).toBe(true); s.fixture.detectChanges();
+    expect(el.querySelector("li.work-item")).toBe(first); // the same row element: the place is kept
+    expect(el.textContent).toContain("Synthetic SOS report");
+    expect(el.textContent).toContain("1 new since you looked");
+    expect(el.querySelectorAll("li.work-item")[1].textContent).toContain("New on your list");
+    expect(el.querySelectorAll("li.work-item")[0].textContent).not.toContain("New on your list");
+    Array.from(el.querySelectorAll("button")).find(b => b.textContent!.includes("Mark as seen"))!.click(); s.fixture.detectChanges();
+    expect(el.textContent).not.toContain("New on your list"); expect(el.textContent).not.toContain("new since you looked");
+  });
+  it("counts new work past the oldest 100 from the total", async () => {
+    const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);
+    s.get.mockResolvedValueOnce({ ...queue, total: 153 }); await s.page.poll(); s.fixture.detectChanges();
+    expect(s.page.freshCount()).toBe(3); expect(s.fixture.nativeElement.textContent).toContain("3 new since you looked");
+  });
+  it("keeps the list with a note when a quiet re-read fails, and clears it when access is lost", async () => {
+    const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;
+    s.get.mockRejectedValueOnce(new ApiError(0, "NETWORK", "lost"));
+    expect(await s.page.poll()).toBe(false); s.fixture.detectChanges();
+    expect(el.textContent).toContain("Synthetic citizen"); expect(el.textContent).toContain("Could not update automatically");
+    s.get.mockRejectedValueOnce(new ApiError(401, "SIGNED_OUT", "expired"));
+    await s.page.poll(); s.fixture.detectChanges();
+    expect(s.page.result()).toBeNull(); expect(el.textContent).not.toContain("Synthetic citizen");
+  });
 });

@@ -3,7 +3,7 @@ import {signal} from '@angular/core';
 import {ActivatedRoute,convertToParamMap} from '@angular/router';
 import {of} from 'rxjs';
 import {AccessService,Person} from '../../core/access';
-import {CommandApi,CommandBundle,CommandOverview} from '../../core/command-api';
+import {CommandApi,CommandBundle,CommandCase,CommandOverview} from '../../core/command-api';
 import {ApiError} from '../../core/api-client';
 import {LiveCommandPage} from './command-live';
 
@@ -96,3 +96,79 @@ describe('S03 protected command state',()=>{
  it('clears previous overview totals before refresh and keeps them cleared on a failed read',async()=>{const {page,fixture,current,api}=setup('command');const overview={phases:{responding:2},scope:{office_ids:null,barangay_ids:[],event_ids:null},resources:null,centres:null,stock:null,advisory_coverage:null,dependencies:[]} as CommandOverview;api.overview.mockResolvedValue(overview);current.set(person(['View']));fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(page.overview()).toEqual(overview));api.overview.mockRejectedValue(new ApiError(503,'SOURCE_UNAVAILABLE','Overview unavailable'));const refresh=page.load();expect(page.overview()).toBeNull();await refresh;expect(page.overview()).toBeNull();expect(page.busy()).toBe(false);expect(page.error()).not.toBe('');});
 
 });
+describe("P1-PRE-05 command queue and overview auto-refresh",()=>{
+ const c=(id:string)=>({id,ref:"IR-"+id,assessment:{title:"Synthetic "+id,reported_urgency:"high",people:null,households:null,location:{mode:"described",description:"Sample"}},barangay:"Tawad",phase:"received",triage:null,version:1}) as unknown as CommandCase;
+ const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
+ const ids=(rows:CommandCase[])=>rows.map(r=>r.id);
+ async function open(view:string,list:ReturnType<typeof vi.fn>){
+  const s=setup(view);Object.assign(s.api,{list});s.api.context.mockResolvedValue({offices:[{id:"office",name:"Sample office"}],barangays:[]});
+  s.current.set(person(["View"]));s.fixture.detectChanges();await settle();return s;
+ }
+ beforeEach(()=>localStorage.clear());
+ afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
+ it("re-reads a queue loaded to its end from the last page, appends new incidents in place and marks them until seen",async()=>{
+  const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:null});
+  const {page}=await open("queue",list);
+  expect(ids(page.cases())).toEqual(["a","b"]);expect(page.freshText()).toBe("");
+  page.search.set("synthetic");
+  list.mockResolvedValueOnce({items:[c("a"),{...c("b"),phase:"validated"},c("n")],next_cursor:null});
+  expect(await page.poll()).toBe(true);
+  expect(list.mock.calls.at(-1)![0]).toEqual({phase:undefined,event_id:undefined,cursor:undefined});
+  expect(ids(page.cases())).toEqual(["a","b","n"]);expect(page.cases()[1].phase).toBe("validated");
+  expect(page.arrivalIds().has("n")).toBe(true);expect(page.arrivalsBeyond()).toEqual([]);
+  expect(page.freshText()).toBe("1 new incident since you looked");expect(page.search()).toBe("synthetic");
+  expect(page.busy()).toBe(false);expect(page.liveCheckedAt()).not.toBeNull();
+  list.mockResolvedValueOnce({items:[c("a"),c("b"),c("n")],next_cursor:null});await page.poll();
+  expect(page.arrivals()).toHaveLength(1);
+  page.markSeen();expect(page.freshText()).toBe("");expect(ids(page.cases())).toEqual(["a","b","n"]);
+ });
+ it("on a longer queue finds its end once, then shows new incidents past the loaded pages in their own block",async()=>{
+  const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:"p2"}).mockResolvedValueOnce({items:[c("c")],next_cursor:null});
+  const {page}=await open("queue",list);
+  expect(list).toHaveBeenCalledTimes(2);expect(list.mock.calls[1][0].cursor).toBe("p2");
+  list.mockResolvedValueOnce({items:[c("c"),c("n")],next_cursor:null});
+  await page.poll();
+  expect(list).toHaveBeenCalledTimes(3);expect(list.mock.calls[2][0].cursor).toBe("p2");
+  expect(ids(page.cases())).toEqual(["a","b"]);expect(ids(page.arrivalsBeyond())).toEqual(["n"]);
+  expect(page.freshText()).toBe("1 new incident since you looked");
+  // Loading more pulls it into the list, still marked; the block empties.
+  list.mockResolvedValueOnce({items:[c("c"),c("n")],next_cursor:null});await page.loadCases(true);
+  expect(ids(page.cases())).toEqual(["a","b","c","n"]);expect(page.arrivalsBeyond()).toEqual([]);expect(page.arrivalIds().has("n")).toBe(true);
+  // A filter change or Reload queue is a fresh look.
+  list.mockResolvedValueOnce({items:[c("a")],next_cursor:null});page.phase.set("received");await page.loadCases();
+  expect(page.arrivals()).toEqual([]);expect(page.freshText()).toBe("");
+ });
+ it("stops watching a queue longer than the page cap and says so",async()=>{
+  const list=vi.fn().mockResolvedValue({items:[c("x")],next_cursor:"more"});
+  const {page}=await open("queue",list);
+  expect(page.tailTooLong()).toBe(true);const calls=list.mock.calls.length;
+  await page.poll();expect(list.mock.calls.length).toBe(calls);
+ });
+ it("keeps the queue on a failed re-read and backs off; lost access clears it",async()=>{
+  const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:null});
+  const {page}=await open("queue",list);
+  list.mockRejectedValueOnce(new ApiError(0,"NETWORK","offline"));
+  expect(await page.poll()).toBe(false);expect(ids(page.cases())).toEqual(["a"]);expect(page.liveFailing()).toBe(true);expect(page.error()).toBe("");
+  list.mockRejectedValueOnce(new ApiError(403,"COMMAND_SCOPE_REQUIRED","revoked"));
+  expect(await page.poll()).toBe(true);expect(page.cases()).toEqual([]);expect(page.context()).toBeNull();
+ });
+ it("does not re-read while the page is loading or sending a command",async()=>{
+  const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:null});
+  const {page}=await open("queue",list);
+  page.writing.set(true);expect(await page.poll()).toBe(true);page.writing.set(false);
+  page.busy.set(true);expect(await page.poll()).toBe(true);
+  expect(list).toHaveBeenCalledTimes(1);
+ });
+ it("re-reads the overview without hiding it and counts new incidents from the phase totals",async()=>{
+  const o=(phases:Record<string,number>)=>({phases,scope:{office_ids:null,barangay_ids:[],event_ids:null},resources:null,centres:null,stock:null,advisory_coverage:null,dependencies:[]} as unknown as CommandOverview);
+  const s=setup("command");s.api.context.mockResolvedValue({offices:[],barangays:[]});s.api.overview.mockResolvedValueOnce(o({received:1,closed:4}));
+  s.current.set(person(["View"]));s.fixture.detectChanges();await settle();
+  const {page,api}=s;expect(page.overview()?.phases).toEqual({received:1,closed:4});
+  let resolve!:(v:CommandOverview)=>void;api.overview.mockImplementationOnce(()=>new Promise(r=>resolve=r));
+  const task=page.poll();expect(page.overview()).not.toBeNull();expect(page.busy()).toBe(false);
+  resolve(o({received:2,validated:1,closed:5}));await task;
+  expect(page.newOnOverview()).toBe(3);expect(page.freshText()).toBe("3 new incidents since you looked");
+  page.markSeen();expect(page.freshText()).toBe("");
+ });
+});
+

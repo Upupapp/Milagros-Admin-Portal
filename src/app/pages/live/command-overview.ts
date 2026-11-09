@@ -27,6 +27,9 @@ const advisoryData=(d:AdvisoryCoverage)=>!!d&&['visible_canonical_communities','
 @Component({selector:'app-command-overview',imports:[RouterLink],templateUrl:'./command-overview.html',styleUrls:['../vulnerability.css','../command.css','./command-overview.css']})
 export class CommandOverviewPanel {
  readonly overview=input.required<CommandOverview>();
+ /** Phase counts when the person last looked (P1-PRE-05); each phase that rose shows by how much. Null shows none. */
+ readonly seen=input<Record<string,number>|null>(null);
+ rise(phase:string){const s=this.seen();if(!s)return 0;return Math.max(0,(this.overview().phases[phase]??0)-(s[phase]??0));}
  readonly supported=computed(()=>this.overview().contract==='command-operational-overview-v1'&&time(this.overview().checked_at));
  readonly centres=computed(()=>this.supported()?source(this.overview().centres,centreData):null);
  readonly stock=computed(()=>this.supported()?source(this.overview().stock,stockData):null);

@@ -103,4 +103,40 @@ describe('server dashboard totals', () => {
     resolve(data); await settled(s); expect(s.page.snapshot()).toBeNull(); expect(pending.aborted).toBe(true);
     s.fixture.destroy();
   });
+  it("re-reads quietly: keeps the totals on screen, marks what went up since the person looked, and Mark as seen clears it", async () => {
+    const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain("Updates by itself every 30 seconds");
+    let resolve!: (v: DashboardSnapshot) => void;
+    s.get.mockImplementationOnce(() => new Promise(r => resolve = r));
+    const task = s.page.poll(); s.fixture.detectChanges();
+    expect(el.querySelectorAll("dd")[0].textContent).toBe("2"); // nothing is blanked while it reads
+    expect(el.textContent).not.toContain("Loading current totals");
+    resolve({ ...data, cards: [{ ...data.cards[0], value: 5 }, data.cards[1]] });
+    expect(await task).toBe(true); s.fixture.detectChanges();
+    expect(el.querySelectorAll("dd")[0].textContent).toBe("5");
+    expect(el.textContent).toContain("+3 since you looked");
+    expect(el.textContent).toContain("1 total went up since you looked");
+    Array.from(el.querySelectorAll("button")).find(b => b.textContent!.includes("Mark as seen"))!.click(); s.fixture.detectChanges();
+    expect(el.textContent).not.toContain("since you looked");
+    // A full refresh is also a look.
+    s.get.mockResolvedValueOnce({ ...data, cards: [{ ...data.cards[0], value: 9 }, data.cards[1]] }); await s.page.poll(); s.fixture.detectChanges();
+    expect(el.textContent).toContain("+4 since you looked");
+    await s.page.refresh(); s.fixture.detectChanges();
+    expect(el.textContent).not.toContain("since you looked");
+  });
+  it("keeps the totals with a note when a quiet re-read fails, backs off, and clears them when access is lost", async () => {
+    const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;
+    s.get.mockRejectedValueOnce(new ApiError(0, "NETWORK", "lost"));
+    expect(await s.page.poll()).toBe(false); s.fixture.detectChanges();
+    expect(el.querySelectorAll("dd")[0].textContent).toBe("2");
+    expect(el.textContent).toContain("Could not update automatically");
+    s.get.mockRejectedValueOnce(new ApiError(403, "NO_ACCESS", "revoked"));
+    expect(await s.page.poll()).toBe(true); s.fixture.detectChanges();
+    expect(s.page.denied()).toBe(true); expect(s.page.snapshot()).toBeNull(); expect(el.querySelector("dd")).toBeNull();
+  });
+  it("does not re-read quietly while a full refresh is loading or without access", async () => {
+    const s = setup(); await settled(s);
+    s.get.mockImplementationOnce(() => new Promise(() => {})); void s.page.refresh(); const calls = s.get.mock.calls.length;
+    expect(await s.page.poll()).toBe(true); expect(s.get.mock.calls.length).toBe(calls);
+  });
 });
