@@ -16,9 +16,16 @@ export class ReliefStockSelector {
  constructor(){effect(()=>{const stamp=this.stamp(),identity=JSON.stringify([this.context().actor,this.context().intake_id]);untracked(()=>{if(identity!==this.identity){this.identity=identity;this.clear();this.baseline=this.stamp();return;}if(stamp===this.baseline)return;this.reviewed.set(false);if(this.baseline&&this.dirty()){this.changed.set(true);return;}this.baseline=stamp;this.clear();});});effect(()=>{this.busy();this.uncertain();this.blocked();this.conflict();untracked(()=>this.reviewed.set(false));});}
  private clear(){this.warehouse.set('');this.lot.set('');this.reference.set('');this.reviewed.set(false);this.changed.set(false);this.dirty.set(false);this.previousSelection.set('');}
  chooseWarehouse(value:string){if(this.locked())return;this.warehouse.set(value);this.lot.set('');this.previousSelection.set('');this.reviewed.set(false);this.dirty.set(true);this.baseline=this.stamp();}
- chooseLot(value:string){if(this.locked())return;const row=this.lots().find(x=>x.lot_id===value);if(value&&!row)return;this.lot.set(value);this.previousSelection.set(row?row.warehouse.label+' / '+row.lot_label:'');this.reviewed.set(false);this.dirty.set(true);this.baseline=this.stamp();}
+ chooseLot(value:string){if(this.locked())return;this.dropped.set('');const row=this.lots().find(x=>x.lot_id===value);if(value&&!row)return;this.lot.set(value);this.previousSelection.set(row?row.warehouse.label+' / '+row.lot_label:'');this.reviewed.set(false);this.dirty.set(true);this.baseline=this.stamp();}
  updateReference(value:string){if(this.locked())return;this.reference.set(value);this.reviewed.set(false);this.dirty.set(true);}
- adopt(){if(this.busy()||this.uncertain()||this.conflict())return;this.clear();this.baseline=this.stamp();}
+ /** Set when a review with the current stock had to drop the chosen batch because it is no longer offered. */
+ readonly dropped=signal('');
+ /** Take the current stock and keep what still applies: the reference, and the warehouse and batch while they are still offered (QA follow-up). */
+ adopt(){if(this.busy()||this.uncertain()||this.conflict())return;const w=this.warehouse(),l=this.lot(),ref=this.reference(),before=this.previousSelection(),options=this.context().options;this.clear();
+  const row=options.find(x=>x.warehouse.id===w&&x.lot_id===l);if(options.some(x=>x.warehouse.id===w))this.warehouse.set(w);
+  if(row){this.lot.set(l);this.previousSelection.set(row.warehouse.label+' / '+row.lot_label);}
+  this.dropped.set(l&&!row?(before||'The batch you chose')+' is no longer offered; choose a batch again.':'');
+  this.reference.set(ref);this.dirty.set(!!(w||l||ref));this.baseline=this.stamp();}
  acknowledgeRecorded(){this.clear();this.baseline=this.stamp();}
  checked(event:Event){return(event.target as HTMLInputElement).checked;}
  reserve(){if(!this.valid())return;const c=this.context(),lot=this.selected()!;this.action.emit({kind:'reserve',fields:{expected_intake_version:c.intake_version,expected_operation_version:c.operation_version,claim_id:c.claim.id,expected_claim_version:c.claim.version,warehouse_id:lot.warehouse.id,lot_id:lot.lot_id,expected_lot_version:lot.lot_version,item_id:c.claim.item_id,unit:structuredClone(c.claim.unit),quantity:c.claim.quantity,reference:this.reference().trim()||null}});}
