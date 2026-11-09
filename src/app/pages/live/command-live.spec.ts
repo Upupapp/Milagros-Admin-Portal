@@ -5,7 +5,7 @@ import {of} from 'rxjs';
 import {AccessService,Person} from '../../core/access';
 import {CommandApi,CommandBundle,CommandCase,CommandOverview} from '../../core/command-api';
 import {ApiError} from '../../core/api-client';
-import {LiveCommandPage} from './command-live';
+import {LiveCommandPage,TRIAGE_CHECKS} from './command-live';
 import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
 import {until} from '../../../testing/until';
 
@@ -242,3 +242,41 @@ describe('AC 1.3 office assignment hint on the incident queue',()=>{
   expect(hintText(fixture)).toBe('');
  });
 });
+describe('Final-QA L-1, L-3, L-4 and L-6 on command pages',()=>{
+ beforeEach(()=>localStorage.clear());
+ afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
+ const ticked=(page:LiveCommandPage)=>{for(const[key]of TRIAGE_CHECKS)page.setTriage(key,true);};
+ it('keeps the four review boxes when a capability requirement is added, changed or removed, or a triage choice changes',()=>{
+  const {page}=setup('validate');ticked(page);page.addNeed('triage');page.setNeed('triage',0,'quantity',2);page.setTriage('decision','validate');page.setTriage('severity','high');page.removeNeed('triage',0);
+  expect(TRIAGE_CHECKS.map(([key])=>page.triage()[key])).toEqual([true,true,true,true]);
+  page.setFields(page.fields());expect(TRIAGE_CHECKS.map(([key])=>page.triage()[key])).toEqual([false,false,false,false]);
+ });
+ it('names every missing triage item by its label in one message, sends nothing and keeps the entries',()=>{
+  const {page,current,fixture}=setup('validate');current.set(person(['View','Verify']));fixture.detectChanges();page.bundle.set({incident:{id:'case',version:2,phase:'received'}} as CommandBundle);
+  page.setTriage('decision','validate');page.setTriage('location_reviewed',true);const execute=vi.spyOn(page,'executeCase').mockResolvedValue();page.verify();
+  expect(execute).not.toHaveBeenCalled();
+  expect(page.error()).toBe('Some details need fixing. Nothing was sent; your entries are kept. Duplicates checked: tick this box. Source checked: tick this box. Needs reviewed: tick this box. Reviewed severity: choose a severity other than unknown. Required capability: add at least one capability requirement.');
+  expect(page.triage().location_reviewed).toBe(true);
+  ticked(page);page.setTriage('severity','high');page.addNeed('triage');page.verify();expect(execute).toHaveBeenCalledTimes(1);
+ });
+ it('names server-refused review boxes by their labels, not their keys',async()=>{
+  const {page,current,fixture}=setup('validate');current.set(person(['View','Verify']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
+  await page['command']('verify','case','reference',()=>Promise.reject(new ApiError(400,'DUPLICATE_REVIEW_REQUIRED','Confirm duplicates were checked before recording triage',[{path:'/triage/duplicates_checked',message:'Confirm duplicates were checked'}])),()=>{});
+  expect(page.error()).toBe('Some details need fixing. Duplicates checked: confirm duplicates were checked.');
+ });
+ it('offers dispatch leads by name, never by person ID',async()=>{
+  const {page,api}=setup('dispatch');(api as unknown as {person:ReturnType<typeof vi.fn>}).person=vi.fn(async(id:string)=>({person_id:id,name:id==='invited-lead'?'Sample Responder 1':'Sample Responder 2'}));
+  const r={resource:{id:'res',version:1,office_id:'office',lead_person_id:'invited-lead',member_person_ids:['invited-lead','invited-member']},readiness_current:true,reason:null,available_quantity:1} as unknown as Parameters<LiveCommandPage['selectResource']>[0];
+  page.resources.set([r]);page.selectResource(r,true);
+  await vi.waitFor(()=>expect(page.dispatchPeople().map((id,i)=>page.dispatchPersonLabel(id,i))).toEqual(['Sample Responder 1','Sample Responder 2']));
+  page.people.set({});expect(page.dispatchPersonLabel('invited-member',1)).toBe('Roster person 2 (name unavailable)');
+ });
+ it('says why the closure form or its proposal is locked',()=>{
+  const {page,current,fixture}=setup('closure');current.set(person(['View']));fixture.detectChanges();page.busy.set(false);
+  expect(page.formLock('Respond')).toBe('Your access does not include Respond for Command & response.');
+  current.set(person(['View','Respond']));fixture.detectChanges();page.busy.set(false);page.bundle.set({incident:{id:'case',version:2,phase:'validated',evacuees_transported:false}} as CommandBundle);
+  expect(page.formLock('Respond')).toBe('');expect(page.closureWait()).toContain('once the response has started');
+  page.bundle.set({incident:{id:'case',version:3,phase:'responding',evacuees_transported:false}} as CommandBundle);expect(page.closureWait()).toBe('');
+ });
+});
+
