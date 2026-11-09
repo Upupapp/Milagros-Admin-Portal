@@ -2,6 +2,7 @@ import { Component, DestroyRef, effect, inject, input, signal, untracked } from 
 import { FILE_COPY, FileMeta, FilesApi, fileKind, fileName, fileProblem, fileSize, fileType, sampleFiles } from '../../core/files-api';
 import { ApiError } from '../../core/api-client';
 import { Icon } from '../../core/ui';
+import { activationLeft, openInNewTab } from '../../core/new-tab';
 
 interface Row {
   id: string;
@@ -25,28 +26,6 @@ interface Row {
  * once; it is then released instead of living until the person leaves the page.
  */
 export const BLOB_KEEP_MS = 30_000;
-
-/**
- * Opens a URL in a new tab with `noopener noreferrer`, through a temporary link. Never `window.open('', …)` with an
- * opener: a tab opened that way gets a copy of this tab's sessionStorage, which holds the session tokens
- * (`milagros-admin.api-session.v1`), and the copy outlives sign-out. With `noopener` the browser gives no handle back,
- * so whether a pop-up blocker stopped it cannot be known; the page says so instead of claiming the tab opened.
- */
-export function openInNewTab(url: string) {
-  const a = document.createElement('a');
-  a.href = url;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
-
-/** False only when the browser says the click's activation has run out (a slow read); unknown counts as active. */
-function activationLeft(): boolean {
-  const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
-  return !ua || ua.isActive;
-}
 
 let nextId = 0;
 

@@ -1,5 +1,9 @@
 import {Component,DestroyRef,computed,effect,inject,input,signal} from '@angular/core';
 import {completePoint,destinationUrl,mapPoint,viewportTiles} from '../../core/centre-map';
+import {activationLeft,openInNewTab} from '../../core/new-tab';
+
+/** How long a destination checked after the click's activation ran out stays ready for the next press. */
+const READY_MS=30_000;
 
 export interface SavedCentreLocation {
  id:string;version:number;name:string;address:string;latitude:number|null;longitude:number|null;reported_status:string;
@@ -46,16 +50,20 @@ export class SavedCentreLocationView {
  readonly providerState=computed(()=>!this.enabled()?'Coordinate plot only. No external basemap has been loaded.':this.failed().length?'Basemap unavailable or partly loaded. The supplied coordinate marker is unchanged.':this.loaded().length===this.tiles().length?'Visible basemap tiles loaded. Location and route remain unconfirmed.':this.timedOut()?'Basemap response unconfirmed. Use the coordinates or remove and retry the basemap.':'Loading basemap…');
  readonly mapUrl=computed(()=>this.canNavigate()?destinationUrl(this.centre().latitude,this.centre().longitude):null);
  readonly directionsUrl=computed(()=>this.canNavigate()?destinationUrl(this.centre().latitude,this.centre().longitude,true):null);
- constructor(){effect(()=>{this.centre();this.externalAllowed();this.consent.set(false);this.stopProvider();});inject(DestroyRef).onDestroy(()=>clearTimeout(this.timer));}
+ constructor(){effect(()=>{this.centre();this.externalAllowed();this.consent.set(false);this.ready=null;this.stopProvider();});inject(DestroyRef).onDestroy(()=>clearTimeout(this.timer));}
+ /** A destination checked after the click's activation ran out: the next press opens it at once, within READY_MS. */
+ private ready:{basis:string;directions:boolean;url:string;at:number}|null=null;
  async openExternal(directions:boolean){
   if(this.checking()||!this.canNavigate()||!this.recheck())return;
-  const basis=JSON.stringify(this.centre());let popup:Window|null=null;
-  try{popup=window.open('about:blank','_blank');if(popup)popup.opener=null;}catch{/* A blocked external window still gets the coordinate/address fallback. */}
+  const basis=JSON.stringify(this.centre()),r=this.ready;this.ready=null;
+  if(r&&r.basis===basis&&r.directions===directions&&Date.now()-r.at<READY_MS){this.handOver(r.url);return;}
   this.checking.set(true);this.handoffNotice.set('Checking the current shared destination…');
-  try{const fresh=await this.recheck()!();if(!fresh||basis!==JSON.stringify(this.centre())||!this.canNavigate()){popup?.close();this.consent.set(false);this.handoffNotice.set('Destination changed or is unavailable. Read and review the current public profile before trying again.');return;}const url=directions?this.directionsUrl():this.mapUrl();if(popup&&url){popup.location.replace(url);this.handoffNotice.set('External map opened. Its route and availability are not confirmed here.');}else this.handoffNotice.set('External map could not open. Use the supplied coordinates and address above, or allow a new window and try again.');}
-  catch{popup?.close();this.consent.set(false);this.handoffNotice.set('Current destination could not be checked. Refresh the public profile; no external destination was opened.');}
+  try{const fresh=await this.recheck()!();if(!fresh||basis!==JSON.stringify(this.centre())||!this.canNavigate()){this.consent.set(false);this.handoffNotice.set('Destination changed or is unavailable. Read and review the current public profile before trying again.');return;}const url=directions?this.directionsUrl():this.mapUrl();if(!url)this.handoffNotice.set('External map could not open. Use the supplied coordinates and address above.');else if(activationLeft())this.handOver(url);else{this.ready={basis,directions,url,at:Date.now()};this.handoffNotice.set('Destination checked. The browser needs another press to open a new tab: press the same button again.');}}
+  catch{this.consent.set(false);this.handoffNotice.set('Current destination could not be checked. Refresh the public profile; no external destination was opened.');}
   finally{this.checking.set(false);}
  }
+ /** Opens with noopener, so the map tab gets no copy of this tab's session (see openInNewTab). */
+ private handOver(url:string){try{openInNewTab(url);this.handoffNotice.set('External map opening in a new tab. If nothing opened, allow pop-ups for this site, or use the coordinates and address above. Its route and availability are not confirmed here.');}catch{this.handoffNotice.set('External map could not open. Use the supplied coordinates and address above, or allow a new window and try again.');}}
  private canNavigate(){return this.validPoint()&&this.externalAllowed()&&this.centre().reported_status!=='Closed'&&this.consent();}
  stopProvider(){clearTimeout(this.timer);this.enabled.set(false);this.epoch.update(v=>v+1);this.loaded.set([]);this.failed.set([]);this.timedOut.set(false);}
  loadProvider(){if(!this.plottable())return;this.stopProvider();this.enabled.set(true);const e=this.epoch();this.timer=setTimeout(()=>{if(this.enabled()&&this.epoch()===e)this.timedOut.set(true);},10000);}
