@@ -137,7 +137,7 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
     expect(t).toContain('3 Centre profiles');
     expect(t).toContain('2 Reported status Open');
     expect(t).toContain('5 People recorded present');
-    expect(t).toContain('— Capacity left, approved centres: needs Centre readiness');
+    expect(t).toContain('— Capacity left, approved centres: no readiness centre assigned');
     expect(t).toContain('Readiness and capacity are not shown: no centre is assigned to you for readiness');
     expect(t).toContain('Sample centre A (test only) · 2 families');
     expect(t).toContain('1 people checked out or transferred out');
@@ -147,6 +147,23 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
     await until(() => centres.mock.calls.length === 2, () => f.detectChanges());
     expect(centres.mock.calls[1][0]).toMatchObject({ barangay_id: 'b-tawad' });
   });
+  it('never fills "People recorded present" from another source: no roster, a dash and the reason (QA R1)', async () => {
+    const managed = { status: 'partial' as const, reasons: ['SOME_CENTRES_UNKNOWN'], complete: false, checked_at: T0, data: {
+      assigned_centres: 1, evaluated_centres: 0, reported_open_centres: 0, current_approved_centres: 0, unknown_centres: 1,
+      present_people: 0, present_families: 0, reserved_people: 0, approved_capacity_people: null, capacity_residual_people: null,
+      by_centre: [], excluded: [{ centre_id: 'c1', label: 'Sample centre A (test only)', reasons: ['READINESS_MEMBER_SCOPE'] }],
+    } };
+    stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, roster: denied('EVAC_OFFICE_UNASSIGNED'), managed }) });
+    const f = TestBed.createComponent(CentreSummary);
+    f.detectChanges();
+    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    const t = words(f.nativeElement);
+    expect(t).toContain('— People recorded present: no evacuation office assigned');
+    expect(t).not.toContain('0 People recorded present');
+    expect(t).toContain('Capacity counts leave out 1 assigned centre: Sample centre A (test only) (some people recorded there are outside your access).');
+    expect(t).not.toContain('until their readiness is approved');
+  });
+
   it('a refused read shows a message, not figures', async () => {
     const { ApiError } = await import('../../core/api-client');
     stubs({ centres: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'no')) });

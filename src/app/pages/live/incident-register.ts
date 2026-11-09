@@ -11,7 +11,7 @@ import { manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
-import { IncidentAnalytics, SakunaAnalyticsApi, last90, usable } from '../../core/sakuna-analytics-api';
+import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } from '../../core/sakuna-analytics-api';
 import { IncidentSummary } from './incident-summary';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
@@ -30,6 +30,7 @@ export const REGISTER_PAGE = 10;
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true" [stats]="figures()"
       desc="Reports from residents (the app) and from staff (hotline, walk-in, responders), newest first. Open a report to review it and act. Nothing here replaces a call to 911." />
 
+    @if (figuresIgnore() && view() === 'list') { <p class="muted" role="status">{{ figuresIgnore() }}</p> }
     <div class="toolbar rise" role="group" aria-label="Filter reports">
       <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by source">
         @for (s of sources; track s[0]) {
@@ -109,12 +110,12 @@ export const REGISTER_PAGE = 10;
   styles:
     LIST_STYLES +
     `.pick { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .title { display: block; color: var(--ink); } td .muted { display: block; }
     .nowrap { white-space: nowrap; }
     .views { display: flex; gap: var(--s-1); }
-    .views button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
+    .views button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
     .views button.on { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 500; }`,
 })
 export class LiveIncidentRegister {
@@ -135,16 +136,26 @@ export class LiveIncidentRegister {
   readonly figures = computed<string[][]>(() => {
     const a = this.analytics();
     if (!a) return [];
-    const cmd = usable(a.command), leg = usable(a.legacy);
-    const n = (v: number | undefined | null, ok: unknown) => (ok && v !== undefined && v !== null ? String(v) : '—');
+    const cmd = usable(a.command), leg = usable(a.legacy), src = this.filters().source ?? '';
+    // Why a figure is empty: the person's own filter rules it out, or their access does not include it (QA R2).
+    const cmdOff = blockState(a.command), legOff = blockState(a.legacy);
+    // Access comes first: a store the person cannot read is said so even when their filter would also rule it out.
+    const say = (state: ReturnType<typeof blockState>, filtered = false) => (state === 'closed' ? ': not in your access' : filtered || state === 'filtered' ? ': not included by your filter' : state === 'unavailable' ? ': not available' : '');
+    const val = (v: number | undefined | null, ok: boolean) => (ok && v !== undefined && v !== null ? String(v) : '—');
     const total = cmd || leg ? String((cmd?.total ?? 0) + (leg?.total ?? 0)) : '—';
-    const both = !!cmd && !!leg;
+    const partOfAccess = cmdOff === 'closed' || legOff === 'closed';
+    const residentsOut = src === 'staff' || src === 'legacy', staffOut = src === 'resident' || src === 'legacy';
     return [
-      ['Reports in range' + (both || (!cmd && !leg) ? '' : ' (your access)'), total, 'alert', 'blue'],
-      ['From residents (app)' + (cmd ? '' : ': not in your access'), n(cmd?.by_source['resident_app'] ?? 0, cmd), 'users', 'blue'],
-      ['Entered by staff' + (cmd ? '' : ': not in your access'), n(cmd?.by_source['staff_intake'] ?? 0, cmd), 'shield', 'blue'],
-      ['Older app, not adopted' + (leg ? '' : ': not in your access'), n(leg?.total, leg), 'doc', 'blue'],
+      ['Reports in range' + (partOfAccess && (cmd || leg) ? ' (your access)' : '') + (src ? ' (your filter)' : ''), total, 'alert', 'blue'],
+      ['From residents (app)' + say(cmdOff, residentsOut), val(cmd?.by_source['resident_app'] ?? 0, !!cmd && !residentsOut), 'users', 'blue'],
+      ['Entered by staff' + say(cmdOff, staffOut), val(cmd?.by_source['staff_intake'] ?? 0, !!cmd && !staffOut), 'shield', 'blue'],
+      ['Older app, not adopted' + say(legOff), val(leg?.total, !!leg), 'doc', 'blue'],
     ];
+  });
+  /** The figures use the dates, source, type and barangay; the status and search filters apply to the list only (QA R3). */
+  readonly figuresIgnore = computed(() => {
+    const f = this.filters();
+    return f.phase || f.legacy_status || f.q ? 'The figures above count the dates, source, type and barangay only. The status and search filters narrow the list below, not the figures.' : '';
   });
   readonly tab = tabByKey('sakuna')!;
   readonly pageSize = REGISTER_PAGE;

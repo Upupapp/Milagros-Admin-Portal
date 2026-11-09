@@ -249,6 +249,47 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     await t.settle(() => t.router.url === '/sakuna/command-and-response/incident/' + CMD_ID);
   });
 
+  it('a work-queue ref for a report now handled in Command & response opens the case, found through the register (QA F-a)', async () => {
+    api.on((c) => (c.method === 'GET' && c.path === '/staff/incidents/IR-2026-0002' ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined), true);
+    api.on((c) => (c.path.startsWith('/staff/command') ? envelope(403, 'NO_ACCESS') : undefined), true);
+    const t = await open('sa', '/sakuna/incident-reports?open=IR-2026-0002');
+    await t.settle(() => t.router.url === '/sakuna/command-and-response/incident/' + CMD_ID);
+    const lookup = t.calls('/staff/incident-register').map((c) => new URLSearchParams(c.search)).find((q) => q.get('q') === 'IR-2026-0002');
+    expect(lookup).toBeTruthy();
+  });
+
+  it('a ref the person cannot see under Command & response says so instead of guessing', async () => {
+    api.on((c) => (c.method === 'GET' && c.path === '/staff/incidents/IR-2026-0009' ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined), true);
+    register = () => ({ status: 200, body: { items: [], next_cursor: null, sources: { command: denied, legacy: ok(0) } } });
+    const t = await open('tawad1', '/sakuna/incident-reports/IR-2026-0009');
+    await t.settle(() => t.text().includes('your access does not include it there'));
+    expect(t.router.url).toBe('/sakuna/incident-reports/IR-2026-0009');
+  });
+
+  it('says a figure is ruled out by the person\'s own filter, not by access, and that status and search do not narrow the figures (QA R2, R3)', async () => {
+    const blk = (data: unknown) => ({ status: 'available', reasons: [], complete: true, checked_at: T0, data });
+    analytics = (c) => {
+      const src = new URLSearchParams(c.search).get('source');
+      return { status: 200, body: {
+        contract: 'sakuna-analytics-incidents-v1', range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
+        command: blk({ total: 1, by_phase: { received: 1 }, by_type: {}, by_barangay: [], by_source: { resident_app: 1 }, trend: { bucket: 'day', points: [] }, timings: {} }),
+        legacy: src === 'resident' ? blk({ excluded_by_filter: true }) : blk({ total: 1, by_status: { New: 1 }, by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} }),
+        not_available: [],
+      } };
+    };
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.body.querySelectorAll('.stats .stat').length === 4);
+    t.button('Residents (app)')!.click();
+    await t.settle(() => t.text().includes('Older app, not adopted: not included by your filter'));
+    expect(t.text()).toContain('Entered by staff: not included by your filter');
+    expect(t.text()).not.toContain('not in your access');
+    expect(t.text()).not.toContain('(your access)');
+    expect(t.text()).not.toContain('narrow the list below');
+    const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+    status.value = 'phase:received'; status.dispatchEvent(new Event('change'));
+    await t.settle(() => t.text().includes('The status and search filters narrow the list below, not the figures.'));
+  });
+
   it('follows a work-queue `?open=<ref>` link to the record, and the work queue opens the record by id', async () => {
     const t = await open('tawad1', '/sakuna/incident-reports?open=IR-2026-0001');
     await t.settle(() => t.router.url === '/sakuna/incident-reports/IR-2026-0001');

@@ -139,6 +139,13 @@ export function usable<T>(b: RegisterSource<T> | null | undefined): T | null {
   return (b.data as { excluded_by_filter?: boolean }).excluded_by_filter ? null : b.data;
 }
 
+/** A block's state for a figure: readable, ruled out by the person's own filter, or not in their access (or not available). */
+export function blockState(b: RegisterSource<unknown> | null | undefined): 'ok' | 'filtered' | 'closed' | 'unavailable' {
+  if (b && (b.data as { excluded_by_filter?: boolean } | null)?.excluded_by_filter) return 'filtered';
+  if (usable(b)) return 'ok';
+  return b?.status === 'unavailable' ? 'unavailable' : 'closed';
+}
+
 /** Today and 89 days before it, as Manila calendar dates: the register's default range, so figures and list match. */
 export function last90(now = new Date()): { from: string; to: string } {
   const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });

@@ -4,8 +4,32 @@ import { ApiError, describeError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import { CentreAnalytics, SakunaAnalyticsApi, barRows, last90, usable } from '../../core/sakuna-analytics-api';
 import { manilaDate } from '../../core/residents-api';
+import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { blockNote } from './incident-summary';
 import { BarList, TrendColumns } from './sakuna-charts';
+
+/** Why a centre is left out of the readiness counts, from the server's reason codes. */
+export function excludedReason(code: string): string {
+  const say: Record<string, string> = {
+    READINESS_NOT_APPROVED: 'readiness not approved',
+    READINESS_MEMBER_SCOPE: 'some people recorded there are outside your access',
+    READINESS_SYNTHETIC_SOURCE: 'synthetic test centre',
+    SYNTHETIC_SOURCE: 'synthetic test centre',
+    READINESS_SOURCE_UNAVAILABLE: 'readiness source not available',
+  };
+  return say[code] ?? readinessReasonLabel(code);
+}
+
+const sentence = (t: string) => t.charAt(0).toUpperCase() + t.slice(1) + '.';
+
+/** The short reason a figure has no value: not in access, not assigned, or not readable. */
+function why(b: { status: string; reasons: string[] } | null | undefined, fallback = 'not in your access'): string {
+  if (!b) return fallback;
+  if (b.reasons.includes('EVAC_OFFICE_UNASSIGNED')) return 'no evacuation office assigned';
+  if (b.reasons.includes('READINESS_CENTRE_UNASSIGNED')) return 'no readiness centre assigned';
+  if (b.status === 'unavailable') return 'not available';
+  return fallback;
+}
 
 /**
  * Sakuna v2 §3 on Evacuation centres: four figures and a short breakdown from `GET /staff/sakuna-analytics/evacuation-centres`.
@@ -52,7 +76,7 @@ import { BarList, TrendColumns } from './sakuna-charts';
   styles: `
     :host { display: block; }
     .pick { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-    .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-3); }
     .fig { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
     .fig b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
@@ -79,25 +103,26 @@ export class CentreSummary {
 
   readonly figures = computed<string[][]>(() => {
     const p = this.profiles(), r = this.roster(), m = this.managed();
-    const present = r ? String(r.present_people) : m && m.present_people !== null ? String(m.present_people) : '—';
     return [
       ['Centre profiles' + (p ? (p.sample_origin ? ' (' + p.sample_origin + ' sample)' : '') : ': not in your access'), p ? String(p.total) : '—'],
       ['Reported status Open' + (p ? '' : ': not in your access'), p ? String(p.by_reported_status['Open'] ?? 0) : '—'],
-      ['People recorded present' + (r || (m && m.present_people !== null) ? '' : ': not in your access'), present],
-      ['Capacity left, approved centres' + (m ? '' : ': needs Centre readiness'), m && m.capacity_residual_people !== null ? String(m.capacity_residual_people) : '—'],
+      // Only the roster may give this figure: another source would count a different thing under the same name (QA R1).
+      ['People recorded present' + (r ? '' : ': ' + why(this.data()?.roster)), r ? String(r.present_people) : '—'],
+      ['Capacity left, approved centres' + (m ? '' : ': ' + why(this.data()?.managed, 'needs Centre readiness')), m && m.capacity_residual_people !== null ? String(m.capacity_residual_people) : '—'],
     ];
   });
   readonly notes = computed(() => {
     const a = this.data();
     if (!a) return [];
     const out = [blockNote(a.profiles, 'Centre profiles'), blockNote(a.roster, 'People present'), blockNote(a.managed, 'Readiness and capacity'), blockNote(a.flows, 'Arrivals and departures')].filter(Boolean);
-    if (a.managed?.status === 'partial') out.push('Capacity counts cover approved centres only; ' + (this.managed()?.excluded.length ?? 0) + ' assigned centre(s) are left out until their readiness is approved.');
+    const left = this.managed()?.excluded ?? [];
+    if (a.managed?.status === 'partial' && left.length) out.push('Capacity counts leave out ' + left.length + (left.length === 1 ? ' assigned centre: ' : ' assigned centres: ') + left.map((c) => c.label + ' (' + c.reasons.map(excludedReason).join('; ') + ')').join(', ') + '.');
     return out;
   });
   readonly profilesNote = computed(() => (this.profiles() ? '' : 'Not in your access.'));
-  readonly rosterNote = computed(() => (this.roster() ? '' : 'Not in your access.'));
-  readonly managedNote = computed(() => (this.managed() ? '' : 'Needs Centre readiness with an assigned centre.'));
-  readonly flowsNote = computed(() => (this.flows() ? '' : 'Not in your access.'));
+  readonly rosterNote = computed(() => (this.roster() ? '' : sentence(why(this.data()?.roster))));
+  readonly managedNote = computed(() => (this.managed() ? '' : sentence(why(this.data()?.managed, 'needs Centre readiness with an assigned centre'))));
+  readonly flowsNote = computed(() => (this.flows() ? '' : sentence(why(this.data()?.flows))));
   readonly statusRows = computed(() => barRows(this.profiles()?.by_reported_status));
   readonly presentRows = computed(() => (this.roster()?.by_centre ?? []).map((c) => ({ key: c.centre_id, label: c.name + ' · ' + c.present_families + (c.present_families === 1 ? ' family' : ' families'), value: c.present_people })).sort((a, b) => b.value - a.value));
   readonly residualRows = computed(() => (this.managed()?.by_centre ?? []).filter((c) => c.residual !== null).map((c) => ({ key: c.centre_id, label: c.name + ' · ' + c.present + ' of ' + c.capacity, value: c.residual as number })).sort((a, b) => b.value - a.value));

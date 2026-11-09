@@ -165,16 +165,35 @@ export class LiveIncidentLegacy {
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       if (e instanceof ApiError && e.code === 'COMMAND_ENDPOINT_REQUIRED') {
-        // Handled under Command & response: open the case there (same id). A ref is not a case id, so only a plain id is followed.
+        // Handled under Command & response: open the case there (same id). A ref (from a work-queue `?open=<ref>` link) is
+        // looked up in the register first, so the person lands on the case, not on a message (QA F-a).
         const target = this.x()?.id ?? id;
         if (/^[0-9a-f-]{36}$/i.test(target)) { void this.router.navigate(['/sakuna/command-and-response/incident', target], { replaceUrl: true }); return; }
-        this.x.set(null); this.missing.set('This report is handled under Command & response. Open it from the Incident reports list.');
+        const caseId = await this.caseForRef(target, abort.signal);
+        if (!current()) return;
+        if (caseId) { void this.router.navigate(['/sakuna/command-and-response/incident', caseId], { replaceUrl: true }); return; }
+        this.x.set(null); this.missing.set('This report is handled under Command & response, and your access does not include it there. Open it from the Incident reports list.');
       } else if (e instanceof ApiError && e.status === 404) { this.x.set(null); this.missing.set('There is no such report, or it was removed.'); }
       else if (e instanceof ApiError && e.status === 403) { this.x.set(null); this.dropPhoto(); this.missing.set('It is outside your barangays, or your access does not include Incident reports.'); }
       else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }
+  }
+
+  /** The command case id of a ref, from the register (searched by ref over all dates); null when the person cannot see it. */
+  private async caseForRef(ref: string, signal: AbortSignal): Promise<string | null> {
+    // The server's last 90 days first; an older ref is then looked for over all dates.
+    for (const range of [{}, { from: '2000-01-01' }]) {
+      try {
+        const page = await this.api.list({ q: ref, ...range }, null, 5, signal);
+        const hit = page.items.find((i) => i.kind === 'command' && i.ref === ref);
+        if (hit && /^[0-9a-f-]{36}$/i.test(hit.id)) return hit.id;
+      } catch {
+        if (signal.aborted) return null;
+      }
+    }
+    return null;
   }
 
   private async loadPhoto(id: string, epoch: number, signal: AbortSignal) {
