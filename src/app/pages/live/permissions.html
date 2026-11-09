@@ -1,4 +1,5 @@
 <header class="hero"><p>Access control / Permissions</p><h1>Staff permissions</h1><p>Review a staff member’s server access, make changes, then save explicitly.</p></header>
+@if(canView()){<nav class="wrap" aria-label="Permissions pages"><a class="btn" routerLink="/access/permissions/office-access" [queryParams]="target()?{person:target()!.person_id}:{}">Office assignments</a><span class="muted">Sakuna queues show only the offices assigned to a person; a function grant alone leaves the queue empty.</span></nav>}
 @if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()||writing()){<p role="status">{{writing()?'Saving permission changes…':'Loading current access…'}}</p>}
 @if(!canView()){<section class="card"><h2>Permissions access required</h2><p>Your current account cannot open the Permissions page.</p></section>}@else{
  @if(access.viewingAs()){<aside class="note warn">Viewing as another person. Permission changes are disabled; return to your own staff identity.</aside>}
