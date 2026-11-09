@@ -12,6 +12,15 @@ export interface ReliefRequestRecord extends ReliefRow,ReliefFields{owner_accoun
 export interface ReliefReceipt{entity_id:string;version:number;kind:'warehouse'|'item'|'cycle'|'lot'|'request'|'draft';command_uuid:string;recorded_at:string;}
 export interface ReliefHistory extends ReliefRow{request_id:string;action:string;actor_user_id:string;recorded_at:string;snapshot:ReliefRequestRecord;}
 export interface ReliefContext{office_ids:string[]|null;warehouse_ids:string[]|null;policy:'unavailable';submission:'unavailable';stock:'unavailable';centre_dependency:'unavailable';server_time:string;}
+/** The body of a warehouse, item or cycle create: the record without its server-set row fields. */
+export type ReliefWarehouseData=Omit<ReliefWarehouse,keyof ReliefRow>;
+export type ReliefItemData=Omit<ReliefItem,keyof ReliefRow>;
+export type ReliefCycleData=Omit<ReliefCycle,keyof ReliefRow>;
+export type ReliefReferenceKind='warehouse'|'item'|'cycle';
+export interface ReliefReferenceCreate<T>{client_uuid:string;data:T;}
+/** An office a relief record can belong to. The label is null when the office directory cannot be read. */
+export interface ReliefOfficeOption{id:string;name:string|null;}
+export interface ReliefBarangayOption{id:string;name:string;}
 export const emptyReliefFields=():ReliefFields=>({warehouse_id:'',item_id:'',cycle_id:'',target:{kind:'family',family_id:''},quantity:'',need:'',source:'',citizen_note:''});
 export function reliefFieldsOf(r:ReliefRequestRecord):ReliefFields{return{warehouse_id:r.warehouse_id,item_id:r.item_id,cycle_id:r.cycle_id,target:structuredClone(r.target),quantity:r.quantity,need:r.need,source:r.source,citizen_note:r.citizen_note};}
 @Injectable({providedIn:'root'})
@@ -28,4 +37,19 @@ export class ReliefApi{
  create(body:{client_uuid:string;fields:ReliefFields;private_note:string}){return this.client.post<ReliefReceipt>('/staff/relief-requests',body);}
  edit(id:string,body:{client_uuid:string;expected_version:number;fields:ReliefFields;private_note:string}){return this.client.patch<ReliefReceipt>('/staff/relief-requests/'+encodeURIComponent(id),body);}
  submit(id:string,body:{client_uuid:string;expected_version:number}){return this.client.post<ReliefReceipt>('/staff/relief-requests/'+encodeURIComponent(id)+'/submit',body);}
+ /** The record's ID is the caller's client_uuid, so a retry with the same UUID can never create a second record. */
+ createWarehouse(body:ReliefReferenceCreate<ReliefWarehouseData>){return this.client.post<ReliefWarehouse>('/staff/relief-warehouses',body);}
+ createItem(body:ReliefReferenceCreate<ReliefItemData>){return this.client.post<ReliefItem>('/staff/relief-items',body);}
+ createCycle(body:ReliefReferenceCreate<ReliefCycleData>){return this.client.post<ReliefCycle>('/staff/relief-cycles',body);}
+ /**
+  * Canonical office labels for the relief forms. The backend has no relief office list, so this reads the canonical
+  * office list the evacuation module serves (all offices for the Super Admin, assigned ones for others). Staff
+  * without evacuation access get a refusal; callers treat that as "labels unavailable" and show office IDs.
+  */
+ async offices(signal?:AbortSignal):Promise<ReliefOfficeOption[]>{
+  const out:ReliefOfficeOption[]=[];let cursor:string|undefined;
+  for(let page=0;page<20;page++){const r=await this.client.get<{items:{id:string;name:string}[];next_cursor:string|null}>('/staff/evacuation-offices',{query:{limit:25,cursor},signal});out.push(...r.items.map(o=>({id:o.id,name:o.name})));if(!r.next_cursor)return out;cursor=r.next_cursor;}
+  return out;
+ }
+ async barangays(signal?:AbortSignal):Promise<ReliefBarangayOption[]>{const r=await this.client.get<{items:{id:string;name:string}[]}>('/barangays',{anonymous:true,signal});return r.items.map(b=>({id:b.id,name:b.name}));}
 }
