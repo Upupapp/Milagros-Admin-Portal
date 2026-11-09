@@ -1,0 +1,239 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import {
+  BarangayIds, INCIDENT_TYPE_LABELS, IncidentRegisterApi, LEGACY_STATUSES, PHASE_LABELS, RegisterFilters, RegisterItem, RegisterPage, RegisterSource,
+  recordRoute, sourceLabel, sourceReason, sourceTone, statusLabel, statusTone, typeLabel,
+} from '../../core/incident-register-api';
+import { tabByKey } from '../../core/nav';
+import { manilaDate } from '../../core/residents-api';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
+
+/** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
+export const REGISTER_PAGE = 10;
+
+/**
+ * Sakuna › Incident reports in API builds (Sakuna v2 §2): every report the person may see, from both stores, newest
+ * first. Resident app reports, staff-entered reports and older-app reports are labelled apart. Each row opens its own
+ * record: a command case under Command & response, or an older-app report at `/sakuna/incident-reports/<id>`.
+ * Nothing here is sample data: a store the person cannot read is named, never shown as zero.
+ */
+@Component({
+  selector: 'app-live-incident-register',
+  imports: [PageFrame, ListState, CursorPager, Icon, RouterLink],
+  template: `
+    <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true"
+      desc="Reports from residents (the app) and from staff (hotline, walk-in, responders), newest first. Open a report to review it and act. Nothing here replaces a call to 911." />
+
+    <div class="toolbar rise" role="group" aria-label="Filter reports">
+      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by source">
+        @for (s of sources; track s[0]) {
+          <button type="button" class="filter" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="set({ source: s[0] })">{{ s[1] }}</button>
+        }
+      </div>
+      <label class="pick"><span class="sr-only">Status</span>
+        <select [value]="statusValue()" (change)="setStatus($any($event.target).value)">
+          <option value="">Any status</option>
+          <optgroup label="Command & response">
+            @for (p of phases; track p[0]) { <option [value]="'phase:' + p[0]" [selected]="statusValue() === 'phase:' + p[0]">{{ p[1] }}</option> }
+          </optgroup>
+          <optgroup label="Older app reports">
+            @for (s of legacyStatuses; track s) { <option [value]="'legacy:' + s" [selected]="statusValue() === 'legacy:' + s">{{ s }}</option> }
+          </optgroup>
+        </select>
+      </label>
+      <label class="pick"><span class="sr-only">Type</span>
+        <select [value]="filters().type ?? ''" (change)="set({ type: $any($event.target).value })">
+          <option value="">Any type</option>
+          @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
+        </select>
+      </label>
+      <label class="pick date">From<input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
+      <label class="pick date">To<input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
+      <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
+        <input type="search" placeholder="Search ref, title, place" [value]="filters().q ?? ''" (change)="set({ q: $any($event.target).value })" (keyup.enter)="set({ q: $any($event.target).value })" /></label>
+      @if (filtered()) { <button type="button" class="btn small" (click)="clearFilters()">Clear filters</button> }
+    </div>
+
+    @for (n of sourceNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
+
+    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+        <h2 id="ir-h">Reports</h2>
+        <span class="muted">{{ countText() }}</span>
+      </div>
+      @if (denied()) {
+        <p class="note warn" role="status">{{ denied() }}</p>
+      } @else {
+        <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports"
+          [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
+      }
+      @if (rows().length) {
+        <div class="scroll-x"><table style="min-width: 760px">
+          <thead><tr><th>Report</th><th>What happened</th><th>Barangay</th><th>Source</th><th>Status</th><th>Received</th><th>Evidence</th></tr></thead>
+          <tbody>@for (x of rows(); track x.kind + x.id) {
+            <tr>
+              <td class="nowrap"><a class="link" [routerLink]="route(x)">{{ x.ref }}</a></td>
+              <td><span class="title">{{ x.title || 'Untitled' }}</span><span class="muted">{{ typeLabel(x.type) }}@if (x.reporter_name) { · {{ x.reporter_name }} }</span></td>
+              <td>{{ x.barangay || 'Not recorded' }}</td>
+              <td><span [class]="'pill plain tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
+              <td><span [class]="'pill tone-' + statusTone(x)">{{ statusLabel(x) }}</span></td>
+              <td class="nowrap">{{ date(x.received_at) }}</td>
+              <td>{{ x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None' }}</td>
+            </tr>
+          }</tbody>
+        </table></div>
+      }
+      <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
+    </section>
+  `,
+  styles:
+    LIST_STYLES +
+    `.pick { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
+    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .title { display: block; color: var(--ink); } td .muted { display: block; }
+    .nowrap { white-space: nowrap; }`,
+})
+export class LiveIncidentRegister {
+  private readonly api = inject(IncidentRegisterApi);
+  private readonly ids = inject(BarangayIds);
+  private readonly access = inject(AccessService);
+  private readonly router = inject(Router);
+  readonly tab = tabByKey('sakuna')!;
+  readonly pageSize = REGISTER_PAGE;
+  readonly sources: [RegisterFilters['source'], string][] = [['', 'All sources'], ['resident', 'Residents (app)'], ['staff', 'Staff'], ['legacy', 'Older app']];
+  readonly phases = Object.entries(PHASE_LABELS);
+  readonly legacyStatuses = LEGACY_STATUSES;
+  readonly types = Object.entries(INCIDENT_TYPE_LABELS);
+  readonly typeLabel = typeLabel;
+  readonly sourceLabel = sourceLabel;
+  readonly sourceTone = sourceTone;
+  readonly statusLabel = statusLabel;
+  readonly statusTone = statusTone;
+  readonly route = recordRoute;
+  readonly date = manilaDate;
+
+  /** Command & response holders see the merged list too: each store is still filtered by the server. */
+  readonly allowed = computed(() => {
+    const me = this.access.current();
+    return !!this.access.signedIn() && (canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response'));
+  });
+  readonly filters = signal<RegisterFilters>({ source: '' });
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly denied = signal('');
+  readonly result = signal<RegisterPage | null>(null);
+  readonly rows = computed(() => this.result()?.items ?? []);
+  readonly next = computed(() => this.result()?.next_cursor ?? null);
+  /** Cursors of the pages before this one (page 0 has none). */
+  private readonly trail = signal<(string | null)[]>([]);
+  readonly page = computed(() => this.trail().length);
+  private cursor: string | null = null;
+
+  readonly filtered = computed(() => {
+    const f = this.filters();
+    return !!(f.source || f.phase || f.legacy_status || f.type || f.from || f.to || f.q);
+  });
+  readonly statusValue = computed(() => (this.filters().phase ? 'phase:' + this.filters().phase : this.filters().legacy_status ? 'legacy:' + this.filters().legacy_status : ''));
+  /** Rows matched across the stores that answered completely; null when either store is denied or partial. */
+  readonly matched = computed<number | null>(() => {
+    const s = this.result()?.sources;
+    if (!s) return null;
+    const blocks = [s.command, s.legacy].filter((b) => b.status !== 'denied');
+    if (!blocks.length || blocks.some((b) => b.status !== 'available' || !b.data)) return null;
+    return blocks.reduce((n, b) => n + (b.data?.matched ?? 0), 0);
+  });
+  readonly countText = computed(() => {
+    if (!this.result()) return '';
+    const m = this.matched();
+    return m === null ? this.rows().length + ' shown' : m + (m === 1 ? ' report' : ' reports');
+  });
+  /** One line per store that is not fully readable, so a missing store never looks like "no reports". */
+  readonly sourceNotes = computed(() => {
+    const s = this.result()?.sources;
+    if (!s) return [];
+    const out: string[] = [];
+    const say = (b: RegisterSource<unknown>, what: string, denied: string) => {
+      if (b.status === 'denied') out.push(denied);
+      else if (b.status === 'unavailable') out.push(what + ' could not be listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
+      else if (b.status === 'partial' || !b.complete) out.push(what + ' are only partly listed' + (b.reasons.length ? ': ' + b.reasons.map(sourceReason).join('; ') : '') + '.');
+    };
+    say(s.command, 'App and staff reports', 'Reports from the app and from staff are handled in Command & response, and your access does not include them. Only older-app reports are listed.');
+    say(s.legacy, 'Older-app reports', 'Older-app reports need Incident reports access, which yours does not include. Only Command & response reports are listed.');
+    return out;
+  });
+
+  private epoch = 0;
+  private abort: AbortController | null = null;
+
+  constructor() {
+    // A work-queue or bookmark link `?open=<ref>` goes straight to that record.
+    const open = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
+    if (open && /^[A-Za-z0-9-]+$/.test(open)) void this.router.navigate(['/sakuna/incident-reports', open], { replaceUrl: true });
+    effect(() => {
+      this.access.current(); this.access.signedIn(); this.access.scopeFilter(); this.filters();
+      untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); });
+    });
+    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); });
+  }
+
+  set(patch: Partial<RegisterFilters>) {
+    this.filters.update((f) => ({ ...f, ...patch }));
+  }
+  setStatus(v: string) {
+    const [kind, value] = v.split(':');
+    this.set({ phase: kind === 'phase' ? value : undefined, legacy_status: kind === 'legacy' ? value : undefined });
+  }
+  clearFilters() {
+    this.filters.set({ source: '' });
+  }
+  more() {
+    const n = this.next();
+    if (!n) return;
+    this.trail.update((t) => [...t, this.cursor]);
+    this.cursor = n;
+    void this.load();
+  }
+  prev() {
+    const t = this.trail();
+    if (!t.length) return;
+    this.cursor = t[t.length - 1];
+    this.trail.set(t.slice(0, -1));
+    void this.load();
+  }
+
+  async load() {
+    this.epoch++; this.abort?.abort();
+    this.error.set(''); this.denied.set('');
+    if (!this.allowed()) { this.result.set(null); this.loading.set(false); this.denied.set('Your access does not include incident reports.'); return; }
+    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn(), scope = this.access.scopeFilter();
+    const abort = (this.abort = new AbortController());
+    const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && scope === this.access.scopeFilter();
+    this.loading.set(true);
+    try {
+      const filters: RegisterFilters = { ...this.filters() };
+      if (scope !== 'ALL') {
+        const id = (await this.ids.byName()).get(scope);
+        if (!id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
+        filters.barangay_id = id;
+      }
+      const page = await this.api.list(filters, this.cursor, REGISTER_PAGE, abort.signal);
+      if (current()) this.result.set(page);
+    } catch (e) {
+      if (!current() || abort.signal.aborted) return;
+      this.result.set(null);
+      if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.denied.set(noAccessText(scope, 'incident reports'));
+      else if (e instanceof ApiError && e.status === 403) this.denied.set('Your access does not include incident reports. No records are shown.');
+      else if (e instanceof ApiError && e.code === 'REGISTER_LOCAL_LIMIT') this.error.set('Too many reports match. Choose a shorter date range.');
+      else this.error.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.loading.set(false);
+    }
+  }
+}
+
+export type { RegisterItem };

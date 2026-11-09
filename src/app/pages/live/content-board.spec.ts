@@ -180,23 +180,7 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(text()).not.toContain('Park Naton at dusk');
   });
 
-  it('lets a Sakuna responder acknowledge and close a report in their barangay, sending the version', async () => {
-    const { settle, text, click, type, find } = await open('tawad1', '/sakuna/incident-reports');
-    await settle(() => text().includes('INC-2026-0001'));
-    expect(text()).not.toContain('INC-2026-0002'); // Bacolod: outside Tawad
-    click('INC-2026-0001');
-    click('Acknowledge');
-    await settle(() => text().includes('Acknowledged. The resident sees'));
-    expect(calls('/staff/incidents/i1/transition', 'POST')[0].body).toEqual({ to: 'Acknowledged', version: 1 });
-    expect(calls('/staff/incidents/i1').length).toBe(0); // no re-read before writing: the server checks the version
-    click('Close');
-    expect((find('Close', '[role=alertdialog] button') as HTMLButtonElement).disabled).toBe(true);
-    type('What was done', 'Pumped out; road open again.');
-    click('Close', '[role=alertdialog] button');
-    await settle(() => text().includes('The report is closed.'));
-    expect(calls('/staff/incidents/i1/transition', 'POST')[1].body).toEqual({ to: 'Closed', remarks: 'Pumped out; road open again.', version: 2 });
-  });
-
+  // The older-app incident board moved to its own register and record page (Sakuna v2 §2): incident-register.spec.ts.
   it('suspends a Resident ID with a reason (sa); an ID changed meanwhile is reloaded instead', async () => {
     const { settle, text, click, type } = await open('sa', '/digital-id/resident-ids');
     await settle(() => text().includes('MM-RES-2024-9101'));

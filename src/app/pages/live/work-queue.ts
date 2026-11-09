@@ -26,7 +26,8 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
     const own = /^\/sakuna\/command-and-response\/incident\/([A-Za-z0-9-]+)$/.exec(item.link ?? '');
     return { commands: [COMMAND_INCIDENT, own ? own[1] : item.id], exact: true };
   }
-  // Older incident reports have no connected record page yet, so they open their list.
+  // An older-app incident report opens its own record page (Sakuna v2 §2), by id; the server's link is not followed.
+  if (item.kind === 'incident' && /^[A-Za-z0-9-]+$/.test(item.id)) return { commands: ['/sakuna/incident-reports', item.id], exact: true };
   const sections: Record<string, string> = {
     incident: '/sakuna/incident-reports', problem_report: '/support/problem-reports', privacy_request: '/support/privacy-requests',
   };
