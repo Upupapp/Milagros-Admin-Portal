@@ -1,5 +1,4 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BANDS, DIFFERENCE_TEXT, EvacueeProfilingApi, GAP_TEXT, PROFILING_REASON, ProfilingCentre, ProfilingSummary } from '../../core/evacuee-profiling-api';
@@ -19,11 +18,10 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
  */
 @Component({
   selector: 'app-family-profiling',
-  imports: [PageFrame, RouterLink],
+  imports: [PageFrame],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
       desc="The LGU's family profiling form (Pre-DisasterProfile), filled with the families recorded present in a centre. Check the summary, then download." />
-    <nav class="wrap" style="gap: var(--s-2)" aria-label="Evacuation centres"><a class="btn small" routerLink="/sakuna/evacuee-monitoring">Family registry</a></nav>
 
     <section class="card stack" style="gap: var(--s-2)" aria-labelledby="fp-c" [attr.aria-busy]="loadingCentres()">
       <h2 id="fp-c">1. Choose a centre</h2>

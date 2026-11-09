@@ -5,6 +5,7 @@ import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
+import { Mode, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
@@ -31,13 +32,13 @@ import { describeError } from '../core/api-client';
             </button>
             @if (c.open) {
               @for (t of c.tabs; track t.key) {
-                <a class="tab" [class.active]="t.key === activeTab()" [routerLink]="['/', t.key, t.first]" [attr.aria-current]="t.key === activeTab() ? 'page' : null">
+                <a class="tab" [class.active]="t.key === activeTab()" [routerLink]="t.firstPath" [attr.aria-current]="t.key === activeTab() ? 'page' : null">
                   <app-icon [name]="t.icon" /><span>{{ t.label }}</span>
                 </a>
                 @if (t.key === activeTab()) {
                   <ul>
-                    @for (s of t.subs; track s.slug) {
-                      <li><a [routerLink]="['/', t.key, s.slug]" [class.active]="s.slug === activeSub()">{{ s.label }}</a></li>
+                    @for (s of t.links; track s.key) {
+                      <li><a [routerLink]="s.path" [class.active]="s.key === activeEntry()" [attr.aria-current]="s.key === activeEntry() ? 'page' : null">{{ s.label }}</a></li>
                     }
                   </ul>
                 }
@@ -111,7 +112,22 @@ import { describeError } from '../core/api-client';
           <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. <button type="button" (click)="viewAs(access.signedIn()!.id)">Back to my own view</button></p>
         }
         @if (viewError()) { <p class="viewing" role="alert">{{ viewError() }}</p> }
-        <main id="main" tabindex="-1"><router-outlet /></main>
+        <main id="main" tabindex="-1">
+          <!-- Sakuna v2: one row of tabs for the open Sakuna group (display only; each tab keeps its own route and permission). -->
+          @if (groupRow(); as row) {
+            <nav class="grouptabs" [attr.aria-label]="row.label + ' sections'">
+              @for (t of row.tabs; track t.path) {
+                <a [routerLink]="t.path" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
+              }
+            </nav>
+            @if (row.tools.length) {
+              <p class="tools"><span>Test-stage tools:</span>
+                @for (t of row.tools; track t.path) { <a [routerLink]="t.path" [class.active]="t === row.current">{{ t.label }}</a> }
+              </p>
+            }
+          }
+          <router-outlet />
+        </main>
       </div>
     </div>
   `,
@@ -177,6 +193,12 @@ import { describeError } from '../core/api-client';
       .field select { max-width: 140px; }
     }
     main { padding: var(--s-4) var(--s-5) var(--s-7); display: flex; flex-direction: column; gap: var(--s-3); } main:focus { outline: none; }
+    .grouptabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .grouptabs a { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); display: flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); background: var(--white); color: var(--slate); border: 1px solid var(--line); }
+    .grouptabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); color: var(--ink); }
+    .grouptabs a.active { background: var(--brand); color: var(--white); border-color: var(--brand); font-weight: 500; box-shadow: var(--shadow-brand); }
+    .tools { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--muted); }
+    .tools a { color: var(--brand-700); } .tools a.active { font-weight: 600; }
   `,
 })
 export class Shell {
@@ -216,9 +238,27 @@ export class Shell {
       open: !this.shut()[label],
       tabs: this.access.tabs().filter((t) => t.cluster === label).map((t) => {
         const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug));
-        return { key: t.key, label: t.label, icon: t.icon, subs, first: subs[0]?.slug ?? t.subs[0].slug };
-      }).filter((t) => t.subs.length),
+        // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
+        const links = t.key === 'sakuna'
+          ? sakunaEntries(me, this.mode, t.subs)
+          : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
+        return { key: t.key, label: t.label, icon: t.icon, links, firstPath: links[0]?.path ?? '/' + t.key + '/' + t.subs[0].slug };
+      }).filter((t) => t.links.length),
     })).filter((c) => c.tabs.length);
+  });
+
+  private readonly mode: Mode = this.access.mode === 'local' ? 'local' : 'api';
+  /** The sidebar entry to highlight: a Sakuna group (any of its member pages), or the sub function elsewhere. */
+  protected readonly activeEntry = computed(() => (this.activeTab() === 'sakuna' ? groupOfUrl(this.url())?.key ?? this.activeSub() : this.activeSub()));
+  /** The tab row of the open Sakuna group: shown when the person has more than one tab there, or a test-stage tool. */
+  protected readonly groupRow = computed(() => {
+    if (this.activeTab() !== 'sakuna') return null;
+    const g = groupOfUrl(this.url());
+    if (!g) return null;
+    const me = this.access.current();
+    const tabs = visibleTabs(g, me, this.mode), tools = visibleTools(g, me, this.mode);
+    if (tabs.length + tools.length < 2) return null;
+    return { label: g.label, tabs, tools, current: tabOfUrl(g, this.url()) };
   });
 
   protected readonly lguWide = computed(() => !!tabByKey(this.activeTab())?.lguOnly);
