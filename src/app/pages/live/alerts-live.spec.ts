@@ -1,12 +1,14 @@
 import {TestBed} from '@angular/core/testing';
 import {signal} from '@angular/core';
-import {ActivatedRoute,convertToParamMap} from '@angular/router';
+import {ActivatedRoute,convertToParamMap,provideRouter} from '@angular/router';
 import {of} from 'rxjs';
 import {AccessService,Person} from '../../core/access';
 import {AlertBundle,AlertsApi,emptyAlertContent} from '../../core/alerts-api';
 import {LiveAlertsPage} from './alerts-live';
 import {API_CONFIG} from '../../core/api-config';
 import {ApiClient} from '../../core/api-client';
+import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
+import {until} from '../../../testing/until';
 const actor=(actions:string[]=[]):Person=>({id:'staff',name:'Synthetic',role:'test',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['advisories-and-alerts'],items:{'Advisories & alerts':actions}}}});
 function setup(){const current=signal(actor()),api={context:vi.fn(),communities:vi.fn(),get:vi.fn()};TestBed.configureTestingModule({imports:[LiveAlertsPage],providers:[{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false}},{provide:AlertsApi,useValue:api},{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'review'}},paramMap:of(convertToParamMap({}))}}]}).overrideComponent(LiveAlertsPage,{set:{template:'',imports:[]}});const fixture=TestBed.createComponent(LiveAlertsPage);fixture.detectChanges();return{page:fixture.componentInstance,fixture,current,api};}
 function bundle():AlertBundle{return {advisory:{id:'a',version:2,state:'Published',content:{...emptyAlertContent(),issued_at:new Date(Date.now()-1000).toISOString(),expires_at:new Date(Date.now()+1000).toISOString()}},approval_current:true,audience:{current:true},server_time:new Date().toISOString()} as AlertBundle;}
@@ -33,4 +35,33 @@ describe('S04 connected authority',()=>{
  it('clears protected data and input on actor loss, ignoring a late detail response',async()=>{const{page,fixture,current,api}=setup();current.set(actor(['View']));api.context.mockResolvedValue({offices:[],barangays:[],server_time:new Date().toISOString()});api.communities.mockResolvedValue({items:[],next_cursor:null});fixture.detectChanges();await Promise.resolve();await Promise.resolve();let resolve!:(value:AlertBundle)=>void;api.get.mockReturnValue(new Promise<AlertBundle>(r=>resolve=r));page.bundle.set(bundle());page.draft.set({...emptyAlertContent(),body:'Private saved text'});const pending=page.refreshAuthority();current.set(actor());fixture.detectChanges();resolve(bundle());await pending;expect(page.bundle()).toBeNull();expect(page.draft().body).toBe('');expect(page.latest()).toBeNull();});
  it('clears official detail and loaded library when offline',()=>{const{page}=setup();page.bundle.set(bundle());page.rows.set([bundle().advisory]);window.dispatchEvent(new Event('offline'));expect(page.bundle()).toBeNull();expect(page.rows()).toEqual([]);expect(page.error()).toContain('offline');});
  it('does not restore a late refresh after offline and retains only the recovery ID',async()=>{const{page,fixture,current,api}=setup();current.set(actor(['View']));api.context.mockResolvedValue({offices:[],barangays:[],server_time:new Date().toISOString()});api.communities.mockResolvedValue({items:[],next_cursor:null});fixture.detectChanges();await Promise.resolve();await Promise.resolve();let resolve!:(value:AlertBundle)=>void;api.get.mockReturnValue(new Promise<AlertBundle>(r=>resolve=r));page.currentId.set('a');page.bundle.set(bundle());const pending=page.refreshAuthority();window.dispatchEvent(new Event('offline'));resolve(bundle());await pending;expect(page.bundle()).toBeNull();expect(page.currentId()).toBe('a');expect(page.busy()).toBe(false);expect(page.writing()).toBe(false);});
+});
+
+describe('AC 1.3 office assignment hint on the advisory library',()=>{
+ const advisory={id:'a1',version:1,state:'Draft',content:{...emptyAlertContent(),title:'Sample advisory'}};
+ async function render(offices:number,items:unknown[]=[]){
+  const current=signal(actor(['View'])),hint=officeHint({offices,extra:null});
+  const api={context:vi.fn().mockResolvedValue({offices:[],barangays:[],provider:'unavailable',server_time:new Date().toISOString(),notice:'Sample notice.'}),communities:vi.fn().mockResolvedValue({items:[],next_cursor:null}),list:vi.fn().mockResolvedValue({items,next_cursor:null})};
+  TestBed.configureTestingModule({imports:[LiveAlertsPage],providers:[provideRouter([]),{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false,mode:'api'}},{provide:AlertsApi,useValue:api},hint.provider,{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'registry'}},paramMap:of(convertToParamMap({}))}}]});
+  const fixture=TestBed.createComponent(LiveAlertsPage);
+  const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Sample advisory':'No matching loaded advisories'),()=>fixture.detectChanges());
+  if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
+  return {fixture,hint};
+ }
+ afterEach(()=>vi.restoreAllMocks());
+ it('explains an empty library to staff with Advisories & alerts but no office',async()=>{
+  const {fixture,hint}=await render(0);
+  expect(hint.asked).toEqual(['alert']);
+  expect(hintText(fixture)).toContain('Why is this queue empty?');
+  expect(hintText(fixture)).toContain('Advisories & alerts advisory registry shows only records from the offices assigned to you');
+ });
+ it('stays hidden once an office is assigned',async()=>{
+  const {fixture}=await render(1);
+  expect(hintText(fixture)).toBe('');
+ });
+ it('is not on a library that has advisories',async()=>{
+  const {fixture}=await render(0,[advisory]);
+  expect(hintText(fixture)).toBe('');
+ });
 });

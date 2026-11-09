@@ -4,9 +4,10 @@ import {signal} from '@angular/core';
 import {ActivatedRoute,convertToParamMap,provideRouter} from '@angular/router';
 import {BehaviorSubject} from 'rxjs';
 import {AccessService,Person} from '../../core/access';
-import {DamageApi,DamageAggregate,DamageBundle,emptyDamageContent} from '../../core/damage-api';
+import {DamageApi,DamageAggregate,DamageAssessment,DamageBundle,emptyDamageContent} from '../../core/damage-api';
 import {ApiError} from '../../core/api-client';
 import {LiveDamagePage} from './damage-live';
+import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
 const person:Person={id:'synthetic-staff',name:'Synthetic staff',role:'Staff',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['damage-and-needs'],items:{'Damage & needs':['View','Edit assessment','Submit assessment','Validate assessment','Consolidate assessments']}}}};
 const bundle=():DamageBundle=>({assessment:{id:'assessment-id',version:1,event_id:'event-id',barangay_id:'barangay-id',barangay:'Bacolod',office_id:'office-id',content_revision:1,status:'draft',data:{...emptyDamageContent(),source:'SYNTHETIC-PROTECTED-SOURCE'},submitted_revision:null,validated_revision:null,identity_fingerprint:null,canonical_person_keys:[],review_source:'',correction_reason:'',created_at:'2020-01-01T00:00:00Z',updated_at:'2020-01-01T00:00:00Z'},evidence:[],evidence_digest:'digest',validation_current:false,currentness_reasons:['current_revision_not_validated'],resource_handoff:{state:'pending',verified:false}});
 function setup(get:()=>Promise<DamageBundle>){const actor=signal(structuredClone(person)),params=new BehaviorSubject(convertToParamMap({id:'assessment-id'}));const api={context:async()=>({person_id:person.id,office_ids:['office-id'],offices:[{id:'office-id',name:'Synthetic office'}],barangays:[{id:'barangay-id',name:'Bacolod'}]}),events:async()=>({items:[{id:'event-id',name:'Synthetic event',started_on:'2020-01-01'}],next_cursor:null}),get,families:async()=>({items:[],next_cursor:null}),history:async()=>({items:[],next_cursor:null})};TestBed.configureTestingModule({imports:[LiveDamagePage],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'capture'}},paramMap:params}},{provide:AccessService,useValue:{current:actor,signedIn:()=>person,viewingAs:()=>false}},{provide:DamageApi,useValue:api}]});const fixture=TestBed.createComponent(LiveDamagePage);return{actor,fixture,page:fixture.componentInstance};}
@@ -37,3 +38,30 @@ describe('current consolidation refresh',()=>{
  });
 });
 
+describe('AC 1.3 office assignment hint on the assessment registry',()=>{
+ async function render(offices:number,items:DamageAssessment[]=[]){
+  const actor=signal(structuredClone(person)),hint=officeHint({offices,extra:null});
+  const api={context:async()=>({person_id:person.id,office_ids:[],offices:[],barangays:[]}),events:async()=>({items:[{id:'event-id',name:'Synthetic event',started_on:'2020-01-01'}],next_cursor:null}),list:vi.fn().mockResolvedValue({items,next_cursor:null})};
+  TestBed.configureTestingModule({imports:[LiveDamagePage],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'registry'}},paramMap:new BehaviorSubject(convertToParamMap({}))}},{provide:AccessService,useValue:{current:actor,signedIn:()=>person,viewingAs:()=>false,mode:'api'}},{provide:DamageApi,useValue:api},hint.provider]});
+  const fixture=TestBed.createComponent(LiveDamagePage);
+  const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&(items.length?fixture.componentInstance.rows().length>0:text().includes('No authorized records loaded for this event')),()=>fixture.detectChanges());
+  if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
+  return {fixture,hint};
+ }
+ afterEach(()=>vi.restoreAllMocks());
+ it('explains an empty registry to staff with Damage & needs but no office',async()=>{
+  const {fixture,hint}=await render(0);
+  expect(hint.asked).toEqual(['damage']);
+  expect(hintText(fixture)).toContain('Why is this queue empty?');
+  expect(hintText(fixture)).toContain('Damage & needs assessment registry shows only records from the offices assigned to you');
+ });
+ it('stays hidden once an office is assigned',async()=>{
+  const {fixture}=await render(1);
+  expect(hintText(fixture)).toBe('');
+ });
+ it('is not on a registry that has assessments',async()=>{
+  const {fixture}=await render(0,[bundle().assessment]);
+  expect(hintText(fixture)).toBe('');
+ });
+});

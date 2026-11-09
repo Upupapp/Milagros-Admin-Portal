@@ -6,6 +6,7 @@ import {until} from '../../../testing/until';
 import {AccessService,Person} from '../../core/access';
 import {ExecutiveApi,ExecutiveContext,ExecutiveParams,ExecutiveReport} from '../../core/executive-api';
 import {LiveExecutivePage} from './executive-live';
+import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
 const person:Person={id:'synthetic',name:'Synthetic staff',role:'Staff',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['reports-and-executive'],items:{'Reports & executive':['View','Generate reports','Export reports','Edit improvements','Close improvements']}}}};
 const context:ExecutiveContext={person_id:'synthetic',offices:[{id:'office',name:'Synthetic office'}],barangays:[{id:'barangay',name:'Synthetic barangay'}],events:[{id:'event',name:'Synthetic event',started_on:'2026-10-15'}],roles:[]};
 const report=():ExecutiveReport=>({id:'report',version:1,created_at:'2026-10-15T01:00:00Z',updated_at:'2026-10-15T01:00:00Z',manifest_sha256:'hash',manifest:{schema_version:'S09-1',kind:'damage',params:{kind:'damage',event_id:'event',office_ids:['office'],barangay_ids:['barangay'],from:'2026-10-15T00:00:00Z',through:'2026-10-15T01:00:00Z',cutoff:null},effective_cutoff:'2026-10-15T01:00:00Z',cutoff_mode:'current_atomic',generated_at:'2026-10-15T01:00:00Z',event_name:'SYNTHETIC-PROTECTED-EVENT',display_timezone:'Asia/Manila',interval_semantics:'inclusive',scope_key:'scope',units_policy:'separate_units_and_loss_categories',metrics:[],provenance:[],dependencies:[],improvements:[]}});
@@ -22,3 +23,30 @@ describe('S09 protected actor boundary',()=>{
  it('ignores a late snapshot read after access changes',async()=>{let resolve!:(r:ExecutiveReport)=>void,started!:()=>void;const pending=new Promise<ExecutiveReport>(r=>resolve=r),requested=new Promise<void>(r=>started=r);const{actor,fixture,page}=setup(()=>{started();return pending;});fixture.detectChanges();await requested;actor.set({...person,tabs:{}});fixture.detectChanges();resolve(report());await pending;await fixture.whenStable();fixture.detectChanges();expect(page.report()).toBeNull();expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC-PROTECTED-EVENT');});
 });
 
+describe('AC 1.3 office assignment hint on the report library',()=>{
+ async function render(offices:number,items:ExecutiveReport[]=[]){
+  const actor=signal(structuredClone(person)),hint=officeHint({offices,extra:null});
+  const api={context:async()=>(items.length?context:{...context,offices:[]}),list:vi.fn().mockResolvedValue({items,next_cursor:null})};
+  TestBed.configureTestingModule({imports:[LiveExecutivePage],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'library'}},queryParamMap:new BehaviorSubject(convertToParamMap({}))}},{provide:AccessService,useValue:{current:actor,signedIn:actor,viewingAs:()=>false,mode:'api'}},{provide:ExecutiveApi,useValue:api},hint.provider]});
+  const fixture=TestBed.createComponent(LiveExecutivePage);
+  const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
+  await until(()=>!!fixture.componentInstance.context()&&!fixture.componentInstance.busy()&&(items.length?fixture.componentInstance.reports().length>0:text().includes('No snapshots loaded for this scope')),()=>fixture.detectChanges());
+  if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
+  return {fixture,hint};
+ }
+ afterEach(()=>vi.restoreAllMocks());
+ it('explains an empty library to staff with Reports & executive but no office',async()=>{
+  const {fixture,hint}=await render(0);
+  expect(hint.asked).toEqual(['report']);
+  expect(hintText(fixture)).toContain('Why is this queue empty?');
+  expect(hintText(fixture)).toContain('Reports & executive report library shows only records from the offices assigned to you');
+ });
+ it('stays hidden once an office is assigned',async()=>{
+  const {fixture}=await render(1);
+  expect(hintText(fixture)).toBe('');
+ });
+ it('is not on a library that has snapshots',async()=>{
+  const {fixture}=await render(0,[report()]);
+  expect(hintText(fixture)).toBe('');
+ });
+});

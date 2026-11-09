@@ -10,12 +10,13 @@ import {EvacuationApi,EvacContext,EvacIdentity,EvacBundle,EvacAssistance,EvacAss
 import {parseFamilyRecordLocator,LocatorInputMode} from '../../core/family-record-locator';
 import {validFamilyIdentity} from '../../core/family-record-validation';
 import {FamilyRecordCapture} from '../family-record-capture';
+import {OfficeAssignmentHint} from './office-access';
 type Kind='registration'|'assistance'|'complete'|'preparation';
 interface PendingRef {uuid:string;kind:Kind;}
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const blankAid=():EvacAssistanceFields=>({kind:'',provider:'',occurred_at:'',follow_up:'',citizen_summary:'',private_note:''});
 const blankPreparation=():EvacPreparationFields=>({purpose:'arrival',member_ids:[],placement:null,transfer_id:null,destination:'',follow_up:''});
-@Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}']})
+@Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture,OfficeAssignmentHint],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}']})
 export class LiveEvacuees {
  readonly access=inject(AccessService);private api=inject(EvacuationApi);private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
  readonly view=this.route.snapshot.data['view'] as 'registry'|'identity'|'family'|'preparation'|'unavailable';private params=toSignal(this.route.paramMap.pipe(map(p=>({id:p.get('id'),draft:p.get('draftId')}))),{initialValue:{id:this.route.snapshot.paramMap.get('id'),draft:this.route.snapshot.paramMap.get('draftId')}});get id(){return this.params().id;}get draftId(){return this.params().draft;}

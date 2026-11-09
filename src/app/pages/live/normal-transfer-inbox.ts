@@ -9,8 +9,9 @@ import {NormalTransferApi} from '../../core/normal-transfer-api';
 import {NORMAL_TRANSFER_CONTRACT as C} from '../../core/normal-transfer-types';
 import type {Context,Inbox} from '../../core/normal-transfer-types';
 import {transferStateText} from '../../core/normal-transfer-presentation';
+import {OfficeAssignmentHint} from './office-access';
 
-@Component({selector:'app-normal-transfer-inbox',imports:[DatePipe,FormsModule,RouterLink],templateUrl:'./normal-transfer-inbox.html',styleUrl:'./normal-transfer.css'})
+@Component({selector:'app-normal-transfer-inbox',imports:[DatePipe,FormsModule,RouterLink,OfficeAssignmentHint],templateUrl:'./normal-transfer-inbox.html',styleUrl:'./normal-transfer.css'})
 export class NormalTransferInbox {
   readonly access=inject(AccessService);
   private readonly api=inject(NormalTransferApi);

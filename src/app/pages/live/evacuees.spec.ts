@@ -7,6 +7,8 @@ import {ApiError} from '../../core/api-client';
 import {API_SESSION_KEY} from '../../core/session';
 import {EvacuationApi,EvacBundle,EvacAssistance,EvacPreparation} from '../../core/evacuation-api';
 import {LiveEvacuees} from './evacuees';
+import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
+import {until} from '../../../testing/until';
 const actions=['View','Register evacuees','Manage evacuation','Record evacuee assistance','View evacuee needs'];
 const person=(id='actor',grants=actions):Person=>({id,name:'Synthetic staff',role:'Viewer',superAdmin:false,scope:['Bacolod'],tabs:{sakuna:{subs:['evacuee-monitoring'],items:{'Evacuee monitoring':grants}}}});
 const display={family_name:'Synthetic canonical family',members:[{member_id:'member-a',name:'Synthetic head',is_head:true}]};
@@ -53,4 +55,33 @@ describe('S06-I connected staff workflow',()=>{
  it('does not turn physical legacy routes into local exercise success in API mode',async()=>{const{page,api,fixture}=await setup('unavailable');expect(api.context).not.toHaveBeenCalled();expect(page.record()).toBeNull();fixture.detectChanges();expect(fixture.nativeElement.textContent).toContain('no physical confirmation');expect(fixture.nativeElement.textContent).not.toContain('Confirm physical arrival');});
  it('invalidates a selected/reviewed identity when refreshing canonical choices',async()=>{const{page}=await setup('identity');page.chooseOffice('office-a');await waitIdle(page);page.chooseFamily('family-a');await waitIdle(page);page.reviewed.set(true);page.loadIdentities();await waitIdle(page);expect(page.identity()).toBeNull();expect(page.reviewed()).toBe(false);});
  it('stops repeated private result pages without appending duplicate records',async()=>{const{page,api}=await setup();page.assistance.set([assistance()]);page.assistanceNext.set('page-2');api.assistance.mockResolvedValue({items:[assistance()],next_cursor:'page-2'});page.loadAssistance();await waitIdle(page);expect(page.error()).toContain('cursor repeated');expect(page.assistance()).toHaveLength(1);});
+});
+
+describe('AC 1.3 office assignment hint on the family registry',()=>{
+ async function render(offices:number|null,extra:number|null,items:EvacBundle[]=[]){
+  sessionStorage.setItem(API_SESSION_KEY,JSON.stringify({token:'synthetic-unit-session',sessionId:'session-a'}));
+  const current=signal(person()),signedIn=signal<Person|null>(person()),viewingAs=signal(false),hint=officeHint({offices,extra});
+  const api={context:vi.fn().mockResolvedValue({office_ids:[],receiving_centre_ids:[],admission:'unavailable',relief:'unavailable',server_time:'now'}),list:vi.fn().mockResolvedValue({items,next_cursor:null})};
+  TestBed.configureTestingModule({imports:[LiveEvacuees],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:new BehaviorSubject(new Map()),snapshot:{data:{view:'registry'},paramMap:new Map()}}},{provide:AccessService,useValue:{current,signedIn,viewingAs,mode:'api'}},{provide:EvacuationApi,useValue:api},hint.provider]});
+  const fixture=TestBed.createComponent(LiveEvacuees);
+  const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Synthetic canonical family':'No scoped family identities loaded'),()=>fixture.detectChanges());
+  if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
+  return {fixture,hint};
+ }
+ afterEach(()=>{vi.restoreAllMocks();sessionStorage.clear();});
+ it('explains an empty registry to staff with Evacuee monitoring but no office',async()=>{
+  const {fixture,hint}=await render(0,null);
+  expect(hint.asked).toEqual(['evacuation']);
+  expect(hintText(fixture)).toContain('Why is this queue empty?');
+  expect(hintText(fixture)).toContain('Evacuee monitoring evacuee registry and receiving inbox shows only records from the offices assigned to you');
+ });
+ it('stays hidden once an office and a receiving centre are assigned',async()=>{
+  const {fixture}=await render(1,1);
+  expect(hintText(fixture)).toBe('');
+ });
+ it('is not on a registry that has families',async()=>{
+  const {fixture}=await render(0,null,[family()]);
+  expect(hintText(fixture)).toBe('');
+ });
 });

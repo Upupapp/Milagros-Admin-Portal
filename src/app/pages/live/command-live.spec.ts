@@ -1,11 +1,13 @@
 import {TestBed} from '@angular/core/testing';
 import {signal} from '@angular/core';
-import {ActivatedRoute,convertToParamMap} from '@angular/router';
+import {ActivatedRoute,convertToParamMap,provideRouter} from '@angular/router';
 import {of} from 'rxjs';
 import {AccessService,Person} from '../../core/access';
 import {CommandApi,CommandBundle,CommandCase,CommandOverview} from '../../core/command-api';
 import {ApiError} from '../../core/api-client';
 import {LiveCommandPage} from './command-live';
+import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
+import {until} from '../../../testing/until';
 
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>resolve=r);return {promise,resolve};}
 const person=(actions:string[]=[],scope:Person['scope']='lgu'):Person=>({id:'staff',name:'Synthetic',role:'test',superAdmin:false,scope,tabs:{sakuna:{subs:['command-and-response'],items:{'Command & response':actions}}}});
@@ -207,5 +209,36 @@ describe("P1-PRE-05 command queue and overview auto-refresh",()=>{
   resolve(o({received:2,validated:1,closed:5}));await task;
   expect(page.newOnOverview()).toBe(3);expect(page.freshText()).toBe("3 new incidents since you looked");
   page.markSeen();expect(page.freshText()).toBe("");
+ });
+});
+
+describe('AC 1.3 office assignment hint on the incident queue',()=>{
+ const incident={id:'a',ref:'IR-a',assessment:{title:'Synthetic a',reported_urgency:'high',people:null,households:null,location:{mode:'described',description:'Sample'}},barangay:'Sample barangay',phase:'received',triage:null,version:1} as unknown as CommandCase;
+ const files={count:1,per_file_bytes:1,total_bytes:1,mimes:['image/jpeg']};
+ const context={person_id:'staff',offices:[],barangays:[],event_ids:null,server_time:'2026-11-09T00:00:00Z',media:{citizen:files,staff:files,video:{max_seconds:1,max_pixels:1,codec:'h264',decoder:'sample'},originals:'private',malware_scan:'sample'}};
+ async function render(offices:number,items:CommandCase[]=[]){
+  const current=signal(person(['View'])),hint=officeHint({offices,extra:null});
+  const api={context:vi.fn().mockResolvedValue(context),events:vi.fn().mockResolvedValue({items:[],next_cursor:null}),list:vi.fn().mockResolvedValue({items,next_cursor:null}),legacy:vi.fn().mockResolvedValue({items:[],next_cursor:null})};
+  TestBed.configureTestingModule({imports:[LiveCommandPage],providers:[provideRouter([]),{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false,mode:'api'}},{provide:CommandApi,useValue:api},hint.provider,{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'queue'}},paramMap:of(convertToParamMap({}))}}]});
+  const fixture=TestBed.createComponent(LiveCommandPage);
+  const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'IR-a':'No matching loaded incidents'),()=>fixture.detectChanges());
+  if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
+  return {fixture,hint};
+ }
+ afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
+ it('explains an empty queue to staff with Command & response but no office',async()=>{
+  const {fixture,hint}=await render(0);
+  expect(hint.asked).toEqual(['command']);
+  expect(hintText(fixture)).toContain('Why is this queue empty?');
+  expect(hintText(fixture)).toContain('Command & response incident queue shows only records from the offices assigned to you');
+ });
+ it('stays hidden once an office is assigned',async()=>{
+  const {fixture}=await render(1);
+  expect(hintText(fixture)).toBe('');
+ });
+ it('is not on a queue that has incidents',async()=>{
+  const {fixture}=await render(0,[incident]);
+  expect(hintText(fixture)).toBe('');
  });
 });
