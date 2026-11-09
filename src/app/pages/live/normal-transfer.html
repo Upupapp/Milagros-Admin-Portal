@@ -1,4 +1,4 @@
-<main class="transfer-page">
+<div class="transfer-page">
   <header class="page-heading">
     <div><p class="eyebrow">MILAGROS / Recorded evacuation stays</p><h1>Transfer selected family members</h1>
       <p>Reserve a destination, record physical departure, then record receipt at the destination.</p></div>
@@ -65,7 +65,7 @@
           @if(model.phase()==='reserve'){
             @for(centre of options.items;track centre.centre_id){<fieldset class="destination"><legend>{{centre.label}}</legend>
               @for(reason of centre.reasons;track $index){<p class="hint">{{reason.detail}}</p>}
-              @for(room of centre.rooms;track room.room_id){<label class="choice"><input type="radio" name="transfer-destination" [checked]="model.selection()?.destination?.centre_id===centre.centre_id&&model.selection()?.destination?.room_id===room.room_id" [disabled]="model.locked()||!localAction()||!current.capabilities.reserve.allowed||options.authority.status!=='available'||!centre.available||!room.available||!room.selection" (change)="chooseDestination(centre.centre_id,room.room_id)"/><span><strong>{{room.label}}</strong><small>Person limit {{count(room.person_limit)}} · Present {{count(room.present)}} · Reserved {{count(room.reserved)}}</small><small>Ready {{room.ready??'Unknown'}} · Accessible {{room.accessible??'Unknown'}} · Medical {{room.medical??'Unknown'}} · Assisted {{room.assisted??'Unknown'}}</small>@for(reason of room.reasons;track $index){<small>{{reason.detail}}</small>}</span></label>}
+              @for(room of centre.rooms;track room.room_id){<label class="choice"><input type="radio" name="transfer-destination" [checked]="model.selection()?.destination?.centre_id===centre.centre_id&&model.selection()?.destination?.room_id===room.room_id" [disabled]="model.locked()||!localAction()||!current.capabilities.reserve.allowed||options.authority.status!=='available'||!centre.available||!room.available||!room.selection" (change)="chooseDestination(centre.centre_id,room.room_id)"/><span><strong>{{room.label}}<span class="sr-only">, {{centre.label}}</span></strong><small>Person limit {{count(room.person_limit)}} · Present {{count(room.present)}} · Reserved {{count(room.reserved)}}</small><small>Ready {{room.ready??'Unknown'}} · Accessible {{room.accessible??'Unknown'}} · Medical {{room.medical??'Unknown'}} · Assisted {{room.assisted??'Unknown'}}</small>@for(reason of room.reasons;track $index){<small>{{reason.detail}}</small>}</span></label>}
             </fieldset>} @empty {<p>No destinations are available on this page. Review any current scope or readiness messages above.</p>}
             @if(options.next_cursor){<button type="button" [disabled]="model.locked()" (click)="model.reviewReservation(options.next_cursor!)">More destinations</button>}
           }
@@ -108,4 +108,4 @@
       </section>
     }
   }
-</main>
+</div>
