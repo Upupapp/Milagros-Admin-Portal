@@ -1,4 +1,4 @@
-import { PEOPLE, can, canOpenSub, canRecordPayment, canOpenTab, itemsOf, toggleAction, visibleBarangays } from './access';
+import { PEOPLE, Person, can, canOpenSub, canRecordPayment, canOpenTab, itemsOf, toggleAction, visibleBarangays } from './access';
 import { TABS, tabByKey } from './nav';
 
 const by = (id: string) => PEOPLE.find((p) => p.id === id)!;
@@ -60,14 +60,20 @@ describe('access model', () => {
     expect(itemsOf(tabByKey('payments')!)).toEqual(['Transactions', 'Payment methods', 'Reconciliation']);
   });
 
-  it('reads who records counter payments from the grants: Process on the item, or Reconcile on Payments (v1.1.5)', () => {
-    expect(canRecordPayment(by('sa'), 'dokyu', 'Barangay Clearance')).toBe(true);
-    expect(canRecordPayment(by('editor1'), 'dokyu', 'Barangay Clearance')).toBe(false);
-    const cashier = { ...by('editor1'), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile'] } } } };
-    expect(canRecordPayment(cashier, 'dokyu', 'Cedula')).toBe(true);
-    const clerk = { ...by('editor1'), tabs: { dokyu: { subs: ['requests'], items: { Cedula: ['View', 'Process'] } } } };
-    expect(canRecordPayment(clerk, 'dokyu', 'Cedula')).toBe(true);
-    expect(canRecordPayment(clerk, 'dokyu', 'Barangay Clearance')).toBe(false);
+  it('lets only the cashier roles record counter payments, as the server does (v1.1.6, E2E2-02)', () => {
+    const as = (roleKey: string, scope: Person['scope'] = 'lgu', grants: Person['tabs'] = {}): Person => ({ ...by('editor1'), roleKey, scope, tabs: grants });
+    expect(canRecordPayment(by('sa'))).toBe(true);
+    // Grants do not make a cashier: Process on the item or Reconcile on Payments is not enough.
+    expect(canRecordPayment(as('information-staff', 'lgu', { payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile'] } } }))).toBe(false);
+    expect(canRecordPayment(as('barangay-secretary', ['Tawad'], { dokyu: { subs: ['request-queue'], items: { 'Barangay Clearance': ['View', 'Process'] } } }), { handledBy: 'barangay', barangay: 'Tawad' })).toBe(false);
+    expect(canRecordPayment(as('punong-barangay', ['Tawad']), { handledBy: 'barangay', barangay: 'Tawad' })).toBe(false);
+    // The Treasurer roles are cashiers.
+    expect(canRecordPayment(as('treasurer'), { handledBy: 'lgu', barangay: 'Bacolod' })).toBe(true);
+    expect(canRecordPayment(as('treasurer-staff'), { handledBy: 'barangay', barangay: 'Tawad' })).toBe(true);
+    // A Barangay Treasurer takes barangay fees in their own barangays only (WRONG_LEVEL, OUT_OF_SCOPE).
+    expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'barangay', barangay: 'Tawad' })).toBe(true);
+    expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'lgu', barangay: 'Tawad' })).toBe(false);
+    expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'barangay', barangay: 'Bacolod' })).toBe(false);
   });
 });
 

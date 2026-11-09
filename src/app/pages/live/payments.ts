@@ -133,11 +133,11 @@ export class LivePayments {
     if (c) void this.load(c);
   }
 
-  /** Counter payments: who may mark one paid comes from the grants; a 403 CASHIER_ROLE_REQUIRED hides it (v1.1.6). */
+  /** Counter payments: the cashier roles only (the server's rule, E2E2-02); a 403 CASHIER_ROLE_REQUIRED still hides it. */
   protected readonly cashierRefused = signal(false);
   protected canMark(p: Payment) {
     const me = this.access.current();
-    return !!me && !this.cashierRefused() && canRecordPayment(me, this.kindOf(p), p.item);
+    return !!me && !this.cashierRefused() && canRecordPayment(me, { barangay: p.barangay });
   }
   protected markPaid(p: Payment) {
     void this.write(() => this.api.markPaid(p.id), p.ref + ' marked paid. The request has its receipt.');

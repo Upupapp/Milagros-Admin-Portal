@@ -11,6 +11,7 @@ import { Icon } from '../../core/ui';
 import { REQUEST_STAGES, stageOf } from '../../core/workflow';
 import { NotHere } from '../not-here';
 import { RequestFiles } from './request-files';
+import { ConfirmDialog } from './live-bits';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
 /** The form a chosen step needs, from the server's step and the request's state. */
@@ -32,6 +33,15 @@ export function requestChanges(a: RequestDetail | null, b: RequestDetail | null)
 }
 
 /** What a person reads for a request write that failed: the request copy first, then the shared copy. */
+/** 403 codes that mean the record itself is no longer readable (the page is cleared); any other 403 refuses only the action. */
+const RECORD_LOST = new Set(['NO_ACCESS', 'OUT_OF_SCOPE', 'SESSION_REVOKED']);
+
+/** Why a request cannot be opened: the item it is for is not in the person's access (E2E2-15). */
+export function requestAccessText(e: ApiError): string {
+  const item = (e.details as { item?: string } | undefined)?.item;
+  return (item ? 'This request is for ' + item + ', which your access does not include.' : 'This request is for an item your access does not include.') + ' Requests for it are handled by its own office. If you should handle them, ask the person who manages Access control.';
+}
+
 export function requestError(e: unknown): string {
   if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
   if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
@@ -47,7 +57,7 @@ export function requestError(e: unknown): string {
 @Component({
   selector: 'app-live-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, RequestFiles],
+  imports: [RouterLink, Icon, NotHere, RequestFiles, ConfirmDialog],
   template: `
     @if (uncertain()) {
       <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
@@ -125,13 +135,14 @@ export function requestError(e: unknown): string {
                 <div><dt>Fee</dt><dd>{{ d.payment.fee }}{{ d.payment.needs_fee ? ' · not set yet' : '' }}</dd></div>
                 <div><dt>Status</dt><dd>{{ d.payment.paid ? 'Paid · ' + (d.payment.method || '') + (d.payment.reference ? ' · ' + d.payment.reference : '') : d.payment.method === 'Onsite' ? 'Not yet paid · to be paid at the counter' + (d.payment.reference ? ' (' + d.payment.reference + ')' : '') : 'Not yet paid' }}</dd></div>
               </dl>
-              @if (canPay()) {
-                @if (d.payment.needs_fee) {
+              @if (d.payment.needs_fee) {
+                @if (canSetFee()) {
                   <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
                     <label class="field" style="flex: 0 1 220px">Fee for this request, in pesos<input type="number" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
                     <button type="button" class="btn primary" [disabled]="busy() || uncertain() || !(+amount() >= 1)" (click)="setFee()">Set the fee</button>
                   </div>
-                } @else {
+                }
+              } @else if (canPay()) {
                   <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
                     <label class="field" style="flex: 0 1 220px">How was it paid?
                       <select (change)="method.set($any($event.target).value)">@for (m of methods; track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
@@ -139,7 +150,8 @@ export function requestError(e: unknown): string {
                     <button type="button" class="btn primary" [disabled]="busy() || uncertain()" (click)="pay()">Record {{ d.payment.fee }}</button>
                   </div>
                   <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments go through the mock provider; nothing is charged.' }}</p>
-                }
+              } @else if (!d.payment.paid && !CLOSED.has(d.status)) {
+                <p class="muted">{{ cashierText() }}</p>
               }
             }
             @case ('appeal') {
@@ -231,7 +243,12 @@ export function requestError(e: unknown): string {
             @if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
             @else if (lockedSteps().length) { <p class="muted">You can view this, but your access does not include: {{ lockedSteps().join(', ') }}.</p> }
-            @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="reissue()">Send the resident a new claim code</button> }
+            @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
+            @if (confirmReissue()) {
+              <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
+                <p>The resident's current claim code stops working, and they get a notice with the new one. Send it only if they lost the code or it expired.</p>
+              </app-confirm-dialog>
+            }
           }
         </section>
       </div>
@@ -333,6 +350,8 @@ export class LiveRequestPage {
     } catch (e) {
       if(!current()||sequence!==this.readSequence)return null;
       if (e instanceof ApiError && (e.status === 404 || e.code === 'OUT_OF_SCOPE' || e.code === 'NO_ACCESS')) this.missing.set('It may be outside your barangays or items, or the reference may be wrong.');
+      // E2E2-15: another office's request (403 MISSING_ACTION on View) is an access boundary, not a failed action.
+      else if (e instanceof ApiError && e.status === 403) this.missing.set(requestAccessText(e));
       else this.error.set(describeError(e));
       return null;
     }
@@ -361,11 +380,19 @@ export class LiveRequestPage {
     const d = this.r();
     return !!d && d.can_work && TICKABLE.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
   });
+  /** Who takes this fee at the counter, for everyone who cannot record it (the server's cashier rule, E2E2-02). */
+  protected readonly cashierText = computed(() => (this.r()?.handled_by === 'barangay' ? 'The Barangay Treasurer, or the municipal Treasurer\'s Office, records this payment at the counter.' : 'The municipal Treasurer\'s Office records this payment at the counter.'));
+  /** Setting an assessed fee is office work (Process on the item, at the request's level), not cashiering. */
+  protected readonly canSetFee = computed(() => {
+    const d = this.r();
+    const me = this.access.current();
+    return !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !d.wrong_level && can(me, d.kind, d.item, 'Process');
+  });
   protected readonly canPay = computed(() => {
     const d = this.r();
     const me = this.access.current();
-    // v1.1.5: Onsite requests arrive unpaid; the counter records the payment. Who may is read from the grants.
-    return !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !d.wrong_level && !this.cashierRefused() && canRecordPayment(me, d.kind, d.item);
+    // Onsite requests arrive unpaid; the Treasurer's office records the payment (the server's cashier rule, E2E2-02).
+    return !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !this.cashierRefused() && canRecordPayment(me, { handledBy: d.handled_by, barangay: d.barangay });
   });
   /** The server said no (403 CASHIER_ROLE_REQUIRED): hide the counter action for this person. */
   protected readonly cashierRefused = signal(false);
@@ -453,8 +480,11 @@ export class LiveRequestPage {
     const d = this.r();
     if (d) void this.write(() => this.api.pay(d.id, this.method()), this.method() === 'Onsite' ? 'Payment recorded at the counter. The resident\'s receipt was issued.' : 'Payment recorded (mock provider). A receipt was issued.', true);
   }
+  /** E2E2-14: a new claim code replaces the resident's current one, so it is asked once before it is sent. */
+  protected readonly confirmReissue = signal(false);
   protected reissue() {
     const d = this.r();
+    this.confirmReissue.set(false);
     if (d) void this.write(() => this.api.reissueClaimCode(d.id), 'A new claim code was sent to the resident. The old one no longer works.', true);
   }
 
@@ -482,7 +512,10 @@ export class LiveRequestPage {
       this.notice.set(done);
     } catch (e) {
       if(!current()||sequence!==this.readSequence)return;
-      if(e instanceof ApiError&&[401,403].includes(e.status)){this.r.set(null);this.step.set(null);this.missing.set(requestError(e));return;}
+      // E2E2-03: a refused action (not the cashier, wrong level, a missing action) keeps the request on screen and says why.
+      // Only a lost session, or the record itself falling out of the person's access, clears the page.
+      if(e instanceof ApiError&&(e.status===401||(e.status===403&&RECORD_LOST.has(e.code)))){this.r.set(null);this.step.set(null);this.missing.set(requestError(e));return;}
+      if(e instanceof ApiError&&e.status===403){if(e.code==='CASHIER_ROLE_REQUIRED')this.cashierRefused.set(true);this.step.set(null);this.problem.set(requestError(e));return;}
       if(transition&&(!(e instanceof ApiError)||e.status===0||e.status>=500)){this.uncertain.set(true);this.uncertainRead.set(false);this.step.set(null);this.problem.set('The transition outcome is unknown. No automatic retry was sent. Read the current request and review its history.');return;}
       if (isConflict(e)) {
         // v1.1.5: 409 VERSION_CONFLICT (details.legacy_code STALE until 1.2.0). Reload and show what moved, in yellow.

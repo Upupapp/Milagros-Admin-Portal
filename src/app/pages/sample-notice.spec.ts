@@ -11,8 +11,7 @@ import { until } from '../../testing/until';
 /** Pages that still open their sample version in an API build (PENDING.md item 1 lists the same). */
 const SAMPLE_IN_API = [
   // `:tab/:sub` (ConfigPage): sub functions with no server page yet.
-  '/dashboard/reports-and-exports', '/digital-id/government-id-wallet', '/digital-id/qr-scan-log', '/dokyu/requirements-and-forms',
-  '/dokyu/fees', '/dokyu/release-and-pickup', '/tulong/payouts', '/payments/payment-methods', '/payments/reconciliation',
+  '/dashboard/reports-and-exports', '/digital-id/government-id-wallet', '/digital-id/qr-scan-log', '/tulong/payouts', '/payments/payment-methods', '/payments/reconciliation',
   '/balita/categories-and-tags', '/app-content/app-text-and-labels', '/access/scopes', '/access/audit-log',
   // Their own sample pages.
   '/search?q=cedula', '/digital-id/id-card-templates', '/dokyu/add-service', '/tulong/add-program', '/access/roles/mayor',
@@ -64,7 +63,7 @@ describe('the sample-data notice', () => {
     await until(() => body.textContent!.includes('Nicanor Sarmiento'), () => harness.detectChanges());
     expect(body.textContent).toContain('Live data');
     expect(notice()).toBeNull();
-    await go('/dokyu/fees');
+    await go('/tulong/payouts');
     expect(notice()).not.toBeNull();
   });
 
