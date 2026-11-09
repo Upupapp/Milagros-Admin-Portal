@@ -14,8 +14,12 @@ export const AUTO_REFRESH = {
   maxBackoffMs: 5 * 60_000,
   /** Coming back to the tab or window re-reads at once, unless the last read is newer than this. */
   minGapMs: 5_000,
-  /** A list read in pages (the Command & response queue) is walked at most this many pages per re-read. */
-  maxPages: 20,
+  /** A list read in pages (the Command & response queue) is walked at most this many pages per re-read; a longer list is not watched. */
+  maxPages: 10,
+  /** A paged list up to this many pages is re-read whole every cycle, so cases that change or come back mid-list show. */
+  fullReadPages: 3,
+  /** A longer paged list has its last page read every cycle and is re-read whole every this many cycles. */
+  fullReadEvery: 2,
 };
 export type AutoRefreshSettings = typeof AUTO_REFRESH;
 

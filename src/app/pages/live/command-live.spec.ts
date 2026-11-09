@@ -97,38 +97,55 @@ describe('S03 protected command state',()=>{
 
 });
 describe("P1-PRE-05 command queue and overview auto-refresh",()=>{
- const c=(id:string)=>({id,ref:"IR-"+id,assessment:{title:"Synthetic "+id,reported_urgency:"high",people:null,households:null,location:{mode:"described",description:"Sample"}},barangay:"Tawad",phase:"received",triage:null,version:1}) as unknown as CommandCase;
+ const c=(id:string,phase="received")=>({id,ref:"IR-"+id,assessment:{title:"Synthetic "+id,reported_urgency:"high",people:null,households:null,location:{mode:"described",description:"Sample"}},barangay:"Tawad",phase,triage:null,version:1}) as unknown as CommandCase;
  const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
  const ids=(rows:CommandCase[])=>rows.map(r=>r.id);
+ const rows=(n:number,from=0)=>Array.from({length:n},(_,i)=>c("r"+(from+i)));
+ /** A timer tick: the page last read longer ago than AUTO_REFRESH.minGapMs. */
+ const tick=(page:LiveCommandPage)=>{page.liveCheckedAt.set("2000-01-01T00:00:00Z");return page.poll();};
  async function open(view:string,list:ReturnType<typeof vi.fn>){
   const s=setup(view);Object.assign(s.api,{list});s.api.context.mockResolvedValue({offices:[{id:"office",name:"Sample office"}],barangays:[]});
   s.current.set(person(["View"]));s.fixture.detectChanges();await settle();return s;
  }
  beforeEach(()=>localStorage.clear());
  afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
- it("re-reads a queue loaded to its end from the last page, appends new incidents in place and marks them until seen",async()=>{
+ it("re-reads a short queue whole, updates phases, appends new incidents in place and marks them until seen",async()=>{
   const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:null});
   const {page}=await open("queue",list);
   expect(ids(page.cases())).toEqual(["a","b"]);expect(page.freshText()).toBe("");
   page.search.set("synthetic");
-  list.mockResolvedValueOnce({items:[c("a"),{...c("b"),phase:"validated"},c("n")],next_cursor:null});
-  expect(await page.poll()).toBe(true);
+  list.mockResolvedValueOnce({items:[c("a"),c("b","validated"),c("n")],next_cursor:null});
+  expect(await tick(page)).toBe(true);
   expect(list.mock.calls.at(-1)![0]).toEqual({phase:undefined,event_id:undefined,cursor:undefined});
   expect(ids(page.cases())).toEqual(["a","b","n"]);expect(page.cases()[1].phase).toBe("validated");
   expect(page.arrivalIds().has("n")).toBe(true);expect(page.arrivalsBeyond()).toEqual([]);
   expect(page.freshText()).toBe("1 new incident since you looked");expect(page.search()).toBe("synthetic");
   expect(page.busy()).toBe(false);expect(page.liveCheckedAt()).not.toBeNull();
-  list.mockResolvedValueOnce({items:[c("a"),c("b"),c("n")],next_cursor:null});await page.poll();
+  list.mockResolvedValueOnce({items:[c("a"),c("b"),c("n")],next_cursor:null});await tick(page);
   expect(page.arrivals()).toHaveLength(1);
   page.markSeen();expect(page.freshText()).toBe("");expect(ids(page.cases())).toEqual(["a","b","n"]);
+ });
+ it("shows a case that comes back into a filtered queue mid-list as new, and drops one that left (QA item 1)",async()=>{
+  const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b"),c("d")],next_cursor:null});
+  const {page}=await open("queue",list);page.phase.set("received");
+  // b is triaged out of "received"...
+  list.mockResolvedValueOnce({items:[c("a"),c("d"),c("e")],next_cursor:null});await tick(page);
+  expect(ids(page.cases())).toEqual(["a","d","e"]);expect(ids(page.arrivals())).toEqual(["e"]);
+  page.markSeen();
+  // ...and returned for information: it keeps its older place in the server order, before d and e.
+  list.mockResolvedValueOnce({items:[c("a"),c("b"),c("d"),c("e")],next_cursor:null});await tick(page);
+  expect(ids(page.cases())).toEqual(["a","b","d","e"]);expect(ids(page.arrivals())).toEqual(["b"]);
+  expect(page.freshText()).toBe("1 new incident since you looked");
+  expect(list.mock.calls.at(-1)![0].phase).toBe("received");
  });
  it("on a longer queue finds its end once, then shows new incidents past the loaded pages in their own block",async()=>{
   const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:"p2"}).mockResolvedValueOnce({items:[c("c")],next_cursor:null});
   const {page}=await open("queue",list);
   expect(list).toHaveBeenCalledTimes(2);expect(list.mock.calls[1][0].cursor).toBe("p2");
-  list.mockResolvedValueOnce({items:[c("c"),c("n")],next_cursor:null});
-  await page.poll();
-  expect(list).toHaveBeenCalledTimes(3);expect(list.mock.calls[2][0].cursor).toBe("p2");
+  // Still short (3 rows): re-read whole, both pages.
+  list.mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:"p2"}).mockResolvedValueOnce({items:[c("c"),c("n")],next_cursor:null});
+  await tick(page);
+  expect(list).toHaveBeenCalledTimes(4);expect(list.mock.calls[2][0].cursor).toBeUndefined();expect(list.mock.calls[3][0].cursor).toBe("p2");
   expect(ids(page.cases())).toEqual(["a","b"]);expect(ids(page.arrivalsBeyond())).toEqual(["n"]);
   expect(page.freshText()).toBe("1 new incident since you looked");
   // Loading more pulls it into the list, still marked; the block empties.
@@ -138,25 +155,46 @@ describe("P1-PRE-05 command queue and overview auto-refresh",()=>{
   list.mockResolvedValueOnce({items:[c("a")],next_cursor:null});page.phase.set("received");await page.loadCases();
   expect(page.arrivals()).toEqual([]);expect(page.freshText()).toBe("");
  });
+ it("on a queue past three pages reads the last page each cycle and the whole queue every second cycle",async()=>{
+  const first=rows(25),rest=rows(55,25);
+  const list=vi.fn().mockResolvedValueOnce({items:first,next_cursor:"p2"}).mockResolvedValueOnce({items:rest,next_cursor:null});
+  const {page}=await open("queue",list);expect(list).toHaveBeenCalledTimes(2);
+  list.mockResolvedValueOnce({items:rest,next_cursor:null});await tick(page);
+  expect(list).toHaveBeenCalledTimes(3);expect(list.mock.calls[2][0].cursor).toBe("p2");
+  const changed=[...first];changed[3]=c("r3","validated");
+  list.mockResolvedValueOnce({items:changed,next_cursor:"p2"}).mockResolvedValueOnce({items:rest,next_cursor:null});await tick(page);
+  expect(list).toHaveBeenCalledTimes(5);expect(list.mock.calls[3][0].cursor).toBeUndefined();
+  expect(page.cases()[3].phase).toBe("validated");expect(page.cases()).toHaveLength(25);expect(page.freshText()).toBe("");
+ });
+ it("runs one queue read at a time and does not read again straight after a look (QA item 2)",async()=>{
+  let release!:(v:unknown)=>void;
+  const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:"p2"}).mockImplementationOnce(()=>new Promise(r=>release=r));
+  const {page}=await open("queue",list);expect(list).toHaveBeenCalledTimes(2);
+  expect(await page.poll()).toBe(true);expect(list).toHaveBeenCalledTimes(2); // just looked
+  expect(await tick(page)).toBe(true);expect(list).toHaveBeenCalledTimes(2); // the look's baseline walk is still reading
+  release({items:[c("b")],next_cursor:null});await settle();
+  list.mockResolvedValueOnce({items:[c("a")],next_cursor:"p2"}).mockResolvedValueOnce({items:[c("b")],next_cursor:null});
+  await tick(page);expect(list).toHaveBeenCalledTimes(4);
+ });
  it("stops watching a queue longer than the page cap and says so",async()=>{
   const list=vi.fn().mockResolvedValue({items:[c("x")],next_cursor:"more"});
   const {page}=await open("queue",list);
   expect(page.tailTooLong()).toBe(true);const calls=list.mock.calls.length;
-  await page.poll();expect(list.mock.calls.length).toBe(calls);
+  await tick(page);expect(list.mock.calls.length).toBe(calls);
  });
  it("keeps the queue on a failed re-read and backs off; lost access clears it",async()=>{
   const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:null});
   const {page}=await open("queue",list);
   list.mockRejectedValueOnce(new ApiError(0,"NETWORK","offline"));
-  expect(await page.poll()).toBe(false);expect(ids(page.cases())).toEqual(["a"]);expect(page.liveFailing()).toBe(true);expect(page.error()).toBe("");
+  expect(await tick(page)).toBe(false);expect(ids(page.cases())).toEqual(["a"]);expect(page.liveFailing()).toBe(true);expect(page.error()).toBe("");
   list.mockRejectedValueOnce(new ApiError(403,"COMMAND_SCOPE_REQUIRED","revoked"));
-  expect(await page.poll()).toBe(true);expect(page.cases()).toEqual([]);expect(page.context()).toBeNull();
+  expect(await tick(page)).toBe(true);expect(page.cases()).toEqual([]);expect(page.context()).toBeNull();
  });
  it("does not re-read while the page is loading or sending a command",async()=>{
   const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:null});
   const {page}=await open("queue",list);
-  page.writing.set(true);expect(await page.poll()).toBe(true);page.writing.set(false);
-  page.busy.set(true);expect(await page.poll()).toBe(true);
+  page.writing.set(true);expect(await tick(page)).toBe(true);page.writing.set(false);
+  page.busy.set(true);expect(await tick(page)).toBe(true);
   expect(list).toHaveBeenCalledTimes(1);
  });
  it("re-reads the overview without hiding it and counts new incidents from the phase totals",async()=>{
@@ -165,10 +203,9 @@ describe("P1-PRE-05 command queue and overview auto-refresh",()=>{
   s.current.set(person(["View"]));s.fixture.detectChanges();await settle();
   const {page,api}=s;expect(page.overview()?.phases).toEqual({received:1,closed:4});
   let resolve!:(v:CommandOverview)=>void;api.overview.mockImplementationOnce(()=>new Promise(r=>resolve=r));
-  const task=page.poll();expect(page.overview()).not.toBeNull();expect(page.busy()).toBe(false);
+  const task=tick(page);expect(page.overview()).not.toBeNull();expect(page.busy()).toBe(false);
   resolve(o({received:2,validated:1,closed:5}));await task;
   expect(page.newOnOverview()).toBe(3);expect(page.freshText()).toBe("3 new incidents since you looked");
   page.markSeen();expect(page.freshText()).toBe("");
  });
 });
-

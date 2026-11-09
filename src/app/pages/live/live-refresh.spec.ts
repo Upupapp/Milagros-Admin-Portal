@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates, newSince, nextRefreshDelay, refreshEvery } from './live-refresh';
 
-const settings = { intervalMs: 1000, maxBackoffMs: 8000, minGapMs: 100, maxPages: 3 };
+const settings = { ...AUTO_REFRESH, intervalMs: 1000, maxBackoffMs: 8000, minGapMs: 100 };
 function setHidden(hidden: boolean) {
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   document.dispatchEvent(new Event('visibilitychange'));
