@@ -34,3 +34,9 @@ describe('Final-QA F-3: a human-paced relief approval',()=>{
   expect(await m.decide('approve',fields(c))).toBe(false);expect(api.decide).not.toHaveBeenCalled();expect(m.context()?.intake.version).toBe(5);expect(m.pending()).toBeNull();expect(decisionBasisChanges(c,changed)).toEqual(['the request','the eligibility result']);});
  it('treats a renewed binding, validity window or read time as no change',()=>{const c=context();expect(decisionBasisChanges(c,renewed(c,4))).toEqual([]);const lost=renewed(c,4);lost.evaluation!.binding=null;expect(decisionBasisChanges(c,lost)).toEqual(['the eligibility result']);});
 });
+describe('QA follow-up: a decision recorded elsewhere',()=>{
+ it('sends nothing and says so when another session decided the request',async()=>{const c=context(),{m,api}=fixture(c);await m.initialize(actor.person_id,c.intake.id);
+  const other=outcome(c,{...fields(c),contract:'S07-RELIEF-DECISION-1',client_uuid:id(70),attempt_id:id(71)} as Decide).current;api.decision.mockResolvedValue(other);
+  expect(await m.decide('approve',fields(c))).toBe(false);expect(api.decide).not.toHaveBeenCalled();expect(m.context()?.manual_decision?.id).toBe(other.manual_decision!.id);
+  expect(m.error()).toBe('This request was decided elsewhere while you were reviewing; nothing you entered was sent. The recorded decision is shown below.');expect(m.pending()).toBeNull();});
+});

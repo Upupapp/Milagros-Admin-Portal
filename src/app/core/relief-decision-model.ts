@@ -58,6 +58,8 @@ export class ReliefDecisionModel {
    const fresh=await this.api.decision(this.id,this.controller.signal);if(epoch!==this.epoch)return false;
    verifyDecisionDetail(fresh,this.personId,this.id);requireOperation(sameOperationValue(fresh.actor,this.actor));
    this.context.set(fresh);this.checkOther();
+   // QA follow-up: a decision recorded in another session closes this form; say so instead of swapping it silently.
+   if(fresh.manual_decision||fresh.intake.stage!=='under_review'){this.error.set(fresh.manual_decision?'This request was decided elsewhere while you were reviewing; nothing you entered was sent. The recorded decision is shown below.':'This request left Under review while you were reviewing; nothing you entered was sent.');return false;}
    if(decisionBasisChanges(c,fresh).length||this.storageError()||this.blockingCoverage()||this.blockingMapping())return false;
    const binding=fields.decision==='approve'?fresh.evaluation!.binding!:fields.evaluation_binding===null?null:fresh.evaluation?.binding??null;
    const sent=await this.send(kind,{...fields,evaluation_binding:binding} as Fields,epoch,attempt===0);
