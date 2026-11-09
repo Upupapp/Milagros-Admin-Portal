@@ -12,7 +12,7 @@ import { until } from '../../testing/until';
 const SAMPLE_IN_API = [
   // `:tab/:sub` (ConfigPage): sub functions with no server page yet.
   '/dashboard/reports-and-exports', '/digital-id/government-id-wallet', '/digital-id/qr-scan-log', '/tulong/payouts', '/payments/payment-methods', '/payments/reconciliation',
-  '/balita/categories-and-tags', '/app-content/app-text-and-labels', '/access/scopes', '/access/audit-log',
+  '/app-content/app-text-and-labels', '/access/scopes', '/access/audit-log',
   // Their own sample pages.
   '/search?q=cedula', '/digital-id/id-card-templates', '/dokyu/add-service', '/tulong/add-program', '/access/roles/mayor',
   '/residents/resident/R-0001/review', '/digital-id/issue', '/digital-id/card/x', '/digital-id/wallet/philsys', '/digital-id/scan/1',

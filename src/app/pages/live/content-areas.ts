@@ -192,6 +192,39 @@ export const AREAS: Record<string, Area> = {
     actions: [...publishing('post'), { verb: 'delete', label: 'Delete', need: 'Write', danger: true, when: (x) => x.status !== 'Published', done: 'The post was deleted.', confirm: 'Delete this post? This cannot be undone.' }],
     empty: 'No posts yet. Write the first one.',
   },
+  /**
+   * E2E1-11: Balita › Categories & tags from the server (`/staff/categories`). Posts and events each take one category,
+   * chosen in their editors; the app filters by it. The server stores no tags, so this page has none (said in the note).
+   */
+  categories: {
+    key: 'categories', tab: 'balita', sub: 'categories-and-tags', item: 'Categories & tags', path: '/staff/categories', title: 'Categories & tags', noun: 'category', listOnly: true,
+    note: 'Each post and event takes one category, chosen in its editor. Hidden categories stay on the posts that have them but are not offered for new ones. The server keeps no separate tags.',
+    name: (x) => s(x['name']),
+    columns: [
+      { label: 'Category', keys: ['name'], value: (x) => s(x['name']) },
+      { label: 'Used for', keys: ['used_for'], value: (x) => orNot(x['used_for']) },
+      { label: 'Posts', keys: ['posts'], value: (x) => s(x['posts'] ?? 0), nowrap: true },
+      { label: 'Events', keys: ['events'], value: (x) => s(x['events'] ?? 0), nowrap: true },
+    ],
+    facts: [
+      { label: 'Key', keys: ['key'], value: (x) => s(x['key']) },
+      { label: 'Order in the app', keys: ['sort'], value: (x) => s(x['sort']) },
+    ],
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, min: 2, max: 40 },
+      { key: 'used_for', label: 'Used for (a short note for staff)', type: 'text', max: 120 },
+      { key: 'sort', label: 'Order in the app', type: 'number', min: 0, max: 1000 },
+    ],
+    createNeed: 'Write', editNeed: 'Write',
+    editable: () => true,
+    values: (x) => ({ name: x['name'] ?? '', used_for: x['used_for'] ?? '', sort: x['sort'] ?? 0 }),
+    body: (v) => ({ name: s(v['name']).trim(), used_for: s(v['used_for']).trim(), sort: Number(v['sort'] || 0) }),
+    actions: [
+      { verb: 'patch', label: 'Hide', need: 'Write', when: (x) => x['status'] === 'Active', done: 'The category is hidden. It is no longer offered for new posts and events.', confirm: 'Hide this category? Posts and events that have it keep it; it is not offered for new ones.', body: () => ({ status: 'Hidden' }) },
+      { verb: 'patch', label: 'Show again', need: 'Write', when: (x) => x['status'] === 'Hidden', done: 'The category is offered again.', body: () => ({ status: 'Active' }) },
+    ],
+    empty: 'No categories yet. Add one so posts and events can be filtered in the app.',
+  },
   events: {
     key: 'events', drafts: true, tab: 'balita', sub: 'events', item: 'Events', path: '/staff/events', title: 'Events', noun: 'event', search: true,
     statuses: ['All', 'Draft', 'Published', 'Archived'],

@@ -164,7 +164,9 @@ export class LiveAdminUsers {
       this.accessSvc.current();
       untracked(() => {
         void this.load();
-        void this.api.get<{ items: RoleOpt[] }>('/staff/roles').then((r) => this.roles.set(r.items), () => this.roles.set([]));
+        // E2E1-19: the role list is read only by people who may open Roles; anyone else would get a background 403.
+        if (canOpenSub(this.accessSvc.current(), 'access', 'roles')) void this.api.get<{ items: RoleOpt[] }>('/staff/roles').then((r) => this.roles.set(r.items), () => this.roles.set([]));
+        else this.roles.set([]);
       });
     });
   }

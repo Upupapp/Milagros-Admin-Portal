@@ -150,6 +150,8 @@ test('shows a PDF in a frame of its own blob URL, and offers other types as a do
   const frame = pdf.content().querySelector('iframe');
   assert.equal(frame.getAttribute('src'), 'blob:http://portal.test/0');
   assert.equal(frame.title, 'synthetic.pdf');
+  // E2E1-18: the page names the file above it, since the browser's PDF toolbar may say about:blank for a blob.
+  assert.equal(pdf.content().parentNode.querySelector('#doc-name').textContent, 'synthetic.pdf');
   const other = viewer();
   other.portal(file('text/csv', 'synthetic.csv'));
   const a = other.content().querySelector('a');

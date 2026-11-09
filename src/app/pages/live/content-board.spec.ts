@@ -429,7 +429,7 @@ describe('A4 review fixes (Ericson)', () => {
     await settle(() => text().includes('Comments (2)'));
     // Oldest first, as residents read them.
     expect(text().indexOf('First synthetic comment')).toBeLessThan(text().indexOf('Second synthetic comment'));
-    const hide = Array.from(body.querySelectorAll<HTMLButtonElement>('app-post-comments button')).filter((b) => b.textContent!.trim() === 'Hide');
+    const hide = Array.from(body.querySelectorAll<HTMLButtonElement>('app-post-comments button')).filter((b) => b.textContent!.trim().startsWith('Hide the comment by'));
     expect(hide).toHaveLength(2);
     hide[1].click();
     harness.detectChanges();

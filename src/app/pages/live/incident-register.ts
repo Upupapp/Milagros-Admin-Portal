@@ -17,6 +17,8 @@ import { ExportButtons } from './export-buttons';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
 export const REGISTER_PAGE = 10;
+/** How long typing pauses before the search is sent. */
+export const SEARCH_PAUSE_MS = 350;
 
 /**
  * Sakuna › Incident reports in API builds (Sakuna v2 §2): every report the person may see, from both stores, newest
@@ -58,7 +60,7 @@ export const REGISTER_PAGE = 10;
       <label class="pick date">From<input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
       <label class="pick date">To<input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
       <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
-        <input type="search" placeholder="Search ref, title, place" [value]="filters().q ?? ''" (change)="set({ q: $any($event.target).value })" (keyup.enter)="set({ q: $any($event.target).value })" /></label>
+        <input type="search" placeholder="Search ref, title, place" [value]="filters().q ?? ''" (input)="searchSoon($any($event.target).value)" (keyup.enter)="searchNow($any($event.target).value)" /></label>
       @if (filtered()) { <button type="button" class="btn small" (click)="clearFilters()">Clear filters</button> }
     </div>
 
@@ -251,9 +253,19 @@ export class LiveIncidentRegister {
       this.access.current(); this.access.signedIn(); this.access.scopeFilter(); this.filters();
       untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); void this.loadAnalytics(); });
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); this.aEpoch++; this.aAbort?.abort(); });
+    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); this.aEpoch++; this.aAbort?.abort(); if (this.searchTimer) clearTimeout(this.searchTimer); });
   }
 
+  /** E2E1-15: the search applies as the person types, after a short pause; Enter applies it at once. */
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  searchSoon(q: string) {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.searchNow(q), SEARCH_PAUSE_MS);
+  }
+  searchNow(q: string) {
+    if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
+    if ((this.filters().q ?? '') !== q) this.set({ q });
+  }
   set(patch: Partial<RegisterFilters>) {
     this.filters.update((f) => ({ ...f, ...patch }));
   }

@@ -98,7 +98,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   },
   {
     tab: "tulong", sub: "Programs",
-    desc: "The 10 assistance programs in the app. Open a program to edit its description, requirements and who can apply.",
+    desc: "The assistance programs in the app. Open a program to edit its description, requirements and who can apply.",
     stats: [['Programs', '10', 'heart', 'blue'], ['Open now', '9', 'check', 'green'], ['Closed', '1', 'x', 'slate'], ['Open applications', '171', 'doc', 'gold']],
     title: "All programs", hint: "",
     cols: [{ head: "Program", key: "program", type: "bold" }, { head: "Group", key: "group", type: "text" }, { head: "For", key: "who", type: "muted" }, { head: "Applications", key: "apps", type: "bar" }, { head: "Window", key: "status", type: "pill" }],
