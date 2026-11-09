@@ -3,7 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import {
-  BarangayIds, INCIDENT_TYPE_LABELS, IncidentRegisterApi, LEGACY_STATUSES, PHASE_LABELS, RegisterFilters, RegisterItem, RegisterPage, RegisterSource,
+  BarangayIds, INCIDENT_TYPE_LABELS, IncidentRegisterApi, LEGACY_STATUSES, PHASE_LABELS, RegisterFilters, RegisterItem, RegisterPage, RegisterSource, StoreMatch,
   recordRoute, sourceLabel, sourceReason, sourceTone, statusLabel, statusTone, typeLabel,
 } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
@@ -65,6 +65,7 @@ export const REGISTER_PAGE = 10;
         <h2 id="ir-h">Reports</h2>
         <span class="muted">{{ countText() }}</span>
       </div>
+      @if (rangeText()) { <p class="muted" role="status">{{ rangeText() }}</p> }
       @if (denied()) {
         <p class="note warn" role="status">{{ denied() }}</p>
       } @else {
@@ -152,13 +153,22 @@ export class LiveIncidentRegister {
     const m = this.matched();
     return m === null ? this.rows().length + ' shown' : m + (m === 1 ? ' report' : ' reports');
   });
+  /** The dates the list covers, as the server applied them (the last 90 days when no dates are chosen). */
+  readonly rangeText = computed(() => {
+    const r = this.result()?.range;
+    if (!r) return '';
+    const span = r.from && r.to ? manilaDate(r.from) + ' to ' + manilaDate(r.to) : r.from ? 'from ' + manilaDate(r.from) : r.to ? 'up to ' + manilaDate(r.to) : 'all dates';
+    return 'Reports received ' + span + (r.defaulted ? ' (the last 90 days; choose dates to see older reports)' : '') + ', Manila time.';
+  });
   /** One line per store that is not fully readable, so a missing store never looks like "no reports". */
   readonly sourceNotes = computed(() => {
     const s = this.result()?.sources;
     if (!s) return [];
     const out: string[] = [];
-    const say = (b: RegisterSource<unknown>, what: string, denied: string) => {
-      if (b.status === 'denied') out.push(denied);
+    const say = (b: RegisterSource<StoreMatch>, what: string, denied: string) => {
+      if (b.data?.excluded_by_filter) return; // the person's own filter rules this store out: nothing to warn about
+      if (b.status === 'denied' && b.reasons.some((r) => r !== 'NO_ACCESS')) out.push(what + ' are not listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
+      else if (b.status === 'denied') out.push(denied);
       else if (b.status === 'unavailable') out.push(what + ' could not be listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
       else if (b.status === 'partial' || !b.complete) out.push(what + ' are only partly listed' + (b.reasons.length ? ': ' + b.reasons.map(sourceReason).join('; ') : '') + '.');
     };

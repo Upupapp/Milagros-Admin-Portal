@@ -106,7 +106,8 @@ import { ConfirmDialog } from './live-bits';
     .said { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
     .photo { max-width: 100%; max-height: 420px; border-radius: var(--r-md); border: 1px solid var(--line); object-fit: contain; align-self: flex-start; }
     .hist { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); }
-    .hist .said { display: block; font-size: var(--fs-sm); }
+    .hist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
+    .hist .said { flex-basis: 100%; font-size: var(--fs-sm); }
   `,
 })
 export class LiveIncidentLegacy {

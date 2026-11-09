@@ -43,10 +43,15 @@ export interface RegisterItem {
   open: { route: string } | null;
 }
 
+/** How many rows a store matched; `excluded_by_filter` when a filter rules the whole store out (e.g. a phase rules out older-app rows). */
+export interface StoreMatch { matched: number; excluded_by_filter?: boolean }
+
 export interface RegisterPage {
   items: RegisterItem[];
   next_cursor: string | null;
-  sources: { command: RegisterSource<{ matched: number }>; legacy: RegisterSource<{ matched: number }> };
+  /** v1.1: the range applied. With no dates the server uses the last 90 Manila days and says so (`defaulted`). */
+  range?: { from: string | null; to: string | null; defaulted: boolean };
+  sources: { command: RegisterSource<StoreMatch>; legacy: RegisterSource<StoreMatch> };
 }
 
 /** The filters the page, its summary and its exports share. Blank values are left out of the query. */
@@ -155,6 +160,10 @@ export function sourceReason(code: string): string {
     REGISTER_LOCAL_LIMIT: 'too many matching reports; choose a shorter date range',
     ANALYTICS_LOCAL_LIMIT: 'too many matching records; choose a shorter date range',
     COMMAND_OFFICE_OUT_OF_SCOPE: 'your office assignment does not include it',
+    COMMAND_OFFICE_UNASSIGNED: 'no office is assigned to you in Command & response; ask the person who manages Access control',
+    ALERT_OFFICE_UNASSIGNED: 'no advisory office is assigned to you; ask the person who manages Access control',
+    EVAC_OFFICE_UNASSIGNED: 'no evacuation office is assigned to you; ask the person who manages Access control',
+    READINESS_CENTRE_UNASSIGNED: 'no centre is assigned to you for readiness',
   };
   return say[code] ?? 'the server could not read it (' + code + ')';
 }
@@ -171,6 +180,10 @@ export class IncidentRegisterApi {
   }
   legacyPhoto(id: string, signal?: AbortSignal) {
     return this.api.getBlob('/staff/incidents/' + encodeURIComponent(id) + '/photo', { signal });
+  }
+  /** Resident reporter's name and mobile for a call-back (v1.1). Refused with POLICY_PENDING while the LGU decides (Q-17). */
+  reporter(caseId: string) {
+    return this.api.get<{ name: string; mobile: string | null }>('/staff/command-incidents/' + encodeURIComponent(caseId) + '/reporter');
   }
   transition(id: string, body: { to: 'Acknowledged' | 'Closed'; remarks?: string; version: number }) {
     return this.api.post<LegacyIncident>('/staff/incidents/' + encodeURIComponent(id) + '/transition', body);

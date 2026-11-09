@@ -145,6 +145,23 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.body.querySelectorAll('tbody tr').length).toBe(0);
   });
 
+  it('shows the range the server applied (the last 90 days by default), and why a store is not listed (contract v1.1)', async () => {
+    register = () => ({ status: 200, body: { items: [LEGACY], next_cursor: null, range: { from: '2026-08-12', to: '2026-11-09', defaulted: true },
+      sources: { command: { ...denied, reasons: ['COMMAND_OFFICE_UNASSIGNED'] }, legacy: ok(1) } } });
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    expect(t.text()).toContain('Reports received 12 Aug 2026 to 9 Nov 2026 (the last 90 days; choose dates to see older reports)');
+    expect(t.text()).toContain('no office is assigned to you in Command & response');
+    // A store the person's own filter rules out is not a warning.
+    register = () => ({ status: 200, body: { items: [APP], next_cursor: null, range: { from: null, to: null, defaulted: false },
+      sources: { command: ok(1), legacy: { ...ok(0), data: { matched: 0, excluded_by_filter: true } } } } });
+    const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+    status.value = 'phase:received'; status.dispatchEvent(new Event('change'));
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    expect(t.text()).not.toContain('are not listed');
+    expect(t.text()).not.toContain('handled in Command & response');
+  });
+
   it('pages with the server cursor, forwards and back', async () => {
     register = (c) => {
       const cur = new URLSearchParams(c.search).get('cursor');
