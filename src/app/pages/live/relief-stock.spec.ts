@@ -277,3 +277,24 @@ describe('AC 1.3 office assignment hint on stock work', () => {
     expect(hintText(fixture)).toBe('');
   });
 });
+
+describe('Final-QA L-1 and L-3: a refused opening count', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
+  it('names each refused field by its label, sends nothing and keeps the confirmation while it is corrected', async () => {
+    const { page, api } = await setup(); page.selected.set(lot(2, false)); page.changeMode('opening'); enter(page, '10.0001');
+    page.set('source', ''); page.set('confirmed', true); await page.submit();
+    expect(api.opening).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Some details need fixing. Nothing was sent; your entries are kept. Opening count (kg): enter a number with up to 3 decimal places; zero is allowed. Count / delivery source and evidence: fill this in.');
+    expect(page.input().confirmed).toBe(true);
+    page.set('quantity', '10'); page.set('source', 'Generated opening count'); expect(page.input().confirmed).toBe(true);
+    api.opening.mockImplementation(async (_id: string, body: { client_uuid: string }) => outcome(body.client_uuid, 'stock_opening'));
+    await page.submit(); expect(api.opening).toHaveBeenCalledTimes(1);
+  });
+  it('still asks for the confirmation again after an edit when nothing was refused, and after a new batch', async () => {
+    const { page } = await setup(); page.selected.set(lot(2, false)); page.changeMode('opening'); enter(page, '1');
+    page.set('quantity', '2'); expect(page.input().confirmed).toBe(false);
+    page.set('source', ''); page.set('confirmed', true); await page.submit(); expect(page.error()).toContain('Count / delivery source and evidence: fill this in.'); expect(page.input().confirmed).toBe(true);
+    page.changeMode('receive'); page.set('confirmed', true); page.set('quantity', '3'); expect(page.input().confirmed).toBe(false);
+  });
+});

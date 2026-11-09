@@ -1,6 +1,6 @@
 import {computed,signal} from '@angular/core';
 import {ApiError,describeError} from './api-client';
-import {assessmentBodyHash} from './relief-intake-assessment';
+import {assessmentBodyHash,canonicalAssessmentJSON} from './relief-intake-assessment';
 import type {AssessmentStorage} from './relief-intake-assessment';
 import {readCoveragePending,readDecisionPending,readMappingPending} from './relief-b-pending';
 import {PHYSICAL_CONTRACT as C} from './relief-physical-api';
@@ -21,6 +21,33 @@ const optionalText=(value:unknown)=>value===null||text(value);
 const ref=(r:{id:string;version:number}|null)=>r?{id:r.id,version:r.version}:null;
 const eqQuantity=(a:string,b:string,u:T.B2Context['approved']['unit'])=>exactDecimalValid(a,u.precision,true)&&exactDecimalValid(b,u.precision,true)&&exactDecimalEquivalent(a,b,u.precision);
 const eqInstant=(a:string|undefined,b:unknown)=>operationDate(a)&&operationDate(b)&&Date.parse(a!)===Date.parse(b as string);
+
+/**
+ * The parts of the physical basis a staff member reads, named as the page names them. Left out: the binding, its
+ * validity window and the read time. The server renews those about once a minute, and a renewal alone changes nothing
+ * the person saw (Final-QA F-3b).
+ */
+const PHYSICAL_BASIS:[string,(c:T.B2Context)=>unknown][]=[
+ ['the request',c=>c.intake],
+ ['the relief operation',c=>c.operation],
+ ['your assignment',c=>[c.actor,c.applicable_assignment]],
+ ['the approved decision',c=>[c.manual_decision,c.approved]],
+ ['the coverage claim',c=>c.current_claim],
+ ['the physical records',c=>[c.physical,c.reservation,c.release,c.delivery,c.receipt,c.variance,c.cancellation]],
+ ['the recipients',c=>c.recipients],
+ ['what you may record',c=>c.capabilities],
+];
+/** What changed between the physical basis a person reviewed and a later read; empty when only the binding renewed. */
+export function physicalBasisChanges(before:T.B2Context,after:T.B2Context){return PHYSICAL_BASIS.filter(([,part])=>!sameOperationValue(part(before),part(after))).map(([label])=>label);}
+/** A stamp that is equal for two reads of the same physical basis. */
+export function physicalBasis(c:T.B2Context){return canonicalAssessmentJSON(PHYSICAL_BASIS.map(([,part])=>part(c)));}
+type StockRow=T.B2StockOptions['items'][number];
+/** A stock choice without its time-bound selection binding. */
+const stockRowBasis=(r:StockRow|undefined)=>r?{...r,selection_binding:null}:null;
+/** A stamp that is equal for two reads of the same stock choices. */
+export function physicalStockBasis(p:T.B2StockOptions){return canonicalAssessmentJSON([p.items.map(stockRowBasis),p.next_cursor!==null]);}
+/** How many stock pages a reservation re-reads to find its chosen batch again. */
+const STOCK_PAGES=10;
 
 /** Current sources and exact actor-owned receipts only; never posts a recovery or mutates stock locally. */
 export class ReliefPhysicalModel{
@@ -49,15 +76,16 @@ export class ReliefPhysicalModel{
   }catch(error){if(epoch===this.epoch){this.conflict.set(true);this.fail(error);}}finally{if(epoch===this.epoch)this.busy.set(false);}
  }
  async loadHistory(){const c=this.context(),old=this.history();if(this.busy()||this.pending()||!c||old?.next_cursor===null)return;const epoch=this.epoch;this.busy.set(true);try{const page=await this.api.history(this.id,old?.next_cursor??undefined,this.controller.signal);if(epoch!==this.epoch)return;requireOperation(this.context()===c&&page.complete_page===true&&Array.isArray(page.items)&&page.items.length<=20&&(page.next_cursor===null||typeof page.next_cursor==='string'&&!!page.next_cursor)&&page.next_cursor!==old?.next_cursor);for(const r of page.items){requireOperation(operationUUID(r.id)&&physicalKinds.includes(r.kind)&&operationDate(r.recorded_at)&&sameOperationValue(r.actor,{user_id:r.original.actor_user_id,person_id:r.original.acting_person_id}));verifyPhysicalOriginal(r.original,this.id,c.current_claim.id);}const items=[...(old?.items??[]),...page.items];requireOperation(new Set(items.map(r=>r.id)).size===items.length);this.history.set({...page,items});}catch(error){if(epoch===this.epoch)this.fail(error);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- private fields<K extends T.B2Kind>(kind:K,f:PhysicalFields<K>,c:T.B2Context){
-  requireOperation(c.capabilities[kind].allowed&&!!c.applicable_assignment&&Date.parse(c.valid_until)>Date.now()&&f.expected_intake_version===c.intake.version&&f.expected_operation_version===c.operation.version&&f.expected_claim_id===c.current_claim.id&&f.expected_claim_version===c.current_claim.version&&f.expected_physical_version===c.physical.version&&f.expected_decision_id===c.approved.decision.id&&f.expected_decision_version===c.approved.decision.version&&f.expected_binding===c.binding);
+ /** `timed` is false for the basis the person reviewed: its binding may have renewed since, and is replaced before sending. */
+ private fields<K extends T.B2Kind>(kind:K,f:PhysicalFields<K>,c:T.B2Context,p:T.B2StockOptions|null,timed:boolean){
+  requireOperation(c.capabilities[kind].allowed&&!!c.applicable_assignment&&(!timed||Date.parse(c.valid_until)>Date.now())&&f.expected_intake_version===c.intake.version&&f.expected_operation_version===c.operation.version&&f.expected_claim_id===c.current_claim.id&&f.expected_claim_version===c.current_claim.version&&f.expected_physical_version===c.physical.version&&f.expected_decision_id===c.approved.decision.id&&f.expected_decision_version===c.approved.decision.version&&f.expected_binding===c.binding);
   const body=f as unknown as Record<string,unknown>,expectedReservation=ref(c.reservation),expectedRelease=ref(c.release);
   if(body['distribution_reference']!==undefined){const g=body['distribution_reference'] as {reference:string;reference_version:number};requireOperation((kind==='release'||kind==='receive')&&!!g&&typeof g==='object'&&Object.keys(g).sort().join(',')==='reference,reference_version'&&typeof g.reference==='string'&&reliefReferenceValid(g.reference)&&operationVersion(g.reference_version));}
   if(['reserve','release','deliver','receive'].includes(kind))requireOperation(sameOperationValue(body['unit'],c.approved.unit));
   if(['release','deliver','receive'].includes(kind))requireOperation(body['physical_confirmed']===true&&operationDate(body['occurred_at'])&&Date.parse(body['occurred_at'] as string)<=Date.now()&&text(body['source']));
   if(['cancel','expire','release'].includes(kind))requireOperation(sameOperationValue(body['expected_reservation'],expectedReservation)&&body['expected_lot_version']===(c.reservation?.lot.lot_version??null));
   if(['deliver','receive'].includes(kind))requireOperation(!!expectedRelease&&sameOperationValue(body['expected_release'],expectedRelease));
-  if(kind==='reserve'){const p=this.options(),r=p?.items.find(r=>r.lot_id===body['lot_id']&&r.warehouse.id===body['warehouse_id']);requireOperation(!!p&&Date.parse(p.valid_until)>Date.now()&&!!r&&stockChoiceReservable(r,{id:c.current_claim.id,version:c.current_claim.version,item_id:c.approved.item_id,quantity:c.approved.quantity,unit:c.approved.unit})&&r.expected_claim_version===c.current_claim.version&&body['selection_binding']===r.selection_binding&&body['expected_lot_version']===r.lot_version&&body['expected_warehouse_version']===r.warehouse.version&&body['expected_item_version']===c.approved.unit.item_version&&body['quantity']===c.approved.quantity&&text(body['source']));}
+  if(kind==='reserve'){const r=p?.items.find(r=>r.lot_id===body['lot_id']&&r.warehouse.id===body['warehouse_id']);requireOperation(!!p&&(!timed||Date.parse(p.valid_until)>Date.now())&&!!r&&stockChoiceReservable(r,{id:c.current_claim.id,version:c.current_claim.version,item_id:c.approved.item_id,quantity:c.approved.quantity,unit:c.approved.unit})&&r.expected_claim_version===c.current_claim.version&&body['selection_binding']===r.selection_binding&&body['expected_lot_version']===r.lot_version&&body['expected_warehouse_version']===r.warehouse.version&&body['expected_item_version']===c.approved.unit.item_version&&body['quantity']===c.approved.quantity&&text(body['source']));}
   if(kind==='cancel')requireOperation(!c.release&&text(body['reason'])&&text(body['citizen_reason']));
   if(kind==='expire')requireOperation(c.reservation?.state==='active'&&c.reservation.due&&!c.release&&text(body['source']));
   if(kind==='release')requireOperation(c.reservation?.state==='active'&&!c.reservation.due&&body['quantity']===c.reservation.quantity);
@@ -65,11 +93,39 @@ export class ReliefPhysicalModel{
   if(kind==='receive'){const f=body as unknown as PhysicalFields<'receive'>,r=c.recipients.find(r=>r.member_id===f.recipient?.member_id);requireOperation(!!r&&r.identity_fingerprint===f.recipient.identity_fingerprint&&sameOperationValue(f.expected_delivery,ref(c.delivery))&&(!c.approved.policy.delivery.distinct_record_required||!!c.delivery)&&eqQuantity(f.issued_quantity,c.release!.quantity,c.approved.unit)&&[f.usable_received_quantity,f.damaged_received_quantity,f.missing_quantity].every(v=>exactDecimalValid(v,c.approved.unit.precision,true))&&optionalText(f.citizen_reason));const a=(v:string)=>physicalAtoms(v,c.approved.unit.precision);requireOperation(a(f.usable_received_quantity)+a(f.damaged_received_quantity)+a(f.missing_quantity)===a(f.issued_quantity));if(c.approved.policy.receipt.mode==='full_usable_only')requireOperation(a(f.usable_received_quantity)===a(f.issued_quantity)&&a(f.damaged_received_quantity)===0n&&a(f.missing_quantity)===0n);}
   if(kind==='resolve_variance'){const f=body as unknown as PhysicalFields<'resolve_variance'>;requireOperation(c.variance?.state==='follow_up_pending'&&sameOperationValue(f.expected_receipt,ref(c.receipt))&&sameOperationValue(f.expected_variance,ref(c.variance))&&f.resolution.kind==='acknowledged_no_stock_change'&&text(f.resolution.source)&&optionalText(f.resolution.citizen_reason));}
  }
- async command<K extends T.B2Kind>(kind:K,fields:PhysicalFields<K>){const c=this.context();if(this.locked()||!c||!this.actor||!physicalKinds.includes(kind))return false;const epoch=this.epoch;this.busy.set(true);this.error.set('');let p:PhysicalPending|null=null,dispatched=false;
-  try{this.earlier();requireOperation(!this.blockingEarlier());this.fields(kind,fields,c);const uuid=crypto.randomUUID(),attempt=crypto.randomUUID(),body={...fields,contract:C,client_uuid:uuid,attempt_id:attempt} as PhysicalCommandMap[K],hash=await assessmentBodyHash(body);if(epoch!==this.epoch)return false;
-   p={namespace:C,environment:this.environment,actor:structuredClone(this.actor),kind,intake_id:this.id,claim_id:c.current_claim.id,uuid,attempt_id:attempt,request_hash:hash};requireOperation(this.storage.getItem(this.key())===null);this.storage.setItem(this.key(),JSON.stringify(p));requireOperation(this.storage.getItem(this.key())===JSON.stringify(p));this.pending.set(p);this.original.set(null);dispatched=true;
+ async command<K extends T.B2Kind>(kind:K,fields:PhysicalFields<K>){const c=this.context(),reviewedStock=this.options();if(this.locked()||!c||!this.actor||!physicalKinds.includes(kind))return false;const epoch=this.epoch;this.busy.set(true);this.error.set('');
+  // F-3b: the physical binding (and a stock choice's selection binding) renews about once a minute, so a form filled at a
+  // human pace outlives it. Read the basis again just before sending; if only the bindings renewed, send with the current
+  // ones. If anything the person saw changed, send nothing, keep the entries and name what changed. The server still
+  // rechecks everything atomically, and a retry needs its proof that nothing was recorded.
+  try{this.earlier();requireOperation(!this.blockingEarlier());this.fields(kind,fields,c,reviewedStock,false);
+   for(let attempt=0;;attempt++){
+    const fresh=await this.api.context(this.id,this.controller.signal);if(epoch!==this.epoch)return false;verifyPhysicalContext(fresh,this.personId,this.id);requireOperation(sameOperationValue(fresh.actor,this.actor));
+    const changes=physicalBasisChanges(c,fresh);let stock:T.B2StockOptions|null=null,next=fields;
+    if(kind==='reserve'&&!changes.length){const f=fields as PhysicalFields<'reserve'>,same=(r:StockRow)=>r.lot_id===f.lot_id&&r.warehouse.id===f.warehouse_id;stock=await this.findStock(fresh,f.lot_id,epoch);if(epoch!==this.epoch)return false;const row=stock?.items.find(same);
+     if(!stock||!row||!sameOperationValue(stockRowBasis(row),stockRowBasis(reviewedStock?.items.find(same))))changes.push('the selected stock batch');
+     else next={...f,selection_binding:row.selection_binding} as unknown as PhysicalFields<K>;}
+    this.context.set(fresh);this.earlier();
+    if(changes.length){if(stock)this.options.set(stock);this.error.set(`Nothing was sent. Changed since you reviewed it: ${changes.join(', ')}. Your entries are kept; review the current records, then record again.`);return false;}
+    if(this.blockingEarlier())return false;
+    next={...next,expected_binding:fresh.binding};this.fields(kind,next,fresh,stock,true);
+    const sent=await this.send(kind,next,fresh,epoch,attempt===0);
+    if(sent!=='renew')return sent;
+   }
+  }catch(error){if(epoch===this.epoch)this.fail(error);return false;}finally{if(epoch===this.epoch)this.busy.set(false);}
+ }
+ /** Reads the stock pages again until the chosen batch is found, for a reservation's current selection binding. */
+ private async findStock(c:T.B2Context,lotId:string,epoch:number){let items:StockRow[]=[],page:T.B2StockOptions|null=null,cursor:string|undefined;
+  for(let n=0;n<STOCK_PAGES;n++){const p=await this.api.stock(this.id,c.approved.policy.program_key,c.approved.item_id,cursor,this.controller.signal);if(epoch!==this.epoch)return null;
+   requireOperation(p.contract==='S07-RELIEF-STOCK-OPTIONS-1'&&sameOperationValue(p.actor,this.actor)&&p.complete_page===true&&Array.isArray(p.items)&&!!p.binding&&operationDate(p.valid_until)&&(!page||p.binding===page.binding));
+   items=[...items,...p.items];page={...p,items};if(p.items.some(r=>r.lot_id===lotId)||!p.next_cursor)break;cursor=p.next_cursor;}
+  return page;}
+ /** One dispatch. `'renew'` means the server proved it recorded nothing because the binding renewed while this was in flight. */
+ private async send<K extends T.B2Kind>(kind:K,fields:PhysicalFields<K>,c:T.B2Context,epoch:number,mayRenew:boolean):Promise<boolean|'renew'>{let p:PhysicalPending|null=null,dispatched=false;
+  try{const uuid=crypto.randomUUID(),attempt=crypto.randomUUID(),body={...fields,contract:C,client_uuid:uuid,attempt_id:attempt} as PhysicalCommandMap[K],hash=await assessmentBodyHash(body);if(epoch!==this.epoch)return false;
+   p={namespace:C,environment:this.environment,actor:structuredClone(this.actor!),kind,intake_id:this.id,claim_id:c.current_claim.id,uuid,attempt_id:attempt,request_hash:hash};requireOperation(this.storage.getItem(this.key())===null);this.storage.setItem(this.key(),JSON.stringify(p));requireOperation(this.storage.getItem(this.key())===JSON.stringify(p));this.pending.set(p);this.original.set(null);dispatched=true;
    const result=await this.api.command(this.id,kind,body);if(epoch!==this.epoch)return false;this.accept(result,p,fields,c);return true;
-  }catch(error){if(epoch===this.epoch){if(dispatched&&p&&this.proof(error,p)){try{this.remove(p);}catch(storageError){this.storageError.set(true);this.fail(storageError);return false;}}else if(p&&!dispatched)this.storageError.set(true);this.fail(error);}return false;}finally{if(epoch===this.epoch)this.busy.set(false);}
+  }catch(error){if(epoch===this.epoch){if(dispatched&&p&&this.proof(error,p)){try{this.remove(p);}catch(storageError){this.storageError.set(true);this.fail(storageError);return false;}if(mayRenew&&error instanceof ApiError&&error.code==='PHYSICAL_CHANGED')return 'renew';}else if(p&&!dispatched)this.storageError.set(true);this.fail(error);}return false;}
  }
  private proof(error:unknown,p:PhysicalPending){const r=error instanceof ApiError?(error.details as {rejection?:T.B2Rejection})?.rejection:null;return error instanceof ApiError&&[400,403,404,409,422].includes(error.status)&&r?.namespace===C&&r.kind===p.kind&&r.client_uuid===p.uuid&&r.attempt_id===p.attempt_id&&r.actor_user_id===p.actor.user_id&&r.acting_person_id===p.actor.person_id&&sameOperationValue(r.target,{intake_id:p.intake_id,claim_id:p.claim_id})&&r.request_hash===p.request_hash&&r.invocation==='rejected_no_commit'&&r.original_uuid==='not_resolved_by_this_proof'&&r.first_dispatch_only===true;}
  private remove(p:PhysicalPending){requireOperation(this.storage.getItem(this.key())===JSON.stringify(p));this.storage.removeItem(this.key());requireOperation(this.storage.getItem(this.key())===null);this.pending.set(null);}

@@ -1,4 +1,4 @@
-<main class="transfer-page">
+<div class="transfer-page">
   <header class="page-heading"><div><p class="eyebrow">MILAGROS / Recorded evacuation stays</p><h1>Receiving inbox</h1><p>Review transfers to your explicitly assigned receiving centres. A reservation is not an arrival.</p></div><nav aria-label="Receiving navigation"><a routerLink="/sakuna/evacuee-monitoring/registry">Family registry</a></nav></header>
   @if(!enabled){<p class="notice" role="status">Receiving records are unavailable in this environment.</p>}
   @else if(!canView()){<p class="notice" role="status">Use your own authorized staff account to view receiving records.</p>}
@@ -20,4 +20,4 @@
       }
     }
   }
-</main>
+</div>

@@ -1,4 +1,4 @@
-import {Component,DestroyRef,ViewChild,computed,effect,inject,input,signal,untracked} from '@angular/core';
+import {Component,DestroyRef,ElementRef,Injector,ViewChild,computed,effect,inject,input,signal,untracked} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {ActivatedRoute,RouterLink} from '@angular/router';
 import {toSignal} from '@angular/core/rxjs-interop';
@@ -10,6 +10,7 @@ import {ReliefPhysicalEditor,physicalRecordLabels} from '../relief-physical-edit
 import type {PhysicalEditorIntent} from '../relief-physical-editor';
 import {reliefReferenceValid} from '../../core/relief-qr';
 import type {DistributionReference,ReliefQrResolution} from '../../core/relief-qr';
+import {revealAlert} from '../reveal-alert';
 
 @Component({selector:'app-live-relief-physical',imports:[RouterLink,DatePipe,ReliefPhysicalEditor],template:`
 <nav aria-label="Relief workflow"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Submitted need</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Approval record</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Coverage register</a> · <a routerLink="/sakuna/relief-and-logistics/stock-ledger">Stock ledger</a></nav>
@@ -32,7 +33,7 @@ export class ReliefPhysicalPage{
  readonly canView=computed(()=>!!this.access.signedIn()&&this.access.signedIn()?.id===this.access.current().id&&!this.access.viewingAs()&&canOpenSub(this.access.current(),'sakuna','relief-and-logistics')&&can(this.access.current(),'sakuna','Relief & logistics','View'));
  readonly model=new ReliefPhysicalModel(inject(ReliefPhysicalApi),{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},this.config.baseUrl??'unconfigured');
  readonly pendingElsewhere=computed(()=>!!this.model.pending()&&this.model.pending()!.intake_id!==this.id());
- @ViewChild(ReliefPhysicalEditor)private editor?:ReliefPhysicalEditor;
+ @ViewChild(ReliefPhysicalEditor)private editor?:ReliefPhysicalEditor;private readonly host=inject<ElementRef<HTMLElement>>(ElementRef);private readonly injector=inject(Injector);
  constructor(){effect(()=>{const allowed=this.canView(),id=this.id(),binding=JSON.stringify([this.access.signedIn(),this.access.current(),this.access.viewingAs(),this.access.scopeFilter()]);untracked(()=>{void binding;this.model.destroy();if(allowed&&this.enabled)void this.model.initialize(this.access.current().id,id);});});inject(DestroyRef).onDestroy(()=>this.model.destroy());}
  refresh(){if(!this.canView()||!this.enabled)return;if(this.model.context()&&!this.model.pending())void this.model.refresh();else void this.model.initialize(this.access.current().id,this.id());}
  async dispatch(intent:PhysicalEditorIntent){if(!this.canView()||!this.enabled||this.pendingElsewhere())return;
@@ -43,9 +44,9 @@ export class ReliefPhysicalPage{
     if(!reference||!reliefReferenceValid(reference.reference)||!Number.isSafeInteger(reference.reference_version)||reference.reference_version<1||!recipient||!context?.recipients.some(r=>r.member_id===recipient.member_id&&r.identity_fingerprint===recipient.identity_fingerprint)||intent.kind==='receive'&&(intent.fields.recipient.member_id!==recipient.member_id||intent.fields.recipient.identity_fingerprint!==recipient.identity_fingerprint)){
      this.lookupError.set('The current QR-linked recipient does not match this physical action. Recheck the reference and verify the actual recipient. No command was sent.');return;
     }
-    const ok=await this.model.command(intent.kind,{...intent.fields,distribution_reference:{...reference}});if(ok)this.editor?.acknowledgeRecorded();return;
+    const ok=await this.model.command(intent.kind,{...intent.fields,distribution_reference:{...reference}});if(ok)this.editor?.acknowledgeRecorded();else revealAlert(this.host,this.injector);return;
    }
-   const ok=await this.model.command(intent.kind,intent.fields);if(ok)this.editor?.acknowledgeRecorded();return;
+   const ok=await this.model.command(intent.kind,intent.fields);if(ok)this.editor?.acknowledgeRecorded();else revealAlert(this.host,this.injector);return;
   }
   switch(intent.kind){case 'refresh':case 'compare':this.refresh();break;case 'stock':await this.model.refreshStock();break;case 'stock_more':await this.model.loadStock(true);break;case 'history':await this.model.loadHistory();break;case 'recover':await this.model.recover();break;}
  }
