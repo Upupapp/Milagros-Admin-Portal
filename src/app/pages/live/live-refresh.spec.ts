@@ -92,4 +92,30 @@ describe('live updates strip', () => {
     f.componentRef.setInput('failing', true); f.detectChanges();
     expect(el.textContent).toContain('Could not update automatically; showing what was read at 9:05 AM');
   });
+  it('keeps the live region rendered while empty (hidden only visually) so the badge is announced when it appears', () => {
+    TestBed.configureTestingModule({ imports: [LiveUpdates] });
+    const f = TestBed.createComponent(LiveUpdates); f.detectChanges();
+    document.body.appendChild(f.nativeElement);
+    const region = (f.nativeElement as HTMLElement).querySelector<HTMLElement>('[role=status]')!;
+    expect(region).not.toBeNull();
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    expect(getComputedStyle(region).display).not.toBe('none');
+    expect(region.classList.contains('empty')).toBe(true);
+    f.componentRef.setInput('fresh', '1 new incident since you looked'); f.detectChanges();
+    expect(region.classList.contains('empty')).toBe(false);
+    expect(region.textContent).toContain('1 new incident since you looked');
+    f.nativeElement.remove();
+  });
+  it('moves focus to the strip when Mark as seen removes itself, not to the page body', () => {
+    TestBed.configureTestingModule({ imports: [LiveUpdates] });
+    const f = TestBed.createComponent(LiveUpdates);
+    document.body.appendChild(f.nativeElement);
+    f.componentRef.setInput('fresh', '2 new since you looked'); f.detectChanges();
+    f.componentInstance.seen.subscribe(() => { f.componentRef.setInput('fresh', ''); });
+    const button = (f.nativeElement as HTMLElement).querySelector('button')!;
+    button.focus(); button.click(); f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('button')).toBeNull();
+    expect(document.activeElement).toBe((f.nativeElement as HTMLElement).querySelector('.live-updates'));
+    f.nativeElement.remove();
+  });
 });

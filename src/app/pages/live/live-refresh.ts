@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, ElementRef, computed, input, output, viewChild } from '@angular/core';
 
 /**
  * Staff work pages re-read themselves so new work shows up without a reload (P1-PRE-05, IG-40): the Command &
@@ -129,22 +129,29 @@ export function newSince(seen: ReadonlySet<string>, now: readonly string[]): str
 
 /**
  * The strip under a page heading: "3 new since you looked" with Mark as seen, and when the page last checked.
- * Only the badge is a live region, so the clock ticking over is not read out every half minute.
+ * Only the badge is a live region, so the clock ticking over is not read out every half minute. The region is always
+ * rendered (only visually collapsed while empty) so screen readers already track it when the badge appears. Mark as
+ * seen removes its own button, so focus moves to the strip rather than dropping to the page.
  */
 @Component({
   selector: 'app-live-updates',
   template: `
-    <div class="live-updates">
-      <span role="status" aria-live="polite" class="badge-slot">
+    <div class="live-updates" #strip tabindex="-1" aria-label="Automatic updates">
+      <span role="status" aria-live="polite" class="badge-slot" [class.empty]="!fresh()">
         @if (fresh()) { <span class="pill tone-gold new-badge">{{ fresh() }}</span> }
       </span>
-      @if (fresh()) { <button type="button" class="btn small" (click)="seen.emit()">Mark as seen</button> }
+      @if (fresh()) { <button type="button" class="btn small" (click)="markSeen()">Mark as seen</button> }
       <span class="muted">{{ status() }}</span>
     </div>
   `,
-  styles: [`:host{display:block}.live-updates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}.badge-slot:empty{display:none}`],
+  styles: [`:host{display:block}.live-updates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}.live-updates:focus{outline:none}.live-updates:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.badge-slot.empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`],
 })
 export class LiveUpdates {
+  private readonly strip = viewChild.required<ElementRef<HTMLElement>>('strip');
+  protected markSeen() {
+    this.seen.emit();
+    this.strip().nativeElement.focus();
+  }
   /** The badge text, e.g. "3 new since you looked"; empty hides the badge and the button. */
   readonly fresh = input('');
   /** When the last quiet read finished (ISO), or null before the first. */
