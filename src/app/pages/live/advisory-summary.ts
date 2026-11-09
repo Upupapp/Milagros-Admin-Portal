@@ -110,8 +110,15 @@ export class AdvisorySummary {
   });
   /** The level split is drawn only when both stores were read: a store not in access would be a hidden slice. */
   readonly levelNote = computed(() => (this.m() && this.l() ? '' : 'Not drawn: ' + (this.m() || this.l() ? 'part of the advisories is not in your access' : 'not in your access') + ', so the split would hide it.'));
-  /** Levels in their fixed order (Info, Warning, Danger), so each keeps its colour. */
-  readonly levelSplit = computed(() => { const by = Object.fromEntries(this.levelRows().map((r) => [r.key, r.value])); return ['info', 'warning', 'danger'].map((k) => ({ key: k, label: LEVEL[k], value: by[k] ?? 0 })); });
+  /**
+   * Levels in a fixed order, each with a fixed token colour that does not suggest the wrong severity: Info the blue,
+   * Warning the gold, Danger the darkest neutral (the strongest contrast). The level names carry the meaning.
+   */
+  readonly levelSplit = computed(() => {
+    const by = Object.fromEntries(this.levelRows().map((r) => [r.key, r.value]));
+    const tone: Record<string, string> = { info: 'var(--processing)', warning: 'var(--gold-600)', danger: 'var(--slate)' };
+    return ['info', 'warning', 'danger'].map((k) => ({ key: k, label: LEVEL[k], value: by[k] ?? 0, tone: tone[k] }));
+  });
   readonly levelFallback = computed(() => (this.levelRows().map((r) => r.label + ' ' + r.value).join(' · ') || 'No advisories created in this range') + '.');
   readonly audienceRows = computed(() => barRows(this.m()?.by_audience, (k) => AUDIENCE[k] ?? k));
   readonly trend = computed(() => {

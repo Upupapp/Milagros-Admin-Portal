@@ -42,7 +42,8 @@ import { manilaDate } from '../../core/residents-api';
 export class BarList {
   readonly caption = input.required<string>();
   readonly unit = input('');
-  readonly rows = input<{ key: string; label: string; value: number }[]>([]);
+  /** A row may fix its own token colour (`tone`), e.g. advisory levels; otherwise its place in the order decides. */
+  readonly rows = input<{ key: string; label: string; value: number; tone?: string }[]>([]);
   /** Rows drawn; the rest are summed in one line (never a silent cut). */
   readonly limit = input(8);
   readonly empty = input('Nothing recorded in this range.');
@@ -128,7 +129,7 @@ export interface DonutSlice { key: string; label: string; value: number; pct: nu
  * With five or more parts the three biggest keep their names and the rest fold into "Other", which lists what it holds.
  * Returns null when a donut would mislead: fewer than three parts (a number or a meter says it better) or an empty whole.
  */
-export function donutSlices(rows: { key: string; label: string; value: number }[]): DonutSlice[] | null {
+export function donutSlices(rows: { key: string; label: string; value: number; tone?: string }[]): DonutSlice[] | null {
   const tones = ['var(--brand)', 'var(--gold-600)', 'var(--processing)', 'var(--slate)'];
   const parts = rows.map((r, i) => ({ ...r, at: i })).filter((r) => r.value > 0);
   const total = parts.reduce((n, r) => n + r.value, 0);
@@ -145,7 +146,7 @@ export function donutSlices(rows: { key: string; label: string; value: number }[
     let t = r.at < 3 && !used.has(r.at) ? r.at : [0, 1, 2, 3].find((i) => !used.has(i))!;
     if (tail.length && t === 3) t = [0, 1, 2].find((i) => !used.has(i)) ?? 3;
     used.add(t);
-    return { key: r.key, label: r.label, value: r.value, tone: tones[t] };
+    return { key: r.key, label: r.label, value: r.value, tone: r.tone ?? tones[t] };
   });
   if (tail.length) slices.push({ key: '_other', label: 'Other', value: tail.reduce((n, r) => n + r.value, 0), tone: tones[3], members: tail.map((r) => ({ label: r.label, value: r.value })) });
   // Largest remainder: floor every share, then give the leftover points to the biggest remainders.

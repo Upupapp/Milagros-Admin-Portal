@@ -214,3 +214,21 @@ describe('Sakuna v2 §3 Advisories summary', () => {
     expect(t).toContain('Not recorded, so not shown: scheduled publication, advisory category, and confirmed delivery.');
   });
 });
+
+describe('Sakuna v2 §3 Advisories by level: colours that do not suggest the wrong severity', () => {
+  it('gives Info the blue, Warning the gold and Danger the darkest neutral, whatever their counts', async () => {
+    const data: AdvisoryAnalytics = {
+      contract: 'sakuna-analytics-advisories-v1', range: { from: '2026-08-13', to: '2026-11-10' },
+      managed: ok({ created_in_range: 2, by_state: { Published: 2 }, by_level: { info: 0, warning: 1, danger: 1 }, by_audience: { municipality_public: 2 }, in_effect_now: 2, expired_published: 0, published_trend: { bucket: 'day', points: [] } }),
+      legacy: ok({ created_in_range: 3, by_status: { Draft: 3 }, by_level: { info: 1, warning: 0, danger: 2 }, in_effect_now: 0, notices_addressed: 0, published_trend: { bucket: 'day', points: [] } }),
+      not_available: [],
+    };
+    stubs({ advisories: vi.fn().mockResolvedValue(data) });
+    const f = TestBed.createComponent(AdvisorySummary);
+    f.detectChanges();
+    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    const el = f.nativeElement as HTMLElement;
+    const strokes = Array.from(el.querySelectorAll('app-donut svg circle')).map((c) => [c.querySelector('title')!.textContent!.split(':')[0], c.getAttribute('stroke')]);
+    expect(strokes).toEqual([['Info', 'var(--processing)'], ['Warning', 'var(--gold-600)'], ['Danger', 'var(--slate)']]);
+  });
+});

@@ -63,6 +63,9 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   (`lib/theme/app_colors.dart`, `soft_widget.dart`): seal green for actions, links and the current tab; gold only
   as an accent; the app's processing blue only as the "blue" status tone, never as a brand colour. (The live request
   lists still use their own tone map, `requestTone` in `core/services-api.ts`; aligning it with `STATUS_TONE` is open.)
+- Charts (Sakuna donuts, `pages/live/sakuna-charts.ts`) may use `--processing` blue as the third slice colour, after
+  brand green and `--gold-600`, with `--slate` for "Other": every slice is named with its count and share beside it, so
+  the blue is never a status cue there.
 - Each page opens on the green banner (`--banner`). Depth is the app's soft, green-tinted shadow (`--shadow-*`).
 
 ## Page rules (owner, 2026-10-03)
