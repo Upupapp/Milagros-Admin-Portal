@@ -32,8 +32,48 @@ export interface BroadcastProgress { status: 'queued' | 'sending' | 'done' | 'ca
 
 export const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
 export const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone', muted: 'Turned off by resident', paused: 'Held (template paused)' };
-/** The Reached line: "4 residents · 4 have no phone". */
-const REACHED_WORDS: Record<string, string> = { sent: 'sent to a phone', no_device: 'have no phone', muted: 'turned it off', paused: 'held (template paused)', failed: 'failed' };
+/** The phone part of Reached: "3 sent to a phone, 3 have no phone". */
+const REACHED_WORDS: Record<string, string> = { sent: 'sent to a phone', no_device: 'have no phone', muted: 'phone alert turned off', paused: 'held (template paused)', failed: 'failed' };
+
+/**
+ * Who a broadcast reaches, per category, as the server decides it (backend `notifications/notifier.ts`; IG-42).
+ * The audience is every resident app account in the barangays (not blocked).
+ * - Balita and Events are opt-in channels: a resident who has not turned the channel on is skipped entirely, with no
+ *   app inbox item and no phone alert. The server counts them as `progress.skipped`.
+ * - Advisories (Information or Warning) go to everyone's app inbox. A resident who turned off General advisories
+ *   still gets the inbox item, but their phone is not alerted (delivery `muted`).
+ * The UI only reports this; who receives what is server policy (defaults: Q-39).
+ */
+export const OPT_IN_CATEGORIES: readonly string[] = ['balita', 'events'];
+/** Each category's setting as the resident app names it (mobile `notificationChannelLabels`). */
+export const CHANNEL_SETTING: Record<string, string> = { advisories: 'General advisories', balita: 'Balita', events: 'Events' };
+
+/** The confirm dialog's sentence for a category; `where` is "the whole LGU" or "Brgy. …", `when` is " now" or " on …". */
+export function confirmText(category: string, title: string, where: string, when: string): string {
+  const setting = CHANNEL_SETTING[category] ?? category;
+  if (OPT_IN_CATEGORIES.includes(category)) {
+    return `"${title}" goes${when} only to residents in ${where} who turned on ${setting} notices in the app. Everyone else is skipped: it does not appear in their app inbox and their phone is not alerted. The list shows how many were skipped.`;
+  }
+  return `"${title}" goes${when} to the app inbox of every resident with an app account in ${where}. Residents who turned off ${setting} in the app still get it in their inbox, but their phone is not alerted.`;
+}
+
+/**
+ * The Reached line once a broadcast is out: residents whose inbox got it, then the ones skipped and failed, from the
+ * server's `progress` ("1 resident reached · 10 skipped (Balita notices off)"). Older replies without progress fall back
+ * to `recipients`.
+ */
+export function reachedText(b: Broadcast): string {
+  const p = b.progress;
+  const sent = p ? p.sent : b.recipients;
+  const parts = [sent + (sent === 1 ? ' resident reached' : ' residents reached')];
+  if (p?.skipped) parts.push(`${p.skipped} skipped (${OPT_IN_CATEGORIES.includes(b.category) ? (CHANNEL_SETTING[b.category] ?? b.category) + ' notices off' : 'opted out'})`);
+  if (p?.failed) parts.push(`${p.failed} failed`);
+  return parts.join(' · ');
+}
+/** What happened on residents' phones, from the delivery log counts: "3 sent to a phone, 3 have no phone". */
+export function phoneText(d: Delivery): string {
+  return Object.entries(d).filter(([, n]) => n).map(([k, n]) => n + ' ' + (REACHED_WORDS[k] ?? k)).join(', ');
+}
 
 /** "4 Oct 2026, 9:05 PM" in Manila time. */
 export function manilaDateTime(iso: string | null | undefined): string {
@@ -61,11 +101,11 @@ export function isActive(b: Broadcast, now = Date.now()): boolean {
   if (b.progress) return (b.progress.status === 'queued' || b.progress.status === 'sending') && due;
   return b.status === 'Scheduled' && due;
 }
-/** "45% · 90 of 200 done · 2 failed" while sending; done counts every resident handled, as the percent does. */
+/** "45% · 90 of 200 done · 30 skipped · 2 failed" while sending; done counts every resident handled, as the percent does. */
 export function progressText(p: BroadcastProgress | undefined): string {
   if (!p || p.status === 'done' || p.status === 'cancelled') return '';
   if (!p.total) return p.status === 'queued' ? 'Waiting to start' : 'Starting';
-  return `${p.percent}% · ${p.total - p.pending} of ${p.total} done` + (p.failed ? ` · ${p.failed} failed` : '');
+  return `${p.percent}% · ${p.total - p.pending} of ${p.total} done` + (p.skipped ? ` · ${p.skipped} skipped` : '') + (p.failed ? ` · ${p.failed} failed` : '');
 }
 const PHASE_TONE: Record<string, string> = { Scheduled: 'blue', Sending: 'gold', Sent: 'green', Cancelled: 'slate' };
 export const deliveredTotal = (d: Delivery) => Object.values(d).reduce((a: number, n) => a + (n ?? 0), 0);
@@ -105,7 +145,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
                   <td>{{ audienceText(b) }}</td>
                   <td class="nowrap"><span [class]="'pill tone-' + tone(b)">{{ phase(b) }}</span></td>
                   <td class="nowrap">{{ whenText(b) }}</td>
-                  <td>{{ reached(b) }}</td>
+                  <td>{{ reached(b) }}@if (phones(b); as ph) { <div class="muted small">Phones: {{ ph }}</div> }</td>
                   <td class="nowrap">
                     <a class="btn small" [routerLink]="['/notifications/delivery-log']" [queryParams]="{ broadcast: b.id }">Delivery log</a>
                     @if (b.status === 'Scheduled' && canSend()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="cancelling.set(b)">{{ phase(b) === 'Sending' ? 'Stop sending' : 'Cancel' }}</button> }
@@ -114,7 +154,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
               }
             </tbody>
           </table></div>
-          <p class="muted small">"Reached" counts residents notified so far and what happened on their phones. While a broadcast is sending, it shows how far it has got.</p>
+          <p class="muted small">"Reached" counts residents whose app inbox got the notice. "Skipped" counts residents who have not turned on Balita or Events notices: those broadcasts do not reach them at all. "Phones" says what happened on residents' phones. While a broadcast is sending, it shows how far it has got.</p>
         }
       </section>
       <aside class="card side stack" aria-labelledby="new-h">
@@ -124,6 +164,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
           <label class="field">Title<input type="text" maxlength="120" [value]="title()" (input)="title.set($any($event.target).value)" /></label>
           <label class="field">Message<textarea rows="4" maxlength="1000" [value]="body()" (input)="body.set($any($event.target).value)"></textarea></label>
           <label class="field">Shown under<select [value]="cat()" (change)="cat.set($any($event.target).value)">@for (c of cats; track c[0]) { <option [value]="c[0]" [selected]="c[0] === cat()">{{ c[1] }}</option> }</select></label>
+          <p class="muted" role="note">{{ optIn() ? 'Only residents who turned on ' + setting() + ' notices in the app get this. Everyone else is skipped.' : 'Every resident with an app account gets this in their app inbox.' }}</p>
           <label class="field">Kind<select [value]="level()" (change)="level.set($any($event.target).value)"><option value="info" [selected]="level() === 'info'">Information</option><option value="warning" [selected]="level() === 'warning'">Warning</option></select></label>
           <fieldset class="edit"><legend>Who gets it</legend>
             <label class="opt"><input type="radio" name="aud" [checked]="whole()" (change)="whole.set(true)" /> The whole LGU</label>
@@ -142,7 +183,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     </div>
     @if (confirming()) {
       <app-confirm-dialog [title]="now() ? 'Send this broadcast now?' : 'Schedule this broadcast?'" [confirmLabel]="now() ? 'Send now' : 'Schedule'" [busy]="busy()" (confirm)="send()" (cancel)="confirming.set(false)">
-        <p>"{{ title().trim() }}" goes to every resident in {{ whole() ? 'the whole LGU' : 'Brgy. ' + chosen().join(', ') }}{{ now() ? ' now' : ' on ' + atText() }}. Residents who turned off {{ cats[catIndex()][1] }} notices still see it in their app inbox.</p>
+        <p>{{ confirmSentence() }}</p>
       </app-confirm-dialog>
     }
     @if (cancelling(); as b) {
@@ -195,7 +236,9 @@ export class LiveBroadcasts {
     const me = this.access.current();
     return !!me && (me.superAdmin || can(me, 'notifications', 'Broadcasts', 'Send'));
   });
-  protected readonly catIndex = computed(() => Math.max(0, this.cats.findIndex((c) => c[0] === this.cat())));
+  protected readonly optIn = computed(() => OPT_IN_CATEGORIES.includes(this.cat()));
+  protected readonly setting = computed(() => CHANNEL_SETTING[this.cat()] ?? this.cat());
+  protected readonly confirmSentence = computed(() => confirmText(this.cat(), this.title().trim(), this.whole() ? 'the whole LGU' : 'Brgy. ' + this.chosen().join(', '), this.now() ? ' now' : ' on ' + this.atText()));
   protected readonly formProblem = computed(() => {
     if (this.title().trim().length < 3) return 'Write a title of at least 3 characters.';
     if (this.body().trim().length < 3) return 'Write a message of at least 3 characters.';
@@ -279,10 +322,10 @@ export class LiveBroadcasts {
   protected reached(b: Broadcast) {
     if (b.status === 'Cancelled' && !b.recipients) return 'Nobody';
     if (phaseOf(b) === 'Scheduled') return 'Not sent yet';
-    const going = progressText(b.progress);
-    if (going) return going;
-    const parts = Object.entries(b.delivery).filter(([, n]) => n).map(([k, n]) => n + ' ' + (REACHED_WORDS[k] ?? k));
-    return b.recipients + (b.recipients === 1 ? ' resident' : ' residents') + (parts.length ? ' · ' + parts.join(', ') : '');
+    return progressText(b.progress) || reachedText(b);
+  }
+  protected phones(b: Broadcast) {
+    return phaseOf(b) === 'Scheduled' ? '' : phoneText(b.delivery);
   }
   protected atText = () => (this.at() ? manilaDateTime(manilaToIso(this.at())) : '');
   protected flip(b: string) {
