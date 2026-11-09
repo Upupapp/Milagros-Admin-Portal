@@ -2,7 +2,7 @@ import { Component, DestroyRef, effect, inject, input, signal, untracked } from 
 import { FILE_COPY, FileMeta, FilesApi, fileKind, fileName, fileProblem, fileSize, fileType, sampleFiles } from '../../core/files-api';
 import { ApiError } from '../../core/api-client';
 import { Icon } from '../../core/ui';
-import { activationLeft, openInNewTab } from '../../core/new-tab';
+import { OriginalViewer, ViewerHandle } from '../../core/original-viewer';
 
 interface Row {
   id: string;
@@ -17,8 +17,6 @@ interface Row {
   opening: boolean;
   /** An in-memory object URL of an image being previewed (never the signed link). */
   preview: string | null;
-  /** A PDF read after the click's activation ran out: opened by the next press, within {@link BLOB_KEEP_MS}. */
-  ready: string | null;
 }
 
 /**
@@ -89,6 +87,9 @@ let nextId = 0;
 })
 export class RequestFiles {
   private readonly files = inject(FilesApi);
+  private readonly viewer = inject(OriginalViewer);
+  /** Viewer tabs opened for PDFs still being read: told the read failed if this list goes away first. */
+  private readonly handles = new Set<ViewerHandle>();
   /** The request's `file_ids` for this requirement. */
   readonly fileIds = input<string[]>([]);
   /** The requirement label (names the list; in sample mode it picks the placeholder). */
@@ -107,6 +108,8 @@ export class RequestFiles {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.abort.abort();
+      for (const h of this.handles) h.fail();
+      this.handles.clear();
       for (const t of this.timers) clearTimeout(t);
       this.timers.clear();
       for (const u of this.urls) URL.revokeObjectURL(u);
@@ -135,14 +138,13 @@ export class RequestFiles {
     for (const [id, r] of before) {
       if (unique.includes(id)) continue;
       if (r.preview) this.revoke(r.preview);
-      if (r.ready) this.revoke(r.ready);
     }
     this.rows.set(unique.map((id) => before.get(id) ?? this.row(id, null)));
     for (const id of unique) if (!before.has(id)) void this.details(id);
   }
 
   private row(id: string, meta: FileMeta | null): Row {
-    return { id, meta, loading: !meta, retry: null, problem: '', note: '', opening: false, preview: null, ready: null };
+    return { id, meta, loading: !meta, retry: null, problem: '', note: '', opening: false, preview: null };
   }
 
   private patch(id: string, change: Partial<Row>) {
@@ -174,8 +176,9 @@ export class RequestFiles {
 
   /**
    * Opens one file on request: a new signed link every time, bytes held in memory only. The file is read first and
-   * then handed to the browser, so a PDF tab is opened with `noopener` (see {@link openInNewTab}) and never shares
-   * this tab's session.
+   * then handed to the browser. A PDF opens in the portal's original viewer (see {@link OriginalViewer}): a noopener
+   * tab opened on the press, which gets the bytes once read, never shares this tab's session, and clears itself on
+   * sign-out.
    */
   protected async open(f: Row, index: number) {
     const now = this.rows().find((r) => r.id === f.id);
@@ -188,30 +191,25 @@ export class RequestFiles {
       this.patch(f.id, { preview: null, problem: '', retry: null });
       return;
     }
-    // A PDF already read and waiting for a press: this press is a fresh activation, so the tab opens now.
-    if (kind === 'pdf' && now.ready) {
-      const url = now.ready;
-      this.patch(f.id, { ready: null });
-      this.handOver(f.id, url, () => openInNewTab(url), FILE_COPY.pdfOpened);
-      return;
-    }
     this.patch(f.id, { opening: true, problem: '', retry: null, note: '' });
+    // The viewer tab opens now, inside the press; it shows the PDF once it is read.
+    const handle = kind === 'pdf' ? this.viewer.open() : null;
+    if (handle) this.handles.add(handle);
     try {
       let blob = await this.files.bytes(f.id, this.abort.signal);
       if (this.destroyed) return;
       // The server sends the stored type; a PDF is pinned to it so the browser's own viewer always takes it.
       if (kind === 'pdf' && blob.type !== 'application/pdf') blob = new Blob([blob], { type: 'application/pdf' });
+      if (handle) {
+        this.handles.delete(handle);
+        handle.deliver({ mime: 'application/pdf', name, bytes: await blob.arrayBuffer() });
+        this.patch(f.id, { note: FILE_COPY.pdfOpened });
+        return;
+      }
       const url = URL.createObjectURL(blob);
       this.urls.add(url);
       if (kind === 'image') this.patch(f.id, { preview: url });
-      else if (kind === 'pdf') {
-        if (activationLeft()) this.handOver(f.id, url, () => openInNewTab(url), FILE_COPY.pdfOpened);
-        else {
-          // The read outlasted the click's permission to open a tab, so opening now would be blocked. Ask for a press.
-          this.patch(f.id, { ready: url, note: FILE_COPY.pdfReady });
-          this.later(url, () => this.clearReady(f.id, url));
-        }
-      } else {
+      else {
         this.handOver(f.id, url, () => {
           const a = document.createElement('a');
           a.href = url;
@@ -223,6 +221,10 @@ export class RequestFiles {
         }, '');
       }
     } catch (e) {
+      if (handle) {
+        this.handles.delete(handle);
+        handle.fail();
+      }
       if (this.destroyed || (e as Error)?.name === 'AbortError') return;
       this.patch(f.id, { problem: fileProblem(e), retry: this.passing(e) ? 'open' : null });
     } finally {
@@ -235,10 +237,6 @@ export class RequestFiles {
     go();
     this.patch(id, { note });
     this.later(url);
-  }
-
-  private clearReady(id: string, url: string) {
-    if (this.rows().find((r) => r.id === id)?.ready === url) this.patch(id, { ready: null, note: '' });
   }
 
   /** Revokes an object URL after {@link BLOB_KEEP_MS}: long enough for the tab or the download to read it. */

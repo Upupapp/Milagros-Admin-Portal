@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../core/api-client';
 import { FILE_COPY, FilesApi, FileMeta } from '../../core/files-api';
+import { OriginalFile, OriginalViewer } from '../../core/original-viewer';
 import { until } from '../../../testing/until';
 import { BLOB_KEEP_MS, RequestFiles } from './request-files';
 
@@ -31,7 +32,10 @@ function setup(ids: string[], opts: { sample?: boolean; meta?: (id: string) => P
     // The server's type is left off on purpose: a PDF must still reach the tab as application/pdf.
     bytes: vi.fn(async (id: string) => new Blob(['SAMPLE DOCUMENT'], { type: META[id]?.mime === 'image/jpeg' ? 'image/jpeg' : '' })),
   };
-  TestBed.configureTestingModule({ providers: [{ provide: FilesApi, useValue: files }] });
+  // The original viewer (I-15) is faked here: its handshake is covered in core/original-viewer.spec.ts.
+  const handles: { nonce: string; deliver: ReturnType<typeof vi.fn>; fail: ReturnType<typeof vi.fn> }[] = [];
+  const viewer = { open: vi.fn(() => { const h = { nonce: 'n' + handles.length, deliver: vi.fn((_f: OriginalFile) => {}), fail: vi.fn() }; handles.push(h); return h; }) };
+  TestBed.configureTestingModule({ providers: [{ provide: FilesApi, useValue: files }, { provide: OriginalViewer, useValue: viewer }] });
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.ids.set(ids);
   fixture.detectChanges();
@@ -39,7 +43,7 @@ function setup(ids: string[], opts: { sample?: boolean; meta?: (id: string) => P
   const el = fixture.nativeElement as HTMLElement;
   const tick = () => fixture.detectChanges();
   const button = (text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
-  return { fixture, el, files, tick, button };
+  return { fixture, el, files, tick, button, viewer, handles };
 }
 
 const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => (resolve = r)); return { promise, resolve }; };
@@ -143,40 +147,47 @@ describe('request files', () => {
     expect(b.getAttribute('aria-disabled')).toBe('false');
   });
 
-  it('reads the PDF first, then opens it with noopener in a new tab, never sharing this tab', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { el, files, tick, button } = setup([PDF]);
-    const settle = async (ok: () => boolean) => { for (let n = 0; n < 200 && !ok(); n++) { await vi.advanceTimersByTimeAsync(10); tick(); } expect(ok()).toBe(true); };
-    await settle(() => !!button('Open PDF'));
-    button('Open PDF')!.click();
-    await settle(() => anchors.length > 0);
-    expect(open).not.toHaveBeenCalled();
-    expect(files.bytes).toHaveBeenCalledWith(PDF, expect.anything());
-    expect(anchors[0]).toEqual({ href: made[0].url, target: '_blank', rel: 'noopener noreferrer', download: '' });
-    expect(made[0].type).toBe('application/pdf');
-    expect(el.textContent).toContain(FILE_COPY.pdfOpened);
-    expect(revoked).toEqual([]);
-    await vi.advanceTimersByTimeAsync(BLOB_KEEP_MS);
-    expect(revoked).toEqual([made[0].url]);
-  });
-
-  it('waits for one more press when the read outlasted the click, instead of opening a blocked tab', async () => {
-    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { userActivation: { isActive: false } }));
-    const { el, files, tick, button } = setup([PDF]);
+  it('opens the original viewer on the press, then hands it the PDF, never a blob tab sharing this session', async () => {
+    const { fixture, el, files, tick, button, viewer, handles } = setup([PDF]);
+    const slow = deferred<Blob>();
+    files.bytes.mockReturnValueOnce(slow.promise);
     await until(() => !!button('Open PDF'), tick);
     button('Open PDF')!.click();
-    await until(() => el.textContent!.includes(FILE_COPY.pdfReady), tick);
+    expect(viewer.open).toHaveBeenCalledOnce();
+    expect(handles[0].deliver).not.toHaveBeenCalled();
+    slow.resolve(new Blob(['SAMPLE DOCUMENT'], { type: '' }));
+    await until(() => el.textContent!.includes(FILE_COPY.pdfOpened), tick);
+    const sent = handles[0].deliver.mock.calls[0][0] as OriginalFile;
+    expect(sent.mime).toBe('application/pdf');
+    expect(sent.name).toBe('Synthetic indigency.pdf');
+    expect(new TextDecoder().decode(sent.bytes)).toBe('SAMPLE DOCUMENT');
+    expect(files.bytes).toHaveBeenCalledWith(PDF, expect.anything());
     expect(anchors).toEqual([]);
-    button('Open PDF')!.click();
-    tick();
-    expect(anchors.map((a) => [a.href, a.target, a.rel])).toEqual([[made[0].url, '_blank', 'noopener noreferrer']]);
-    expect(files.bytes).toHaveBeenCalledTimes(1);
-    expect(el.textContent).toContain(FILE_COPY.pdfOpened);
+    expect(made).toEqual([]);
     expect(open).not.toHaveBeenCalled();
+    fixture.componentInstance.show.set(false);
+    tick();
+    expect(handles[0].fail).not.toHaveBeenCalled();
+  });
+
+  it('tells the viewer when the PDF could not be read, and when the list goes away first', async () => {
+    const { fixture, el, files, tick, button, handles } = setup([PDF]);
+    files.bytes.mockRejectedValueOnce(new ApiError(503, 'STORAGE_UNAVAILABLE', 'Synthetic'));
+    await until(() => !!button('Open PDF'), tick);
+    button('Open PDF')!.click();
+    await until(() => el.textContent!.includes(FILE_COPY.storage), tick);
+    expect(handles[0].fail).toHaveBeenCalledOnce();
+    files.bytes.mockReturnValueOnce(new Promise<Blob>(() => {}));
+    await until(() => !!button('Open PDF'), tick);
+    button('Open PDF')!.click();
+    fixture.componentInstance.show.set(false);
+    tick();
+    expect(handles[1].fail).toHaveBeenCalledOnce();
+    expect(handles[1].deliver).not.toHaveBeenCalled();
   });
 
   it('explains a failed open and offers Try again next to it', async () => {
-    const { el, files, tick, button } = setup([PDF]);
+    const { el, files, tick, button, handles } = setup([PDF]);
     files.bytes.mockRejectedValueOnce(new ApiError(503, 'STORAGE_UNAVAILABLE', 'Synthetic'));
     await until(() => !!button('Open PDF'), tick);
     button('Open PDF')!.click();
@@ -186,7 +197,8 @@ describe('request files', () => {
     expect(retry.getAttribute('aria-label')).toBe('Try again: Synthetic indigency.pdf');
     expect(anchors).toEqual([]);
     retry.click();
-    await until(() => anchors.length === 1, tick);
+    await until(() => handles.length === 2 && handles[1].deliver.mock.calls.length === 1, tick);
+    expect(handles[0].fail).toHaveBeenCalledOnce();
     expect(files.bytes).toHaveBeenCalledTimes(2);
     expect(el.querySelector('[role="alert"]')).toBeNull();
   });

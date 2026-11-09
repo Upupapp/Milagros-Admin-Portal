@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Original · Milagros Admin</title>
+  <!-- No inline script or style, so a Content-Security-Policy of script-src 'self'; style-src 'self' allows this
+       page. The ?v= is each file's SHA-256 prefix (scripts/original-viewer.test.mjs checks it): the host caches
+       *.js and *.css for a year, and this page itself is always revalidated. -->
+  <link rel="stylesheet" href="original-viewer.css?v=fccccf75bd2a">
+  <script src="original-viewer.js?v=588727684867" defer></script>
+</head>
+<body>
+  <main>
+    <p id="status" role="status" aria-live="polite">Opening the original from the Milagros portal…</p>
+    <div id="content"></div>
+  </main>
+</body>
+</html>

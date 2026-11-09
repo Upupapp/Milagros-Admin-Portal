@@ -1,0 +1,13 @@
+/* The original viewer (original-viewer.html). The values are the portal's tokens in src/styles.css, repeated here
+   because this page loads none of the app: --ink, --text, --line, --paper, --white, --rose, --rose-50, --brand-700,
+   --s-2/3/4/5, --fs-sm/md, --r-md. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45; color: #1a2336; background: #f4f6fa; }
+main { display: flex; flex-direction: column; gap: 12px; min-height: 100vh; padding: 16px 20px; }
+#status { margin: 0; color: #334155; font-size: 13px; }
+#status.ended { padding: 8px 12px; border-radius: 12px; background: #ffe8e8; color: #b7393d; font-size: 14px; }
+#content { display: flex; flex: 1 1 auto; min-height: 0; }
+#content img { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid #e6ecf5; border-radius: 12px; background: #fff; }
+#content iframe { flex: 1 1 auto; width: 100%; min-height: 80vh; border: 1px solid #e6ecf5; border-radius: 12px; background: #fff; }
+#content a { color: #245500; font-weight: 500; }

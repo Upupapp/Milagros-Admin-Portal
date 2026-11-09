@@ -79,10 +79,8 @@ export const FILE_COPY = {
   removed: 'This file was removed.',
   storage: 'File storage is unavailable, try again.',
   expired: 'The file link expired before it opened. Check the computer clock and try again.',
-  /** Said after handing a PDF to a new tab: with noopener the portal cannot see whether a pop-up blocker stopped it. */
+  /** Said after handing a PDF to its viewer tab: with noopener the portal cannot see whether a pop-up blocker stopped it. */
   pdfOpened: 'The PDF was sent to a new tab. If no tab opened, allow pop-ups for this portal and press Open PDF again.',
-  /** The read took longer than the browser lets a click open a tab: one more press opens it. */
-  pdfReady: 'The PDF is ready. Press Open PDF again to view it in a new tab.',
   sample: 'Sample data: a synthetic placeholder with no file to open.',
 } as const;
 
