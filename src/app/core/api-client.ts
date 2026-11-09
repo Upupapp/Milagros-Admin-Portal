@@ -135,7 +135,7 @@ export function describeError(err: unknown, labels?: FieldLabels): string {
 
 export interface RequestOptions {
   /** Authenticated original evidence shares the JSON client's refresh/denial handling. */
-  responseType?: 'blob';
+  responseType?: 'blob' | 'download';
   /** Query parameters; `undefined` and `null` are left out. */
   query?: Record<string, string | number | boolean | null | undefined>;
   body?: unknown;
@@ -199,6 +199,10 @@ export class ApiClient {
   getBlob(path: string, opts: RequestOptions = {}) {
     return this.request<Blob>('GET', path, { ...opts, responseType: 'blob', headers: { accept: 'application/octet-stream', ...opts.headers } });
   }
+  /** A file download: the bytes plus the response headers (file name, `X-Export-*` counts). Errors are the usual ApiError. */
+  download(path: string, opts: RequestOptions = {}) {
+    return this.request<{ blob: Blob; headers: Headers }>('GET', path, { ...opts, responseType: 'download', headers: { accept: '*/*', ...opts.headers } });
+  }
   post<T>(path: string, body?: unknown, opts: RequestOptions = {}) {
     return this.request<T>('POST', path, { ...opts, body });
   }
@@ -243,6 +247,7 @@ export class ApiClient {
     if (res.ok) {
       if (res.status === 204 || res.status === 304) return undefined as T;
       if (opts.responseType === 'blob') return await res.blob() as unknown as T;
+      if (opts.responseType === 'download') return { blob: await res.blob(), headers: res.headers } as unknown as T;
       const text = await res.text();
       return (text ? JSON.parse(text) : undefined) as T;
     }

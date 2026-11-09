@@ -104,7 +104,7 @@ describe('Sakuna v2 §3 Incident reports summary', () => {
   });
 });
 
-function stubs(api: Partial<SakunaAnalyticsApi>, me = { id: 'x' }) {
+function stubs(api: Partial<SakunaAnalyticsApi>, me: object = { id: 'x', superAdmin: false, tabs: {} }) {
   const current = signal(me), scopeFilter = signal('ALL');
   TestBed.configureTestingModule({
     providers: [

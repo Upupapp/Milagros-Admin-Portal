@@ -5,6 +5,8 @@ import { AdvisoryAnalytics, SakunaAnalyticsApi, barRows, last90, usable } from '
 import { manilaDate } from '../../core/residents-api';
 import { blockNote } from './incident-summary';
 import { BarList, TrendColumns } from './sakuna-charts';
+import { ExportButtons } from './export-buttons';
+import { can } from '../../core/access';
 
 const LEVEL: Record<string, string> = { info: 'Info', warning: 'Warning', danger: 'Danger' };
 const AUDIENCE: Record<string, string> = { communities: 'Chosen communities', municipality_public: 'Whole municipality' };
@@ -18,7 +20,7 @@ const STATE = (s: string) => (s === 'In_review' ? 'In review' : s);
  */
 @Component({
   selector: 'app-advisory-summary',
-  imports: [BarList, TrendColumns],
+  imports: [BarList, TrendColumns, ExportButtons],
   template: `
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="as-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -48,6 +50,10 @@ const STATE = (s: string) => (s === 'In_review' ? 'In review' : s);
           <p class="muted">{{ rangeText() }}@if (notices() !== null) { · {{ notices() }} inbox notices addressed by older advisories (addressed, not confirmed delivered) }</p>
           <p class="muted">Not recorded, so not shown: scheduled publication, advisory category, and confirmed delivery.</p>
         </details>
+        <div class="wrap" style="gap: var(--s-4)">
+          <app-export-buttons dataset="advisory-analytics" [query]="{ from: from(), to: to() }" label="Export this summary" />
+          @if (canExport()) { <app-export-buttons dataset="advisories" [query]="{ from: from(), to: to() }" label="Export the advisory list" /> }
+        </div>
       }
     </section>
   `,
@@ -70,6 +76,7 @@ export class AdvisorySummary {
   readonly from = signal(this.defaults.from);
   readonly to = signal(this.defaults.to);
   readonly data = signal<AdvisoryAnalytics | null>(null);
+  readonly canExport = computed(() => can(this.access.current(), 'sakuna', 'Advisories & alerts', 'Export reports'));
   readonly loading = signal(false);
   readonly error = signal('');
   private readonly m = computed(() => usable(this.data()?.managed));

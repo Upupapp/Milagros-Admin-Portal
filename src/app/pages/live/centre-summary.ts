@@ -7,6 +7,9 @@ import { manilaDate } from '../../core/residents-api';
 import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { blockNote } from './incident-summary';
 import { BarList, TrendColumns } from './sakuna-charts';
+import { ExportButtons } from './export-buttons';
+import { can, canOpenSub } from '../../core/access';
+import { RouterLink } from '@angular/router';
 
 /** Why a centre is left out of the readiness counts, from the server's reason codes. */
 export function excludedReason(code: string): string {
@@ -39,7 +42,7 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
  */
 @Component({
   selector: 'app-centre-summary',
-  imports: [BarList, TrendColumns],
+  imports: [BarList, TrendColumns, ExportButtons, RouterLink],
   template: `
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="cs-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -70,6 +73,11 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
           </div>
           <p class="muted">{{ rangeText() }}@if (departed() !== null) { · {{ departed() }} people checked out or transferred out in this range }</p>
         </details>
+        <div class="wrap" style="gap: var(--s-4)">
+          <app-export-buttons dataset="centre-analytics" [query]="query()" label="Export this summary" />
+          @if (canExport()) { <app-export-buttons dataset="evacuation-centres" [query]="query()" label="Export the centre list" /> }
+          @if (canProfile()) { <a class="btn small" routerLink="/sakuna/evacuation-centres/family-profiling">Evacuee family profiling</a> }
+        </div>
       }
     </section>
   `,
@@ -93,6 +101,9 @@ export class CentreSummary {
   readonly from = signal(this.defaults.from);
   readonly to = signal(this.defaults.to);
   readonly data = signal<CentreAnalytics | null>(null);
+  readonly query = signal<object>({});
+  readonly canProfile = computed(() => canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring'));
+  readonly canExport = computed(() => { const me = this.access.current(); return can(me, 'sakuna', 'Evacuation centres', 'Export reports') || can(me, 'sakuna', 'Centre profiles', 'Export reports'); });
   readonly loading = signal(false);
   readonly error = signal('');
 
@@ -153,8 +164,9 @@ export class CentreSummary {
     try {
       const barangay_id = scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined;
       if (scope !== 'ALL' && !barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
-      const a = await this.api.centres({ from: this.from(), to: this.to(), barangay_id }, abort.signal);
-      if (current()) this.data.set(a);
+      const q = { from: this.from(), to: this.to(), barangay_id };
+      const a = await this.api.centres(q, abort.signal);
+      if (current()) { this.data.set(a); this.query.set(q); }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       this.data.set(null);

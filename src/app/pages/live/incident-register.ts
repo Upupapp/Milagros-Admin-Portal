@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import {
   BarangayIds, INCIDENT_TYPE_LABELS, IncidentRegisterApi, LEGACY_STATUSES, PHASE_LABELS, RegisterFilters, RegisterItem, RegisterPage, RegisterSource, StoreMatch,
@@ -13,6 +13,7 @@ import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } from '../../core/sakuna-analytics-api';
 import { IncidentSummary } from './incident-summary';
+import { ExportButtons } from './export-buttons';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
 export const REGISTER_PAGE = 10;
@@ -25,7 +26,7 @@ export const REGISTER_PAGE = 10;
  */
 @Component({
   selector: 'app-live-incident-register',
-  imports: [PageFrame, ListState, CursorPager, Icon, RouterLink, IncidentSummary],
+  imports: [PageFrame, ListState, CursorPager, Icon, RouterLink, IncidentSummary, ExportButtons],
   template: `
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true" [stats]="figures()"
       desc="Reports from residents (the app) and from staff (hotline, walk-in, responders), newest first. Open a report to review it and act. Nothing here replaces a call to 911." />
@@ -71,9 +72,11 @@ export const REGISTER_PAGE = 10;
         <h2 id="ir-sum">Summary</h2>
         @if (filters().phase || filters().legacy_status || filters().q) { <p class="muted">The status and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
         <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
+        @if (analytics()) { <app-export-buttons dataset="incident-analytics" [query]="analyticsQuery()" label="Export this summary" /> }
       </section>
     } @else {
     @for (n of sourceNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
+    @if (canExport()) { <app-export-buttons dataset="incident-register" [query]="exportQuery()" label="Export this list (every matching report, not just this page)" /> }
 
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -127,6 +130,13 @@ export class LiveIncidentRegister {
   /** The list, or the Summary (Sakuna v2 §3). */
   readonly view = signal<'list' | 'summary'>('list');
   readonly analytics = signal<IncidentAnalytics | null>(null);
+  /** The query the figures were read with, for the summary export. */
+  readonly analyticsQuery = signal<object>({});
+  /** The top-bar barangay as its server id, once resolved, for the list export. */
+  private readonly scopeId = signal<string | undefined>(undefined);
+  readonly exportQuery = computed(() => ({ ...this.filters(), barangay_id: this.scopeId() }));
+  /** Record exports need Export reports on the sub that owns the rows (API-CONTRACT §3); the server checks it per store. */
+  readonly canExport = computed(() => { const me = this.access.current(); return can(me, 'sakuna', 'Incident reports', 'Export reports') || can(me, 'sakuna', 'Command & response', 'Export reports'); });
   readonly aLoading = signal(false);
   readonly aError = signal('');
   /**
@@ -286,7 +296,7 @@ export class LiveIncidentRegister {
       const query = { ...range, source: f.source || undefined, type: f.type || undefined, barangay_id: scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined };
       if (scope !== 'ALL' && !query.barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
       const a = await this.analyticsApi.incidents(query, abort.signal);
-      if (current()) this.analytics.set(a);
+      if (current()) { this.analytics.set(a); this.analyticsQuery.set(query); }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       this.analytics.set(null);
@@ -311,6 +321,7 @@ export class LiveIncidentRegister {
         if (!id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
         filters.barangay_id = id;
       }
+      this.scopeId.set(filters.barangay_id);
       const page = await this.api.list(filters, this.cursor, REGISTER_PAGE, abort.signal);
       if (current()) this.result.set(page);
     } catch (e) {
