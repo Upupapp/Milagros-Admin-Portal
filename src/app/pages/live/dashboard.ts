@@ -4,6 +4,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
+import { AutoRefresh, LiveUpdates } from './live-refresh';
 
 export interface DashboardCard { tab: string; key: string; label: string; value: number }
 export interface DashboardSnapshot { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[] }
@@ -17,7 +18,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 }
 
 @Component({
-  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink],
+  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates],
   template: `
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true"
       desc="Current totals from the connected backend, limited to your assigned access." />
@@ -25,6 +26,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
       <div class="wrap heading"><h2 id="totals-heading">Current totals</h2>
         <button type="button" class="btn" (click)="refresh()" [disabled]="loading() || !allowed()">Refresh totals</button>
       </div>
+      @if (allowed() && !denied() && snapshot()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
       @if (!allowed() || denied()) {
         <p class="note warn" role="status">Your current access does not include this dashboard. No totals are displayed.</p>
       } @else if (loading()) {
@@ -35,7 +37,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
       } @else if (snapshot(); as data) {
         <p class="scope">{{ scopeLabel() }}</p>
         <p class="muted">Each section follows its own assigned access and may cover different barangays.</p>
-        <p class="muted">Snapshot: <time [attr.datetime]="data.generated_at">{{ snapshotTime() }}</time> · Philippine time. Refresh after records change.</p>
+        <p class="muted">Snapshot: <time [attr.datetime]="data.generated_at">{{ snapshotTime() }}</time> · Philippine time. The totals update by themselves while this page is open.</p>
         @if (access.scopeFilter() !== 'ALL') {
           <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the section totals shown here.</p>
         }
@@ -48,6 +50,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
               <dl class="totals-grid">
                 @for (card of group.cards; track card.key) {
                   <div class="total"><dt>{{ card.label }}</dt><dd>{{ number(card.value) }}</dd>
+                    @if (rise(card) > 0) { <span class="pill tone-gold rise">+{{ number(rise(card)) }} since you looked</span> }
                     @if (cardLink(card); as link) { <a class="link card-link" [routerLink]="link.commands">{{ link.label }}</a> }
                   </div>
                 }
@@ -61,7 +64,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     </section>
     @if (canQueue()) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
+  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
 })
 export class LiveDashboard {
   private readonly api = inject(ApiClient);
@@ -90,17 +93,36 @@ export class LiveDashboard {
     return [...groups.values()];
   });
   readonly number = (value: number) => value.toLocaleString('en-PH');
+  /** Card values when the person last looked (a full refresh, or Mark as seen), by `tab:key`. */
+  readonly seenValues = signal<Record<string, number>>({});
+  /** When the last read finished, and whether the last quiet re-read failed (the totals shown are then older). */
+  readonly checkedAt = signal<string | null>(null);
+  readonly stale = signal(false);
+  /** How much a card went up since the person last looked; 0 for a card that was not there then. */
+  readonly rise = (card: DashboardCard) => {
+    const before = this.seenValues()[card.tab + ':' + card.key];
+    return before === undefined ? 0 : Math.max(0, card.value - before);
+  };
+  readonly freshText = computed(() => {
+    const n = (this.snapshot()?.cards ?? []).filter(c => this.rise(c) > 0).length;
+    return n ? (n === 1 ? '1 total went up since you looked' : n + ' totals went up since you looked') : '';
+  });
   private epoch = 0;
   private abort: AbortController | null = null;
+  /** Quiet re-reads (interval and backoff in AUTO_REFRESH): the totals stay on screen and are swapped in whole. */
+  private readonly refresher = new AutoRefresh(() => this.poll());
   constructor() {
     effect(() => {
       this.access.current(); this.access.signedIn(); const allowed = this.allowed();
       untracked(() => { this.clear(); if (allowed) void this.refresh(); });
     });
-    const focus = () => { if (this.allowed()) void this.refresh(); };
+    // Coming back to the window re-reads quietly; it no longer blanks the page first.
+    const focus = () => this.refresher.nudge();
     window.addEventListener('focus', focus);
-    inject(DestroyRef).onDestroy(() => { this.clear(); window.removeEventListener('focus', focus); });
+    this.refresher.start();
+    inject(DestroyRef).onDestroy(() => { this.refresher.stop(); this.clear(); window.removeEventListener('focus', focus); });
   }
+  markSeen() { this.seenValues.set(valuesOf(this.snapshot())); }
   /** A card with its own page: the Command & response cards open the command queue, for those who can open it. */
   cardLink(card: DashboardCard): { commands: string[]; label: string } | null {
     return card.tab === 'sakuna' && card.key.startsWith('command_') && canOpenSub(this.access.current(), 'sakuna', 'command-and-response')
@@ -118,6 +140,7 @@ export class LiveDashboard {
   private clear() {
     this.epoch++; this.abort?.abort(); this.abort = null;
     this.snapshot.set(null); this.denied.set(false); this.error.set(''); this.loading.set(false);
+    this.stale.set(false); this.checkedAt.set(null);
   }
   async refresh() {
     this.clear(); if (!this.allowed()) return;
@@ -128,11 +151,39 @@ export class LiveDashboard {
       const data = await this.api.get<unknown>('/staff/dashboard', { signal: abort.signal });
       if (!current()) return;
       if (!validDashboard(data)) throw new Error('Invalid dashboard response');
-      this.snapshot.set(data);
+      this.snapshot.set(data); this.seenValues.set(valuesOf(data)); this.checkedAt.set(new Date().toISOString());
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       if (e instanceof ApiError && [401, 403].includes(e.status)) this.denied.set(true);
       else this.error.set(describeError(e));
     } finally { if (epoch === this.epoch) this.loading.set(false); }
   }
+  /**
+   * One quiet re-read: nothing is cleared first, and a good reply replaces the totals in one go, keeping what the
+   * person last looked at. Lost access clears everything, as `refresh` does. Any other failure keeps the totals with
+   * a note and returns false, so the next try backs off. Skipped while a full refresh is loading or nothing is shown.
+   */
+  async poll(): Promise<boolean> {
+    if (!this.allowed() || this.loading() || this.denied() || !this.snapshot()) return true;
+    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn();
+    const abort = this.abort = new AbortController();
+    const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
+    try {
+      const data = await this.api.get<unknown>('/staff/dashboard', { signal: abort.signal });
+      if (!current()) return true;
+      if (!validDashboard(data)) throw new Error('Invalid dashboard response');
+      this.snapshot.set(data); this.stale.set(false); this.checkedAt.set(new Date().toISOString());
+      return true;
+    } catch (e) {
+      if (!current() || abort.signal.aborted) return true;
+      if (e instanceof ApiError && [401, 403].includes(e.status)) { this.clear(); this.denied.set(true); return true; }
+      this.stale.set(true);
+      return false;
+    }
+  }
+}
+
+/** Card values by `tab:key`: the baseline for "since you looked". */
+function valuesOf(data: DashboardSnapshot | null): Record<string, number> {
+  return Object.fromEntries((data?.cards ?? []).map(c => [c.tab + ':' + c.key, c.value]));
 }

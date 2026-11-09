@@ -7,7 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
-import { Broadcast, BroadcastProgress, POLL_MAX, POLL_MIN, isActive, manilaDateTime, manilaToIso, nextDelay, phaseOf, progressText } from './broadcasts-live';
+import { Broadcast, BroadcastProgress, POLL_MAX, POLL_MIN, confirmText, isActive, manilaDateTime, manilaToIso, nextDelay, phaseOf, phoneText, progressText, reachedText } from './broadcasts-live';
 
 describe('broadcast helpers', () => {
   const b = (o: Partial<Broadcast>) => ({ status: 'Scheduled', scheduled_at: '2026-10-04T12:00:00.000Z', ...o }) as Broadcast;
@@ -48,6 +48,29 @@ describe('broadcast helpers', () => {
     expect(progressText(pr({ status: 'done', total: 6, sent: 6, percent: 100 }))).toBe('');
     expect(progressText(pr({ status: 'cancelled', total: 6, sent: 2, pending: 4, percent: 33 }))).toBe('');
     expect(progressText(undefined)).toBe('');
+    expect(progressText(pr({ total: 11, sent: 1, skipped: 6, pending: 4, percent: 63 }))).toBe('63% · 7 of 11 done · 6 skipped');
+  });
+  // IG-42: the server skips residents who have not turned on Balita or Events entirely (no inbox item, no push);
+  // advisories reach every inbox and only the phone alert follows the General advisories setting.
+  it('says per channel who gets it, and never that opted-out residents still see a Balita or Events notice', () => {
+    for (const cat of ['balita', 'events']) {
+      const s = confirmText(cat, 'Fiesta', 'Brgy. Tawad', ' now');
+      expect(s).toContain('goes now only to residents in Brgy. Tawad who turned on ' + (cat === 'balita' ? 'Balita' : 'Events') + ' notices in the app.');
+      expect(s).toContain('Everyone else is skipped: it does not appear in their app inbox and their phone is not alerted.');
+      expect(s).not.toMatch(/still (see|get)/);
+    }
+    const a = confirmText('advisories', 'Water interruption', 'the whole LGU', ' on 5 Oct 2026, 8:00 AM');
+    expect(a).toBe('"Water interruption" goes on 5 Oct 2026, 8:00 AM to the app inbox of every resident with an app account in the whole LGU. Residents who turned off General advisories in the app still get it in their inbox, but their phone is not alerted.');
+  });
+  it('writes Reached from the server progress: reached, skipped for the opt-in channel, failed', () => {
+    const sent = (o: Partial<Broadcast>, p: Partial<BroadcastProgress>) => b({ status: 'Sent', recipients: p.sent ?? 0, delivery: {}, progress: pr({ status: 'done', ...p }), ...o });
+    expect(reachedText(sent({ category: 'balita' }, { total: 11, sent: 1, skipped: 10 }))).toBe('1 resident reached · 10 skipped (Balita notices off)');
+    expect(reachedText(sent({ category: 'events' }, { total: 11, sent: 0, skipped: 11 }))).toBe('0 residents reached · 11 skipped (Events notices off)');
+    expect(reachedText(sent({ category: 'advisories' }, { total: 11, sent: 11 }))).toBe('11 residents reached');
+    expect(reachedText(sent({ category: 'advisories' }, { total: 12, sent: 9, skipped: 1, failed: 2 }))).toBe('9 residents reached · 1 skipped (opted out) · 2 failed');
+    // An older reply without progress still says how many were reached.
+    expect(reachedText(b({ status: 'Sent', category: 'balita', recipients: 4, delivery: {} }))).toBe('4 residents reached');
+    expect(phoneText({ sent: 3, no_device: 3, muted: 2, failed: 0 })).toBe('3 sent to a phone, 3 have no phone, 2 phone alert turned off');
   });
   it('backs off from 2 s to 30 s and resets when a count moves', () => {
     expect(nextDelay(POLL_MIN, false)).toBe(4000);
@@ -116,7 +139,7 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(text()).toContain('the list updates by itself');
     await settle(() => text().includes('33% · 2 of 6 done'), 15000);
     await settle(() => body.querySelector('td .pill')?.textContent?.trim() === 'Sent', 15000);
-    expect(text()).toContain('6 residents · 3 sent to a phone, 3 have no phone');
+    expect(text()).toMatch(/6 residents reacheds*Phones: 3 sent to a phone, 3 have no phone/);
     expect(gets()).toBe(1); // only the single GET while sending
     const after = oneGets();
     expect(after).toBe(3);
@@ -140,6 +163,24 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(gets()).toBe(1);
     await settle(() => text().includes('66% · 4 of 6 done'));
   }, 30000);
+
+  it('confirms a Balita broadcast with the opt-in wording and an advisory with the inbox wording', async () => {
+    const { body, text, click, type } = await open('/notifications/broadcasts');
+    type('Title', 'Sample fiesta notice');
+    type('Message', 'Synthetic message for a test.');
+    expect(text()).toContain('Every resident with an app account gets this in their app inbox.');
+    click('Send broadcast');
+    let dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
+    expect(dialog).toContain('goes now to the app inbox of every resident with an app account in the whole LGU.');
+    click('Cancel', '[role=alertdialog] button');
+    const select = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.includes('Shown under'))!.querySelector('select')!;
+    select.value = 'balita'; select.dispatchEvent(new Event('change'));
+    click('Send broadcast');
+    dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
+    expect(dialog).toContain('goes now only to residents in the whole LGU who turned on Balita notices in the app. Everyone else is skipped');
+    expect(dialog).not.toContain('still see it in their app inbox');
+    expect(text()).toContain('Only residents who turned on Balita notices in the app get this.');
+  });
 
   it('cancels a scheduled broadcast only after the red confirm', async () => {
     fa.broadcasts.push({ id: 'bc-s', title: 'Town fiesta', body: 'Parade at 8 AM.', category: 'events', level: 'info', audience_barangays: ['Tawad'], audience: 'Tawad', status: 'Scheduled', scheduled_at: '2099-01-01T00:00:00.000Z', sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: '2026-10-04T00:00:00.000Z', delivery: {} });

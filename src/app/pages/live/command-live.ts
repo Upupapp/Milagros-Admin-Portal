@@ -1,4 +1,5 @@
 import {CommandOverviewPanel} from './command-overview';
+import {AUTO_REFRESH,AutoRefresh,LiveUpdates} from './live-refresh';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked,viewChildren} from '@angular/core';
 import {FormsModule,NgModel} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
@@ -35,9 +36,11 @@ export const COMMAND_FIELD_LABELS:Record<string,FieldLabels>={
 const responseDraft=():ResponseDraft=>({action:'update',occurred_at:'',notes:'',people:null,evidence_ids:[],public_message:''});
 const closureDraft=():ClosureDraft=>({outcome:'resolved',summary:'',people:null,evidence_ids:[],exception:'',handoff_required:false,no_handoff_reason:'',followup_owner_person_id:null,followup:''});
 const resourceDraft=():CommandResourceFields=>({name:'',kind:'team',office_id:'',barangay_ids:[],lead_person_id:'',member_person_ids:[],quantity:1,capabilities:[],notes:''});
+/** Rows per queue page (CommandApi.list asks for 25). */
+const QUEUE_PAGE=25;
 const readinessDraft=():CommandReadiness=>({state:'unavailable',source:'',checked_at:'',expires_at:'',roster_checked:false,equipment_checked:false,comms_checked:false});
 const resourceFields=(r:CommandResource):CommandResourceFields=>({name:r.name,kind:r.kind,office_id:r.office_id,barangay_ids:[...r.barangay_ids],lead_person_id:r.lead_person_id,member_person_ids:[...r.member_person_ids],quantity:r.quantity,capabilities:structuredClone(r.capabilities),notes:r.notes});
-@Component({selector:'app-live-command',imports:[FormsModule,RouterLink,CommandFieldsEditor,CommandOriginal,CommandAdmissionPanel,CommandOverviewPanel],templateUrl:'./command-live.html',styleUrls:['../vulnerability.css','../command.css','./command-live.css']})
+@Component({selector:'app-live-command',imports:[FormsModule,RouterLink,CommandFieldsEditor,CommandOriginal,CommandAdmissionPanel,CommandOverviewPanel,LiveUpdates],templateUrl:'./command-live.html',styleUrls:['../vulnerability.css','../command.css','./command-live.css']})
 export class LiveCommandPage{
  readonly api=inject(CommandApi);readonly access=inject(AccessService);private route=inject(ActivatedRoute);readonly view=this.route.snapshot.data['view'] as string;readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));readonly context=signal<CommandContext|null>(null);readonly events=signal<{id:string;version:number;name:string;started_on:string}[]>([]);readonly eventCursor=signal<string|null>(null);readonly eventId=signal<string|null>(null);readonly officeId=signal('');readonly barangayId=signal('');readonly reporter=signal('');readonly intakeSource=signal<'hotline'|'walk_in'|'responder'|'barangay'|'other'>('other');readonly cases=signal<CommandCase[]>([]);readonly caseCursor=signal<string|null>(null);readonly phase=signal<CommandPhase|''>('');readonly search=signal('');readonly overview=signal<CommandOverview|null>(null);readonly bundle=signal<CommandBundle|null>(null);readonly fields=signal(emptyCommandFields());readonly editReason=signal('');readonly triage=signal(emptyCommandTriage());readonly history=signal<CommandHistory[]>([]);readonly historyCursor=signal<string|null>(null);readonly assignments=signal<CommandAssignment[]>([]);readonly assignmentCursor=signal<string|null>(null);readonly resources=signal<CommandResourceBundle[]>([]);readonly resourceCursor=signal<string|null>(null);readonly selectedResources=signal<{resource_id:string;expected_version:number;quantity:number}[]>([]);readonly dispatchLead=signal('');readonly dispatchInstructions=signal('');readonly destination=signal('');readonly suitability=signal(false);readonly cancelReason=signal('');readonly response=signal(responseDraft());readonly handoff=signal<Awaited<ReturnType<CommandApi['getHandoff']>>|null>(null);readonly handoffDraft=signal({destination_office_id:'',receiver_person_id:'',summary:'',reference:''});readonly receiving=signal<Receiving[]>([]);readonly receivingCursor=signal<string|null>(null);readonly acknowledgement=signal('');readonly closure=signal(closureDraft());readonly publicMessage=signal('');readonly reviewDecision=signal<'approve'|'return'|'reopen'>('return');readonly reviewReason=signal('');readonly reviewAttested=signal(false);readonly inspected=signal<string[]>([]);readonly originalFailures=signal<string[]>([]);readonly metadataCache=signal<Record<string,CommandEvidence|CommandUploaded>>({});readonly uploads=signal<UploadJob[]>([]);readonly resource=signal<CommandResource|null>(null);readonly resourceStatus=signal<CommandResourceBundle|null>(null);readonly resourceFields=signal(resourceDraft());readonly readiness=signal(readinessDraft());readonly resourceHistory=signal<ResourceHistory[]>([]);readonly resourceHistoryCursor=signal<string|null>(null);readonly people=signal<Record<string,string>>({});readonly latest=signal<CommandBundle|null>(null);readonly latestResource=signal<CommandResourceBundle|null>(null);readonly relation=signal<Awaited<ReturnType<CommandApi['relation']>>|null>(null);readonly busy=signal(true);readonly writing=signal(false);readonly uploading=signal(false);readonly conflict=signal(false);readonly requiresReload=signal(false);readonly resourceConflict=signal(false);readonly resourceRequiresReload=signal(false);readonly error=signal('');readonly notice=signal('');readonly supportingError=signal('');private epoch=0;private listSequence=0;private resourceSequence=0;private controller:AbortController|null=null;private keys=new Map<string,{payload:string;uuid:string}>();private models=viewChildren(NgModel);
  readonly admissionReview=signal<AdmissionReviewState|null>(null);readonly admissionAttested=signal(false);
@@ -76,7 +79,113 @@ export class LiveCommandPage{
  }
  async retryPending(){if(!this.retryAvailable()||!this.retryTask||this.busy()||this.writing()||!this.canView())return;await this.retryTask();}
  readonly actor=computed(()=>JSON.stringify([this.access.signedIn?.()?.id,this.access.current().id,this.access.current().scope,this.access.current().superAdmin,this.access.current().tabs]));readonly canView=computed(()=>canOpenSub(this.access.current(),'sakuna','command-and-response')&&can(this.access.current(),'sakuna','Command & response','View'));readonly filteredCases=computed(()=>this.cases().filter(c=>`${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase())));readonly time=formatPHT;readonly localTime=reliefLocalTime;readonly json=(v:unknown)=>JSON.stringify(v,null,2);readonly phases:CommandPhase[]=['received','validated','dispatched','responding','closure_review','closed','legacy_closed'];readonly capabilities:CommandNeed['capability'][]=['rescue','medical','transport','fire','assessment','communications','general'];readonly views=[['command','Command overview'],['queue','Incident queue'],['intake','Staff intake'],['resources','Response resources'],['resource-edit','New resource']];readonly titles:Record<string,string>={command:'Connected command overview',queue:'Incident & SOS queue',intake:'Receive incident / SOS',incident:'Canonical incident detail',validate:'Validate incident evidence',dispatch:'Assign response resources',resources:'Response teams & assets','resource-edit':'Resource roster & readiness',response:'Response timeline & handoff',closure:'Propose incident closure','closure-review':'Independent closure review'};readonly relevantOriginals=computed(()=>{const b=this.bundle();if(!b)return[];const ids=b.incident.closure?.evidence_ids.length?b.incident.closure.evidence_ids:b.incident.response_evidence_ids;return b.evidence.filter(e=>ids.includes(e.id));});readonly evidenceReady=computed(()=>{const b=this.bundle();if(!b)return false;if(b.incident.closure?.exception.trim())return true;return this.relevantOriginals().length>0&&this.relevantOriginals().every(e=>e.available&&e.representation==='original'&&this.inspected().includes(e.id)&&!this.originalFailures().includes(e.id));});
- constructor(){effect(()=>{this.actor();this.id();untracked(()=>{this.clear();if(this.canView())void this.load();else this.busy.set(false);});});inject(DestroyRef).onDestroy(()=>{this.retryTask=null;this.retryAvailable.set(false);this.epoch++;this.controller?.abort();});}
+ // P1-PRE-05 (IG-40): the queue and the overview re-read themselves quietly (interval and backoff in AUTO_REFRESH).
+ // Nothing is cleared first, filters, search and drafts stay, and new incidents are marked until Mark as seen.
+ /** Queue case ids the person has looked at (the loaded list and the rest of the queue then, or Mark as seen). */
+ private seenCases=new Set<string>();
+ /** Cases that arrived since the person looked, oldest first. Past the loaded pages they get their own block. */
+ readonly arrivals=signal<CommandCase[]>([]);
+ readonly arrivalIds=computed(()=>new Set(this.arrivals().map(c=>c.id)));
+ readonly arrivalsBeyond=computed(()=>{const loaded=new Set(this.cases().map(c=>c.id));return this.arrivals().filter(c=>!loaded.has(c.id));});
+ /** Overview phase counts when the person looked; a rise in their sum is new incidents (cases are never deleted). */
+ readonly seenPhases=signal<Record<string,number>|null>(null);
+ readonly newOnOverview=computed(()=>{const o=this.overview(),s=this.seenPhases();if(!o||!s)return 0;const sum=(p:Record<string,number>)=>Object.values(p).reduce((a,n)=>a+(n||0),0);return Math.max(0,sum(o.phases)-sum(s));});
+ readonly freshText=computed(()=>{const n=this.view==='queue'?this.arrivals().length:this.view==='command'?this.newOnOverview():0;return n?(n===1?'1 new incident since you looked':n+' new incidents since you looked'):'';});
+ readonly liveCheckedAt=signal<string|null>(null);readonly liveFailing=signal(false);
+ /** The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. */
+ private tail:{cursor:string|undefined}|null=null;
+ /** The queue is longer than AUTO_REFRESH.maxPages pages, so it is not watched. */
+ readonly tailTooLong=signal(false);
+ /** Rows in the queue (current filters) at the last complete read; null while unknown. */
+ private queueSize:number|null=null;
+ /** Refresh cycles since the last full re-read of a longer queue. */
+ private queueCycle=0;
+ /** The queue read in flight (the look's baseline or a refresh); only one runs at a time. */
+ private queueRead:object|null=null;
+ private readonly refresher=new AutoRefresh(()=>this.poll());
+ markSeen(){for(const c of this.arrivals())this.seenCases.add(c.id);this.arrivals.set([]);const o=this.overview();if(o)this.seenPhases.set({...o.phases});}
+ /** One quiet re-read for the view on screen; skipped while the page is loading or sending a command, or just read. */
+ async poll():Promise<boolean>{
+  if(!this.canView()||this.busy()||this.writing()||this.uploading()||!this.context())return true;
+  const last=this.liveCheckedAt();if(last&&Date.now()-Date.parse(last)<AUTO_REFRESH.minGapMs)return true;
+  if(this.view==='command')return this.pollOverview();
+  if(this.view==='queue')return this.pollQueue();
+  return true;
+ }
+ private liveOk(){this.liveFailing.set(false);this.liveCheckedAt.set(new Date().toISOString());return true;}
+ /** Lost access clears the page as any read does; other failures keep what is shown and back off. */
+ private liveFailed(e:unknown,epoch:number){if(epoch!==this.epoch||(e as Error)?.name==='AbortError')return true;if(e instanceof ApiError&&[401,403].includes(e.status)){this.handle(e);return true;}this.liveFailing.set(true);return false;}
+ private async pollOverview(){const epoch=this.epoch;try{const o=await this.api.overview(this.controller?.signal);if(epoch!==this.epoch||this.busy())return true;this.overview.set(o);return this.liveOk();}catch(e){return this.liveFailed(e,epoch);}}
+ /** Reads the queue (current filters) from `cursor` to its end, at most AUTO_REFRESH.maxPages pages; null when overtaken. */
+ private async walk(cursor:string|undefined,live:()=>boolean):Promise<{rows:CommandCase[];last:string|undefined;complete:boolean}|null>{
+  const rows:CommandCase[]=[];let at=cursor;
+  for(let page=0;page<AUTO_REFRESH.maxPages;page++){
+   const r=await this.api.list({phase:this.phase()||undefined,event_id:this.eventId()||undefined,cursor:at},this.controller?.signal);
+   if(!live())return null;
+   rows.push(...r.items);
+   if(!r.next_cursor)return {rows,last:at,complete:true};
+   at=r.next_cursor;
+  }
+  return {rows,last:at,complete:false};
+ }
+ /** After a look that did not reach the end: the rest of the queue then is not new; find where it ends. Supersedes any refresh in flight. */
+ private async baseline(){
+  const epoch=this.epoch,seq=this.listSequence,from=this.caseCursor();if(!from)return;
+  const token={};this.queueRead=token;
+  try{const w=await this.walk(from,()=>epoch===this.epoch&&seq===this.listSequence);if(!w)return;for(const c of w.rows)this.seenCases.add(c.id);this.tail=w.complete?{cursor:w.last}:null;this.tailTooLong.set(!w.complete);this.queueSize=w.complete?this.cases().length+w.rows.length:null;}
+  catch(e){if(epoch===this.epoch&&e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);}
+  finally{if(this.queueRead===token)this.queueRead=null;}
+ }
+ /**
+  * The queue is oldest first by when a case was received, so a brand-new incident comes at its end, but a case that
+  * moves back into a filtered phase (returned for information, edited, dispatch cancelled, reopened) keeps its place
+  * mid-list. So a short queue (AUTO_REFRESH.fullReadPages pages) is re-read whole every cycle; a longer one has its
+  * last page read every cycle and is re-read whole every AUTO_REFRESH.fullReadEvery cycles. One read at a time.
+  */
+ private async pollQueue(){
+  if(this.queueRead||this.tailTooLong())return true;
+  const token={};this.queueRead=token;
+  const epoch=this.epoch,seq=this.listSequence,live=()=>epoch===this.epoch&&seq===this.listSequence&&!this.busy();
+  try{
+   const small=this.queueSize!==null&&this.queueSize<=AUTO_REFRESH.fullReadPages*QUEUE_PAGE;
+   this.queueCycle++;
+   if(!this.tail||small||this.queueCycle>=AUTO_REFRESH.fullReadEvery){
+    const w=await this.walk(undefined,live);if(!w)return true;
+    this.queueCycle=0;
+    if(!w.complete){this.tail=null;this.queueSize=null;this.tailTooLong.set(true);return this.liveOk();}
+    this.tail={cursor:w.last};this.queueSize=w.rows.length;this.applyFullRead(w.rows);
+   }else{
+    const w=await this.walk(this.tail.cursor,live);if(!w)return true;
+    this.tail=w.complete?{cursor:w.last}:null;this.applyTailRead(w.rows);
+   }
+   return this.liveOk();
+  }catch(e){return this.liveFailed(e,epoch);}
+  finally{if(this.queueRead===token)this.queueRead=null;}
+ }
+ /**
+  * The whole queue, freshly read. A case that left the list and is in it again counts as new. The loaded part keeps
+  * the server's order and current rows (phase changes show; cases that left the filter go), up to the last loaded case
+  * still in the list, or all of it when the list was loaded to the end; new cases past that show in their own block.
+  */
+ private applyFullRead(rows:CommandCase[]){
+  const present=new Set(rows.map(c=>c.id));
+  for(const id of [...this.seenCases])if(!present.has(id))this.seenCases.delete(id);
+  this.arrivals.set(rows.filter(c=>!this.seenCases.has(c.id)));
+  if(!this.caseCursor()){this.cases.set(rows);return;}
+  const loaded=new Set(this.cases().map(c=>c.id));let end=-1;rows.forEach((c,i)=>{if(loaded.has(c.id))end=i;});
+  this.cases.set(rows.slice(0,end+1));
+ }
+ /** The last page(s) only: rows on screen are updated in place; new ones join the list when it is loaded to the end. */
+ private applyTailRead(rows:CommandCase[]){
+  const byId=new Map(rows.map(c=>[c.id,c])),known=this.arrivalIds(),fresh=rows.filter(c=>!this.seenCases.has(c.id)&&!known.has(c.id));
+  const toEnd=!this.caseCursor();
+  this.cases.update(list=>{const ids=new Set(list.map(c=>c.id)),next=list.map(c=>byId.get(c.id)??c);if(toEnd)for(const c of rows)if(!ids.has(c.id))next.push(c);return next;});
+  this.arrivals.update(a=>[...a.map(c=>byId.get(c.id)??c),...fresh]);
+  if(toEnd&&this.queueSize!==null)this.queueSize=this.cases().length;
+ }
+ constructor(){effect(()=>{this.actor();this.id();untracked(()=>{this.clear();if(this.canView())void this.load();else this.busy.set(false);});});
+  if(this.view==='queue'||this.view==='command'){const focus=()=>this.refresher.nudge();window.addEventListener('focus',focus);this.refresher.start();inject(DestroyRef).onDestroy(()=>{this.refresher.stop();window.removeEventListener('focus',focus);});}
+  inject(DestroyRef).onDestroy(()=>{this.retryTask=null;this.retryAvailable.set(false);this.epoch++;this.controller?.abort();});}
  permission(action:string){return this.canView()&&can(this.access.current(),'sakuna','Command & response',action);}
  casePhase(...phases:CommandPhase[]){return !!this.bundle()&&phases.includes(this.bundle()!.incident.phase);}
  editEligible(){return this.bundle()?this.casePhase('received','validated'):this.view==='intake';}
@@ -94,15 +203,20 @@ export class LiveCommandPage{
  officeName(id:string){return this.context()?.offices.find(o=>o.id===id)?.name||id;}
  barangayName(id:string){return this.context()?.barangays.find(b=>b.id===id)?.name||id;}
  private resetChecks(prefix:string){for(const m of this.models())if((prefix&&String(m.name).startsWith(prefix))||(!prefix&&typeof m.model==='boolean'))m.control.setValue(false);}
- private clear(){this.admissionReview.set(null);this.admissionAttested.set(false);this.retryTask=null;this.retryAvailable.set(false);this.readPending();this.epoch++;this.listSequence++;this.resourceSequence++;this.controller?.abort();this.controller=new AbortController();this.keys.clear();this.legacyRows.set([]);this.legacyCursor.set(null);this.legacyReason.set('');this.context.set(null);this.events.set([]);this.eventCursor.set(null);this.eventId.set(null);this.officeId.set('');this.barangayId.set('');this.reporter.set('');this.intakeSource.set('other');this.cases.set([]);this.caseCursor.set(null);this.phase.set('');this.search.set('');this.overview.set(null);this.bundle.set(null);this.fields.set(emptyCommandFields());this.editReason.set('');this.triage.set(emptyCommandTriage());this.history.set([]);this.historyCursor.set(null);this.assignments.set([]);this.assignmentCursor.set(null);this.resources.set([]);this.resourceCursor.set(null);this.selectedResources.set([]);this.dispatchLead.set('');this.dispatchInstructions.set('');this.destination.set('');this.suitability.set(false);this.cancelReason.set('');this.response.set(responseDraft());this.handoff.set(null);this.handoffDraft.set({destination_office_id:'',receiver_person_id:'',summary:'',reference:''});this.receiving.set([]);this.receivingCursor.set(null);this.acknowledgement.set('');this.closure.set(closureDraft());this.publicMessage.set('');this.reviewDecision.set('return');this.reviewReason.set('');this.reviewAttested.set(false);this.inspected.set([]);this.originalFailures.set([]);this.metadataCache.set({});this.uploads.set([]);this.resource.set(null);this.resourceStatus.set(null);this.resourceFields.set(resourceDraft());this.readiness.set(readinessDraft());this.resourceHistory.set([]);this.resourceHistoryCursor.set(null);this.people.set({});this.latest.set(null);this.latestResource.set(null);this.relation.set(null);this.conflict.set(false);this.requiresReload.set(false);this.resourceConflict.set(false);this.resourceRequiresReload.set(false);this.error.set('');this.notice.set('');this.supportingError.set('');this.writing.set(false);this.uploading.set(false);this.busy.set(true);this.resetChecks('');}
+ private clear(){this.queueRead=null;this.queueCycle=0;this.queueSize=null;this.seenCases=new Set();this.arrivals.set([]);this.seenPhases.set(null);this.tail=null;this.tailTooLong.set(false);this.liveCheckedAt.set(null);this.liveFailing.set(false);this.admissionReview.set(null);this.admissionAttested.set(false);this.retryTask=null;this.retryAvailable.set(false);this.readPending();this.epoch++;this.listSequence++;this.resourceSequence++;this.controller?.abort();this.controller=new AbortController();this.keys.clear();this.legacyRows.set([]);this.legacyCursor.set(null);this.legacyReason.set('');this.context.set(null);this.events.set([]);this.eventCursor.set(null);this.eventId.set(null);this.officeId.set('');this.barangayId.set('');this.reporter.set('');this.intakeSource.set('other');this.cases.set([]);this.caseCursor.set(null);this.phase.set('');this.search.set('');this.overview.set(null);this.bundle.set(null);this.fields.set(emptyCommandFields());this.editReason.set('');this.triage.set(emptyCommandTriage());this.history.set([]);this.historyCursor.set(null);this.assignments.set([]);this.assignmentCursor.set(null);this.resources.set([]);this.resourceCursor.set(null);this.selectedResources.set([]);this.dispatchLead.set('');this.dispatchInstructions.set('');this.destination.set('');this.suitability.set(false);this.cancelReason.set('');this.response.set(responseDraft());this.handoff.set(null);this.handoffDraft.set({destination_office_id:'',receiver_person_id:'',summary:'',reference:''});this.receiving.set([]);this.receivingCursor.set(null);this.acknowledgement.set('');this.closure.set(closureDraft());this.publicMessage.set('');this.reviewDecision.set('return');this.reviewReason.set('');this.reviewAttested.set(false);this.inspected.set([]);this.originalFailures.set([]);this.metadataCache.set({});this.uploads.set([]);this.resource.set(null);this.resourceStatus.set(null);this.resourceFields.set(resourceDraft());this.readiness.set(readinessDraft());this.resourceHistory.set([]);this.resourceHistoryCursor.set(null);this.people.set({});this.latest.set(null);this.latestResource.set(null);this.relation.set(null);this.conflict.set(false);this.requiresReload.set(false);this.resourceConflict.set(false);this.resourceRequiresReload.set(false);this.error.set('');this.notice.set('');this.supportingError.set('');this.writing.set(false);this.uploading.set(false);this.busy.set(true);this.resetChecks('');}
  private handle(e:unknown){if(e instanceof ApiError&&[401,403].includes(e.status)){this.clear();this.busy.set(false);this.error.set(describeError(e));return;}this.error.set(describeError(e,COMMAND_FIELD_LABELS[this.view]));}
  private uuid(action:string,payload:unknown){const data=JSON.stringify(payload),old=this.keys.get(action);if(old?.payload===data)return old.uuid;const uuid=crypto.randomUUID();this.keys.set(action,{payload:data,uuid});return uuid;}
  private canWrite(action:string,resource=false){this.readPending();if(this.pending()||this.pendingStorageError()){this.error.set('An earlier command is unresolved. Use its exact retry if available; a reload or changed draft does not prove it was not recorded.');return false;}if((resource&&!this.municipal())||!this.permission(action)||this.busy()||this.writing()||this.uploading()||(resource?this.resourceConflict()||this.resourceRequiresReload():this.conflict()||this.requiresReload())){this.error.set('Required action is unavailable or a request/version is pending. Input retained; explicitly reload or compare before further writes.');return false;}return true;}
- async load(){const epoch=this.epoch;if(this.view==='command')this.overview.set(null);this.error.set('');this.busy.set(true);try{const[context,events]=await Promise.all([this.api.context(this.controller?.signal),this.api.events(undefined,this.controller?.signal)]);if(epoch!==this.epoch)return;this.context.set(context);this.events.set(events.items);this.eventCursor.set(events.next_cursor);this.officeId.set(context.offices[0]?.id||'');this.barangayId.set(context.barangays[0]?.id||'');this.resourceFields.update(r=>({...r,office_id:this.officeId(),barangay_ids:this.barangayId()?[this.barangayId()]:[]}));if(this.id()){if(this.view==='resource-edit'){const r=await this.api.getResource(this.id()!,this.controller?.signal);if(epoch!==this.epoch)return;this.applyResource(r.resource,r);await this.loadResourceHistory();}else{const b=await this.api.get(this.id()!,this.controller?.signal);if(epoch!==this.epoch)return;this.applyCase(b);await this.supporting();}}else if(this.view==='command'){const overview=await this.api.overview(this.controller?.signal);if(epoch===this.epoch)this.overview.set(overview);}else if(this.view==='queue')await this.loadCases();else if(this.view==='resources')await this.loadResources();}catch(e){if(epoch===this.epoch&&(e as Error)?.name!=='AbortError')this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
+ async load(){const epoch=this.epoch;if(this.view==='command')this.overview.set(null);this.error.set('');this.busy.set(true);try{const[context,events]=await Promise.all([this.api.context(this.controller?.signal),this.api.events(undefined,this.controller?.signal)]);if(epoch!==this.epoch)return;this.context.set(context);this.events.set(events.items);this.eventCursor.set(events.next_cursor);this.officeId.set(context.offices[0]?.id||'');this.barangayId.set(context.barangays[0]?.id||'');this.resourceFields.update(r=>({...r,office_id:this.officeId(),barangay_ids:this.barangayId()?[this.barangayId()]:[]}));if(this.id()){if(this.view==='resource-edit'){const r=await this.api.getResource(this.id()!,this.controller?.signal);if(epoch!==this.epoch)return;this.applyResource(r.resource,r);await this.loadResourceHistory();}else{const b=await this.api.get(this.id()!,this.controller?.signal);if(epoch!==this.epoch)return;this.applyCase(b);await this.supporting();}}else if(this.view==='command'){const overview=await this.api.overview(this.controller?.signal);if(epoch===this.epoch){this.overview.set(overview);this.seenPhases.set({...overview.phases});this.liveOk();}}else if(this.view==='queue')await this.loadCases();else if(this.view==='resources')await this.loadResources();}catch(e){if(epoch===this.epoch&&(e as Error)?.name!=='AbortError')this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
  private applyCase(b:CommandBundle){this.admissionReview.set(null);this.admissionAttested.set(false);this.resourceSequence++;this.bundle.set(structuredClone(b));this.fields.set(structuredClone(b.incident.assessment));this.officeId.set(b.incident.office_id);this.barangayId.set(b.incident.barangay_id);this.eventId.set(b.incident.event_id);this.editReason.set('');this.triage.set(b.incident.triage?Object.fromEntries(Object.keys(emptyCommandTriage()).map(k=>[k,structuredClone(b.incident.triage![k as keyof CommandTriage])])) as unknown as CommandTriage:emptyCommandTriage());this.response.set(responseDraft());const c=b.incident.closure;this.closure.set(c?{outcome:c.outcome,summary:c.summary,people:c.people,evidence_ids:[...c.evidence_ids],exception:c.exception,handoff_required:c.handoff_required,no_handoff_reason:c.no_handoff_reason,followup_owner_person_id:c.followup_owner_person_id,followup:c.followup}:closureDraft());this.metadataCache.update(all=>({...all,...Object.fromEntries(b.evidence.map(e=>[e.id,e]))}));this.inspected.set([]);this.originalFailures.set([]);this.reviewAttested.set(false);this.suitability.set(false);this.resetChecks('review-');this.resetChecks('dispatch-');this.latest.set(null);this.conflict.set(false);this.selectedResources.set([]);this.resources.set([]);this.resourceCursor.set(null);this.relation.set(null);this.handoff.set(null);this.reviewReason.set('');this.reviewDecision.set(['closed','legacy_closed'].includes(b.incident.phase)?'reopen':'return');this.publicMessage.set('');}
  async supporting(){const epoch=this.epoch;this.supportingError.set('');try{await Promise.all([this.loadHistory(),this.loadAssignments(),this.loadHandoff(),...(['resources','dispatch'].includes(this.view)?[this.loadResources()]:[])]);}catch(e){if(epoch===this.epoch)this.supportingError.set(describeError(e));}}
  async moreEvents(){const cursor=this.eventCursor();if(!cursor||this.busy())return;const epoch=this.epoch;this.busy.set(true);try{const r=await this.api.events(cursor,this.controller?.signal);if(epoch===this.epoch){this.events.update(rows=>[...rows,...r.items]);this.eventCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async loadCases(more=false){const epoch=this.epoch,sequence=++this.listSequence;this.busy.set(true);try{const r=await this.api.list({phase:this.phase()||undefined,event_id:this.eventId()||undefined,cursor:more?this.caseCursor()??undefined:undefined},this.controller?.signal);if(epoch===this.epoch&&sequence===this.listSequence){this.cases.set(more?[...this.cases(),...r.items]:r.items);this.caseCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch&&sequence===this.listSequence)this.busy.set(false);}}
+ async loadCases(more=false){const epoch=this.epoch,sequence=++this.listSequence;this.busy.set(true);const cursor=more?this.caseCursor()??undefined:undefined;let look=false;try{const r=await this.api.list({phase:this.phase()||undefined,event_id:this.eventId()||undefined,cursor},this.controller?.signal);if(epoch===this.epoch&&sequence===this.listSequence){this.cases.set(more?[...this.cases(),...r.items]:r.items);this.caseCursor.set(r.next_cursor);
+   // A first page (load, filter change or Reload queue) is a fresh look: nothing is new, and the end is found again.
+   if(!more){this.seenCases=new Set(r.items.map(c=>c.id));this.arrivals.set([]);this.tail=null;this.tailTooLong.set(false);this.queueCycle=0;this.queueSize=r.next_cursor?null:r.items.length;this.liveOk();look=!!r.next_cursor;}
+   else for(const c of r.items)if(!this.arrivalIds().has(c.id))this.seenCases.add(c.id);
+   if(!r.next_cursor){this.tail={cursor};this.tailTooLong.set(false);this.queueSize=this.cases().length;}}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch&&sequence===this.listSequence)this.busy.set(false);}
+  if(look)void this.baseline();}
  async loadResources(more=false){const epoch=this.epoch,sequence=++this.resourceSequence;if(!this.barangayId())return;this.busy.set(true);try{const r=await this.api.resources(this.barangayId(),more?this.resourceCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&sequence===this.resourceSequence){this.resources.set(more?[...this.resources(),...r.items]:r.items);this.resourceCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch&&sequence===this.resourceSequence)this.busy.set(false);}}
  changeResourceBarangay(id:string){this.barangayId.set(id);this.resources.set([]);this.resourceCursor.set(null);this.selectedResources.set([]);this.dispatchLead.set('');void this.loadResources();}
  async loadHistory(more=false){const id=this.bundle()?.incident.id,epoch=this.epoch,version=this.bundle()?.incident.version;if(!id)return;try{const r=await this.api.history(id,more?this.historyCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&this.bundle()?.incident.version===version){this.history.set(more?[...this.history(),...r.items]:r.items);this.historyCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);else this.supportingError.set('History unavailable: '+describeError(e));}}}
