@@ -166,7 +166,7 @@ describe('services from the server (API mode, A3)', () => {
     expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true); // exactly 4 digits
     type(field('Last 4 digits'), '9o0-12');
     expect(field('Last 4 digits')!.value).toBe('9012'); // anything but digits is dropped
-    type(field('Last 4 digits'), '901234');
+    type(field('Last 4 digits'), '123456789012'); // E2E2-11: a full ID number keeps its LAST four digits
     expect(field('Last 4 digits')!.value).toBe('9012');
     expect(field('Last 4 digits')!.getAttribute('inputmode')).toBe('numeric');
     click('Release', 'button.btn.primary');

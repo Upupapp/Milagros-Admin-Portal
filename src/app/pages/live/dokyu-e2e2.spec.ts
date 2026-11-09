@@ -147,3 +147,33 @@ describe('E2E2-04 Dokyu lists read the server in API mode', () => {
     expect(t.text()).toContain('Lease contract (optional)');
   });
 });
+
+describe('E2E2-11 "Last 4 digits" keeps the last four digits', () => {
+  it('a pasted full ID number keeps its last four, says so, and sends only those', async () => {
+    const step = { label: 'Release', action: 'Release', to: 'Released', danger: false, allowed: true, blocked: '' };
+    const mark = detail({ status: 'Mark to Release', steps: [step], payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-1' } } as unknown as Partial<RequestDetail>);
+    const transition = vi.fn().mockResolvedValue(detail({ status: 'Released' } as Partial<RequestDetail>));
+    const t = page(who('barangay-secretary', ['Tawad']), { request: vi.fn().mockResolvedValue(mark), transition });
+    await until(() => !!t.button('Release'), t.tick);
+    t.button('Release')!.click(); t.tick();
+    const radio = [...t.el.querySelectorAll<HTMLInputElement>('input[type=radio]')].find((r) => r.closest('label')?.textContent?.includes('I checked a valid ID'))!;
+    radio.checked = true; radio.dispatchEvent(new Event('change')); t.tick();
+    const idType = [...t.el.querySelectorAll('label')].find((l) => l.textContent?.startsWith('ID shown'))!.querySelector('select')!;
+    idType.value = idType.options[1].value; idType.dispatchEvent(new Event('change')); t.tick();
+    const last4 = [...t.el.querySelectorAll('label')].find((l) => l.textContent?.startsWith('Last 4 digits'))!.querySelector('input')!;
+    expect(last4.getAttribute('maxlength')).toBeNull(); // the browser would cut a paste to its FIRST four
+    last4.value = '1234 5678 9012'; last4.dispatchEvent(new Event('input')); t.tick();
+    expect(last4.value).toBe('9012');
+    expect(t.text()).toContain('Only the last 4 digits were kept. The full ID number is never saved.');
+    // Typing digit by digit still works.
+    last4.value = '901'; last4.dispatchEvent(new Event('input')); t.tick();
+    expect(last4.value).toBe('901');
+    expect(t.text()).not.toContain('Only the last 4 digits were kept');
+    last4.value = '9012'; last4.dispatchEvent(new Event('input')); t.tick();
+    const submit = [...t.el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Release' && b.classList.contains('primary'))!;
+    submit.click();
+    await until(() => transition.mock.calls.length === 1, t.tick);
+    expect(transition.mock.calls[0][1]).toMatchObject({ to: 'Released', last4: '9012' });
+    expect(JSON.stringify(transition.mock.calls[0][1])).not.toContain('12345678');
+  });
+});

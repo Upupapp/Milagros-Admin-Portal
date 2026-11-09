@@ -222,7 +222,8 @@ export function requestError(e: unknown): string {
                   @if (idChecked()) {
                     <div class="wrap" style="gap: var(--s-2)">
                       <label class="field" style="flex: 1 1 180px">ID shown<select (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t.key) { <option [value]="t.key" [selected]="idType() === t.key">{{ t.label }}</option> }</select></label>
-                      <label class="field" style="flex: 0 1 140px">Last 4 digits<input type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
+                      <label class="field" style="flex: 0 1 140px">Last 4 digits<input type="text" inputmode="numeric" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
+                      @if (last4Trimmed()) { <p class="muted" role="status">Only the last 4 digits were kept. The full ID number is never saved.</p> }
                     </div>
                   }
                 </fieldset>
@@ -323,7 +324,7 @@ export class LiveRequestPage {
         this.generation++;
         this.busy.set(false);
         this.uncertain.set(false);this.uncertainRead.set(false);
-        this.text.set('');this.guidance.set('');this.code.set('');this.releasedTo.set('');this.requirement.set('');this.idType.set('');this.last4.set('');this.idChecked.set(false);this.amount.set('');this.panel.set('details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
+        this.text.set('');this.guidance.set('');this.code.set('');this.releasedTo.set('');this.requirement.set('');this.idType.set('');this.last4.set('');this.last4Trimmed.set(false);this.idChecked.set(false);this.amount.set('');this.panel.set('details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
         this.r.set(null);
         this.notice.set('');
         this.problem.set('');
@@ -430,6 +431,7 @@ export class LiveRequestPage {
     this.idChecked.set(false);
     this.idType.set('');
     this.last4.set('');
+    this.last4Trimmed.set(false);
     this.releasedTo.set(this.r()?.applicant_name ?? '');
     this.requirement.set(this.r()?.requirements.find((q) => !q.flag)?.label ?? '');
     this.step.set(s);
@@ -547,9 +549,16 @@ export class LiveRequestPage {
     return locked.length ? locked : d.missing_actions;
   });
 
-  /** Exactly four digits: anything else typed is dropped as it is typed. */
+  /**
+   * Exactly four digits: the LAST four (E2E2-11). A typed or pasted full ID number keeps its last four digits, never its
+   * first four, and the person is told; anything that is not a digit is dropped. There is no maxlength, because the
+   * browser would cut a paste to its first four characters before this runs.
+   */
+  protected readonly last4Trimmed = signal(false);
   protected onLast4(el: HTMLInputElement) {
-    const v = el.value.replace(/\D/g, '').slice(0, 4);
+    const digits = el.value.replace(/\D/g, '');
+    const v = digits.slice(-4);
+    this.last4Trimmed.set(digits.length > 4);
     if (el.value !== v) el.value = v;
     this.last4.set(v);
   }
