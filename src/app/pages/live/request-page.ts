@@ -10,6 +10,7 @@ import { RELEASE_ID_TYPES, REQUEST_COPY, RequestDetail, ServicesApi, Step, Trans
 import { Icon } from '../../core/ui';
 import { REQUEST_STAGES, stageOf } from '../../core/workflow';
 import { NotHere } from '../not-here';
+import { RequestFiles } from './request-files';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
 /** The form a chosen step needs, from the server's step and the request's state. */
@@ -46,7 +47,7 @@ export function requestError(e: unknown): string {
 @Component({
   selector: 'app-live-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, RequestFiles],
   template: `
     @if (uncertain()) {
       <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
@@ -112,9 +113,11 @@ export function requestError(e: unknown): string {
                 <div class="req">
                   <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag || busy()" (change)="tick(q.label, $any($event.target).checked)" /><span>{{ q.label }}{{ q.mandatory ? '' : ' (optional)' }}</span></label>
                   @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag.reason }}</span> } @else { <span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span> }
+                  <app-request-files [fileIds]="q.file_ids" [requirement]="q.label" />
                 </div>
               }
               @if (!d.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
+              @else if (hasFiles()) { <p class="muted">Open each file the resident uploaded before you tick it as received. Files open only when you ask, through a link that lasts a few minutes.</p> }
               @if (d.requirements.length && !canTick()) { <p class="muted">{{ CLOSED.has(d.status) || !TICKABLE.has(d.status) ? 'Requirements are ticked while the request is being checked.' : 'Your access does not include ticking requirements here.' }}</p> }
             }
             @case ('payment') {
@@ -351,6 +354,8 @@ export class LiveRequestPage {
     const d = this.r();
     return !!d?.claimed_by_name && d.claimed_by_name === this.access.current()?.name;
   });
+  /** The resident uploaded at least one file (app filings; counter filings have none). */
+  protected readonly hasFiles = computed(() => !!this.r()?.requirements.some((q) => (q.file_ids ?? []).length > 0));
   /** Ticking needs Process on the item, which the server reports as a working "Flag a requirement" step. */
   protected readonly canTick = computed(() => {
     const d = this.r();
