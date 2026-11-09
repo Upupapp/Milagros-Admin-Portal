@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError } from './api-client';
-import type { Person } from './access';
+import { can, canOpenSub, type Person } from './access';
 
 /**
  * Office, warehouse, receiving-centre and event assignments (IG-09, P1-PRE-01).
@@ -19,12 +19,14 @@ import type { Person } from './access';
  * - Evacuee monitoring   `/staff/evacuation-office-access/:profileId` offices + receiving centres (actual Super Admin)
  * - Relief & logistics   `/staff/relief-access/:profileId`          offices + warehouses (actual Super Admin)
  *
- * Reads: only relief has a direct read (`GET /staff/relief-access-targets/:person_id`, which also gives the staff
- * profile id the evacuation and relief writes need). The other rows have no GET, so who holds what is read from the
- * append-only audit log (`GET /staff/audit-log?action=…`): every write to these rows is audited, the newest entry per
- * person is the current row, and a version the entry does not carry is the number of real changes to that row
- * (insert = 1, each change +1; a no-change save writes no audit). A save sent with a stale version comes back as
- * 409 VERSION_CONFLICT with `details.actual`, so a wrong reading can never overwrite someone else's change.
+ * Reads (`GET`, paged): each function lists its current rows with the `version` to send and `updated_at`, plus the
+ * office catalogue, from the same path without the person id. The first four need View on Access control ›
+ * Permissions; evacuation (`/staff/evacuation-office-access`) and relief (`/staff/relief-access`) need the actual
+ * Super Admin, like their writes. `GET /staff/relief-access-targets/:person_id` gives the staff profile id the
+ * evacuation and relief writes take. A person with no row has version 0. A save sent with a stale version comes back
+ * as 409 VERSION_CONFLICT with `details.actual`, so a stale reading can never overwrite someone else's change.
+ *
+ * The backend also refuses (403) a write for oneself, for the Super Admin, or while viewing as someone else.
  */
 
 export type OfficeDomain = 'command' | 'alert' | 'damage' | 'report' | 'evacuation' | 'relief';
@@ -40,19 +42,20 @@ export interface DomainSpec {
   queue: string;
   /** Where that queue opens in the portal. */
   queuePath: string;
-  audit: string;
+  /** The read (GET) of every current row in this function. */
+  listPath: string;
   extra: TargetKind | null;
   /** The backend accepts only the actual Super Admin (not viewing as someone). */
   superAdminOnly: boolean;
 }
 
 export const DOMAINS: readonly DomainSpec[] = [
-  { key: 'command', item: 'Command & response', slug: 'command-and-response', queue: 'incident queue', queuePath: '/sakuna/command-and-response/queue', audit: 'command.office_access', extra: 'events', superAdminOnly: false },
-  { key: 'alert', item: 'Advisories & alerts', slug: 'advisories-and-alerts', queue: 'advisory registry', queuePath: '/sakuna/advisories-and-alerts', audit: 'alert.office_access', extra: null, superAdminOnly: false },
-  { key: 'damage', item: 'Damage & needs', slug: 'damage-and-needs', queue: 'assessment registry', queuePath: '/sakuna/damage-and-needs', audit: 'damage.office_access', extra: null, superAdminOnly: false },
-  { key: 'report', item: 'Reports & executive', slug: 'reports-and-executive', queue: 'report library', queuePath: '/sakuna/reports-and-executive', audit: 'report.office_access', extra: null, superAdminOnly: false },
-  { key: 'evacuation', item: 'Evacuee monitoring', slug: 'evacuee-monitoring', queue: 'evacuee registry and receiving inbox', queuePath: '/sakuna/evacuee-monitoring', audit: 'evacuation.assign_scope', extra: 'centres', superAdminOnly: true },
-  { key: 'relief', item: 'Relief & logistics', slug: 'relief-and-logistics', queue: 'stock and relief work', queuePath: '/sakuna/relief-and-logistics', audit: 'relief.assign_scope', extra: 'warehouses', superAdminOnly: true },
+  { key: 'command', item: 'Command & response', slug: 'command-and-response', queue: 'incident queue', queuePath: '/sakuna/command-and-response/queue', listPath: '/staff/command-office-access', extra: 'events', superAdminOnly: false },
+  { key: 'alert', item: 'Advisories & alerts', slug: 'advisories-and-alerts', queue: 'advisory registry', queuePath: '/sakuna/advisories-and-alerts', listPath: '/staff/alert-office-access', extra: null, superAdminOnly: false },
+  { key: 'damage', item: 'Damage & needs', slug: 'damage-and-needs', queue: 'assessment registry', queuePath: '/sakuna/damage-and-needs', listPath: '/staff/damage-office-access', extra: null, superAdminOnly: false },
+  { key: 'report', item: 'Reports & executive', slug: 'reports-and-executive', queue: 'report library', queuePath: '/sakuna/reports-and-executive', listPath: '/staff/report-office-access', extra: null, superAdminOnly: false },
+  { key: 'evacuation', item: 'Evacuee monitoring', slug: 'evacuee-monitoring', queue: 'evacuee registry and receiving inbox', queuePath: '/sakuna/evacuee-monitoring', listPath: '/staff/evacuation-office-access', extra: 'centres', superAdminOnly: true },
+  { key: 'relief', item: 'Relief & logistics', slug: 'relief-and-logistics', queue: 'stock and relief work', queuePath: '/sakuna/relief-and-logistics', listPath: '/staff/relief-access', extra: 'warehouses', superAdminOnly: true },
 ];
 export const domainSpec = (key: string): DomainSpec | undefined => DOMAINS.find((d) => d.key === key);
 
@@ -64,39 +67,32 @@ export interface Holding {
   extra: string[] | null;
   /** The version to send as `expected_version` (0 = no row yet). */
   version: number;
+  /** When the row last changed (ISO), or null when there is no row. */
   at: string | null;
-  by: string | null;
 }
-export const noHolding = (person_id: string, domain: DomainSpec): Holding => ({ person_id, office_ids: [], extra: domain.extra === 'events' ? null : [], version: 0, at: null, by: null });
+export const noHolding = (person_id: string, domain: DomainSpec): Holding => ({ person_id, office_ids: [], extra: domain.extra === 'events' ? null : [], version: 0, at: null });
 
-export interface AuditEntry {
-  id: string; at: string; actor_label: string; action: string; entity: string; entity_id: string | null; before: unknown; after: unknown;
+/** One row of a function's GET list, as the backend sends it. */
+export interface AccessItem {
+  person_id: string; office_ids: string[]; version: number; updated_at: string;
+  event_ids?: string[] | null; receiving_centre_ids?: string[]; warehouse_ids?: string[];
+}
+export interface AccessList { items: AccessItem[]; offices: Ref[]; next_cursor: string | null }
+
+/** The current holding from one row of the function's list. */
+export function holdingFromItem(item: AccessItem, domain: DomainSpec): Holding {
+  const sorted = (v: string[] | undefined) => [...(v ?? [])].sort();
+  const extra = domain.extra === 'events' ? (item.event_ids == null ? null : sorted(item.event_ids))
+    : domain.extra === 'centres' ? sorted(item.receiving_centre_ids)
+    : domain.extra === 'warehouses' ? sorted(item.warehouse_ids) : [];
+  return { person_id: item.person_id, office_ids: sorted(item.office_ids), extra, version: item.version, at: item.updated_at };
 }
 
-const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const ids = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? [...(v as string[])].sort() : null);
-
-/**
- * The current assignment per person from the audit entries of one function, newest first (the log's order).
- * Entries that do not have the expected shape are skipped, never guessed.
- */
-export function holdingsFromAudit(entries: AuditEntry[], domain: DomainSpec): Map<string, Holding> {
-  const out = new Map<string, Holding>();
-  const changes = new Map<string, number>();
-  for (const e of entries) if (e.action === domain.audit && e.entity_id) changes.set(e.entity_id, (changes.get(e.entity_id) ?? 0) + 1);
-  for (const e of entries) {
-    if (e.action !== domain.audit || !object(e.after)) continue;
-    const a = e.after, person = a['person_id'], offices = ids(a['office_ids']);
-    if (typeof person !== 'string' || !offices || out.has(person)) continue;
-    let extra: string[] | null;
-    if (domain.extra === 'events') extra = a['event_ids'] === null || a['event_ids'] === undefined ? null : ids(a['event_ids']) ?? null;
-    else if (domain.extra === 'centres') extra = ids(a['receiving_centre_ids']) ?? [];
-    else if (domain.extra === 'warehouses') extra = ids(a['warehouse_ids']) ?? [];
-    else extra = [];
-    const version = typeof a['version'] === 'number' ? a['version'] : e.entity_id ? changes.get(e.entity_id) ?? 1 : 1;
-    out.set(person, { person_id: person, office_ids: offices, extra, version, at: e.at, by: e.actor_label });
-  }
-  return out;
+/** Who may open Office assignments: View on Permissions for the rows, and Admin users for the staff list. */
+export function officeAccessGate(p: Person): 'ok' | 'permissions' | 'admin-users' {
+  if (!canOpenSub(p, 'access', 'permissions') || !can(p, 'access', 'Permissions', 'View')) return 'permissions';
+  if (!canOpenSub(p, 'access', 'admin-users')) return 'admin-users';
+  return 'ok';
 }
 
 /** Whether the person can open the function's queue at all (sub function plus View). */
@@ -126,7 +122,13 @@ export function assignmentChanges(before: AssignmentDraft, after: AssignmentDraf
 }
 
 export interface Ref { id: string; name: string; office_id?: string }
-export interface OfficeRefs { offices: Ref[]; events: Ref[]; centres: Ref[]; warehouses: Ref[]; missing: string[] }
+export interface OfficeRefs {
+  offices: Ref[]; events: Ref[]; centres: Ref[]; warehouses: Ref[];
+  /** Lists the account cannot read (shown by reference only). */
+  missing: string[];
+  /** Lists longer than this screen reads (only the first REF_LIMIT are offered). */
+  partial: string[];
+}
 
 export interface StaffRow {
   id: string; person_id: string; name: string; email: string | null; role: string; super_admin: boolean;
@@ -142,8 +144,9 @@ export interface ReliefTarget {
 /** The signed-in person's own assignment in one function: null = unrestricted (Super Admin). */
 export interface OwnScope { offices: number | null; extra: number | null }
 
-const PAGE = 500;
 const MAX_PAGES = 20;
+/** Events and receiving centres are read 50 at a time, up to this many. */
+export const REF_LIMIT = MAX_PAGES * 50;
 
 @Injectable({ providedIn: 'root' })
 export class OfficeAccessApi {
@@ -162,17 +165,17 @@ export class OfficeAccessApi {
     throw new ApiError(409, 'OFFICE_ACCESS_LIMIT', 'Too many staff to list here');
   }
 
-  /** Who holds what in one function, from the audit log. A partial read is an error, never a short list. */
-  async holdings(domain: DomainSpec, signal?: AbortSignal): Promise<Map<string, Holding>> {
-    const entries: AuditEntry[] = [];
+  /** Who holds what in one function, from its own read. A partial read is an error, never a short list. */
+  async holdings(domain: DomainSpec, signal?: AbortSignal): Promise<{ holdings: Map<string, Holding>; offices: Ref[] }> {
+    const out = new Map<string, Holding>();
     let cursor: string | undefined;
     for (let i = 0; i < MAX_PAGES; i++) {
-      const page = await this.client.get<{ items: AuditEntry[]; next_cursor: string | null }>('/staff/audit-log', { query: { action: domain.audit, limit: PAGE, cursor }, signal });
-      entries.push(...page.items);
-      if (!page.next_cursor) return holdingsFromAudit(entries, domain);
+      const page = await this.client.get<AccessList>(domain.listPath, { query: { limit: 100, cursor }, signal });
+      for (const item of page.items) out.set(item.person_id, holdingFromItem(item, domain));
+      if (!page.next_cursor) return { holdings: out, offices: page.offices.map((o) => ({ id: o.id, name: o.name })) };
       cursor = page.next_cursor;
     }
-    throw new ApiError(409, 'OFFICE_ACCESS_LIMIT', 'The assignment history is too long to read here');
+    throw new ApiError(409, 'OFFICE_ACCESS_LIMIT', 'Too many assignments to list here');
   }
 
   /** Relief's own read: the current row and the staff profile id the evacuation and relief writes take. */
@@ -209,15 +212,20 @@ export class OfficeAccessApi {
    * the Super Admin everything; a list the account cannot read is named in `missing`, never filled with samples.
    */
   async references(signal?: AbortSignal): Promise<OfficeRefs> {
-    const missing: string[] = [];
+    const missing: string[] = [], partial: string[] = [];
     const attempt = async <T>(what: string, run: () => Promise<T>, fallback: T): Promise<T> => {
       try { return await run(); } catch (e) { if (e instanceof ApiError && [401].includes(e.status)) throw e; missing.push(what); return fallback; }
     };
+    const listed = async <T>(what: string, path: string) => {
+      const r = await this.all<T>(path, signal);
+      if (r.more) partial.push(what);
+      return r.items;
+    };
     const offices = await attempt('offices', () => this.offices(signal), [] as Ref[]);
-    const events = await attempt('events', () => this.all<{ id: string; name: string }>('/staff/command-events', signal), [] as Ref[]);
-    const centres = await attempt('receiving centres', async () => (await this.all<{ id: string; state?: { profile?: { name?: string } } }>('/staff/centre-profiles', signal)).map((c) => ({ id: c.id, name: c.state?.profile?.name ?? c.id })), [] as Ref[]);
+    const events = await attempt('events', () => listed<{ id: string; name: string }>('events', '/staff/command-events'), [] as Ref[]);
+    const centres = await attempt('receiving centres', async () => (await listed<{ id: string; state?: { profile?: { name?: string } } }>('receiving centres', '/staff/centre-profiles')).map((c) => ({ id: c.id, name: c.state?.profile?.name ?? c.id })), [] as Ref[]);
     const warehouses = await attempt('warehouses', async () => (await this.client.get<{ inventory: { warehouses: { id: string; name: string; office_id: string }[] } }>('/staff/relief-context', { signal })).inventory.warehouses.map((w) => ({ id: w.id, name: w.name, office_id: w.office_id })), [] as Ref[]);
-    return { offices: sortRefs(offices), events: sortRefs(events), centres: sortRefs(centres), warehouses: sortRefs(warehouses), missing };
+    return { offices: sortRefs(offices), events: sortRefs(events), centres: sortRefs(centres), warehouses: sortRefs(warehouses), missing, partial };
   }
 
   /** The signed-in person's own assignment in one function, from that function's context route. */
@@ -233,13 +241,17 @@ export class OfficeAccessApi {
     }
   }
 
-  /** Office labels from the first context route the account may read (they all list every office for the Super Admin). */
+  /**
+   * The office catalogue: the assignment reads give every office to anyone with View on Permissions; the Sakuna
+   * context routes (every office for the Super Admin) are the fallback.
+   */
   private async offices(signal?: AbortSignal): Promise<Ref[]> {
     const reads: (() => Promise<Ref[]>)[] = [
+      ...DOMAINS.filter((d) => !d.superAdminOnly).map((d) => async () => (await this.client.get<AccessList>(d.listPath, { query: { limit: 1 }, signal })).offices),
       async () => (await this.client.get<{ offices: Ref[] }>('/staff/command-context', { signal })).offices,
       async () => (await this.client.get<{ offices: Ref[] }>('/staff/alert-context', { signal })).offices,
       async () => (await this.client.get<{ offices: Ref[] }>('/staff/disaster-report-context', { signal })).offices,
-      () => this.all<Ref>('/staff/evacuation-offices', signal),
+      async () => (await this.all<Ref>('/staff/evacuation-offices', signal)).items,
     ];
     let last: unknown;
     for (const read of reads) {
@@ -248,16 +260,17 @@ export class OfficeAccessApi {
     throw last;
   }
 
-  private async all<T>(path: string, signal?: AbortSignal): Promise<T[]> {
+  /** Up to REF_LIMIT items; `more` says the list goes on, so the screen says so instead of stopping silently. */
+  private async all<T>(path: string, signal?: AbortSignal): Promise<{ items: T[]; more: boolean }> {
     const out: T[] = [];
     let cursor: string | undefined;
     for (let i = 0; i < MAX_PAGES; i++) {
       const page = await this.client.get<{ items: T[]; next_cursor: string | null }>(path, { query: { limit: 50, cursor }, signal });
       out.push(...page.items);
-      if (!page.next_cursor) return out;
+      if (!page.next_cursor) return { items: out, more: false };
       cursor = page.next_cursor;
     }
-    return out;
+    return { items: out, more: true };
   }
 }
 

@@ -1,8 +1,10 @@
 <app-page-frame [tab]="tab" active="permissions" title="Office assignments" desc="Which offices, warehouses, receiving centres and events each staff member works in. An assignment never gives an action." [live]="live" />
 <nav class="wrap" aria-label="Permissions pages"><a class="btn" routerLink="/access/permissions">Staff permissions</a></nav>
 
-@if (!canView()) {
+@if (gate() === 'permissions') {
   <section class="card"><h2>Permissions access required</h2><p>Your account cannot open Access control › Permissions, so it cannot see office assignments.</p></section>
+} @else if (gate() === 'admin-users') {
+  <section class="card"><h2>Admin users access required</h2><p>Office assignments list the staff from Access control › Admin users, which your account cannot open. Ask for Admin users as well as Permissions.</p></section>
 } @else {
   @if (!live) { <p class="sample" role="note"><b>Sample data.</b> Synthetic offices and assignments, kept in this browser only. Nothing is sent to a server.</p> }
   <section class="card why" aria-labelledby="why-h">
@@ -20,13 +22,15 @@
   @if (conflict()) { <p class="msg warn" role="alert">{{ conflict() }}</p> }
   @if (problem()) { <p class="msg bad" role="alert">{{ problem() }}</p> }
   @if (error()) { <p class="msg bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="loadAll()">Try again</button></p> }
-  @if (refs()?.missing?.length) { <p class="msg warn" role="note">Your account cannot read the {{ refs()!.missing.join(', ') }} list, so those are shown by reference only.</p> }
+  @if (missingHere().length) { <p class="msg warn" role="note">Your account cannot read the list of {{ missingHere().join(' or ') }}, so those are shown by reference only.</p> }
+  @if (partialHere().length) { <p class="msg warn" role="note">There are more than {{ refLimit }} {{ partialHere().join(' and ') }}, so only the first {{ refLimit }} are offered here. Others already assigned are shown by reference.</p> }
 
   <div class="split">
     <section class="card" aria-labelledby="held-h">
       <div class="head"><h2 id="held-h">Who holds what · {{ domain().item }}</h2>@if (loading()) { <span class="muted" role="status">Loading…</span> }</div>
       @if (holdingsError()) {
-        <p class="msg bad" role="alert">{{ holdingsError() }} <button type="button" class="btn small" (click)="loadHoldings()">Try again</button></p>
+        @if (holdingsDenied()) { <p class="msg warn" role="note">{{ holdingsError() }}</p> }
+        @else { <p class="msg bad" role="alert">{{ holdingsError() }} <button type="button" class="btn small" (click)="loadHoldings()">Try again</button></p> }
       } @else {
         <div class="filters" role="group" aria-label="Show">
           @for (f of filters; track f[0]) {
@@ -64,7 +68,7 @@
               @if (mayOpenPermissions()) { <a [routerLink]="['/access/permissions']" [queryParams]="{ person: p.staff.id }">Review {{ p.staff.name }}'s permissions</a> }
             </p>
           }
-          @if (p.holding.at) { <p class="muted small">Last changed {{ fmtDate(p.holding.at) }} by {{ p.holding.by }}.</p> }
+          @if (p.holding.at) { <p class="muted small">Last changed {{ formatPHT(p.holding.at) }}.</p> }
         }
         @if (lockReason(); as why) { <p class="muted">{{ why }}</p> }
         @else {

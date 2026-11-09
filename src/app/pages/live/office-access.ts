@@ -2,11 +2,11 @@ import { Component, DestroyRef, computed, effect, inject, input, signal, untrack
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { fmtDate } from '../../core/dates';
+import { formatPHT } from '../../core/command-review';
 import { tabByKey } from '../../core/nav';
 import {
-  AssignmentDraft, DOMAINS, DomainSpec, Holding, OfficeAccessApi, OfficeRefs, OwnScope, Ref, StaffRow,
-  assignmentChanges, domainSpec, hasFunction, noHolding,
+  AssignmentDraft, DOMAINS, DomainSpec, Holding, OfficeAccessApi, OfficeRefs, OwnScope, REF_LIMIT, Ref, StaffRow,
+  assignmentChanges, domainSpec, hasFunction, noHolding, officeAccessGate,
 } from '../../core/office-access-api';
 import { load, save } from '../../core/persist';
 import { PageFrame } from '../page-frame';
@@ -28,6 +28,7 @@ const SAMPLE_REFS: OfficeRefs = {
   centres: [{ id: 'sample-centre-1', name: 'Sample receiving centre' }],
   warehouses: [{ id: 'sample-warehouse-1', name: 'Sample warehouse', office_id: 'sample-office-1' }],
   missing: [],
+  partial: [],
 };
 const SAMPLE_KEY = 'office-access-sample';
 type SampleStore = Record<string, Holding>;
@@ -55,7 +56,8 @@ export class OfficeAccessPage {
   protected readonly domains = DOMAINS;
   protected readonly filters = FILTERS;
   protected readonly live = this.access.mode === 'api';
-  protected readonly fmtDate = fmtDate;
+  protected readonly formatPHT = formatPHT;
+  protected readonly refLimit = REF_LIMIT.toLocaleString('en-PH');
 
   protected readonly domain = signal<DomainSpec>(DOMAINS[0]);
   protected readonly staff = signal<StaffRow[]>([]);
@@ -74,6 +76,8 @@ export class OfficeAccessPage {
   protected readonly confirming = signal(false);
   protected readonly error = signal('');
   protected readonly holdingsError = signal('');
+  /** The read was refused (403): a rule, not a failure, so there is nothing to retry. */
+  protected readonly holdingsDenied = signal(false);
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly conflict = signal('');
@@ -83,7 +87,9 @@ export class OfficeAccessPage {
   protected readonly me = computed(() => this.access.current());
   /** The actual signed-in person, not someone being viewed as. */
   private readonly actual = computed(() => !this.access.viewingAs() && this.access.signedIn()?.id === this.me().id);
-  protected readonly canView = computed(() => canOpenSub(this.me(), 'access', 'permissions') && can(this.me(), 'access', 'Permissions', 'View'));
+  /** 'permissions' or 'admin-users' names what the account lacks (the rows need Permissions, the staff list Admin users). */
+  protected readonly gate = computed(() => officeAccessGate(this.me()));
+  protected readonly canView = computed(() => this.gate() === 'ok');
   protected readonly canEdit = computed(() => {
     if (!this.actual()) return false;
     if (this.domain().superAdminOnly) return !!this.access.signedIn()?.superAdmin;
@@ -124,11 +130,18 @@ export class OfficeAccessPage {
     if (!p) return '';
     if (p.super_admin) return 'The Super Admin sees every office and event. No assignment is needed.';
     if (p.person_id === this.access.signedIn()?.id || p.person_id === this.me().id) return 'You cannot change your own assignments. Ask another administrator.';
-    if (this.holdingsError()) return 'Current assignments could not be read, so changes are off until they load.';
+    if (this.holdingsError()) return this.holdingsDenied() ? this.editReason() : 'Current assignments could not be read, so changes are off until they load.';
     return '';
   });
   protected readonly profileLoading = signal(false);
   protected readonly locked = computed(() => !this.canEdit() || !!this.lockReason() || this.saving() || this.loading() || this.profileLoading() || !this.holdings());
+  /** The reference lists this function uses that the account cannot read, or reads only in part. */
+  private readonly uses = computed(() => {
+    const x = this.domain().extra;
+    return ['offices', ...(x === 'events' ? ['events'] : x === 'centres' ? ['receiving centres'] : x === 'warehouses' ? ['warehouses'] : [])];
+  });
+  protected readonly missingHere = computed(() => (this.refs()?.missing ?? []).filter((m) => this.uses().includes(m)));
+  protected readonly partialHere = computed(() => (this.refs()?.partial ?? []).filter((m) => this.uses().includes(m)));
   /** Warehouses only under the offices chosen in the draft (the backend refuses any other). */
   protected readonly warehousesForDraft = computed(() => (this.refs()?.warehouses ?? []).filter((w) => this.draft().office_ids.includes(w.office_id ?? '')));
 
@@ -189,17 +202,24 @@ export class OfficeAccessPage {
     const epoch = this.epoch, d = this.domain();
     this.holdings.set(null);
     this.holdingsError.set('');
+    this.holdingsDenied.set(false);
     this.loading.set(true);
     try {
-      const held = await this.api.holdings(d, this.controller?.signal);
+      const { holdings: held, offices } = await this.api.holdings(d, this.controller?.signal);
       if (epoch !== this.epoch || d.key !== this.domain().key) return;
       this.holdings.set(held);
+      // The office catalogue comes with the rows; it fills the list when no other office read was allowed.
+      const refs = this.refs();
+      if (refs && !refs.offices.length && offices.length) this.refs.set({ ...refs, offices: [...offices].sort((a, b) => a.name.localeCompare(b.name)), missing: refs.missing.filter((m) => m !== 'offices') });
       await this.loadProfile();
       this.resetDraft();
     } catch (e) {
       if (epoch !== this.epoch || d.key !== this.domain().key) return;
+      this.holdingsDenied.set(e instanceof ApiError && e.status === 403);
       this.holdingsError.set(e instanceof ApiError && e.status === 403
-        ? 'Current assignments are read from the audit log, which your account cannot open. Ask for View on Access control › Audit log.'
+        ? (d.superAdminOnly
+          ? 'Only the Super Admin, signed in as themselves, can see and change ' + d.item + ' assignments.'
+          : 'Your account cannot read ' + d.item + ' assignments. Ask for View on Access control › Permissions.')
         : describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
@@ -335,7 +355,7 @@ export class OfficeAccessPage {
       } else {
         saved = version + 1;
         const store = load<SampleStore>(SAMPLE_KEY, {});
-        store[key] = { person_id: p.staff.person_id, office_ids: draft.office_ids, extra: draft.extra, version: saved, at: new Date().toISOString(), by: this.access.signedIn()?.name ?? 'Sample' };
+        store[key] = { person_id: p.staff.person_id, office_ids: draft.office_ids, extra: draft.extra, version: saved, at: new Date().toISOString() };
         save(SAMPLE_KEY, store);
       }
       this.confirming.set(false);
@@ -389,7 +409,7 @@ export class OfficeAssignmentHint {
   private readonly access = inject(AccessService);
   protected readonly path = OFFICE_ACCESS_PATH;
   protected readonly scope = signal<OwnScope | null>(null);
-  protected readonly mayOpen = computed(() => canOpenSub(this.access.current(), 'access', 'permissions') && can(this.access.current(), 'access', 'Permissions', 'View'));
+  protected readonly mayOpen = computed(() => officeAccessGate(this.access.current()) === 'ok');
   protected readonly text = computed(() => {
     const d = domainSpec(this.domain()), s = this.scope();
     if (!d || !s || s.offices === null) return '';
