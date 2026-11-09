@@ -12,6 +12,10 @@ import { ContentImages } from './content-image';
  *   that has already expired when it is used (403 URL_EXPIRED) is asked for again, once.
  * - The bytes are fetched without credentials and without the HTTP cache, and are held in memory only (an object URL
  *   that the caller revokes). Nothing here logs a link or a file's contents.
+ * - Known limit (L1): when the signed-link fetch fails (404, 503), Chrome itself writes "Failed to load resource" with
+ *   the full URL, signature included, to the DevTools console. Page code cannot suppress that browser message. The
+ *   link is short-lived (FILES_URL_TTL_S), is for that one file, and the console is local to the staff member's
+ *   browser; nothing is sent anywhere or stored.
  *
  * Who may read a file is the backend's rule (`assertCanRead`; IG-04, Q-17). The portal only shows what it answers.
  */
@@ -75,7 +79,10 @@ export const FILE_COPY = {
   removed: 'This file was removed.',
   storage: 'File storage is unavailable, try again.',
   expired: 'The file link expired before it opened. Check the computer clock and try again.',
-  popup: 'The browser blocked the new tab. Allow pop-ups for this portal and try again.',
+  /** Said after handing a PDF to a new tab: with noopener the portal cannot see whether a pop-up blocker stopped it. */
+  pdfOpened: 'The PDF was sent to a new tab. If no tab opened, allow pop-ups for this portal and press Open PDF again.',
+  /** The read took longer than the browser lets a click open a tab: one more press opens it. */
+  pdfReady: 'The PDF is ready. Press Open PDF again to view it in a new tab.',
   sample: 'Sample data: a synthetic placeholder with no file to open.',
 } as const;
 
@@ -130,6 +137,7 @@ export class FilesApi {
       const url = await this.link(id);
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       let res: Response;
+      // On a 404 or 503 the browser logs this URL in the console by itself (see L1 above); the portal never does.
       try {
         res = await fetch(url, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal });
       } catch (e) {
