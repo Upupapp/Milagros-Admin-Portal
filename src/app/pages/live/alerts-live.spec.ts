@@ -64,4 +64,21 @@ describe('AC 1.3 office assignment hint on the advisory library',()=>{
   const {fixture}=await render(0,[advisory]);
   expect(hintText(fixture)).toBe('');
  });
+ it('Final-QA L-4: shows the stored stage In_review as plain words',async()=>{
+  const {fixture}=await render(1,[{...advisory,state:'In_review'}]);const text=(fixture.nativeElement as HTMLElement).textContent!;
+  expect(text).toContain('stored In review');expect(text).not.toContain('In_review');
+ });
+});
+
+describe('Final-QA MDR-3 and L-6: disabled advisory actions say why',()=>{
+ it('names the missing permission when Approve, Record review or Publish is unavailable',()=>{const{page,current,fixture}=setup();current.set(actor(['View','Review advisory']));fixture.detectChanges();const b=bundle();b.advisory.state='In_review';b.approval_current=false;page.bundle.set(b);
+  expect(page.actionReason('review')).toBe('');
+  expect(page.actionReason('approve')).toBe('Approving needs the Approve advisory permission, which your current access does not include. Someone who has it must do this step.');
+  expect(page.actionReason('publish')).toBe('Publishing needs the Publish permission, which your current access does not include. Someone who has it must do this step.');
+  current.set(actor(['View','Review advisory','Approve advisory','Publish']));fixture.detectChanges();expect(page.actionReason('approve')).toBe('');expect(page.actionReason('publish')).toContain('needs a current approval');b.advisory.state='Published';page.bundle.set({...b});expect(page.actionReason('publish')).toBe('This advisory is already published.');});
+ it('says why the push and SMS form is locked',()=>{const{page,current,fixture}=setup();current.set(actor(['View']));fixture.detectChanges();const b=bundle();page.bundle.set(b);
+  expect(page.sendLock()).toBe('Sending needs the Send advisory permission, which your current access does not include.');
+  current.set(actor(['View','Send advisory']));fixture.detectChanges();expect(page.sendLock()).toBe('');
+  const draft=bundle();draft.advisory.state='Approved';page.bundle.set(draft);expect(page.sendLock()).toContain('Publish the advisory in the app first');
+  expect(page.stageLabel('In_review')).toBe('In review');expect(page.stageLabel('Published')).toBe('Published');});
 });

@@ -90,9 +90,10 @@ table, .stat b, .kpi b { font-variant-numeric: tabular-nums; }
 .btn.small { min-height: var(--ctl); padding: 0 var(--s-3); font-size: var(--fs-sm); }
 .btn.danger { color: var(--rose); }
 .btn.danger.solid { border-color: var(--rose); background: var(--rose); color: var(--white); font-weight: 500; }
-.btn[disabled], .btn[disabled]:hover { opacity: .5; cursor: not-allowed; box-shadow: none; }
+/* :disabled also covers a button inside a disabled fieldset, which [disabled] misses (Final-QA L-6). */
+.btn[disabled], .btn[disabled]:hover, .btn:disabled, .btn:disabled:hover { opacity: .5; cursor: not-allowed; box-shadow: none; }
 /* One disabled language: a primary action that cannot run yet goes grey, like the locked Approve. */
-.btn.primary[disabled], .btn.primary[disabled]:hover { opacity: 1; border-color: var(--line); background: var(--slate-50); color: var(--muted); }
+.btn.primary[disabled], .btn.primary[disabled]:hover, .btn.primary:disabled, .btn.primary:disabled:hover { opacity: 1; border-color: var(--line); background: var(--slate-50); color: var(--muted); }
 .pill { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
 .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill.plain::before { display: none; }
