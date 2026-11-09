@@ -279,4 +279,15 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages',()=>{
   page.bundle.set({incident:{id:'case',version:3,phase:'responding',evacuees_transported:false}} as CommandBundle);expect(page.closureWait()).toBe('');
  });
 });
+describe('QA follow-up: the closure review form says why it is locked',()=>{
+ beforeEach(()=>localStorage.clear());
+ afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
+ it('names the missing Close permission, and why a decision cannot be recorded yet',()=>{
+  const {page,current,fixture}=setup('closure-review');current.set(person(['View','Respond','Verify','Dispatch']));fixture.detectChanges();page.busy.set(false);
+  expect(page.formLock('Close')).toBe('Your access does not include Close for Command & response.');
+  current.set(person(['View','Close']));fixture.detectChanges();page.busy.set(false);page.bundle.set({incident:{id:'case',version:4,phase:'responding',evacuees_transported:false}} as CommandBundle);
+  expect(page.formLock('Close')).toBe('');expect(page.reviewWait()).toBe('A closure decision can be recorded once a closure has been proposed for independent review.');
+  page.bundle.set({incident:{id:'case',version:5,phase:'closure_review',evacuees_transported:false}} as CommandBundle);expect(page.reviewWait()).toBe('');
+ });
+});
 
