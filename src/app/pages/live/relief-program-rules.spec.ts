@@ -49,6 +49,19 @@ describe('ReliefProgramRulesPage',()=>{
   expect(text).toContain('An assignment is required.');
  });
 
+ it('names the office of a programme whose office is not in the directory, and keeps the others working (E2E1-04)',async()=>{
+  const x=await setup();
+  const detail="The programme's office \"Office for Senior Citizens Affairs\" is not in the office directory; ask the LGU to name it as the directory does, or add it";
+  x.page.model.programs.set({items:[{program:{key:'tulong_medical',label:'Medical Assistance (AICS)'},can_open:{allowed:true,reasons:[]}},{program:{key:'tulong_social_pension',label:'Social Pension (Indigent Senior Citizen)'},can_open:{allowed:false,reasons:[{code:'RULE_OFFICE_SOURCE_UNAVAILABLE',detail}]}}],next_cursor:null,server_time:'2026-11-10T02:00:00Z'} as never);
+  x.render();
+  const cards=[...x.el().querySelectorAll('article')];
+  const pension=cards.find(c=>c.textContent!.includes('Social Pension'))!;
+  expect(pension.querySelector('.note.warn')?.textContent).toContain('Office for Senior Citizens Affairs');
+  expect(pension.querySelector('a')).toBeNull();
+  const medical=cards.find(c=>c.textContent!.includes('Medical Assistance'))!;
+  expect(medical.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/tulong_medical"]')).not.toBeNull();
+  expect(medical.querySelector('.note.warn')).toBeNull();
+ });
  it('sends save, publish and revoke with the reviewed versions',async()=>{
   const x=await setup({url:'/sakuna/relief-and-logistics/program-rules/sample-program'});const m=x.page.model;
   const save=vi.spyOn(m,'save').mockResolvedValue(false),publish=vi.spyOn(m,'publish').mockResolvedValue(undefined as never),revoke=vi.spyOn(m,'revoke').mockResolvedValue(undefined as never),recover=vi.spyOn(m,'recover').mockResolvedValue(undefined as never);

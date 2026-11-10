@@ -505,7 +505,8 @@ export class LiveContentBoard {
     if (this.area.path === '/staff/problem-reports' && a.verb === 'reply') { await this.replyOnce(x, a, v); return; }
     await this.write(x, async () => {
       const ev = this.versionOf(x);
-      const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id, ev) : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev));
+      // 'delete' and 'patch' are those methods on the record (Action.verb); anything else is a POST to the verb's path.
+      const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id, ev) : a.verb === 'patch' ? this.api.patch(this.area.path, x.id, (a.body ? a.body(x, v) : {}) as Record<string, unknown>, ev) : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev));
       const saved = await this.api.guarded(this.area.path, x, go, this.guardOpts());
       this.acting.set(null);
       return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };

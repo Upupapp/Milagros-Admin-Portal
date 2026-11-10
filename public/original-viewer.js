@@ -87,6 +87,12 @@
     }
     if (el.tagName === 'A') { el.href = url; say(COPY.other, false); }
     else { el.src = url; say(COPY.shown, false); }
+    // E2E1-18: the browser's own PDF toolbar names a blob only from the file's metadata (often about:blank), so the page
+    // names the file itself, above it.
+    var heading = document.createElement('h1');
+    heading.id = 'doc-name';
+    heading.textContent = m.name;
+    content.parentNode.insertBefore(heading, content);
     content.appendChild(el);
     document.title = m.name + ' · Original · Milagros Admin';
   }

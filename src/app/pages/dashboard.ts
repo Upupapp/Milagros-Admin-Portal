@@ -239,7 +239,7 @@ export class Dashboard {
       { label: 'Residents on the app', value: fmt(t.residents), note: this.share() + '% of ' + fmt(t.pop) + ' people', icon: 'users', tone: 'blue', link: this.link('residents', 'resident-registry'), where: 'the resident registry' },
       { label: 'Awaiting verification', value: fmt(t.verif), note: 'Oldest waiting 2 days', icon: 'check', tone: 'gold', link: this.link('residents', 'verification-queue'), where: 'the verification queue' },
       { label: 'Open Dokyu requests', value: fmt(t.dokyu), note: '20 document services', icon: 'doc', tone: 'blue', link: this.link('dokyu', 'request-queue'), where: 'the Dokyu request queue' },
-      { label: 'Open Tulong applications', value: fmt(t.tulong), note: '10 assistance programs', icon: 'heart', tone: 'blue', link: this.link('tulong', 'applications'), where: 'Tulong applications' },
+      { label: 'Open Tulong applications', value: fmt(t.tulong), note: 'All assistance programs', icon: 'heart', tone: 'blue', link: this.link('tulong', 'applications'), where: 'Tulong applications' },
       { label: 'Mark to Release', value: fmt(t.release), note: 'Waiting for pickup', icon: 'box', tone: 'green', link: this.link('dokyu', 'release-and-pickup'), where: 'release and pickup' },
       { label: 'Open incident reports', value: fmt(t.incidents), note: t.incidents ? 'Needs MDRRMO' : 'None open', icon: 'alert', tone: t.incidents ? 'rose' : 'slate', link: this.link('sakuna', 'incident-reports'), where: 'incident reports' },
     ];

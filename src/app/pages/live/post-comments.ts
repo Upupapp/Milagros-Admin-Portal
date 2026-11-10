@@ -44,7 +44,7 @@ export interface StaffComment {
               <span class="muted">Hidden from the app by {{ c.moderated_by || 'staff' }}@if (c.moderation_reason) { : {{ c.moderation_reason }} }</span>
             }
             @if (canModerate()) {
-              <button type="button" class="btn sm" [disabled]="busy()" (click)="c.status === 'Hidden' ? restore(c) : ask(c)">{{ c.status === 'Hidden' ? 'Restore' : 'Hide' }}</button>
+              <button type="button" class="btn sm" [disabled]="busy()" (click)="c.status === 'Hidden' ? restore(c) : ask(c)">{{ c.status === 'Hidden' ? 'Restore' : 'Hide' }}<span class="sr-only"> the comment by {{ c.author }}</span></button>
             }
           </li>
         }
@@ -55,7 +55,7 @@ export interface StaffComment {
       <app-confirm-dialog title="Hide comment" confirmLabel="Hide" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="hide(c)" (cancel)="hiding.set(null)">
         <p>"{{ c.body }}" by {{ c.author }} leaves the app. You can restore it later.</p>
         <label class="field full">Why is it hidden? (at least 5 characters)
-          <textarea rows="3" maxlength="300" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+          <textarea rows="3" maxlength="300" aria-label="Why is it hidden? At least 5 characters" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
         </label>
       </app-confirm-dialog>
     }

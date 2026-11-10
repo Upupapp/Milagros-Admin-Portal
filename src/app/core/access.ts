@@ -59,13 +59,25 @@ export function can(p: Person, tabKey: string, item: string, action: string): bo
 }
 
 /**
- * Who may record a counter payment (Onsite cash, or GCash/Maya at the counter) or mark a pending one paid: read from
- * the grants, not from role names. v1.1.5: Process on the request's item, or Reconcile on Payments. The server has the
- * last word (v1.1.6 narrows it to the Treasurer roles and answers anyone else `403 CASHIER_ROLE_REQUIRED`, which the
- * pages then treat as "not for you" and hide the action).
+ * The cashier roles (backend `modules/payments/cashier.ts`, v1.1.6, COA): only the Treasurer's offices take money at
+ * the counter and issue its receipt. A person counts by the role last applied to them (`roleKey`); per-person grants
+ * cannot add this, and adjusting a Treasurer's tabs does not remove it.
  */
-export function canRecordPayment(p: Person, kind: string, item: string): boolean {
-  return can(p, kind, item, 'Process') || can(p, 'payments', 'Transactions', 'Reconcile');
+export const CASHIER_ROLE_KEYS = ['treasurer', 'treasurer-staff', 'barangay-treasurer'] as const;
+
+/**
+ * Who may record a counter payment (Onsite cash, or GCash/Maya at the counter) or mark a pending one paid. The same rule
+ * as the server's `assertCashierFor` (E2E2-02): the Super Admin; otherwise a cashier role, where a Barangay Treasurer
+ * takes only barangay-handled fees (municipal ones are paid at the municipal Treasurer's Office, 403 WRONG_LEVEL), and
+ * only in their barangays (403 OUT_OF_SCOPE). Pass what is known about the request; the server still has the last word.
+ */
+export function canRecordPayment(p: Person, where: { handledBy?: string | null; barangay?: string | null } = {}): boolean {
+  if (p.superAdmin) return true;
+  if (!(CASHIER_ROLE_KEYS as readonly string[]).includes(p.roleKey ?? '')) return false;
+  // A Barangay Treasurer records barangay fees only; a municipal fee, or one whose level is not known, is not offered.
+  if (p.roleKey === 'barangay-treasurer' && where.handledBy !== 'barangay') return false;
+  if (where.barangay && Array.isArray(p.scope) && !p.scope.includes(where.barangay)) return false;
+  return true;
 }
 
 /** Barangays whose data the person may see; `null` means all 27. */

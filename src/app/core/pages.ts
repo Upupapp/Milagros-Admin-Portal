@@ -55,7 +55,7 @@ const MAIN_PAGES: PageConfig[] = [
   },
   {
     tab: 'tulong', sub: 'Applications',
-    desc: 'Assistance applications across 10 programs. Check eligibility, approve, and record the release so the resident knows when to claim.',
+    desc: 'Assistance applications across the Tulong programs. Check eligibility, approve, and record the release so the resident knows when to claim.',
     stats: [['Open applications', '171', 'heart', 'blue'], ['Under Review', '34', 'clock', 'gold'], ['Approved this week', '21', 'check', 'green'], ['Released this week', '18', 'box', 'green']],
     title: 'Applications', hint: 'Oldest first',
     cols: [{ head: 'Program', key: 'item', type: 'bold' }, { head: 'Reference', key: 'ref', type: 'muted' }, { head: 'Resident', key: 'resident', type: 'text' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Age', key: 'age', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],
