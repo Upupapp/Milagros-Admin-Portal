@@ -367,10 +367,16 @@ describe('residents from the server (API mode, A2)', () => {
     rel.value = 'Sibling';
     rel.dispatchEvent(new Event('change'));
     harness.detectChanges();
+    // Q-53: a person added by staff without an account needs Walk-in or Outreach first.
+    const add = Array.from(form.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Add the member')!;
+    expect(add.disabled).toBe(true);
+    expect(form.textContent).toContain('How did this resident register?');
+    form.querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
+    harness.detectChanges();
     click('Add the member');
     await settle(() => text().includes('Member added.') && text().includes('Lito Quiambao'));
     const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
-    expect(post.body).toEqual({ relationship_to_head: 'Sibling', full_name: 'Lito Quiambao', expected_version: 2 });
+    expect(post.body).toEqual({ relationship_to_head: 'Sibling', full_name: 'Lito Quiambao', registration_channel: 'walk_in', expected_version: 2 });
   });
 
   it('says clearly when someone else changed the member first, and reloads the household', async () => {

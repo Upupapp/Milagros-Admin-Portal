@@ -6,8 +6,8 @@ const PAGES: Record<OverviewSection, Routes[number]['loadComponent']> = {
   sakuna: () => import('./sakuna-overview').then((m) => m.SakunaOverview),
   tulong: () => import('./tulong-overview').then((m) => m.TulongOverview),
   dokyu: () => import('./dokyu-overview').then((m) => m.DokyuOverview),
-  residents: () => import('./pending-overview').then((m) => m.PendingOverview),
-  payments: () => import('./pending-overview').then((m) => m.PendingOverview),
+  residents: () => import('./residents-overview').then((m) => m.ResidentsOverview),
+  payments: () => import('./payments-overview').then((m) => m.PaymentsOverview),
 };
 
 /**

@@ -1,0 +1,151 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { BarangayIds } from '../../core/incident-register-api';
+import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
+import { until } from '../../../testing/until';
+import { PaymentsOverview } from './payments-overview';
+import { ResidentsOverview } from './residents-overview';
+
+/** DB-31 and DB-33 (OVERVIEW-SPEC §7.4, §7.5): no census wording, "<5" as sent, "Recorded since", test payments only. */
+const T0 = '2026-11-10T06:41:00.000Z';
+const ok = <T>(data: T) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: T0, data });
+const denied = (r = 'NO_ACCESS') => ({ status: 'denied' as const, reasons: [r], complete: false, checked_at: T0, data: null });
+const cell = (v: number | null, d?: string) => ({ value: v, display: d ?? String(v), suppressed: d === '<5' ? 'under_5' : d === 'hidden' ? 'complementary' : null });
+const head = { generated_at: T0, test_data: true, test_data_reasons: ['NON_PRODUCTION'], range: { from: '2026-10-12', to: '2026-11-10' }, not_available: [] };
+const cmp = (b: Record<string, Record<string, number | null>>) => ({ basis: 'previous_period', range: { from: '2026-09-12', to: '2026-10-11' }, blocks: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, ok(v)])) });
+const RESIDENTS = {
+  ...head, contract: 'resident-analytics-v1',
+  registrations: ok({ registered: 10359, registered_in_range: 120, by_week: { bucket: 'week', points: [{ start: '2026-11-09', count: 31 }] },
+    by_barangay: [{ barangay_id: 'a', barangay: 'Tawad', registered: 412 }, { barangay_id: 'b', barangay: 'Bacolod', registered: 300 }], note: 'counts_only_no_population' }),
+  verification: ok({ waiting: 256, by_status: { 'Pending Review': 230, Resubmitted: 26 }, oldest_waiting_days: 2.4,
+    waiting_by_age: [{ band: 'under_1_day', count: 80 }, { band: '1_to_2_days', count: 150 }, { band: '3_to_6_days', count: 26 }, { band: '7_days_or_more', count: 0 }],
+    verified_in_range: 300, rejected_in_range: 12, time_to_verify: { basis: 'submitted_to_approved', n: 300, median_days: 1.4, p90_days: 3 } }),
+  funnel: ok({ basis: 'accounts_created_in_range', signed_up: 120, submitted_verification: 101, verified: 87, id_issued: 85, id_claimed: 40, id_issued_reason: null, id_claimed_reason: null, id_claimed_recorded_since: '2026-11-11T06:00:00.000Z' }),
+  digital_id: ok({ issued: 931, by_status: { Active: 925 }, claimed: 678, not_claimed: 120, not_recorded: 133, recorded_since: '2026-11-11T06:00:00.000Z', claimed_basis: 'x', verified_without_id: 3 }),
+  channels: ok({ resident_accounts: { app: 10359, basis: 'x' }, staff_entered_people: { walk_in: 12, outreach: 4, not_recorded: 230, basis: 'x' }, recorded_since: '2026-11-11T06:00:00.000Z' }),
+  households: ok({ households: 2915, with_another_member_on_the_app: 1982, note: 'x' }),
+  demographics: ok({ basis: 'registered_residents_age_today', age_by_sex: {
+    rows: ['18-29', '30-44'], columns: ['Male', 'Female'],
+    cells: [[cell(12), cell(null, '<5')], [cell(30), cell(null, 'hidden')]],
+    row_totals: [cell(15), cell(null, 'hidden')], column_totals: [cell(42), cell(null, '<5')], total: 50, rule: { primary: 'x', complementary: 'y' },
+  } }),
+  compare: cmp({ verification: { verified_in_range: 280 } }),
+};
+const row = (ref: string, status: string, amount: number) => ({ ref, request_ref: 'SAMPLE-DOK-' + ref, item: 'Barangay Clearance', barangay: 'Tawad', method: 'GCash', amount_centavos: amount, refunded_centavos: 0, status, created_at: T0, paid_at: status === 'paid' ? T0 : null });
+const PAYMENTS = {
+  ...head, contract: 'payment-analytics-v1', test_payments_only: true, test_data_reasons: ['NON_PRODUCTION', 'MOCK_PAYMENTS'],
+  collections: ok({ basis: 'paid_at', payments: 3, gross_centavos: 150_00, refunded_centavos: 50_00, net_centavos: 100_00, average_centavos: 3333,
+    by_method: [{ method: 'GCash', payments: 2, net_centavos: 80_00 }, { method: 'Onsite', payments: 1, net_centavos: 20_00 }],
+    e_wallet_share: { e_wallet_net_centavos: 80_00, of_net_centavos: 100_00 }, by_service: [{ item: 'Barangay Clearance', payments: 3, net_centavos: 100_00 }],
+    net_by_day: { bucket: 'day', points: [] }, recent: [row('P-1', 'paid', 50_00)] }),
+  states: ok({ basis: 'created_at', started: 6, by_status: { pending: 1, paid: 3, failed: 1, expired: 1, refunded: 0 }, problems: { failed: 1, expired: 1, refunded: 0 } }),
+  pending: ok({ meaning: 'started_not_yet_paid', pending: 1, oldest: [row('P-2', 'pending', 30_00)] }),
+  reconciliation: denied('LGU_SCOPE_REQUIRED'),
+  compare: cmp({ collections: { net_centavos: 0, payments: 0 }, states: { 'problems.failed': 0, 'problems.expired': 3 } }),
+};
+
+function words(el: Node) {
+  const out: string[] = [];
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n.textContent ?? '');
+  return out.join(' ').replace(/\s+/g, ' ').trim();
+}
+async function render(page: typeof ResidentsOverview | typeof PaymentsOverview, reply: unknown, me: Partial<Person> = {}) {
+  const person: Person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {}, ...me };
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: PeopleAnalyticsApi, useValue: { residents: vi.fn().mockResolvedValue(reply), payments: vi.fn().mockResolvedValue(reply) } },
+      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL'), mode: 'api', tabs: signal([]) } },
+      { provide: BarangayIds, useValue: { byName: async () => new Map([['Tawad', 'b-tawad']]) } },
+    ],
+  });
+  const f = TestBed.createComponent(page as typeof ResidentsOverview);
+  f.detectChanges();
+  await until(() => !f.nativeElement.querySelector('[aria-busy="true"]'), () => f.detectChanges());
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  return {
+    el, text: words(el),
+    tile: (label: string) => words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!),
+    block: (h: string) => words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!),
+  };
+}
+
+describe('DB-31 Residents overview', () => {
+  it('says "Registered residents" with counts only: no population, census or per-100 figure (Q-52)', async () => {
+    const { tile, text, block } = await render(ResidentsOverview, RESIDENTS);
+    expect(tile('Registered residents')).toBe('Registered residents 10,359 Resident accounts in your access');
+    expect(text).not.toMatch(/census|population|per 100|PSA|57,538/i);
+    expect(block('Registered residents by barangay')).toContain('Tawad 412 Bacolod 300');
+  });
+
+  it('carries "Recorded since" for Digital IDs claimed, counting the older ones as not recorded (Q-53)', async () => {
+    const { tile, block } = await render(ResidentsOverview, RESIDENTS);
+    expect(tile('Digital IDs claimed')).toBe('Digital IDs claimed 678 Opened by the resident at least once · Recorded since 11 Nov 2026 · 133 not recorded');
+    // The range starts before recording did, so the claimed step has no share.
+    expect(block('From sign-up to Digital ID')).toContain('ID issued 85 98% of the step before Claimed 40 Claimed: recorded since 11 Nov 2026, so no share is shown.');
+    expect(block('How residents registered')).toContain('App 10,359 Walk-in 12 Outreach 4 Not recorded 230');
+    expect(block('How residents registered')).toContain('recorded since 11 Nov 2026');
+  });
+
+  it('shows the age × sex table as the server sent it: "<5" and hidden cells are never worked out', async () => {
+    const { block } = await render(ResidentsOverview, RESIDENTS);
+    const t = block('Age and sex');
+    expect(t).toContain('18-29 12 <5 15');
+    expect(t).toContain('30-44 30 hidden hidden');
+    expect(t).toContain('All ages 42 <5 50');
+    expect(t).toContain('Counts from 1 to 4 show as <5, with one more cell hidden where needed, so no one can be singled out.');
+    expect(t).not.toMatch(/\b3\b/);
+    expect(t).not.toMatch(/\b8\b/);
+  });
+
+  it('leads with the verification queue and builds its sentences from the figures', async () => {
+    const { el, tile, block } = await render(ResidentsOverview, RESIDENTS);
+    expect(el.querySelector('app-overview-block h2')?.textContent).toBe('Waiting for verification');
+    expect(block('Waiting for verification')).toContain('Under 1 day 80 1 to 2 days 150 3 to 6 days 26 7 days or more 0');
+    expect(tile('Verified')).toBe('Verified 300 In range ▲ Up 7% on the previous 30 days');
+    expect(tile('Median time to verify')).toBe('Median time to verify 1.4 days Submitted to verified · n=300');
+    expect(words(el.querySelector('.banner p')!)).toBe('10,359 residents are registered. 256 are waiting for verification; the oldest has waited 2.4 days. 300 were verified in this range.');
+  });
+
+  it('a person without the verification queue sees that block denied, never 0', async () => {
+    const { block, tile } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
+    expect(block('Waiting for verification')).toContain('Residents waiting for verification are not in your access.');
+    expect(tile('Waiting for verification')).toBe('Waiting for verification Not in your access');
+  });
+});
+
+describe('DB-33 Payments overview', () => {
+  it('always shows "Test payments only" and only the stored states and methods', async () => {
+    const { el, text } = await render(PaymentsOverview, PAYMENTS);
+    expect(words(el.querySelector('[role="note"]')!)).toBe('Test payments only. Live payments are not switched on, so every figure here comes from test payments.');
+    expect(text).not.toMatch(/bank transfer|deposit|treasury confirm|confirmed by treasury|Confirm with/i);
+  });
+
+  it('collected is net of refunds; pending means a checkout started; problems name failed, expired and refunded', async () => {
+    const { tile, block } = await render(PaymentsOverview, PAYMENTS);
+    expect(tile('Collected')).toBe('Collected ₱100.00 Paid, net of refunds, in range ▲ Up ₱100.00 on the previous 7 days');
+    expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
+    expect(tile('Failed')).toBe('Failed 1 Started in range ▲ Up 1 on the previous 7 days');
+    expect(tile('Expired')).toBe('Expired 1 Started in range ▼ Down 2 on the previous 7 days');
+    expect(block('Problems')).toContain('Failed 1 Expired 1 Refunded 0 Reconciliation discrepancies Not in your access');
+  });
+
+  it('prints pesos and counts per method, lists request references only, and words statuses as stored', async () => {
+    const { block } = await render(PaymentsOverview, PAYMENTS);
+    expect(block('By method')).toContain('GCash ₱80.00 · 2 payments Maya ₱0.00 · 0 payments Onsite ₱20.00 · 1 payment');
+    expect(block('Recent payments')).toContain('P-1');
+    expect(block('Recent payments')).toContain('SAMPLE-DOK-P-1');
+    expect(block('Recent payments')).toContain('Paid');
+    expect(block('Pending, oldest first')).toContain('SAMPLE-DOK-P-2 GCash');
+  });
+
+  it('a barangay-scoped treasurer sees reconciliation denied, in words', async () => {
+    const { block } = await render(PaymentsOverview, PAYMENTS);
+    expect(block('Reconciliation')).toContain('Reconciliation figures are not shown: reconciliation covers the whole LGU, and your access covers only some barangays.');
+  });
+});

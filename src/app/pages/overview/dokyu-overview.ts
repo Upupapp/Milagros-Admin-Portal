@@ -39,7 +39,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
         </table></div>
       </app-overview-block>
 
-      <app-overview-block heading="Mark to Release, waiting for pickup" subject="Pickup list" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="Mark to Release, waiting for pickup" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Oldest first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
         <div class="scroll-x"><table class="as-cards">
           <thead><tr><th>Reference</th><th>Document service</th><th>Barangay</th><th>Days waiting</th></tr></thead>

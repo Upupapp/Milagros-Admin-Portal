@@ -186,6 +186,8 @@ export function reasonText(code: string): string {
     DAMAGE_OFFICE_UNASSIGNED: 'no damage assessment office is assigned to you; ask the person who manages Access control',
     PARTIAL_ITEMS: 'some services are outside your access',
     ANALYTICS_UNAVAILABLE: 'the server could not read these figures',
+    LGU_SCOPE_REQUIRED: 'reconciliation covers the whole LGU, and your access covers only some barangays',
+    RELIEF_OFFICE_UNASSIGNED: 'no relief office is assigned to you; ask the person who manages Access control',
   };
   return own[code] ?? sourceReason(code);
 }

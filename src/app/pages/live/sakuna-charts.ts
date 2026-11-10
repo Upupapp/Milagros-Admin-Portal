@@ -20,10 +20,10 @@ import { manilaDate } from '../../core/residents-api';
       } @else {
         <ul class="bars">
           @for (r of shown(); track r.key) {
-            <li [title]="r.label + ': ' + r.value">
+            <li [title]="r.label + ': ' + (r.text ?? r.value)">
               <span class="lab">{{ r.label }}</span>
               <span class="track"><span [style.width.%]="pct(r.value)"></span></span>
-              <b class="val">{{ r.value }}</b>
+              <b class="val">{{ r.text ?? fmt(r.value) }}</b>
             </li>
           }
         </ul>
@@ -43,13 +43,14 @@ export class BarList {
   readonly caption = input.required<string>();
   readonly unit = input('');
   /** A row may fix its own token colour (`tone`), e.g. advisory levels; otherwise its place in the order decides. */
-  readonly rows = input<{ key: string; label: string; value: number; tone?: string }[]>([]);
+  readonly rows = input<{ key: string; label: string; value: number; tone?: string; text?: string }[]>([]);
   /** Rows drawn; the rest are summed in one line (never a silent cut). */
   readonly limit = input(8);
   readonly empty = input('Nothing recorded in this range.');
   /** When set, the block is not readable (denied or unavailable) and this says why instead of any bar. */
   readonly note = input('');
   protected readonly shown = computed(() => this.rows().slice(0, this.limit()));
+  protected fmt(v: number) { return v.toLocaleString('en-PH'); }
   protected readonly rest = computed(() => {
     const r = this.rows().slice(this.limit());
     return r.length ? { count: r.length, value: r.reduce((n, x) => n + x.value, 0) } : null;

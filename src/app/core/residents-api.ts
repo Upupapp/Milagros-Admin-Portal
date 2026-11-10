@@ -176,6 +176,8 @@ export interface MemberWrite {
   birthdate?: string | null;
   civil_status?: string | null;
   occupation?: string | null;
+  /** Q-53 (add only, a person without an account): how they registered with staff. Older records read "Not recorded". */
+  registration_channel?: 'walk_in' | 'outreach';
   /** Account id or resident number; null unlinks (edit only). */
   linked_account_id?: string | null;
   expected_version?: number;

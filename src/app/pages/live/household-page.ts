@@ -93,6 +93,13 @@ const INFO: [string, string][] = [
                     @if (editing() === 'add') {
                       <label class="field">Resident number to link (optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
                       <label class="field">Full name {{ mf().link ? '(from the linked resident)' : '' }}<input [value]="mf().full_name" (input)="setM('full_name', $any($event.target).value)" [disabled]="!!mf().link" /></label>
+                      @if (!mf().link.trim()) {
+                        <fieldset class="choice" aria-describedby="channel-hint"><legend>How did this resident register?</legend>
+                          <label class="tick"><input type="radio" name="reg-channel" value="walk_in" [checked]="mf().channel === 'walk_in'" (change)="setM('channel', 'walk_in')" /> Walk-in</label>
+                          <label class="tick"><input type="radio" name="reg-channel" value="outreach" [checked]="mf().channel === 'outreach'" (change)="setM('channel', 'outreach')" /> Outreach</label>
+                          <span id="channel-hint" class="muted">Outreach: registered by staff away from the office, for example a barangay visit.</span>
+                        </fieldset>
+                      }
                     }
                     <label class="field">Relationship to the head<select (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ x }}</option> }</select></label>
                     <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not given</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
@@ -211,7 +218,8 @@ export class LiveHouseholdPage {
   }
   protected memberReady() {
     const f = this.mf();
-    return !!f.relationship_to_head && (this.editing() === 'member' || !!f.link.trim() || !!f.full_name.trim());
+    // Q-53: a person added without an account needs Walk-in or Outreach; a linked account registered in the app.
+    return !!f.relationship_to_head && (this.editing() === 'member' || !!f.link.trim() || (!!f.full_name.trim() && !!f.channel));
   }
   protected saveMember(e: Event) {
     e.preventDefault();
@@ -221,7 +229,7 @@ export class LiveHouseholdPage {
     if (this.editing() === 'add') {
       const body: MemberWrite = { relationship_to_head: f.relationship_to_head, expected_version: d.version };
       if (f.link.trim()) body.linked_account_id = f.link.trim();
-      else body.full_name = f.full_name.trim();
+      else { body.full_name = f.full_name.trim(); if (f.channel) body.registration_channel = f.channel; }
       if (f.sex) body.sex = f.sex;
       if (f.birthdate) body.birthdate = f.birthdate;
       if (f.civil_status) body.civil_status = f.civil_status;
@@ -338,6 +346,8 @@ export function changedKeys(before: HouseholdDetail | null, after: HouseholdDeta
 }
 
 interface MemberForm {
+  /** Q-53: how a person added by staff (no account of their own) registered. Required when adding one. */
+  channel: '' | 'walk_in' | 'outreach';
   full_name: string;
   relationship_to_head: string;
   sex: string;
@@ -347,7 +357,7 @@ interface MemberForm {
   link: string;
   unlink: boolean;
 }
-const blankMember = (): MemberForm => ({ full_name: '', relationship_to_head: '', sex: '', birthdate: '', civil_status: '', occupation: '', link: '', unlink: false });
+const blankMember = (): MemberForm => ({ full_name: '', relationship_to_head: '', sex: '', birthdate: '', civil_status: '', occupation: '', link: '', unlink: false, channel: '' });
 
 const HOUSEHOLD_COPY: Record<string, string> = {
   MEMBER_EXISTS: 'That person is already listed in this family (same name and birth date).',

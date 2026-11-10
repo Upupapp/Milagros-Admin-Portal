@@ -71,7 +71,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         <app-bar-list caption="Approved applicants" unit="people" [rows]="classRows()" [limit]="6" />
       </app-overview-block>
 
-      <app-overview-block heading="Approved, waiting for release" subject="Waiting list" [state]="waitState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Oldest first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()"
         footnote="Amount: Not recorded. The amount is fixed only when the payout is recorded.">
         @if (approvedWaiting(); as a) { <p class="line"><b>Approved, not yet marked to release:</b> {{ a.open }}@if (a.oldest) { · oldest {{ a.oldest.reference_no }} · {{ a.oldest.type_name }} · {{ d(a.oldest.days_waiting) }} }</p> }
