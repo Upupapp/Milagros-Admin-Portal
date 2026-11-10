@@ -6,6 +6,7 @@ import { leaveConfiguration } from './core/configuration-guard';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
+import { OVERVIEW_ROUTES } from './pages/overview/overview-routes';
 
 export const routes: Routes = [
   {path:'prototype/centre-readiness',canMatch:[localMode],title:'Centre readiness prototype · Milagros',loadComponent:()=>import('./pages/readiness-opening').then(m=>m.ReadinessOpeningPage)},
@@ -20,6 +21,8 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      // Dashboard redesign DB-03: each section's Overview, before every `:tab/:sub` pattern (overview-routes.ts).
+      ...OVERVIEW_ROUTES,
       ...[['sakuna/hotlines/coordination','directory','sakuna','coordination-directory'],['sakuna/coordination-directory','directory','sakuna','coordination-directory'],['sakuna/hotlines/verify/:id','verify','sakuna','coordination-directory'],['access/roles/disaster','roles','access','roles'],['access/permissions/operational','matrix','access','permissions'],['access/audit-log/operational','audit','access','audit-log']].map(([path,view,tab,sub]):Routes[number]=>({path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab,sub,view},title:'Coordination and access · Milagros Admin',loadComponent:()=>import('./pages/live/coordination-live').then(m=>m.LiveCoordinationPage)})),
       ...[['sakuna/hotlines/coordination','directory','sakuna','hotlines'],['sakuna/hotlines/verify/:id','verify','sakuna','hotlines'],['access/roles/disaster','roles','access','roles'],['access/permissions/operational','matrix','access','permissions'],['access/audit-log/operational','audit','access','audit-log']].map(([path,view,tab,sub]):Routes[number]=>({path,pathMatch:'full',canMatch:[localMode],canActivate:[subGuard],data:{tab,sub,view},title:'Coordination and access review · Milagros Admin',loadComponent:()=>import('./pages/coordination').then(m=>m.CoordinationPage)})),
       ...[['','executive'],['/executive','executive'],['/library','library'],['/situation','situation'],['/vulnerability','vulnerability'],['/evacuation','evacuation'],['/damage','damage'],['/afteraction','afteraction']].map(([path,view]):Routes[number]=>({path:'sakuna/reports-and-executive'+path,pathMatch:'full',canMatch:[apiMode],canActivate:[subGuard],data:{tab:'sakuna',sub:'reports-and-executive',view},title:'Connected reports · Milagros Admin',loadComponent:()=>import('./pages/live/executive-live').then(m=>m.LiveExecutivePage)})),

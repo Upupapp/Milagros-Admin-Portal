@@ -1,0 +1,84 @@
+import { Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { BlockState, Source, blockSentence } from '../../core/overview';
+
+let nextId = 0;
+
+/**
+ * One overview block (OVERVIEW-SPEC §2, DB-02): a card with an h2 that reads its own source and shows one of seven
+ * states. Only `ok` and `partial` show the body; a denied, unavailable, failed or loading block shows its sentence in
+ * the same place, so the layout never changes by role and nothing reads as a 0.
+ */
+@Component({
+  selector: 'app-overview-block',
+  imports: [RouterLink],
+  host: { '[class.wide]': 'wide()' },
+  template: `
+    <section class="card blk" [attr.aria-labelledby]="id" [attr.aria-busy]="state() === 'loading' ? 'true' : null">
+      <div class="head">
+        <h2 [id]="id">{{ heading() }}</h2>
+        @if (state() === 'partial') { <span class="pill tone-gold">Partial data</span> }
+        @if (state() === 'ok' || state() === 'partial') { @for (c of chips(); track c) { <span class="pill plain tone-slate">{{ c }}</span> } }
+      </div>
+      @if (caption()) { <p class="muted">{{ caption() }}</p> }
+      @switch (state()) {
+        @case ('loading') { <p class="muted" role="status">Loading {{ lower() }}…</p> }
+        @case ('empty') { <p class="say" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p> }
+        @case ('error') {
+          <p class="note bad" role="alert">{{ sentence() }}</p>
+          <button type="button" class="btn small" (click)="retry.emit()">Try again</button>
+        }
+        @case ('denied') { <p class="say" role="status">{{ sentence() }}</p> }
+        @case ('unavailable') { <p class="say" role="status">{{ sentence() }}</p> }
+      }
+      @if (state() === 'ok' || state() === 'partial') {
+        <div class="body"><ng-content /></div>
+        @if (state() === 'partial') { <p class="note warn" role="status">{{ sentence() }}</p> }
+      }
+      @if (state() === 'ok' || state() === 'partial' || state() === 'empty') {
+        @for (n of notes(); track n) { <p class="muted">{{ n }}</p> }
+        @if (footnote()) { <p class="muted">{{ footnote() }}</p> }
+      }
+      @if (link(); as l) { <a class="open" [routerLink]="l.path" [queryParams]="l.query ?? null">{{ l.label }}</a> }
+    </section>
+  `,
+  styles: `
+    :host { display: block; min-width: 0; } :host(.wide) { grid-column: 1 / -1; }
+    .blk { display: flex; flex-direction: column; gap: var(--s-2); min-height: calc(var(--s-8) * 4); height: 100%; }
+    .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .head h2 { font-size: var(--fs-lg); font-weight: 600; margin-right: auto; }
+    .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .say { font-size: var(--fs-sm); color: var(--text); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
+    .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .open { align-self: flex-start; font-size: var(--fs-sm); margin-top: auto; }
+    button { align-self: flex-start; }
+  `,
+})
+export class OverviewBlock {
+  protected readonly id = 'ovb-' + ++nextId;
+  /** The h2. */
+  readonly heading = input.required<string>();
+  /** The plural noun phrase of the state sentences: "Incident figures", "Response times". */
+  readonly subject = input.required<string>();
+  readonly state = input.required<BlockState>();
+  /** The source the state came from, for its reason codes. */
+  readonly source = input<Source<unknown> | null | undefined>(null);
+  /** The failed request, for "Could not load …". */
+  readonly error = input<unknown>(undefined);
+  readonly caption = input('');
+  readonly emptyText = input('Nothing recorded in this range.');
+  /** The person's filter rules the whole source out. */
+  readonly filteredOut = input(false);
+  /** Chips beside the heading: "Test data", "Test stock", "Sample". */
+  readonly chips = input<string[]>([]);
+  readonly footnote = input('');
+  /** Parts of a several-source block that can't be read ("Older-app reports are not in your access."), shown with the figures or the empty sentence. */
+  readonly notes = input<string[]>([]);
+  readonly link = input<{ label: string; path: string; query?: Record<string, string> } | null>(null);
+  /** Spans the row on desktop (a trend, the centres table). */
+  readonly wide = input(false);
+  readonly retry = output<void>();
+  protected readonly lower = computed(() => this.heading().toLowerCase());
+  protected readonly sentence = computed(() => blockSentence(this.state(), this.subject(), this.source(), this.error() ?? undefined));
+}
