@@ -1,0 +1,166 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { BlockState, Source, deniedSource, formatCount, manilaToday, plural, shiftDay, stateOf } from '../../core/overview';
+import { ServiceAnalytics, ServiceAnalyticsApi, days } from '../../core/service-analytics-api';
+import { AutoRefresh } from '../live/live-refresh';
+import { BarList, TrendColumns } from '../live/sakuna-charts';
+import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
+import { OverviewBlock } from './overview-block';
+
+const validQueue = (q: unknown): q is StaffWorkQueue => !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
+const waited = (iso: string) => { const d = (Date.now() - Date.parse(iso)) / 86_400_000; return Number.isFinite(d) ? (d < 1 ? 'Under 1 day' : days(d)) : 'Not recorded'; };
+
+/**
+ * "Needs action" on the Dashboard (DB-42, OVERVIEW-SPEC §7.6 block 4): the five oldest records in the person's own
+ * work queue, above the charts. Reads `/staff/work-queue` (the same as My work queue) and re-reads quietly.
+ */
+@Component({
+  selector: 'app-needs-action',
+  imports: [OverviewBlock, RouterLink],
+  template: `
+    <app-overview-block heading="Needs action" subject="Work queue items" [state]="state()" [error]="error()" (retry)="load(false)" [wide]="true"
+      [caption]="caption()" emptyText="Nothing is waiting on an action available to you." [link]="{ label: 'Open my work queue', path: '/dashboard/my-work-queue' }">
+      <div class="scroll-x"><table class="as-cards">
+        <thead><tr><th>Record</th><th>Barangay</th><th>Waiting</th><th>Status</th></tr></thead>
+        <tbody>@for (i of rows(); track i.kind + ':' + i.id) {
+          <tr><td>@if (dest(i); as d) { <a [routerLink]="d.commands" [queryParams]="d.query ?? null">{{ i.title }} · {{ i.ref }}</a> } @else { {{ i.title }} · {{ i.ref }} }</td>
+            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status">{{ i.status }}</td></tr>
+        }</tbody>
+      </table></div>
+    </app-overview-block>
+  `,
+})
+export class NeedsAction {
+  private readonly api = inject(ApiClient);
+  readonly queue = signal<StaffWorkQueue | null>(null);
+  readonly error = signal<unknown>(null);
+  private readonly loaded = signal(false);
+  protected readonly wait = waited;
+  protected readonly dest = (i: StaffWorkItem) => workDestination(i);
+  readonly state = computed<BlockState>(() => {
+    if (this.error()) return this.error() instanceof ApiError && (this.error() as ApiError).status === 403 ? 'denied' : 'error';
+    if (!this.loaded()) return 'loading';
+    return this.queue()!.total === 0 ? 'empty' : 'ok';
+  });
+  readonly caption = computed(() => (this.queue() ? formatCount(this.queue()!.total) + ' for me · oldest first' : 'Oldest first'));
+  readonly rows = computed(() => (this.queue()?.items ?? []).slice(0, 5));
+  private readonly refresher = new AutoRefresh(() => this.load(true));
+  constructor() {
+    void this.load(false);
+    this.refresher.start();
+    inject(DestroyRef).onDestroy(() => this.refresher.stop());
+  }
+  async load(quiet: boolean): Promise<boolean> {
+    try {
+      const q = await this.api.get<unknown>('/staff/work-queue', { query: { limit: 5 } });
+      if (!validQueue(q)) throw new Error('The work queue reply was not in the expected form.');
+      this.queue.set(q); this.error.set(null); this.loaded.set(true);
+      return true;
+    } catch (e) {
+      if (!quiet || !this.queue()) { this.error.set(e); this.queue.set(null); }
+      return false;
+    }
+  }
+}
+
+const PIPELINE = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Waiting Requirements', 'Under Review', 'Approved', 'Mark to Release'];
+type Kind = 'dokyu' | 'tulong';
+
+/**
+ * The Dashboard's request charts (DB-42 blocks 5 and 7): requests filed per day this week as two series (Dokyu in
+ * brand green, Tulong in gold, the same scale, never added), and the current pipeline by stored status with
+ * "Released this week" as its own figure beside it, not a bar on the same scale. From service-analytics, only for the
+ * kinds the person can open; each kind keeps its own state.
+ */
+@Component({
+  selector: 'app-request-charts',
+  imports: [OverviewBlock, TrendColumns, BarList],
+  template: `
+    <app-overview-block heading="Requests this week" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
+      caption="Filed per day, the last 7 days" emptyText="No requests filed this week.">
+      @if (series(); as s) {
+        @if (s.b) { <app-trend-columns caption="Requests filed" [points]="s.a" [second]="s.b" [names]="s.names" /> }
+        @else { <app-trend-columns [caption]="s.names[0] + ' filed'" [points]="s.a" /> }
+      }
+    </app-overview-block>
+    <app-overview-block [heading]="'Request pipeline · ' + title()" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
+      caption="Open now, by stored status" emptyText="No requests are open.">
+      <p class="released">Released this week: <b>{{ released() }}</b></p>
+      <app-bar-list caption="Open now" unit="requests" [rows]="pipeline()" [limit]="8" />
+    </app-overview-block>
+  `,
+  styles: `:host { display: contents; } .released { font-size: var(--fs-sm); } .released b { font-size: var(--fs-lg); font-weight: 600; }`,
+})
+export class RequestCharts {
+  private readonly api = inject(ServiceAnalyticsApi);
+  private readonly access = inject(AccessService);
+  readonly replies = signal<Partial<Record<Kind, ServiceAnalytics>>>({});
+  readonly errors = signal<Partial<Record<Kind, unknown>>>({});
+  readonly kinds = computed<Kind[]>(() => {
+    const me = this.access.current();
+    return [canOpenSub(me, 'dokyu', 'request-queue') ? 'dokyu' : null, canOpenSub(me, 'tulong', 'applications') ? 'tulong' : null].filter((k): k is Kind => !!k);
+  });
+  readonly title = computed(() => this.kinds().map((k) => (k === 'dokyu' ? 'Dokyu' : 'Tulong')).join(' and '));
+  private srcOf(k: Kind): Source<ServiceAnalytics['queue']['data'] & object> | null {
+    const r = this.replies()[k];
+    if (r) return r.queue as never;
+    const e = this.errors()[k];
+    return e instanceof ApiError && e.status === 403 ? deniedSource(e.code) : null;
+  }
+  private stateOfKind(k: Kind): BlockState {
+    return stateOf(this.srcOf(k), { error: this.errors()[k] && !this.srcOf(k) ? 'x' : '' });
+  }
+  readonly src = computed(() => this.kinds().map((k) => this.srcOf(k)).find((s) => !!s) ?? null);
+  readonly err = computed(() => this.kinds().map((k) => this.errors()[k]).find((e) => !!e));
+  readonly state = computed<BlockState>(() => {
+    const s = this.kinds().map((k) => this.stateOfKind(k));
+    if (s.includes('loading')) return 'loading';
+    const readable = this.kinds().filter((k) => ['ok', 'empty', 'partial'].includes(this.stateOfKind(k)));
+    if (!readable.length) return s.includes('error') ? 'error' : s.every((x) => x === 'denied') ? 'denied' : 'unavailable';
+    return readable.some((k) => this.stateOfKind(k) === 'partial') ? 'partial' : 'ok';
+  });
+  readonly notes = computed(() => this.kinds().filter((k) => !['ok', 'empty', 'partial', 'loading'].includes(this.stateOfKind(k)))
+    .map((k) => (k === 'dokyu' ? 'Dokyu requests' : 'Tulong applications') + (this.stateOfKind(k) === 'denied' ? ' are not in your access.' : ' could not be read.')));
+  private q(k: Kind) { const s = this.srcOf(k); return s && (s.status === 'available' || s.status === 'partial') ? s.data : null; }
+  readonly series = computed(() => {
+    const d = this.q('dokyu'), t = this.q('tulong');
+    if (!d && !t) return null;
+    if (d && t) return { a: d.filed_trend.points, b: t.filed_trend.points, names: ['Dokyu', 'Tulong'] };
+    return { a: (d ?? t)!.filed_trend.points, b: null, names: [d ? 'Dokyu requests' : 'Tulong applications'] };
+  });
+  readonly pipeline = computed(() => {
+    const sum: Record<string, number> = {};
+    for (const k of this.kinds()) for (const [s, n] of Object.entries(this.q(k)?.by_status ?? {})) if (PIPELINE.includes(s)) sum[s] = (sum[s] ?? 0) + n;
+    return PIPELINE.filter((s) => s in sum).map((s) => ({ key: s, label: s, value: sum[s] }));
+  });
+  readonly released = computed(() => {
+    const readable = this.kinds().map((k) => this.q(k)).filter((x) => !!x);
+    return readable.length ? formatCount(readable.reduce((n, x) => n + x!.released_in_range, 0)) : 'Not available';
+  });
+  private readonly refresher = new AutoRefresh(() => this.load(true));
+  constructor() {
+    effect(() => { this.kinds(); untracked(() => void this.load(false)); });
+    this.refresher.start();
+    inject(DestroyRef).onDestroy(() => this.refresher.stop());
+  }
+  async load(quiet: boolean): Promise<boolean> {
+    const to = manilaToday(), from = shiftDay(to, -6);
+    const out = await Promise.all(this.kinds().map(async (k) => {
+      try { const r = await this.api.get(k, { from, to }); return [k, r, null] as const; } catch (e) { return [k, null, e] as const; }
+    }));
+    const replies: Partial<Record<Kind, ServiceAnalytics>> = quiet ? { ...this.replies() } : {};
+    const errors: Partial<Record<Kind, unknown>> = {};
+    let ok = true;
+    for (const [k, r, e] of out) {
+      if (r && r.queue) replies[k] = r;
+      else { ok = false; if (!quiet || !replies[k]) { delete replies[k]; errors[k] = e ?? new Error(describeError(e)); } }
+    }
+    this.replies.set(replies); this.errors.set(errors);
+    return ok;
+  }
+}
+
+/** "Released this week" etc. need words for a kind. */
+export const kindNoun = (k: Kind, n: number) => plural(n, k === 'dokyu' ? 'request' : 'application', k === 'dokyu' ? 'requests' : 'applications');

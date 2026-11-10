@@ -95,3 +95,7 @@ export function days(n: number | null | undefined, unit: 'days' | 'working days'
   const v = Math.round(n * 10) / 10;
   return v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + ' ' + (v === 1 ? unit.replace(/s$/, '') : unit);
 }
+/** A wait in words: "under 1 day" below one day (a whole number of days would read "0 days"), otherwise days. */
+export function waitDays(n: number): string {
+  return n < 1 ? 'under 1 day' : days(n);
+}

@@ -108,6 +108,33 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(router.url).toContain('type=sos');
   });
 
+  it('§9: the list pages read the overview filters from the address, so a tile lands on the same records', async () => {
+    const { harness, router } = await start('sa');
+    const call = async (url: string, path: string) => {
+      const before = api.calls.length;
+      await harness.navigateByUrl(url);
+      harness.detectChanges();
+      await until(() => api.calls.slice(before).some((c) => c.path.endsWith(path)), () => harness.detectChanges(), 4000).catch(() => { throw new Error(url + ' made: ' + api.calls.slice(before).map((c) => c.path).join(', ')); });
+      return api.calls.slice(before).filter((c) => c.path.endsWith(path)).at(-1)!.search;
+    };
+    const rq = await call('/dokyu/request-queue?status=Waiting%20Requirements&barangay=Tawad&from=2026-11-04&to=2026-11-10', '/staff/requests');
+    expect(rq).toContain('status=Waiting+Requirements');
+    expect(rq).toContain('barangay=Tawad');
+    expect(document.body.textContent).toContain('Opened from an overview for 4 to 10 Nov 2026. This list has no date filter, so it shows every matching record.');
+    // The fake backend has no /barangays, which the incident list needs for a barangay id: go back to all barangays.
+    TestBed.inject(AccessService).scopeFilter.set('ALL');
+    const ir = await call('/sakuna/incident-reports?from=2026-11-04&to=2026-11-10&type=sos', '/staff/incident-register');
+    expect(ir).toContain('from=2026-11-04');
+    expect(ir).toContain('to=2026-11-10');
+    expect(ir).toContain('type=sos');
+    const vq = await call('/residents/verification-queue?status=Approved', '/staff/verification-queue');
+    expect(vq).toContain('status=Approved');
+    const tx = await call('/payments/transactions?status=failed&method=GCash', '/staff/payments');
+    expect(tx).toContain('status=failed');
+    expect(tx).toContain('method=GCash');
+    expect(router.url).toContain('/payments/transactions');
+  });
+
   it('every older deep link still opens its own page', async () => {
     const { harness, router } = await start('sa');
     for (const url of ['/dashboard/overview', '/tulong/applications', '/dokyu/request-queue', '/residents/verification-queue', '/payments/transactions', '/sakuna/incident-reports', '/sakuna/relief-and-logistics']) {

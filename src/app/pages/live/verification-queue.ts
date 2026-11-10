@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
@@ -34,6 +35,7 @@ const STATUS: Record<string, string> = { Open: 'open', Approved: 'Approved', Rej
         <h2 id="vq-h">{{ status() === 'Open' ? 'Waiting for review' : status() + ' verifications' }}</h2>
         <span class="muted">{{ list.total() ?? '' }}{{ list.total() === null ? '' : ' in all' }} · oldest first</span>
       </div>
+      @if (undated) { <p class="muted">{{ undated }}</p> }
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="the queue" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
@@ -66,7 +68,10 @@ export class LiveVerificationQueue {
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc = pageFor('residents', 'verification-queue')?.desc ?? 'Residents waiting for their account to be verified.';
   protected readonly statuses = Object.keys(STATUS);
-  protected readonly status = signal('Open');
+  /** §9: a status and barangay from an overview tile's link (the stored word or open/all). */
+  private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'residents');
+  protected readonly undated = undatedNote(this.fromOverview);
+  protected readonly status = signal(Object.keys(STATUS).find((k) => STATUS[k].toLowerCase() === this.fromOverview.status.toLowerCase()) ?? 'Open');
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;

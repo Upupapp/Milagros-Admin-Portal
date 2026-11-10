@@ -82,7 +82,10 @@ describe('server dashboard totals', () => {
   it('distinguishes the header selection from the server-assigned scope without making unsupported filter requests', async () => {
     const s = setup(); await settled(s); s.scopeFilter.set('Bacolod'); s.fixture.detectChanges();
     expect(s.fixture.nativeElement.textContent).toContain('This selection does not filter the section totals');
-    expect(s.page.scopeLabel()).toBe('Dashboard access scope: Tawad'); expect(s.get).toHaveBeenCalledTimes(1);
+    expect(s.page.scopeLabel()).toBe('Dashboard access scope: Tawad');
+    // The dashboard is read once; the Needs action list reads the work queue (DB-42). Nothing asks for a header barangay.
+    expect(s.get.mock.calls.filter((c) => c[0] === '/staff/dashboard')).toHaveLength(1);
+    expect(s.get.mock.calls.every((c) => !JSON.stringify(c[1] ?? {}).includes('Bacolod'))).toBe(true);
   });
   it('preserves server units and does not sum overlapping cards or navigate to unknown/sample destinations', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, scope: null, cards: [{ tab: 'payments', key: 'paid_today_centavos', label: 'Collected today (centavos)', value: 12345 }] }));

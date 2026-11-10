@@ -1,13 +1,17 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { AutoRefresh, LiveUpdates } from './live-refresh';
+import { DashboardExtras, UrgentBanner } from '../overview/urgent-banner';
+import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
+import { BarList } from './sakuna-charts';
+import { waitDays } from '../../core/service-analytics-api';
 
-export interface DashboardCard { tab: string; key: string; label: string; value: number }
-export interface DashboardSnapshot { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[] }
+export interface DashboardCard { tab: string; key: string; label: string; value: number; oldest_waiting_days?: number | null }
+export interface DashboardSnapshot extends DashboardExtras { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[] }
 export function validDashboard(value: unknown): value is DashboardSnapshot {
   if (!value || typeof value !== 'object') return false;
   const v = value as DashboardSnapshot;
@@ -18,10 +22,36 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 }
 
 @Component({
-  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates],
+  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, BarList],
   template: `
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true"
       desc="Current totals from the connected backend, limited to your assigned access." />
+    <!-- Dashboard redesign DB-41, DB-42 (the Merged board): banner, quick actions, key figures, Needs action, then the charts. -->
+    @if (allowed() && !denied()) {
+      <app-urgent-banner [data]="snapshot()" [loading]="loading()" [error]="!!error()" />
+      @if (quick().length) {
+        <nav class="quick" aria-label="Quick actions">@for (q of quick(); track q.path) { <a class="btn" [routerLink]="q.path">{{ q.label }}</a> }</nav>
+      }
+      @if (snapshot() && kpis().length) {
+        <section class="kpis" aria-label="Key figures">
+          @for (k of kpis(); track k.label) {
+            <div class="kpi"><span class="lab">{{ k.label }}</span><b class="val">{{ number(k.value) }}</b>@if (k.sub) { <span class="sub">{{ k.sub }}</span> }
+              @if (k.rise > 0) { <span class="pill tone-gold rise">+{{ number(k.rise) }} since you looked</span> }
+              @if (k.link) { <a class="link" [routerLink]="k.link">{{ k.open }}</a> }</div>
+          }
+        </section>
+      }
+      @if (snapshot()) {
+        <div class="blocks">
+          @if (canQueue()) { <app-needs-action class="wide" /> }
+          @if (hasRequests()) { <app-request-charts /> }
+          @if (openWork().length) {
+            <section class="card stack ow" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2><p class="muted">Each figure counts its own category; they may overlap, so they are not parts of one whole.</p>
+              <app-bar-list caption="Open now" unit="records" [rows]="openWork()" [limit]="3" /></section>
+          }
+        </div>
+      }
+    }
     <section class="card stack" aria-labelledby="totals-heading" [attr.aria-busy]="loading()">
       <div class="wrap heading"><h2 id="totals-heading">Current totals</h2>
         <button type="button" class="btn" (click)="refresh()" [disabled]="loading() || !allowed()">Refresh totals</button>
@@ -64,7 +94,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     </section>
     @if (canQueue()) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
+  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm);min-width:0}.kpi .lab{font-size:var(--fs-sm);color:var(--slate)}.kpi .val{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(2,minmax(0,1fr))}}.blocks .wide{grid-column:1/-1}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
 })
 export class LiveDashboard {
   private readonly api = inject(ApiClient);
@@ -123,6 +153,41 @@ export class LiveDashboard {
     inject(DestroyRef).onDestroy(() => { this.refresher.stop(); this.clear(); window.removeEventListener('focus', focus); });
   }
   markSeen() { this.seenValues.set(valuesOf(this.snapshot())); }
+  /** DB-42 quick actions, each only with its grant. */
+  readonly quick = computed(() => {
+    const me = this.access.current();
+    return [
+      canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write') ? { label: 'Post Balita', path: '/balita/balita-posts' } : null,
+      canOpenSub(me, 'notifications', 'broadcasts') && can(me, 'notifications', 'Broadcasts', 'Send') ? { label: 'Send a broadcast', path: '/notifications/broadcasts' } : null,
+      canOpenSub(me, 'sakuna', 'advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'Edit advisory') ? { label: 'Send advisory', path: '/sakuna/advisories-and-alerts' } : null,
+      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Admin users', 'Grant') ? { label: 'Add admin user', path: '/access/admin-users/create' } : null,
+    ].filter((q): q is { label: string; path: string } => !!q);
+  });
+  private card(tab: string, key: string) { return this.snapshot()?.cards.find((c) => c.tab === tab && c.key === key) ?? null; }
+  private link(tab: string, sub: string) { return canOpenSub(this.access.current(), tab, sub) ? '/' + tab + '/' + sub : null; }
+  /** The Merged board's key figures, built only from cards the server sent (a missing card is no tile, never 0). */
+  readonly kpis = computed(() => {
+    const c = (t: string, k: string) => this.card(t, k);
+    const oldest = (x: DashboardCard | null) => (x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined ? '' : 'Oldest waiting ' + waitDays(x.oldest_waiting_days));
+    const tile = (label: string, cards: (DashboardCard | null)[], sub: (cs: DashboardCard[]) => string, link: string | null, open: string) => {
+      const cs = cards.filter((x): x is DashboardCard => !!x);
+      return cs.length ? { label, value: cs.reduce((n, x) => n + x.value, 0), rise: cs.reduce((n, x) => n + this.rise(x), 0), sub: sub(cs), link, open } : null;
+    };
+    const dm = c('dokyu', 'mark_to_release'), tm = c('tulong', 'mark_to_release'), cmd = c('sakuna', 'command_active'), leg = c('sakuna', 'open_incidents');
+    return [
+      tile('Registered residents', [c('residents', 'registered')], () => '', this.link('residents', 'resident-registry'), 'Open resident registry'),
+      tile('Waiting for verification', [c('residents', 'pending_verification')], (cs) => oldest(cs[0]), this.link('residents', 'verification-queue'), 'Open verification queue'),
+      tile('Open requests', [c('dokyu', 'open')], (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '), this.link('dokyu', 'request-queue'), 'Open request queue'),
+      tile('Open applications', [c('tulong', 'open')], (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '), this.link('tulong', 'applications'), 'Open applications'),
+      tile('Mark to Release', [dm, tm], () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '), dm ? this.link('dokyu', 'release-and-pickup') : this.link('tulong', 'payouts'), dm ? 'Open Release & pickup' : 'Open Payouts'),
+      tile('Open incident reports', [cmd, leg], () => [cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' older app' : ''].filter(Boolean).join(' · '), this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'), 'Open incident reports'),
+    ].filter((k): k is NonNullable<typeof k> => !!k);
+  });
+  readonly hasRequests = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue') || canOpenSub(this.access.current(), 'tulong', 'applications'));
+  /** Open work by section (a bar list, not a donut: the categories overlap and are not parts of one whole). */
+  readonly openWork = computed(() => [
+    ['dokyu', 'open', 'Open Dokyu requests'], ['residents', 'pending_verification', 'Waiting for verification'], ['tulong', 'open', 'Open Tulong applications'],
+  ].flatMap(([t, k, label]) => { const x = this.card(t, k); return x ? [{ key: t + k, label, value: x.value }] : []; }));
   /** A card with its own page: the Command & response cards open the command queue, for those who can open it. */
   cardLink(card: DashboardCard): { commands: string[]; label: string } | null {
     return card.tab === 'sakuna' && card.key.startsWith('command_') && canOpenSub(this.access.current(), 'sakuna', 'command-and-response')

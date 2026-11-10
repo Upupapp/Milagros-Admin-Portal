@@ -4,7 +4,7 @@ import { manilaDate } from '../../core/residents-api';
 import { Kpi, changeInWords, daysIn, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { previous } from '../../core/sakuna-analytics-api';
-import { days } from '../../core/service-analytics-api';
+import { days, waitDays } from '../../core/service-analytics-api';
 import { BarList, TrendColumns } from '../live/sakuna-charts';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
@@ -116,7 +116,7 @@ export class ResidentsOverview {
     return {
       registry: canOpenSub(me, 'residents', 'resident-registry') ? { path: '/residents/resident-registry', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> } : null,
       queue: canOpenSub(me, 'residents', 'verification-queue') ? { path: '/residents/verification-queue', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> } : null,
-      verified: canOpenSub(me, 'residents', 'verification-queue') ? { path: '/residents/verification-queue', query: { ...q, status: 'Verified' } } : null,
+      verified: canOpenSub(me, 'residents', 'verification-queue') ? { path: '/residents/verification-queue', query: { ...q, status: 'Approved' } } : null,
       ids: canOpenSub(me, 'digital-id', 'resident-ids') ? { path: '/digital-id/resident-ids' } : null,
     };
   });
@@ -125,7 +125,7 @@ export class ResidentsOverview {
   readonly kpis = computed<Kpi[]>(() => {
     const a = this.r.data(), w = this.ctl.words(), e = this.r.error() ? 'x' : '', l = this.links(), v = this.v();
     const registered = kpi('registered', 'Registered residents', this.reg(), { error: e, value: (d) => d.registered, sub: () => 'Resident accounts in your access', link: l.registry });
-    const waiting = kpi('waiting', 'Waiting for verification', this.ver(), { error: e, value: (d) => d.waiting, sub: (d) => (d.oldest_waiting_days === null ? undefined : 'Oldest waiting ' + days(d.oldest_waiting_days)), link: l.queue });
+    const waiting = kpi('waiting', 'Waiting for verification', this.ver(), { error: e, value: (d) => d.waiting, sub: (d) => (d.oldest_waiting_days === null ? undefined : 'Oldest waiting ' + waitDays(d.oldest_waiting_days)), link: l.queue });
     const verified = kpi('verified', 'Verified', this.ver(), { error: e, value: (d) => d.verified_in_range, sub: () => 'In range',
       change: v ? changeInWords(v.verified_in_range, previous(a, 'verification', 'verified_in_range'), { kind: 'count', words: w }) : null, link: l.verified });
     const toVerify = kpi('time', 'Median time to verify', this.ver(), { error: e, value: (d) => d.time_to_verify.n });
@@ -147,7 +147,7 @@ export class ResidentsOverview {
     const rs = stateFrom(this.r, this.reg()), vs = stateFrom(this.r, this.ver());
     return summaryOf([
       sentence([rs], () => (reg!.registered === 0 ? 'No residents are registered.' : plural(reg!.registered, 'resident', 'residents') + ' ' + isAre(reg!.registered) + ' registered.')),
-      sentence([vs], () => (v!.waiting === 0 ? 'No one is waiting for verification.' : formatCount(v!.waiting) + ' ' + isAre(v!.waiting) + ' waiting for verification' + (v!.oldest_waiting_days === null ? '.' : '; the oldest has waited ' + days(v!.oldest_waiting_days) + '.'))),
+      sentence([vs], () => (v!.waiting === 0 ? 'No one is waiting for verification.' : formatCount(v!.waiting) + ' ' + isAre(v!.waiting) + ' waiting for verification' + (v!.oldest_waiting_days === null ? '.' : '; the oldest has waited ' + waitDays(v!.oldest_waiting_days) + '.'))),
       sentence([vs], () => (v!.verified_in_range === 0 ? 'None were verified in this range.' : formatCount(v!.verified_in_range) + ' ' + wasWere(v!.verified_in_range) + ' verified in this range.')),
     ]);
   });

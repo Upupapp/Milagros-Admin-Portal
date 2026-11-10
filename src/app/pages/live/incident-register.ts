@@ -14,6 +14,7 @@ import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } from '../../core/sakuna-analytics-api';
 import { IncidentSummary } from './incident-summary';
 import { ExportButtons } from './export-buttons';
+import { readOverviewQuery } from '../../core/list-filters';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
 export const REGISTER_PAGE = 10;
@@ -188,7 +189,10 @@ export class LiveIncidentRegister {
     const me = this.access.current();
     return !!this.access.signedIn() && (canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response'));
   });
-  readonly filters = signal<RegisterFilters>({ source: '' });
+  /** §9: dates, incident type and barangay from an overview tile's link, so the list shows the same reports. */
+  private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'sakuna');
+  readonly filters = signal<RegisterFilters>({ source: '', ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to ? { from: this.fromOverview.from, to: this.fromOverview.to } : {}),
+    ...(this.fromOverview.type in INCIDENT_TYPE_LABELS ? { type: this.fromOverview.type } : {}) });
   readonly loading = signal(false);
   readonly error = signal('');
   readonly denied = signal('');
