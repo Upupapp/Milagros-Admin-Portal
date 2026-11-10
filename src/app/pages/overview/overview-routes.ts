@@ -3,7 +3,7 @@ import { anySubGuard, apiMode } from '../../core/guards';
 import { OVERVIEW_TABS, OVERVIEW_TITLE, OverviewSection, overviewSubs } from '../../core/overview';
 
 const PAGES: Record<OverviewSection, Routes[number]['loadComponent']> = {
-  sakuna: () => import('./pending-overview').then((m) => m.PendingOverview),
+  sakuna: () => import('./sakuna-overview').then((m) => m.SakunaOverview),
   tulong: () => import('./pending-overview').then((m) => m.PendingOverview),
   dokyu: () => import('./pending-overview').then((m) => m.PendingOverview),
   residents: () => import('./pending-overview').then((m) => m.PendingOverview),

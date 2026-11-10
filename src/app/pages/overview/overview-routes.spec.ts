@@ -92,6 +92,22 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(Array.from(body.querySelectorAll('nav.links a')).map((a) => a.textContent!.trim())).toEqual(['Incident reports']);
   });
 
+  it('keeps the filters in the address; the analytics are asked for the same range', async () => {
+    const { harness, router } = await start('sa');
+    await harness.navigateByUrl('/sakuna/overview?from=2026-11-01&to=2026-11-03&type=sos');
+    harness.detectChanges();
+    await until(() => api.calls.some((c) => c.path.endsWith('/staff/sakuna-analytics/incidents')), () => harness.detectChanges());
+    const call = api.calls.find((c) => c.path.endsWith('/staff/sakuna-analytics/incidents'))!;
+    expect(call.search).toContain('from=2026-11-01');
+    expect(call.search).toContain('to=2026-11-03');
+    expect(call.search).toContain('type=sos');
+    expect(call.search).toContain('compare=previous');
+    // Advisories take no barangay and no type.
+    const adv = api.calls.find((c) => c.path.endsWith('/staff/sakuna-analytics/advisories'));
+    expect(adv?.search ?? '').not.toContain('type=');
+    expect(router.url).toContain('type=sos');
+  });
+
   it('every older deep link still opens its own page', async () => {
     const { harness, router } = await start('sa');
     for (const url of ['/dashboard/overview', '/tulong/applications', '/dokyu/request-queue', '/residents/verification-queue', '/payments/transactions', '/sakuna/incident-reports', '/sakuna/relief-and-logistics']) {

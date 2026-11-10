@@ -27,6 +27,8 @@ export interface IncidentAnalytics {
     resolution?: Record<string, number>;
     trend: Trend;
     timings: Record<string, Timing | number>;
+    step_timings?: StepTiming[];
+    step_timings_min_n?: number;
     excluded_by_filter?: boolean;
   }>;
   legacy: RegisterSource<{
@@ -80,7 +82,7 @@ export interface CentreAnalytics {
     by_centre: { centre_id: string; name: string; barangay?: string; approved?: boolean; present: number | null; reserved: number | null; capacity: number | null; residual: number | null; families_present?: number | null }[];
     excluded: { centre_id: string; label: string; reasons: string[] }[];
   }>;
-  flows: RegisterSource<{ bucket: 'day' | 'week'; basis: string; points: { start: string; arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[] }>;
+  flows: RegisterSource<{ bucket: 'day' | 'week'; basis: string; points: { start: string; arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[]; totals?: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number } }>;
   not_available: NotAvailable[];
 }
 
@@ -93,6 +95,8 @@ export interface AdvisoryAnalytics {
     by_level: Record<string, number>;
     by_audience: Record<string, number>;
     in_effect_now: number;
+    in_effect_by_level?: Record<string, number>;
+    published_in_range?: number;
     expired_published: number;
     published_trend: Trend;
   }>;
@@ -101,6 +105,8 @@ export interface AdvisoryAnalytics {
     by_status: Record<string, number>;
     by_level: Record<string, number>;
     in_effect_now: number;
+    in_effect_by_level?: Record<string, number>;
+    published_in_range?: number;
     notices_addressed: number;
     published_trend: Trend;
   }>;
@@ -165,4 +171,52 @@ export function duration(min: number | null | undefined): string {
 /** Sorted rows for a bar list: biggest first, keys turned into labels; zero rows are kept only when `keepZero`. */
 export function barRows(counts: Record<string, number> | null | undefined, label: (k: string) => string = (k) => k, keepZero = false): { key: string; label: string; value: number }[] {
   return Object.entries(counts ?? {}).filter(([, v]) => keepZero || v > 0).map(([key, value]) => ({ key, label: label(key), value })).sort((a, b) => b.value - a.value);
+}
+
+// ---------------------------------------------------------------- Dashboard redesign (API-DASHBOARDS §0, §1), additive
+
+/** §0.3: the previous period's figures by dot path, each block with its own status. */
+export interface Compared { basis: 'previous_period'; range: { from: string; to: string }; blocks: Record<string, RegisterSource<Record<string, number | null>>> }
+/** §0.1 head fields every analytics reply carries from DB-04 on. */
+export interface AnalyticsHead { generated_at?: string; test_data?: boolean; test_data_reasons?: string[]; compare?: Compared | null }
+export interface StepTiming { step: string; from_phase: string; to_phase: string; n: number; median_minutes: number | null; p90_minutes: number | null; basis: string }
+
+/** The previous value of one figure, or null when the previous block can't show it (never a 0). */
+export function previous(head: AnalyticsHead | null | undefined, block: string, path: string): number | null {
+  const b = head?.compare?.blocks?.[block];
+  if (!b || b.status !== 'available' || !b.data) return null;
+  const v = b.data[path];
+  return typeof v === 'number' ? v : null;
+}
+
+export interface SakunaSummary extends AnalyticsHead {
+  contract: 'sakuna-analytics-summary-v1';
+  range: AnalyticsRange;
+  damage: RegisterSource<{ basis: string; barangays_assessed: number; assessments_submitted: number; barangays_in_scope: number; by_barangay: { barangay_id: string; barangay: string; submitted: number }[] }>;
+  stock: RegisterSource<{ authority: 'test_only'; lots: number; low_stock_lots: number; unknown_lots: number; items_low: { lot_id: string; lot_code: string; item_id: string; item: string; warehouse_id: string; warehouse: string; available: string | null; line: string; unit_code: string }[] }>;
+  relief: RegisterSource<{ basis: string; authority: 'test_only'; releases_in_range: number; by_warehouse: { warehouse_id: string; warehouse: string; releases: number }[] }>;
+  not_available: NotAvailable[];
+}
+
+/** The overview's reads (DB-13): the three v1.5 endpoints with `compare=previous`, and the DB-12 summary. */
+@Injectable({ providedIn: 'root' })
+export class SakunaOverviewApi {
+  private readonly api = inject(ApiClient);
+  incidents(q: Record<string, string>, signal?: AbortSignal) {
+    return this.api.get<IncidentAnalytics & AnalyticsHead>('/staff/sakuna-analytics/incidents', { query: q, signal });
+  }
+  /** Centres take no incident type. */
+  centres(q: Record<string, string>, signal?: AbortSignal) {
+    const { type: _t, ...rest } = q;
+    return this.api.get<CentreAnalytics & AnalyticsHead>('/staff/sakuna-analytics/evacuation-centres', { query: rest, signal });
+  }
+  /** Advisories are not filtered by barangay or incident type (the endpoint takes neither). */
+  advisories(q: Record<string, string>, signal?: AbortSignal) {
+    const { type: _t, barangay_id: _b, ...rest } = q;
+    return this.api.get<AdvisoryAnalytics & AnalyticsHead>('/staff/sakuna-analytics/advisories', { query: rest, signal });
+  }
+  summary(q: Record<string, string>, signal?: AbortSignal) {
+    const { type: _t, ...rest } = q;
+    return this.api.get<SakunaSummary>('/staff/sakuna-analytics/summary', { query: rest, signal });
+  }
 }
