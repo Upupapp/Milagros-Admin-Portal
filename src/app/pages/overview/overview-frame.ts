@@ -28,6 +28,8 @@ export interface SectionFilter { label: string; all: string; options: { value: s
     @if (exporting() && canExport()) {
       <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" [range]="ctl().filters()" (closed)="closeExport()" />
     }
+    <!-- Q-56: who may export Dokyu, Tulong and Payments overviews is not decided; the server refuses it (EXPORT_POLICY_PENDING). -->
+    @if (exportPending()) { <p class="muted">Export: Export permission not decided yet.</p> }
     @if (testPayments()) {
       <p class="sample-bar" role="note"><b>Test payments only.</b> Live payments are not switched on, so every figure here comes from test payments.</p>
     }
@@ -145,6 +147,7 @@ export class OverviewFrame {
   protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
   protected readonly canExport = computed(() => canExportOverview(this.access.current(), this.section()));
   protected readonly exporting = signal(false);
+  protected readonly exportPending = computed(() => ['dokyu', 'tulong', 'payments'].includes(this.section()));
   protected readonly queryFn = () => this.ctl().apiQuery();
 
   /** The custom range being typed, and whether "Custom" is picked before a valid range exists. */

@@ -65,7 +65,7 @@ describe('Q-50 overview export panel', () => {
     button('Download').click();
     await vi.waitFor(() => { f.detectChanges(); expect(el.querySelector('.note.bad')).not.toBeNull(); });
     expect(el.querySelector('.note.bad')?.textContent).toBe('Your access does not include these records.');
-    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     button('Cancel').click();
     expect(closed).toHaveBeenCalledTimes(2);
   });

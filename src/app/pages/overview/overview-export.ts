@@ -11,7 +11,8 @@ import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
  */
 @Component({
   selector: 'app-overview-export',
-  host: { '(keydown.escape)': 'cancel()' },
+  // Escape closes it from anywhere while it is open (focus can be on the page while a file downloads).
+  host: { '(document:keydown.escape)': 'cancel()' },
   template: `
     <section class="card stack panel" aria-labelledby="ov-export-h">
       <h2 id="ov-export-h" tabindex="-1" #heading>Export this overview</h2>

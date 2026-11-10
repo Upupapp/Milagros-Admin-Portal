@@ -29,6 +29,7 @@ export function exportError(e: unknown): string {
   switch (e.code) {
     case 'EXPORT_NOT_GRANTED': return 'Your access does not include exporting these records. Ask the person who manages Access control for "Export reports".';
     case 'EXPORT_TOO_LARGE': return 'Too many rows to export' + (d.rows ? ' (' + d.rows + '; the limit is ' + (d.max ?? 5000) + ')' : '') + '. Choose a shorter date range or a barangay.';
+    case 'EXPORT_POLICY_PENDING': return 'Export permission not decided yet.';
     case 'ACTUAL_ACTOR_REQUIRED': return 'Exports are made under your own account. Stop viewing as someone else, then export.';
     case 'ANALYTICS_UNAVAILABLE': return 'None of these figures can be read right now, so there is nothing to export.';
     case 'OUT_OF_SCOPE': return 'The chosen barangay is outside your access.';
