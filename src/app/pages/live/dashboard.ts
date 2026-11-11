@@ -188,7 +188,7 @@ export class LiveDashboard {
       tile('Open requests', [c('dokyu', 'open')], (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '), this.link('dokyu', 'request-queue'), 'Open request queue'),
       tile('Open applications', [c('tulong', 'open')], (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '), this.link('tulong', 'applications'), 'Open applications'),
       tile('Mark to Release', [dm, tm], () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '), dm ? this.link('dokyu', 'release-and-pickup') : this.link('tulong', 'payouts'), dm ? 'Open Release & pickup' : 'Open Payouts'),
-      tile('Active incidents', [cmd, leg], () => [cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' from the older app' : ''].filter(Boolean).join(' · '), this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'), 'Open incident reports'),
+      tile('Active incidents', [cmd, leg], () => ['Now', cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' from the older app' : ''].filter(Boolean).join(' · '), this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'), 'Open incident reports'),
     ].filter((k): k is NonNullable<typeof k> => !!k);
   });
   readonly hasRequests = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue') || canOpenSub(this.access.current(), 'tulong', 'applications'));

@@ -30,6 +30,9 @@ export interface IncidentAnalytics {
     step_timings?: StepTiming[];
     /** v0.7: command events with an active case in scope (events store no active state of their own). */
     active_events?: { event_id: string; name: string; started_on: string; active_cases: number }[];
+    /** v0.8: command cases active now in scope (point in time; the date range does not apply). Null past the bound. */
+    active_now?: number | null;
+    active_now_reason?: string | null;
     step_timings_min_n?: number;
     excluded_by_filter?: boolean;
   }>;
@@ -40,6 +43,8 @@ export interface IncidentAnalytics {
     by_barangay: { barangay_id?: string; barangay: string; count: number }[];
     trend: Trend;
     timings: Record<string, Timing | number>;
+    /** v0.8: older-app reports New or Acknowledged now (point in time). */
+    open_now?: number;
     excluded_by_filter?: boolean;
   }>;
   not_available: NotAvailable[];

@@ -37,7 +37,7 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
         <p class="muted">Optional. Shown on the Tulong overview as the budget, the cash released in its period and what remains. Set-aside amounts aren't stored.</p>
         @if (budgets(); as list) {
           @if (!list.length) { <p>No budget entered for this program.</p> }
-          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}@if (b.note) { · {{ b.note }} } <button type="button" class="btn small danger" [disabled]="busy()" (click)="toRemove.set(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
+          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}@if (b.note) { · Note: {{ b.note }} } <button type="button" class="btn small danger" [disabled]="busy()" (click)="toRemove.set(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
         }
         <div class="wrap row">
           <label class="field">Amount (₱)<input type="number" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
@@ -49,7 +49,7 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
         @if (bdError()) { <p class="note bad" role="alert">{{ bdError() }}</p> }
         @if (history().length) {
           <h3 class="hist">Changes</h3>
-          <ul class="plain">@for (h of history(); track $index) { <li>{{ date(h.at) }} · {{ h.by }} · {{ range({ period: h.period }) }} · {{ h.action === 'removed' ? 'removed ' + amountOr(h.from_centavos) : amountOr(h.from_centavos) + ' → ' + amountOr(h.to_centavos) }}@if (h.note) { · {{ h.note }} }</li> }</ul>
+          <ul class="plain">@for (h of history(); track $index) { <li>{{ date(h.at) }} · {{ h.by }} · {{ range({ period: h.period }) }} · {{ h.action === 'removed' ? 'removed ' + amountOr(h.from_centavos) : amountOr(h.from_centavos) + ' → ' + amountOr(h.to_centavos) }}@if (h.note) { · Note: {{ h.note }} }</li> }</ul>
         }
       }
       @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }

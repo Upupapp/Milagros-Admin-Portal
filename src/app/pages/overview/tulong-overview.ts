@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { serverSummary } from '../../core/overview';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
-import { Kpi, changeInWords, medianDays, pesoWhole, rowRuns, figuresOf, formatCount, isAre, kpi, plural, rangeText, sentence, summaryOf, wasWere } from '../../core/overview';
+import { Kpi, changeInWords, medianDays, pesoWhole, rowRuns, kpi, figuresOf, formatCount, plural, rangeText } from '../../core/overview';
 import { ServiceAnalyticsApi, days, waitDays } from '../../core/service-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
@@ -183,19 +183,8 @@ export class TulongOverview {
     return [open, decided, cash, decide, waiting, budget];
   });
 
-  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
-  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
-  private readonly localSummary = computed(() => {
-    const q = this.q(), c = figuresOf(this.cash()), qs = this.decisionState();
-    return summaryOf([
-      sentence([qs], () => (q!.open === 0 ? 'No applications are open, and ' : plural(q!.open, 'application', 'applications') + ' ' + isAre(q!.open) + ' open, and ') + (q!.decided_in_range.total === 0 ? 'none were' : formatCount(q!.decided_in_range.total) + ' ' + wasWere(q!.decided_in_range.total)) + ' decided in this range.'),
-      sentence([qs], () => {
-        const n = (q!.by_status['Approved'] ?? 0) + (q!.by_status['Mark to Release'] ?? 0);
-        return n === 0 ? 'No approved applications are waiting for release.' : plural(n, 'approved application', 'approved applications') + ' ' + isAre(n) + ' waiting for release.';
-      }),
-      sentence([stateFrom(this.r, this.cash())], () => (c!.cash_released_centavos === 0 && c!.cash_payouts_without_amount === 0 ? 'No cash was released in this range.' : c!.cash_payouts_without_amount ? null : peso(c!.cash_released_centavos) + ' in cash was released in this range.')),
-    ]);
-  });
+  /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
+  readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
 
   protected readonly outcome = computed(() => {

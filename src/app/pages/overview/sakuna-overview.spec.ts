@@ -30,9 +30,10 @@ const INCIDENTS = {
   command: ok({
     total: 9, by_phase: { received: 3, validated: 2, closed: 4 }, by_type: { sos: 6, flood: 3 }, by_barangay: [{ barangay: 'Tawad', count: 6 }, { barangay: 'Bacolod', count: 3 }],
     by_source: { resident_app: 5, staff_intake: 4 }, resolution: { active: 5 }, trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 4 }, { start: '2026-11-10', count: 5 }] },
-    timings: { to_first_dispatch: timing(12, 28) }, step_timings: steps, step_timings_min_n: 5,
+    timings: { to_first_dispatch: timing(12, 28) }, step_timings: steps, step_timings_min_n: 5, active_now: 4, active_now_reason: null,
   }),
-  legacy: ok({ total: 3, by_status: { New: 1, Acknowledged: 1, Closed: 1 }, by_type: { flood: 3 }, by_barangay: [{ barangay: 'Tawad', count: 2 }, { barangay: 'Bara', count: 1 }], trend: { bucket: 'day', points: [{ start: '2026-11-10', count: 3 }] }, timings: {} }),
+  legacy: ok({ total: 3, by_status: { New: 1, Acknowledged: 1, Closed: 1 }, by_type: { flood: 3 }, by_barangay: [{ barangay: 'Tawad', count: 2 }, { barangay: 'Bara', count: 1 }], trend: { bucket: 'day', points: [{ start: '2026-11-10', count: 3 }] }, timings: {}, open_now: 3 }),
+  summary: ['7 incidents are active now: 4 in command and 3 from the older app.'],
   compare: cmp({ command: { 'resolution.active': 1, 'by_type.sos': 2, 'timings.to_first_dispatch.median_minutes': 34, 'timings.to_first_dispatch.n': 9 }, legacy: { 'by_status.New': 0, 'by_status.Acknowledged': 1 } }),
 };
 const CENTRES = {
@@ -43,12 +44,14 @@ const CENTRES = {
   managed: ok({ assigned_centres: 1, evaluated_centres: 1, reported_open_centres: 1, current_approved_centres: 1, unknown_centres: 0, present_people: 982, reserved_people: 10, approved_capacity_people: 1680, capacity_residual_people: 688,
     by_centre: [{ centre_id: 'c1', name: 'Sample centre A (test only)', present: 982, reserved: 10, capacity: 1000, residual: 8 }], excluded: [] }),
   flows: ok({ bucket: 'day', basis: 'server_recorded_history', points: [{ start: '2026-11-10', arrived_people: 5, checked_out_people: 1, transfer_departed_people: 0, transfer_received_people: 2 }] }),
+  summary: ['982 people are checked in at evacuation centres now, plus 268 reported by hand.'],
   compare: null,
 };
 const ADVISORIES = {
   ...head, contract: 'sakuna-analytics-advisories-v1',
   managed: ok({ created_in_range: 3, by_state: { published: 3 }, by_level: {}, by_audience: {}, in_effect_now: 5, in_effect_by_level: { danger: 2, warning: 2, info: 1 }, expired_published: 0, published_trend: { bucket: 'day', points: [] } }),
   legacy: ok({ created_in_range: 0, by_status: {}, by_level: {}, in_effect_now: 1, in_effect_by_level: { danger: 0, warning: 1, info: 0 }, notices_addressed: 0, published_trend: { bucket: 'day', points: [] } }),
+  summary: ['6 advisories are in effect now.'],
   compare: null,
 };
 const SUMMARY = {
@@ -97,10 +100,10 @@ describe('DB-13 Sakuna overview', () => {
     expect(text).not.toContain('1,250');
   });
 
-  it('adds command and older-app incidents only where both are readable, and says what it compares with', async () => {
+  it('v0.8: active incidents are now (active_now + open_now), whatever the dates, added only where both are readable', async () => {
     const { tile } = await render();
-    // 5 active in command, New 1 + Acknowledged 1 in the older app; previous period 1 + 1.
-    expect(tile('Active incidents')).toBe('Active incidents 7 5 command · 2 from the older app ▲ Up 5 on the previous 7 days');
+    // Not resolution.active (5, cases received in the range) nor New + Acknowledged in range (2); no change line.
+    expect(tile('Active incidents')).toBe('Active incidents 7 Now · 4 command · 3 from the older app');
     expect(tile('SOS in range')).toContain('6 App and staff reports ▲ Up 4 on the previous 7 days');
   });
 
@@ -135,15 +138,24 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Where it is happening')).not.toContain('Bara');
   });
 
-  it('builds the banner from templates over ok figures only; a partial store drops its sentence', async () => {
+  it('v0.8: the banner is the server’s sentences only; a reply that failed adds none and nothing stands in', async () => {
     let r = await render();
-    expect(words(r.el.querySelector('.banner p')!)).toBe('7 incidents are active: 5 in command and 2 from the older app. 982 people are checked in at evacuation centres, plus 268 reported by hand. 6 advisories are in effect.');
+    expect(words(r.el.querySelector('.banner p')!)).toBe('7 incidents are active now: 4 in command and 3 from the older app. 982 people are checked in at evacuation centres now, plus 268 reported by hand. 6 advisories are in effect now.');
+    TestBed.resetTestingModule();
+    // Under a filter the server leaves a sentence out (summary: []); the page never builds its own.
+    r = await render({ incidents: { ...INCIDENTS, summary: [] }, advisories: new ApiError(503, 'UNAVAILABLE', 'down') });
+    expect(words(r.el.querySelector('.banner p')!)).toBe('982 people are checked in at evacuation centres now, plus 268 reported by hand.');
     TestBed.resetTestingModule();
     r = await render({ incidents: { ...INCIDENTS, legacy: { ...INCIDENTS.legacy, status: 'partial', reasons: ['X'], complete: false } } });
-    expect(words(r.el.querySelector('.banner p')!)).toBe('982 people are checked in at evacuation centres, plus 268 reported by hand. 6 advisories are in effect.');
     expect(r.tile('Active incidents')).toContain('Partial data');
-    expect(r.tile('Active incidents')).toContain('At least 7; some records could not be read');
-    expect(r.tile('Active incidents')).not.toContain('Up ');
+    expect(r.tile('Active incidents')).toContain('At least 7 now; some records could not be read');
+  });
+
+  it('v0.8: past the bound the command count is not a number, and the older-app count is still said', async () => {
+    const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, active_now: null, active_now_reason: 'ANALYTICS_LOCAL_LIMIT' } };
+    const { tile, block } = await render({ incidents: { ...INCIDENTS, command: cmd } });
+    expect(tile('Active incidents')).toBe('Active incidents Not available Too many active cases to count here now; 3 older-app reports are open now');
+    expect(block('Incident pipeline')).toContain('Phases of the cases received in this range');
   });
 
   it('QA2-06: a partial median with fewer than 5 cases says so; n is never drawn as the median', async () => {
@@ -157,7 +169,7 @@ describe('DB-13 Sakuna overview', () => {
   it('v0.7: names the events with active cases (events store no active state) and counts relief waiting for review', async () => {
     const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, active_events: [{ event_id: 'e1', name: 'Sample typhoon (test only)', started_on: '2026-11-08', active_cases: 4 }] } };
     const { el, block } = await render({ incidents: { ...INCIDENTS, command: cmd }, summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, pending_review: 7, pending_review_reason: null }) } });
-    expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Event with active cases: Sample typhoon (test only)');
+    expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Event with active cases now: Sample typhoon (test only)');
     expect(block('Relief and stock')).toContain('Waiting for review 7');
   });
 

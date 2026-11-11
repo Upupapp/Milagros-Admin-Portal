@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { manilaDate } from '../../core/residents-api';
-import { Kpi, changeInWords, daysIn, medianDays, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
+import { Kpi, changeInWords, daysIn, medianDays, rowRuns, seriesLine, kpi, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { QueueRow, ResidentsApi } from '../../core/residents-api';
 import { toneOf } from '../../core/ui';
@@ -16,6 +16,7 @@ import { OverviewFrame } from './overview-frame';
 
 const MIN_N = 5;
 const AGE_BANDS: Record<string, string> = { under_1_day: 'Under 1 day', '1_to_2_days': '1 to 2 days', '3_to_6_days': '3 to 6 days', '7_days_or_more': '7 days or more' };
+const CHANNEL_WORDS: Record<string, string> = { app: 'App', walk_in: 'Walk-in', outreach: 'Outreach', not_recorded: 'Not recorded' };
 const SUPPRESSION = "Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.";
 
 /**
@@ -77,20 +78,18 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
 
       <app-overview-block heading="How residents registered" subject="Channel figures" [state]="channelState()" [source]="chan()" [error]="r.error()" (retry)="r.retry()"
         [caption]="channelCaption()" emptyText="No registrations in this range.">
-        <app-bar-list caption="Resident accounts · created in the app" unit="accounts" [rows]="accountRows()" [limit]="1" />
-        <app-bar-list [caption]="memberCaption()" unit="people" [rows]="memberRows()" [limit]="3" />
+        @for (g of channelGroups(); track g.key) {
+          @if (g.missing) { <p class="line"><b>{{ g.caption }}:</b> {{ g.missing }}</p> }
+          @else { <app-bar-list [caption]="g.caption" [unit]="g.unit" [rows]="g.rows" [limit]="4" /> }
+        }
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
       @if (rows()[3].show) {
       <app-overview-block heading="Age and sex" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="suppression" [wide]="true">
-        @if (table()?.hidden_table || nothingToShow()) {
-          @if (table()!.hidden_table) {
-            <p class="line" role="status">{{ table()!.sentence || 'Too few residents in this selection to show safely' }}</p>
-            <p class="muted">Registered residents: {{ formatCount(table()!.total) }}.</p>
-          } @else {
-            <p class="line" role="status">Too few registered residents to show age and sex without singling anyone out. {{ plural(table()!.total, 'resident', 'residents') }} in all.</p>
-          }
+        @if (table()?.hidden_table) {
+          <p class="line" role="status">{{ hiddenSentence() }}</p>
+          <p class="muted">Registered residents: {{ formatCount(table()!.total) }}.</p>
         } @else if (table(); as t) {
           <div class="scroll-x" tabindex="0" role="region" aria-label="Age and sex table; scroll sideways for every column"><table class="age">
             <thead><tr><th>Age</th>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <th>{{ colWord(c) }}</th> } }<th>All</th></tr></thead>
@@ -134,7 +133,7 @@ export class ResidentsOverview {
     verification: { waiting: 'number', by_status: 'object', waiting_by_age: 'array', verified_in_range: 'number', 'time_to_verify.n': 'number' },
     funnel: { signed_up: 'number', submitted_verification: 'number', verified: 'number' },
     digital_id: { issued: 'number', claimed: 'number?', not_recorded: 'number', recorded_since: 'string?' },
-    channels: { 'resident_accounts.app': 'number', 'staff_entered_people.walk_in': 'number', 'staff_entered_people.outreach': 'number', 'staff_entered_people.not_recorded': 'number', recorded_since: 'string?' },
+    channels: { 'resident_accounts.app': 'number', groups: 'array', recorded_since: 'string?' },
     demographics: (d as { demographics?: { data?: { age_by_sex?: { hidden_table?: boolean } } } }).demographics?.data?.age_by_sex?.hidden_table
       ? ({ 'age_by_sex.total': 'number' } as Shape)
       : ({ 'age_by_sex.rows': 'array', 'age_by_sex.columns': 'array', 'age_by_sex.cells': 'array', 'age_by_sex.row_totals': 'array', 'age_by_sex.column_totals': 'array', 'age_by_sex.total': 'number' } as Shape),
@@ -152,7 +151,13 @@ export class ResidentsOverview {
   readonly growthState = computed(() => stateFrom(this.r, this.reg(), (d) => d.registered_in_range === 0));
   readonly barangayState = computed(() => stateFrom(this.r, this.reg(), (d) => !d.by_barangay.some((b) => b.registered > 0)));
   readonly funnelState = computed(() => stateFrom(this.r, this.fun()));
-  readonly channelState = computed(() => stateFrom(this.r, this.chan(), (d) => d.resident_accounts.app + d.staff_entered_people.walk_in + d.staff_entered_people.outreach + d.staff_entered_people.not_recorded === 0));
+  readonly channelState = computed(() => {
+    const s = stateFrom(this.r, this.chan(), (d) => d.groups.every((g) => g.rows.every((r) => r.count === 0)));
+    // v0.8: partial only because the staff list is past its bound: that list says so and is not drawn, and the App count is
+    // exact, so nothing shown is a lower bound.
+    const c = this.chan(), why = figuresOf(c)?.staff_entered_people.reason;
+    return s === 'partial' && why && (c?.reasons ?? []).every((r) => r === why) ? 'ok' : s;
+  });
   readonly demoState = computed(() => stateFrom(this.r, this.demo()));
 
   private readonly links = computed(() => {
@@ -188,17 +193,8 @@ export class ResidentsOverview {
     return [registered, waiting, verified, toVerify, issued, claimed];
   });
 
-  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
-  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
-  private readonly localSummary = computed(() => {
-    const reg = figuresOf(this.reg()), v = this.v();
-    const rs = stateFrom(this.r, this.reg()), vs = stateFrom(this.r, this.ver());
-    return summaryOf([
-      sentence([rs], () => (reg!.registered === 0 ? 'No residents are registered.' : plural(reg!.registered, 'resident', 'residents') + ' ' + isAre(reg!.registered) + ' registered.')),
-      sentence([vs], () => (v!.waiting === 0 ? 'No one is waiting for verification.' : formatCount(v!.waiting) + ' ' + isAre(v!.waiting) + ' waiting for verification' + (v!.oldest_waiting_days === null ? '.' : '; the oldest has waited ' + waitDays(v!.oldest_waiting_days) + '.'))),
-      sentence([vs], () => (v!.verified_in_range === 0 ? 'None were verified in this range.' : formatCount(v!.verified_in_range) + ' ' + wasWere(v!.verified_in_range) + ' verified in this range.')),
-    ]);
-  });
+  /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
+  readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
 
   protected readonly ageRows = computed(() => (this.v()?.waiting_by_age ?? []).map((b) => ({ key: b.band, label: AGE_BANDS[b.band] ?? b.band, value: b.count })));
@@ -237,28 +233,26 @@ export class ResidentsOverview {
     return (figuresOf(this.reg())?.by_barangay ?? []).filter((b) => !f.barangay || b.barangay === f.barangay)
       .map((b) => ({ key: b.barangay, label: b.barangay, value: b.registered })).sort((x, y) => y.value - x.value || x.label.localeCompare(y.label));
   });
-  protected readonly channelRows = computed(() => {
+  protected readonly channelCaption = computed(() => 'Totals now, not filtered by the dates above.');
+  /** v0.8 (UX-42, QA3-B08): the server's two lists with its own labels; never summed. A list past the bound says so. */
+  protected readonly channelGroups = computed(() => {
     const c = figuresOf(this.chan());
     if (!c) return [];
-    return [
-      { key: 'app', label: 'App', value: c.resident_accounts.app },
-      { key: 'walk_in', label: 'Walk-in', value: c.staff_entered_people.walk_in },
-      { key: 'outreach', label: 'Outreach', value: c.staff_entered_people.outreach },
-      { key: 'not_recorded', label: 'Not recorded', value: c.staff_entered_people.not_recorded },
-    ];
+    return c.groups.map((g) => {
+      const caption = g.label + (g.key === 'staff_entered_people' && g.recorded_since ? ' · recorded since ' + manilaDate(g.recorded_since) : '');
+      const unknown = g.rows.some((r) => r.count === null);
+      const reason = g.key === 'staff_entered_people' ? c.staff_entered_people.reason : null;
+      return {
+        key: g.key, caption, unit: g.key === 'resident_accounts' ? 'accounts' : 'people',
+        missing: unknown ? (reason === 'ANALYTICS_LOCAL_LIMIT' ? 'too many household records to count here, so they are not shown' : 'not available') : '',
+        rows: g.rows.map((r) => ({ key: r.channel, label: CHANNEL_WORDS[r.channel] ?? r.channel, value: r.count ?? 0 })),
+      };
+    });
   });
-  protected readonly channelCaption = computed(() => 'Totals now, not filtered by the dates above.');
-  protected readonly accountRows = computed(() => this.channelRows().filter((r) => r.key === 'app'));
-  protected readonly memberRows = computed(() => this.channelRows().filter((r) => r.key !== 'app'));
-  protected readonly memberCaption = computed(() => {
-    const c = figuresOf(this.chan());
-    return 'Household members added by staff' + (c?.recorded_since ? ' · recorded since ' + manilaDate(c.recorded_since) : '');
-  });
-  /** UX-41a: every cell is hidden, or a range from 0 to the whole total, so the table would say nothing. */
-  protected readonly nothingToShow = computed(() => {
-    const t = this.table();
-    if (!t || t.hidden_table || !t.cells.length) return false;
-    return t.cells.every((row) => row.every((c) => c.value === null && (c.suppressed === 'hidden' || (c.suppressed === 'range' && !!c.range && c.range.min === 0 && c.range.max >= t.total))));
+  /** v0.8 (UX-41, QA3-P10): the server hides a table that would say nothing exact; its sentence is the page's and the export's. */
+  protected readonly hiddenSentence = computed(() => {
+    const s = this.table()?.sentence || 'Too few residents in this selection to show safely';
+    return /[.!?]$/.test(s) ? s : s + '.';
   });
   protected readonly table = computed(() => figuresOf(this.demo())?.age_by_sex ?? null);
   constructor() {

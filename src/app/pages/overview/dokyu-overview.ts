@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
-import { Kpi, changeInWords, daysIn, medianWorkingDays, pesoWhole, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
+import { Kpi, changeInWords, daysIn, medianWorkingDays, pesoWhole, rowRuns, seriesLine, kpi, figuresOf, formatCount, plural, toWeeks, endPoint } from '../../core/overview';
 import { ServiceAnalyticsApi, ServiceRowFigures, days, releaseBuckets, waitDays } from '../../core/service-analytics-api';
 /** UX-48: "1 service of 20 has one", "3 services of 20 have one". */
 const servicesHave = (k: number, s: number, what: string) => (k === 1 ? '1 service of ' + s + ' has ' : k + ' services of ' + s + ' have ') + what;
@@ -131,14 +131,14 @@ export class DokyuOverview {
     const turn = kpi('turn', 'Median turnaround', this.queue(), { error: e, value: (d) => (d.to_ready ?? d.turnaround).n, link: l.queue?.(ready ? 'Mark to Release' : 'Released') ?? null });
     if (q && (turn.state === 'ok' || turn.state === 'partial')) {
       const t = q.to_ready ?? q.turnaround;
-      turn.sub = (ready ? 'Request to Mark to Release' : 'Request to Released') + ' · n=' + t.n;
+      turn.sub = endPoint(t.basis, ready ? 'Request to Mark to Release' : 'Request to Released') + ' · n=' + t.n;
       if (t.n < MIN_N || t.median_working_days === null) turn.say = 'Too few cases to measure';
       else turn.value = medianWorkingDays(t.median_working_days);
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
       turn.change = turn.state === 'ok' && !turn.say ? changeInWords(t.median_working_days, previous(a, 'queue', tk + '.median_working_days'), { kind: 'median', unit: 'working days', words: w, n: [t.n, previous(a, 'queue', tk + '.n')] }) : null;
     }
     const within = kpi('within', 'Within published time', this.queue(), { error: e, value: (d) => (d.within_published_time && d.within_published_time.n ? Math.round((d.within_published_time.count / d.within_published_time.n) * 100) : null),
-      format: (n) => n + '%', sub: (d) => servicesHave(d.services.filter((x) => x.target_working_days !== null).length, d.services.length, 'a published time'),
+      format: (n) => n + '%', sub: (d) => endPoint(d.within_published_time?.basis, 'Request to Mark to Release') + ' · ' + servicesHave(d.services.filter((x) => x.target_working_days !== null).length, d.services.length, 'a published time'),
       nullAs: { state: 'not_recorded', sub: 'No published processing times entered' } });
     const withTime = q?.services.filter((x) => x.target_working_days !== null).length ?? 0;
     if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'Nothing reached Mark to Release in this range for a service with a published time · ' + servicesHave(withTime, q.services.length, 'one') });
@@ -147,23 +147,8 @@ export class DokyuOverview {
     return [open, released, mtr, turn, within, fees];
   });
 
-  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
-  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
-  private readonly localSummary = computed(() => {
-    const q = this.q(), p = figuresOf(this.pickup());
-    const qs = this.queueState(), ps = this.pickupState();
-    const at = q ? [...q.stages].sort((x, y) => y.open - x.open)[0] : null;
-    return summaryOf([
-      sentence([qs], () => (q!.open === 0 ? 'No requests are open.' : plural(q!.open, 'request', 'requests') + ' ' + isAre(q!.open) + ' open' + (at && at.open ? '; ' + formatCount(at.open) + ' of them ' + isAre(at.open) + ' at ' + at.status + '.' : '.'))),
-      sentence([qs], () => {
-        const n = q!.released_in_range, t = q!.turnaround;
-        if (n === 0) return 'No requests were released in this range.';
-        if (t.n < MIN_N || t.median_working_days === null) return null;
-        return plural(n, 'request', 'requests') + ' ' + wasWere(n) + ' released in this range, with a median of ' + days(t.median_working_days, 'working days') + ' from request to release.';
-      }),
-      sentence([ps], () => (p!.waiting === 0 ? 'No documents are waiting for pickup.' : plural(p!.waiting, 'document', 'documents') + ' ' + isAre(p!.waiting) + ' marked to release and waiting for pickup; the longest has waited ' + days(p!.oldest[0]?.days_waiting ?? 0) + '.')),
-    ]);
-  });
+  /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
+  readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
 
   protected readonly serviceRows = computed(() => {

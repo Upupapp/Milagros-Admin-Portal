@@ -10,6 +10,7 @@ import { AnalyticsHead, AnalyticsRange, NotAvailable, Trend } from './sakuna-ana
  * payments only (Q-20).
  */
 /** v0.7: `under_5` | `hidden` | `range` (a combined table shows the range the published parts allow, e.g. "12–20"). */
+export interface ChannelGroup { key: 'resident_accounts' | 'staff_entered_people'; label: string; rows: { channel: 'app' | 'walk_in' | 'outreach' | 'not_recorded'; count: number | null }[]; recorded_since: string | null }
 export interface Cell { value: number | null; display: string; suppressed: 'under_5' | 'hidden' | 'range' | null; range?: { min: number; max: number } | null }
 export interface SuppressedTable { rows: string[]; columns: string[]; cells: Cell[][]; row_totals: Cell[]; column_totals: Cell[]; total: number; hidden_table?: boolean; sentence?: string | null; rule: Record<string, string> }
 
@@ -28,8 +29,12 @@ export interface ResidentAnalytics extends AnalyticsHead {
   digital_id: RegisterSource<{ issued: number; by_status: Record<string, number>; claimed: number | null; not_claimed: number; not_recorded: number; recorded_since: string | null; claimed_basis: string; verified_without_id: number | null; verified_without_id_reason?: string | null }>;
   channels: RegisterSource<{
     resident_accounts: { app: number; basis: string };
-    staff_entered_people: { walk_in: number; outreach: number; not_recorded: number; basis: string };
+    /** v0.8: null past the household bound, with `reason`; the block is then partial and the App count stays. */
+    staff_entered_people: { walk_in: number | null; outreach: number | null; not_recorded: number | null; basis: string; reason?: string | null };
     recorded_since: string | null;
+    /** v0.8 (UX-42): two kinds of record as two lists, in the server's words. Never added together. */
+    groups: ChannelGroup[];
+    not_summable: true;
   }>;
   households: RegisterSource<{ households: number; with_another_member_on_the_app: number | null; with_another_member_reason?: string | null; note: string }>;
   demographics: RegisterSource<{ basis: string; unit?: string; barangays?: number; hidden_barangays?: number; age_by_sex: SuppressedTable }>;

@@ -140,7 +140,7 @@ describe('DB-44 review helpers', () => {
   });
   it('UX-18 and UX-32: medians under a day in hours, whole pesos on tiles, series lines from figures only', () => {
     expect(medianDays(0.2)).toBe('5 hours');
-    expect(medianDays(0.01)).toBe('Less than an hour');
+    expect(medianDays(0.01)).toBe('Under 1 hour');
     expect(medianDays(1.4)).toBe('1.4 days');
     expect(medianWorkingDays(0)).toBe('Same day');
     expect(pesoWhole(500_000_00)).toBe('₱500,000');

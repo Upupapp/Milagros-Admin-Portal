@@ -3,8 +3,7 @@ import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
 import {
-  BlockState, Kpi, Source, changeInWords, combineStates, figuresOf, filtered, formatCount, isAre, kpi, plural, readable, sentence,
-  summaryOf, tileState, toWeeks, blockSentence, daysIn, rowRuns, seriesLine, rangeText,
+  BlockState, Kpi, Source, changeInWords, combineStates, filtered, kpi, figuresOf, formatCount, plural, readable, tileState, toWeeks, blockSentence, daysIn, rowRuns, seriesLine, rangeText,
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
 import { BarList, Donut, TrendColumns } from '../live/sakuna-charts';
@@ -43,7 +42,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       </app-overview-block>
 
       <app-overview-block heading="Incident pipeline" span="one" subject="Incident figures" [state]="pipeState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
-        caption="Command phases, as recorded" emptyText="No command cases in this range.">
+        caption="Phases of the cases received in this range, as recorded" emptyText="No command cases in this range.">
         @if (c(); as d) { <app-bar-list caption="Command cases by phase" unit="cases" [rows]="phaseRows()" [limit]="8" /> }
         @if (l(); as d) { <p class="line"><b>Older app:</b> {{ legacyLine() }}</p> }
       </app-overview-block>
@@ -163,8 +162,8 @@ export class SakunaOverview {
   readonly ctl = new OverviewController('sakuna', { apiSectionKey: 'type', sectionValues: () => Object.keys(INCIDENT_TYPE_LABELS) });
   // QA2-04: each reply is checked for the figures the page reads; anything else is the blocks' error state.
   readonly inc = this.ctl.reader((q, s) => this.api.incidents(q, s), {
-    command: { total: 'number', by_phase: 'object', by_type: 'object', by_barangay: 'array', by_source: 'object', 'trend.points': 'array', timings: 'object' },
-    legacy: { total: 'number', by_status: 'object', by_type: 'object', by_barangay: 'array', 'trend.points': 'array' },
+    command: { total: 'number', by_phase: 'object', by_type: 'object', by_barangay: 'array', by_source: 'object', 'trend.points': 'array', timings: 'object', active_now: 'number?' },
+    legacy: { total: 'number', by_status: 'object', by_type: 'object', by_barangay: 'array', 'trend.points': 'array', open_now: 'number' },
   });
   readonly cen = this.ctl.reader((q, s) => this.api.centres(q, s), {
     listing: { 'manual_occupancy.items': 'array' }, roster: { present_people: 'number', by_centre: 'array' }, managed: { by_centre: 'array', excluded: 'array' }, flows: { points: 'array' },
@@ -237,24 +236,23 @@ export class SakunaOverview {
   readonly kpis = computed<Kpi[]>(() => {
     const w = this.ctl.words(), i = this.inc.data();
     const c = this.c(), l = this.l();
-    // Active incidents: both stores as two figures, added only when both are readable.
+    // v0.8 (QA3-B02): active is now, whatever the dates: command cases active now and older-app reports open now, as two
+    // figures added only when both are readable. No change line: the previous range has no "now".
     const cs = tileState(this.cmdState()), ls = tileState(this.legState());
-    const legOpen = (d: typeof l) => (d ? (d.by_status['New'] ?? 0) + (d.by_status['Acknowledged'] ?? 0) : 0);
-    const prevLeg = (k: string) => previous(i, 'legacy', 'by_status.' + k);
-    const pLeg = prevLeg('New') === null || prevLeg('Acknowledged') === null ? null : prevLeg('New')! + prevLeg('Acknowledged')!;
-    const pCmd = previous(i, 'command', 'resolution.active');
+    const cNow = c?.active_now ?? null, lNow = l?.open_now ?? null;
+    const tooMany = 'Too many active cases to count here';
     let active: Kpi;
     if (cs === 'loading' || ls === 'loading') active = { key: 'active', label: 'Active incidents', state: 'loading' };
     else if ((cs === 'ok' || cs === 'partial') && (ls === 'ok' || ls === 'partial')) {
-      const n = (c!.resolution?.['active'] ?? 0) + legOpen(l);
-      const part = cs === 'partial' || ls === 'partial';
-      active = { key: 'active', label: 'Active incidents', state: part ? 'partial' : 'ok', value: formatCount(n),
-        sub: part ? 'At least ' + formatCount(n) + '; some records could not be read' : formatCount(c!.resolution?.['active'] ?? 0) + ' command · ' + formatCount(legOpen(l)) + ' from the older app',
-        change: part || pCmd === null || pLeg === null ? null : changeInWords(n, pCmd + pLeg, { kind: 'count', words: w }), link: this.links().incidents };
+      const part = cs === 'partial' || ls === 'partial', n = (cNow ?? 0) + (lNow ?? 0);
+      active = cNow === null
+        ? { key: 'active', label: 'Active incidents', state: 'unavailable', sub: tooMany + ' now; ' + formatCount(lNow ?? 0) + ' older-app ' + (lNow === 1 ? 'report is' : 'reports are') + ' open now', link: this.links().incidents }
+        : { key: 'active', label: 'Active incidents', state: part ? 'partial' : 'ok', value: formatCount(n),
+          sub: part ? 'At least ' + formatCount(n) + ' now; some records could not be read' : 'Now · ' + formatCount(cNow) + ' command · ' + formatCount(lNow ?? 0) + ' from the older app', link: this.links().incidents };
     } else if (cs === 'ok' || cs === 'partial') {
-      active = kpi('active', 'Active incidents', this.cmd(), { value: (d) => d.resolution?.['active'] ?? 0, sub: () => 'Command only; older-app reports are not in your access', link: this.links().incidents });
+      active = kpi('active', 'Active incidents', this.cmd(), { value: (d) => d.active_now, sub: () => 'Now · command only; older-app reports are not in your access', nullAs: { state: 'unavailable', sub: tooMany }, link: this.links().incidents });
     } else if (ls === 'ok' || ls === 'partial') {
-      active = kpi('active', 'Active incidents', this.leg(), { value: (d) => legOpen(d), sub: () => 'Older app only; command reports are not in your access', link: this.links().incidents });
+      active = kpi('active', 'Active incidents', this.leg(), { value: (d) => d.open_now ?? null, sub: () => 'Now · older app only; command reports are not in your access', link: this.links().incidents });
     } else active = { key: 'active', label: 'Active incidents', state: cs === 'error' || ls === 'error' ? 'error' : cs === 'unavailable' || ls === 'unavailable' ? 'unavailable' : 'denied' };
 
     const sos = kpi('sos', 'SOS in range', this.cmd(), { error: this.inc.error() ? 'x' : '', value: (d) => d.by_type['sos'] ?? 0, sub: () => 'App and staff reports',
@@ -293,26 +291,8 @@ export class SakunaOverview {
   });
 
   // ------------------------------------------------------------ the summary (Q-51)
-  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
-  readonly summary = computed(() => serverSummary([this.inc.data(), this.cen.data(), this.adv.data()]) ?? this.localSummary());
-  private readonly localSummary = computed(() => {
-    const c = this.c(), l = this.l(), roster = figuresOf(this.roster()), listing = figuresOf(this.listing()), am = this.am(), al = this.al();
-    const legOpen = l ? (l.by_status['New'] ?? 0) + (l.by_status['Acknowledged'] ?? 0) : 0;
-    return summaryOf([
-      sentence([this.cmdState(), this.legState()], () => {
-        const ca = c!.resolution?.['active'] ?? 0, n = ca + legOpen;
-        return n === 0 ? 'No incidents are active.' : plural(n, 'incident', 'incidents') + ' ' + isAre(n) + ' active: ' + formatCount(ca) + ' in command and ' + formatCount(legOpen) + ' from the older app.';
-      }),
-      sentence([stateFrom(this.cen, this.roster()), stateFrom(this.cen, this.listing())], () => {
-        const p = roster!.present_people, m = listing!.manual_occupancy.items.reduce((n, x) => n + (x.reported_occupancy ?? 0), 0);
-        return (p === 0 ? 'No one is' : plural(p, 'person is', 'people are')) + ' checked in at evacuation centres, plus ' + formatCount(m) + ' reported by hand.';
-      }),
-      sentence([this.advMState(), this.advLState()], () => {
-        const n = am!.in_effect_now + al!.in_effect_now;
-        return n === 0 ? 'No advisories are in effect.' : plural(n, 'advisory', 'advisories') + ' ' + isAre(n) + ' in effect.';
-      }),
-    ]);
-  });
+  /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
+  readonly summary = computed(() => serverSummary([this.inc.data(), this.cen.data(), this.adv.data()]));
   readonly allTest = computed(() => {
     const replies = [this.inc.data(), this.cen.data(), this.adv.data(), this.sum.data()].filter((r) => !!r);
     return replies.length > 0 && replies.every((r) => r!.test_data === true);
@@ -423,7 +403,7 @@ export class SakunaOverview {
     const ev = this.c()?.active_events ?? [];
     if (!ev.length) return '';
     const names = ev.slice(0, 2).map((e) => e.name).join(', ') + (ev.length > 2 ? ' and ' + (ev.length - 2) + ' more' : '');
-    return (ev.length === 1 ? 'Event with active cases: ' : 'Events with active cases: ') + names;
+    return (ev.length === 1 ? 'Event with active cases now: ' : 'Events with active cases now: ') + names;
   });
   protected pendingReview(r: { pending_review?: number | null; pending_review_reason?: string | null }) {
     if (typeof r.pending_review === 'number') return formatCount(r.pending_review);

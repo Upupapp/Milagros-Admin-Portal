@@ -25,13 +25,18 @@ const RESIDENTS = {
     verified_in_range: 300, rejected_in_range: 12, time_to_verify: { basis: 'submitted_to_approved', n: 300, median_days: 1.4, p90_days: 3 } }),
   funnel: ok({ basis: 'accounts_created_in_range', signed_up: 120, submitted_verification: 101, verified: 87, id_issued: 85, id_claimed: 40, id_issued_reason: null, id_claimed_reason: null, id_claimed_recorded_since: '2026-11-11T06:00:00.000Z' }),
   digital_id: ok({ issued: 931, by_status: { Active: 925 }, claimed: 678, not_claimed: 120, not_recorded: 133, recorded_since: '2026-11-11T06:00:00.000Z', claimed_basis: 'x', verified_without_id: 3 }),
-  channels: ok({ resident_accounts: { app: 10359, basis: 'x' }, staff_entered_people: { walk_in: 12, outreach: 4, not_recorded: 230, basis: 'x' }, recorded_since: '2026-11-11T06:00:00.000Z' }),
+  channels: ok({ resident_accounts: { app: 10359, basis: 'x' }, staff_entered_people: { walk_in: 12, outreach: 4, not_recorded: 230, basis: 'x', reason: null }, recorded_since: '2026-11-11T06:00:00.000Z',
+    groups: [
+      { key: 'resident_accounts', label: 'Resident accounts · created in the app', rows: [{ channel: 'app', count: 10359 }], recorded_since: null },
+      { key: 'staff_entered_people', label: 'Household members added by staff', rows: [{ channel: 'walk_in', count: 12 }, { channel: 'outreach', count: 4 }, { channel: 'not_recorded', count: 230 }], recorded_since: '2026-11-11T06:00:00.000Z' },
+    ], not_summable: true }),
   households: ok({ households: 2915, with_another_member_on_the_app: 1982, note: 'x' }),
   demographics: ok({ basis: 'registered_residents_age_today', age_by_sex: {
     rows: ['18-29', '30-44'], columns: ['Male', 'Female'],
     cells: [[cell(12), cell(null, '<5')], [cell(30), cell(null, 'hidden')]],
     row_totals: [cell(15), cell(null, 'hidden')], column_totals: [cell(42), cell(null, '<5')], total: 50, rule: { primary: 'x', complementary: 'y' },
   } }),
+  summary: ['10,359 residents are registered.', '256 residents are waiting for verification now; the oldest has waited 2 days.', '300 residents were verified in this range.'],
   compare: cmp({ verification: { verified_in_range: 280 } }),
 };
 const row = (ref: string, status: string, amount: number) => ({ ref, request_ref: 'SAMPLE-DOK-' + ref, item: 'Barangay Clearance', barangay: 'Tawad', method: 'GCash', amount_centavos: amount, refunded_centavos: 0, status, created_at: T0, paid_at: status === 'paid' ? T0 : null });
@@ -110,13 +115,13 @@ describe('DB-31 Residents overview', () => {
     expect(t).not.toMatch(/\b8\b/);
   });
 
-  it('leads with the verification queue and builds its sentences from the figures', async () => {
+  it('leads with the verification queue and shows the server’s sentences', async () => {
     const { el, tile, block } = await render(ResidentsOverview, RESIDENTS);
     expect(el.querySelector('app-overview-block h2')?.textContent).toBe('Waiting for verification');
     expect(block('Waiting for verification')).toContain('Under 1 day 80 1 to 2 days 150 3 to 6 days 26 7 days or more 0');
     expect(tile('Verified')).toBe('Verified 300 In range ▲ Up 7% on the previous 30 days');
     expect(tile('Median time to verify')).toBe('Median time to verify 1.4 days Submitted to verified · n=300');
-    expect(words(el.querySelector('.banner p')!)).toBe('10,359 residents are registered. 256 are waiting for verification; the oldest has waited 2 days. 300 were verified in this range.');
+    expect(words(el.querySelector('.banner p')!)).toBe('10,359 residents are registered. 256 residents are waiting for verification now; the oldest has waited 2 days. 300 residents were verified in this range.');
   });
 
   it('a person without the verification queue sees that block denied, never 0', async () => {
@@ -178,15 +183,32 @@ describe('DB-33 Payments overview', () => {
     expect(block('Reconciliation')).toContain('Reconciliation figures are not available: reconciliation covers every payment method together, so it is not shown for one method.');
     expect(block('Problems')).toContain('Reconciliation discrepancies Not by method');
   });
-  it('UX-41a: when every cell is a range from 0 to the total, one sentence replaces the table', async () => {
+  it('v0.8 (UX-41, QA3-P10): the server decides what is hidden; the page shows its table or its sentence, as the export does', async () => {
     const r = (min: number, max: number) => ({ value: null, display: min + '–' + max, suppressed: 'range', range: { min, max } });
-    const all = { ...RESIDENTS.demographics.data.age_by_sex, total: 11, cells: [[r(0, 11), r(0, 11)], [r(0, 11), r(0, 11)]] };
-    const { block } = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, age_by_sex: all }) });
-    expect(block('Age and sex')).toContain('Too few registered residents to show age and sex without singling anyone out. 11 residents in all.');
-    expect(block('Age and sex')).not.toContain('0–11');
+    const ranges = { ...RESIDENTS.demographics.data.age_by_sex, total: 11, cells: [[r(0, 11), r(0, 11)], [r(0, 11), r(0, 11)]] };
+    let x = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, age_by_sex: ranges }) });
+    // A table the server sent is drawn as sent; the page no longer hides it on its own rule.
+    expect(x.block('Age and sex')).toContain('0–11');
+    TestBed.resetTestingModule();
+    const hidden = { ...ranges, hidden_table: true, sentence: 'Too few residents in this selection to show safely' };
+    x = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 27, hidden_barangays: 4, age_by_sex: hidden }) });
+    expect(x.block('Age and sex')).toContain('Too few residents in this selection to show safely. Registered residents: 11.');
+    expect(x.block('Age and sex')).not.toContain('0–11');
+  });
+  it('v0.8 (UX-42, QA3-B08): the two lists come from groups[] in the server’s words, never added; past the bound the staff list says so', async () => {
+    const c = RESIDENTS.channels.data;
+    const over = { ...c, staff_entered_people: { walk_in: null, outreach: null, not_recorded: null, basis: 'x', reason: 'ANALYTICS_LOCAL_LIMIT' },
+      groups: [c.groups[0], { ...c.groups[1], rows: c.groups[1].rows.map((r) => ({ ...r, count: null })) }] };
+    const { block } = await render(ResidentsOverview, { ...RESIDENTS, channels: { status: 'partial', reasons: ['ANALYTICS_LOCAL_LIMIT'], complete: false, data: over } });
+    const b = block('How residents registered');
+    expect(b).toContain('Resident accounts · created in the app · accounts App 10,359');
+    expect(b).toContain('Household members added by staff · recorded since 11 Nov 2026: too many household records to count here, so they are not shown');
+    expect(b).not.toContain('Walk-in 0');
+    expect(b).not.toContain('lower bounds');
+    expect(b).not.toMatch(/10,6dd/);
   });
   it('QA3-P02: contract-allowed nulls read "Not recorded" and fail nothing else', async () => {
-    const { tile, block } = await render(ResidentsOverview, { ...RESIDENTS, digital_id: ok({ ...RESIDENTS.digital_id.data, claimed: null, recorded_since: null }), channels: ok({ ...RESIDENTS.channels.data, recorded_since: null }) });
+    const { tile, block } = await render(ResidentsOverview, { ...RESIDENTS, digital_id: ok({ ...RESIDENTS.digital_id.data, claimed: null, recorded_since: null }), channels: ok({ ...RESIDENTS.channels.data, recorded_since: null, groups: RESIDENTS.channels.data.groups.map((g) => ({ ...g, recorded_since: null })) }) });
     expect(tile('Digital IDs claimed')).toContain('Not recorded');
     expect(tile('Registered residents')).toContain('10,359');
     expect(block('How residents registered')).toContain('Household members added by staff · people');

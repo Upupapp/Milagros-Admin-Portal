@@ -133,7 +133,7 @@ export function changeInWords(current: number | null | undefined, previous: numb
     const size = unit === 'min' ? Math.round(Math.abs(d)) : unit === 'days' && Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) / 24 : Math.round(Math.abs(d) * 10) / 10;
     if (size === 0) return { text: o.words.same, arrow: '=', tone: 'muted' };
     const hours = Math.round(size * 24);
-    const amount = unit === 'min' ? duration(size) : unit === 'days' && size < 1 ? (hours < 1 ? 'less than an hour' : hours + (hours === 1 ? ' hour' : ' hours')) : days1(size, unit);
+    const amount = unit === 'min' ? duration(size) : unit === 'days' && size < 1 ? (hours < 1 ? 'under 1 hour' : hours + (hours === 1 ? ' hour' : ' hours')) : days1(size, unit);
     return d < 0 ? { text: amount + ' faster ' + o.words.than, arrow: '▼', tone: 'green' } : { text: amount + ' slower ' + o.words.than, arrow: '▲', tone: 'rose' };
   }
   if (d === 0) return { text: o.words.same, arrow: '=', tone: 'muted' };
@@ -427,7 +427,7 @@ export function medianDays(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return 'Not available';
   if (n < 1) {
     const h = Math.round(n * 24);
-    return h < 1 ? 'Less than an hour' : h + (h === 1 ? ' hour' : ' hours');
+    return h < 1 ? 'Under 1 hour' : h + (h === 1 ? ' hour' : ' hours');
   }
   const v = Math.round(n * 10) / 10;
   return v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (v === 1 ? ' day' : ' days');
@@ -488,8 +488,11 @@ export function seesAllItems(p: Person, tab: 'dokyu' | 'tulong'): boolean {
  * v0.7: the server's own template sentences (Q-51), so the page and the export say the same thing. Null until every
  * reply has arrived, or when the server sends none (an older backend), so the page falls back to its own templates.
  */
-export function serverSummary(replies: ({ summary?: string[] } | null | undefined)[]): string[] | null {
-  if (replies.some((r) => !r)) return null;
-  if (!replies.some((r) => Array.isArray(r!.summary))) return null;
-  return replies.flatMap((r) => r!.summary ?? []).slice(0, 3);
+export function serverSummary(replies: ({ summary?: string[] } | null | undefined)[]): string[] {
+  return replies.flatMap((r) => (r && Array.isArray(r.summary) ? r.summary : [])).slice(0, 3);
+}
+/** UX-48: a measured span named by the server's `basis`, so a tile says where it ends. */
+export function endPoint(basis: string | undefined, fallback: string): string {
+  const words: Record<string, string> = { submitted_to_released: 'Request to Released', submitted_to_mark_to_release: 'Request to Mark to Release', submitted_to_first_decision: 'Request to first decision', submitted_to_approved: 'Submitted to verified' };
+  return (basis && words[basis]) || fallback;
 }

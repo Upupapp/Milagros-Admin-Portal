@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { serverSummary } from '../../core/overview';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { Kpi, changeInWords, pesoWhole, rowRuns, figuresOf, formatCount, isAre, kpi, plural, sentence, stateOf, summaryOf } from '../../core/overview';
+import { Kpi, changeInWords, pesoWhole, rowRuns, kpi, figuresOf, formatCount, plural } from '../../core/overview';
 import { PaymentRow, PeopleAnalyticsApi, paymentWord } from '../../core/people-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
@@ -159,16 +159,8 @@ export class PaymentsOverview {
     ];
   });
 
-  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
-  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
-  private readonly localSummary = computed(() => {
-    const c = figuresOf(this.coll()), p = figuresOf(this.pend()), s = figuresOf(this.states());
-    return summaryOf([
-      sentence([this.collectState()], () => (c!.payments === 0 ? 'No test payments were collected in this range.' : peso(c!.net_centavos) + ' was collected from ' + plural(c!.payments, 'test payment', 'test payments') + ' in this range, net of refunds.')),
-      sentence([this.pendingState()], () => (p!.pending === 0 ? 'No checkouts are pending.' : plural(p!.pending, 'checkout', 'checkouts') + ' ' + isAre(p!.pending) + ' pending.')),
-      sentence([stateOf(this.states())], () => s!.problems.failed + s!.problems.expired + s!.problems.refunded === 0 ? 'No payments failed, expired or were refunded.' : formatCount(s!.problems.failed) + ' failed, ' + formatCount(s!.problems.expired) + ' expired and ' + formatCount(s!.problems.refunded) + ' ' + (s!.problems.refunded === 1 ? 'was' : 'were') + ' refunded.'),
-    ]);
-  });
+  /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
+  readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
 
   protected readonly problems = computed(() => {

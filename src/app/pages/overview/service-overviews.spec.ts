@@ -95,7 +95,7 @@ describe('DB-22 Dokyu overview', () => {
     expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
     expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · n=12');
     // UX-48: "1 service of 2 has …"
-    expect(tile('Within published time')).toBe('Within published time 88% 1 service of 2 has a published time');
+    expect(tile('Within published time')).toBe('Within published time 88% Request to Mark to Release · 1 service of 2 has a published time');
     expect(tile('Fees collected')).toBe('Fees collected Test data ₱1,200 Paid, net of refunds ▲ Up 20% on the previous 7 days');
   });
 
@@ -130,9 +130,19 @@ describe('DB-22 Dokyu overview', () => {
     expect(tile('Fees collected')).toBe('Fees collected Not in your access');
   });
 
-  it('builds the summary from the figures', async () => {
+  it('v0.8: builds no sentence of its own; without the server’s, the banner says only the fixed line', async () => {
     const { el } = await render(DokyuOverview, DOKYU);
-    expect(words(el.querySelector('.banner p')!)).toBe('18 requests are open; 9 of them are at Under Verification. 12 requests were released in this range, with a median of 2 working days from request to release. 4 documents are marked to release and waiting for pickup; the longest has waited 3 days.');
+    expect(words(el.querySelector('.banner p')!)).toBe('Figures from stored records, limited to your access.');
+  });
+
+  it('v0.8 (UX-48): each tile names its end point from the server’s basis', async () => {
+    const q = { ...QUEUE, to_ready: { basis: 'submitted_to_mark_to_release', n: 9, median_working_days: 1, p90_working_days: 2 } };
+    const { tile } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
+    expect(tile('Median turnaround')).toContain('Request to Mark to Release · n=9');
+    expect(tile('Within published time')).toContain('Request to Mark to Release ·');
+    TestBed.resetTestingModule();
+    const r = await render(DokyuOverview, { ...DOKYU, queue: ok({ ...QUEUE, turnaround: { ...QUEUE.turnaround, basis: 'submitted_to_released' } }) });
+    expect(r.tile('Median turnaround')).toContain('Request to Released · n=');
   });
 
   it('v0.7: uses the server summary, measures published time to Mark to Release, and shows the median change with n in both periods', async () => {
@@ -282,7 +292,7 @@ describe('Q-58 / Q-49 staff inputs on a program page', () => {
     const f = mount(api);
     await until(() => !!f.componentInstance.budgets(), () => f.detectChanges());
     f.detectChanges();
-    expect(words(f.nativeElement)).toContain('10 Nov 2026 · Synthetic staff · 1 Jan 2026 to 31 Dec 2026 · ₱250,000.00 → ₱275,000.00 · Sample correction (test only)');
+    expect(words(f.nativeElement)).toContain('10 Nov 2026 · Synthetic staff · 1 Jan 2026 to 31 Dec 2026 · ₱250,000.00 → ₱275,000.00 · Note: Sample correction (test only)');
     f.componentInstance.amount.set('100'); f.componentInstance.note.set('  Sample note (test only) ');
     await f.componentInstance.saveBudget();
     expect(api.setBudget.mock.calls[0][1]).toMatchObject({ amount_centavos: 10000, note: 'Sample note (test only)' });
