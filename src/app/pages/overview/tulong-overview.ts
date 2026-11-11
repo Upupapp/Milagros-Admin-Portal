@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { serverSummary } from '../../core/overview';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
-import { Kpi, changeInWords, medianDays, pesoWhole, rowRuns, kpi, figuresOf, formatCount, plural, rangeText } from '../../core/overview';
+import { Kpi, changeInWords, medianDays, pesoWhole, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural, rangeText } from '../../core/overview';
 import { ServiceAnalyticsApi, days, waitDays } from '../../core/service-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
@@ -39,7 +39,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
       @if (rows()[1].show) {
       <app-overview-block heading="Budget by program" span="two" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
         caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" [emptyText]="budgetEmpty()" [link]="budgetLink()">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Budget by program table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Program</th><th>Budget period</th><th>Budget</th><th>Cash released</th><th>Set aside</th><th>Remaining</th><th>Released of budget</th></tr></thead>
           <tbody>@for (b of budgetedRows(); track b.key) {
             <tr><td>{{ b.name }}</td><td data-label="Budget period">{{ b.x.period }}</td><td data-label="Budget">{{ b.x.amount }}</td><td data-label="Cash released">{{ b.x.released }}</td>
@@ -73,7 +73,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
       <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
         caption="Approved or Mark to Release, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()"
         footnote="Amount: Not recorded. The amount is fixed only when the payout is recorded.">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Approved, waiting for release table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Reference</th><th>Program</th><th>Barangay</th><th>Status</th><th>Days waiting</th></tr></thead>
           <tbody>@for (w of waitRows(); track w.id) { <tr><td><span class="ref">{{ w.reference_no }}</span></td><td data-label="Program">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(w.status)">{{ w.status }}</span></td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
         </table></div>
@@ -223,7 +223,8 @@ export class TulongOverview {
   protected readonly budgetEmpty = computed(() => 'No program has a budget for a period that includes ' + manilaDate(this.ctl.filters().to) + '.');
   protected readonly budgetLink = computed(() => (this.budgetRows().some((b) => b.manage) && canOpenSub(this.access.current(), 'tulong', 'programs') ? { label: 'Enter a budget', path: '/tulong/programs' } : null));
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[this.openState()], [this.budgetState(), this.decisionState()], [this.classState(), this.waitState()]]));
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.openState(), 'Where open applications are', this.queue())], [rowBlock(this.budgetState(), 'Budget by program', this.budgetsSrc()), rowBlock(this.decisionState(), 'Applications by status', this.queue())],
+    [rowBlock(this.classState(), 'Who received assistance', this.classesSrc()), rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())]]));
   protected readonly plural = plural;
   protected readonly waitRows = computed(() => (this.q()?.awaiting_release?.items ?? []).slice(0, this.phone() ? 5 : 10));
   protected readonly tone = toneOf;

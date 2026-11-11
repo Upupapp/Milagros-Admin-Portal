@@ -119,8 +119,9 @@ describe('DB-13 Sakuna overview', () => {
     const { tile, block, text } = await render({ centres: { ...CENTRES, managed: denied('READINESS_CENTRE_UNASSIGNED') } });
     // UX-05: a denial with a reason says why, as the block does.
     expect(tile('Capacity left')).toBe('Capacity left Not shown No centre is assigned to you for readiness');
-    // UX-49: a denied full-width row folds into the line like any other denied row.
-    expect(text).toContain('1 more figure is not in your access.');
+    // UX-49, QA4-P02: a denied row folds into one line, which keeps the block's own reason.
+    expect(text).toContain('Evacuation centres: no centre is assigned to you for readiness.');
+    expect(text).not.toContain('1 more figure is not in your access.');
     expect(text).not.toContain('of 1,680 approved places');
   });
 

@@ -194,6 +194,8 @@ describe('DB-33 Payments overview', () => {
     x = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 27, hidden_barangays: 4, age_by_sex: hidden }) });
     expect(x.block('Age and sex')).toContain('Too few residents in this selection to show safely. Registered residents: 11.');
     expect(x.block('Age and sex')).not.toContain('0–11');
+    // QA4-P04: no range caption over a hidden table.
+    expect(x.block('Age and sex')).not.toContain('appears as a range');
   });
   it('v0.8 (UX-42, QA3-B08): the two lists come from groups[] in the server’s words, never added; past the bound the staff list says so', async () => {
     const c = RESIDENTS.channels.data;

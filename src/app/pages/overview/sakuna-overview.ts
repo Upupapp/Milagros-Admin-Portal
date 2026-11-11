@@ -3,7 +3,7 @@ import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
 import {
-  BlockState, Kpi, Source, changeInWords, combineStates, filtered, kpi, figuresOf, formatCount, plural, readable, tileState, toWeeks, blockSentence, daysIn, rowRuns, seriesLine, rangeText,
+  BlockState, Kpi, Source, changeInWords, combineStates, filtered, kpi, rowBlock, figuresOf, formatCount, plural, readable, tileState, toWeeks, blockSentence, daysIn, rowRuns, seriesLine, rangeText,
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
 import { BarList, Donut, TrendColumns } from '../live/sakuna-charts';
@@ -71,7 +71,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       <app-overview-block heading="Evacuation centres" subject="Evacuation centre figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()" [wide]="true"
         caption="Approved centres in your access, fullest first · not filtered by incident type" emptyText="No centre has people checked in." [chips]="['Sample']"
         footnote="Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity.">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Centre</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th></tr></thead>
           <tbody>@for (r of centreRows(); track r.id) {
             <tr><td>{{ r.name }}</td><td data-label="Used">{{ r.used }}</td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td></tr>
@@ -92,7 +92,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
             <div><dt>Net</dt><dd><b>{{ t.net > 0 ? '+' : '' }}{{ t.net }}</b> people</dd></div>
           </dl>
           <details><summary class="muted">Show as a table</summary>
-            <div class="scroll-x"><table><thead><tr><th>Day</th><th>Arrived</th><th>Transfer in</th><th>Checked out</th><th>Transfer out</th><th>Net</th></tr></thead>
+            <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuee flows by day table; scroll sideways for every column"><table><thead><tr><th>Day</th><th>Arrived</th><th>Transfer in</th><th>Checked out</th><th>Transfer out</th><th>Net</th></tr></thead>
               <tbody>@for (p of flowDays(); track p.start) { <tr><td>{{ day(p.start) }}</td><td>{{ p.arrived_people }}</td><td>{{ p.transfer_received_people }}</td><td>{{ p.checked_out_people }}</td><td>{{ p.transfer_departed_people }}</td><td>{{ net(p) }}</td></tr> }</tbody></table></div>
           </details>
         }
@@ -101,7 +101,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       <app-overview-block heading="Response times" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
         caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times"
         footnote="Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the time to dispatch above.">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Response times table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Step</th><th>Median</th><th>90% within</th><th>Cases</th></tr></thead>
           <tbody>@for (s of steps(); track s.step) {
             <tr><td>{{ s.label }}</td>
@@ -373,7 +373,12 @@ export class SakunaOverview {
   protected readonly stateRows = computed(() => barRows(this.am()?.by_state));
   protected readonly filteredOut = computed(() => filtered(this.cmd()) && filtered(this.leg()));
   /** UX-20: the desktop rows; a row whose every block is denied folds into one line. */
-  protected readonly rows = computed(() => rowRuns([[this.incState(), this.pipeState()], [this.whereState(), this.incState()], [this.centreState()], [this.flowState(), this.stepState()], [this.advState(), this.reliefState()]]));
+  protected readonly rows = computed(() => rowRuns([
+    [rowBlock(this.incState(), 'Incident trend', this.cmd() ?? this.leg()), rowBlock(this.pipeState(), 'Incident pipeline', this.cmd() ?? this.leg())],
+    [rowBlock(this.whereState(), 'Where it is happening', this.cmd() ?? this.leg()), rowBlock(this.incState(), 'By type and source', this.cmd() ?? this.leg())], [rowBlock(this.centreState(), 'Evacuation centres', this.managed())],
+    [rowBlock(this.flowState(), 'Evacuee flows', this.flows()), rowBlock(this.stepState(), 'Response times', this.cmd())],
+    [rowBlock(this.advState(), 'Advisories', this.advManaged() ?? this.advLegacy()), rowBlock(this.reliefState(), 'Relief and stock', this.relief() ?? this.stock())],
+  ]));
   /** UX-19: one barangay reads by name. */
   protected readonly whereEmpty = computed(() => (this.tiles().length === 1 ? this.tiles()[0].name + ': no incident reported in this range.' : 'No barangay reported an incident in this range.'));
   /** UX-23: one line from the figures under the trend. */

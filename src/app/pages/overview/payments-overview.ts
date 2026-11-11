@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { serverSummary } from '../../core/overview';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { Kpi, changeInWords, pesoWhole, rowRuns, kpi, figuresOf, formatCount, plural } from '../../core/overview';
+import { Kpi, changeInWords, pesoWhole, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural } from '../../core/overview';
 import { PaymentRow, PeopleAnalyticsApi, paymentWord } from '../../core/people-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
@@ -63,7 +63,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
       @if (rows()[2].show) {
       <app-overview-block heading="Recent payments" subject="Recent payments" [state]="recentState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Newest paid first · request reference, no payer name" emptyText="No payments in this range." [link]="txLink()">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Recent payments table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Time</th><th>Payment ref</th><th>Request ref</th><th>For</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>@for (p of recent(); track p.ref) {
             <tr><td>{{ when(p.paid_at || p.created_at) }}</td><td data-label="Payment ref">{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="For">{{ p.item }}</td>
@@ -76,7 +76,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
       @if (rows()[3].show) {
       <app-overview-block heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Payment ref</th><th>Request ref</th><th>Method</th><th>Started</th><th>Amount</th></tr></thead>
           <tbody>@for (p of pendingRows(); track p.ref) {
             <tr><td>{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="Method">{{ p.method }}</td><td data-label="Started">{{ when(p.created_at) }}</td><td data-label="Amount">{{ cash(p.amount_centavos) }}</td></tr>
@@ -189,5 +189,6 @@ export class PaymentsOverview {
   protected readonly pendingRows = computed((): PaymentRow[] => (figuresOf(this.pend())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
   protected date = manilaDate;
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[this.problemState(), this.collectState()], [this.collectState(), this.reconState()], [this.recentState()], [this.pendingState()]]));
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.problemState(), 'Problems', this.states()), rowBlock(this.collectState(), 'By method', this.coll())], [rowBlock(this.collectState(), 'By service', this.coll()), rowBlock(this.reconState(), 'Reconciliation', this.recon())],
+    [rowBlock(this.recentState(), 'Recent payments', this.coll())], [rowBlock(this.pendingState(), 'Pending, oldest first', this.pend())]]));
 }

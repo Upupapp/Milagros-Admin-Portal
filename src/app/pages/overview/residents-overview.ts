@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { manilaDate } from '../../core/residents-api';
-import { Kpi, changeInWords, daysIn, medianDays, rowRuns, seriesLine, kpi, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
+import { Kpi, changeInWords, daysIn, medianDays, rowRuns, rowBlock, seriesLine, kpi, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { QueueRow, ResidentsApi } from '../../core/residents-api';
 import { toneOf } from '../../core/ui';
@@ -37,7 +37,7 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
           <app-bar-list caption="Waiting" unit="residents" [rows]="ageRows()" [limit]="4" />
           <p class="line">@for (s of statusRows(); track s.key; let last = $last) { <b>{{ s.label }}</b> {{ s.value }}{{ last ? '' : ' · ' }} }</p>
           @if (oldest().length) {
-            <div class="scroll-x"><table class="as-cards"><thead><tr><th>Resident number</th><th>Barangay</th><th>Status</th><th>Waiting</th></tr></thead>
+            <div class="scroll-x fit" tabindex="0" role="region" aria-label="Oldest waiting verifications table; scroll sideways for every column"><table class="as-cards"><thead><tr><th>Resident number</th><th>Barangay</th><th>Status</th><th>Waiting</th></tr></thead>
               <tbody>@for (o of oldest(); track o.id) { <tr><td><a class="ref" [routerLink]="['/residents/verification', o.id]">{{ o.resident_no }}</a></td><td data-label="Barangay">{{ o.barangay }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(o.status)">{{ o.status }}</span></td><td data-label="Waiting">{{ wait(o.waiting_days) }}</td></tr> }</tbody>
             </table></div>
           }
@@ -86,7 +86,7 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
       @if (rows()[3].show) {
-      <app-overview-block heading="Age and sex" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="suppression" [wide]="true">
+      <app-overview-block heading="Age and sex" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="table()?.hidden_table ? '' : suppression" [wide]="true">
         @if (table()?.hidden_table) {
           <p class="line" role="status">{{ hiddenSentence() }}</p>
           <p class="muted">Registered residents: {{ formatCount(table()!.total) }}.</p>
@@ -289,5 +289,6 @@ export class ResidentsOverview {
   /** UX-23 */
   protected readonly growthLine = computed(() => { const t = this.trend(); return t ? seriesLine(t.points, ['new account', 'new accounts'], t.bucket) : ''; });
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[this.verState(), this.growthState()], [this.funnelState()], [this.barangayState(), this.channelState()], [this.demoState()]]));
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.verState(), 'Waiting for verification', this.ver()), rowBlock(this.growthState(), 'Registered residents over time', this.reg())], [rowBlock(this.funnelState(), 'From sign-up to Digital ID', this.fun())],
+    [rowBlock(this.barangayState(), 'Registered residents by barangay', this.reg()), rowBlock(this.channelState(), 'How residents registered', this.chan())], [rowBlock(this.demoState(), 'Age and sex', this.demo())]]));
 }

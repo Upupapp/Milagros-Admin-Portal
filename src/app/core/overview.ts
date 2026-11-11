@@ -406,16 +406,30 @@ export const moreDenied = (n: number) => n + (n === 1 ? ' more figure is' : ' mo
  * with the total. Rows of a single block keep their own sentence (a denied block otherwise stays in place, §2).
  * Returns, per row, whether to draw it and the note to draw in its place (only on the first row of a run).
  */
-export function rowRuns(rows: BlockState[][]): { show: boolean; note: string }[] {
-  const out = rows.map((r) => ({ show: !(r.length > 0 && r.every((s) => s === 'denied')), note: '' }));
+export function rowRuns(rows: (BlockState | RowBlock)[][]): { show: boolean; note: string }[] {
+  const st = (b: BlockState | RowBlock) => (typeof b === 'string' ? b : b.state);
+  const out = rows.map((r) => ({ show: !(r.length > 0 && r.every((b) => st(b) === 'denied')), note: '' }));
   for (let i = 0; i < rows.length; i++) {
     if (out[i].show || (i > 0 && !out[i - 1].show)) continue;
+    // QA4-P02: a block denied for a reason of its own says it ("Evacuation centres: no centre is assigned to you for
+    // readiness."); only the plainly out-of-access ones are counted together.
     let n = 0;
-    for (let j = i; j < rows.length && !out[j].show; j++) n += rows[j].length;
-    out[i].note = moreDenied(n);
+    const why: string[] = [];
+    for (let j = i; j < rows.length && !out[j].show; j++) {
+      for (const b of rows[j]) {
+        const other = typeof b === 'string' ? [] : (b.source?.reasons ?? []).filter((r) => r !== 'NO_ACCESS');
+        const line = typeof b === 'string' || !other.length ? '' : b.heading + ': ' + reasons(other) + '.';
+        if (!line) n++;
+        else if (!why.includes(line)) why.push(line);
+      }
+    }
+    out[i].note = [n ? moreDenied(n) : '', ...why].filter(Boolean).join(' ');
   }
   return out;
 }
+/** One block of a row for rowRuns: its state, and its heading and source so a denial keeps its reason (QA4-P02). */
+export interface RowBlock { state: BlockState; heading: string; source?: Source<unknown> | null }
+export const rowBlock = (state: BlockState, heading: string, source?: Source<unknown> | null): RowBlock => ({ state, heading, source });
 
 /** Whole pesos for overview tiles and budget rows (UX-32): "₱500,000". Lists and exports keep centavos. */
 export function pesoWhole(centavos: number): string {

@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
-import { Kpi, changeInWords, daysIn, medianWorkingDays, pesoWhole, rowRuns, seriesLine, kpi, figuresOf, formatCount, plural, toWeeks, endPoint } from '../../core/overview';
+import { Kpi, changeInWords, daysIn, medianWorkingDays, pesoWhole, rowRuns, rowBlock, seriesLine, kpi, figuresOf, formatCount, plural, toWeeks, endPoint } from '../../core/overview';
 import { ServiceAnalyticsApi, ServiceRowFigures, days, releaseBuckets, waitDays } from '../../core/service-analytics-api';
 /** UX-48: "1 service of 20 has one", "3 services of 20 have one". */
 const servicesHave = (k: number, s: number, what: string) => (k === 1 ? '1 service of ' + s + ' has ' : k + ' services of ' + s + ' have ') + what;
@@ -37,7 +37,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
       @if (rows()[1].show) {
       <app-overview-block heading="How each document service is doing" span="two" subject="Service figures" [state]="serviceState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
         [caption]="workingDays" emptyText="No requests for these services in this range.">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
           <tbody>@for (s of serviceRows(); track s.key) {
             <tr><td>{{ s.name }}</td><td data-label="Open">{{ s.open }}</td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
@@ -48,7 +48,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
 
       <app-overview-block heading="Mark to Release, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Oldest first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
-        <div class="scroll-x"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Waiting for pickup table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Reference</th><th>Document service</th><th>Barangay</th><th>Days waiting</th></tr></thead>
           <tbody>@for (w of pickupRows(); track w.id) { <tr><td><span class="ref">{{ w.reference_no }}</span></td><td data-label="Document service">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
         </table></div>
@@ -182,7 +182,8 @@ export class DokyuOverview {
   });
   protected readonly buckets = computed(() => releaseBuckets(this.q()?.turnaround.distribution_working_days ?? []));
   /** UX-20: desktop rows; a row whose every block is denied folds into one line. */
-  protected readonly rows = computed(() => rowRuns([[this.queueState()], [this.serviceState(), this.pickupState()], [this.filedState(), this.releaseState()]]));
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.queueState(), 'Where open requests are', this.queue())], [rowBlock(this.serviceState(), 'How each document service is doing', this.queue()), rowBlock(this.pickupState(), 'Mark to Release, waiting for pickup', this.pickup())],
+    [rowBlock(this.filedState(), 'Requests by day', this.queue()), rowBlock(this.releaseState(), 'How long releases take', this.queue())]]));
   /** UX-23 */
   protected readonly filedLine = computed(() => { const t = this.trend(); return t ? seriesLine(t.points, ['request filed', 'requests filed'], t.bucket) : ''; });
 }

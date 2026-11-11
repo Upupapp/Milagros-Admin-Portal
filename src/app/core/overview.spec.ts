@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Person } from './access';
 import {
-  asOfText, barangayChoices, deniedTile, medianDays, medianWorkingDays, pesoWhole, rowRuns, seriesLine, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
+  asOfText, barangayChoices, deniedTile, medianDays, medianWorkingDays, pesoWhole, rowRuns, rowBlock, seriesLine, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
   plural, presetOf, presetRange, queryOf, rangeProblem, rangeText, sentence, stateOf, summaryOf, toWeeks,
 } from './overview';
 
@@ -132,6 +132,13 @@ describe('DB-44 review helpers', () => {
     expect(rowRuns([['ok', 'denied'], ['denied', 'denied'], ['denied', 'denied'], ['denied'], ['ok']])).toEqual([
       { show: true, note: '' }, { show: false, note: '5 more figures are not in your access.' }, { show: false, note: '' }, { show: false, note: '' }, { show: true, note: '' },
     ]);
+  });
+  it('QA4-P02: a folded denial keeps its own reason; only plain NO_ACCESS ones are counted together', () => {
+    const d = (r: string) => ({ status: 'denied' as const, reasons: [r], complete: false, checked_at: T0, data: null });
+    expect(rowRuns([['ok'], [rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))], [rowBlock('denied', 'Evacuee flows', d('NO_ACCESS')), 'denied'], ['ok']])).toEqual([
+      { show: true, note: '' }, { show: false, note: '2 more figures are not in your access. Evacuation centres: no centre is assigned to you for readiness.' }, { show: false, note: '' }, { show: true, note: '' },
+    ]);
+    expect(rowRuns([[rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))]])[0].note).toBe('Evacuation centres: no centre is assigned to you for readiness.');
   });
   it('UX-05: a denial with a reason says "Not shown" and why; plain NO_ACCESS stays "not in your access"', () => {
     expect(deniedTile('k', 'Capacity left', { status: 'denied', reasons: ['READINESS_CENTRE_UNASSIGNED'], complete: false, checked_at: T0, data: null }))
