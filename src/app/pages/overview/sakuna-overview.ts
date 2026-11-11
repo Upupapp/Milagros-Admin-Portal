@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
 import {
@@ -28,7 +29,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
   selector: 'app-sakuna-overview',
   imports: [OverviewFrame, OverviewBlock, BarList, TrendColumns, Donut],
   template: `
-    <app-overview-frame section="sakuna" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()">
+    <app-overview-frame section="sakuna" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()">
 
       @if (rows()[0].show) {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
@@ -126,10 +127,10 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       </app-overview-block>
 
       <app-overview-block heading="Relief and stock" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
-        caption="Releases and low stock · pending relief requests are not counted here yet · not filtered by incident type"
+        caption="Releases, low stock and relief requests waiting for review · not filtered by incident type"
         emptyText="No relief releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
         <dl class="kv">
-          @if (rel(); as r) { <div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
+          @if (rel(); as r) { <div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div><div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
           @if (stk(); as s) { <div><dt>Lots below the low-stock line</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
         </dl>
         @if (stk(); as s) {
@@ -293,7 +294,9 @@ export class SakunaOverview {
   });
 
   // ------------------------------------------------------------ the summary (Q-51)
-  readonly summary = computed(() => {
+  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
+  readonly summary = computed(() => serverSummary([this.inc.data(), this.cen.data(), this.adv.data()]) ?? this.localSummary());
+  private readonly localSummary = computed(() => {
     const c = this.c(), l = this.l(), roster = figuresOf(this.roster()), listing = figuresOf(this.listing()), am = this.am(), al = this.al();
     const legOpen = l ? (l.by_status['New'] ?? 0) + (l.by_status['Acknowledged'] ?? 0) : 0;
     return summaryOf([
@@ -416,5 +419,16 @@ export class SakunaOverview {
     return (n > 0 ? '+' : '') + n;
   }
   protected day(d: string) { return rangeText(d, d); }
+  /** v0.7: events have no "active" state of their own; the chip names the events with active cases in scope. */
+  protected readonly eventChip = computed(() => {
+    const ev = this.c()?.active_events ?? [];
+    if (!ev.length) return '';
+    const names = ev.slice(0, 2).map((e) => e.name).join(', ') + (ev.length > 2 ? ' and ' + (ev.length - 2) + ' more' : '');
+    return (ev.length === 1 ? 'Event with active cases: ' : 'Events with active cases: ') + names;
+  });
+  protected pendingReview(r: { pending_review?: number | null; pending_review_reason?: string | null }) {
+    if (typeof r.pending_review === 'number') return formatCount(r.pending_review);
+    return r.pending_review_reason === 'NOT_BY_BARANGAY' ? 'Not counted by barangay' : r.pending_review_reason === 'ANALYTICS_LOCAL_LIMIT' ? 'Too many to count; choose a shorter date range' : 'Not available';
+  }
   protected readonly reliefLink = computed(() => (canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') ? { label: 'Open Relief & logistics', path: '/sakuna/relief-and-logistics' } : null));
 }

@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { serverSummary } from '../../core/overview';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
 import { Kpi, changeInWords, medianDays, pesoWhole, rowRuns, figuresOf, formatCount, isAre, kpi, plural, rangeText, sentence, summaryOf, wasWere } from '../../core/overview';
@@ -10,6 +11,7 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { StageStrip } from './stage-strip';
+import { toneOf } from '../../core/ui';
 
 const MIN_N = 5;
 /** The four outcome statuses of the decision bar (stored words, all in app_status.dart); the rest are one "Other" part. */
@@ -49,7 +51,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
       </app-overview-block>
 
       <app-overview-block heading="Applications by status" span="one" subject="Application figures" [state]="decisionState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
-        caption="All applications in your access, by status now; not filtered by the dates above." emptyText="No applications in your access.">
+        [caption]="statusCaption()" [emptyText]="statusEmpty()">
         <div class="bar" role="img" [attr.aria-label]="barLabel()">
           @for (p of outcome(); track p.label) { @if (p.pct > 0) { <span [style.width.%]="p.pct" [style.background]="p.tone" [title]="p.label + ': ' + p.value"></span> } }
         </div>
@@ -67,15 +69,14 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         <app-bar-list caption="Approved applicants" unit="people" [rows]="classRows()" [limit]="6" />
       </app-overview-block>
 
-      <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
-        caption="Oldest first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()"
+      <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
+        caption="Approved or Mark to Release, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()"
         footnote="Amount: Not recorded. The amount is fixed only when the payout is recorded.">
-        @if (approvedWaiting(); as a) { <p class="line"><b>Approved, not yet marked to release:</b> {{ a.open }}@if (a.oldest) { · oldest {{ a.oldest.reference_no }} · {{ a.oldest.type_name }} · {{ d(a.oldest.days_waiting) }} }</p> }
-        @if (waitRows().length) { <p class="line"><b>Marked to release:</b> {{ waitRows().length }}@if (waitMore()) { (and {{ waitMore() }} more) }</p> }
-        @if (waitRows().length) { <div class="scroll-x"><table class="as-cards">
-          <thead><tr><th>Reference</th><th>Program</th><th>Barangay</th><th>Days waiting</th></tr></thead>
-          <tbody>@for (w of waitRows(); track w.id) { <tr><td>{{ w.reference_no }}</td><td data-label="Program">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
-        </table></div> }
+        <div class="scroll-x"><table class="as-cards">
+          <thead><tr><th>Reference</th><th>Program</th><th>Barangay</th><th>Status</th><th>Days waiting</th></tr></thead>
+          <tbody>@for (w of waitRows(); track w.id) { <tr><td>{{ w.reference_no }}</td><td data-label="Program">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(w.status)">{{ w.status }}</span></td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
+        </table></div>
+        @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
@@ -120,11 +121,13 @@ export class TulongOverview {
   readonly budgetsSrc = computed(() => sourceFrom(this.r, (d) => d.budgets));
   protected readonly q = computed(() => figuresOf(this.queue()));
   readonly openState = computed(() => stateFrom(this.r, this.queue(), (d) => d.open === 0));
-  readonly decisionState = computed(() => stateFrom(this.r, this.queue(), (d) => d.total === 0));
+  readonly decisionState = computed(() => stateFrom(this.r, this.queue(), (d) => (d.filed_by_status ? Object.values(d.filed_by_status).reduce((n, v) => n + v, 0) : d.total) === 0));
+  protected readonly statusCaption = computed(() => (this.q()?.filed_by_status ? 'Applications filed in this range, by their status now.' : 'All applications in your access, by status now; not filtered by the dates above.'));
+  protected readonly statusEmpty = computed(() => (this.q()?.filed_by_status ? 'No applications filed in this range.' : 'No applications in your access.'));
   readonly budgetState = computed(() => stateFrom(this.r, this.budgetsSrc(), (d) => !d.programmes.some((p) => p.budget)));
   readonly classState = computed(() => stateFrom(this.r, this.classesSrc(), (d) => d.approved_applicants === 0));
   /** Waiting for release is Approved (not yet marked) plus Mark to Release, as the KPI counts it. */
-  readonly waitState = computed(() => stateFrom(this.r, this.pickup(), (d) => d.waiting === 0 && !this.approvedWaiting()));
+  readonly waitState = computed(() => stateFrom(this.r, this.queue(), (d) => (d.awaiting_release?.total ?? 0) === 0));
   protected readonly approvedWaiting = computed(() => { const s = this.q()?.stages.find((x) => x.status === 'Approved'); return s && s.open ? s : null; });
   /** QA2-21: said only when the person can view some of the section's services, not all of them. */
   readonly scopeNote = computed(() => (seesAllItems(this.access.current(), 'tulong') ? [] : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'program', 'programs') + ' in your access.']));
@@ -162,7 +165,8 @@ export class TulongOverview {
       decide.sub = 'Application to first decision · n=' + t.n;
       if (t.n < MIN_N || t.median_days === null) decide.say = 'Too few cases to measure';
       else decide.value = medianDays(t.median_days);
-      decide.change = null; // compare=previous carries no n for this median, so no change line (§1.4)
+      // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
+      decide.change = decide.state === 'ok' && !decide.say ? changeInWords(t.median_days, previous(a, 'queue', 'time_to_decide.median_days'), { kind: 'median', unit: 'days', words: w, n: [t.n, previous(a, 'queue', 'time_to_decide.n')] }) : null;
     }
     const waiting = kpi('waiting', 'Waiting for release', this.queue(), { error: e, value: (d) => (d.by_status['Approved'] ?? 0) + (d.by_status['Mark to Release'] ?? 0), sub: () => 'Approved or Mark to Release', link: l.payouts });
     const u = this.budgetUse(), bs = this.budgetState();
@@ -178,7 +182,9 @@ export class TulongOverview {
     return [open, decided, cash, decide, waiting, budget];
   });
 
-  readonly summary = computed(() => {
+  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
+  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
+  private readonly localSummary = computed(() => {
     const q = this.q(), c = figuresOf(this.cash()), qs = this.decisionState();
     return summaryOf([
       sentence([qs], () => (q!.open === 0 ? 'No applications are open, and ' : plural(q!.open, 'application', 'applications') + ' ' + isAre(q!.open) + ' open, and ') + (q!.decided_in_range.total === 0 ? 'none were' : formatCount(q!.decided_in_range.total) + ' ' + wasWere(q!.decided_in_range.total)) + ' decided in this range.'),
@@ -192,7 +198,8 @@ export class TulongOverview {
   readonly allTest = computed(() => this.r.data()?.test_data === true);
 
   protected readonly outcome = computed(() => {
-    const s = this.q()?.by_status ?? {}, total = this.q()?.total ?? 0;
+    const f = this.q()?.filed_by_status;
+    const s = f ?? this.q()?.by_status ?? {}, total = f ? Object.values(f).reduce((n, v) => n + v, 0) : this.q()?.total ?? 0;
     const parts = OUTCOMES.map(([label, tone]) => ({ label, tone, value: s[label] ?? 0 }));
     const other = total - parts.reduce((n, p) => n + p.value, 0);
     if (other > 0) parts.push({ label: 'Other statuses', tone: 'var(--slate)', value: other });
@@ -212,7 +219,7 @@ export class TulongOverview {
         key: p.service_key, name: p.item, manage: me.superAdmin || can(me, 'tulong', p.item, 'Approve'),
         budget: b ? {
           period: rangeText(b.period.from, b.period.to), amount: pesoWhole(b.amount_centavos),
-          released: pesoWhole(b.cash_released_centavos) + (b.cash_released_scope === 'your_barangays' ? ' (your barangays)' : ''),
+          released: pesoWhole(b.cash_released_centavos) + (b.cash_released_scope === 'your_barangays' ? ' (your barangays)' : '') + (b.cash_payouts_without_amount ? ' · ' + plural(b.cash_payouts_without_amount, 'payout', 'payouts') + ' with no amount' : ''),
           setAside: b.set_aside_centavos === null ? 'Not recorded' : pesoWhole(b.set_aside_centavos),
           remaining: b.remaining_centavos === null ? (b.remaining_reason === 'SCOPED_TO_BARANGAYS' ? 'Shown to LGU-wide staff only' : 'Not recorded') : pesoWhole(b.remaining_centavos),
           pct: b.amount_centavos ? Math.min(100, (b.cash_released_centavos / b.amount_centavos) * 100) : 0,
@@ -227,6 +234,7 @@ export class TulongOverview {
   /** UX-20: desktop rows. */
   protected readonly rows = computed(() => rowRuns([[this.openState()], [this.budgetState(), this.decisionState()], [this.classState(), this.waitState()]]));
   protected readonly plural = plural;
-  protected readonly waitRows = computed(() => (figuresOf(this.pickup())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
-  protected readonly waitMore = computed(() => Math.max(0, (figuresOf(this.pickup())?.waiting ?? 0) - this.waitRows().length));
+  protected readonly waitRows = computed(() => (this.q()?.awaiting_release?.items ?? []).slice(0, this.phone() ? 5 : 10));
+  protected readonly tone = toneOf;
+  protected readonly waitMore = computed(() => Math.max(0, (this.q()?.awaiting_release?.total ?? 0) - this.waitRows().length));
 }

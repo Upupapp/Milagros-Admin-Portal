@@ -169,6 +169,19 @@ describe('DB-33 Payments overview', () => {
     expect(text).not.toContain('Loading');
   });
 
+  it('v0.7: with a method chosen, reconciliation is "not by method", in words', async () => {
+    const { block } = await render(PaymentsOverview, { ...PAYMENTS, reconciliation: { status: 'unavailable', reasons: ['NOT_BY_METHOD'], complete: false, checked_at: T0, data: null } });
+    expect(block('Reconciliation')).toContain('Reconciliation figures are not available: reconciliation covers every payment method together, so it is not shown for one method.');
+    expect(block('Problems')).toContain('Reconciliation discrepancies Not by method');
+  });
+  it('v0.7: a table too small to show safely shows the server sentence; a narrower Digital ID scope is said', async () => {
+    const hidden = { ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 1, hidden_barangays: 1, age_by_sex: { ...RESIDENTS.demographics.data.age_by_sex, cells: [], hidden_table: true, sentence: 'Too few residents in this selection to show safely' } };
+    const { block } = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok(hidden), funnel: ok({ ...RESIDENTS.funnel.data, id_issued: null, id_issued_reason: 'DIGITAL_ID_SCOPE_NARROWER' }) });
+    expect(block('Age and sex')).toContain('Too few residents in this selection to show safely');
+    expect(block('Age and sex')).not.toContain('18–29');
+    expect(block('From sign-up to Digital ID')).toContain('ID issued Not shown: your Digital ID access covers fewer barangays');
+  });
+
   it('a barangay-scoped treasurer sees reconciliation denied, in words', async () => {
     const { block } = await render(PaymentsOverview, PAYMENTS);
     expect(block('Reconciliation')).toContain('Reconciliation figures are not shown: reconciliation covers the whole LGU, and your access covers only some barangays.');

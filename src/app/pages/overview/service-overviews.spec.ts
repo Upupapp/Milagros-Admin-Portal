@@ -133,6 +133,17 @@ describe('DB-22 Dokyu overview', () => {
     expect(words(el.querySelector('.banner p')!)).toBe('18 requests are open; 9 of them are at Under Verification. 12 requests were released in this range, with a median of 2 working days from request to release. 4 documents are marked to release and waiting for pickup; the longest has waited 3 days.');
   });
 
+  it('v0.7: uses the server summary, measures published time to Mark to Release, and shows the median change with n in both periods', async () => {
+    const q = { ...QUEUE, services: [{ ...svc('dokyu_clearance', 10, 8, 2, 3, { n: 0, count: 0 }), ready_in_range: 0, median_working_days_to_ready: null }], within_published_time: { basis: 'submitted_to_mark_to_release', n: 0, count: 0, services_with_target: 1 } };
+    const reply = { ...DOKYU, summary: ['Server sentence one.', 'Server sentence two.'], queue: ok(q), compare: cmp({ queue: { released_in_range: 10, 'turnaround.median_working_days': 3, 'turnaround.n': 9 } }) };
+    const { el, tile, block } = await render(DokyuOverview, reply);
+    expect(el.querySelector('.banner p')?.textContent?.trim()).toBe('Server sentence one. Server sentence two.');
+    expect(tile('Median turnaround')).toContain('1 working day faster than the previous 7 days');
+    expect(tile('Within published time')).toContain('None to measure');
+    expect(tile('Within published time')).toContain('Nothing reached Mark to Release in this range for a service with a published time');
+    expect(block('How each document service is doing')).toContain('3 working days None to measure');
+  });
+
   it('QA2-04: an empty reply body shows the error state, never "Loading…" for good', async () => {
     const { text } = await render(DokyuOverview, {});
     expect(text).toContain('Could not load request figures. The figures arrived in an unexpected form. Try again.');
@@ -194,11 +205,14 @@ describe('DB-23 Tulong overview', () => {
     expect(tile('Cash released')).toContain('2 cash payouts have no amount recorded');
   });
 
-  it('counts Approved and Mark to Release as waiting, with no amount invented', async () => {
-    const { block } = await render(TulongOverview, TULONG());
+  it('UX-15 (v0.7): lists every application waiting for release, oldest approval first, with no amount invented', async () => {
+    const t = TULONG();
+    const awaiting = { statuses: ['Approved', 'Mark to Release'], total: 3, items: [{ ...item('SAMPLE-T1', 4), status: 'Approved' }, { ...item('SAMPLE-T2', 2), status: 'Mark to Release' }] };
+    const { block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, awaiting_release: awaiting }) });
     const b = block('Approved, waiting for release');
-    expect(b).toContain('Approved, not yet marked to release: 2');
-    expect(b).toContain('SAMPLE-T1');
+    expect(b).toContain('SAMPLE-T1 Barangay Clearance Tawad Approved 4 days');
+    expect(b).toContain('SAMPLE-T2 Barangay Clearance Tawad Mark to Release 2 days');
+    expect(b).toContain('1 more on Payouts.');
     expect(b).toContain('Amount: Not recorded.');
     expect(b).not.toContain('₱');
   });
@@ -258,6 +272,17 @@ describe('Q-58 / Q-49 staff inputs on a program page', () => {
     await f.componentInstance.saveBudget();
     expect(f.componentInstance.bdError()).toBe('Enter ₱10,000,000,000 or less.');
     expect(api.setBudget).not.toHaveBeenCalled();
+  });
+  it('QA2-18 (v0.7): sends the note and lists the change history', async () => {
+    const hist = [{ action: 'set', at: '2026-11-10T06:00:00.000Z', by: 'Synthetic staff', period: { from: '2026-01-01', to: '2026-12-31' }, from_centavos: 25_000_000, to_centavos: 27_500_000, note: 'Sample correction (test only)' }];
+    const api = { processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [], history: hist }), setBudget: vi.fn().mockResolvedValue({}) };
+    const f = mount(api);
+    await until(() => !!f.componentInstance.budgets(), () => f.detectChanges());
+    f.detectChanges();
+    expect(words(f.nativeElement)).toContain('10 Nov 2026 · Synthetic staff · 1 Jan 2026 to 31 Dec 2026 · ₱250,000.00 → ₱275,000.00 · Sample correction (test only)');
+    f.componentInstance.amount.set('100'); f.componentInstance.note.set('  Sample note (test only) ');
+    await f.componentInstance.saveBudget();
+    expect(api.setBudget.mock.calls[0][1]).toMatchObject({ amount_centavos: 10000, note: 'Sample note (test only)' });
   });
   it('a Dokyu service has no budget section', async () => {
     const api = { processingDays: vi.fn().mockResolvedValue({ ...pd, kind: 'dokyu' }), budgets: vi.fn() };

@@ -155,6 +155,8 @@ export interface HouseholdMember {
   civil_status?: string | null;
   educational_attainment?: string | null;
   linked_account_id: string | null;
+  /** v0.7: how a staff-entered person registered; null = not recorded (and for members with their own account). */
+  registration_channel?: 'walk_in' | 'outreach' | null;
   /** v1.1.1: send it back as `expected_version` on a member write. */
   version?: number;
 }
@@ -176,7 +178,7 @@ export interface MemberWrite {
   birthdate?: string | null;
   civil_status?: string | null;
   occupation?: string | null;
-  /** Q-53 (add only, a person without an account): how they registered with staff. Older records read "Not recorded". */
+  /** Q-53 (a person without an account): how they registered with staff. Older records read "Not recorded"; staff may correct it. */
   registration_channel?: 'walk_in' | 'outreach';
   /** Account id or resident number; null unlinks (edit only). */
   linked_account_id?: string | null;

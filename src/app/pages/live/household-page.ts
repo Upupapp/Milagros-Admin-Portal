@@ -79,7 +79,7 @@ const INFO: [string, string][] = [
               <div class="scroll-x"><table style="min-width: 520px">
                 <thead><tr><th>Name</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500">{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <tr><td style="font-weight: 500">{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (!m.linked_account_id && !m.id.startsWith('head-')) { <span class="muted chan"> · {{ channelWord(m.registration_channel) }}</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
                     <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
@@ -111,6 +111,11 @@ const INFO: [string, string][] = [
                         <label class="tick"><input type="checkbox" [checked]="mf().unlink" (change)="setM('unlink', $any($event.target).checked)" /> Unlink the resident account (the member stays listed)</label>
                       } @else {
                         <label class="field">Link a resident account (resident number)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
+                        <fieldset class="choice" aria-describedby="channel-hint-edit"><legend>How did this resident register?</legend>
+                          <label class="tick"><input type="radio" name="reg-channel-edit" value="walk_in" [checked]="mf().channel === 'walk_in'" (change)="setM('channel', 'walk_in')" /> Walk-in</label>
+                          <label class="tick"><input type="radio" name="reg-channel-edit" value="outreach" [checked]="mf().channel === 'outreach'" (change)="setM('channel', 'outreach')" /> Outreach</label>
+                          <span id="channel-hint-edit" class="muted">Outreach: registered by staff away from the office, for example a barangay visit. A correction is kept in the record's history.</span>
+                        </fieldset>
                       }
                     }
                   </div>
@@ -210,7 +215,7 @@ export class LiveHouseholdPage {
   }
   protected editMember(m: HouseholdMember) {
     this.member.set(m);
-    this.mf.set({ ...blankMember(), full_name: m.full_name, relationship_to_head: m.relationship_to_head, sex: m.sex ?? '', birthdate: m.birthdate ?? '', civil_status: m.civil_status ?? '', occupation: m.occupation ?? '' });
+    this.mf.set({ ...blankMember(), full_name: m.full_name, relationship_to_head: m.relationship_to_head, sex: m.sex ?? '', birthdate: m.birthdate ?? '', civil_status: m.civil_status ?? '', occupation: m.occupation ?? '', channel: m.registration_channel ?? '' });
     this.start('member');
   }
   protected setM<K extends keyof MemberForm>(k: K, v: MemberForm[K]) {
@@ -246,8 +251,12 @@ export class LiveHouseholdPage {
     if (orNull(f.occupation) !== (m.occupation ?? null)) body.occupation = orNull(f.occupation);
     if (f.unlink) body.linked_account_id = null;
     else if (f.link.trim()) body.linked_account_id = f.link.trim();
+    // A staff-entered person's channel may be corrected; the server audits it.
+    if (!m.linked_account_id && !f.link.trim() && f.channel && f.channel !== (m.registration_channel ?? '')) body.registration_channel = f.channel;
     void this.write(() => this.api.editMember(d.id, m.id, body), m.full_name + ' saved.', 'member', m.full_name);
   }
+  /** Q-53: Walk-in, Outreach, or "Channel not recorded" for a person added before it was asked. */
+  protected channelWord(c: string | null | undefined) { return c === 'walk_in' ? 'Walk-in' : c === 'outreach' ? 'Outreach' : 'Channel not recorded'; }
   protected remove(m: HouseholdMember) {
     const d = this.h()!;
     void this.write(() => this.api.removeMember(d.id, m.id, m.version), m.full_name + ' was removed from the household.', 'member', m.full_name);

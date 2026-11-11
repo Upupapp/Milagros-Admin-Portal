@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { manilaDate } from '../../core/residents-api';
 import { Kpi, changeInWords, daysIn, medianDays, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
@@ -74,8 +75,11 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
 
       @if (rows()[3].show) {
       <app-overview-block heading="Age and sex" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="suppression" [wide]="true">
-        @if (table(); as t) {
-          <div class="scroll-x"><table class="age">
+        @if (table()?.hidden_table) {
+          <p class="line" role="status">{{ table()!.sentence || 'Too few residents in this selection to show safely' }}</p>
+          <p class="muted">Registered residents: {{ formatCount(table()!.total) }}.</p>
+        } @else if (table(); as t) {
+          <div class="scroll-x" tabindex="0" role="region" aria-label="Age and sex table; scroll sideways for every column"><table class="age">
             <thead><tr><th>Age</th>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <th>{{ colWord(c) }}</th> } }<th>All</th></tr></thead>
             <tbody>
               @for (row of t.rows; track row; let i = $index) {
@@ -85,6 +89,7 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
             </tbody>
           </table></div>
           @if (droppedLine()) { <p class="muted">{{ droppedLine() }}</p> }
+          @if (unitLine()) { <p class="muted">{{ unitLine() }}</p> }
           <p class="muted">Age today, in Manila, of registered residents.</p>
         }
       </app-overview-block>
@@ -107,14 +112,16 @@ export class ResidentsOverview {
   protected readonly suppression = SUPPRESSION;
   readonly ctl = new OverviewController('residents');
   // QA2-04: a reply without the figures the page reads is the blocks' error state.
-  readonly r = this.ctl.reader((q, s) => this.api.residents(q, s), {
+  readonly r = this.ctl.reader((q, s) => this.api.residents(q, s), (d) => ({
     registrations: { registered: 'number', registered_in_range: 'number', by_barangay: 'array', 'by_week.points': 'array' },
     verification: { waiting: 'number', by_status: 'object', waiting_by_age: 'array', verified_in_range: 'number', 'time_to_verify.n': 'number' },
     funnel: { signed_up: 'number', submitted_verification: 'number', verified: 'number' },
     digital_id: { issued: 'number', claimed: 'number', not_recorded: 'number', recorded_since: 'string' },
     channels: { 'resident_accounts.app': 'number', 'staff_entered_people.walk_in': 'number', 'staff_entered_people.outreach': 'number', 'staff_entered_people.not_recorded': 'number', recorded_since: 'string' },
-    demographics: { 'age_by_sex.rows': 'array', 'age_by_sex.columns': 'array', 'age_by_sex.cells': 'array', 'age_by_sex.row_totals': 'array', 'age_by_sex.column_totals': 'array', 'age_by_sex.total': 'number' },
-  });
+    demographics: (d as { demographics?: { data?: { age_by_sex?: { hidden_table?: boolean } } } }).demographics?.data?.age_by_sex?.hidden_table
+      ? ({ 'age_by_sex.total': 'number' } as Shape)
+      : ({ 'age_by_sex.rows': 'array', 'age_by_sex.columns': 'array', 'age_by_sex.cells': 'array', 'age_by_sex.row_totals': 'array', 'age_by_sex.column_totals': 'array', 'age_by_sex.total': 'number' } as Shape),
+  }));
   private readonly phone = phoneWidth();
 
   readonly reg = computed(() => sourceFrom(this.r, (d) => d.registrations));
@@ -155,7 +162,8 @@ export class ResidentsOverview {
       toVerify.sub = 'Submitted to verified · n=' + t.n;
       if (t.n < MIN_N || t.median_days === null) toVerify.say = 'Too few cases to measure';
       else toVerify.value = medianDays(t.median_days);
-      toVerify.change = null; // compare=previous carries no n for this median (§1.4)
+      // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
+      toVerify.change = toVerify.state === 'ok' && !toVerify.say ? changeInWords(t.median_days, previous(a, 'verification', 'time_to_verify.median_days'), { kind: 'median', unit: 'days', words: w, n: [t.n, previous(a, 'verification', 'time_to_verify.n')] }) : null;
     }
     const issued = kpi('issued', 'Resident IDs issued', this.ids(), { error: e, value: (d) => d.issued, link: l.ids });
     const claimed = kpi('claimed', 'Digital IDs claimed', this.ids(), { error: e, value: (d) => d.claimed,
@@ -163,7 +171,9 @@ export class ResidentsOverview {
     return [registered, waiting, verified, toVerify, issued, claimed];
   });
 
-  readonly summary = computed(() => {
+  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
+  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
+  private readonly localSummary = computed(() => {
     const reg = figuresOf(this.reg()), v = this.v();
     const rs = stateFrom(this.r, this.reg()), vs = stateFrom(this.r, this.ver());
     return summaryOf([
@@ -189,7 +199,7 @@ export class ResidentsOverview {
     const since = f.id_claimed_recorded_since ? manilaDate(f.id_claimed_recorded_since) : '';
     const sinceDay = f.id_claimed_recorded_since ? f.id_claimed_recorded_since.slice(0, 10) : '';
     const shareOf = (n: number | null, prev: number | null) => (n === null || prev === null || prev === 0 ? '' : Math.round((n / prev) * 100) + '% of the step before');
-    const say = (n: number | null, reason: string | null) => (n !== null ? formatCount(n) : reason === 'NO_ACCESS' ? 'Not in your access' : 'Not recorded');
+    const say = (n: number | null, reason: string | null) => (n !== null ? formatCount(n) : reason === 'NO_ACCESS' ? 'Not in your access' : reason === 'DIGITAL_ID_SCOPE_NARROWER' ? 'Not shown: your Digital ID access covers fewer barangays' : 'Not recorded');
     const beforeRecording = !!sinceDay && this.ctl.filters().from < sinceDay;
     return [
       { label: 'Signed up', count: formatCount(f.signed_up), share: '' },
@@ -235,6 +245,12 @@ export class ResidentsOverview {
     const t = this.table();
     const gone = (t?.columns ?? []).filter((_, j) => !this.keep()[j]).map((c) => this.colWord(c));
     return gone.length ? 'No one is recorded as ' + gone.join(' or ') + '.' : '';
+  });
+  /** v0.7: the table is suppressed per barangay and summed from the published barangay tables; a range like "12–20" is what they allow. */
+  protected readonly unitLine = computed(() => {
+    const d = figuresOf(this.demo());
+    if (!d || !d.barangays || d.barangays < 2) return '';
+    return 'Counts are protected barangay by barangay, then added up' + (d.hidden_barangays ? '; ' + plural(d.hidden_barangays, 'barangay has', 'barangays have') + ' too few residents to show' : '') + '. A range such as 12–20 is all that the barangay figures allow.';
   });
   protected colWord(c: string) { return c === 'Prefer not' ? 'Prefer not to say' : c; }
   protected band(r: string) { return r === '60+' ? '60 and over' : r.replace('-', '–'); }

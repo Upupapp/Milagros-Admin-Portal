@@ -17,6 +17,9 @@ export interface ServiceRowFigures {
   median_working_days: number | null; p90_working_days: number | null;
   /** `processing_days_max` (Q-58); null = no published time, so no chip. */
   target_working_days: number | null;
+  /** v0.7: reached Mark to Release in range, and the median working days to get there (the published-time measure). */
+  ready_in_range?: number;
+  median_working_days_to_ready?: number | null;
   within_target: { n: number; count: number } | null;
   overdue_open: number | null;
 }
@@ -30,7 +33,14 @@ export interface QueueFigures {
   time_to_decide: Spread;
   released_in_range: number;
   turnaround: Spread & { median_working_days: number | null; p90_working_days: number | null; distribution_working_days: { working_days: string; count: number }[] };
-  within_published_time: { n: number; count: number; services_with_target: number } | null;
+  /** v0.7: measured to Mark to Release; {n: 0} when a target exists but nothing became ready; null with no target anywhere. */
+  within_published_time: { basis?: string; n: number; count: number; services_with_target: number } | null;
+  ready_in_range?: number;
+  to_ready?: { basis: string; n: number; median_working_days: number | null; p90_working_days: number | null };
+  /** v0.7: requests filed in range, by their status now. */
+  filed_by_status?: Record<string, number>;
+  /** v0.7: Approved or at Mark to Release, oldest approval first (at most 50; total is all). */
+  awaiting_release?: { statuses: string[]; total: number; items: (WaitingItem & { status: string })[] };
   overdue_open: number | null;
   stages: StageRow[];
   services: ServiceRowFigures[];
@@ -39,7 +49,7 @@ export interface QueueFigures {
 }
 export interface BudgetFigures {
   id: string; version: number; amount_centavos: number; period: { from: string; to: string }; set_by: string; updated_at: string;
-  cash_released_centavos: number; cash_released_scope: 'whole_lgu' | 'your_barangays';
+  cash_released_centavos: number; cash_payouts_without_amount?: number; cash_released_scope: 'whole_lgu' | 'your_barangays';
   set_aside_centavos: number | null; set_aside_reason: string | null;
   remaining_centavos: number | null; remaining_reason: string | null;
 }
@@ -52,12 +62,14 @@ export interface ServiceAnalytics extends AnalyticsHead {
   fees?: RegisterSource<{ basis: string; authority: string; payments: number; gross_centavos: number; refunded_centavos: number; net_centavos: number }>;
   cash?: RegisterSource<{ basis: string; cash_released_centavos: number; cash_payouts: number; cash_payouts_without_amount: number; goods_payouts: number; service_payouts: number }>;
   classes?: RegisterSource<{ basis: string; approved_applicants: number; by_class: Record<string, number>; with_none_of_these: number; profile_not_found: number; note: string }>;
-  budgets?: RegisterSource<{ programmes: { service_key: string; item: string; reason: string | null; budget: BudgetFigures | null }[] }>;
+  budgets?: RegisterSource<{ incomplete?: boolean; programmes: { service_key: string; item: string; reason: string | null; budget: BudgetFigures | null }[] }>;
   not_available: NotAvailable[];
 }
 
 export interface ProcessingDays { service_key: string; kind: 'dokyu' | 'tulong'; processing_days_max: number | null; version: number; set_by: string | null; updated_at: string | null }
-export interface ProgrammeBudget { id: string; version: number; service_key: string; amount_centavos: number; period: { from: string; to: string }; set_by: string; updated_at: string }
+export interface ProgrammeBudget { id: string; version: number; service_key: string; amount_centavos: number; period: { from: string; to: string }; note?: string | null; set_by: string; updated_at: string }
+/** v0.7: one change to a programme's budget, from the audit log (QA2-18). */
+export interface BudgetChange { action: 'set' | 'removed'; at: string; by: string; period: { from: string; to: string }; from_centavos: number | null; to_centavos: number | null; note: string | null }
 
 @Injectable({ providedIn: 'root' })
 export class ServiceAnalyticsApi {
@@ -73,12 +85,12 @@ export class ServiceAnalyticsApi {
     return this.api.put<ProcessingDays>('/staff/services/' + encodeURIComponent(key) + '/processing-days', { processing_days_max: days, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) });
   }
   budgets(key: string) {
-    return this.api.get<{ service_key: string; item: string; items: ProgrammeBudget[] }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budgets');
+    return this.api.get<{ service_key: string; item: string; items: ProgrammeBudget[]; history?: BudgetChange[] }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budgets');
   }
   removeBudget(key: string, periodFrom: string, expectedVersion: number) {
     return this.api.delete<{ removed: true }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budget', { query: { period_from: periodFrom, expected_version: expectedVersion } });
   }
-  setBudget(key: string, body: { period_from: string; period_to: string; amount_centavos: number; expected_version?: number }) {
+  setBudget(key: string, body: { period_from: string; period_to: string; amount_centavos: number; note?: string; expected_version?: number }) {
     return this.api.put<ProgrammeBudget>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budget', body);
   }
 }

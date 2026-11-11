@@ -154,6 +154,13 @@ describe('DB-13 Sakuna overview', () => {
     expect(tile('Median time to dispatch')).not.toMatch(/Median time to dispatch Partial data 3\b/);
   });
 
+  it('v0.7: names the events with active cases (events store no active state) and counts relief waiting for review', async () => {
+    const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, active_events: [{ event_id: 'e1', name: 'Sample typhoon (test only)', started_on: '2026-11-08', active_cases: 4 }] } };
+    const { el, block } = await render({ incidents: { ...INCIDENTS, command: cmd }, summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, pending_review: 7, pending_review_reason: null }) } });
+    expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Event with active cases: Sample typhoon (test only)');
+    expect(block('Relief and stock')).toContain('Waiting for review 7');
+  });
+
   it('counts advisories in effect by level across both stores', async () => {
     const { tile } = await render();
     expect(tile('Advisories in effect')).toBe('Advisories in effect 6 2 Danger · 3 Warning · 1 Info');

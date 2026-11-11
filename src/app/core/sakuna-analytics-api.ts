@@ -28,6 +28,8 @@ export interface IncidentAnalytics {
     trend: Trend;
     timings: Record<string, Timing | number>;
     step_timings?: StepTiming[];
+    /** v0.7: command events with an active case in scope (events store no active state of their own). */
+    active_events?: { event_id: string; name: string; started_on: string; active_cases: number }[];
     step_timings_min_n?: number;
     excluded_by_filter?: boolean;
   }>;
@@ -178,7 +180,9 @@ export function barRows(counts: Record<string, number> | null | undefined, label
 /** §0.3: the previous period's figures by dot path, each block with its own status. */
 export interface Compared { basis: 'previous_period'; range: { from: string; to: string }; blocks: Record<string, RegisterSource<Record<string, number | null>>> }
 /** §0.1 head fields every analytics reply carries from DB-04 on. */
-export interface AnalyticsHead { generated_at?: string; test_data?: boolean; test_data_reasons?: string[]; compare?: Compared | null }
+export interface AnalyticsHead { generated_at?: string; test_data?: boolean; test_data_reasons?: string[]; compare?: Compared | null;
+  /** v0.7: up to three fixed-template sentences from available blocks; the export prints the same (Q-51). */
+  summary?: string[] }
 export interface StepTiming { step: string; from_phase: string; to_phase: string; n: number; median_minutes: number | null; p90_minutes: number | null; basis: string }
 
 /** The previous value of one figure, or null when the previous block can't show it (never a 0). */
@@ -194,7 +198,7 @@ export interface SakunaSummary extends AnalyticsHead {
   range: AnalyticsRange;
   damage: RegisterSource<{ basis: string; barangays_assessed: number; assessments_submitted: number; barangays_in_scope: number; by_barangay: { barangay_id: string; barangay: string; submitted: number }[] }>;
   stock: RegisterSource<{ authority: 'test_only'; lots: number; low_stock_lots: number; unknown_lots: number; items_low: { lot_id: string; lot_code: string; item_id: string; item: string; warehouse_id: string; warehouse: string; available: string | null; line: string; unit_code: string }[] }>;
-  relief: RegisterSource<{ basis: string; authority: 'test_only'; releases_in_range: number; by_warehouse: { warehouse_id: string; warehouse: string; releases: number }[] }>;
+  relief: RegisterSource<{ basis: string; authority: 'test_only'; releases_in_range: number; pending_review?: number | null; pending_review_reason?: 'ANALYTICS_LOCAL_LIMIT' | 'NOT_BY_BARANGAY' | null; by_warehouse: { warehouse_id: string; warehouse: string; releases: number }[] }>;
   not_available: NotAvailable[];
 }
 

@@ -13,7 +13,7 @@ import { asOfText } from '../../core/overview';
 import { peso } from '../../core/services-api';
 
 export interface DashboardCard { tab: string; key: string; label: string; value: number; oldest_waiting_days?: number | null }
-export interface DashboardSnapshot extends DashboardExtras { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[] }
+export interface DashboardSnapshot extends DashboardExtras { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[]; test_data?: boolean; test_data_reasons?: string[] }
 export function validDashboard(value: unknown): value is DashboardSnapshot {
   if (!value || typeof value !== 'object') return false;
   const v = value as DashboardSnapshot;
@@ -27,7 +27,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
   selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, BarList],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
-    <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" desc="Work and figures from your sections, limited to your access." />
+    <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="Work and figures from your sections, limited to your access." />
     <!-- Dashboard redesign DB-41, DB-42 (the Merged board): banner, quick actions, key figures, Needs action, then the charts. -->
     @if (!allowed() || denied()) {
       <p class="note warn" role="status">Your current access does not include this dashboard. No totals are displayed.</p>

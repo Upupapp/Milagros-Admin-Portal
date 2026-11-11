@@ -9,8 +9,9 @@ import { AnalyticsHead, AnalyticsRange, NotAvailable, Trend } from './sakuna-ana
  * (Q-17): the portal shows `display` as it is and never works a hidden value out from the totals. Payments are test
  * payments only (Q-20).
  */
-export interface Cell { value: number | null; display: string; suppressed: 'under_5' | 'complementary' | null }
-export interface SuppressedTable { rows: string[]; columns: string[]; cells: Cell[][]; row_totals: Cell[]; column_totals: Cell[]; total: number; rule: { primary: string; complementary: string } }
+/** v0.7: `under_5` | `hidden` | `range` (a combined table shows the range the published parts allow, e.g. "12–20"). */
+export interface Cell { value: number | null; display: string; suppressed: 'under_5' | 'hidden' | 'range' | null; range?: { min: number; max: number } | null }
+export interface SuppressedTable { rows: string[]; columns: string[]; cells: Cell[][]; row_totals: Cell[]; column_totals: Cell[]; total: number; hidden_table?: boolean; sentence?: string | null; rule: Record<string, string> }
 
 export interface ResidentAnalytics extends AnalyticsHead {
   contract: 'resident-analytics-v1';
@@ -24,14 +25,14 @@ export interface ResidentAnalytics extends AnalyticsHead {
     basis: string; signed_up: number; submitted_verification: number; verified: number; id_issued: number | null; id_claimed: number | null;
     id_issued_reason: string | null; id_claimed_reason: string | null; id_claimed_recorded_since: string | null;
   }>;
-  digital_id: RegisterSource<{ issued: number; by_status: Record<string, number>; claimed: number; not_claimed: number; not_recorded: number; recorded_since: string; claimed_basis: string; verified_without_id: number }>;
+  digital_id: RegisterSource<{ issued: number; by_status: Record<string, number>; claimed: number; not_claimed: number; not_recorded: number; recorded_since: string; claimed_basis: string; verified_without_id: number | null; verified_without_id_reason?: string | null }>;
   channels: RegisterSource<{
     resident_accounts: { app: number; basis: string };
     staff_entered_people: { walk_in: number; outreach: number; not_recorded: number; basis: string };
     recorded_since: string;
   }>;
-  households: RegisterSource<{ households: number; with_another_member_on_the_app: number; note: string }>;
-  demographics: RegisterSource<{ basis: string; age_by_sex: SuppressedTable }>;
+  households: RegisterSource<{ households: number; with_another_member_on_the_app: number | null; with_another_member_reason?: string | null; note: string }>;
+  demographics: RegisterSource<{ basis: string; unit?: string; barangays?: number; hidden_barangays?: number; age_by_sex: SuppressedTable }>;
   not_available: NotAvailable[];
 }
 

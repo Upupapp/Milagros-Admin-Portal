@@ -5,9 +5,11 @@ import { plural } from '../../core/overview';
 import { duration } from '../../core/sakuna-analytics-api';
 import { days } from '../../core/service-analytics-api';
 import { workDestination } from '../live/work-queue';
+import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 
 /** API-DASHBOARDS §4: one item the dashboard points at. */
-export interface DashboardItem { kind: 'incident' | 'command_incident' | 'dokyu' | 'tulong' | 'verification'; id: string; ref: string; title: string; barangay: string; status: string; since: string; days_waiting: number; link: string }
+export interface DashboardItem { kind: 'incident' | 'command_incident' | 'dokyu' | 'tulong' | 'verification'; id: string; ref: string; title: string; barangay: string; status: string; since: string; days_waiting: number; link: string;
+  /** v0.7 */ incident_type?: string | null; target_working_days?: number | null; working_days_waiting?: number | null }
 export type UrgentCategory = 'safety' | 'overdue' | 'pickup' | 'oldest_open';
 export interface UrgentCandidate extends DashboardItem { rank: number; category: UrgentCategory; why: string }
 export interface Urgent { rule: string; state: 'has_tasks' | 'all_clear' | 'partial' | 'no_sources'; sources: Record<string, 'available' | 'denied' | 'unavailable'>; candidates: UrgentCandidate[] }
@@ -81,7 +83,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     case 'safety': {
       const n = x.incidents?.unvalidated ?? u.candidates.filter((c) => c.category === 'safety').length;
       headline = plural(n, 'incident report is', 'incident reports are') + ' waiting for validation';
-      detail = 'Oldest: ' + [top.ref, top.title, top.barangay, ago(top.since, now)].filter(Boolean).join(' · ');
+      detail = 'Oldest: ' + [top.ref, top.incident_type ? INCIDENT_TYPE_LABELS[top.incident_type] ?? top.incident_type : top.title, top.barangay, ago(top.since, now)].filter(Boolean).join(' · ');
       main = canOpenSub(me, 'sakuna', 'command-and-response') && top.kind === 'command_incident' ? { label: 'Open command queue', commands: ['/sakuna/command-and-response/queue'] }
         : canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response') ? { label: 'Open incident reports', commands: ['/sakuna/incident-reports'] } : null;
       break;
@@ -89,7 +91,8 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     case 'overdue': {
       const n = figs?.overdue?.count ?? u.candidates.filter((c) => c.category === 'overdue' && c.kind === top.kind).length;
       headline = plural(n, kind === 'dokyu' ? 'request is' : 'application is', kind === 'dokyu' ? 'requests are' : 'applications are') + ' past ' + (n === 1 ? 'its' : 'their') + ' published processing time';
-      detail = 'Oldest: ' + [top.ref, top.title, 'waiting ' + days(top.days_waiting)].join(' · ');
+      detail = 'Oldest: ' + [top.ref, top.title, typeof top.working_days_waiting === 'number' && typeof top.target_working_days === 'number'
+        ? plural(top.working_days_waiting, 'working day', 'working days') + ' (published: ' + plural(top.target_working_days, 'working day', 'working days') + ')' : 'waiting ' + days(top.days_waiting)].join(' · ');
       main = kind === 'dokyu' ? (canOpenSub(me, 'dokyu', 'request-queue') ? { label: 'Open request queue', commands: ['/dokyu/request-queue'] } : null)
         : canOpenSub(me, 'tulong', 'applications') ? { label: 'Open applications', commands: ['/tulong/applications'] } : null;
       break;

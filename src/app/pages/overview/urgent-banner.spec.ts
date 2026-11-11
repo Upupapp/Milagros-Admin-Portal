@@ -47,6 +47,10 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     expect([p.headline, p.detail, p.main?.label]).toEqual(['3 documents are marked to release', 'Longest waiting 2 days', 'Open Release & pickup']);
     expect(p.why).toBe('Why first: no safety report or overdue work is waiting.');
     expect(urgentView(x([item({ category: 'pickup' })], { requests: notMeasured }), desk).why).toBe("Why first: no safety report is waiting; overdue work isn't measured until published processing times are entered.");
+    // QA2-09 (v0.7): the overdue detail is in working days with the published time.
+    expect(urgentView(x([item({ category: 'overdue', working_days_waiting: 6, target_working_days: 3 })]), desk).detail).toBe('Oldest: SAMPLE-DOK-1 · Barangay Clearance · 6 working days (published: 3 working days)');
+    // The safety detail names the report type (incident_type).
+    expect(urgentView(x([{ ...sos, title: 'Sample report (test only)', incident_type: 'sos' }]), desk, { now: NOW }).detail).toBe('Oldest: IR-2026-0001 · SOS · Tawad · 42 min ago');
     const o = urgentView(x([item({})], { requests: notMeasured }), desk);
     // QA2-10: it is the oldest open request of the queue pages, which the work queue's own order may not put first.
     expect([o.headline, o.detail, o.main?.label]).toEqual(['The oldest open request', 'Barangay Clearance · SAMPLE-DOK-1 · waiting 2 days', 'Open record']);

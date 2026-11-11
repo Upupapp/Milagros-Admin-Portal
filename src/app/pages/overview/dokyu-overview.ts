@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
 import { Kpi, changeInWords, daysIn, medianWorkingDays, pesoWhole, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
@@ -130,19 +131,22 @@ export class DokyuOverview {
       turn.sub = 'Request to Released · n=' + t.n;
       if (t.n < MIN_N || t.median_working_days === null) turn.say = 'Too few cases to measure';
       else turn.value = medianWorkingDays(t.median_working_days);
-      turn.change = null; // compare=previous carries no n for turnaround, so no change line (§1.4: medians need n ≥ 5 in both)
+      // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
+      turn.change = turn.state === 'ok' && !turn.say ? changeInWords(t.median_working_days, previous(a, 'queue', 'turnaround.median_working_days'), { kind: 'median', unit: 'working days', words: w, n: [t.n, previous(a, 'queue', 'turnaround.n')] }) : null;
     }
     const within = kpi('within', 'Within published time', this.queue(), { error: e, value: (d) => (d.within_published_time && d.within_published_time.n ? Math.round((d.within_published_time.count / d.within_published_time.n) * 100) : null),
       format: (n) => n + '%', sub: (d) => d.services.filter((x) => x.target_working_days !== null).length + ' of ' + d.services.length + ' services have a published time',
       nullAs: { state: 'not_recorded', sub: 'No published processing times entered' } });
     const withTime = q?.services.filter((x) => x.target_working_days !== null).length ?? 0;
-    if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'No release in this range for a service with a published time · ' + withTime + ' of ' + q.services.length + ' services have one' });
+    if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'Nothing reached Mark to Release in this range for a service with a published time · ' + withTime + ' of ' + q.services.length + ' services have one' });
     const fees = kpi('fees', 'Fees collected', this.fees(), { error: e, value: (d) => d.net_centavos, format: (n) => pesoWhole(n), sub: () => 'Paid, net of refunds', chips: ['Test data'],
       change: figuresOf(this.fees()) ? changeInWords(figuresOf(this.fees())!.net_centavos, previous(a, 'fees', 'net_centavos'), { kind: 'peso', words: w }) : null, link: l.payments });
     return [open, released, mtr, turn, within, fees];
   });
 
-  readonly summary = computed(() => {
+  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
+  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
+  private readonly localSummary = computed(() => {
     const q = this.q(), p = figuresOf(this.pickup());
     const qs = this.queueState(), ps = this.pickupState();
     const at = q ? [...q.stages].sort((x, y) => y.open - x.open)[0] : null;
@@ -168,14 +172,16 @@ export class DokyuOverview {
   });
   private row(s: ServiceRowFigures) {
     const median = s.released_in_range === 0 ? 'None released' : s.released_in_range < MIN_N || s.median_working_days === null ? 'Too few cases to measure' : days(s.median_working_days, 'working days');
+    // v0.7: a published time is measured to Mark to Release (ready), not to the release.
+    const ready = s.ready_in_range ?? s.released_in_range, toReady = s.median_working_days_to_ready ?? s.median_working_days;
     const share = s.target_working_days !== null && s.within_target && s.within_target.n ? Math.round((s.within_target.count / s.within_target.n) * 100) : null;
-    const measured = s.target_working_days !== null && s.median_working_days !== null && s.released_in_range >= MIN_N;
+    const measured = s.target_working_days !== null && toReady !== null && toReady !== undefined && ready >= MIN_N;
     return {
       key: s.service_key, name: s.item, open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
       target: s.target_working_days === null ? 'Not entered' : days(s.target_working_days, 'working days'),
-      chip: measured ? (s.median_working_days! <= s.target_working_days! ? 'Within published time' : 'Over published time') : '',
-      chipTone: measured ? (s.median_working_days! <= s.target_working_days! ? 'tone-green' : 'tone-rose') : '',
-      within: share === null ? 'Not measured' : share + '% within',
+      chip: measured ? (toReady! <= s.target_working_days! ? 'Within published time' : 'Over published time') : '',
+      chipTone: measured ? (toReady! <= s.target_working_days! ? 'tone-green' : 'tone-rose') : '',
+      within: share !== null ? share + '% within' : s.target_working_days !== null && s.within_target?.n === 0 ? 'None to measure' : 'Not measured',
     };
   }
   protected readonly pickupRows = computed(() => (figuresOf(this.pickup())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));

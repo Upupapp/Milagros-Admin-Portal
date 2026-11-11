@@ -187,6 +187,10 @@ export function reasonText(code: string): string {
     PARTIAL_ITEMS: 'some services are outside your access',
     ANALYTICS_UNAVAILABLE: 'the server could not read these figures',
     LGU_SCOPE_REQUIRED: 'reconciliation covers the whole LGU, and your access covers only some barangays',
+    NOT_BY_METHOD: 'reconciliation covers every payment method together, so it is not shown for one method',
+    DIGITAL_ID_SCOPE_NARROWER: 'your Digital ID access covers fewer barangays than this overview',
+    SOME_PROGRAMMES_UNAVAILABLE: 'some programs have too many records to count',
+    SOME_LOTS_UNKNOWN: 'some stock lots have no opening count, so their low-stock state is unknown',
     RELIEF_OFFICE_UNASSIGNED: 'no relief office is assigned to you; ask the person who manages Access control',
   };
   return own[code] ?? sourceReason(code);
@@ -470,4 +474,14 @@ export function seesAllItems(p: Person, tab: 'dokyu' | 'tulong'): boolean {
   if (p.superAdmin) return true;
   const items = (TAB_ITEMS[tab] ?? []).flatMap((g) => g.items);
   return items.every((i) => p.tabs[tab]?.items[i]?.includes('View'));
+}
+
+/**
+ * v0.7: the server's own template sentences (Q-51), so the page and the export say the same thing. Null until every
+ * reply has arrived, or when the server sends none (an older backend), so the page falls back to its own templates.
+ */
+export function serverSummary(replies: ({ summary?: string[] } | null | undefined)[]): string[] | null {
+  if (replies.some((r) => !r)) return null;
+  if (!replies.some((r) => Array.isArray(r!.summary))) return null;
+  return replies.flatMap((r) => r!.summary ?? []).slice(0, 3);
 }

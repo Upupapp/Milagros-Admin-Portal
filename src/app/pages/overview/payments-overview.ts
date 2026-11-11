@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { serverSummary } from '../../core/overview';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { Kpi, changeInWords, pesoWhole, rowRuns, figuresOf, formatCount, isAre, kpi, plural, sentence, stateOf, summaryOf } from '../../core/overview';
@@ -24,7 +25,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
   selector: 'app-payments-overview',
   imports: [OverviewFrame, OverviewBlock, BarList, RouterLink],
   template: `
-    <app-overview-frame section="payments" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()">
+    <app-overview-frame section="payments" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter">
       @if (rows()[0].show) {
       <app-overview-block heading="Problems" subject="Payment figures" [state]="problemState()" [source]="states()" [error]="r.error()" (retry)="r.retry()"
         caption="Payments started in this range, and the reconciled days" [emptyText]="problemsEmpty()" [notes]="problemNotes()">
@@ -95,7 +96,9 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
 export class PaymentsOverview {
   private readonly api = inject(PeopleAnalyticsApi);
   private readonly access = inject(AccessService);
-  readonly ctl = new OverviewController('payments');
+  readonly ctl = new OverviewController('payments', { apiSectionKey: 'method', sectionValues: () => METHODS });
+  /** v0.7: the stored methods; reconciliation covers every method together, so it reads "not by method" then. */
+  protected readonly methodFilter = { label: 'Method', all: 'All methods', options: METHODS.map((m) => ({ value: m, label: m })) };
   // QA2-04: a reply without the figures the page reads is the blocks' error state.
   readonly r = this.ctl.reader((q, s) => this.api.payments(q, s), {
     collections: { payments: 'number', net_centavos: 'number', refunded_centavos: 'number', by_method: 'array', by_service: 'array', recent: 'array' },
@@ -120,7 +123,7 @@ export class PaymentsOverview {
   readonly reconState = computed(() => stateFrom(this.r, this.recon(), (d) => d.days_reconciled === 0));
   /** QA2-01: a denied reconciliation is never "no discrepancies", in words either. */
   protected readonly problemsEmpty = computed(() => (this.rc() ? 'No failed, expired or refunded payments, and no discrepancies, in this range.' : 'No failed, expired or refunded payments in this range.'));
-  protected readonly problemNotes = computed(() => (this.rc() || !this.recon() ? [] : [this.recon()!.status === 'denied' ? 'Reconciliation discrepancies are not in your access.' : 'Reconciliation discrepancies could not be read.']));
+  protected readonly problemNotes = computed(() => (this.rc() || !this.recon() ? [] : [this.recon()!.status === 'denied' ? 'Reconciliation discrepancies are not in your access.' : this.recon()!.reasons.includes('NOT_BY_METHOD') ? 'Reconciliation discrepancies are not counted for one method.' : 'Reconciliation discrepancies could not be read.']));
   readonly problemState = computed(() => {
     const s = stateFrom(this.r, this.states());
     const p = figuresOf(this.states())?.problems, rc = this.rc();
@@ -155,7 +158,9 @@ export class PaymentsOverview {
     ];
   });
 
-  readonly summary = computed(() => {
+  /** v0.7: the server's sentences when it sends them (they are also the export's); otherwise the page's own. */
+  readonly summary = computed(() => serverSummary([this.r.data()]) ?? this.localSummary());
+  private readonly localSummary = computed(() => {
     const c = figuresOf(this.coll()), p = figuresOf(this.pend()), s = figuresOf(this.states());
     return summaryOf([
       sentence([this.collectState()], () => (c!.payments === 0 ? 'No test payments were collected in this range.' : peso(c!.net_centavos) + ' was collected from ' + plural(c!.payments, 'test payment', 'test payments') + ' in this range, net of refunds.')),
@@ -172,7 +177,7 @@ export class PaymentsOverview {
       { label: 'Failed', value: formatCount(p?.failed ?? 0), link: l.tx?.('failed') ?? null },
       { label: 'Expired', value: formatCount(p?.expired ?? 0), link: l.tx?.('expired') ?? null },
       { label: 'Refunded', value: formatCount(p?.refunded ?? 0), link: l.tx?.('refunded') ?? null },
-      { label: 'Reconciliation discrepancies', value: rc ? formatCount(rc.discrepancies) : rs === 'denied' ? 'Not in your access' : 'Not available', link: rc ? l.recon : null },
+      { label: 'Reconciliation discrepancies', value: rc ? formatCount(rc.discrepancies) : rs === 'denied' ? 'Not in your access' : this.recon()?.reasons.includes('NOT_BY_METHOD') ? 'Not by method' : 'Not available', link: rc ? l.recon : null },
     ];
   });
   protected readonly methodRows = computed(() => {

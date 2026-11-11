@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { describeError } from '../../core/api-client';
 import { manilaDate } from '../../core/residents-api';
-import { ProcessingDays, ProgrammeBudget, ServiceAnalyticsApi } from '../../core/service-analytics-api';
+import { BudgetChange, ProcessingDays, ProgrammeBudget, ServiceAnalyticsApi } from '../../core/service-analytics-api';
 import { peso } from '../../core/services-api';
 
 /** The server's limit, in centavos (₱10,000,000,000). */
@@ -35,22 +35,27 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
         <p class="muted">Optional. Shown on the Tulong overview as the budget, the cash released in its period and what remains. Set-aside amounts aren't stored.</p>
         @if (budgets(); as list) {
           @if (!list.length) { <p>No budget entered for this program.</p> }
-          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }} <button type="button" class="btn small danger" [disabled]="busy()" (click)="removeBudget(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
+          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}@if (b.note) { · {{ b.note }} } <button type="button" class="btn small danger" [disabled]="busy()" (click)="removeBudget(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
         }
         <div class="wrap row">
           <label class="field">Amount (₱)<input type="number" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
           <label class="field">From<input type="date" [value]="from()" (input)="from.set($any($event.target).value)" /></label>
           <label class="field">To<input type="date" [value]="to()" (input)="to.set($any($event.target).value)" /></label>
+          <label class="field">Note (optional)<input type="text" [maxLength]="200" [value]="note()" (input)="note.set($any($event.target).value)" aria-describedby="bd-note-count" /><span id="bd-note-count" class="muted">{{ note().length }} of 200</span></label>
           <button type="button" class="btn" [disabled]="busy()" (click)="saveBudget()">Save budget</button>
         </div>
         @if (bdError()) { <p class="note bad" role="alert">{{ bdError() }}</p> }
+        @if (history().length) {
+          <h3 class="hist">Changes</h3>
+          <ul class="plain">@for (h of history(); track $index) { <li>{{ date(h.at) }} · {{ h.by }} · {{ range({ period: h.period }) }} · {{ h.action === 'removed' ? 'removed ' + amountOr(h.from_centavos) : amountOr(h.from_centavos) + ' → ' + amountOr(h.to_centavos) }}@if (h.note) { · {{ h.note }} }</li> }</ul>
+        }
       }
       @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
     </section>
   `,
   styles: [`
     .row { gap: var(--s-2); align-items: flex-end; } .row .field { flex: 1 1 140px; }
-    h2 { font-size: var(--fs-lg); font-weight: 600; }
+    h2 { font-size: var(--fs-lg); font-weight: 600; } .hist { font-size: var(--fs-md); font-weight: 600; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); } .plain b { font-weight: 500; color: var(--ink); }
   `],
@@ -61,6 +66,10 @@ export class ServiceTargets {
   readonly kind = input.required<'dokyu' | 'tulong'>();
   readonly pd = signal<ProcessingDays | null>(null);
   readonly budgets = signal<ProgrammeBudget[] | null>(null);
+  /** v0.7: every change, newest first, from the audit log. */
+  readonly history = signal<BudgetChange[]>([]);
+  readonly note = signal('');
+  protected amountOr(c: number | null) { return c === null ? 'no budget' : peso(c); }
   readonly days = signal('');
   readonly amount = signal('');
   readonly from = signal(new Date().getFullYear() + '-01-01');
@@ -71,7 +80,7 @@ export class ServiceTargets {
   readonly done = signal('');
   protected readonly date = (iso: string | null) => manilaDate(iso);
   protected readonly money = peso;
-  protected readonly range = (b: ProgrammeBudget) => manilaDate(b.period.from) + ' to ' + manilaDate(b.period.to);
+  protected readonly range = (b: { period: { from: string; to: string } }) => manilaDate(b.period.from) + ' to ' + manilaDate(b.period.to);
   private readonly current = computed(() => this.key() + '|' + this.kind());
 
   constructor() {
@@ -82,7 +91,7 @@ export class ServiceTargets {
     try { const p = await this.api.processingDays(this.key()); this.pd.set(p); this.days.set(p.processing_days_max === null ? '' : String(p.processing_days_max)); }
     catch (e) { this.pdError.set("Couldn't read the processing time. " + describeError(e)); }
     if (this.kind() === 'tulong') {
-      try { this.budgets.set((await this.api.budgets(this.key())).items); } catch (e) { this.bdError.set("Couldn't read the budgets. " + describeError(e)); }
+      try { await this.readBudgets(); } catch (e) { this.bdError.set("Couldn't read the budgets. " + describeError(e)); }
     }
   }
   async saveDays(p: ProcessingDays) {
@@ -95,12 +104,17 @@ export class ServiceTargets {
       this.done.set(n === null ? 'Processing time cleared.' : 'Processing time saved: ' + n + (n === 1 ? ' working day.' : ' working days.'));
     } catch (e) { this.pdError.set(describeError(e, LABELS)); } finally { this.busy.set(false); }
   }
+  private async readBudgets() {
+    const r = await this.api.budgets(this.key());
+    this.budgets.set(r.items);
+    this.history.set(r.history ?? []);
+  }
   /** A budget entered by mistake (DELETE …/budget, audited on the server). */
   async removeBudget(b: ProgrammeBudget) {
     this.busy.set(true); this.bdError.set(''); this.done.set('');
     try {
       await this.api.removeBudget(this.key(), b.period.from, b.version);
-      this.budgets.set((await this.api.budgets(this.key())).items);
+      await this.readBudgets();
       this.done.set('Budget removed for ' + this.range(b) + '.');
     } catch (e) { this.bdError.set(describeError(e, LABELS)); } finally { this.busy.set(false); }
   }
@@ -114,8 +128,9 @@ export class ServiceTargets {
     const same = this.budgets()?.find((b) => b.period.from === this.from());
     this.busy.set(true); this.bdError.set(''); this.done.set('');
     try {
-      await this.api.setBudget(this.key(), { period_from: this.from(), period_to: this.to(), amount_centavos: Math.round(pesos * 100), ...(same ? { expected_version: same.version } : {}) });
-      this.budgets.set((await this.api.budgets(this.key())).items);
+      const note = this.note().trim().slice(0, 200);
+      await this.api.setBudget(this.key(), { period_from: this.from(), period_to: this.to(), amount_centavos: Math.round(pesos * 100), ...(note ? { note } : {}), ...(same ? { expected_version: same.version } : {}) });
+      await this.readBudgets();
       this.done.set('Budget saved for ' + manilaDate(this.from()) + ' to ' + manilaDate(this.to()) + '.');
     } catch (e) {
       const code = (e as { code?: string }).code;
