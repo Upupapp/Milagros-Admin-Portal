@@ -78,6 +78,9 @@ async function render(page: typeof ResidentsOverview | typeof PaymentsOverview, 
 describe('DB-31 Residents overview', () => {
   it('says "Registered residents" with counts only: no population, census or per-100 figure (Q-52)', async () => {
     const { tile, text, block } = await render(ResidentsOverview, RESIDENTS);
+    expect(text).not.toMatch(/Q-d/);
+    // UX-16: barangays with residents only; the zeros fold into one line.
+    expect(block('Registered residents by barangay')).not.toMatch(/0/);
     expect(tile('Registered residents')).toBe('Registered residents 10,359 Resident accounts in your access');
     expect(text).not.toMatch(/census|population|per 100|PSA|57,538/i);
     expect(block('Registered residents by barangay')).toContain('Tawad 412 Bacolod 300');
@@ -95,8 +98,9 @@ describe('DB-31 Residents overview', () => {
   it('shows the age × sex table as the server sent it: "<5" and hidden cells are never worked out', async () => {
     const { block } = await render(ResidentsOverview, RESIDENTS);
     const t = block('Age and sex');
-    expect(t).toContain('18-29 12 <5 15');
-    expect(t).toContain('30-44 30 hidden hidden');
+    // UX-17: a real table with en-dash bands; the server's display values as sent.
+    expect(t).toContain('Age Male Female All 18–29 12 <5 15');
+    expect(t).toContain('30–44 30 hidden hidden');
     expect(t).toContain('All ages 42 <5 50');
     expect(t).toContain('Counts from 1 to 4 show as <5, with one more cell hidden where needed, so no one can be singled out.');
     expect(t).not.toMatch(/\b3\b/);
@@ -113,22 +117,29 @@ describe('DB-31 Residents overview', () => {
   });
 
   it('a person without the verification queue sees that block denied, never 0', async () => {
-    const { block, tile } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
+    const { block, el, text } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
     expect(block('Waiting for verification')).toContain('Residents waiting for verification are not in your access.');
-    expect(tile('Waiting for verification')).toBe('Waiting for verification Not in your access');
+    // UX-20: three tiles out of access fold into one line under the readable ones; none reads 0.
+    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual(['Registered residents', 'Resident IDs issued', 'Digital IDs claimed']);
+    expect(text).toContain('3 more figures are not in your access.');
   });
 });
 
 describe('DB-33 Payments overview', () => {
   it('always shows "Test payments only" and only the stored states and methods', async () => {
     const { el, text } = await render(PaymentsOverview, PAYMENTS);
+    expect(text).not.toMatch(/Q-d|Export permission/i);
+    // UX-27: the bar sits straight under the banner, before the sub-pills.
+    const bar = el.querySelector('[role="note"]')!, pills = el.querySelector('nav.subtabs');
+    expect(el.querySelector('.banner')!.nextElementSibling).toBe(bar);
+    if (pills) expect(bar.compareDocumentPosition(pills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(words(el.querySelector('[role="note"]')!)).toBe('Test payments only. Live payments are not switched on, so every figure here comes from test payments.');
     expect(text).not.toMatch(/bank transfer|deposit|treasury confirm|confirmed by treasury|Confirm with/i);
   });
 
   it('collected is net of refunds; pending means a checkout started; problems name failed, expired and refunded', async () => {
     const { tile, block } = await render(PaymentsOverview, PAYMENTS);
-    expect(tile('Collected')).toBe('Collected ₱100.00 Paid, net of refunds, in range ▲ Up ₱100.00 on the previous 7 days');
+    expect(tile('Collected')).toBe('Collected ₱100 Paid, net of refunds, in range ▲ Up ₱100.00 on the previous 7 days');
     expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
     expect(tile('Failed')).toBe('Failed 1 Started in range ▲ Up 1 on the previous 7 days');
     expect(tile('Expired')).toBe('Expired 1 Started in range ▼ Down 2 on the previous 7 days');
@@ -142,6 +153,20 @@ describe('DB-33 Payments overview', () => {
     expect(block('Recent payments')).toContain('SAMPLE-DOK-P-1');
     expect(block('Recent payments')).toContain('Paid');
     expect(block('Pending, oldest first')).toContain('SAMPLE-DOK-P-2 GCash');
+  });
+
+  it('QA2-01: with reconciliation out of access, "no discrepancies" is never said', async () => {
+    const quiet = { ...PAYMENTS, states: ok({ basis: 'created_at', started: 2, by_status: { paid: 2 }, problems: { failed: 0, expired: 0, refunded: 0 } }), reconciliation: denied() };
+    const { block } = await render(PaymentsOverview, quiet);
+    expect(block('Problems')).toContain('No failed, expired or refunded payments in this range.');
+    expect(block('Problems')).toContain('Reconciliation discrepancies are not in your access.');
+    expect(block('Problems')).not.toContain('no discrepancies');
+  });
+  it('QA2-04: a reply whose blocks carry no figures is the error state, never "Loading…" or a thrown error', async () => {
+    const bad = { ...PAYMENTS, collections: ok({}), states: ok({}), pending: ok({}) };
+    const { text } = await render(PaymentsOverview, bad);
+    expect(text).toContain('Could not load payment figures. The figures arrived in an unexpected form. Try again.');
+    expect(text).not.toContain('Loading');
   });
 
   it('a barangay-scoped treasurer sees reconciliation denied, in words', async () => {

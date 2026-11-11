@@ -135,6 +135,31 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(router.url).toContain('/payments/transactions');
   });
 
+  it('D-5: a link with barangay= sets the header, and the Barangay select on the page never does', async () => {
+    const { harness, body } = await start('sa');
+    const access = TestBed.inject(AccessService);
+    await harness.navigateByUrl('/dokyu/overview?barangay=Tawad');
+    harness.detectChanges();
+    expect(access.scopeFilter()).toBe('Tawad');
+    // UX-09: no "Open a section" row outside Sakuna.
+    expect(body.querySelector('nav.links')).toBeNull();
+    const select = Array.from(body.querySelectorAll<HTMLSelectElement>('form[role="search"] select'))[1];
+    select.value = 'Bacolod'; select.dispatchEvent(new Event('change'));
+    await until(() => TestBed.inject(Router).url.includes('barangay=Bacolod'), () => harness.detectChanges());
+    expect(access.scopeFilter()).toBe('Tawad');
+    access.scopeFilter.set('ALL');
+  });
+
+  it('QA2-20 and QA2-22: unusable dates in a link are said; a section address with no page has no "Overview" crumb', async () => {
+    const { harness, body } = await start('sa');
+    await harness.navigateByUrl('/sakuna/overview?from=2026-02-31&to=2026-03-05');
+    harness.detectChanges();
+    expect(body.textContent).toContain("The dates in this link can't be used, so the page shows Last 7 days. Choose a start and an end date.");
+    await harness.navigateByUrl('/dokyu');
+    harness.detectChanges();
+    expect(body.querySelector('.crumbs b')).toBeNull();
+  });
+
   it('every older deep link still opens its own page', async () => {
     const { harness, router } = await start('sa');
     for (const url of ['/dashboard/overview', '/tulong/applications', '/dokyu/request-queue', '/residents/verification-queue', '/payments/transactions', '/sakuna/incident-reports', '/sakuna/relief-and-logistics']) {

@@ -32,23 +32,30 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     expect(v.why).toBe('Why first: safety reports come before all other work.');
     expect(v.main).toEqual({ label: 'Open command queue', commands: ['/sakuna/command-and-response/queue'] });
     expect(v.second?.commands).toEqual(['/sakuna/command-and-response/incident', 'c1']);
-    expect(v.next).toEqual(['Ready for pickup: Barangay Clearance · SAMPLE-DOK-2 · Tawad', 'Oldest in queue: Barangay Clearance · SAMPLE-DOK-3 · Tawad']);
+    // UX-12: each Up next item links to its record.
+    expect(v.next).toEqual([
+      { text: 'Ready for pickup: Barangay Clearance · SAMPLE-DOK-2 · Tawad', link: { label: 'SAMPLE-DOK-2', commands: ['/requests', 'dokyu', 'r2'], query: undefined } },
+      { text: 'Oldest open: Barangay Clearance · SAMPLE-DOK-3 · Tawad', link: { label: 'SAMPLE-DOK-3', commands: ['/requests', 'dokyu', 'r3'], query: undefined } },
+    ]);
   });
   it('overdue, pickup and oldest each say why in plain words, with the not-measured clause when no time is published', () => {
     expect(urgentView(x([item({ category: 'overdue' })]), desk).headline).toBe('2 requests are past their published processing time');
+    // QA2-09: singular "its".
+    expect(urgentView(x([item({ category: 'overdue' })], { requests: { dokyu: { ...measured.dokyu, overdue: { count: 1, reason: null, oldest: null } } } }), desk).headline).toBe('1 request is past its published processing time');
     expect(urgentView(x([item({ category: 'overdue' })]), desk).why).toBe('Why first: no safety report is waiting, and these are past their published processing time.');
     const p = urgentView(x([item({ category: 'pickup' })]), desk);
     expect([p.headline, p.detail, p.main?.label]).toEqual(['3 documents are marked to release', 'Longest waiting 2 days', 'Open Release & pickup']);
     expect(p.why).toBe('Why first: no safety report or overdue work is waiting.');
     expect(urgentView(x([item({ category: 'pickup' })], { requests: notMeasured }), desk).why).toBe("Why first: no safety report is waiting; overdue work isn't measured until published processing times are entered.");
     const o = urgentView(x([item({})], { requests: notMeasured }), desk);
-    expect([o.headline, o.detail, o.main?.label]).toEqual(['The oldest item in your work queue', 'Barangay Clearance · SAMPLE-DOK-1 · waiting 2 days', 'Open record']);
+    // QA2-10: it is the oldest open request of the queue pages, which the work queue's own order may not put first.
+    expect([o.headline, o.detail, o.main?.label]).toEqual(['The oldest open request', 'Barangay Clearance · SAMPLE-DOK-1 · waiting 2 days', 'Open record']);
     expect(o.why).toBe("Why first: no safety report or pickup is waiting; overdue work isn't measured until published processing times are entered.");
   });
   it('a Dokyu-only person ranks only what their own sources return: no incident task appears', () => {
     const clerk = person({ dokyu: { subs: ['request-queue'], items: {} } });
     const v = urgentView(x([item({})], { incidents: null, urgent: { rule: 'r', state: 'has_tasks', sources: { ...sources, safety: 'denied' }, candidates: [item({})] } }), clerk);
-    expect(v.tag).toBe('Oldest in queue');
+    expect(v.tag).toBe('Oldest open');
     expect(JSON.stringify(v)).not.toMatch(/incident/i);
   });
   it('all clear says "Hamos sa Milagros!" and offers Post Balita only with the grant', () => {
@@ -56,6 +63,11 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     expect(v.state).toBe('all_clear');
     expect(v.clear).toEqual({ body: 'No unvalidated safety reports, overdue work or pickups in your sections.', balita: false });
     expect(urgentView(x([], { requests: notMeasured }), person({}, true)).clear).toEqual({ body: "No unvalidated safety reports or pickups in your sections; overdue work isn't measured until published processing times are entered.", balita: true });
+  });
+  it('QA2-08: the all-clear names only the sources the person has (the desk sees safety only)', () => {
+    const deskOnly = x([], { requests: {} });
+    deskOnly.urgent!.sources = { safety: 'available', overdue: 'denied', pickup: 'denied', oldest_open: 'denied' };
+    expect(urgentView(deskOnly, desk).clear?.body).toBe('No unvalidated safety reports in your sections.');
   });
   it('partial is never all clear; no sources leaves the banner out; loading and error have their own words', () => {
     const partial = x([], {}, 'partial');
@@ -135,6 +147,13 @@ describe('DB-42 the Merged dashboard', () => {
   it('shows the banner, the key figures with "Registered residents" (no census share) and the oldest waits', async () => {
     const { el, text } = await render();
     expect(el.querySelector('app-urgent-banner')?.textContent).toContain('5 documents are marked to release');
+    // UX-10: no second green banner; the urgent task is the first banner and the head is a plain row.
+    expect(el.querySelector('.banner')).toBeNull();
+    expect(el.querySelector('.plainhead h1')?.textContent).toBe('Dashboard');
+    expect(text).not.toContain('connected backend');
+    // UX-11: the old totals are folded at the bottom.
+    expect(el.querySelector('details.all > summary')?.textContent).toBe('All current totals');
+    expect(el.querySelector('details.all')?.hasAttribute('open')).toBe(false);
     const kpis = Array.from(el.querySelectorAll('.kpi')).map((k) => k.textContent!.replace(/\s+/g, ' ').trim());
     expect(kpis[0]).toContain('Registered residents');
     expect(kpis[0]).toContain('10,359');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Person } from './access';
 import {
-  asOfText, barangayChoices, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
+  asOfText, barangayChoices, deniedTile, medianDays, medianWorkingDays, pesoWhole, rowRuns, seriesLine, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
   plural, presetOf, presetRange, queryOf, rangeProblem, rangeText, sentence, stateOf, summaryOf, toWeeks,
 } from './overview';
 
@@ -121,6 +121,28 @@ describe('DB-02 block states and DB-03 access', () => {
     expect(canOpenOverview(person({ sakuna: { subs: ['centre-readiness'], items: {} } }), 'sakuna')).toBe(true);
     expect(canOpenOverview(person({ dokyu: { subs: ['fees'], items: {} } }), 'dokyu')).toBe(true);
     expect(canOpenOverview(person({ dokyu: { subs: ['fees'], items: {} } }), 'tulong')).toBe(false);
+  });
+});
+
+describe('DB-44 review helpers', () => {
+  it('UX-20: a row whose every block is denied folds, and a run of them is one line with the total', () => {
+    expect(rowRuns([['ok', 'denied'], ['denied', 'denied'], ['denied', 'denied'], ['denied'], ['ok']])).toEqual([
+      { show: true, note: '' }, { show: false, note: '4 more figures are not in your access.' }, { show: false, note: '' }, { show: true, note: '' }, { show: true, note: '' },
+    ]);
+  });
+  it('UX-05: a denial with a reason says "Not shown" and why; plain NO_ACCESS stays "not in your access"', () => {
+    expect(deniedTile('k', 'Capacity left', { status: 'denied', reasons: ['READINESS_CENTRE_UNASSIGNED'], complete: false, checked_at: T0, data: null }))
+      .toEqual({ key: 'k', label: 'Capacity left', state: 'denied', say: 'Not shown', sub: 'No centre is assigned to you for readiness' });
+    expect(deniedTile('k', 'x', { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null })).toEqual({ key: 'k', label: 'x', state: 'denied' });
+  });
+  it('UX-18 and UX-32: medians under a day in hours, whole pesos on tiles, series lines from figures only', () => {
+    expect(medianDays(0.2)).toBe('5 hours');
+    expect(medianDays(0.01)).toBe('Under 1 hour');
+    expect(medianDays(1.4)).toBe('1.4 days');
+    expect(medianWorkingDays(0)).toBe('Same day');
+    expect(pesoWhole(500_000_00)).toBe('₱500,000');
+    expect(seriesLine([{ start: '2026-11-09', count: 2 }, { start: '2026-11-10', count: 5 }], ['report', 'reports'], 'day')).toBe('7 reports in this range; the most in one day was 5, on 10 Nov 2026.');
+    expect(seriesLine([], ['report', 'reports'], 'day')).toBe('');
   });
 });
 

@@ -8,6 +8,7 @@ import { AutoRefresh } from '../live/live-refresh';
 import { BarList, TrendColumns } from '../live/sakuna-charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
 import { OverviewBlock } from './overview-block';
+import { toneOf } from '../../core/ui';
 
 const validQueue = (q: unknown): q is StaffWorkQueue => !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
 const waited = (iso: string) => { const d = (Date.now() - Date.parse(iso)) / 86_400_000; return Number.isFinite(d) ? (d < 1 ? 'Under 1 day' : days(d)) : 'Not recorded'; };
@@ -26,7 +27,7 @@ const waited = (iso: string) => { const d = (Date.now() - Date.parse(iso)) / 86_
         <thead><tr><th>Record</th><th>Barangay</th><th>Waiting</th><th>Status</th></tr></thead>
         <tbody>@for (i of rows(); track i.kind + ':' + i.id) {
           <tr><td>@if (dest(i); as d) { <a [routerLink]="d.commands" [queryParams]="d.query ?? null">{{ i.title }} · {{ i.ref }}</a> } @else { {{ i.title }} · {{ i.ref }} }</td>
-            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status">{{ i.status }}</td></tr>
+            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(i.status)">{{ i.status }}</span></td></tr>
         }</tbody>
       </table></div>
     </app-overview-block>
@@ -38,6 +39,7 @@ export class NeedsAction {
   readonly error = signal<unknown>(null);
   private readonly loaded = signal(false);
   protected readonly wait = waited;
+  protected readonly tone = toneOf;
   protected readonly dest = (i: StaffWorkItem) => workDestination(i);
   readonly state = computed<BlockState>(() => {
     if (this.error()) return this.error() instanceof ApiError && (this.error() as ApiError).status === 403 ? 'denied' : 'error';
@@ -78,14 +80,15 @@ type Kind = 'dokyu' | 'tulong';
   selector: 'app-request-charts',
   imports: [OverviewBlock, TrendColumns, BarList],
   template: `
-    <app-overview-block heading="Requests this week" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
+    <app-overview-block heading="Requests this week" span="two" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
       caption="Filed per day, the last 7 days" emptyText="No requests filed this week.">
       @if (series(); as s) {
         @if (s.b) { <app-trend-columns caption="Requests filed" [points]="s.a" [second]="s.b" [names]="s.names" /> }
         @else { <app-trend-columns [caption]="s.names[0] + ' filed'" [points]="s.a" /> }
+        <p class="muted">{{ weekLine() }}</p>
       }
     </app-overview-block>
-    <app-overview-block [heading]="'Request pipeline · ' + title()" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
+    <app-overview-block [heading]="'Request pipeline · ' + title()" span="one" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
       caption="Open now, by stored status" emptyText="No requests are open.">
       <p class="released">Released this week: <b>{{ released() }}</b></p>
       <app-bar-list caption="Open now" unit="requests" [rows]="pipeline()" [limit]="8" />
@@ -129,6 +132,15 @@ export class RequestCharts {
     if (!d && !t) return null;
     if (d && t) return { a: d.filed_trend.points, b: t.filed_trend.points, names: ['Dokyu', 'Tulong'] };
     return { a: (d ?? t)!.filed_trend.points, b: null, names: [d ? 'Dokyu requests' : 'Tulong applications'] };
+  });
+  /** UX-23: "Dokyu {a} and Tulong {b} filed in the last 7 days." */
+  readonly weekLine = computed(() => {
+    const sum = (k: Kind) => (this.q(k)?.filed_trend.points ?? []).reduce((n, p) => n + p.count, 0);
+    const d = this.q('dokyu'), t = this.q('tulong');
+    if (d && t) return 'Dokyu ' + formatCount(sum('dokyu')) + ' and Tulong ' + formatCount(sum('tulong')) + ' filed in the last 7 days.';
+    if (d) return kindNoun('dokyu', sum('dokyu')) + ' filed in the last 7 days.';
+    if (t) return kindNoun('tulong', sum('tulong')) + ' filed in the last 7 days.';
+    return '';
   });
   readonly pipeline = computed(() => {
     const sum: Record<string, number> = {};

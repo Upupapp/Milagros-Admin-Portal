@@ -10,6 +10,10 @@ import { Icon } from '../core/ui';
   selector: 'app-page-frame',
   imports: [RouterLink, Icon],
   template: `
+    @if (plain()) {
+      <!-- UX-10: the Dashboard opens with its urgent task, so its head is a plain row, not a second green banner. -->
+      <div class="plainhead"><h1>{{ title() }}</h1><span class="pill plain tone-brand-soft">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
+    } @else {
     <section class="banner rise">
       <svg class="rings" viewBox="0 0 600 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
         <circle class="halo" cx="560" cy="10" r="190" />
@@ -29,7 +33,9 @@ import { Icon } from '../core/ui';
         }
       </div>
     </section>
+    }
 
+    <ng-content select="[afterBanner]" />
     <!-- Sakuna's sections are the shell's group tabs (Sakuna v2), so its pages do not repeat a row of sub-pills. -->
     @if (tab().key !== 'sakuna') {
     <nav class="subtabs" [attr.aria-label]="tab().label + ' sub functions'">
@@ -57,6 +63,7 @@ import { Icon } from '../core/ui';
     }
   `,
   styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .plainhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); } .plainhead h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; } .plainhead p { flex: 1 1 100%; font-size: var(--fs-sm); }
     /* Overviews on a phone: the main action is a full-width white pill under the text (OVERVIEW-SPEC §3). */
     @media (max-width: 480px) { :host(.ov) .banner > .wrap { flex: 1 1 100%; } :host(.ov) .banner .btn.gold { flex: 1 1 100%; justify-content: center; } }`,
   host: { '[class.ov]': 'actionExpanded() !== null' },
@@ -74,6 +81,8 @@ export class PageFrame {
   readonly act = output<void>();
   /** Overrides the data pill ("Test data" when every reply on an overview is test data). */
   readonly pill = input('');
+  /** A plain heading row instead of the green banner (the Dashboard, whose first banner is the urgent task). */
+  readonly plain = input(false);
   /** An extra pill before the data pill, e.g. "Active event: …". */
   readonly chip = input('');
   /** When the action opens a panel (an overview's Export): whether it is open, and the panel's id. */

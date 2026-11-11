@@ -19,20 +19,33 @@ export interface DashboardExtras {
   urgent?: Urgent | null;
 }
 
-const TAG: Record<UrgentCategory, string> = { safety: 'Safety', overdue: 'Overdue', pickup: 'Ready for pickup', oldest_open: 'Oldest in queue' };
+const TAG: Record<UrgentCategory, string> = { safety: 'Safety', overdue: 'Overdue', pickup: 'Ready for pickup', oldest_open: 'Oldest open' };
 const NOT_MEASURED = "overdue work isn't measured until published processing times are entered";
 
 export interface Link { label: string; commands: string[]; query?: Record<string, string> }
 export interface UrgentView {
   state: 'loading' | 'task' | 'all_clear' | 'partial' | 'error' | 'hidden';
   key?: string; tag?: string; headline?: string; detail?: string; why?: string; main?: Link | null; second?: Link | null;
-  next?: string[]; note?: string; clear?: { body: string; balita: boolean };
+  next?: { text: string; link: Link | null }[]; note?: string; clear?: { body: string; balita: boolean };
 }
 
 /** Whether overdue work can be measured anywhere in the person's access (a service has a published time). */
 function overdueMeasured(x: DashboardExtras): boolean {
   const kinds = Object.values(x.requests ?? {}).filter((k): k is KindFigures => !!k);
   return kinds.some((k) => k.overdue && k.overdue.reason !== 'NO_PUBLISHED_TIME' && k.overdue.count !== null);
+}
+/** The record a dashboard item opens (the same route as the work queue's). */
+function recordLink(c: DashboardItem): Link | null {
+  const d = workDestination({ kind: c.kind, id: c.id, ref: c.ref, title: c.title, who: null, barangay: c.barangay, status: c.status, since: c.since, action: '', link: c.link });
+  return d ? { label: c.ref, commands: d.commands, query: d.query } : null;
+}
+/** QA2-08: "No unvalidated safety reports, overdue work or pickups in your sections.", from the sources the person has. */
+function allClearBody(sources: Urgent['sources'], measured: boolean): string {
+  const has = (k: string) => sources?.[k] === 'available';
+  const parts = [has('safety') ? 'unvalidated safety reports' : '', has('overdue') && measured ? 'overdue work' : '', has('pickup') ? 'pickups' : ''].filter(Boolean);
+  const list = parts.length <= 1 ? parts.join('') : parts.slice(0, -1).join(', ') + ' or ' + parts[parts.length - 1];
+  const head = list ? 'No ' + list + ' in your sections' : 'Nothing is waiting in your sections';
+  return head + (has('overdue') && !measured ? '; ' + NOT_MEASURED : '') + '.';
 }
 const ago = (iso: string, now: number) => {
   const m = Math.max(0, (now - Date.parse(iso)) / 60_000);
@@ -54,7 +67,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
   const partialNote = 'Some sections could not be read, so this may not be the most urgent task.';
   if (u.state === 'all_clear' && !unavailable) {
     return { state: 'all_clear', clear: {
-      body: measured ? 'No unvalidated safety reports, overdue work or pickups in your sections.' : 'No unvalidated safety reports or pickups in your sections; ' + NOT_MEASURED + '.',
+      body: allClearBody(u.sources, measured),
       balita: canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write'),
     } };
   }
@@ -75,7 +88,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     }
     case 'overdue': {
       const n = figs?.overdue?.count ?? u.candidates.filter((c) => c.category === 'overdue' && c.kind === top.kind).length;
-      headline = plural(n, kind === 'dokyu' ? 'request is' : 'application is', kind === 'dokyu' ? 'requests are' : 'applications are') + ' past their published processing time';
+      headline = plural(n, kind === 'dokyu' ? 'request is' : 'application is', kind === 'dokyu' ? 'requests are' : 'applications are') + ' past ' + (n === 1 ? 'its' : 'their') + ' published processing time';
       detail = 'Oldest: ' + [top.ref, top.title, 'waiting ' + days(top.days_waiting)].join(' · ');
       main = kind === 'dokyu' ? (canOpenSub(me, 'dokyu', 'request-queue') ? { label: 'Open request queue', commands: ['/dokyu/request-queue'] } : null)
         : canOpenSub(me, 'tulong', 'applications') ? { label: 'Open applications', commands: ['/tulong/applications'] } : null;
@@ -90,11 +103,11 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
       break;
     }
     default:
-      headline = 'The oldest item in your work queue';
+      headline = top.kind === 'verification' ? 'The oldest waiting verification' : 'The oldest open ' + (top.kind === 'tulong' ? 'application' : 'request');
       detail = [top.title, top.ref, 'waiting ' + days(top.days_waiting)].join(' · ');
   }
-  const dest = workDestination({ kind: top.kind, id: top.id, ref: top.ref, title: top.title, who: null, barangay: top.barangay, status: top.status, since: top.since, action: '', link: top.link });
-  const second: Link | null = dest ? { label: top.category === 'oldest_open' ? 'Open record' : 'Open ' + top.ref, commands: dest.commands, query: dest.query } : null;
+  const dest = recordLink(top);
+  const second: Link | null = dest ? { ...dest, label: top.category === 'oldest_open' ? 'Open record' : 'Open ' + top.ref } : null;
   if (top.category === 'oldest_open') { main = second; }
   const why: Record<UrgentCategory, string> = {
     safety: 'Why first: safety reports come before all other work.',
@@ -104,7 +117,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
   };
   return {
     state: 'task', key: top.kind + ':' + top.id, tag: TAG[top.category], headline, detail, why: why[top.category], main, second: top.category === 'oldest_open' ? null : second,
-    next: u.candidates.slice(1, 3).map((c) => TAG[c.category] + ': ' + [c.title, c.ref, c.barangay].filter(Boolean).join(' · ')),
+    next: u.candidates.slice(1, 3).map((c) => ({ text: TAG[c.category] + ': ' + [c.title, c.ref, c.barangay].filter(Boolean).join(' · '), link: recordLink(c) })),
     note: unavailable || u.state === 'partial' ? partialNote : undefined,
   };
 }
@@ -120,7 +133,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     <p class="sr-only" aria-live="polite">{{ announced() }}</p>
     @switch (view().state) {
       @case ('loading') { <section class="urgent" aria-label="Most urgent now"><p role="status">Working out the most urgent task…</p></section> }
-      @case ('error') { <section class="urgent" aria-label="Most urgent now"><p>Couldn't work out the most urgent task. The figures below are still current.</p></section> }
+      @case ('error') { <section class="urgent" aria-label="Most urgent now"><p>Couldn't work out the most urgent task.</p></section> }
       @case ('partial') { <section class="urgent" aria-label="Most urgent now"><h2>Most urgent now</h2><p>{{ view().note }}</p></section> }
       @case ('all_clear') {
         <section class="urgent" aria-labelledby="urgent-h">
@@ -142,7 +155,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
             @if (view().second; as s) { <a class="btn ghost" [routerLink]="s.commands" [queryParams]="s.query ?? null">{{ s.label }}</a> }
           </p>
           @if (view().next?.length) {
-            <div class="next"><h3>Up next</h3><ul>@for (n of view().next!; track n) { <li>{{ n }}</li> }</ul></div>
+            <div class="next"><h3>Up next</h3><ul>@for (n of view().next!; track n.text) { <li>@if (n.link; as l) { <a [routerLink]="l.commands" [queryParams]="l.query ?? null">{{ n.text }}</a> } @else { {{ n.text }} }</li> }</ul></div>
           }
         </section>
       }
@@ -157,7 +170,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     .why { font-size: var(--fs-sm); }
     .acts { gap: var(--s-2); align-items: center; } .acts span { font-size: var(--fs-sm); }
     .btn.ghost { background: transparent; border-color: var(--on-brand-line); color: var(--white); } .btn.ghost:hover { background: var(--on-brand-soft); }
-    .next h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--white); } .next ul { margin: var(--s-1) 0 0; padding-left: var(--s-4); color: var(--brand-100); font-size: var(--fs-sm); }
+    .next h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--white); } .next a { color: var(--white); display: inline-flex; min-height: var(--ctl-sm); align-items: center; } .next ul { margin: var(--s-1) 0 0; padding-left: var(--s-4); color: var(--brand-100); font-size: var(--fs-sm); }
     @media (max-width: 480px) { .urgent { padding: var(--s-4); } .acts .btn { flex: 1 1 100%; justify-content: center; } }
   `,
 })

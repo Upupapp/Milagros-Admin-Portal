@@ -89,7 +89,9 @@ describe('server dashboard totals', () => {
   });
   it('preserves server units and does not sum overlapping cards or navigate to unknown/sample destinations', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, scope: null, cards: [{ tab: 'payments', key: 'paid_today_centavos', label: 'Collected today (centavos)', value: 12345 }] }));
-    await settled(s); expect(s.fixture.nativeElement.querySelector('dt').textContent).toContain('(centavos)');
+    // UX-11: money in pesos, never centavos.
+    await settled(s); expect(s.fixture.nativeElement.querySelector('dt').textContent).toBe('Collected today');
+    expect(s.fixture.nativeElement.querySelector('dd').textContent).toBe('₱123.45');
     expect(s.fixture.nativeElement.querySelectorAll('dd')).toHaveLength(1); expect(s.page.scopeLabel()).toBe('Dashboard access scope: whole LGU');
     expect(s.page.sectionLink('unknown')).toBeNull(); expect(s.page.sectionLink('payments')).toBeNull();
   });

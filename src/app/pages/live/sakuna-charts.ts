@@ -116,6 +116,7 @@ export class BarList {
     .trend .hit:hover + .col, .trend .col:hover { fill: var(--brand-700); }
     .axis { display: flex; justify-content: space-between; gap: var(--s-2); }
     details table { max-width: 320px; }
+    details > summary { min-height: var(--ctl-sm); display: list-item; line-height: var(--ctl-sm); cursor: pointer; }
     .trend .col.two { fill: var(--gold-600); }
     .legend2 { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-size: var(--fs-sm); color: var(--text); }
     .legend2 li { display: flex; align-items: center; gap: var(--s-1); } .legend2 b { font-weight: 500; color: var(--ink); }

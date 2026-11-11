@@ -1,7 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { AccessService, canOpenSub } from '../../core/access';
 import { manilaDate } from '../../core/residents-api';
-import { Kpi, changeInWords, daysIn, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
+import { Kpi, changeInWords, daysIn, medianDays, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { days, waitDays } from '../../core/service-analytics-api';
@@ -25,6 +25,7 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
   imports: [OverviewFrame, OverviewBlock, BarList, TrendColumns],
   template: `
     <app-overview-frame section="residents" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]">
+      @if (rows()[0].show) {
       <app-overview-block heading="Waiting for verification" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
         caption="Pending Review and Resubmitted now, by how long they have waited" emptyText="No one is waiting for verification." [link]="queueLink()">
         @if (v(); as d) {
@@ -35,9 +36,14 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
 
       <app-overview-block heading="Registered residents over time" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
         caption="New resident accounts per week" emptyText="No one registered in this range.">
-        @if (trend(); as t) { <app-trend-columns caption="New registrations" [bucket]="t.bucket" [points]="t.points" /> }
+        @if (trend(); as t) {
+          <app-trend-columns caption="New registrations" [bucket]="t.bucket" [points]="t.points" />
+          @if (growthLine()) { <p class="muted">{{ growthLine() }}</p> }
+        }
       </app-overview-block>
+      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
+      @if (rows()[1].show) {
       <app-overview-block heading="From sign-up to Digital ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Accounts created in this range, followed through each step">
         <ol class="funnel">
@@ -47,13 +53,16 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
         </ol>
         @if (claimNote()) { <p class="muted">{{ claimNote() }}</p> }
       </app-overview-block>
+      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
+      @if (rows()[2].show) {
       <app-overview-block heading="Registered residents by barangay" subject="Barangay figures" [state]="barangayState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
         caption="Counts only, in your barangays, biggest first" emptyText="No registered residents in your barangays.">
         @if (barangayRows().length === 1) {
           <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ barangayRows()[0].label }}</b> · {{ plural(barangayRows()[0].value, 'registered resident', 'registered residents') }}</p>
         } @else {
-          <app-bar-list caption="Registered residents" unit="residents" [rows]="barangayRows()" [limit]="27" />
+          <app-bar-list caption="Registered residents" unit="residents" [rows]="barangayWith()" [limit]="27" />
+          @if (barangayZero()) { <p class="muted">{{ barangayZero() }} {{ barangayZero() === 1 ? 'barangay' : 'barangays' }}: none</p> }
         }
       </app-overview-block>
 
@@ -61,25 +70,29 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
         [caption]="channelCaption()" emptyText="No registrations in this range.">
         <app-bar-list caption="Registered" unit="people" [rows]="channelRows()" [limit]="4" />
       </app-overview-block>
+      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
+      @if (rows()[3].show) {
       <app-overview-block heading="Age and sex" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="suppression" [wide]="true">
         @if (table(); as t) {
-          <div class="scroll-x"><table class="as-cards">
-            <thead><tr><th>Age</th>@for (c of t.columns; track c) { <th>{{ c }}</th> }<th>All</th></tr></thead>
+          <div class="scroll-x"><table class="age">
+            <thead><tr><th>Age</th>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <th>{{ colWord(c) }}</th> } }<th>All</th></tr></thead>
             <tbody>
               @for (row of t.rows; track row; let i = $index) {
-                <tr><td>{{ row }}</td>@for (c of t.columns; track c; let j = $index) { <td [attr.data-label]="c">{{ t.cells[i][j].display }}</td> }<td data-label="All">{{ t.row_totals[i].display }}</td></tr>
+                <tr><td>{{ band(row) }}</td>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <td>{{ t.cells[i][j].display }}</td> } }<td>{{ t.row_totals[i].display }}</td></tr>
               }
-              <tr><td><b>All ages</b></td>@for (c of t.columns; track c; let j = $index) { <td [attr.data-label]="c">{{ t.column_totals[j].display }}</td> }<td data-label="All"><b>{{ formatCount(t.total) }}</b></td></tr>
+              <tr><td><b>All ages</b></td>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <td>{{ t.column_totals[j].display }}</td> } }<td><b>{{ formatCount(t.total) }}</b></td></tr>
             </tbody>
           </table></div>
+          @if (droppedLine()) { <p class="muted">{{ droppedLine() }}</p> }
           <p class="muted">Age today, in Manila, of registered residents.</p>
         }
       </app-overview-block>
+      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
     </app-overview-frame>
   `,
   styles: `
-    :host { display: block; } td { font-variant-numeric: tabular-nums; }
+    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } table.age td:not(:first-child), table.age th:not(:first-child) { text-align: right; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
     .funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
     .funnel li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
@@ -93,7 +106,15 @@ export class ResidentsOverview {
   protected readonly formatCount = formatCount;
   protected readonly suppression = SUPPRESSION;
   readonly ctl = new OverviewController('residents');
-  readonly r = this.ctl.reader((q, s) => this.api.residents(q, s));
+  // QA2-04: a reply without the figures the page reads is the blocks' error state.
+  readonly r = this.ctl.reader((q, s) => this.api.residents(q, s), {
+    registrations: { registered: 'number', registered_in_range: 'number', by_barangay: 'array', 'by_week.points': 'array' },
+    verification: { waiting: 'number', by_status: 'object', waiting_by_age: 'array', verified_in_range: 'number', 'time_to_verify.n': 'number' },
+    funnel: { signed_up: 'number', submitted_verification: 'number', verified: 'number' },
+    digital_id: { issued: 'number', claimed: 'number', not_recorded: 'number', recorded_since: 'string' },
+    channels: { 'resident_accounts.app': 'number', 'staff_entered_people.walk_in': 'number', 'staff_entered_people.outreach': 'number', 'staff_entered_people.not_recorded': 'number', recorded_since: 'string' },
+    demographics: { 'age_by_sex.rows': 'array', 'age_by_sex.columns': 'array', 'age_by_sex.cells': 'array', 'age_by_sex.row_totals': 'array', 'age_by_sex.column_totals': 'array', 'age_by_sex.total': 'number' },
+  });
   private readonly phone = phoneWidth();
 
   readonly reg = computed(() => sourceFrom(this.r, (d) => d.registrations));
@@ -133,7 +154,7 @@ export class ResidentsOverview {
       const t = v.time_to_verify;
       toVerify.sub = 'Submitted to verified · n=' + t.n;
       if (t.n < MIN_N || t.median_days === null) toVerify.say = 'Too few cases to measure';
-      else toVerify.value = days(t.median_days);
+      else toVerify.value = medianDays(t.median_days);
       toVerify.change = null; // compare=previous carries no n for this median (§1.4)
     }
     const issued = kpi('issued', 'Resident IDs issued', this.ids(), { error: e, value: (d) => d.issued, link: l.ids });
@@ -204,4 +225,24 @@ export class ResidentsOverview {
     return 'Totals now, not filtered by the dates above. Resident accounts are created in the app; Walk-in and Outreach are people staff add to a household' + (c ? ', recorded since ' + manilaDate(c.recorded_since) : '') + '.';
   });
   protected readonly table = computed(() => figuresOf(this.demo())?.age_by_sex ?? null);
+  /** UX-17: a column that is 0 in every row is dropped (a zero can't single anyone out), and said in words. */
+  protected readonly keep = computed(() => {
+    const t = this.table();
+    if (!t) return [];
+    return t.columns.map((c, j) => !(['Prefer not', 'Prefer not to say', 'Not recorded'].includes(c) && t.rows.every((_, i) => t.cells[i][j].display === '0') && t.column_totals[j].display === '0'));
+  });
+  protected readonly droppedLine = computed(() => {
+    const t = this.table();
+    const gone = (t?.columns ?? []).filter((_, j) => !this.keep()[j]).map((c) => this.colWord(c));
+    return gone.length ? 'No one is recorded as ' + gone.join(' or ') + '.' : '';
+  });
+  protected colWord(c: string) { return c === 'Prefer not' ? 'Prefer not to say' : c; }
+  protected band(r: string) { return r === '60+' ? '60 and over' : r.replace('-', '–'); }
+  /** UX-16 */
+  protected readonly barangayWith = computed(() => this.barangayRows().filter((b) => b.value > 0));
+  protected readonly barangayZero = computed(() => this.barangayRows().filter((b) => b.value === 0).length);
+  /** UX-23 */
+  protected readonly growthLine = computed(() => { const t = this.trend(); return t ? seriesLine(t.points, ['new account', 'new accounts'], t.bucket) : ''; });
+  /** UX-20: desktop rows. */
+  protected readonly rows = computed(() => rowRuns([[this.verState(), this.growthState()], [this.funnelState()], [this.barangayState(), this.channelState()], [this.demoState()]]));
 }

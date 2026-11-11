@@ -75,6 +75,9 @@ export class ServiceAnalyticsApi {
   budgets(key: string) {
     return this.api.get<{ service_key: string; item: string; items: ProgrammeBudget[] }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budgets');
   }
+  removeBudget(key: string, periodFrom: string, expectedVersion: number) {
+    return this.api.delete<{ removed: true }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budget', { query: { period_from: periodFrom, expected_version: expectedVersion } });
+  }
   setBudget(key: string, body: { period_from: string; period_to: string; amount_centavos: number; expected_version?: number }) {
     return this.api.put<ProgrammeBudget>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budget', body);
   }

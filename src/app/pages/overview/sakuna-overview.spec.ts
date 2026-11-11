@@ -90,6 +90,9 @@ async function render(over: Partial<Record<'incidents' | 'centres' | 'advisories
 describe('DB-13 Sakuna overview', () => {
   it('shows people checked in and people reported by hand apart, never summed', async () => {
     const { tile, text } = await render();
+    // UX-01: no decision codes or British spellings in what staff read.
+    expect(text).not.toMatch(/Q-d|programme/i);
+    expect(text).not.toContain('server clock');
     expect(tile('People in centres')).toBe('People in centres 982 checked in plus 268 reported by hand, not checked in');
     expect(text).not.toContain('1,250');
   });
@@ -111,7 +114,8 @@ describe('DB-13 Sakuna overview', () => {
 
   it('shows capacity as not in the Desk\'s access, never 0, and leaves the centres block in place with its sentence', async () => {
     const { tile, block, text } = await render({ centres: { ...CENTRES, managed: denied('READINESS_CENTRE_UNASSIGNED') } });
-    expect(tile('Capacity left')).toBe('Capacity left Not in your access');
+    // UX-05: a denial with a reason says why, as the block does.
+    expect(tile('Capacity left')).toBe('Capacity left Not shown No centre is assigned to you for readiness');
     expect(block('Evacuation centres')).toContain('Evacuation centre figures are not shown: no centre is assigned to you for readiness.');
     expect(block('Evacuation centres')).not.toContain('Sample');
     expect(text).not.toContain('of 1,680 approved places');
@@ -140,6 +144,14 @@ describe('DB-13 Sakuna overview', () => {
     expect(r.tile('Active incidents')).toContain('Partial data');
     expect(r.tile('Active incidents')).toContain('At least 7; some records could not be read');
     expect(r.tile('Active incidents')).not.toContain('Up ');
+  });
+
+  it('QA2-06: a partial median with fewer than 5 cases says so; n is never drawn as the median', async () => {
+    const partialCmd = { ...INCIDENTS.command, status: 'partial', reasons: ['X'], complete: false, data: { ...INCIDENTS.command.data, timings: { to_first_dispatch: timing(3, 12) } } };
+    const { tile } = await render({ incidents: { ...INCIDENTS, command: partialCmd } });
+    expect(tile('Median time to dispatch')).toContain('Too few cases to measure');
+    expect(tile('Median time to dispatch')).toContain('Partial data');
+    expect(tile('Median time to dispatch')).not.toMatch(/Median time to dispatch Partial data 3\b/);
   });
 
   it('counts advisories in effect by level across both stores', async () => {

@@ -9,6 +9,8 @@ import { DashboardExtras, UrgentBanner } from '../overview/urgent-banner';
 import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
 import { BarList } from './sakuna-charts';
 import { waitDays } from '../../core/service-analytics-api';
+import { asOfText } from '../../core/overview';
+import { peso } from '../../core/services-api';
 
 export interface DashboardCard { tab: string; key: string; label: string; value: number; oldest_waiting_days?: number | null }
 export interface DashboardSnapshot extends DashboardExtras { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[] }
@@ -24,77 +26,74 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 @Component({
   selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, BarList],
   template: `
-    <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true"
-      desc="Current totals from the connected backend, limited to your assigned access." />
+    <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
+    <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" desc="Work and figures from your sections, limited to your access." />
     <!-- Dashboard redesign DB-41, DB-42 (the Merged board): banner, quick actions, key figures, Needs action, then the charts. -->
-    @if (allowed() && !denied()) {
+    @if (!allowed() || denied()) {
+      <p class="note warn" role="status">Your current access does not include this dashboard. No totals are displayed.</p>
+    } @else {
       <app-urgent-banner [data]="snapshot()" [loading]="loading()" [error]="!!error()" />
       @if (quick().length) {
         <nav class="quick" aria-label="Quick actions">@for (q of quick(); track q.path) { <a class="btn" [routerLink]="q.path">{{ q.label }}</a> }</nav>
       }
-      @if (snapshot() && kpis().length) {
-        <section class="kpis" aria-label="Key figures">
-          @for (k of kpis(); track k.label) {
-            <div class="kpi"><span class="lab">{{ k.label }}</span><b class="val">{{ number(k.value) }}</b>@if (k.sub) { <span class="sub">{{ k.sub }}</span> }
-              @if (k.rise > 0) { <span class="pill tone-gold rise">+{{ number(k.rise) }} since you looked</span> }
-              @if (k.link) { <a class="link" [routerLink]="k.link">{{ k.open }}</a> }</div>
-          }
-        </section>
-      }
-      @if (snapshot()) {
-        <div class="blocks">
-          @if (canQueue()) { <app-needs-action class="wide" /> }
-          @if (hasRequests()) { <app-request-charts /> }
-          @if (openWork().length) {
-            <section class="card stack ow" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2><p class="muted">Each figure counts its own category; they may overlap, so they are not parts of one whole.</p>
-              <app-bar-list caption="Open now" unit="records" [rows]="openWork()" [limit]="3" /></section>
-          }
-        </div>
-      }
-    }
-    <section class="card stack" aria-labelledby="totals-heading" [attr.aria-busy]="loading()">
-      <div class="wrap heading"><h2 id="totals-heading">Current totals</h2>
-        <button type="button" class="btn" (click)="refresh()" [disabled]="loading() || !allowed()">Refresh totals</button>
-      </div>
-      @if (allowed() && !denied() && snapshot()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
-      @if (!allowed() || denied()) {
-        <p class="note warn" role="status">Your current access does not include this dashboard. No totals are displayed.</p>
-      } @else if (loading()) {
+      @if (loading()) {
         <p role="status">Loading current totals…</p>
       } @else if (error()) {
         <p class="note bad" role="alert">{{ error() }}</p>
-        <p>No saved or sample totals are shown. Use Refresh totals to try again.</p>
+        <p class="wrap retry">No saved or sample totals are shown. <button type="button" class="btn small" (click)="refresh()">Try again</button></p>
       } @else if (snapshot(); as data) {
-        <p class="scope">{{ scopeLabel() }}</p>
+        <div class="asof"><p class="muted">Figures as of <time [attr.datetime]="data.generated_at">{{ asOfTime() }}</time>.</p>
+          <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /></div>
+        @if (kpis().length) {
+          <section class="kpis" aria-label="Key figures">
+            @for (k of kpis(); track k.label) {
+              <div class="kpi"><span class="lab">{{ k.label }}</span><b class="val">{{ number(k.value) }}</b>@if (k.sub) { <span class="sub">{{ k.sub }}</span> }
+                @if (k.rise > 0) { <span class="pill tone-gold rise">+{{ number(k.rise) }} since you looked</span> }
+                @if (k.link) { <a class="link" [routerLink]="k.link">{{ k.open }}</a> }</div>
+            }
+          </section>
+        }
         <p class="muted">Each section follows its own assigned access and may cover different barangays.</p>
-        <p class="muted">Snapshot: <time [attr.datetime]="data.generated_at">{{ snapshotTime() }}</time> · Philippine time. The totals update by themselves while this page is open.</p>
+        <p class="muted">Each card counts its own category; categories may overlap.</p>
         @if (access.scopeFilter() !== 'ALL') {
           <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the section totals shown here.</p>
         }
-        @if (!data.cards.length) {
-          <p role="status">No totals are available for your assigned sections.</p>
-        } @else {
-          @for (group of groups(); track group.key) {
-            <section class="stack" [attr.aria-labelledby]="'totals-' + group.key">
-              <h3 [id]="'totals-' + group.key">{{ group.label }}</h3>
-              <div class="totals-grid">
-                @for (card of group.cards; track card.key) {
-                  <div class="total"><dl><dt>{{ card.label }}</dt><dd>{{ number(card.value) }}</dd></dl>
-                    @if (rise(card) > 0) { <span class="pill tone-gold rise">+{{ number(rise(card)) }} since you looked</span> }
-                    @if (cardLink(card); as link) { <a class="link card-link" [routerLink]="link.commands">{{ link.label }}</a> }
-                  </div>
-                }
-              </div>
-              @if (sectionLink(group.key); as link) { <a class="link section-link" [routerLink]="link.commands">{{ link.label }}</a> }
-            </section>
+        <div class="blocks">
+          @if (canQueue()) { <app-needs-action [class]="openWork().length ? 'span-two' : 'span-full'" /> }
+          @if (openWork().length) {
+            <section class="card stack ow span-one" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2><p class="muted">Each figure counts its own category; they may overlap, so they are not parts of one whole.</p>
+              <app-bar-list caption="Open now" unit="records" [rows]="openWork()" [limit]="3" /></section>
           }
-        }
-        <p class="muted">Each card counts its own category; categories may overlap.</p>
+          @if (hasRequests()) { <app-request-charts /> }
+        </div>
+        <!-- Q-63 interim: the old per-section totals, folded at the bottom (UX-11). -->
+        <details class="card all" aria-labelledby="totals-heading">
+          <summary id="totals-heading">All current totals</summary>
+          <p class="scope">{{ scopeLabel() }}</p>
+          @if (!data.cards.length) {
+            <p role="status">No totals are available for your assigned sections.</p>
+          } @else {
+            @for (group of groups(); track group.key) {
+              <section class="stack" [attr.aria-labelledby]="'totals-' + group.key">
+                <h3 [id]="'totals-' + group.key">{{ group.label }}</h3>
+                <div class="totals-grid">
+                  @for (card of group.cards; track card.key) {
+                    <div class="total"><dl><dt>{{ cardLabel(card) }}</dt><dd>{{ cardValue(card) }}</dd></dl>
+                      @if (rise(card) > 0) { <span class="pill tone-gold rise">+{{ number(rise(card)) }} since you looked</span> }
+                      @if (cardLink(card); as link) { <a class="link card-link" [routerLink]="link.commands">{{ link.label }}</a> }
+                    </div>
+                  }
+                </div>
+                @if (sectionLink(group.key); as link) { <a class="link section-link" [routerLink]="link.commands">{{ link.label }}</a> }
+              </section>
+            }
+          }
+        </details>
       }
-    </section>
+    }
     @if (canQueue()) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm);min-width:0}.kpi .lab{font-size:var(--fs-sm);color:var(--slate)}.kpi .val{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(2,minmax(0,1fr))}}.blocks .wide{grid-column:1/-1}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
+  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm);min-width:0}.kpi .lab{font-size:var(--fs-sm);color:var(--slate)}.kpi .val{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks>.span-two{grid-column:span 4}.blocks>.span-one{grid-column:span 2}.blocks>.span-full{grid-column:1/-1}}.asof{display:flex;flex-direction:column;gap:var(--s-1)}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
 })
 export class LiveDashboard {
   private readonly api = inject(ApiClient);
@@ -153,6 +152,15 @@ export class LiveDashboard {
     inject(DestroyRef).onDestroy(() => { this.refresher.stop(); this.clear(); window.removeEventListener('focus', focus); });
   }
   markSeen() { this.seenValues.set(valuesOf(this.snapshot())); }
+  /** UX-11: the time of the figures, in the page's own words (Asia/Manila). */
+  readonly asOfTime = computed(() => { const g = this.snapshot()?.generated_at; return g ? asOfText([g]).replace(/^Figures as of /, '').replace(/\.$/, '') : ''; });
+  /** UX-03: the older-app cards say so, so "Active incidents" above never meets a different "Open incident reports". */
+  cardLabel(card: DashboardCard): string {
+    const own: Record<string, string> = { 'sakuna:new_incidents': 'New reports (older app)', 'sakuna:open_incidents': 'Open reports (older app)', 'payments:paid_today_centavos': 'Collected today' };
+    return own[card.tab + ':' + card.key] ?? card.label;
+  }
+  /** UX-11: money in pesos, never centavos. */
+  cardValue(card: DashboardCard): string { return card.key.endsWith('_centavos') ? peso(card.value) : this.number(card.value); }
   /** DB-42 quick actions, each only with its grant. */
   readonly quick = computed(() => {
     const me = this.access.current();
@@ -180,7 +188,7 @@ export class LiveDashboard {
       tile('Open requests', [c('dokyu', 'open')], (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '), this.link('dokyu', 'request-queue'), 'Open request queue'),
       tile('Open applications', [c('tulong', 'open')], (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '), this.link('tulong', 'applications'), 'Open applications'),
       tile('Mark to Release', [dm, tm], () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '), dm ? this.link('dokyu', 'release-and-pickup') : this.link('tulong', 'payouts'), dm ? 'Open Release & pickup' : 'Open Payouts'),
-      tile('Open incident reports', [cmd, leg], () => [cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' older app' : ''].filter(Boolean).join(' · '), this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'), 'Open incident reports'),
+      tile('Active incidents', [cmd, leg], () => [cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' from the older app' : ''].filter(Boolean).join(' · '), this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'), 'Open incident reports'),
     ].filter((k): k is NonNullable<typeof k> => !!k);
   });
   readonly hasRequests = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue') || canOpenSub(this.access.current(), 'tulong', 'applications'));

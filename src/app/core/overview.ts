@@ -3,7 +3,7 @@ import { describeError } from './api-client';
 import { BARANGAYS } from './barangays';
 import { MONTHS } from './dates';
 import { RegisterSource, sourceReason } from './incident-register-api';
-import { tabByKey } from './nav';
+import { TAB_ITEMS, tabByKey } from './nav';
 import { GROUPED_SUBS } from './sakuna-groups';
 import { duration } from './sakuna-analytics-api';
 import { peso } from './services-api';
@@ -201,7 +201,7 @@ export function blockSentence(state: BlockState, subject: string, src?: Source<u
     case 'denied': return r.some((x) => x !== 'NO_ACCESS') ? subject + ' are not shown: ' + reasons(r.filter((x) => x !== 'NO_ACCESS')) + '.' : subject + ' are not in your access.';
     case 'unavailable': return subject + ' are not available: ' + (reasons(r) || 'the server could not read them') + '.';
     case 'partial': return 'Some records could not be read, so these are lower bounds: ' + (reasons(r) || 'the server did not say which') + '.';
-    case 'error': return ('Could not load ' + lowerFirst(subject) + '. ' + (error === undefined ? '' : describeError(error))).trim();
+    case 'error': return ('Could not load ' + lowerFirst(subject) + '. ' + (error === undefined || error === null ? '' : (error as { code?: string }).code === 'BAD_SHAPE' ? 'The figures arrived in an unexpected form. Try again.' : describeError(error))).trim();
     default: return '';
   }
 }
@@ -235,6 +235,7 @@ export function kpi<T>(key: string, label: string, src: Source<T> | null | undef
   change?: Change | null; link?: Kpi['link']; chips?: string[]; nullAs?: { state: TileState; sub?: string };
 }): Kpi {
   const s = tileState(stateOf(src, { error: o.error }));
+  if (s === 'denied') return deniedTile(key, label, src);
   if (s !== 'ok' && s !== 'partial') return { key, label, state: s, sub: s === 'unavailable' ? reasons(src?.reasons ?? []) : undefined };
   const d = src!.data as T;
   const v = o.value(d);
@@ -376,4 +377,97 @@ export function toWeeks(points: { start: string; count: number }[]): { start: st
 /** A denied source standing in for a whole endpoint the server refused (403): never an error, never a 0. */
 export function deniedSource<T>(code: string): Source<T> {
   return { status: 'denied', reasons: [code], complete: false, checked_at: '', data: null };
+}
+
+// ---------------------------------------------------------------- DB-44 review helpers
+
+const upperFirst = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/**
+ * A denied tile (UX-05). With only NO_ACCESS it reads "Not in your access"; with another reason (for example no
+ * readiness centre assigned) it reads "Not shown" with the reason as its sub-line, as the block sentence does.
+ */
+export function deniedTile(key: string, label: string, src: Source<unknown> | null | undefined): Kpi {
+  const other = (src?.reasons ?? []).filter((r) => r !== 'NO_ACCESS');
+  return other.length ? { key, label, state: 'denied', say: 'Not shown', sub: upperFirst(reasons(other)) } : { key, label, state: 'denied' };
+}
+/** A tile that is plainly out of the person's access (no other reason): UX-20 folds three or more of these into one line. */
+export const plainlyDenied = (k: Kpi) => k.state === 'denied' && !k.say;
+/** "4 more figures are not in your access." */
+export const moreDenied = (n: number) => n + (n === 1 ? ' more figure is' : ' more figures are') + ' not in your access.';
+
+/**
+ * UX-20: rows of blocks where every block is denied collapse into one muted line, and a run of such rows into one line
+ * with the total. Rows of a single block keep their own sentence (a denied block otherwise stays in place, §2).
+ * Returns, per row, whether to draw it and the note to draw in its place (only on the first row of a run).
+ */
+export function rowRuns(rows: BlockState[][]): { show: boolean; note: string }[] {
+  const out = rows.map((r) => ({ show: !(r.length > 1 && r.every((s) => s === 'denied')), note: '' }));
+  for (let i = 0; i < rows.length; i++) {
+    if (out[i].show || (i > 0 && !out[i - 1].show)) continue;
+    let n = 0;
+    for (let j = i; j < rows.length && !out[j].show; j++) n += rows[j].length;
+    out[i].note = moreDenied(n);
+  }
+  return out;
+}
+
+/** Whole pesos for overview tiles and budget rows (UX-32): "₱500,000". Lists and exports keep centavos. */
+export function pesoWhole(centavos: number): string {
+  return '₱' + Math.round(centavos / 100).toLocaleString('en-PH');
+}
+
+/** A day-based median in words (UX-18): under a day it is whole hours, under an hour "Under 1 hour". */
+export function medianDays(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return 'Not available';
+  if (n < 1) {
+    const h = Math.round(n * 24);
+    return h < 1 ? 'Under 1 hour' : h + (h === 1 ? ' hour' : ' hours');
+  }
+  const v = Math.round(n * 10) / 10;
+  return v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (v === 1 ? ' day' : ' days');
+}
+/** A working-day median: 0 is "Same day". */
+export function medianWorkingDays(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return 'Not available';
+  if (n === 0) return 'Same day';
+  return n.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (n === 1 ? ' working day' : ' working days');
+}
+/** "{n} reports in this range; the most in one day was {top}, on {date}." from a series (UX-23). */
+export function seriesLine(points: { start: string; count: number }[], noun: [string, string], bucket: 'day' | 'week', tail = 'in this range'): string {
+  const n = points.reduce((t, p) => t + p.count, 0);
+  if (!n) return '';
+  const top = points.reduce((m, p) => (p.count > m.count ? p : m), points[0]);
+  const when = bucket === 'day' ? 'the most in one day was ' + num(top.count) + ', on ' + rangeText(top.start, top.start) : 'the most in one week was ' + num(top.count);
+  return plural(n, noun[0], noun[1]) + ' ' + tail + '; ' + when + '.';
+}
+
+// ---------------------------------------------------------------- QA2-04: replies in an unexpected form
+
+/** The type each path of a block's data must have: a malformed reply becomes the block's error, never "Loading…". */
+export type Shape = Record<string, 'number' | 'number?' | 'string' | 'array' | 'object'>;
+const STATUSES = ['available', 'partial', 'denied', 'unavailable'];
+const typeOk = (v: unknown, t: Shape[string]) =>
+  t === 'array' ? Array.isArray(v) : t === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : t === 'number?' ? v === null || (typeof v === 'number' && Number.isFinite(v)) : t === 'number' ? typeof v === 'number' && Number.isFinite(v) : typeof v === t;
+/** What is wrong with a reply, or '' when every listed block and figure has its expected form. */
+export function shapeProblem(reply: unknown, blocks: Record<string, Shape>): string {
+  if (!reply || typeof reply !== 'object') return 'no reply body';
+  for (const [key, shape] of Object.entries(blocks)) {
+    const b = (reply as Record<string, unknown>)[key] as { status?: unknown; data?: unknown } | undefined;
+    if (!b || typeof b !== 'object' || !STATUSES.includes(b.status as string)) return key + ' is missing';
+    if (b.status !== 'available' && b.status !== 'partial') continue;
+    if (!b.data || typeof b.data !== 'object') return key + ' has no figures';
+    for (const [path, t] of Object.entries(shape)) {
+      const v = path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), b.data);
+      if (!typeOk(v, t)) return key + '.' + path;
+    }
+  }
+  return '';
+}
+export const BAD_SHAPE = 'BAD_SHAPE';
+
+/** QA2-21: the person can view every built-in service of the tab (then "Covers the N … in your access" adds nothing). */
+export function seesAllItems(p: Person, tab: 'dokyu' | 'tulong'): boolean {
+  if (p.superAdmin) return true;
+  const items = (TAB_ITEMS[tab] ?? []).flatMap((g) => g.items);
+  return items.every((i) => p.tabs[tab]?.items[i]?.includes('View'));
 }

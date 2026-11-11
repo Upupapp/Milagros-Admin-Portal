@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { Kpi, changeInWords, figuresOf, formatCount, isAre, kpi, plural, rangeText, sentence, summaryOf, wasWere } from '../../core/overview';
+import { seesAllItems } from '../../core/overview';
+import { Kpi, changeInWords, medianDays, pesoWhole, rowRuns, figuresOf, formatCount, isAre, kpi, plural, rangeText, sentence, summaryOf, wasWere } from '../../core/overview';
 import { ServiceAnalyticsApi, days } from '../../core/service-analytics-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
@@ -23,16 +23,33 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
  */
 @Component({
   selector: 'app-tulong-overview',
-  imports: [OverviewFrame, OverviewBlock, BarList, StageStrip, RouterLink],
+  imports: [OverviewFrame, OverviewBlock, BarList, StageStrip],
   template: `
     <app-overview-frame section="tulong" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]">
+      @if (rows()[0].show) {
       <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Open applications now, by stored status, in workflow order" emptyText="No open applications." [notes]="scopeNote()">
         @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Open applications by stage" /> }
       </app-overview-block>
+      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
-      <app-overview-block heading="Decisions" subject="Application figures" [state]="decisionState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
-        caption="Every application in your access, by its stored status now" emptyText="No applications filed in this range.">
+      @if (rows()[1].show) {
+      <app-overview-block heading="Budget by program" span="two" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
+        caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" emptyText="No budget entered for any program." [link]="budgetLink()">
+        <div class="scroll-x"><table class="as-cards">
+          <thead><tr><th>Program</th><th>Budget period</th><th>Budget</th><th>Cash released</th><th>Set aside</th><th>Remaining</th><th>Released of budget</th></tr></thead>
+          <tbody>@for (b of budgetedRows(); track b.key) {
+            <tr><td>{{ b.name }}</td><td data-label="Budget period">{{ b.x.period }}</td><td data-label="Budget">{{ b.x.amount }}</td><td data-label="Cash released">{{ b.x.released }}</td>
+              <td data-label="Set aside">{{ b.x.setAside }}</td><td data-label="Remaining">{{ b.x.remaining }}</td>
+              <td data-label="Released of budget"><span class="track meter" role="img" [attr.aria-label]="b.x.released + ' released of ' + b.x.amount"><span [style.width.%]="b.x.pct"></span></span></td></tr>
+          }</tbody>
+        </table></div>
+        @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.</p> }
+        <p class="muted">Set-aside amounts aren't recorded, so Remaining doesn't subtract approved applications.</p>
+      </app-overview-block>
+
+      <app-overview-block heading="Applications by status" span="one" subject="Application figures" [state]="decisionState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
+        caption="All applications in your access, by status now; not filtered by the dates above." emptyText="No applications in your access.">
         <div class="bar" role="img" [attr.aria-label]="barLabel()">
           @for (p of outcome(); track p.label) { @if (p.pct > 0) { <span [style.width.%]="p.pct" [style.background]="p.tone" [title]="p.label + ': ' + p.value"></span> } }
         </div>
@@ -41,30 +58,9 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         </table>
         @if (decided(); as dd) { <p class="muted">Decided in this range: {{ dd.approved }} Approved · {{ dd.rejected }} Rejected.</p> }
       </app-overview-block>
+      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
-      <app-overview-block heading="Budget by program" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Optional budgets entered by programme managers (Q-49) · each counts within its own period, not the dates above">
-        <ul class="budgets">
-          @for (b of budgetRows(); track b.key) {
-            <li>
-              <b>{{ b.name }}</b>
-              @if (b.budget; as x) {
-                <span class="muted">Budget period {{ x.period }}; not filtered by the dates above.</span>
-                <dl class="kv">
-                  <div><dt>Budget</dt><dd>{{ x.amount }}</dd></div><div><dt>Cash released</dt><dd>{{ x.released }}</dd></div>
-                  <div><dt>Set aside</dt><dd>{{ x.setAside }}</dd></div><div><dt>Remaining</dt><dd>{{ x.remaining }}</dd></div>
-                </dl>
-                <span class="track" role="img" [attr.aria-label]="x.released + ' released of ' + x.amount"><span [style.width.%]="x.pct"></span></span>
-              } @else {
-                <span>No budget entered for this program.</span>
-                @if (b.manage) { <a [routerLink]="['/services', b.key]">Enter a budget</a> }
-              }
-            </li>
-          }
-        </ul>
-        <p class="muted">Set-aside amounts aren't recorded, so Remaining doesn't subtract approved applications.</p>
-      </app-overview-block>
-
+      @if (rows()[2].show) {
       <app-overview-block heading="Who received assistance" subject="Class figures" [state]="classState()" [source]="classesSrc()" [error]="r.error()" (retry)="r.retry()"
         caption="Approved applicants in this range, by the classes on their resident profile" emptyText="No approved applications in this range."
         footnote="A person may be in more than one class, so these don't add up to the total.">
@@ -81,10 +77,11 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
           <tbody>@for (w of waitRows(); track w.id) { <tr><td>{{ w.reference_no }}</td><td data-label="Program">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
         </table></div> }
       </app-overview-block>
+      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
   styles: `
-    :host { display: block; } td { font-variant-numeric: tabular-nums; } .line { font-size: var(--fs-sm); } .line b { font-weight: 500; }
+    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } .meter { display: block; min-width: calc(var(--s-8) * 2); } .line { font-size: var(--fs-sm); } .line b { font-weight: 500; }
     .bar { display: flex; height: var(--s-4); border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
     .sw { display: inline-block; width: var(--s-3); height: var(--s-3); border-radius: var(--r-sm); vertical-align: middle; }
     .budgets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
@@ -97,7 +94,11 @@ export class TulongOverview {
   private readonly access = inject(AccessService);
   private readonly known = signal<{ value: string; label: string }[]>([]);
   readonly ctl = new OverviewController('tulong', { apiSectionKey: 'service_key' });
-  readonly r = this.ctl.reader((q, s) => this.api.get('tulong', q, s));
+  // QA2-04: a reply without the figures the page reads is the blocks' error state.
+  readonly r = this.ctl.reader((q, s) => this.api.get('tulong', q, s), {
+    queue: { open: 'number', total: 'number', by_status: 'object', stages: 'array', services: 'array', filed_in_range: 'number', 'filed_trend.points': 'array', 'decided_in_range.total': 'number', 'time_to_decide.n': 'number', released_in_range: 'number', 'turnaround.n': 'number', 'turnaround.distribution_working_days': 'array' }, pickup: { waiting: 'number', oldest: 'array' },
+    cash: { cash_released_centavos: 'number', cash_payouts_without_amount: 'number' }, classes: { approved_applicants: 'number', by_class: 'object', with_none_of_these: 'number' }, budgets: { programmes: 'array' },
+  });
   private readonly phone = phoneWidth();
   protected d = (n: number) => days(n);
 
@@ -120,12 +121,13 @@ export class TulongOverview {
   protected readonly q = computed(() => figuresOf(this.queue()));
   readonly openState = computed(() => stateFrom(this.r, this.queue(), (d) => d.open === 0));
   readonly decisionState = computed(() => stateFrom(this.r, this.queue(), (d) => d.total === 0));
-  readonly budgetState = computed(() => stateFrom(this.r, this.budgetsSrc(), (d) => d.programmes.length === 0));
+  readonly budgetState = computed(() => stateFrom(this.r, this.budgetsSrc(), (d) => !d.programmes.some((p) => p.budget)));
   readonly classState = computed(() => stateFrom(this.r, this.classesSrc(), (d) => d.approved_applicants === 0));
   /** Waiting for release is Approved (not yet marked) plus Mark to Release, as the KPI counts it. */
   readonly waitState = computed(() => stateFrom(this.r, this.pickup(), (d) => d.waiting === 0 && !this.approvedWaiting()));
   protected readonly approvedWaiting = computed(() => { const s = this.q()?.stages.find((x) => x.status === 'Approved'); return s && s.open ? s : null; });
-  readonly scopeNote = computed(() => (this.access.current().superAdmin ? [] : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'program', 'programs') + ' in your access.']));
+  /** QA2-21: said only when the person can view some of the section's services, not all of them. */
+  readonly scopeNote = computed(() => (seesAllItems(this.access.current(), 'tulong') ? [] : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'program', 'programs') + ' in your access.']));
   protected readonly decided = computed(() => this.q()?.decided_in_range ?? null);
 
   private readonly list = computed(() => {
@@ -152,14 +154,14 @@ export class TulongOverview {
     const decided = kpi('decided', 'Decided', this.queue(), { error: e, value: (d) => d.decided_in_range.total, sub: () => 'Approved or Rejected in range',
       change: q ? changeInWords(q.decided_in_range.total, previous(a, 'queue', 'decided_in_range.total'), { kind: 'count', words: w }) : null, link: l.apps?.() ?? null });
     const c = figuresOf(this.cash());
-    const cash = kpi('cash', 'Cash released', this.cash(), { error: e, value: (d) => d.cash_released_centavos, format: (n) => peso(n), sub: () => 'Cash payouts in range; goods and services have no peso value',
+    const cash = kpi('cash', 'Cash released', this.cash(), { error: e, value: (d) => d.cash_released_centavos, format: (n) => pesoWhole(n), sub: (d) => 'Cash payouts in range; goods and services have no peso value' + (d.cash_payouts_without_amount ? ' · ' + plural(d.cash_payouts_without_amount, 'cash payout has', 'cash payouts have') + ' no amount recorded' : ''),
       change: c ? changeInWords(c.cash_released_centavos, previous(a, 'cash', 'cash_released_centavos'), { kind: 'peso', words: w }) : null, link: l.payouts });
     const decide = kpi('decide', 'Median days to decide', this.queue(), { error: e, value: (d) => d.time_to_decide.n });
     if (q && (decide.state === 'ok' || decide.state === 'partial')) {
       const t = q.time_to_decide;
       decide.sub = 'Application to first decision · n=' + t.n;
       if (t.n < MIN_N || t.median_days === null) decide.say = 'Too few cases to measure';
-      else decide.value = days(t.median_days);
+      else decide.value = medianDays(t.median_days);
       decide.change = null; // compare=previous carries no n for this median, so no change line (§1.4)
     }
     const waiting = kpi('waiting', 'Waiting for release', this.queue(), { error: e, value: (d) => (d.by_status['Approved'] ?? 0) + (d.by_status['Mark to Release'] ?? 0), sub: () => 'Approved or Mark to Release', link: l.payouts });
@@ -171,7 +173,7 @@ export class TulongOverview {
     else {
       const amount = u.set.reduce((n, p) => n + p.budget!.amount_centavos, 0), released = u.set.reduce((n, p) => n + p.budget!.cash_released_centavos, 0);
       budget = { key: 'budget', label: 'Budget used', state: bs === 'partial' ? 'partial' : 'ok', value: amount ? Math.round((released / amount) * 100) + '%' : '0%',
-        sub: peso(released) + ' of ' + peso(amount) + ' · ' + u.set.length + ' of ' + u.total + ' programs have a budget' };
+        sub: pesoWhole(released) + ' of ' + pesoWhole(amount) + ' · ' + u.set.length + ' of ' + u.total + ' programs have a budget' };
     }
     return [open, decided, cash, decide, waiting, budget];
   });
@@ -209,15 +211,22 @@ export class TulongOverview {
       return {
         key: p.service_key, name: p.item, manage: me.superAdmin || can(me, 'tulong', p.item, 'Approve'),
         budget: b ? {
-          period: rangeText(b.period.from, b.period.to), amount: peso(b.amount_centavos),
-          released: peso(b.cash_released_centavos) + (b.cash_released_scope === 'your_barangays' ? ' (your barangays)' : ''),
-          setAside: b.set_aside_centavos === null ? 'Not recorded' : peso(b.set_aside_centavos),
-          remaining: b.remaining_centavos === null ? (b.remaining_reason === 'SCOPED_TO_BARANGAYS' ? 'Shown to LGU-wide staff only' : 'Not recorded') : peso(b.remaining_centavos),
+          period: rangeText(b.period.from, b.period.to), amount: pesoWhole(b.amount_centavos),
+          released: pesoWhole(b.cash_released_centavos) + (b.cash_released_scope === 'your_barangays' ? ' (your barangays)' : ''),
+          setAside: b.set_aside_centavos === null ? 'Not recorded' : pesoWhole(b.set_aside_centavos),
+          remaining: b.remaining_centavos === null ? (b.remaining_reason === 'SCOPED_TO_BARANGAYS' ? 'Shown to LGU-wide staff only' : 'Not recorded') : pesoWhole(b.remaining_centavos),
           pct: b.amount_centavos ? Math.min(100, (b.cash_released_centavos / b.amount_centavos) * 100) : 0,
         } : null,
       };
     });
   });
+  /** UX-14a: programs with a budget as rows; the rest in one line. */
+  protected readonly budgetedRows = computed(() => this.budgetRows().filter((b) => !!b.budget).map((b) => ({ ...b, x: b.budget! })));
+  protected readonly unbudgeted = computed(() => this.budgetRows().filter((b) => !b.budget).map((b) => b.name));
+  protected readonly budgetLink = computed(() => (this.budgetRows().some((b) => b.manage) && canOpenSub(this.access.current(), 'tulong', 'programs') ? { label: 'Enter a budget', path: '/tulong/programs' } : null));
+  /** UX-20: desktop rows. */
+  protected readonly rows = computed(() => rowRuns([[this.openState()], [this.budgetState(), this.decisionState()], [this.classState(), this.waitState()]]));
+  protected readonly plural = plural;
   protected readonly waitRows = computed(() => (figuresOf(this.pickup())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
   protected readonly waitMore = computed(() => Math.max(0, (figuresOf(this.pickup())?.waiting ?? 0) - this.waitRows().length));
 }

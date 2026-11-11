@@ -4,6 +4,8 @@ import { manilaDate } from '../../core/residents-api';
 import { ProcessingDays, ProgrammeBudget, ServiceAnalyticsApi } from '../../core/service-analytics-api';
 import { peso } from '../../core/services-api';
 
+/** The server's limit, in centavos (₱10,000,000,000). */
+const MAX_CENTAVOS = 1_000_000_000_000;
 const LABELS = { processing_days_max: 'Processing time (working days)', amount_centavos: 'Amount (₱)', period_from: 'From', period_to: 'To' };
 
 /**
@@ -33,7 +35,7 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
         <p class="muted">Optional. Shown on the Tulong overview as the budget, the cash released in its period and what remains. Set-aside amounts aren't stored.</p>
         @if (budgets(); as list) {
           @if (!list.length) { <p>No budget entered for this program.</p> }
-          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}</li> }</ul>
+          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }} <button type="button" class="btn small danger" [disabled]="busy()" (click)="removeBudget(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
         }
         <div class="wrap row">
           <label class="field">Amount (₱)<input type="number" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
@@ -93,9 +95,21 @@ export class ServiceTargets {
       this.done.set(n === null ? 'Processing time cleared.' : 'Processing time saved: ' + n + (n === 1 ? ' working day.' : ' working days.'));
     } catch (e) { this.pdError.set(describeError(e, LABELS)); } finally { this.busy.set(false); }
   }
+  /** A budget entered by mistake (DELETE …/budget, audited on the server). */
+  async removeBudget(b: ProgrammeBudget) {
+    this.busy.set(true); this.bdError.set(''); this.done.set('');
+    try {
+      await this.api.removeBudget(this.key(), b.period.from, b.version);
+      this.budgets.set((await this.api.budgets(this.key())).items);
+      this.done.set('Budget removed for ' + this.range(b) + '.');
+    } catch (e) { this.bdError.set(describeError(e, LABELS)); } finally { this.busy.set(false); }
+  }
   async saveBudget() {
-    const pesos = Number(this.amount());
-    if (!(pesos > 0)) { this.bdError.set('Enter an amount above ₱0.'); return; }
+    const raw = this.amount().trim();
+    const pesos = Number(raw);
+    if (Number.isFinite(pesos) && Math.round(pesos * 100) > MAX_CENTAVOS) { this.bdError.set('Enter ₱10,000,000,000 or less.'); return; }
+    if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(pesos > 0)) { this.bdError.set(raw && /^\d+\.\d{3,}$/.test(raw) ? 'Enter the amount in pesos and centavos, with at most two decimals.' : 'Enter an amount above ₱0.'); return; }
+    if (Math.round(pesos * 100) > MAX_CENTAVOS) { this.bdError.set('Enter ₱10,000,000,000 or less.'); return; }
     if (!this.from() || !this.to() || this.from() > this.to()) { this.bdError.set('Choose a start date on or before the end date.'); return; }
     const same = this.budgets()?.find((b) => b.period.from === this.from());
     this.busy.set(true); this.bdError.set(''); this.done.set('');

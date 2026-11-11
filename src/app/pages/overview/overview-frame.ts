@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
-  FIXED_SUMMARY, FOOTER_NOTE, Kpi, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem,
+  FIXED_SUMMARY, FOOTER_NOTE, Kpi, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem,
 } from '../../core/overview';
 import { sakunaEntries } from '../../core/sakuna-groups';
 import { refreshEvery } from '../live/live-refresh';
@@ -24,15 +24,15 @@ export interface SectionFilter { label: string; all: string; options: { value: s
   imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
-      [action]="canExport() ? 'Export' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()" />
+      [action]="canExport() ? 'Export' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
+      @if (testPayments()) {
+        <p afterBanner class="sample-bar" role="note"><b>Test payments only.</b> Live payments are not switched on, so every figure here comes from test payments.</p>
+      }
+    </app-page-frame>
     @if (exporting() && canExport()) {
       <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" [range]="ctl().filters()" (closed)="closeExport()" />
     }
-    <!-- Q-56: who may export Dokyu, Tulong and Payments overviews is not decided; the server refuses it (EXPORT_POLICY_PENDING). -->
-    @if (exportPending()) { <p class="muted">Export: Export permission not decided yet.</p> }
-    @if (testPayments()) {
-      <p class="sample-bar" role="note"><b>Test payments only.</b> Live payments are not switched on, so every figure here comes from test payments.</p>
-    }
+    <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
     <form class="filters" role="search" aria-label="Filter the overview" (submit)="$event.preventDefault()">
       <label class="f">Dates
         <select [value]="ctl().filters().preset" (change)="preset($any($event.target).value)">
@@ -64,12 +64,13 @@ export interface SectionFilter { label: string; all: string; options: { value: s
     </form>
     <p class="muted">{{ ctl().rangeLine() }}</p>
     @if (customProblem()) { <p class="note bad" role="alert">{{ customProblem() }}</p> }
+    @if (ctl().addressProblem() && !customProblem()) { <p class="note warn" role="status">{{ ctl().addressProblem() }}</p> }
     <p class="muted">{{ refreshLine() }}</p>
     <p class="sr-only" role="status" aria-live="polite">{{ ctl().announce() }}</p>
 
     @if (kpis().length) {
-      <section class="kpis" aria-label="Key figures" [style.--cols]="kpis().length">
-        @for (k of kpis(); track k.key) {
+      <section class="kpis" aria-label="Key figures" [style.--cols]="kpiCols()">
+        @for (k of shownKpis(); track k.key) {
           @if (k.link && (k.state === 'ok' || k.state === 'partial')) {
             <a class="tile lift" [routerLink]="k.link.path" [queryParams]="k.link.query ?? null"><ng-container *ngTemplateOutlet="tile; context: { $implicit: k }" /></a>
           } @else {
@@ -78,22 +79,23 @@ export interface SectionFilter { label: string; all: string; options: { value: s
         }
       </section>
     }
+    @if (foldedKpis()) { <p class="muted">{{ foldedKpis() }}</p> }
     <ng-template #tile let-k>
       <span class="lab">{{ k.label }}@for (c of k.chips ?? []; track c) { <span class="pill plain tone-slate">{{ c }}</span> }@if (k.state === 'partial') { <span class="pill tone-gold">Partial data</span> }</span>
       @switch (k.state) {
         @case ('ok') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
-        @case ('partial') { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> }
+        @case ('partial') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
         @case ('loading') { <span class="say">Loading…</span> }
-        @case ('denied') { <span class="say">Not in your access</span> }
+        @case ('denied') { <span class="say">{{ k.say || 'Not in your access' }}</span> }
         @case ('unavailable') { <span class="say">Not available</span> }
         @case ('error') { <span class="say">Could not load</span> }
         @case ('not_recorded') { <span class="say">Not recorded</span> }
       }
-      @if (k.sub && k.state !== 'denied' && k.state !== 'error') { <span class="sub">{{ k.sub }}</span> }
+      @if (k.sub && k.state !== 'error') { <span class="sub">{{ k.sub }}</span> }
       @if (k.change; as c) { <span class="chg" [class]="'chg ' + c.tone"><span aria-hidden="true">{{ c.arrow }}</span> {{ c.text }}</span> }
     </ng-template>
 
-    @if (links().length) {
+    @if (section() === 'sakuna' && links().length) {
       <nav class="links" aria-labelledby="ov-links-h"><span id="ov-links-h" class="muted">Open a section</span>
         @for (l of links(); track l.path) { <a class="btn small" [routerLink]="l.path">{{ l.label }}</a> }
       </nav>
@@ -107,20 +109,22 @@ export interface SectionFilter { label: string; all: string; options: { value: s
     .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-3); }
     .f { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); min-width: 0; }
     .f select, .f input { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
+    .f select:focus-visible, .f input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .fixed { flex-direction: row; align-items: center; min-height: var(--ctl); } .fixed b { color: var(--ink); font-weight: 500; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }
     .tile { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink); text-decoration: none; min-width: 0; }
-    .lab { font-size: var(--fs-sm); color: var(--slate); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); overflow-wrap: anywhere; }
+    .lab { font-size: var(--fs-sm); color: var(--slate); display: flex; align-items: center; gap: var(--s-1); overflow-wrap: anywhere; } .lab .pill { margin-left: auto; flex: none; }
     .val { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .unit { margin-left: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
     .say { font-size: var(--fs-sm); color: var(--text); }
     .sub, .chg { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; } .chg.green { color: var(--green); } .chg.rose { color: var(--rose); }
     .links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
-    @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .f select, .f input { min-height: var(--ctl-lg); width: 100%; } }
   `,
 })
@@ -147,7 +151,12 @@ export class OverviewFrame {
   protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
   protected readonly canExport = computed(() => canExportOverview(this.access.current(), this.section()));
   protected readonly exporting = signal(false);
-  protected readonly exportPending = computed(() => ['dokyu', 'tulong', 'payments'].includes(this.section()));
+  /** UX-20: with three or more tiles plainly out of access, only the readable ones are drawn, then one line. */
+  private readonly denied = computed(() => this.kpis().filter(plainlyDenied));
+  protected readonly shownKpis = computed(() => (this.denied().length >= 3 ? this.kpis().filter((k) => !plainlyDenied(k)) : this.kpis()));
+  /** A few readable tiles keep tile width (at least three columns), not one stretched tile. */
+  protected readonly kpiCols = computed(() => Math.max(3, this.shownKpis().length));
+  protected readonly foldedKpis = computed(() => (this.denied().length >= 3 ? moreDenied(this.denied().length) : ''));
   protected readonly queryFn = () => this.ctl().apiQuery();
 
   /** The custom range being typed, and whether "Custom" is picked before a valid range exists. */

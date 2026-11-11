@@ -184,5 +184,12 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
   table.as-cards tbody tr { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) 0; }
   table.as-cards td { display: flex; justify-content: space-between; gap: var(--s-2); padding: 0 var(--s-1); }
   table.as-cards td::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); }
-  table.as-cards td:first-child { font-weight: 500; } table.as-cards td:first-child::before { content: none; }
+  table.as-cards td:first-child { font-weight: 500; justify-content: flex-start; } table.as-cards td:first-child::before { content: none; }
 }
+
+/* Touch targets (spec §3.10): under a coarse pointer, disclosure summaries and stand-alone links reach the touch size. */
+@media (pointer: coarse) {
+  main details > summary { line-height: var(--ctl-sm); }
+  main a.link, main a.open { display: inline-flex; align-items: center; min-height: var(--ctl-sm); }
+}
+@media (pointer: coarse) { main td a { display: inline-flex; align-items: center; min-height: var(--ctl-sm); } }

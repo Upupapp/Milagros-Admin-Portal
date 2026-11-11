@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccessService, canOpenSub } from '../../core/access';
-import { Kpi, changeInWords, daysIn, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
+import { seesAllItems } from '../../core/overview';
+import { Kpi, changeInWords, daysIn, medianWorkingDays, pesoWhole, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
 import { ServiceAnalyticsApi, ServiceRowFigures, days, releaseBuckets } from '../../core/service-analytics-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
@@ -23,23 +24,26 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
   imports: [OverviewFrame, OverviewBlock, BarList, TrendColumns, StageStrip],
   template: `
     <app-overview-frame section="dokyu" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="serviceFilter()" [generated]="[r.data()?.generated_at]">
+      @if (rows()[0].show) {
       <app-overview-block heading="Where open requests are" subject="Request figures" [state]="queueState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Open requests now, by stored status, in workflow order" [notes]="scopeNote()">
         @if (q(); as d) { <app-stage-strip [stages]="d.stages" /> }
       </app-overview-block>
+      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
-      <app-overview-block heading="How each document service is doing" subject="Service figures" [state]="serviceState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
+      @if (rows()[1].show) {
+      <app-overview-block heading="How each document service is doing" span="two" subject="Service figures" [state]="serviceState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
         [caption]="workingDays" emptyText="No requests for these services in this range.">
         <div class="scroll-x"><table class="as-cards">
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
           <tbody>@for (s of serviceRows(); track s.key) {
-            <tr><td>{{ s.name }}</td><td data-label="Open">{{ s.open }}</td><td data-label="Median to release">{{ s.median }}</td><td data-label="Published time">{{ s.target }}</td>
-              <td data-label="Within published time">@if (s.chip) { <span class="pill plain" [class]="'pill plain ' + s.chipTone">{{ s.chip }}</span> } {{ s.within }}</td><td data-label="Waiting on papers">{{ s.flags }}</td></tr>
+            <tr><td>{{ s.name }}</td><td data-label="Open">{{ s.open }}</td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
+              <td data-label="Within published time" [class.na]="!s.within && !s.chip">@if (s.chip) { <span class="pill plain" [class]="'pill plain ' + s.chipTone">{{ s.chip }}</span> } {{ s.within }}</td><td data-label="Waiting on papers">{{ s.flags }}</td></tr>
           }</tbody>
         </table></div>
       </app-overview-block>
 
-      <app-overview-block heading="Mark to Release, waiting for pickup" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="Mark to Release, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Oldest first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
         <div class="scroll-x"><table class="as-cards">
           <thead><tr><th>Reference</th><th>Document service</th><th>Barangay</th><th>Days waiting</th></tr></thead>
@@ -47,18 +51,25 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
         </table></div>
         @if (pickupMore()) { <p class="muted">{{ pickupMore() }} more on Release & pickup.</p> }
       </app-overview-block>
+      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
-      <app-overview-block heading="Requests by day" subject="Request figures" [state]="filedState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" emptyText="No requests filed in this range.">
-        @if (trend(); as t) { <app-trend-columns caption="Requests filed" [bucket]="t.bucket" [points]="t.points" /> }
+      @if (rows()[2].show) {
+      <app-overview-block heading="Requests by day" span="one" subject="Request figures" [state]="filedState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" emptyText="No requests filed in this range.">
+        @if (trend(); as t) {
+          <app-trend-columns caption="Requests filed" [bucket]="t.bucket" [points]="t.points" />
+          @if (filedLine()) { <p class="muted">{{ filedLine() }}</p> }
+        }
       </app-overview-block>
 
-      <app-overview-block heading="How long releases take" subject="Release figures" [state]="releaseState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [caption]="workingDays"
+      <app-overview-block heading="How long releases take" span="two" subject="Release figures" [state]="releaseState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [caption]="workingDays"
         emptyText="Nothing was released in this range.">
         <app-bar-list caption="Request to Released" unit="releases" [rows]="buckets()" [limit]="8" />
       </app-overview-block>
+      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
-  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); }`,
+  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } .rowfold { grid-column: 1 / -1; }
+    @media (max-width: 480px) { td.na { display: none !important; } }`,
 })
 export class DokyuOverview {
   private readonly api = inject(ServiceAnalyticsApi);
@@ -67,7 +78,8 @@ export class DokyuOverview {
   /** Services seen in an unfiltered reply: the section filter lists the person's own services. */
   private readonly known = signal<{ value: string; label: string }[]>([]);
   readonly ctl = new OverviewController('dokyu', { apiSectionKey: 'service_key' });
-  readonly r = this.ctl.reader((q, s) => this.api.get('dokyu', q, s));
+  // QA2-04: a reply without the figures the page reads is the blocks' error state.
+  readonly r = this.ctl.reader((q, s) => this.api.get('dokyu', q, s), { queue: { open: 'number', total: 'number', by_status: 'object', stages: 'array', services: 'array', filed_in_range: 'number', 'filed_trend.points': 'array', 'decided_in_range.total': 'number', 'time_to_decide.n': 'number', released_in_range: 'number', 'turnaround.n': 'number', 'turnaround.distribution_working_days': 'array' }, pickup: { waiting: 'number', oldest: 'array' }, fees: { net_centavos: 'number' } });
   private readonly phone = phoneWidth();
   protected d = (n: number) => days(n);
 
@@ -91,7 +103,8 @@ export class DokyuOverview {
   readonly pickupState = computed(() => stateFrom(this.r, this.pickup(), (d) => d.waiting === 0));
   readonly filedState = computed(() => stateFrom(this.r, this.queue(), (d) => d.filed_in_range === 0));
   readonly releaseState = computed(() => stateFrom(this.r, this.queue(), (d) => d.released_in_range === 0));
-  readonly scopeNote = computed(() => (this.access.current().superAdmin ? [] : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'document service', 'document services') + ' in your access.']));
+  /** QA2-21: said only when the person can view some of the section's services, not all of them. */
+  readonly scopeNote = computed(() => (seesAllItems(this.access.current(), 'dokyu') ? [] : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'document service', 'document services') + ' in your access.']));
 
   private readonly list = computed(() => {
     const f = this.ctl.filters(), me = this.access.current();
@@ -99,7 +112,7 @@ export class DokyuOverview {
     return {
       queue: canOpenSub(me, 'dokyu', 'request-queue') ? (status?: string) => ({ path: '/dokyu/request-queue', query: status ? { ...base, status } : base }) : null,
       pickup: canOpenSub(me, 'dokyu', 'release-and-pickup') ? { path: '/dokyu/release-and-pickup' } : null,
-      payments: canOpenSub(me, 'payments', 'transactions') ? { path: '/payments/transactions', query: { from: f.from, to: f.to, status: 'paid' } } : null,
+      payments: canOpenSub(me, 'payments', 'transactions') ? { path: '/payments/transactions', query: { from: f.from, to: f.to, status: 'paid', ...(f.barangay ? { barangay: f.barangay } : {}) } } : null,
     };
   });
   protected readonly pickupLink = computed(() => (this.list().pickup ? { label: 'Open Release & pickup', path: '/dokyu/release-and-pickup' } : null));
@@ -116,13 +129,15 @@ export class DokyuOverview {
       const t = q.turnaround;
       turn.sub = 'Request to Released · n=' + t.n;
       if (t.n < MIN_N || t.median_working_days === null) turn.say = 'Too few cases to measure';
-      else turn.value = days(t.median_working_days, 'working days');
+      else turn.value = medianWorkingDays(t.median_working_days);
       turn.change = null; // compare=previous carries no n for turnaround, so no change line (§1.4: medians need n ≥ 5 in both)
     }
     const within = kpi('within', 'Within published time', this.queue(), { error: e, value: (d) => (d.within_published_time && d.within_published_time.n ? Math.round((d.within_published_time.count / d.within_published_time.n) * 100) : null),
       format: (n) => n + '%', sub: (d) => d.services.filter((x) => x.target_working_days !== null).length + ' of ' + d.services.length + ' services have a published time',
-      nullAs: { state: 'not_recorded', sub: q?.services.some((x) => x.target_working_days !== null) ? 'No release of a service with a published time in this range' : 'No published processing times entered' } });
-    const fees = kpi('fees', 'Fees collected', this.fees(), { error: e, value: (d) => d.net_centavos, format: (n) => peso(n), sub: () => 'Paid, net of refunds', chips: ['Test data'],
+      nullAs: { state: 'not_recorded', sub: 'No published processing times entered' } });
+    const withTime = q?.services.filter((x) => x.target_working_days !== null).length ?? 0;
+    if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'No release in this range for a service with a published time · ' + withTime + ' of ' + q.services.length + ' services have one' });
+    const fees = kpi('fees', 'Fees collected', this.fees(), { error: e, value: (d) => d.net_centavos, format: (n) => pesoWhole(n), sub: () => 'Paid, net of refunds', chips: ['Test data'],
       change: figuresOf(this.fees()) ? changeInWords(figuresOf(this.fees())!.net_centavos, previous(a, 'fees', 'net_centavos'), { kind: 'peso', words: w }) : null, link: l.payments });
     return [open, released, mtr, turn, within, fees];
   });
@@ -160,7 +175,7 @@ export class DokyuOverview {
       target: s.target_working_days === null ? 'Not entered' : days(s.target_working_days, 'working days'),
       chip: measured ? (s.median_working_days! <= s.target_working_days! ? 'Within published time' : 'Over published time') : '',
       chipTone: measured ? (s.median_working_days! <= s.target_working_days! ? 'tone-green' : 'tone-rose') : '',
-      within: share === null ? (s.target_working_days === null ? '' : 'No release measured') : share + '% within',
+      within: share === null ? 'Not measured' : share + '% within',
     };
   }
   protected readonly pickupRows = computed(() => (figuresOf(this.pickup())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
@@ -172,4 +187,8 @@ export class DokyuOverview {
     return weekly ? { bucket: 'week' as const, points: toWeeks(t.points) } : t;
   });
   protected readonly buckets = computed(() => releaseBuckets(this.q()?.turnaround.distribution_working_days ?? []));
+  /** UX-20: desktop rows; a row whose every block is denied folds into one line. */
+  protected readonly rows = computed(() => rowRuns([[this.queueState()], [this.serviceState(), this.pickupState()], [this.filedState(), this.releaseState()]]));
+  /** UX-23 */
+  protected readonly filedLine = computed(() => { const t = this.trend(); return t ? seriesLine(t.points, ['request filed', 'requests filed'], t.bucket) : ''; });
 }

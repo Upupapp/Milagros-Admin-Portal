@@ -12,7 +12,7 @@ let nextId = 0;
 @Component({
   selector: 'app-overview-block',
   imports: [RouterLink],
-  host: { '[class.wide]': 'wide()' },
+  host: { '[class]': 'spanClass()' },
   template: `
     <section class="card blk" [attr.aria-labelledby]="id" [attr.aria-busy]="state() === 'loading' ? 'true' : null">
       <div class="head">
@@ -20,7 +20,8 @@ let nextId = 0;
         @if (state() === 'partial') { <span class="pill tone-gold">Partial data</span> }
         @if (state() === 'ok' || state() === 'partial') { @for (c of chips(); track c) { <span class="pill plain tone-slate">{{ c }}</span> } }
       </div>
-      @if (caption()) { <p class="muted">{{ caption() }}</p> }
+      <!-- UX-22: the caption describes figures, so it shows only with them (or with the empty sentence). -->
+      @if (caption() && (state() === 'ok' || state() === 'partial' || state() === 'empty')) { <p class="muted">{{ caption() }}</p> }
       @switch (state()) {
         @case ('loading') { <p class="muted" role="status">Loading {{ lower() }}…</p> }
         @case ('empty') { <p class="say" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p> }
@@ -43,7 +44,9 @@ let nextId = 0;
     </section>
   `,
   styles: `
-    :host { display: block; min-width: 0; } :host(.wide) { grid-column: 1 / -1; }
+    :host { display: block; min-width: 0; }
+    /* UX-08: explicit desktop rows on a six-column grid: half (3), two thirds (4), one third (2) or the full row. */
+    @media (min-width: 1000px) { :host(.span-half) { grid-column: span 3; } :host(.span-two) { grid-column: span 4; } :host(.span-one) { grid-column: span 2; } :host(.span-full) { grid-column: 1 / -1; } }
     .blk { display: flex; flex-direction: column; gap: var(--s-2); min-height: calc(var(--s-8) * 4); height: 100%; }
     .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .head h2 { font-size: var(--fs-lg); font-weight: 600; margin-right: auto; }
@@ -51,7 +54,7 @@ let nextId = 0;
     .say { font-size: var(--fs-sm); color: var(--text); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
-    .open { align-self: flex-start; font-size: var(--fs-sm); margin-top: auto; }
+    .open { align-self: flex-start; font-size: var(--fs-sm); margin-top: auto; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
     button { align-self: flex-start; }
   `,
 })
@@ -78,6 +81,9 @@ export class OverviewBlock {
   readonly link = input<{ label: string; path: string; query?: Record<string, string> } | null>(null);
   /** Spans the row on desktop (a trend, the centres table). */
   readonly wide = input(false);
+  /** Its width in the desktop row (UX-08): half (default), two (two thirds), one (one third) or full. */
+  readonly span = input<'half' | 'two' | 'one' | 'full'>('half');
+  protected readonly spanClass = computed(() => 'span-' + (this.wide() ? 'full' : this.span()));
   readonly retry = output<void>();
   protected readonly lower = computed(() => this.heading().toLowerCase());
   protected readonly sentence = computed(() => blockSentence(this.state(), this.subject(), this.source(), this.error() ?? undefined));

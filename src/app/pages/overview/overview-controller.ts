@@ -6,7 +6,7 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import {
-  BlockState, OverviewFilters, OverviewSection, PRESETS, RangePreset, SECTION_KEY, Source, barangayChoices, compareWords, daysIn, deniedSource, filtersFromQuery,
+  BAD_SHAPE, BlockState, OverviewFilters, Shape, shapeProblem, OverviewSection, PRESETS, RangePreset, SECTION_KEY, Source, barangayChoices, compareWords, daysIn, deniedSource, filtersFromQuery,
   presetRange, queryOf, rangeProblem, rangeText, stateOf,
 } from '../../core/overview';
 import { AutoRefresh } from '../live/live-refresh';
@@ -57,6 +57,13 @@ export class OverviewController {
   readonly words = computed(() => compareWords(this.filters().preset, daysIn(this.filters().from, this.filters().to)));
   readonly rangeLine = computed(() => rangeText(this.filters().from, this.filters().to) + ' (Manila)');
   readonly presetLabel = computed(() => PRESETS.find((p) => p.key === this.filters().preset)!.label);
+  /** QA2-20: dates in the address that can't be used are said, not silently replaced. */
+  readonly addressProblem = computed(() => {
+    const q = this.query(), from = q['from'] ?? '', to = q['to'] ?? '';
+    if (!from && !to) return '';
+    const p = from && to ? rangeProblem(from, to) : 'Choose a start and an end date.';
+    return p ? "The dates in this link can't be used, so the page shows " + this.presetLabel() + '. ' + p : '';
+  });
   /** A quiet re-read failed: the page says so and keeps the figures it had. */
   readonly failing = signal(false);
   /** When the last read of the page finished, for the polite status after a filter change. */
@@ -64,6 +71,10 @@ export class OverviewController {
   readonly loading = signal(false);
 
   constructor(readonly section: OverviewSection, private readonly opts: { apiSectionKey?: string; sectionValues?: () => string[] } = {}) {
+    // D-5 (DB-44): a link that arrives with barangay= opens on that barangay and sets the header selection to it.
+    // Changing the page's own Barangay select afterwards never changes the header.
+    const arrived = this.route.snapshot?.queryParamMap?.get('barangay') ?? '';
+    if (arrived && this.choices().names.includes(arrived)) this.access.scopeFilter.set(arrived);
     // The header scope resets the page's barangay (not on the first read: the address may already carry one).
     let first = true;
     effect(() => {
@@ -84,9 +95,16 @@ export class OverviewController {
   }
 
   /** Registers an endpoint; its reads follow the page's filters. */
-  reader<T>(read: (q: ApiQuery, signal: AbortSignal) => Promise<T>): Reader<T> {
+  reader<T>(read: (q: ApiQuery, signal: AbortSignal) => Promise<T>, shape?: Record<string, Shape> | ((d: T) => Record<string, Shape>)): Reader<T> {
+    // QA2-04: a reply in an unexpected form is the blocks' error state, never "Loading…" or a thrown error.
+    const checked = async (q: ApiQuery, s: AbortSignal) => {
+      const d = await read(q, s);
+      const problem = shape ? shapeProblem(d, typeof shape === 'function' ? shape(d) : shape) : d && typeof d === 'object' ? '' : 'no reply body';
+      if (problem) throw new ApiError(0, BAD_SHAPE, 'Unexpected reply: ' + problem);
+      return d;
+    };
     const r: ReaderImpl<T> = {
-      data: signal<T | null>(null), error: signal<unknown>(null), busy: signal(false), read,
+      data: signal<T | null>(null), error: signal<unknown>(null), busy: signal(false), read: checked,
       retry: () => void this.readOne(r as ReaderImpl<unknown>, this.epoch),
     };
     this.readers.push(r as ReaderImpl<unknown>);
@@ -168,6 +186,8 @@ export function sourceFrom<T, S>(r: Reader<T>, pick: (d: T) => Source<S> | null 
 }
 /** The block state of a source read through a reader. */
 export function stateFrom<T>(r: Reader<unknown>, src: Source<T> | null, isEmpty?: (d: T) => boolean): BlockState {
+  // A reply that came back without this block is an error, not a read still in flight.
+  if (!src && r.data()) return 'error';
   return stateOf(src, { error: r.error() && !src ? 'x' : '', isEmpty });
 }
 
