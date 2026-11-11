@@ -308,6 +308,10 @@ export class ServicesApi {
   saveDraft(key: string, definition: ServiceDefinition, optional: string[], expectedVersion?: number) {
     return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', { definition, optional_requirements: optional, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) });
   }
+  /** A draft copy of a service (POST /staff/services/:key/copy); Dokyu: Super Admin only (DOKYU-TWO-SERVICES). */
+  copy(key: string) {
+    return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/copy', {});
+  }
   /** publish, pause, resume, archive, restore (the version goes in the query). */
   move(key: string, move: 'publish' | 'pause' | 'resume' | 'archive' | 'restore', expectedVersion?: number) {
     return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/' + move, {}, expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : undefined);

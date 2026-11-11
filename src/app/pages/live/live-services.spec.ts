@@ -381,7 +381,47 @@ describe('services from the server (API mode, A3)', () => {
 
   it('offers no walk-in to someone without Process', async () => {
     const { settle, text, body } = await open('viewer', '/dokyu/request-queue');
-    await settle(() => text().includes('DR-2026-0001') && calls('/catalog').length === 1);
+    await settle(() => text().includes('DR-2026-0001') && calls('/catalog').length >= 1);
     expect(body.querySelector('#wi-pick')).toBeNull();
+  });
+
+  // DOKYU-TWO-SERVICES (Kim, 11 Nov 2026): two Dokyu services in the app; the others switched off and kept.
+  const switchOff = (key: string) => { svc.db.services.find((s) => s.key === key)!.status = 'Archived'; };
+
+  it('DOKYU-TWO: the catalogue lists switched-off services in their own group, readable, with no request action', async () => {
+    switchOff('dokyu_cedula');
+    const { settle, text, body } = await open('sa', '/dokyu/services-catalogue');
+    await settle(() => text().includes('Barangay Clearance') && text().includes('Switched off'));
+    const off = body.querySelector('[aria-labelledby="sc-off-h"]')!;
+    expect(off.textContent).toContain('Community Tax Certificate (Cedula)');
+    expect(off.textContent).toContain('Not in the app and closed to new requests.');
+    expect(Array.from(off.querySelectorAll('a.btn')).map((a) => a.textContent!.trim())).toEqual(['View']);
+    expect(body.querySelector('[aria-labelledby="sc-h"]')!.textContent).not.toContain('Cedula');
+  });
+
+  it('DOKYU-TWO: only the Super Admin sees Switch back on and Copy on a switched-off service; the Auditor sees no actions', async () => {
+    switchOff('dokyu_cedula');
+    let o = await open('sa', '/services/dokyu_cedula');
+    await o.settle(() => o.text().includes('What residents see'));
+    expect(o.text()).toContain('Switched off: not in the app and closed to new requests.');
+    expect(o.buttons()).toContain('Switch back on');
+    expect(o.buttons()).toContain('Copy');
+    expect(o.buttons()).not.toContain('New walk-in request');
+    o.click('Switch back on');
+    expect(o.text()).toContain('Switch it back on?');
+    o.access.signOut(); TestBed.resetTestingModule();
+    o = await open('viewer', '/services/dokyu_cedula');
+    await o.settle(() => o.text().includes('What residents see'));
+    expect(o.buttons().filter((b) => /Switch|Copy|Publish|Restore/.test(b))).toEqual([]);
+  });
+
+  it('DOKYU-TWO: a request under a switched-off service stays openable and says the service is switched off', async () => {
+    switchOff('dokyu_barangay_clearance');
+    const q = await open('sa', '/dokyu/request-queue');
+    await q.settle(() => q.text().includes('DR-2026-0001') && q.text().includes('Service switched off'));
+    q.access.signOut(); TestBed.resetTestingModule();
+    const r = await open('sa', '/requests/dokyu/req-sub');
+    await r.settle(() => r.text().includes('DR-2026-0001') && r.text().includes('This service is switched off'));
+    expect(r.text()).toContain('This request carries on as usual.');
   });
 });

@@ -1,3 +1,4 @@
+import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
@@ -40,7 +41,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
           <tbody>@for (s of serviceRows(); track s.key) {
-            <tr><td>{{ s.name }}</td><td data-label="Open">{{ s.open }}</td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
+            <tr><td>{{ s.name }}@if (s.off) { <span class="pill plain tone-slate sw">Switched off</span> }</td><td data-label="Open">{{ s.open }}</td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
               <td data-label="Within published time" [class.na]="!s.within && !s.chip">@if (s.chip) { <span class="pill plain" [class]="'pill plain ' + s.chipTone">{{ s.chip }}</span> } {{ s.within }}</td><td data-label="Waiting on papers">{{ s.flags }}</td></tr>
           }</tbody>
         </table></div>
@@ -71,12 +72,14 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
-  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
+  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } td .pill.sw { margin: 0 0 0 var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
     @media (max-width: 480px) { td.na { display: none !important; } }`,
 })
 export class DokyuOverview {
   private readonly api = inject(ServiceAnalyticsApi);
   private readonly access = inject(AccessService);
+  /** DOKYU-TWO-SERVICES: switched-off services keep their figures here, marked as such. */
+  private readonly svc = inject(DokyuServiceState);
   protected readonly workingDays = WORKING_DAYS;
   /** Services seen in an unfiltered reply: the section filter lists the person's own services. */
   private readonly known = signal<{ value: string; label: string }[]>([]);
@@ -87,6 +90,7 @@ export class DokyuOverview {
   protected d = (n: number) => waitDays(n);
 
   constructor() {
+    void this.svc.load();
     effect(() => {
       const d = this.q();
       if (d && !this.ctl.filters().section) untracked(() => this.known.set(d.services.map((s) => ({ value: s.service_key, label: s.item }))));
@@ -155,7 +159,7 @@ export class DokyuOverview {
     const rows = [...(this.q()?.services ?? [])].sort((a, b) => b.open - a.open || a.item.localeCompare(b.item));
     const shown = rows.slice(0, 7).map((s) => this.row(s));
     const rest = rows.slice(7);
-    if (rest.length) shown.push({ key: '_rest', name: plural(rest.length, 'other service', 'other services'), open: formatCount(rest.reduce((n, s) => n + s.open, 0)), median: '', target: '', within: '', chip: '', chipTone: '', flags: formatCount(rest.reduce((n, s) => n + s.open_with_flags, 0)) });
+    if (rest.length) shown.push({ key: '_rest', name: plural(rest.length, 'other service', 'other services'), open: formatCount(rest.reduce((n, s) => n + s.open, 0)), median: '', target: '', within: '', chip: '', chipTone: '', off: false, flags: formatCount(rest.reduce((n, s) => n + s.open_with_flags, 0)) });
     return shown;
   });
   private row(s: ServiceRowFigures) {
@@ -165,7 +169,7 @@ export class DokyuOverview {
     const share = s.target_working_days !== null && s.within_target && s.within_target.n ? Math.round((s.within_target.count / s.within_target.n) * 100) : null;
     const measured = s.target_working_days !== null && toReady !== null && toReady !== undefined && ready >= MIN_N;
     return {
-      key: s.service_key, name: s.item, open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
+      key: s.service_key, name: s.item, off: this.svc.isOff({ kind: 'dokyu', service_key: s.service_key }), open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
       target: s.target_working_days === null ? 'Not entered' : days(s.target_working_days, 'working days'),
       chip: measured ? (toReady! <= s.target_working_days! ? 'Within published time' : 'Over published time') : '',
       chipTone: measured ? (toReady! <= s.target_working_days! ? 'tone-green' : 'tone-rose') : '',

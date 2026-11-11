@@ -1,3 +1,4 @@
+import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
@@ -58,7 +59,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
                 <tr>
                   <td><a class="link request-reference" [routerLink]="['/requests', tab().key, r.id]">{{ r.reference_no }}</a></td>
                   <td>{{ r.applicant_name }}</td>
-                  <td>{{ r.type_name }}</td>
+                  <td>{{ r.type_name }}@if (svc.isOff(r)) { <span class="pill plain tone-slate" style="margin-left: var(--s-1)">Service switched off</span> }</td>
                   <td>{{ r.barangay }}</td>
                   <td>{{ date(r.submitted_at) }}</td>
                   <td><span class="wrap" style="gap: var(--s-1); align-items: center">
@@ -80,11 +81,13 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
   `,
   styles: LIST_STYLES + `
     .request-reference { display: inline-block; white-space: nowrap; }
-    .walkin { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; font-size: var(--fs-sm); }
-    .walkin label { color: var(--slate); font-weight: 500; white-space: nowrap; } .walkin select { min-height: var(--ctl-sm); }
+    .walkin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; font-size: var(--fs-sm); max-width: 100%; }
+    .walkin label { color: var(--slate); font-weight: 500; white-space: nowrap; } .walkin select { min-height: var(--ctl-sm); min-width: 0; max-width: 100%; flex: 1 1 12rem; }
   `,
 })
 export class LiveRequestQueue {
+  /** DOKYU-TWO-SERVICES: which Dokyu services are switched off, for the note on requests already filed. */
+  protected readonly svc = inject(DokyuServiceState);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly route = inject(ActivatedRoute);
@@ -140,6 +143,7 @@ export class LiveRequestQueue {
   }
 
   constructor() {
+    void this.svc.load();
     inject(DestroyRef).onDestroy(()=>{this.destroyed=true;clearTimeout(this.timer);});
     // A stored status the pills do not list (e.g. Waiting Requirements, from an overview) gets its own pill.
     if (!this.statuses.some((x) => x[0] === this.status())) this.statuses.splice(this.statuses.length - 1, 0, [this.status(), this.status()]);

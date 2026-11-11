@@ -1,3 +1,4 @@
+import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -81,7 +82,9 @@ export function requestError(e: unknown): string {
           <p>{{ d.reference_no }} · {{ d.applicant_name }} · Brgy. {{ d.barangay }} · filed {{ d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter' }} on {{ date(d.submitted_at) }}</p>
         </div>
         <span [class]="'pill tone-' + tone(d.status)">{{ d.status }}</span>@if (changedKeys().has('status')) { <span class="pill tone-gold">Updated</span> }
+        @if (svc.isOff(d)) { <span class="pill tone-slate">Service switched off</span> }
       </section>
+      @if (svc.isOff(d)) { <p class="svc-off" role="note" style="padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate)">This service is switched off: it is no longer in the app and takes no new requests. This request carries on as usual.</p> }
 
       @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
@@ -273,6 +276,8 @@ export function requestError(e: unknown): string {
   `],
 })
 export class LiveRequestPage {
+  /** DOKYU-TWO-SERVICES: the note on a request whose service is switched off. */
+  protected readonly svc = inject(DokyuServiceState);
   private readonly route = inject(ActivatedRoute);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
@@ -314,6 +319,7 @@ export class LiveRequestPage {
   protected readonly CLOSED = CLOSED;
 
   constructor() {
+    void this.svc.load();
     inject(DestroyRef).onDestroy(()=>{this.destroyed=true;this.generation++;this.readSequence++;});
     effect(() => {
       this.id();

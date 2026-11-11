@@ -46,7 +46,7 @@ const MAIN_PAGES: PageConfig[] = [
   },
   {
     tab: 'dokyu', sub: 'Request queue',
-    desc: 'Every document request from the app, across 20 services. Open one to move it along; the resident sees each status change.',
+    desc: 'Every document request from the app and the counter: the Certificate of Live Birth and the Death Certificate, plus requests already filed under switched-off services. Open one to move it along; the resident sees each status change.',
     stats: [['Open requests', '373', 'doc', 'blue'], ['Pending Review', '75', 'clock', 'gold'], ['Under Review', '45', 'alert', 'gold'], ['Mark to Release', '52', 'box', 'green']],
     title: 'Document requests', hint: 'Oldest first',
     cols: [{ head: 'Service', key: 'item', type: 'bold' }, { head: 'Reference', key: 'ref', type: 'muted' }, { head: 'Resident', key: 'resident', type: 'text' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Age', key: 'age', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],

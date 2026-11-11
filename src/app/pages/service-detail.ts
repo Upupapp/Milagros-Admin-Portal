@@ -55,10 +55,10 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
                 <a class="btn primary" [routerLink]="['/', d.kind, d.kind === 'dokyu' ? 'add-service' : 'add-program']" [queryParams]="{ edit: d.key }">{{ d.status === 'Draft' ? 'Continue the draft' : 'Change it' }}</a>
                 @if (d.status === 'Published') { <button type="button" class="btn" (click)="set('Paused')">Pause new requests</button> }
                 @if (d.status === 'Paused') { <button type="button" class="btn" (click)="set('Published')">Resume</button> }
-                @if (d.status === 'Archived') { <button type="button" class="btn" (click)="set('Published')">Restore</button> }
+                @if (d.status === 'Archived') { <button type="button" class="btn" (click)="set('Published')">{{ d.kind === 'dokyu' ? 'Switch back on' : 'Restore' }}</button> }
                 <button type="button" class="btn" (click)="duplicate()">Make a copy</button>
                 <button type="button" class="btn" (click)="exportJson()">Download definition (JSON)</button>
-                @if (d.status !== 'Archived' && d.status !== 'Draft') { <button type="button" class="btn danger" (click)="set('Archived')">Archive</button> }
+                @if (d.status !== 'Archived' && d.status !== 'Draft') { <button type="button" class="btn danger" (click)="set('Archived')">{{ d.kind === 'dokyu' ? 'Switch off' : 'Archive' }}</button> }
                 @if (d.status === 'Draft' || (d.status === 'Archived' && !hasRequests())) { <button type="button" class="btn danger" (click)="remove()">Delete</button> }
               </div>
               <p class="muted">Pausing keeps it listed but closed; requests already filed carry on. Archiving takes it out of the app. A service with requests cannot be deleted, only archived.</p>
@@ -143,7 +143,8 @@ export class ServiceDetail {
   /** Whether any request exists at all, seen or not: a service with requests is archived, never deleted. */
   protected readonly hasRequests = computed(() => this.reqs.all().some((r) => r.serviceKey === this.def()?.key));
   protected readonly closed = computed(() => (this.def() ? closedReason(this.def()!, todayIso(), this.reqs.countFor(this.def()!.key, undefined, this.def()!.window.mode === 'dates' ? this.def()!.window.from : '')) : ''));
-  protected readonly canManage = computed(() => this.access.current().superAdmin || (!!this.def() && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Approve')));
+  // DOKYU-TWO-SERVICES (Kim, answer 4): a Dokyu service is changed, copied, published or switched back on by the Super Admin only.
+  protected readonly canManage = computed(() => this.access.current().superAdmin || (!!this.def() && this.def()!.kind !== 'dokyu' && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Approve')));
   protected readonly canFile = computed(() => !!this.def() && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Process'));
   protected readonly views = computed<{ key: View; label: string }[]>(() => [
     { key: 'overview', label: 'Overview' }, { key: 'form', label: 'Form' }, { key: 'requests', label: 'Requests (' + this.requests().length + ')' }, { key: 'staff', label: 'Staff (' + this.staff().length + ')' }, { key: 'history', label: 'History' },

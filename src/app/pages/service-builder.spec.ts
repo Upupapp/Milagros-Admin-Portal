@@ -345,8 +345,9 @@ describe('adding a Dokyu service with a fee', () => {
 
   it('keeps a view-only person out of the builder', async () => {
     const t = await start('viewer');
+    // DOKYU-TWO-SERVICES: only the Super Admin may add a Dokyu service, even by typed address.
     await t.go('/dokyu/add-service');
-    expect(text(t.q('main')[0] ?? document.body)).toContain('does not let you add');
+    expect(text(t.q('main')[0] ?? document.body)).toContain("You don't have access to this page");
     expect(t.q('.nav')).toHaveLength(0);
   });
 });
