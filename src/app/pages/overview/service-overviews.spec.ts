@@ -213,12 +213,16 @@ describe('GF-30, GF-32 Dokyu board series (v0.9 §6)', () => {
 });
 
 describe('QA5-02 Tulong waiting for release', () => {
-  it('draws no line or change from a series on another measure (BE `waiting` is Mark to Release only)', async () => {
-    const waiting = ok({ card: 'T-k6', kind: 'end_of_day', unit: 'applications', basis: 'status_history', points: [{ date: '2026-11-10', value: 0 }, { date: '2026-11-11', value: 0 }], value_7d_ago: 0, value_30d_ago: null, null_reasons: [] });
-    const { el, tile } = await render(TulongOverview, { ...TULONG(), series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { waiting } } });
-    const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Waiting for release'))!;
-    expect(card.querySelector('app-sparkline svg')).toBeNull();
-    expect(tile('Waiting for release')).not.toContain('7 days ago');
+  it('draws the line and the change on the card’s own measure, Approved + Mark to Release (BE 9cd38c6)', async () => {
+    // TULONG() has 6 Approved + Mark to Release now; the series ends there and was 4 seven days ago.
+    const waiting = ok({ card: 'T-k6', kind: 'end_of_day', unit: 'applications', basis: 'status_history', points: [{ date: '2026-11-10', value: 5 }, { date: '2026-11-11', value: 6 }], value_7d_ago: 4, value_30d_ago: null, null_reasons: [] });
+    const { el, tile, card } = await render(TulongOverview, { ...TULONG(), series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { waiting } } });
+    const t = Array.from(el.querySelectorAll('.tile')).find((x) => x.textContent?.includes('Waiting for release'))!;
+    expect(t.querySelector('app-sparkline svg')?.getAttribute('aria-label')).toBe('Waiting for release, day by day: 5 on 10 Nov to 6 on 11 Nov, highest 6');
+    expect(tile('Waiting for release')).toContain('↑ 2 Up 2 since 7 days ago');
+    // T-s3: the Releases section card draws the same series, in rose.
+    expect(el.querySelectorAll('.card-s app-sparkline svg').length).toBeGreaterThan(0);
+    expect(card('Releases')).toContain('Approved or Mark to Release, not yet released');
   });
 });
 

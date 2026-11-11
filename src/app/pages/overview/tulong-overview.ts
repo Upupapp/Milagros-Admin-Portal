@@ -19,8 +19,8 @@ import { StageStrip } from './stage-strip';
 import { toneOf } from '../../core/ui';
 
 const MIN_N = 5;
-/** QA5-02: the series on the waiting card's own measure (Approved + Mark to Release), named by BE in API-DASHBOARDS §6.2. */
-const WAITING_SERIES = 'awaiting_release';
+/** QA5-02 (BE 9cd38c6, API-DASHBOARDS §6.2): `waiting` is now the card's own measure, Approved + Mark to Release. */
+const WAITING_SERIES = 'waiting';
 /** The four outcome statuses of the decision bar (stored words, all in app_status.dart); the rest are one "Other" part. */
 const OUTCOMES: [string, string][] = [['Approved', 'var(--green)'], ['Waiting Requirements', 'var(--gold)'], ['Under Review', 'var(--slate)'], ['Rejected', 'var(--rose)']];
 const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', '4Ps Beneficiary'];
@@ -214,8 +214,8 @@ export class TulongOverview {
     if (live(cash)) withSpark(cash, s, 'cash');
     if (live(budget)) { withSpark(budget, s, 'budget_used'); budget.change ??= weekAgoChange(s, ['budget_used'], budget.value ? parseFloat(budget.value) : null, 'share'); }
     if (live(decide) && !decide.say) withSpark(decide, s, 'median_to_decide');
-    // QA5-02: the card counts Approved + Mark to Release; BE's `waiting` series is Mark to Release only, so it is not drawn
-    // under this card. The line and the change come from the series on the card's own measure once BE serves it.
+    // QA5-02: the line and the change are on the card's own measure, Approved + Mark to Release (the series' last point
+    // equals queue.awaiting_release.total).
     if (live(waiting)) { withSpark(waiting, s, WAITING_SERIES); waiting.change ??= weekAgoChange(s, [WAITING_SERIES], q ? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0) : null); }
     return [open, decided, cash, budget, decide, waiting];
   });

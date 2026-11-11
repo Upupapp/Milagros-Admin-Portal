@@ -7,7 +7,7 @@ import {
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
 import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort } from './charts';
-import { seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
+import { readableKeys, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { ApiClient } from '../../core/api-client';
@@ -332,12 +332,16 @@ export class SakunaOverview {
           kind: 'median', unit: 'min', words: w, n: [t.n, previous(i, 'command', 'timings.to_first_dispatch.n')] }) : null;
       }
     }
-    // GF-30 (v0.9 §6.2): each card's own daily series. Active is drawn only when the card is command cases alone (the
-    // older app has no history); SOS is the command count the card shows; capacity left has no stored history.
+    // GF-30 (v0.9 §6.2): each card's own daily series. SOS is the command count the card shows; capacity left has no
+    // stored history.
     const si = seriesOf(i), sc = seriesOf(this.cen.data()), sv = seriesOf(this.adv.data());
     const live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
-    const commandOnly = !!c && (!l || (l.open_now ?? 0) === 0);
-    if (live(active) && commandOnly && cNow !== null) { withSpark(active, si, 'active'); active.change ??= weekAgoChange(si, ['active'], cNow); }
+    // QA5-05 (BE 9cd38c6): the card is command cases plus older-app reports open, so its line adds the two series
+    // (`active` + `legacy_open`) when both are readable, or draws the one store the card counts.
+    const activeKeys = [c && cNow !== null ? 'active' : '', l ? 'legacy_open' : ''].filter(Boolean);
+    const activeNow = (c && cNow !== null ? cNow : 0) + (l ? l.open_now ?? 0 : 0);
+    // Every store the card adds must have its series, or no line is drawn (never half of the figure).
+    if (live(active) && activeKeys.length && !(c && cNow === null) && readableKeys(si, ...activeKeys).length === activeKeys.length) { withSpark(active, si, ...activeKeys); active.change ??= weekAgoChange(si, activeKeys, activeNow); }
     if (live(sos)) withSpark(sos, si, 'sos');
     if (live(people)) { withSpark(people, sc, 'present'); people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people); }
     const advKeys = [am ? 'in_effect' : '', al ? 'legacy_in_effect' : ''].filter(Boolean);
