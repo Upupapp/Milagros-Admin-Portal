@@ -22,6 +22,8 @@ function source<T>(s:Source<T>|null,validate:(d:T)=>boolean):Source<T>|null {
 }
 const centreData=(d:Centres)=>!!d&&['assigned_centres','evaluated_centres','current_approved_centres','reported_open_centres','comparable_centres','unknown_centres'].every(k=>count(d[k as keyof Centres]))&&['recorded_present_people','recorded_reserved_people','approved_capacity_people','capacity_residual_people'].every(k=>d[k as keyof Centres]===null||count(d[k as keyof Centres]))&&Array.isArray(d.excluded)&&d.excluded.every(e=>record(e)&&!!e.centre_id&&typeof e.label==='string'&&strings(e.reasons))&&dates(d.source_times);
 const stockData=(d:Stock)=>!!d&&count(d.scoped_warehouses)&&count(d.evaluated_warehouses)&&count(d.evaluated_lots)&&dates(d.source_times)&&Array.isArray(d.groups)&&d.groups.every(g=>record(g)&&!!g.warehouse_id&&typeof g.warehouse_label==='string'&&!!g.item_id&&typeof g.item_label==='string'&&typeof g.unit_code==='string'&&count(g.precision)&&count(g.lot_count)&&count(g.known_opening_lots)&&count(g.unknown_opening_lots)&&quantities(g)&&Array.isArray(g.lots)&&g.lots.every(l=>record(l)&&!!l.lot_id&&typeof l.lot_code==='string'&&typeof l.opening_known==='boolean'&&typeof l.expired==='boolean'&&typeof l.unit_matches_current_item==='boolean'&&typeof l.references_active==='boolean'&&['known','unknown','not_applicable'].includes(l.expiry_kind)&&nullableTime(l.expires_on)&&(l.low_buffer===null||typeof l.low_buffer==='string'&&/^\d+(?:\.\d+)?$/.test(l.low_buffer))&&(l.low_stock===null||typeof l.low_stock==='boolean')&&strings(l.reasons)&&quantities(l)));
+/** The server's scope keys in plain words (demo copy sweep); an unknown key falls back to its words. */
+const SCOPE_WORDS:Record<string,string>={assigned_visible_readiness_centres:'Centres assigned to you',scoped_warehouse_inventory:'Warehouses in your area',visible_canonical_communities:'Communities you can see'};
 const advisoryData=(d:AdvisoryCoverage)=>!!d&&['visible_canonical_communities','current_canonical_communities','current_published_advisories','current_municipality_public_advisories','targeted_current_communities','untargeted_current_communities','unknown_source_communities'].every(k=>count(d[k as keyof AdvisoryCoverage]))&&dates(d.source_times);
 
 @Component({selector:'app-command-overview',imports:[RouterLink],templateUrl:'./command-overview.html',styleUrls:['../vulnerability.css','../command.css','./command-overview.css']})
@@ -42,6 +44,6 @@ export class CommandOverviewPanel {
  readonly labels={available:'Complete scoped read',partial:'Partial read',denied:'Access required',unavailable:'Unavailable'};
  value(v:number|string|null|undefined){return v===null||v===undefined?'Unavailable':String(v);}
  state(s:Source<unknown>|null){return s?this.labels[s.status]:'Unavailable';}
- scope(s:Source<unknown>|null){return s?.scope?.kind.replaceAll('_',' ')??'Source scope unavailable';}
+ scope(s:Source<unknown>|null){const k=s?.scope?.kind;return k?SCOPE_WORDS[k]??k.replaceAll('_',' ').replace(/canonical /,''):'Source scope unavailable';}
  reasons(s:Source<unknown>|null){return s?.reasons.map(commandOverviewReason)??['This source summary is unavailable. Refresh or review the source page.'];}
 }
