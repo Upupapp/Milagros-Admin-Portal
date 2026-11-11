@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { ApiError } from './api-client';
+import { ApiError, describeError } from './api-client';
 import {
   SyntheticArrivalApi,
   ArrivalContext,
@@ -91,10 +91,10 @@ export class ConnectedArrival {
   }
   private error(e: unknown) {
     return e instanceof ApiError
-      ? `${e.status} ${e.code}`
+      ? describeError(e)
       : e instanceof Error
         ? e.message
-        : 'UNAVAILABLE';
+        : 'Not available right now.';
   }
   private syncMarker() {
     this.pending.set(this.store?.locked ? copy(this.store.locked) : null);

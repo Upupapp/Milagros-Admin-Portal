@@ -227,7 +227,7 @@ describe('connected planning privacy and pure comparison', () => {
     await c.compare();
     expect(c.detail()).toBeNull();
     expect(c.sources()).toEqual([]);
-    expect(c.notice()).toContain('absence or permission is not inferred');
+    expect(c.notice()).toContain('this does not mean there are no records');
   });
   it('explicit withheld list is not an empty-record claim', async () => {
     const c = (await create()).componentInstance;

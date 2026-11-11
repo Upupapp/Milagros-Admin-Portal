@@ -177,7 +177,7 @@ describe('the API client', () => {
     const dup = new ApiError(400, 'DUPLICATE_REVIEW_REQUIRED', 'Confirm duplicates were checked before recording triage', [{ path: '/triage/duplicates_checked', message: 'Confirm duplicates were checked' }]);
     expect(describeError(dup, labels)).toBe('Some details need fixing. Reviewed duplicates_checked: confirm duplicates were checked.');
     // Without labels the server's sentence is shown, as before.
-    expect(describeError(dup)).toBe('Confirm duplicates were checked before recording triage (DUPLICATE_REVIEW_REQUIRED)');
+    expect(describeError(dup)).toBe('Confirm duplicates were checked before recording triage');
   });
 
   it('reads Retry-After on a 429', async () => {
@@ -191,7 +191,7 @@ describe('the API client', () => {
   it('still gives an ApiError when the body is not an envelope', async () => {
     const err = await toApiError(new Response('<html>Bad gateway</html>', { status: 502, statusText: 'Bad Gateway' }));
     expect([err.status, err.code]).toEqual([502, 'HTTP_502']);
-    expect(describeError(err)).toBe('Something went wrong on the server (HTTP_502). Try again in a moment.');
+    expect(describeError(err)).toBe('Something went wrong. Please try again, or contact the system administrator.');
   });
 
   it('reports an unreachable server as NETWORK', async () => {
@@ -221,10 +221,11 @@ describe('the API client', () => {
     expect(ended).toEqual(['TOKEN_EXPIRED']);
   });
 
-  it('uses the portal’s own copy for known codes, and names the code otherwise', () => {
+  it('uses the portal’s own copy for known codes, else the server’s words, and never shows a code (QA9-01)', () => {
     expect(describeError(new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password'))).toBe('That email, mobile number, or password is not right.');
     expect(describeError(new ApiError(403, 'MISSING_ACTION', 'x'))).toBe('Your access does not include this action.');
-    expect(describeError(new ApiError(409, 'SOMETHING_NEW', 'Server words'))).toBe('Server words (SOMETHING_NEW)');
+    expect(describeError(new ApiError(409, 'SOMETHING_NEW', 'Server words'))).toBe('Server words');
+    expect(describeError(new ApiError(409, 'SOMETHING_NEW', ''))).toBe('Something went wrong. Please try again, or contact the system administrator.');
     expect(describeError(new Error('boom'))).toBe('Something went wrong. Try again.');
   });
 });

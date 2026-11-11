@@ -561,7 +561,8 @@ describe('known original lookup independent of pending cleanup', () => {
     await t.m.readKnownOriginal();
     expect(t.m.knownOutcome()).toBe(null);
     expect(t.m.draft()).toBe(null);
-    expect(t.m.notice()).toContain('ARRIVAL_OUTCOME_UNKNOWN');
+    expect(t.m.notice()).toContain('unknown');
+    expect(t.m.notice()).not.toContain('ARRIVAL_OUTCOME_UNKNOWN');
     t.m.knownUuid = 'malformed';
     const n = t.api.outcome.mock.calls.length;
     await t.m.readKnownOriginal();

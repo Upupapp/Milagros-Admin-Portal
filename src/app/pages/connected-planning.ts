@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../core/access';
-import { ApiError } from '../core/api-client';
+import { ApiError, describeError } from '../core/api-client';
 import { CentreConfigurationApi, OView } from '../core/centre-configuration-api';
 import {
   EvacuationPlanningApi,
@@ -117,7 +117,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.sourceId = '';
       this.notice.set(
         e instanceof ApiError
-          ? `Planning unavailable (${e.status} ${e.code}). Private data cleared; absence or permission is not inferred.`
+          ? 'Planning unavailable: ' + describeError(e) + ' Private data cleared; this does not mean there are no records.'
           : 'Planning unavailable. Private data cleared; no comparison was saved or queued.',
       );
     } finally {

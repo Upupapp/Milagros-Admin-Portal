@@ -1,7 +1,7 @@
 import { validateBoundCheckoutOutcome } from './checkout-outcome';
 import { validateCheckoutFamily } from './checkout-family';
 import { signal } from '@angular/core';
-import { ApiError } from './api-client';
+import { ApiError, describeError } from './api-client';
 import {
   SyntheticCheckoutApi,
   CheckoutContext,
@@ -108,10 +108,10 @@ export class ConnectedCheckout {
   }
   private error(e: unknown) {
     return e instanceof ApiError
-      ? `${e.status} ${e.code}`
+      ? describeError(e)
       : e instanceof Error
         ? e.message
-        : 'UNAVAILABLE';
+        : 'Not available right now.';
   }
   private syncMarker() {
     // Storage faults remain independent from known server outcomes.
