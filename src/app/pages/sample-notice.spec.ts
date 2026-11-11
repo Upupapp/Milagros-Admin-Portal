@@ -55,7 +55,7 @@ describe('the sample-data notice', () => {
       expect(notice(), url).toContain('Sample data, not live LGU records.');
     }
     await go('/access/scopes');
-    expect(notice()).toContain("staff counts read the server's admin users");
+    expect(notice()).toContain('staff counts are live');
   });
 
   it('does not show on a page that reads the server', async () => {

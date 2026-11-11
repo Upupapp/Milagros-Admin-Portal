@@ -34,7 +34,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
   selector: 'app-tulong-overview',
   imports: [OverviewFrame, OverviewBlock, StageStrip, Waffle, Pictogram, Legend, RouterLink, LineChart],
   template: `
-    <app-overview-frame section="tulong" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
+    <app-overview-frame section="tulong" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
 
       @if (rows()[0].show) {
       <!-- GF-08 (T-1), Kim-approved substitute 4: the board's rows and released bars; no set-aside segment, no year marker (Q-49). -->
@@ -223,6 +223,8 @@ export class TulongOverview {
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
   readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
+  /** Q-56: the server's export permission on this reply, when it sends one. */
+  readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);
 
   protected readonly outcome = computed(() => {
     const f = this.q()?.filed_by_status;

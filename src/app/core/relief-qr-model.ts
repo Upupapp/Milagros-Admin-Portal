@@ -20,10 +20,10 @@ export class ReliefQrModel{
  update(field:'reference'|'program'|'cycle',value:string){this.invalidate();this[field].set(value.slice(0,2048));}
  async lookup(){
   if(this.busy())return;this.invalidate();const reference=this.reference().trim(),program=this.program().trim(),cycle=this.cycle().trim();
-  if(!reliefReferenceValid(reference)||!program||program.length>200||!uuid(cycle)){this.error.set('Enter the complete relief reference, selected program key and canonical cycle ID. A resident ID QR cannot be used here.');return;}
+  if(!reliefReferenceValid(reference)||!program||program.length>200||!uuid(cycle)){this.error.set('Enter the complete relief reference, the program and the cycle ID. A resident ID QR cannot be used here.');return;}
   const epoch=this.epoch,body:ReliefQrLookup={contract:RELIEF_QR_CONTRACT,reference,expected_program_key:program,expected_cycle_id:cycle};this.busy.set(true);
   try{const result=await this.api.resolve(body,this.controller.signal);if(epoch!==this.epoch)return;verifyQrResolution(result,body);this.checkedReference=reference;this.result.set(structuredClone(result));}
-  catch(error){if(epoch===this.epoch){this.result.set(null);this.physicalOpen.set(false);this.error.set(error instanceof ApiError?(Object.hasOwn(errors,error.code)?errors[error.code]:error.status===401?'Your session ended. Sign in again.':error.status===403?'Your current staff account is not authorized for this lookup.':error.status===0?'The server could not be reached. Check the connection and retry the lookup.':'The reference could not be checked. Review your access and current source records.'):'The lookup response could not be verified. No physical action is available.');}}
+  catch(error){if(epoch===this.epoch){this.result.set(null);this.physicalOpen.set(false);this.error.set(error instanceof ApiError?(Object.hasOwn(errors,error.code)?errors[error.code]:error.status===401?'Your session ended. Sign in again.':error.status===403?'Your current staff account is not authorized for this lookup.':error.status===0?'Could not connect. Check your internet connection and try the lookup again.':'The reference could not be checked. Review your access and current source records.'):'The lookup response could not be verified. No physical action is available.');}}
   finally{if(epoch===this.epoch)this.busy.set(false);}
  }
  open(){const r=this.result();if(!this.busy()&&r?.capabilities.open_physical&&r.recipient&&this.checkedReference)this.physicalOpen.set(true);}

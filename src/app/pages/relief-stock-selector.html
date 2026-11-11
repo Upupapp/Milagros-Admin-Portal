@@ -2,7 +2,7 @@
 <section class="card stack"><header class="heading"><div><h2>Select stock for the approved quantity</h2><p>This holds stock for the existing approval. It records no release, delivery or physical receipt.</p></div><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})">Refresh available stock</button></header>
 @if(error()){<p role="alert">{{error()}}</p>}
 @if(changed()){<section class="notice"><h3>Stock or approval changed</h3><p>Nothing was sent. Review with the current stock keeps your reference, and keeps the warehouse and batch{{previousSelection()?' ('+previousSelection()+')':''}} while they are still offered. Then tick the review box again.</p><button type="button" class="btn" [disabled]="busy()||!!uncertain()||conflict()" (click)="adopt()">Review with the current stock</button></section>}@if(dropped()){<p class="notice" role="status">{{dropped()}}</p>}
-@if(uncertain()){<p class="notice" role="status">The original command is unconfirmed. Resolve its saved reference before another reservation.</p>}
+@if(uncertain()){<p class="notice" role="status">The original action is unconfirmed. Resolve its saved reference before another reservation.</p>}
 <p><strong>Approved quantity: {{c.claim.quantity}} {{c.claim.unit.unit_code}}</strong></p><p>Source: {{c.source_label??'Not established'}} · checked {{c.checked_at|date:'medium'}}. {{c.options.length}} lot choices loaded; no total stock is inferred from this page.</p>
 @for(reason of c.reserve.reasons;track $index){<p class="notice">{{reason.detail}}</p>}
 <fieldset class="stack" [disabled]="locked()"><legend>Explicit warehouse and lot selection</legend>
@@ -13,4 +13,4 @@
 <label class="choice"><input type="checkbox" [checked]="reviewed()" (change)="reviewed.set(checked($event))">I reviewed this approval, exact quantity, current warehouse, lot, stock source and reservation conditions.</label>
 <button type="button" class="btn primary" [disabled]="!valid()" (click)="reserve()">Reserve the approved quantity</button></fieldset>
 @if(c.has_next_page){<button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'load_more'})">Load more scoped stock choices</button>}
-<p class="notice">The server checks current assignment, warehouse access, published rules, shared claim, stock and exact versions at commit. A reservation is not evidence of physical handover.</p></section>
+<p class="notice">Current assignment, warehouse access, published rules, shared claims, stock and versions are checked again when you confirm. A reservation is not evidence of physical handover.</p></section>

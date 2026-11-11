@@ -5,6 +5,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { ResidentsApi, DuplicatePair as StaffDuplicate, fieldLabel, humanDates, manilaDate } from '../../core/residents-api';
 import { tabByKey } from '../../core/nav';
+import { plainKey } from '../../core/plain-words';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
 
@@ -20,6 +21,8 @@ export function validDuplicatePending(v: unknown): v is Pending {
 @Component({ selector: 'app-live-duplicates', imports: [PageFrame, ConfirmDialog, CursorPager, RouterLink], templateUrl: './duplicates.html',
   styles: [FIELD_STYLES, `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}section.stack{gap:var(--s-2)}.heading{justify-content:space-between;gap:var(--s-2)}.pair-list{list-style:none;margin:0;padding:0}.pair-list li{padding:var(--s-2) 0;border-bottom:1px solid var(--line)}.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--s-3)}.side{border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0}.field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}dl{margin:0}dd{margin:0 0 var(--s-2)}dt{color:var(--slate);font-size:var(--fs-sm)}p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.confirm{border:1px solid var(--gold-600);border-radius:var(--r-md);padding:var(--s-3)}.history{padding-left:var(--s-4)}`] })
 export class LiveDuplicates {
+  /** QA9-02: the match rule key in plain words. */
+  protected readonly w = plainKey;
   readonly fieldLabel = fieldLabel;
   readonly human = humanDates;
   readonly date = manilaDate;
@@ -99,7 +102,7 @@ export class LiveDuplicates {
       sessionStorage.setItem(this.storageKey, JSON.stringify(p));
       if (sessionStorage.getItem(this.storageKey) !== JSON.stringify(p)) throw new Error('Storage verification failed');
       this.pending.set(p); return true;
-    } catch { this.storageError.set(true); this.error.set('The action was not sent because its recovery marker could not be retained.'); return false; }
+    } catch { this.storageError.set(true); this.error.set('The action was not sent because this browser could not keep track of it.'); return false; }
   }
   private clearPending(): boolean {
     try { sessionStorage.removeItem(this.storageKey); if (sessionStorage.getItem(this.storageKey) !== null) throw new Error('Storage unavailable'); this.pending.set(null); return true; }

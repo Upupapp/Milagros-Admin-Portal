@@ -138,7 +138,7 @@ export function personFromServer(me: StaffMe): Person {
 export function tabsFromSidebar(sidebar: SidebarTab[]): Tab[] {
   const keys = new Set(sidebar.filter((t) => t.subs.length).map((t) => t.key));
   return TABS.filter((t) => keys.has(t.key)).map(t=>{
-    const extra=t.key==='sakuna'?(sidebar.find(s=>s.key===t.key)?.subs.filter(s=>['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(s.slug)&&!t.subs.some(old=>old.slug===s.slug))??[]):[];
+    const extra=t.key==='sakuna'?(sidebar.find(s=>s.key===t.key)?.subs.filter(s=>['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(s.slug)&&!t.subs.some(old=>old.slug===s.slug)).map(s=>({...s,label:s.label.replace(/^Synthetic /,'Sample ')}))??[]):[];
     return extra.length?{...t,subs:[...t.subs,...extra]}:t;
   });
 }
@@ -397,7 +397,7 @@ export class AccessService {
    * Throws an {@link ApiError}: `INVALID_CREDENTIALS`, `RATE_LIMITED`, `NETWORK`, or `STAFF_ONLY` for a resident account.
    */
   async signInWithPassword(identifier: string, password: string): Promise<void> {
-    if (!this.isApi) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
+    if (!this.isApi) throw new ApiError(0, 'NO_API', 'This is not available in the sample version.');
     const reply = await this.api.post<SignInReply>('/auth/sign-in', { method: 'password', identifier: identifier.trim(), password }, { anonymous: true });
     if (reply.user?.kind !== 'staff') throw new ApiError(403, 'STAFF_ONLY', 'This route is for LGU staff');
     this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null, refreshToken: reply.refresh_token ?? null, refreshExpiresAt: reply.refresh_expires_at ?? null, sessionId: reply.session_id ?? newSessionId() });

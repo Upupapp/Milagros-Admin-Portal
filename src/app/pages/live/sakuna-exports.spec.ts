@@ -103,7 +103,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     expect(t).toContain('Boys aged 7–11 months: the template counts them in no age band. 1 person');
     expect(t).not.toContain('Boys aged 3');
     expect(t).toContain('3 with names not stored in parts');
-    expect(t).toContain('Q-25');
+    expect(t).toContain("Fixing the form is the LGU's decision.");
     // Choosing a room reads the summary for that room.
     const room = f.nativeElement.querySelector('select') as HTMLSelectElement;
     room.value = 'r1'; room.dispatchEvent(new Event('change'));
@@ -142,7 +142,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     (f.nativeElement.querySelector('input[type=radio]') as HTMLInputElement).dispatchEvent(new Event('change'));
     await until(() => !!f.componentInstance.summary(), () => f.detectChanges());
     expect(words(f.nativeElement)).toContain('needs "Export reports" on Evacuee monitoring');
-    expect(words(f.nativeElement)).toContain('Q-17');
+    expect(words(f.nativeElement)).toContain('Who may export personal data is an LGU decision.');
     expect((Array.from(f.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).some((b) => b.textContent!.includes('Download'))).toBe(false);
   });
 

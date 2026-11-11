@@ -62,7 +62,8 @@ describe('own original receipt presentation', () => {
       target_uuid: 'f1',
       settlement: 'closed_without_execution',
     });
-    expect(f.nativeElement.textContent).toContain('Named target checkout_fence');
+    expect(f.nativeElement.textContent).toContain('Named target: Checkout fence');
+    expect(f.nativeElement.textContent).not.toContain('f1');
     expect(f.nativeElement.textContent).toContain('other root/fence references remain independent');
     f.destroy();
   });

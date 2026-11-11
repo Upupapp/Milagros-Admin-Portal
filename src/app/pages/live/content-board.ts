@@ -409,7 +409,7 @@ export class LiveContentBoard {
         this.uploadNote.set(`This picture was ${w} × ${h} px (${kind}). The app shows ${spec.shapeName}, so ${r > spec.shape ? 'the sides were' : 'the top and bottom were'} trimmed to ${fitted.cropped.to[0]} × ${fitted.cropped.to[1]} px. Check the preview.`);
       }
     } catch (e) {
-      this.uploadError.set(e instanceof ApiError && e.code === 'IMAGE_ASPECT_RATIO' ? aspectProblem(e.details, spec) : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is too large for the server.' : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : describeError(e));
+      this.uploadError.set(e instanceof ApiError && e.code === 'IMAGE_ASPECT_RATIO' ? aspectProblem(e.details, spec) : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is too large to upload.' : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : describeError(e));
     } finally {
       this.uploading.set(false);
     }

@@ -32,7 +32,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
   selector: 'app-dokyu-overview',
   imports: [OverviewFrame, OverviewBlock, TrendColumns, StageStrip, RingGauge, Legend, Histogram, Heatmap],
   template: `
-    <app-overview-frame section="dokyu" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="serviceFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
+    <app-overview-frame section="dokyu" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="serviceFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
       @if (rows()[0].show) {
       <app-overview-block heading="Where open requests are" subject="Request figures" [state]="queueState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Open requests now, by stored status, in workflow order" [aside]="queueAside()" [notes]="scopeNote()">
@@ -180,6 +180,8 @@ export class DokyuOverview {
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
   readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
+  /** Q-56: the server's export permission on this reply, when it sends one. */
+  readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);
 
   protected readonly serviceRows = computed(() => {
     const rows = [...(this.q()?.services ?? [])].sort((a, b) => b.open - a.open || a.item.localeCompare(b.item));

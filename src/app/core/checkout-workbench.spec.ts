@@ -495,6 +495,6 @@ describe('S06-C local selected-room checkout and recovery', () => {
     m.knownKind = 'checkout';
     m.lookupKnown();
     expect(m.original()).toBeNull();
-    expect(m.notice()).toContain('Unknown');
+    expect(m.notice()).toContain('Reference not found');
   });
 });

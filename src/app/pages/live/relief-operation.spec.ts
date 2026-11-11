@@ -37,7 +37,7 @@ describe('ReliefOperationPage',()=>{
  it('reads nothing without relief View, while viewing as someone else, or without an API connection',async()=>{
   for(const opts of [{who:person([])},{viewingAs:'other-person'},{mode:'local' as const}]){
    const x=await setup(opts);
-   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Current relief access and an API connection are required to assess this need.');
+   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Assessing this need requires current relief access on the live system.');
    vi.restoreAllMocks();TestBed.resetTestingModule();
   }
  });
@@ -62,7 +62,7 @@ describe('ReliefOperationPage',()=>{
   const x=await setup();const map=vi.spyOn(x.page.model,'map').mockResolvedValue(true);
   x.page.model.pending.set({intake_id:'intake-8',uuid:'00000000-0000-4000-8000-000000000005'} as never);
   await x.page.dispatch(mapIntent([{item_id:'item-1',unit,quantity:'1'}]));expect(map).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another mapping command is unconfirmed');
+  expect(x.render()).toContain('Another mapping action is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-8/assessment"]')).not.toBeNull();
  });
 

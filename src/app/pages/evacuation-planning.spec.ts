@@ -27,7 +27,7 @@ describe('synthetic planning rendering privacy and volatile state', () => {
     const f = await create();
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(3);
     expect(f.nativeElement.textContent).toContain(
-      'Synthetic planning only — physical operations unavailable',
+      'Sample planning only. Nothing here moves real people.',
     );
     expect(f.componentInstance.projection()?.manifest?.baseline.source_present).toBeNull();
   });
@@ -62,7 +62,7 @@ describe('synthetic planning rendering privacy and volatile state', () => {
     expect(c.model.mappings).toEqual({});
     expect(c.projection()?.history).toBeNull();
     expect(f.nativeElement.textContent).toContain('Private planning details withheld');
-    expect(f.nativeElement.textContent).not.toContain('SYNTHETIC member 1');
+    expect(f.nativeElement.textContent).not.toContain('Sample member 1');
   });
   it('late private fixture read cannot repopulate after offline/context loss', async () => {
     const f = await create(),

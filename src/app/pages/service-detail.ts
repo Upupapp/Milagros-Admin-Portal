@@ -63,7 +63,7 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
               </div>
               <p class="muted">Pausing keeps it listed but closed; requests already filed carry on. Archiving takes it out of the app. A service with requests cannot be deleted, only archived.</p>
             }
-            @if (d.status === 'Published') { <p class="muted">In the mobile app once the app reads services from the server; until then, the definition file is for the app team.</p> }
+            @if (d.status === 'Published') { <p class="muted">Shown in the mobile app later. For now, the definition file is for the app team.</p> }
           </section>
         }
         @case ('form') {
@@ -88,7 +88,7 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
             @for (r of requests(); track r.id) {
               <a class="row" [routerLink]="['/requests', r.tab, r.id]"><span><b>{{ r.resident }}</b><small>{{ r.id }} · Brgy. {{ r.barangay }} · {{ r.filedAt }} · version {{ r.version }}</small></span><span class="pill" [class]="'pill tone-' + tone(reqs.statusOf(r))">{{ reqs.statusOf(r) }}</span></a>
             }
-            @if (!requests().length) { <p class="muted">None yet. Requests from the app will appear here once the app is connected; a walk-in request can be filed now.</p> }
+            @if (!requests().length) { <p class="muted">None yet. Requests from the app will appear here once the app is live; a walk-in request can be filed now.</p> }
           </section>
         }
         @case ('staff') {

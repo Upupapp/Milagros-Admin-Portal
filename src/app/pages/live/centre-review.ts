@@ -13,6 +13,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import { API_CONFIG } from '../../core/api-config';
 import { loadApiSession } from '../../core/session';
 import { describeError } from '../../core/api-client';
@@ -51,6 +52,11 @@ const ACTION: Record<ReviewKind, string> = {
   styleUrls: ['../original-evidence.css', '../authority-review.css', './centre-review.css'],
 })
 export class LiveCentreReview {
+  readonly w = plainKey;
+  readonly when = manilaDateTime;
+  reasons(list: string[]) {
+    return list.map(plainKey).join(', ');
+  }
   readonly access = inject(AccessService);
   readonly api = inject(CentreReviewApi);
   private configs = inject(CentreConfigurationApi);
@@ -64,13 +70,13 @@ export class LiveCentreReview {
     initialValue: '',
   });
   readonly tabs = [
-    ['overview', 'OP01 Authority overview'],
-    ['policy', 'OP02 Policy provenance'],
-    ['designation', 'OP03 Reviewer designation'],
-    ['compare', 'OP04 Compare & submit'],
-    ['decision', 'OP05 Synthetic decision'],
-    ['lifecycle', 'OP06 Lifecycle'],
-    ['history', 'OP07 History & recovery'],
+    ['overview', 'Authority overview'],
+    ['policy', 'Policy source'],
+    ['designation', 'Reviewer designation'],
+    ['compare', 'Compare & submit'],
+    ['decision', 'Sample decision'],
+    ['lifecycle', 'Lifecycle'],
+    ['history', 'History & recovery'],
   ];
   readonly ctx = signal<ReviewContext | null>(null);
   readonly centres = signal<OCentre[]>([]);
@@ -379,13 +385,13 @@ export class LiveCentreReview {
       );
     } catch {
       this.notice.set(
-        'Reference still unavailable; manual reconciliation required. No raw deletion or new UUID.',
+        'Reference still not available; a manual check is needed. Nothing is deleted and no new action is started.',
       );
     }
   }
   reconcile() {
     this.notice.set(
-      'Manual reconciliation requested. No absence proof, raw deletion, replacement UUID or command replay is authorized.',
+      'Manual check requested. Nothing is deleted, replaced or sent again.',
     );
   }
   async initialize() {
@@ -461,8 +467,8 @@ export class LiveCentreReview {
           this.corrupt()
             ? 'Recovery reference unavailable or corrupt; all new intents blocked.'
             : this.pending()
-              ? 'Original command unresolved; same UUID recovery only.'
-              : 'Fresh server entry. No review case command sent.',
+              ? 'Earlier action unresolved; recover that same action only.'
+              : 'Fresh data loaded. No review action was sent.',
         );
     } catch (e) {
       if (this.valid(n)) {
@@ -560,7 +566,7 @@ export class LiveCentreReview {
       (prior && r.case.version !== prior.caseVersion && expected === undefined)
     )
       throw Error(
-        'Unexpected case change or invalidation observation. STOP; backend corroboration required.',
+        'The case changed unexpectedly. Stop and ask the system administrator to confirm it.',
       );
     if (!(await this.freshContext(n))) return;
     this.seen.set(caseId, {
@@ -583,14 +589,14 @@ export class LiveCentreReview {
       await this.getCurrent(id, n);
       if (this.valid(n))
         this.notice.set(
-          'Explicit server reconciliation read: first observed invalidation may persist an event and advance case/head. Original decision stays immutable.',
+          'Records rechecked. A newly found invalidation may be recorded and update the case. The original decision does not change.',
         );
     } catch (e) {
       if (this.valid(n)) {
         this.clear();
         this.error.set(describeError(e));
         this.notice.set(
-          'Case reconciliation unavailable or unexpectedly changed. STOP; no automatic polling/retry.',
+          'The case check is unavailable or the case changed unexpectedly. Stop here; nothing is checked again automatically.',
         );
       }
     } finally {
@@ -693,7 +699,7 @@ export class LiveCentreReview {
       return;
     if (
       !confirm(
-        'Record this explicitly SYNTHETIC administrative command against the displayed exact versions? Operational authority remains unavailable.',
+        'Record this sample decision against the versions shown? It gives no real authority.',
       )
     )
       return;
@@ -758,7 +764,7 @@ export class LiveCentreReview {
         this.clear();
         this.error.set(describeError(e));
         this.notice.set(
-          'Outcome unresolved. Preserve same UUID; no replay or new command. Conflict/denied/unavailable is not absence.',
+          'Result unresolved. Keep the same reference; do not resend or start a new action. A conflict, denial or unavailable reply does not mean it failed.',
         );
       }
     } finally {
@@ -784,13 +790,13 @@ export class LiveCentreReview {
       (this.policy()?.provenance?.id !== r.resource_id ||
         (this.policy()?.provenance?.version ?? 0) < (r.resource_version ?? 1))
     )
-      throw Error('Provenance receipt/current mismatch');
+      throw Error('The source record changed; reload and check it');
     this.receipt.set(r);
     if (this.resolve())
       this.notice.set(
         r.state === 'closed_without_execution'
           ? 'Explicit serialized terminal no-execution fence confirmed. No command replay or operational authority.'
-          : 'Original server receipt confirmed; current case/head/applicability read separately. Operational authority unavailable.',
+          : 'Receipt confirmed. The current case status was loaded separately. This gives no real authority.',
       );
   }
   async recover(fence = false) {
@@ -807,7 +813,7 @@ export class LiveCentreReview {
     if (
       fence &&
       !confirm(
-        'Request an explicit serialized fence for this SAME UUID? Recorded winner returns its original receipt; otherwise terminal nonexecution blocks any late command.',
+        'Cancel this same pending action? If it was already recorded, you get its original receipt; if not, it is stopped and cannot run later.',
       )
     )
       return;
@@ -825,7 +831,7 @@ export class LiveCentreReview {
         this.clear();
         this.error.set(describeError(e));
         this.notice.set(
-          'Unknown/denied/conflict/unavailable remains unresolved. No absence proof, automatic fence, raw deletion, new UUID or replay.',
+          'Still unresolved (unknown, denied, conflict or unavailable). Nothing is cancelled, deleted, started or resent automatically.',
         );
       }
     } finally {

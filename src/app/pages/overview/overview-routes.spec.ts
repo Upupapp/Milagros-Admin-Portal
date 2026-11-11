@@ -38,9 +38,9 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
       expect(body.querySelector('.crumbs b')?.textContent?.trim()).toBe('Overview');
       expect(side(body)[0]).toBe('Overview');
       expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Overview');
-      // Export only where the interim rule allows (Q-56): Sakuna and Residents.
+      // Export (Q-56, decided): the Super Admin sees it on all five overviews.
       const exp = body.querySelector<HTMLButtonElement>('.banner button.btn.gold');
-      expect(!!exp, tab).toBe(tab === 'sakuna' || tab === 'residents');
+      expect(!!exp, tab).toBe(true);
       if (exp) {
         expect(exp.getAttribute('aria-expanded')).toBe('false');
         exp.click(); harness.detectChanges();

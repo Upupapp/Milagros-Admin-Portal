@@ -46,7 +46,7 @@ const SECTION_ICON: Record<string, string> = {
   selector: 'app-sakuna-overview',
   imports: [OverviewFrame, OverviewBlock, ...CHARTS],
   template: `
-    <app-overview-frame section="sakuna" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()">
+    <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()">
 
       @if (rows()[0].show) {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
@@ -358,6 +358,8 @@ export class SakunaOverview {
     return replies.length > 0 && replies.every((r) => r!.test_data === true);
   });
   readonly generated = computed(() => [this.inc.data(), this.cen.data(), this.adv.data(), this.sum.data()].map((r) => r?.generated_at));
+  /** Q-56: the server's export permission, from the first reply that carries it. */
+  readonly canExportFlag = computed(() => [this.inc.data(), this.cen.data(), this.adv.data(), this.sum.data()].map((r) => (r as { can_export?: boolean } | null | undefined)?.can_export).find((x) => typeof x === 'boolean'));
 
   // ------------------------------------------------------------ blocks
   protected readonly trendPaired = computed(() => !!this.c() && !!this.l());

@@ -374,7 +374,7 @@ describe('separate connected checkout protocol and recovery', () => {
       await vi.advanceTimersByTimeAsync(120001);
       expect(m.observationCurrent()).toBe(false);
       expect(m.latestCurrent()?.current.observation_current).toBe(false);
-      expect(m.notice()).toContain('Departure observation expired');
+      expect(m.notice()).toContain('The departure check expired');
       expect(m.outcomes().find((r) => r.original.kind === 'checkout_observe')!.original).toEqual(
         issued,
       );

@@ -19,15 +19,19 @@ import {
 })
 export class EvacuationPlanningPage implements OnDestroy {
   readonly model = inject(EvacuationPlanning);
+  /** The receiving purpose in plain words; the stored value stays as the model compares it. */
+  purposeLabel(p: string): string {
+    return p === 'SYNTHETIC receiving planning' ? 'Sample receiving plan' : p;
+  }
   readonly enabled = !environment.apiBaseUrl;
   readonly view = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'capacity')),
     { initialValue: 'capacity' },
   );
   readonly tabs = [
-    ['capacity', 'P01 Capacity & room source'],
-    ['eligibility', 'P02 Selected-member comparison'],
-    ['receiving', 'P03 Receiving & reservations'],
+    ['capacity', 'Capacity & room source'],
+    ['eligibility', 'Selected-member comparison'],
+    ['receiving', 'Receiving & reservations'],
   ];
   readonly projection = signal<ReturnType<EvacuationPlanning['project']> | null>(null);
   readonly original = signal<PlanningComparison | null>(null);
@@ -56,12 +60,12 @@ export class EvacuationPlanningPage implements OnDestroy {
       if (n !== this.epoch) return;
       this.projection.set(p);
       this.notice.set(
-        'Fresh volatile fixture read only. No API, storage, confirmation, receipt or physical command.',
+        'Sample data reloaded. Nothing was saved, confirmed or sent.',
       );
     } catch {
       if (n === this.epoch) {
         this.clear();
-        this.notice.set('Fixture read unavailable; protected comparison and forms cleared.');
+        this.notice.set('Sample data could not be loaded. Private comparison and form details were cleared.');
       }
     } finally {
       if (n === this.epoch) this.busy.set(false);

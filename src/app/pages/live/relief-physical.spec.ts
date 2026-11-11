@@ -35,7 +35,7 @@ describe('ReliefPhysicalPage',()=>{
  it('reads nothing without relief View, while viewing as someone else, or without an API connection',async()=>{
   for(const opts of [{who:person([])},{viewingAs:'other-person'},{mode:'local' as const}]){
    const x=await setup(opts);
-   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Current relief access and an API connection are required.');
+   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('This page needs current relief access on the live system.');
    vi.restoreAllMocks();TestBed.resetTestingModule();
   }
  });
@@ -63,13 +63,13 @@ describe('ReliefPhysicalPage',()=>{
   const x=await setup();const command=vi.spyOn(x.page.model,'command').mockResolvedValue(true);
   x.page.model.pending.set({intake_id:'intake-6',uuid:'00000000-0000-4000-8000-000000000007'} as never);
   await x.page.dispatch({kind:'release',fields:{}} as unknown as PhysicalEditorIntent);expect(command).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another physical command is unconfirmed');
+  expect(x.render()).toContain('Another physical action is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-6/physical"]')).not.toBeNull();
  });
 
  it('names an unconfirmed earlier workflow command before any physical action',async()=>{
   const x=await setup();
   x.page.model.blockingEarlier.set(true as never);
-  expect(x.render()).toContain('An earlier workflow command is unconfirmed');
+  expect(x.render()).toContain('An earlier workflow action is unconfirmed');
  });
 });

@@ -94,7 +94,7 @@ describe('E2E1-11 and E2E1-15 in API mode', () => {
     });
     await t.settle(() => t.text().includes('Clinics and health drives'));
     expect(t.text()).not.toContain('Sample data, not live');
-    expect(t.text()).toContain('The server keeps no separate tags.');
+    expect(t.text()).toContain('There are no separate tags.');
     [...t.body.querySelectorAll<HTMLButtonElement>('main button')].find((b) => b.textContent?.trim() === 'Health')!.click(); t.harness.detectChanges();
     [...t.body.querySelectorAll<HTMLButtonElement>('main button')].find((b) => b.textContent?.trim() === 'Hide')!.click(); t.harness.detectChanges();
     [...t.body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')].find((b) => b.textContent?.trim() === 'Hide')!.click();

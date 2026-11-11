@@ -103,6 +103,16 @@ describe('DB-22 Dokyu overview', () => {
     expect(tile('Fees collected')).toBe('Fees collected Test data ₱1,200 Paid, net of refunds ↑ 20% Up 20% on the previous 7 days');
   });
 
+  it('Q-56: follows the server’s can_export exactly when it sends one, else the portal rule (the Super Admin)', async () => {
+    let o = await render(DokyuOverview, { ...(DOKYU as object), can_export: false });
+    expect(Array.from(o.el.querySelectorAll('button')).some((x) => x.textContent!.trim() === 'Export summary')).toBe(false);
+    TestBed.resetTestingModule();
+    o = await render(DokyuOverview, { ...(DOKYU as object), can_export: true }, { superAdmin: false });
+    expect(Array.from(o.el.querySelectorAll('button')).some((x) => x.textContent!.trim() === 'Export summary')).toBe(true);
+    TestBed.resetTestingModule();
+    o = await render(DokyuOverview, DOKYU);
+    expect(Array.from(o.el.querySelectorAll('button')).some((x) => x.textContent!.trim() === 'Export summary')).toBe(true);
+  });
   it('puts a chip only on a service with a published time; the other reads "Not entered"', async () => {
     const { block } = await render(DokyuOverview, DOKYU);
     const t = block('How each document service is doing');

@@ -36,7 +36,7 @@ export function ruleDraftProblems(draft:RuleEditorDraft,context:RuleEditorContex
  if(draft.citizenSelectable==='yes'&&!draft.citizenQuantityMode)problems.push('Choose whether the public item offers quantity choices.');
  if(draft.citizenSelectable==='yes'&&draft.citizenQuantityMode==='explicit_choices'&&(!choices.length||!item||choices.some(value=>!exactDecimalValid(value,item.unit.precision))))problems.push('Enter explicit positive citizen quantity choices in the item precision.');
  if(draft.citizenSelectable==='yes'&&draft.citizenQuantityMode==='explicit_choices'&&new Set(choices).size!==choices.length)problems.push('Remove duplicate citizen quantity choices.');
- if(!draft.coverage)problems.push('Choose canonical family or person coverage.');
+ if(!draft.coverage)problems.push('Choose family or person coverage.');
  if(!draft.repeat)problems.push('Choose the repeat-assistance rule.');
  if(!draft.lifetime)problems.push('Choose reservation expiry behavior.');
  if(draft.lifetime==='duration'&&(!/^[1-9]\d*$/.test(draft.seconds)||!Number.isSafeInteger(Number(draft.seconds))))problems.push('Enter a positive whole number of reservation seconds.');

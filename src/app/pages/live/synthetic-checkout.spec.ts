@@ -35,7 +35,7 @@ describe('connected checkout gate and private context', () => {
     expect(c.profileKeys()).toBe('not_observed');
     expect(f.nativeElement.textContent).toContain('old browser');
     expect(f.nativeElement.textContent).toContain('not certified clean');
-    expect(f.nativeElement.textContent).toContain('named server records only');
+    expect(f.nativeElement.textContent).toContain('named records only');
     const send = vi.spyOn(c.model, 'observe').mockResolvedValue();
     c.armed.set(true);
     c.command('observe');
@@ -104,7 +104,7 @@ describe('connected checkout gate and private context', () => {
     const { f, c } = setup();
     expect(c.armed()).toBe(false);
     expect(c.model.target.commandsReleased).toBe(true);
-    expect(f.nativeElement.textContent).toContain('Explicit synthetic test-stage opt-in');
+    expect(f.nativeElement.textContent).toContain('Turn on sample test controls');
     expect(f.nativeElement.textContent).not.toContain('Dependency scenario');
     const send = vi.spyOn(c.model, 'save').mockResolvedValue();
     c.command('save');

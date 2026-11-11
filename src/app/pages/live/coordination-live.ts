@@ -5,10 +5,16 @@ import {map} from 'rxjs';
 import {ActivatedRoute,RouterLink} from '@angular/router';
 import {AccessService,canOpenSub} from '../../core/access';
 import {ApiError,describeError} from '../../core/api-client';
+import {tabByKey} from '../../core/nav';
+import {plainKey, manilaDateTime} from '../../core/plain-words';
 import {CoordinationApi,CoordinationContact,CoordinationContext,CoordinationCatalogue,CoordinationAssignment,CoordinationScope,CoordinationData,CoordinationReceipt,CoordinationAudit,CoordinationHistory,CoordinationAvailability,PublicCoordinationContact,coordinationLeaseRemaining,emptyCoordinationScope,emptyCoordinationData} from '../../core/coordination-api';
 
 @Component({selector:'app-coordination-live',imports:[FormsModule,RouterLink],templateUrl:'./coordination-live.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
 export class LiveCoordinationPage{
+  /** QA9-02: tab names, sub-function names and keys in plain words. */
+  readonly w=plainKey; readonly when=manilaDateTime;
+  tabLabel(k:string){return tabByKey(k)?.label??plainKey(k);}
+  subLabel(l:string){return l.replace(/^Synthetic /,'Sample ');}
  readonly api=inject(CoordinationApi);readonly access=inject(AccessService);private route=inject(ActivatedRoute);private destroy=inject(DestroyRef);
  readonly view=this.route.snapshot.data['view'] as 'directory'|'verify'|'roles'|'matrix'|'audit';private routeId=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))),{initialValue:this.route.snapshot.paramMap.get('id')});get id(){return this.routeId();}
  readonly context=signal<CoordinationContext|null>(null);readonly rows=signal<CoordinationContact[]>([]);readonly next=signal<string|null>(null);readonly contact=signal<CoordinationContact|null>(null);readonly latest=signal<CoordinationContact|null>(null);readonly draft=signal<CoordinationData>(emptyCoordinationData());readonly catalogue=signal<CoordinationCatalogue|null>(null);readonly assignment=signal<CoordinationAssignment|null>(null);readonly latestAssignment=signal<CoordinationAssignment|null>(null);readonly scope=signal<CoordinationScope>(emptyCoordinationScope());readonly audit=signal<CoordinationAudit[]>([]);readonly auditNext=signal<string|null>(null);readonly receipt=signal<CoordinationReceipt|null>(null);
@@ -45,7 +51,7 @@ export class LiveCoordinationPage{
  publish(){const c=this.contact();if(!c||this.dirty())return;this.write('publish',{},key=>this.api.publish(c.id,key));}
  suppress(action:'withdraw'|'revoke'){const c=this.contact();if(!c||this.dirty())return;const reason=this.reason();this.write(action,{reason},key=>this.api.suppress(c.id,action,{...key,reason}));}
  compare(){const id=this.contact()?.id??this.id;if(!id||id==='new')return;void this.run(async g=>{const c=await this.api.get(id,this.controller?.signal);if(g===this.generation)this.latest.set(c);});}
- adoptLatest(){const c=this.latest();if(c){this.apply(c);this.notice.set('Latest contact adopted. Retained input discarded; no write.');}}
+ adoptLatest(){const c=this.latest();if(c){this.apply(c);this.notice.set('Latest contact loaded. Your input was discarded; nothing was saved.');}}
  loadAssignment(compare=false){const person=this.person().trim();if(!person)return;void this.run(async g=>{const a=await this.api.assignment(person,this.controller?.signal);if(g===this.generation&&person===this.person().trim()){if(compare)this.latestAssignment.set(a);else{this.assignment.set(a);this.scope.set(structuredClone(a.scope??emptyCoordinationScope()));this.latestAssignment.set(null);this.conflict.set(false);}}});}
  adoptAssignment(){const a=this.latestAssignment();if(a){this.assignment.set(a);this.scope.set(structuredClone(a.scope??emptyCoordinationScope()));this.latestAssignment.set(null);this.conflict.set(false);}}
  saveAssignment(){const a=this.assignment();if(!a||this.conflict()||a.person_id!==this.person().trim())return;const body={...structuredClone(this.scope()),expected_version:a.version};void this.run(async g=>{const saved=await this.api.assign(a.person_id,body);if(g===this.generation&&a.person_id===this.person().trim()){this.assignment.set(saved);this.scope.set(structuredClone(saved.scope??emptyCoordinationScope()));this.notice.set('Directory scope saved. Existing action grants remain separately managed.');}});}

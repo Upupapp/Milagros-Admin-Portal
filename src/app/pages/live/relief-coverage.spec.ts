@@ -35,7 +35,7 @@ describe('ReliefCoveragePage',()=>{
   for(const opts of [{who:person([])},{viewingAs:'other-person'},{mode:'local' as const}]){
    const x=await setup(opts);
    expect(x.init).not.toHaveBeenCalled();
-   expect(x.render()).toContain('Current relief access and an API connection are required.');
+   expect(x.render()).toContain('This page needs current relief access on the live system.');
    vi.restoreAllMocks();TestBed.resetTestingModule();
   }
  });
@@ -67,7 +67,7 @@ describe('ReliefCoveragePage',()=>{
   x.page.model.pending.set({intake_id:'intake-9',uuid:'00000000-0000-4000-8000-000000000001'} as never);
   expect(x.page.pendingElsewhere()).toBe(true);
   await x.page.dispatch({kind:'add_entry',fields:{}} as unknown as CoverageEditorIntent);expect(add).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another coverage command is unconfirmed');
+  expect(x.render()).toContain('Another coverage action is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-9/coverage"]')).not.toBeNull();
  });
 
@@ -75,7 +75,7 @@ describe('ReliefCoveragePage',()=>{
   const x=await setup();
   x.page.model.error.set('Synthetic read failure');x.page.model.blockingDecision.set({intake_id:'intake-2'} as never);
   const text=x.render();
-  expect(text).toContain('Synthetic read failure');expect(text).toContain('Refresh current access');expect(text).toContain('Another workflow command is unconfirmed');
+  expect(text).toContain('Synthetic read failure');expect(text).toContain('Refresh current access');expect(text).toContain('Another workflow action is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-2/decision"]')).not.toBeNull();
  });
 });

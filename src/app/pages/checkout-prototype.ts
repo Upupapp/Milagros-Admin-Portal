@@ -29,21 +29,21 @@ export class CheckoutPrototype implements OnDestroy {
   readonly rooms = EXIT_ROOMS;
   readonly family = EXIT_FAMILY;
   readonly scenarios: { id: ExitScenario; label: string }[] = [
-    { id: 'ready', label: 'Known presence / valid independent exit policy' },
+    { id: 'ready', label: 'Ready · presence known, exit policy valid' },
     { id: 'admission_expired', label: 'Warning · admission qualification expired' },
     { id: 'admission_revoked', label: 'Warning · admission qualification revoked' },
-    { id: 'room_archived', label: 'Warning · archived room, mapping retained' },
+    { id: 'room_archived', label: 'Warning · room archived, people still mapped to it' },
     { id: 'capacity_zero', label: 'Warning · admission capacity reduced to zero' },
     { id: 'support_unknown', label: 'Warning · support availability unknown' },
-    { id: 'needs_missing', label: 'Warning · needs snapshot missing / revision 0' },
-    { id: 'mapping_unknown', label: 'Block · recorded source mapping unknown' },
-    { id: 'baseline_drift', label: 'Block · occupancy baseline drift' },
-    { id: 'active_hold', label: 'Block · active transfer/reservation hold' },
+    { id: 'needs_missing', label: 'Warning · needs record missing' },
+    { id: 'mapping_unknown', label: 'Block · source room unknown' },
+    { id: 'baseline_drift', label: 'Block · starting count does not match' },
+    { id: 'active_hold', label: 'Block · transfer or reservation hold active' },
     { id: 'in_transit', label: 'Block · selected presence in transit' },
-    { id: 'exit_policy_missing', label: 'Block · independent exit policy missing' },
-    { id: 'exit_policy_expired', label: 'Block · independent exit policy expired' },
-    { id: 'exit_policy_revoked', label: 'Block · independent exit policy revoked' },
-    { id: 'recover_revoked', label: 'Recover permission revoked' },
+    { id: 'exit_policy_missing', label: 'Block · exit policy missing' },
+    { id: 'exit_policy_expired', label: 'Block · exit policy expired' },
+    { id: 'exit_policy_revoked', label: 'Block · exit policy revoked' },
+    { id: 'recover_revoked', label: 'Recovery permission removed' },
   ];
   revoked = false;
   viewAs = false;

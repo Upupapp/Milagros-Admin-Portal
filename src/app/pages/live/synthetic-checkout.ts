@@ -8,6 +8,7 @@ import { SyntheticCheckoutApi } from '../../core/synthetic-checkout-api';
 import { ConnectedCheckout } from '../../core/connected-checkout';
 import { checkoutWarning } from '../../core/checkout-warning';
 import { CheckoutReceipt } from './checkout-receipt';
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 @Component({
   selector: 'app-live-synthetic-checkout',
   imports: [FormsModule, RouterLink, CheckoutReceipt],
@@ -27,6 +28,8 @@ export class LiveSyntheticCheckout implements OnDestroy {
     ),
     { initialValue: 'checkout' },
   );
+  readonly plain = plainKey;
+  readonly when = manilaDateTime;
   readonly armed = signal(false);
   readonly profileKeys = signal<'not_observed' | 'none' | 'present' | 'unavailable'>('not_observed');
   private key = '';
@@ -75,6 +78,12 @@ export class LiveSyntheticCheckout implements OnDestroy {
   }
   memberLabel(id: string) {
     return this.model.family()?.members.find((m) => m.member_id === id)?.label ?? id;
+  }
+  /** QA9-02: a recorded room by its position in its centre, never its id. */
+  roomLabel(room: string | undefined) {
+    const source = this.model.family()?.sources.find((s) => s.source.rooms.some((r) => r.room_id === room));
+    const index = source?.source.rooms.findIndex((r) => r.room_id === room) ?? -1;
+    return index >= 0 ? 'Recorded room ' + (index + 1) : 'A recorded room';
   }
   warning(value: string) {
     const room = value.split(':')[1],

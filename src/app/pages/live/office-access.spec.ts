@@ -344,7 +344,7 @@ describe('office assignments page (sample mode)', () => {
     const text = () => body.textContent!.replace(/\s+/g, ' ');
     await until(() => text().includes('MSWDO Staff 2'), () => harness.detectChanges());
     expect(text()).toContain('Sample data');
-    expect(text()).toContain('Synthetic offices and assignments');
+    expect(text()).toContain('Sample offices and assignments');
     Array.from(body.querySelectorAll<HTMLButtonElement>('td button')).find((b) => b.textContent!.trim() === 'MSWDO Staff 2')!.click();
     harness.detectChanges();
     Array.from(body.querySelectorAll<HTMLLabelElement>('aside label')).find((l) => l.textContent!.includes('Sample office 1'))!.querySelector('input')!.click();

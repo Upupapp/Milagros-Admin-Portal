@@ -3,7 +3,7 @@ const states:Record<string,string>={draft:'Draft',submitted:'Submitted for MDRRM
 const actions:Record<string,string>={material:'Material saved',submit:'Submitted for MDRRMO review',decision:'Decision recorded',assignment:'Assignment updated'};
 const reasons:Record<string,string>={
  EXPLICIT_MDRRMO_APPROVAL_REQUIRED:'MDRRMO approval required. Obtain designated MDRRMO approval for this exact material.',
- READINESS_BASIS_CHANGED:'The source or opening basis changed. Compare the latest centre basis, review the retained input and resubmit current material.',
+ READINESS_BASIS_CHANGED:'The source or opening details changed. Compare the latest centre details, review your kept input and send the current material again.',
  READINESS_MATERIAL_CONFLICT:'The saved material changed. Compare the latest revision before saving again.',
  READINESS_NOT_APPLICABLE:'Readiness cannot be confirmed. Resolve the source, room facts and opening reconciliation before submitting.',
  READINESS_ASSIGNMENT_REQUIRED:'An explicit centre assignment is required. Ask an authorized administrator to review the assignment.',
@@ -27,31 +27,31 @@ const reasons:Record<string,string>={
  CENTRE_FACTS_UNKNOWN_OR_NOT_READY:'Centre readiness or its person limit is unknown or not ready. Complete the sourced centre facts.',
  OPENING_NOT_FULLY_RECONCILED:'Opening reconciliation is incomplete. Review all people and reservations, resolve overlap and source the remaining counts.',
  ACTIVE_ROOM_REQUIRED:'An active configured room is required. Review the centre configuration.',
- ROOM_SET_CHANGED:'The configured rooms changed. Compare the latest basis and review every current room.',
+ ROOM_SET_CHANGED:'The configured rooms changed. Compare the latest details and review every current room.',
  CENTRE_OVER_CAPACITY:'Present and reserved people exceed the centre limit. Resolve the counts or source a valid limit.',
  ROOM_OVER_CAPACITY:'Present and reserved people exceed a room limit. Review the affected room and reconcile its counts.',
  ROOM_FACTS_UNKNOWN_OR_NOT_READY:'Room readiness, capacity or support facts are incomplete or not ready. Review every room.',
- PERSON_NEEDS_UNKNOWN:'A person’s needs are unknown. Resolve the canonical needs before approval.',
+ PERSON_NEEDS_UNKNOWN:'A person’s needs are unknown. Update their needs before approval.',
  PERSON_SUPPORT_UNAVAILABLE:'A room cannot support a person’s recorded needs. Review the person and room support facts.',
  APPROVED_MATERIAL_CHANGED:'Approved material or its source changed. Save, review and submit a new material revision for MDRRMO approval.',
  OPENING_GENERATION_CHANGED:'The approved opening changed. Review the current opening and obtain approval for the matching generation.',
- CANONICAL_COUNTER_RECONCILIATION_REQUIRED:'Canonical people or reservations do not match the opening counter. Explicitly reconcile and review the current opening.',
+ CANONICAL_COUNTER_RECONCILIATION_REQUIRED:'The people or reservations do not match the opening count. Match the records and review the opening again.',
  READINESS_CONFIGURATION_REQUIRED:'A current centre configuration is required before readiness can be declared.',
- READINESS_IDENTITY_CHANGED:'Canonical identity records changed. Reconcile current people before reviewing the opening.',
- READINESS_INDEX_INCOMPLETE:'Canonical opening records are incomplete. Ask an authorized administrator to reconcile them; no zero count is inferred.',
- READINESS_INDEX_INCONSISTENT:'Canonical opening records disagree. Reconcile the records before proceeding.',
+ READINESS_IDENTITY_CHANGED:'The family records changed. Check the current people before reviewing the opening.',
+ READINESS_INDEX_INCOMPLETE:'The opening records are incomplete. Ask an authorized administrator to match them. Missing counts are not treated as zero.',
+ READINESS_INDEX_INCONSISTENT:'The opening records disagree. Match the records before you continue.',
  READINESS_LOCAL_LIMIT:'The current scope exceeds the supported local limit. Narrow the scope; incomplete counts cannot be used.',
  READINESS_MANAGED_REQUIRED:'A managed centre profile is required before readiness can be declared.',
  READINESS_MEMBER_SCOPE:'Current access cannot cover the complete member scope. Ask an authorized administrator to review access.',
- READINESS_OVERLAP:'Canonical presence and reservations overlap. Reconcile duplicate people before approval.',
- READINESS_PROJECTION_MISMATCH:'Canonical member placements disagree. Reconcile the source records before approval.',
+ READINESS_OVERLAP:'Some people are both present and reserved. Fix the duplicates before approval.',
+ READINESS_PROJECTION_MISMATCH:'Member room placements disagree. Match the records before approval.',
  READINESS_ROOM_UNAVAILABLE:'A referenced room is missing or inactive. Review the current room configuration.',
- READINESS_SOURCE_CHANGED:'The source changed. Compare the latest basis, review and resubmit current material.',
+ READINESS_SOURCE_CHANGED:'The source changed. Compare the latest details, review and send the current material again.',
  READINESS_SYNTHETIC_SOURCE:'This source cannot establish normal readiness. Use normal, sourced records.'
 };
 export function readinessStateLabel(value?:string|null):string{return value?states[value]??'Status unavailable':'No declaration';}
 export function readinessActionLabel(value:string):string{return actions[value]??'History entry';}
 export function readinessReasonLabel(code:string,state?:string):string{
  if(code==='EXPLICIT_MDRRMO_APPROVAL_REQUIRED'&&state==='changes_requested')return 'MDRRMO requested changes. Edit and save the material, review the returned draft, then resubmit for approval.';
- return reasons[code]??'Readiness could not be confirmed. Review the source and current centre basis before proceeding.';
+ return reasons[code]??'Readiness could not be confirmed. Review the source and current centre details before you continue.';
 }

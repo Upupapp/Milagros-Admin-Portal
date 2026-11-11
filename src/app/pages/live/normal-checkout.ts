@@ -7,8 +7,10 @@ import {API_CONFIG} from '../../core/api-config';
 import {describeError} from '../../core/api-client';
 import {NormalCheckoutApi} from '../../core/normal-checkout-api';
 import {NormalCheckoutModel} from '../../core/normal-checkout-model';
+import {plainKey,manilaDateTime} from '../../core/plain-words';
 @Component({selector:'app-normal-checkout',imports:[FormsModule,RouterLink],templateUrl:'./normal-checkout.html',styleUrl:'./normal-checkout.css'})
 export class NormalCheckoutPage{
+ readonly w=plainKey;readonly when=manilaDateTime;
  readonly access=inject(AccessService);readonly api=inject(NormalCheckoutApi);private config=inject(API_CONFIG);private params=toSignal(inject(ActivatedRoute).paramMap);private epoch=0;
  readonly model=new NormalCheckoutModel(this.api,{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},this.config.baseUrl??'none');
  readonly enabled=this.config.mode==='api'&&!!this.config.baseUrl;readonly starting=signal(false);readonly startError=signal('');readonly manualSource=signal('');readonly physicalDeparture=signal(false);readonly finalReviewed=signal(false);readonly now=signal(Date.now());
@@ -48,7 +50,7 @@ export class NormalCheckoutPage{
  chooseMember(id:string,on:boolean){this.clearPhysical();this.model.toggleMember(id,on);}
  note(field:'reported_destination'|'follow_up_note',status:''|'recorded'|'not_known_or_not_provided',detail=''){this.clearPhysical();this.model.setNote(field,status||null,detail);}
  noteDetail(field:'reported_destination'|'follow_up_note',detail:string){this.clearPhysical();this.model.setNote(field,'recorded',detail);}
- memberName(id:string){return this.model.current()?.display.members.find(m=>m.member_id===id)?.name??'Canonical member label unavailable';}
+ memberName(id:string){return this.model.current()?.display.members.find(m=>m.member_id===id)?.name??'Member name not available';}
  stay(id:string){return this.model.current()?.aggregate.state.stays.find(s=>s.member_id===id);}
  lockedMember(id:string){return this.model.current()?.aggregate.state.transfers.some(t=>['reserved','in_transit'].includes(t.state)&&t.member_ids.includes(id))??false;}
  eligible(id:string){const stay=this.stay(id),first=this.model.selected().map(member=>this.stay(member)).find(s=>s?.placement)?.placement;return stay?.state==='present'&&!!stay.placement&&!this.lockedMember(id)&&(!first||first.centre_id===stay.placement.centre_id&&first.room_id===stay.placement.room_id);}

@@ -1,7 +1,7 @@
 <section class="card stack" aria-labelledby="references-heading">
  <h2 id="references-heading">Warehouses, items and relief cycles</h2>
  @if(sample){
-  <p class="note" role="note"><b>Sample data.</b> Warehouses, items and relief cycles are saved on the server. This sample build has no server, so nothing can be created or edited here.</p>
+  <p class="note" role="note"><b>Sample data.</b> Warehouses, items and relief cycles are saved on the live system. This sample cannot create or edit them.</p>
  }@else if(!canManage()){
   <p>Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalogue action, on your own account (not while viewing as someone else).</p>
  }@else{
@@ -13,20 +13,20 @@
    @if(!editing()){<div class="wrap" role="group" aria-label="Record type">@for(k of kinds;track k){<button type="button" class="btn" [attr.aria-pressed]="kind()===k" [disabled]="formLocked()" (click)="choose(k)">{{kindLabel[k]}}</button>}</div>}
    @if(pending();as p){
     <section class="note warn stack" aria-labelledby="references-pending"><h3 id="references-pending">{{kindLabel[p.kind]}} {{p.op==='edit'?'change':''}} not confirmed</h3>
-     <p>"{{p.body.data.name}}" was sent, but no clear answer came back. Check it before doing anything else. Reference <code>{{p.body.client_uuid}}</code>.</p>
+     <p>"{{p.body.data.name}}" was sent, but no clear answer came back. Check it before doing anything else.</p>
      <div class="wrap"><button type="button" class="btn primary" [disabled]="busy()||writing()" (click)="confirm()">Check whether it was saved</button><button type="button" class="btn" [disabled]="busy()||writing()" (click)="resend()">Send the same request again</button><button type="button" class="btn" [disabled]="busy()||writing()" (click)="discard()">Set it aside</button></div>
      @if(existing();as x){<p>The record already saved under this reference:</p><ng-container *ngTemplateOutlet="details;context:{$implicit:{kind:p.kind,record:x}}" />}
     </section>
    }
    @if(conflictRows().length){
-    <section class="note warn stack" aria-labelledby="references-conflict"><h3 id="references-conflict">Changed on the server</h3>
+    <section class="note warn stack" aria-labelledby="references-conflict"><h3 id="references-conflict">Changed by someone else</h3>
      <div class="scroll-x" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Saved now</th><th scope="col">Your change</th></tr></thead><tbody>@for(r of conflictRows();track r.field){<tr><th scope="row">{{r.field}}</th><td>{{r.server}}</td><td>{{r.mine}}</td></tr>}</tbody></table></div>
     </section>
    }
    @let d=draft();
    <form class="stack" (ngSubmit)="save()">
     <fieldset class="member stack" [disabled]="formLocked()">
-     <legend>{{editing()?'Edit '+kindLabel[kind()].toLowerCase()+' · version '+editing()!.record.version:'New '+kindLabel[kind()].toLowerCase()}}</legend>
+     <legend>{{editing()?'Edit '+kindLabel[kind()].toLowerCase():'New '+kindLabel[kind()].toLowerCase()}}</legend>
      @if(lock();as l){@if(editing()){<p id="ref-lock" class="note warn">Fixed while in use: {{l.fields.map(fieldName).join(', ')}}.</p>}}
      <label class="field">Office<select name="ref-office" required [disabled]="fixed('office_id')" [attr.aria-invalid]="bad('office_id')" [attr.aria-describedby]="described('office_id')" [ngModel]="d.office_id" (ngModelChange)="set('office_id',$event)"><option value="">Choose the office</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
      @if(!offices().length){<p>No office is in your relief access yet. Ask a Super Admin to add one.</p>}
@@ -61,12 +61,12 @@
    <section class="stack" aria-labelledby="references-lists">
     <div class="wrap list-head"><h3 id="references-lists">Saved records</h3><button type="button" class="btn" [disabled]="busy()||writing()" (click)="refreshLists()">Refresh lists</button></div>
     <h4>Warehouses you can use for stock</h4>
-    <ul class="records">@for(w of warehouses();track w.id){<li><span>{{w.name}} <small>{{officeLabel(w.office_id)}} · {{barangayName(w.barangay_id)}} · version {{w.version}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)">Edit</button></li>}@empty{<li>No warehouse is assigned to you yet.</li>}</ul>
+    <ul class="records">@for(w of warehouses();track w.id){<li><span>{{w.name}} <small>{{officeLabel(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)">Edit</button></li>}@empty{<li>No warehouse is assigned to you yet.</li>}</ul>
     <h4>Items</h4>
-    <ul class="records">@for(i of items();track i.id){<li><span>{{i.name}} <small>{{i.unit_code}} · {{i.precision}} decimal places · {{officeLabel(i.office_id)}} · version {{i.version}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)">Edit</button></li>}@empty{<li>No items in the offices of your warehouses yet.</li>}</ul>
+    <ul class="records">@for(i of items();track i.id){<li><span>{{i.name}} <small>{{i.unit_code}} · {{i.precision}} decimal places · {{officeLabel(i.office_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)">Edit</button></li>}@empty{<li>No items in the offices of your warehouses yet.</li>}</ul>
     <h4>Relief cycles</h4>
     <label class="field">Office<select name="ref-cycle-office" [ngModel]="cycleOffice()" (ngModelChange)="cyclesFor($event)" [disabled]="busy()"><option value="">All your relief offices</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
-    <ul class="records" aria-label="Relief cycles">@for(c of cycles();track c.id){<li><span>{{c.name}} <small>{{c.code}} · {{localTime(c.opens_at)}} to {{localTime(c.closes_at)}} PHT · {{c.active?'Active':'Inactive'}} · {{officeLabel(c.office_id)}} · version {{c.version}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)">Edit</button></li>}@empty{<li>{{cyclesRead()?'No relief cycles in this scope yet.':'Relief cycles are not loaded.'}}</li>}</ul>
+    <ul class="records" aria-label="Relief cycles">@for(c of cycles();track c.id){<li><span>{{c.name}} <small>{{c.code}} · {{localTime(c.opens_at)}} to {{localTime(c.closes_at)}} PHT · {{c.active?'Active':'Inactive'}} · {{officeLabel(c.office_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)">Edit</button></li>}@empty{<li>{{cyclesRead()?'No relief cycles in this scope yet.':'Relief cycles are not loaded.'}}</li>}</ul>
     @if(cycleCursor()){<button type="button" class="btn" [disabled]="busy()" (click)="moreCycles()">Load more cycles</button>}
    </section>
    <form class="stack" (ngSubmit)="lookup()">
@@ -80,12 +80,11 @@
  }
 </section>
 <ng-template #details let-r>
- <p><b>{{r.record.name}}</b> · version {{r.record.version}} · {{r.record.active?'Active':'Inactive'}} · {{officeLabel(r.record.office_id)}}</p>
+ <p><b>{{r.record.name}}</b> · {{r.record.active?'Active':'Inactive'}} · {{officeLabel(r.record.office_id)}}</p>
  @switch(r.kind){
   @case('warehouse'){<p>Barangay {{barangayName(asWarehouse(r.record).barangay_id)}}</p>}
   @case('item'){<p>Unit {{asItem(r.record).unit_code}} · {{asItem(r.record).precision}} decimal places · low-stock level {{asItem(r.record).low_buffer}}</p>}
-  @case('cycle'){<p>Code {{asCycle(r.record).code}} · opens {{localTime(asCycle(r.record).opens_at)}} · closes {{localTime(asCycle(r.record).closes_at)}} PHT@if(asCycle(r.record).event_id){ · damage event <code>{{asCycle(r.record).event_id}}</code>}</p>}
+  @case('cycle'){<p>Code {{asCycle(r.record).code}} · opens {{localTime(asCycle(r.record).opens_at)}} · closes {{localTime(asCycle(r.record).closes_at)}} PHT@if(asCycle(r.record).event_id){ · linked to a damage event}</p>}
  }
  <p>Source: {{r.record.provenance.source}} · checked {{localTime(r.record.provenance.checked_at)}} · check again by {{localTime(r.record.provenance.expires_at)}} PHT</p>
- <p>Record ID <code>{{r.record.id}}</code></p>
 </ng-template>

@@ -18,7 +18,6 @@ import { initials } from '../core/ui';
           <circle class="halo" cx="600" cy="0" r="260" />
           <path class="arc" d="M300 900 C 360 620, 470 470, 610 420" />
         </svg>
-        <span class="no-photo">No image yet</span>
         <div class="veil"></div>
         <div class="brand-in">
           <img src="img/seal.png" alt="Seal of the Municipality of Milagros" width="64" height="64" />
@@ -50,9 +49,9 @@ import { initials } from '../core/ui';
             @if (error()) { <p class="note bad" role="alert" aria-live="assertive">{{ error() }}</p> }
             <button type="submit" class="btn primary go" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
           </form>
-          <section class="dev" aria-label="Connected sign-in information">
-            <p>Your access and connected records come from the server. Use only authorized test accounts and synthetic data in staging.</p>
-            @if (demo().length) { <h3>Local mock accounts</h3><p>These accounts are offered by this server for local testing only.</p><ul class="emails">@for (e of demo(); track e) { <li>{{ e }}</li> }</ul> }
+          <section class="dev" aria-label="Demo sign-in information">
+            <p>Your access and records come from the LGU system. Use only approved test accounts and sample data.</p>
+            @if (demo().length) { <h3>Demo accounts</h3><p>These accounts are for testing only.</p><ul class="emails">@for (e of demo(); track e) { <li>{{ e }}</li> }</ul> }
           </section>
         } @else {
         <ul>
@@ -66,7 +65,7 @@ import { initials } from '../core/ui';
             </li>
           }
         </ul>
-        <p class="muted" style="line-height: 1.5">Real sign-in, with passwords and a server that enforces each person's access, is still to be built. Do not enter real resident data here.</p>
+        <p class="muted" style="line-height: 1.5">Real sign-in with passwords comes later. Do not enter real resident data here.</p>
         }
         @if (!api) {
         <div class="wrap" style="align-items: center; gap: var(--s-2)">
@@ -78,9 +77,9 @@ import { initials } from '../core/ui';
     </div>
   `,
   styles: `
-    .page { min-height: 100vh; display: flex; flex-wrap: wrap; }
+    .page { min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--overview-mesh); }
     .brand { position: relative; flex: 1 1 380px; min-height: 280px; background: var(--banner); color: var(--white); display: flex; align-items: flex-end; overflow: hidden; }
-    .no-photo { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 1; font-size: var(--fs-xs); color: var(--brand-100); } .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 46, 0, 0) 45%, rgba(18, 46, 0, .35) 100%); }
+    .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 46, 0, 0) 45%, rgba(18, 46, 0, .35) 100%); }
     .brand-in { position: relative; padding: var(--s-6); display: flex; flex-direction: column; gap: var(--s-2); max-width: 460px; }
     .brand-in > img { border-radius: 50%; background: var(--white); padding: var(--s-0); }
     .hello { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1.15; color: var(--gold-300); } h1 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; } .brand-in p:last-child { font-size: var(--fs-md); line-height: 1.55; color: var(--brand-100); }

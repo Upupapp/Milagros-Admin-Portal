@@ -53,17 +53,17 @@ export function readinessBlockers(form: ReadinessForm, basis: ReadinessBasis): s
   if (form.ready === 'unknown') reasons.push('Centre readiness is unknown.');
   if (form.ready === 'no') reasons.push('Centre is declared not ready.');
   const members = [...basis.present.map(p => p.member_id), ...basis.reservations.map(p => p.member_id)];
-  if (new Set(members).size !== members.length) reasons.push('Canonical presence and reservations overlap or contain duplicate people. Reconcile the source records.');
+  if (new Set(members).size !== members.length) reasons.push('Some people are both present and reserved, or listed twice. Match the records.');
   for (const p of [...basis.present, ...basis.reservations]) if (!basis.rooms.some(r => r.id === p.room_id && r.active)) reasons.push('A current person or reservation refers to an inactive or missing room.');
-  if (!form.basis_reviewed) reasons.push('Canonical present members and active reservations have not been reviewed.');
+  if (!form.basis_reviewed) reasons.push('Present members and active reservations have not been reviewed.');
   if (!form.non_overlap) reasons.push('Complete non-overlap reconciliation has not been affirmed.');
   for (const [text, label] of [[form.remaining_present, 'Remaining present people'], [form.remaining_reserved, 'Remaining reserved people']]) {
     const n = peopleValue(text);
     if (n === null) reasons.push(label + ' is unknown; blank does not mean zero.');
-    else if (n !== 0) reasons.push(label + ' must be identified and reconciled before this fully canonical opening can be usable.');
+    else if (n !== 0) reasons.push(label + ' must be identified and matched before this opening can be used.');
   }
   const centre = peopleValue(form.centre_limit), total = openingTally(basis);
-  if (typeof centre === 'number' && total.present + total.reserved > centre) reasons.push('Canonical present plus reserved people exceed the declared centre limit.');
+  if (typeof centre === 'number' && total.present + total.reserved > centre) reasons.push('Present and reserved people are more than the centre limit.');
   for (const room of basis.rooms) {
     const r = form.rooms.find(d => d.room_id === room.id);
     if (!r || !room.active) { reasons.push(room.name + ' is missing or inactive.'); continue; }
@@ -71,7 +71,7 @@ export function readinessBlockers(form: ReadinessForm, basis: ReadinessBasis): s
     if (limit === null) reasons.push(room.name + ': person limit is unknown.');
     if (r.ready !== 'yes') reasons.push(room.name + ': readiness is unknown or not ready.');
     if ([r.accessible, r.medical, r.assisted].includes('unknown')) reasons.push(room.name + ': one or more support facts are unknown.');
-    if (typeof limit === 'number' && count.present + count.reserved > limit) reasons.push(room.name + ': canonical present plus reserved people exceed the declared room limit.');
+    if (typeof limit === 'number' && count.present + count.reserved > limit) reasons.push(room.name + ': present and reserved people are more than the room limit.');
   }
   return [...new Set(reasons)];
 }

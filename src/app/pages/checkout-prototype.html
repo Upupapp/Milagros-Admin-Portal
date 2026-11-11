@@ -1,25 +1,23 @@
 <main>
   <header>
-    <p class="eyebrow">MILAGROS / S06-C / LOCAL SCREEN REVIEW</p>
-    <h1>Selected-member checkout</h1>
-    <p class="banner"><strong>Synthetic checkout prototype — no real departure recorded</strong></p>
+    <p class="eyebrow">MILAGROS · Sample checkout</p>
+    <h1>Sample checkout</h1>
+    <p class="banner"><strong>Sample checkout — no real departure recorded</strong></p>
     <p>
       Record a permanent checkout for selected people from one recorded room. This does not record a
       transfer, an arrival elsewhere, a return or an administrative correction.
     </p>
     <p class="muted">
-      New local RAM fixture only. Full reload resets all simulated people, drafts, receipts and
-      counters. Unresolved recovery references survive; they cannot recover a previous volatile
-      fixture. No backend, accepted cohort or real LGU exit policy is connected.
+      Sample data only. Reloading the page resets all sample people, drafts, receipts and counts. Unfinished references stay, but they cannot bring back an earlier sample. No real LGU exit policy is used.
     </p>
   </header>
   @if (model; as m) {
     <details class="card fixture-controls" open>
-      <summary>Local review controls</summary>
+      <summary>Sample controls</summary>
       <div class="grid controls">
         <label
-          >Synthetic actor<select [ngModel]="m.role()" (ngModelChange)="roleChanged($event)">
-            <option value="operator">Ordinary fixture operator</option>
+          >Sample staff role<select [ngModel]="m.role()" (ngModelChange)="roleChanged($event)">
+            <option value="operator">Sample ordinary operator</option>
             <option value="limited">Private action denied</option>
           </select></label
         >
@@ -49,14 +47,13 @@
         >
       </div>
       <div class="actions">
-        <button (click)="m.read()" [disabled]="!m.online()">Read current local fixture</button
+        <button (click)="m.read()" [disabled]="!m.online()">Load the current sample</button
         ><button (click)="m.advance()" [disabled]="!m.online()">
-          Advance synthetic clock 120 seconds</button
+          Move the sample clock ahead 120 seconds</button
         ><button (click)="m.bumpNeeds()" [disabled]="!m.online()">Change needs revision</button>
       </div>
       <p class="muted">
-        Clock advances only in this fixture; it never renews a source or observation. Nothing here
-        enables backend execution.
+        The sample clock only moves forward. Moving it never renews a source or observation.
       </p>
     </details>
     <nav aria-label="Checkout prototype views">
@@ -75,8 +72,7 @@
       <section class="banner danger">
         <h2>Recovery storage blocked</h2>
         <p>
-          Original bytes and in-memory references are preserved. No new simulation or automatic
-          cleanup is allowed.
+          The original references are kept. No new sample action or automatic cleanup is allowed.
         </p>
       </section>
     }
@@ -84,8 +80,7 @@
       <section class="card recovery" aria-labelledby="pending-title">
         <h2 id="pending-title">Pending operation — do not repeat</h2>
         <p>
-          Every root and fence must have its own known outcome. A fence of a fence does not settle
-          the original checkout operation. A 404 remains unknown.
+          Every action and every close attempt needs its own known result. Closing a close attempt does not settle the original checkout. A missing result stays unknown.
         </p>
         @for (ref of m.refs(); track ref.uuid) {
           <div class="reference">
@@ -98,7 +93,7 @@
             <span>{{ m.isKnown(ref.uuid) ? 'Own outcome known' : 'Outcome unresolved' }}</span>
             <div class="actions">
               <button (click)="m.recover(ref)" [disabled]="m.fault() || !m.online()">
-                Read this own UUID</button
+                Check this reference</button
               ><button (click)="m.fence(ref)" [disabled]="!m.canFence(ref)">
                 Close this unresolved target
               </button>
@@ -106,8 +101,7 @@
           </div>
         }
         <p class="muted">
-          Closing creates a new distinct local command UUID. It does not resend the original or
-          infer nonexecution.
+          Closing creates a new reference. It does not resend the original or prove that it did not happen.
         </p>
       </section>
     }
@@ -115,8 +109,7 @@
       <section class="card">
         <h2>Held local request</h2>
         <p>
-          This review control delivers the exact previously held request once, including after its
-          target was fenced. It never creates a replacement UUID.
+          This sample control sends the held request once, even if it was closed. It never creates a new reference.
         </p>
         <button (click)="m.releaseDelayed()" [disabled]="!m.online() || m.role() !== 'operator'">
           Release exact held local request
@@ -127,22 +120,22 @@
       <section class="card" aria-labelledby="current-title">
         <div class="section-head">
           <div>
-            <p class="eyebrow">CURRENT RAM SIMULATION</p>
-            <h2 id="current-title">Fixture family · source centre</h2>
+            <p class="eyebrow">CURRENT SAMPLE</p>
+            <h2 id="current-title">Sample family · source centre</h2>
           </div>
           <span class="pill"
-            >Aggregate v{{ v.aggregateVersion }} / counter v{{ v.counterVersion }}</span
+            >Record v{{ v.aggregateVersion }} / counter v{{ v.counterVersion }}</span
           >
         </div>
         <p class="muted">
-          Synthetic clock {{ date(v.clock) }} · needs revision {{ v.needsRevision }} · exit policy
-          revision {{ v.policyRevision }} (synthetic departure purpose, fixed 120-second
+          Sample clock {{ date(v.clock) }} · needs revision {{ v.needsRevision }} · exit policy
+          revision {{ v.policyRevision }} (sample departure purpose, fixed 120-second
           observation)
         </p>
         <p class="muted">
-          Independent NEW fixture exit policy: {{ v.exitPolicy.id }} · purpose
+          Sample exit policy: {{ v.exitPolicy.id }} · purpose
           {{ v.exitPolicy.purpose }} · period {{ date(v.exitPolicy.starts) }} to
-          {{ date(v.exitPolicy.expires) }} · actual fixture operator grant ·
+          {{ date(v.exitPolicy.expires) }} · sample operator access ·
           {{ v.exitPolicy.available ? 'Current' : 'Unavailable' }}. Recovery requires current scope
           separately.
         </p>
@@ -185,8 +178,7 @@
         </div>
         <p class="muted">
           The first member leaving does not remove the family count while another family member
-          remains in a different room. These are simulated journal-derived counts, not official
-          occupancy.
+          remains in a different room. These are sample counts, not official occupancy.
         </p>
       </section>
       @if (view() === 'checkout') {
@@ -282,22 +274,21 @@
           </p>
           <p class="muted">
             All detail/reason fields require explicit nonblank input (up to 2,000 characters).
-            Unknown or refused is never a verified destination. Private details remain in RAM and
-            are never stored in recovery references.
+            Unknown or refused is never a verified destination. Private details stay on this screen only and are never kept with the references.
           </p>
           <div class="actions">
             <button
               (click)="m.execute('checkout_draft_create')"
               [disabled]="!m.canAct() || !m.validSelection()"
             >
-              Save new local checkout draft</button
+              Save new sample checkout draft</button
             ><button
               (click)="m.execute('checkout_draft_edit')"
               [disabled]="!m.canAct() || !m.validSelection() || !v.draft || v.draft.consumed"
             >
               Save explicit draft edit</button
             ><button (click)="m.adopt()" [disabled]="!m.canAct() || !v.draft || v.draft.consumed">
-              Adopt current saved draft
+              Use the current saved draft
             </button>
           </div>
         </section>
@@ -327,7 +318,7 @@
                 applicability:
                 <strong>{{
                   v.observationCurrent && m.savedMatches()
-                    ? 'Recheck local checkout controls'
+                    ? 'Recheck the sample checkout controls'
                     : 'Not applicable'
                 }}</strong
                 >.
@@ -339,12 +330,10 @@
               type="checkbox"
               [(ngModel)]="m.observed"
               [disabled]="!m.canAct() || !m.savedMatches()"
-            />I explicitly observed the synthetic departure of this saved selection from its
-            recorded room.</label
+            />I saw the selected people in this saved draft leave their recorded room (sample).</label
           >
           <p class="muted">
-            Own actual actor / departure purpose / exact draft and versions / 120-second synthetic
-            expiry. Editing identity, members, room, private details or needs revision invalidates
+            This confirmation is tied to you, the departure purpose and this exact draft, and expires after 120 sample seconds. Editing identity, members, room, private details or needs revision invalidates
             observation, including changing a value back. Save the edit and observe again.
           </p>
           <button (click)="m.execute('checkout_observe')" [disabled]="!m.canObserve()">
@@ -352,18 +341,17 @@
           </button>
         </section>
         <section class="card commit">
-          <p class="eyebrow">3 / RECORD LOCAL CHECKOUT</p>
+          <p class="eyebrow">3 / RECORD SAMPLE CHECKOUT</p>
           <h2>Permanent checkout for this selected subset</h2>
           <p>
             Only selected people become departed with no placement. Other people, rooms and history
-            remain. The local signed journal reduces occupancy; it does not claim safe arrival
-            elsewhere.
+            remain. The sample count goes down; this does not mean they arrived safely elsewhere.
           </p>
           <button class="primary" (click)="m.execute('checkout')" [disabled]="!m.canCheckout()">
-            Record synthetic checkout once
+            Record sample checkout once
           </button>
           <p class="muted">
-            No automatic replay, transfer, return, checkout undo or new backend authority.
+            This cannot be repeated, transferred, returned or undone.
           </p>
         </section>
       }
@@ -371,8 +359,7 @@
       <section class="card">
         <h2>Current private family withheld</h2>
         <p>
-          Read the current local fixture using an allowed actual operator. Offline, denied and
-          context changes clear private inputs and outcomes. Recovery references remain.
+          Load the current sample with an allowed operator. Going offline, losing access or switching context clears private entries and results. References stay.
         </p>
       </section>
     }
@@ -380,8 +367,7 @@
       <section class="card">
         <h2>Read a known own operation</h2>
         <p>
-          Use the exact original kind and UUID. This local lookup is separate from mutable current
-          family state; it never resends a command.
+          Use the original action type and reference. This lookup is separate from the current family state and never sends anything again.
         </p>
         <label
           >Original operation kind<select [(ngModel)]="m.knownKind">
@@ -390,7 +376,7 @@
             }
           </select></label
         ><label
-          >Own original UUID<input
+          >Original reference<input
             [(ngModel)]="m.knownUUID"
             autocomplete="off"
             spellcheck="false" /></label
@@ -401,11 +387,11 @@
     }
     @if (m.original(); as r) {
       <section class="card original">
-        <p class="eyebrow">IMMUTABLE OWN ORIGINAL</p>
+        <p class="eyebrow">YOUR ORIGINAL RESULT</p>
         <h2>{{ r.kind }} · {{ r.outcome }}</h2>
         <code>{{ r.uuid }}</code>
         <p>
-          At recording: aggregate v{{ r.original.aggregateVersion }}, counter v{{
+          At recording: record v{{ r.original.aggregateVersion }}, counter v{{
             r.original.counterVersion
           }}, {{ r.original.people }} people / {{ r.original.families }} distinct families.
         </p>
@@ -416,15 +402,13 @@
       </section>
     }
     <footer>
-      Provisional local fixture contract · screens require UI/UX acceptance before backend handoff ·
-      integration requires separate QA acceptance.
+      Sample screen for review only.
     </footer>
   } @else {
     <section class="card">
-      <h2>Local prototype unavailable in API mode</h2>
+      <h2>Sample screen not available on the live system</h2>
       <p>
-        No checkout backend adapter or operational action is enabled. Run the isolated development
-        fixture configuration for screen review.
+        No real checkout can be recorded here.
       </p>
     </section>
   }

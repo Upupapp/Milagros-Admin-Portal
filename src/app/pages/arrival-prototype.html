@@ -1,28 +1,24 @@
 <main class="page">
   <header>
-    <p class="eyebrow">MILAGROS · S06-A NEW local volatile fixture</p>
-    <h1>Selected-member arrival and operation outcome</h1>
+    <p class="eyebrow">MILAGROS · Sample arrival</p>
+    <h1>Sample arrival</h1>
     <p class="banner">
-      <strong>Synthetic execution prototype — no real evacuation movement</strong>
+      <strong>Sample arrival — no real evacuation movement</strong>
     </p>
     <p>
-      This frontend simulation has no backend connection, real qualification, occupancy, saved
-      admission or QR verification. NEW fixture policy, people, roles, limits and dates are examples
-      only. The local fixture resets on full reload; a pending reference from the previous fixture
-      stays unresolved. Earlier planning and administrative review acceptance confer no execution
-      authority.
+      This is a practice screen with sample people, rooms, limits and dates. Nothing is saved, no QR code is checked and no real admission is recorded. Reloading the page resets the sample; an unfinished action from before the reset stays open.
     </p>
   </header>
   @if (model; as m) {
     <section class="card">
-      <h2>Explicit fixture controls</h2>
+      <h2>Sample controls</h2>
       <label
-        >Synthetic fixture actor<select
+        >Sample staff role<select
           [ngModel]="m.role()"
           (ngModelChange)="m.role.set($event); roleChanged()"
         >
-          <option value="operator">NEW synthetic ordinary operator</option>
-          <option value="limited">NEW synthetic private action denied</option>
+          <option value="operator">Sample ordinary operator</option>
+          <option value="limited">Sample operator without private access</option>
         </select></label
       ><label
         ><input type="checkbox" [(ngModel)]="revoked" (ngModelChange)="contextChanged()" />Simulate
@@ -31,7 +27,7 @@
         ><input type="checkbox" [(ngModel)]="viewAs" (ngModelChange)="contextChanged()" />Simulate
         view-as · no authority</label
       ><label
-        >NEW synthetic dependency scenario<select
+        >Sample scenario<select
           [(ngModel)]="scenario"
           (ngModelChange)="m.configure($event)"
         >
@@ -49,16 +45,15 @@
       >
       <div class="actions">
         <button (click)="m.read()" [disabled]="m.busy() || !m.online()">
-          Read current local fixture</button
+          Load the current sample</button
         ><button (click)="m.advance(120000)" [disabled]="m.busy()">
-          Advance synthetic clock by 120 seconds</button
+          Move the sample clock ahead 120 seconds</button
         ><button (click)="m.advance(3600000)" [disabled]="m.busy()">
-          Advance synthetic clock by 1 hour
+          Move the sample clock ahead 1 hour
         </button>
       </div>
       <p>
-        Fixed NEW synthetic clock only, never rewound. Expiry controls do not renew a receipt or
-        release a hold. No test adapter, backend DTO or physical runtime is enabled.
+        The sample clock only moves forward. Moving it does not renew a receipt or release a hold.
       </p>
     </section>
     <nav aria-label="Arrival prototype views">
@@ -73,20 +68,17 @@
       >
     </nav>
     <p class="notice" role="status" aria-live="polite">
-      {{ m.busy() ? 'Local fixture command in progress…' : m.notice() }}
+      {{ m.busy() ? 'Working on the sample…' : m.notice() }}
     </p>
     @if (m.pending(); as p) {
       <section class="card">
         <h2>Original operation remains pending</h2>
-        <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+        <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
-          Kind {{ p.kind }} · UUID {{ p.uuid }} · fixture actor {{ p.actor }} · API identity
-          {{ p.api }}.
+          Action {{ p.kind }} · reference {{ p.uuid }} · staff {{ p.actor }} · source {{ p.api }}.
         </p>
         <p>
-          Do not replace this UUID, infer success from counts, or treat404 as nonexecution. A new
-          local operation is blocked. Full reload resets the fixture ledger, not this pending
-          reference.
+          Keep this reference. Do not assume it worked from the counts, and do not assume it failed if no result is found. A new action is blocked until this one is resolved. Reloading resets the sample, not this reference.
         </p>
         <div class="actions">
           <a routerLink="/prototype/arrival/outcome">Open accessible outcome and recovery panel</a>
@@ -97,15 +89,13 @@
       <section class="card">
         <h2>Recovery storage blocked</h2>
         <p>
-          Write/readback, parsing or cleanup did not verify. No replacement operation, automatic
-          retry or private payload is stored. Keep the original reference and resolve under a
-          supported recovery policy; do not discard it to escape.
+          This browser could not save its backup safely. Nothing was retried and no private details were kept. Keep the original reference and resolve it before doing anything else.
         </p>
       </section>
     }
     @if (!m.current()) {
       <section class="card">
-        <h2>Private fixture details withheld or not read</h2>
+        <h2>Private sample details hidden or not loaded</h2>
         <p>
           Identity, needs, selected mapping, manual evidence, current presence and original receipts
           are cleared. This does not mean no records exist. Read explicitly after context
@@ -116,26 +106,25 @@
     @if (view() === 'arrival') {
       @if (m.current(); as c) {
         <section class="card">
-          <h2>A01 · Existing registered fixture family</h2>
-          <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+          <h2>A01 · Registered sample family</h2>
+          <p class="banner">Sample arrival — no real evacuation movement</p>
           <p>
-            Family {{ c.family_id }} · centre {{ c.centre_id }} · {{ c.members.length }} canonical
-            fixture members. Identity registration is not physical presence. Source
+            Family {{ c.family_id }} · centre {{ c.centre_id }} · {{ c.members.length }} sample members. Identity registration is not physical presence. Source
             {{ c.source_id }} revision {{ c.source_revision }} / needs {{ c.needs_revision }} /
-            aggregate {{ c.aggregate_version }}.
+            record {{ c.aggregate_version }}.
           </p>
           <p>
-            Current synthetic clock {{ date(c.clock) }}; purpose-qualified NEW fixture expiry
+            Sample clock {{ date(c.clock) }}; sample qualification expires
             {{ date(c.qualification_expires) }} · qualification
-            {{ c.qualified ? 'SYNTHETIC fixture current' : 'Unavailable' }}. Starting baseline
+            {{ c.qualified ? 'Sample: current' : 'Unavailable' }}. Starting baseline
             {{
               c.baseline_known
-                ? 'Known0, explicitly established for this NEW volatile fixture'
+                ? 'Known: 0 for this sample'
                 : 'UNKNOWN — not empty space'
-            }}. Shared synthetic limit {{ c.shared_limit }} persons.
+            }}. Shared sample limit {{ c.shared_limit }} persons.
           </p>
           <fieldset [disabled]="!m.canAct()">
-            <legend>Selected canonical members ·1–31 into ONE room</legend>
+            <legend>Choose 1 to 31 members for one room</legend>
             @for (person of m.showAll ? c.members : c.members.slice(0, 3); track person.id) {
               <label
                 ><input
@@ -147,9 +136,9 @@
               >
             }
             <button type="button" (click)="m.showAll = !m.showAll">
-              {{ m.showAll ? 'Show first3 examples' : 'Show all33 fixture members' }}</button
+              {{ m.showAll ? 'Show first3 examples' : 'Show all 33 sample members' }}</button
             ><label
-              >One canonical destination room<select
+              >Destination room<select
                 [ngModel]="m.room"
                 (ngModelChange)="m.setRoom($event)"
               >
@@ -176,12 +165,12 @@
             <h3>Current own saved LOCAL draft</h3>
             <p>
               {{ d.id }} v{{ d.version }} · selection revision {{ d.selection_revision }} ·
-              aggregate {{ d.aggregate_version }} · source {{ d.source_revision }} / needs
+              record {{ d.aggregate_version }} · source {{ d.source_revision }} / needs
               {{ d.needs_revision }} ·
               {{ d.consumed ? 'Consumed by local simulated arrival' : 'Not consumed' }}.
             </p>
             <button (click)="m.adoptDraft()" [disabled]="!m.canAct()">
-              Explicitly adopt current draft for review
+              Use the current draft for review
             </button>
             <details>
               <summary>Current selected IDs and room</summary>
@@ -201,7 +190,7 @@
               ></textarea></label
             ><label
               ><input type="checkbox" [(ngModel)]="m.observed" [disabled]="!m.canAct()" />I
-              explicitly observed this selected subset in this SYNTHETIC rehearsal.</label
+              saw these selected members arrive in this sample rehearsal.</label
             ><button
               (click)="m.confirm()"
               [disabled]="
@@ -218,7 +207,7 @@
               Current confirmation
               {{
                 c.confirmation_current
-                  ? 'Matches current fixture inputs and clock'
+                  ? 'Matches the current sample entries and clock'
                   : 'Unavailable, expired, changed or consumed'
               }}.
               @if (d.confirmation) {
@@ -236,34 +225,31 @@
                 m.confirmationReviewBlocked()
               "
             >
-              Record SYNTHETIC selected-member arrival
+              Record sample arrival for the selected members
             </button>
           }
         </section>
         <section class="card">
-          <h2>Current simulated presence from committed fixture events</h2>
+          <h2>Current sample presence</h2>
           <p>
             {{ c.present_persons }} present people / {{ c.present_families }} distinct present
-            families. Unselected members keep their actual fixture state. This is not real occupancy
-            or a planning delta.
+            families. Members you did not select keep their current sample state. This is not real occupancy.
           </p>
           @for (person of c.members.slice(0, 3); track person.id) {
             <p>
               {{ person.label }}:
               {{
-                present(person.id) ? 'Present in LOCAL fixture' : 'Not present in LOCAL fixture'
+                present(person.id) ? 'Present in the sample' : 'Not present in the sample'
               }}.
             </p>
           }
           <pre>{{ json(c.room_counts) }}</pre>
           <details>
-            <summary>Immutable event history readback</summary>
+            <summary>Event history (cannot be edited)</summary>
             <pre>{{ json(c.events) }}</pre>
           </details>
           <p>
-            Wrong committed person/room needs controlled authorized reconciliation, unavailable
-            here. No silent history/counter edit, automatic checkout, compensation, return or
-            correction write.
+            A wrong person or room needs an authorized correction, which is not available here. History and counts are never changed silently.
           </p>
         </section>
       }
@@ -271,21 +257,18 @@
     @if (view() === 'outcome') {
       <section class="card">
         <h2>A02 · My original operation outcome</h2>
-        <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+        <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
-          LOCAL provisional typed recovery and terminal fence cover draft creation, edit,
-          confirmation and arrival. They are not existing backend endpoints. Only strict
-          actor/API/kind/UUID is retained in session storage; never forms, needs, manual evidence,
-          selected-room payload or confirmation tokens.
+          You can recover or close an unfinished draft, edit, confirmation or arrival here. Only the staff name, action and reference are kept in this browser session; form entries, needs and evidence are never kept.
         </p>
         <div class="actions">
           <button (click)="m.recover()" [disabled]="!m.pending() || m.busy() || !m.online()">
-            Read original local UUID outcome</button
+            Check the original result</button
           ><button
             (click)="m.fence()"
             [disabled]="!m.pending() || m.busy() || !m.online() || m.storageFault()"
           >
-            Explicitly close LOCAL original without execution</button
+            Close the original without recording it</button
           ><button
             (click)="m.releaseDelayed()"
             [disabled]="!m.hasDelayed() || m.busy() || !m.online()"
@@ -294,18 +277,14 @@
           </button>
         </div>
         <p>
-          A committed winner returns its immutable receipt. A fence winner blocks late same-UUID
-          execution, without consuming confirmation or changing presence. A missing response/404
-          stays unknown. If the volatile fixture reset, neither recovery nor a new-fixture fence can
-          prove the old outcome; keep unresolved. Clearing context also removes private original
-          request data, which may prevent closing an unforwarded command safely.
+          If the action was recorded, its receipt is shown. If it was closed first, it can no longer be recorded and presence does not change. A missing result stays unknown. If the sample was reset, the old result cannot be proven, so keep it open. Clearing the screen also removes the private details, which may stop you from closing an unsent action safely.
         </p>
       </section>
     }
     @if (m.original(); as r) {
       <section class="card">
-        <h2>Immutable original LOCAL receipt</h2>
-        <p class="banner">Synthetic execution prototype — no real evacuation movement</p>
+        <h2>Original sample receipt</h2>
+        <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
           {{ r.kind }} · {{ r.outcome }} · {{ r.uuid }}. This original result is separate from
           current source/family/room/confirmation state; it cannot renew an expired or consumed
@@ -313,15 +292,14 @@
         </p>
         <pre>{{ json(r) }}</pre>
         <p>
-          Re-read the current fixture explicitly. The current source may have expired or changed
-          after this original outcome.
+          Load the current sample again. It may have expired or changed since this result.
         </p>
       </section>
     }
   } @else {
     <section class="card">
-      <h2>Local prototype unavailable in API mode</h2>
-      <p>No physical adapter, backend route or execution capability is enabled.</p>
+      <h2>Sample screen not available on the live system</h2>
+      <p>No real arrival can be recorded here.</p>
     </section>
   }
 </main>

@@ -126,8 +126,8 @@ export const EXIT_FAMILY = '10000000-0000-4000-8000-000000000001';
 export const EXIT_AGGREGATE = '20000000-0000-4000-8000-000000000001';
 export const EXIT_ACTOR = '30000000-0000-4000-8000-000000000001';
 export const EXIT_ROOMS = [
-  { id: '40000000-0000-4000-8000-000000000001', label: 'North room · fixture' },
-  { id: '40000000-0000-4000-8000-000000000002', label: 'South room · fixture' },
+  { id: '40000000-0000-4000-8000-000000000001', label: 'North room · sample' },
+  { id: '40000000-0000-4000-8000-000000000002', label: 'South room · sample' },
 ];
 export function exitCopy<T>(v: T): T {
   return structuredClone(v);
@@ -151,14 +151,14 @@ export class CheckoutFixture {
   members: ExitMember[] = [
     {
       id: '50000000-0000-4000-8000-000000000001',
-      label: 'Fixture member A',
+      label: 'Sample member A',
       family: EXIT_FAMILY,
       state: 'present',
       room: EXIT_ROOMS[0].id,
     },
     {
       id: '50000000-0000-4000-8000-000000000002',
-      label: 'Fixture member B',
+      label: 'Sample member B',
       family: EXIT_FAMILY,
       state: 'present',
       room: EXIT_ROOMS[1].id,
@@ -206,7 +206,7 @@ export class CheckoutFixture {
       admission_expired:
         'Admission qualification expired. This alone does not block recording exit.',
       admission_revoked: 'Admission qualification revoked. Independent exit policy still applies.',
-      room_archived: 'Source room archived; canonical recorded mapping remains resolvable.',
+      room_archived: 'The source room is archived. Its recorded room placement can still be found.',
       capacity_zero:
         'Source capacity reduced to zero. Remaining occupants may still exceed the limit.',
       support_unknown:
@@ -438,7 +438,7 @@ export class CheckoutFixture {
     if (this.journal.length || this.draft) fail('NEW_FIXTURE_ONLY');
     this.members.push({
       id: crypto.randomUUID(),
-      label: 'Other fixture family',
+      label: 'Other sample family',
       family: crypto.randomUUID(),
       state: 'present',
       room: EXIT_ROOMS[0].id,

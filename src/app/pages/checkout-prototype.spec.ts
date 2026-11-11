@@ -27,7 +27,7 @@ describe('checkout local screen boundaries', () => {
       f.detectChanges();
       expect(f.componentInstance.model).toBeNull();
       expect(read).not.toHaveBeenCalled();
-      expect(f.nativeElement.textContent).toContain('Local prototype unavailable in API mode');
+      expect(f.nativeElement.textContent).toContain('Sample screen not available on the live system');
     } finally {
       Object.defineProperty(environment, 'apiBaseUrl', d);
       vi.restoreAllMocks();
@@ -37,7 +37,7 @@ describe('checkout local screen boundaries', () => {
     const f = setup();
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain(
-      'Synthetic checkout prototype — no real departure recorded',
+      'Sample checkout — no real departure recorded',
     );
     const m = f.componentInstance.model!;
     m.read();

@@ -106,7 +106,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
         : [],
     links: [{ label: 'Reconciliation', path: '/payments/reconciliation' }],
     first: () => 'Payment started by the resident',
-    note: "Sample fees. Nothing is charged or refunded for real: the LGU has no payment provider connected yet. Only Dokyu requests are paid for.",
+    note: "Sample fees. Nothing is charged or refunded for real: the LGU has no payment provider set up yet. Only Dokyu requests are paid for.",
   },
   'payments/reconciliation': {
     id: 'day', noun: 'Reconciliation', icon: 'check',
@@ -150,7 +150,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     steps: () => [],
     links: [{ label: 'Broadcasts', path: '/notifications/broadcasts' }, { label: 'Templates', path: '/notifications/templates' }],
     first: (g) => (g('status') === 'Scheduled' ? 'Scheduled for ' : 'Sent ') + g('when'),
-    note: 'In the current app, notifications are local demos. Real push needs a messaging service to be connected.',
+    note: 'For now, notifications are samples only. Phone alerts need a messaging service, which is not set up yet.',
   },
   'support/problem-reports': {
     id: 'name', noun: 'Problem report', icon: 'help',

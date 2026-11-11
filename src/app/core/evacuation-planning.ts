@@ -100,7 +100,7 @@ const freeze = <T>(x: T): T => {
 export const PLANNING_MEMBERS: PlanningMember[] = Array.from({ length: 33 }, (_, i) => ({
   id: '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'),
   family_id: 'fixture-family-A',
-  label: 'SYNTHETIC member ' + (i + 1),
+  label: 'Sample member ' + (i + 1),
   mobility: i === 1 ? 'Required' : i === 2 ? 'Unknown' : 'Not required',
 }));
 @Injectable({ providedIn: 'root' })
@@ -213,7 +213,7 @@ export class EvacuationPlanning {
       revision: this.revision,
       clock: new Date(this.clock).toISOString(),
       source: {
-        purpose: 'SYNTHETIC room-person-limit planning',
+        purpose: 'Sample room limit planning',
         qualified: known && this.scenario !== 'source_lost',
         revision: this.revision,
         effective,
@@ -293,18 +293,18 @@ export class EvacuationPlanning {
         physical_operations: 'unavailable',
       };
     if (JSON.stringify(m.actor) !== JSON.stringify(this.manifest().actor))
-      reasons.push('Actual fixture identity/action mismatch.');
+      reasons.push('This test user cannot take this action.');
     if (
       !m.source.qualified ||
       now < Date.parse(m.source.effective) ||
       now >= Date.parse(m.source.expires)
     )
-      reasons.push('Synthetic source purpose qualification or validity unavailable.');
+      reasons.push('The sample source is not valid for this purpose, or has expired.');
     if (m.centre_limit === null) reasons.push('Centre/shared usable-person constraint unknown.');
     if (!m.needs_revision)
       reasons.push('Needs revision0 is an absent dependency, not absence of needs.');
     if (!m.selected.length || m.selected.length > 31)
-      reasons.push('Choose1–31 canonical selected members; persons are not families or beds.');
+      reasons.push('Choose 1–31 members. Count people, not families or beds.');
     if (new Set(m.selected.map((s) => s.member.id)).size !== m.selected.length)
       reasons.push('Duplicate selected member.');
     const baseline = m.baseline;
@@ -326,9 +326,9 @@ export class EvacuationPlanning {
             x.mobility === s.member.mobility,
         )
       )
-        reasons.push('Canonical selected identity unavailable.');
+        reasons.push('A selected member could not be found.');
       if (s.current_state !== this.memberState(s.member.id))
-        reasons.push('Canonical selected current state mismatch.');
+        reasons.push('A selected member’s current status changed. Reload the list.');
       const active = m.transfer.member_ids.includes(s.member.id) && m.transfer.state !== 'none';
       if (m.intent === 'arrival' && (s.current_state !== 'not_present' || active))
         reasons.push('Arrival blocked: selected person already present or in active transfer.');
@@ -375,7 +375,7 @@ export class EvacuationPlanning {
         m.actor.person_id !== m.receiver.person_id ||
         m.receiver.centre_id !== 'fixture-destination-B')
     )
-      reasons.push('Actual fixture receiver, destination assignment AND Receive action required.');
+      reasons.push('The test receiver needs the destination assignment and the Receive action.');
     if (['depart', 'receive', 'cancel'].includes(m.intent)) {
       if (
         m.selected.some(
@@ -386,7 +386,7 @@ export class EvacuationPlanning {
         )
       )
         reasons.push(
-          'Selected mapping must match the exact synthetic reservation source/destination rooms.',
+          'The selected rooms must match the sample reservation’s source and destination rooms.',
         );
       if (now >= Date.parse(m.transfer.expires))
         reasons.push(
@@ -396,7 +396,7 @@ export class EvacuationPlanning {
         JSON.stringify([...m.selected.map((s) => s.member.id)].sort()) !==
         JSON.stringify([...m.transfer.member_ids].sort())
       )
-        reasons.push('Selection must exactly match the synthetic reservation members.');
+        reasons.push('The selection must match the sample reservation members exactly.');
       if (
         m.intent === 'receive' ? m.transfer.state !== 'in_transit' : m.transfer.state !== 'reserved'
       )
@@ -446,12 +446,12 @@ export class EvacuationPlanning {
         recheckDestinationCapacity &&
         proposed.destination_present! + proposed.destination_reserved! > m.centre_limit!
       )
-        reasons.push('Proposed people exceed the synthetic centre/shared constraint.');
+        reasons.push('Proposed people are more than the sample centre limit.');
       if (recheckDestinationCapacity)
         for (const [id, r] of Object.entries(proposed.rooms))
           if (r.present! + r.reserved! > m.room_limits[id]!)
             reasons.push(
-              'Proposed people exceed selected synthetic room limit (zero is a real limit).',
+              'Proposed people are more than the sample room limit (a limit of zero counts).',
             );
       if (reasons.length) {
         if (m.intent === 'receive')

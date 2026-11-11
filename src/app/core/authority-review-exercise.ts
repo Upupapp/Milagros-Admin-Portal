@@ -12,27 +12,27 @@ const ROSTER = Object.freeze({
   author: Object.freeze({
     user: 'synthetic-user-A',
     person: 'synthetic-person-A',
-    label: 'Synthetic preparer A',
+    label: 'Sample preparer A',
   }),
   reviewer: Object.freeze({
     user: 'synthetic-user-B',
     person: 'synthetic-person-B',
-    label: 'Synthetic reviewer B',
+    label: 'Sample reviewer B',
   }),
   second_reviewer: Object.freeze({
     user: 'synthetic-user-D',
     person: 'synthetic-person-D',
-    label: 'Synthetic reviewer D',
+    label: 'Sample reviewer D',
   }),
   configurer: Object.freeze({
     user: 'synthetic-user-C',
     person: 'synthetic-person-C',
-    label: 'Synthetic provenance editor C',
+    label: 'Sample source editor C',
   }),
   limited: Object.freeze({
     user: 'synthetic-user-X',
     person: 'synthetic-person-X',
-    label: 'Synthetic limited viewer X',
+    label: 'Sample limited viewer X',
   }),
 });
 export const EXERCISE_ROLES = Object.entries(ROSTER).map(([role, a]) => ({
@@ -172,7 +172,7 @@ export class AuthorityReviewExercise {
   private bytesAvailable = true;
   private draft = {
     version: 1,
-    source: 'SYNTHETIC provenance draft — no real issuer',
+    source: 'Sample source draft. No real issuer.',
     revision: 'SYNTHETIC-DRAFT-1',
     notes: 'Saving cannot configure trust or assign reviewers.',
   };
@@ -197,7 +197,7 @@ export class AuthorityReviewExercise {
     )
       throw new ExerciseFailure(
         'denied',
-        'The fixed synthetic designation does not permit this actual user/person action. View-as and Super Admin flags do not authorize it.',
+        'This sample role does not allow this action for this user. View-as and Super Admin do not allow it either.',
       );
   }
   policyView() {
@@ -206,17 +206,17 @@ export class AuthorityReviewExercise {
       version: this.revision,
       fixture: 'SYNTHETIC-FIXED-BOOTSTRAP-1',
       configured: this.scenario !== 'missing_policy',
-      source: 'SYNTHETIC policy fixture; no LGU policy or qualification asserted',
+      source: 'Sample policy. It is not an LGU policy or qualification.',
       effective: '2026-10-16T00:00:00Z',
       expires: '2026-10-17T00:00:00Z',
       criteria:
         this.scenario === 'criteria_unset'
           ? 'Unset'
-          : 'SYNTHETIC-C1: current purpose-qualified simulation source and exact bound inputs',
+          : 'Sample rule C1: a current source for this purpose, and the exact inputs it covers',
       separation:
         this.scenario === 'separation_unset'
           ? 'Unset'
-          : 'SYNTHETIC rule: distinct actual preparer, provenance editor and designated reviewer',
+          : 'Sample rule: the preparer, source editor and reviewer must be different people',
       reviewers: [ROSTER.reviewer, ROSTER.second_reviewer],
       configurer: ROSTER.configurer,
       qualification:
@@ -268,8 +268,8 @@ export class AuthorityReviewExercise {
     if (this.scenario === 'separation_unset') b.push('Actor separation policy is unset.');
     if (this.scenario === 'qualification_unknown')
       b.push('Source purpose/qualification is unverified; a file hash is not qualification.');
-    if (!this.bytesAvailable) b.push('Relied-on synthetic original is unavailable.');
-    if (this.clock >= this.expiry) b.push('Synthetic policy/source validity has reached expiry.');
+    if (!this.bytesAvailable) b.push('The sample original file is not available.');
+    if (this.clock >= this.expiry) b.push('The sample policy or source has expired.');
     return b;
   }
   project(a: ExerciseActor): ExerciseProjection {
@@ -290,16 +290,16 @@ export class AuthorityReviewExercise {
   applicability(id: string) {
     const c = this.cases.find((c) => c.id === id);
     if (!c) return 'Unavailable';
-    if (this.revoked.has(id)) return 'Synthetic administrative revocation recorded';
-    if (this.superseded.has(id)) return 'Superseded by a separate synthetic case';
+    if (this.revoked.has(id)) return 'Sample revocation recorded';
+    if (this.superseded.has(id)) return 'Superseded by a separate sample case';
     if (this.invalid.has(id)) return 'Invalidated: ' + this.invalid.get(id);
-    if (this.clock >= this.expiry) return 'Expired at synthetic clock boundary';
+    if (this.clock >= this.expiry) return 'Expired on the test clock';
     if (c.decision?.result === 'administrative_approved')
-      return 'Synthetic administrative approval recorded — operational authority unavailable';
-    if (c.decision?.result === 'rejected') return 'Synthetic rejection recorded';
+      return 'Sample approval recorded. It gives no real authority.';
+    if (c.decision?.result === 'rejected') return 'Sample rejection recorded';
     return c.state === 'submitted'
-      ? 'Submitted for synthetic administrative review'
-      : 'Synthetic draft — no decision';
+      ? 'Submitted for sample review'
+      : 'Sample draft. No decision yet.';
   }
   private event(a: ExerciseActor, action: string, reason: string, c: ExerciseCase | null) {
     this.events = [
@@ -343,11 +343,11 @@ export class AuthorityReviewExercise {
   }
   advanceExpiry() {
     this.clock = Math.max(this.clock, this.expiry);
-    this.invalidate('Synthetic expiry boundary reached; clock cannot move backwards.');
+    this.invalidate('The test clock reached the expiry time and cannot go back.');
   }
   private current(id: string, expected: number) {
     const c = this.cases.find((c) => c.id === id);
-    if (!c) throw new ExerciseFailure('unknown', 'Synthetic case unavailable.');
+    if (!c) throw new ExerciseFailure('unknown', 'Sample case not available.');
     if (c.version !== expected)
       throw new ExerciseFailure(
         'conflict',
@@ -375,7 +375,7 @@ export class AuthorityReviewExercise {
     if (!this.readable(a))
       throw new ExerciseFailure('denied', 'Current actual-user private access is required.');
     if (!/^[0-9a-f-]{36}$/i.test(uuid))
-      throw new ExerciseFailure('invalid', 'Valid UUID required.');
+      throw new ExerciseFailure('invalid', 'A valid action reference is required.');
     const key = a.user + ':' + uuid,
       value = JSON.stringify({ kind, body }),
       prior = this.receipts.get(key);
@@ -383,14 +383,14 @@ export class AuthorityReviewExercise {
       if (prior.person !== a.person || prior.body !== value)
         throw new ExerciseFailure(
           'conflict',
-          'UUID belongs to a different kind/body/acting person.',
+          'This action reference was already used for a different action or user.',
         );
       return clone(prior.receipt);
     }
     if (this.events.length >= 100 || this.cases.length >= 20)
       throw new ExerciseFailure(
         'invalid',
-        'Synthetic exercise bound reached; do not infer production capacity.',
+        'The sample limit is reached. It does not show real capacity.',
       );
     const r = work(),
       receipt = freeze({
@@ -450,7 +450,7 @@ export class AuthorityReviewExercise {
       this.event(
         a,
         'draft_inputs_recaptured',
-        'Explicit current comparison adopted for this draft only',
+        'Current comparison used for this draft only',
         next,
       );
       return { id, version: next.version };
@@ -465,7 +465,7 @@ export class AuthorityReviewExercise {
       this.ready(c);
       const next = { ...c, version: c.version + 1, state: 'submitted' as const };
       this.replace(next);
-      this.event(a, 'submitted', 'Synthetic administrative submission only', next);
+      this.event(a, 'submitted', 'Sample submission only', next);
       return { id, version: next.version };
     });
   }
@@ -487,7 +487,7 @@ export class AuthorityReviewExercise {
           'Distinct actual designated reviewer required; another acting person is not separation.',
         );
       if (!reason.trim())
-        throw new ExerciseFailure('invalid', 'Record a synthetic administrative decision reason.');
+        throw new ExerciseFailure('invalid', 'Enter a reason for the decision.');
       this.ready(c);
       const decision = freeze({
           result,
@@ -505,7 +505,7 @@ export class AuthorityReviewExercise {
         const old = this.cases.find((old) => old.id === c.replaces_id)!;
         if (!this.revoked.has(old.id) && !this.superseded.has(old.id)) {
           this.superseded.set(old.id, c.id);
-          this.event(a, 'superseded', 'Replaced by separate synthetic case ' + c.id, old);
+          this.event(a, 'superseded', 'Replaced by separate sample case ' + c.id, old);
         }
       }
       return { id, version: next.version };
@@ -522,7 +522,7 @@ export class AuthorityReviewExercise {
       )
         throw new ExerciseFailure(
           'conflict',
-          'Only an unsuperseded synthetic administrative approval may be revoked.',
+          'Only a current sample approval can be revoked.',
         );
       if (!reason.trim()) throw new ExerciseFailure('invalid', 'Revocation reason required.');
       const next = { ...c, version: c.version + 1 };
@@ -549,13 +549,13 @@ export class AuthorityReviewExercise {
       )
         throw new ExerciseFailure(
           'invalid',
-          'Only bounded provenance draft fields are allowed; no designation or authority assignment.',
+          'Only the source fields of the draft can be changed; no designation or authority is assigned.',
         );
       this.draft = { ...clone(input), version: this.draft.version + 1 };
       this.event(
         a,
         'provenance_draft_saved',
-        'Synthetic draft only; fixed bootstrap/reviewers unchanged',
+        'Sample draft only. The set reviewers did not change.',
         null,
       );
       return { id: EXERCISE_POLICY, version: this.draft.version };

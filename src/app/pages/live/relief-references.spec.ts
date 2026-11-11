@@ -199,7 +199,7 @@ describe('ReliefReferencesPanel',()=>{
   const x=await setup();x.api.item.mockResolvedValue(item());
   await x.panel.edit('item',itemId);
   expect(x.panel.editing()?.record.version).toBe(2);expect(x.panel.draft().unit_code).toBe('kg');
-  expect(x.render()).toContain('Edit item · version 2');
+  expect(x.render()).toContain('Edit item');expect(x.render()).not.toContain('version 2');
   x.panel.set('name','Sample item renamed (synthetic)');
   x.api.editItem.mockRejectedValueOnce(new ApiError(0,'NETWORK','Offline'));
   await x.panel.save();
@@ -231,7 +231,7 @@ describe('ReliefReferencesPanel',()=>{
   expect(x.panel.draft().name).toBe('My new name (synthetic)');expect(x.panel.editing()?.record.version).toBe(2);
   expect(x.panel.error()).toBe('Someone else saved this relief cycle (now version 2) while you were editing. Your changes are kept. Check them against the current values below, then save again.');
   expect(x.panel.conflictRows().map(r=>r.field)).toEqual(['Name','Active']);
-  expect(x.render()).toContain('Changed on the server');
+  expect(x.render()).toContain('Changed by someone else');
   x.api.editCycle.mockImplementationOnce(async (id:string,b:{data:object})=>({...b.data,...row,id,version:3}));
   await x.panel.save();
   expect(x.api.editCycle.mock.calls[1][1].expected_version).toBe(2);

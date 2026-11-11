@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {Component,DestroyRef,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
@@ -9,6 +10,7 @@ import {formatPHT} from '../../core/command-review';
 
 @Component({selector:'app-command-admission',imports:[FormsModule,RouterLink],templateUrl:'./command-admission.html',styleUrls:['../vulnerability.css','../command.css','./command-admission.css']})
 export class CommandAdmissionPanel {
+ readonly w = plainKey; readonly when = manilaDateTime;
   readonly bundle=input.required<CommandBundle>();readonly locked=input(false);
   readonly command=output<AdmissionCommand>();readonly denied=output<unknown>();readonly reviewState=output<AdmissionReviewState|null>();
   private api=inject(CommandAdmissionApi);private access=inject(AccessService);
@@ -35,8 +37,8 @@ export class CommandAdmissionPanel {
     if(withPreview&&!ref){this.error.set('Copy the complete admission reference from your completed arrival or receiving receipt.');return;}
     const epoch=this.epoch;this.reviewState.emit(null);this.busy.set(true);this.error.set('');this.attested.set(false);this.selected.set([]);
     if(withPreview)this.context.update(c=>c?{...c,preview:null}:null);
-    try{const c=await this.api.get(id,ref??undefined,this.controller?.signal);if(epoch!==this.epoch)return;if(c.contract!=='S03-TRANSPORT-ADMISSION-1'||!Number.isInteger(c.case_version)||!Array.isArray(c.anchors)||!c.authority)throw new Error('Unsupported admission contract');this.context.set(c);const link=c.link,anchor=link?c.anchors.find(a=>a.history_id===link.transport_history_id):null;this.reviewState.emit({revision:c.link_revision,ready:c.mode==='current_link'&&c.anchors.length===1&&Number.isSafeInteger(c.link_revision)&&c.link_revision>0&&c.state==='confirmed'&&!!link&&link.revision===c.link_revision&&(link.event===null&&c.incident_event===null||!!link.event&&!!c.incident_event&&link.event.id===c.incident_event.id&&link.event.version===c.incident_event.version)&&!!anchor&&link.selected_count===anchor.people&&link.members.length===link.selected_count&&c.case_version===this.bundle().incident.version,can_review:c.authority.can_mdrrmo_review});if(!c.anchors.some(a=>a.history_id===this.anchorId()))this.anchorId.set(c.anchors.length===1?c.anchors[0].history_id:'');}
-    catch(e){if(epoch!==this.epoch)return;this.context.set(null);this.reviewState.emit(null);this.selected.set([]);this.error.set(e instanceof ApiError&&e.status===404?'Admission linking is not available from this connection. Transport closure remains blocked.':describeError(e));if(e instanceof ApiError&&[401,403].includes(e.status)){this.reference.set('');this.association.set('');this.correction.set('');this.denied.emit(e);}}
+    try{const c=await this.api.get(id,ref??undefined,this.controller?.signal);if(epoch!==this.epoch)return;if(c.contract!=='S03-TRANSPORT-ADMISSION-1'||!Number.isInteger(c.case_version)||!Array.isArray(c.anchors)||!c.authority)throw new Error('The admission details could not be read. Reload and try again.');this.context.set(c);const link=c.link,anchor=link?c.anchors.find(a=>a.history_id===link.transport_history_id):null;this.reviewState.emit({revision:c.link_revision,ready:c.mode==='current_link'&&c.anchors.length===1&&Number.isSafeInteger(c.link_revision)&&c.link_revision>0&&c.state==='confirmed'&&!!link&&link.revision===c.link_revision&&(link.event===null&&c.incident_event===null||!!link.event&&!!c.incident_event&&link.event.id===c.incident_event.id&&link.event.version===c.incident_event.version)&&!!anchor&&link.selected_count===anchor.people&&link.members.length===link.selected_count&&c.case_version===this.bundle().incident.version,can_review:c.authority.can_mdrrmo_review});if(!c.anchors.some(a=>a.history_id===this.anchorId()))this.anchorId.set(c.anchors.length===1?c.anchors[0].history_id:'');}
+    catch(e){if(epoch!==this.epoch)return;this.context.set(null);this.reviewState.emit(null);this.selected.set([]);this.error.set(e instanceof ApiError&&e.status===404?'Admission linking is not available yet. Transport closure stays blocked.':describeError(e));if(e instanceof ApiError&&[401,403].includes(e.status)){this.reference.set('');this.association.set('');this.correction.set('');this.denied.emit(e);}}
     finally{if(epoch===this.epoch)this.busy.set(false);}
   }
   setReference(value:string){this.reference.set(value);this.context.update(c=>c?{...c,preview:null}:null);this.selected.set([]);this.attested.set(false);}

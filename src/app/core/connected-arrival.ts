@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { ApiError } from './api-client';
+import { ApiError, describeError } from './api-client';
 import {
   SyntheticArrivalApi,
   ArrivalContext,
@@ -35,7 +35,7 @@ export class ConnectedArrival {
   readonly online = signal(true);
   readonly stale = signal(true);
   readonly notice = signal(
-    'Read current server access explicitly. Command forwarding is paused for initial GET-only review.',
+    'Load your current access to begin. Actions are paused; this screen is view-only for now.',
   );
   aggregateId = '';
   sourceId = '';
@@ -91,10 +91,10 @@ export class ConnectedArrival {
   }
   private error(e: unknown) {
     return e instanceof ApiError
-      ? `${e.status} ${e.code}`
+      ? describeError(e)
       : e instanceof Error
         ? e.message
-        : 'UNAVAILABLE';
+        : 'Not available right now.';
   }
   private syncMarker() {
     this.pending.set(this.store?.locked ? copy(this.store.locked) : null);
@@ -198,7 +198,7 @@ export class ConnectedArrival {
     if (!c || !id || this.busy()) return;
     const marker = this.pending();
     if (marker && marker.root.aggregate_id !== id) {
-      this.notice.set('Pending reference binds another aggregate. Do not retarget it.');
+      this.notice.set('This pending reference belongs to another record. Do not point it elsewhere.');
       return;
     }
     if (this.expiry) clearTimeout(this.expiry);
@@ -271,7 +271,7 @@ export class ConnectedArrival {
     if (this.pending() || this.busy() || !this.action('Prepare arrival')) return;
     if (v) {
       if (this.selected.length >= 31) {
-        this.notice.set('Select at most31 canonical members.');
+        this.notice.set('Select up to 31 members.');
         return;
       }
       if (!this.selected.includes(id)) this.selected.push(id);
@@ -338,7 +338,7 @@ export class ConnectedArrival {
     this.manualSource = '';
     this.observed = false;
     this.formChanged = false;
-    this.notice.set('Current own draft explicitly adopted; old receipt is not a new observation.');
+    this.notice.set('Your current draft is loaded; the old receipt does not count as a new observation.');
   }
   newForm() {
     if (this.pending() || this.busy()) return;
@@ -582,7 +582,7 @@ export class ConnectedArrival {
       !['draft_create', 'draft_edit', 'confirm', 'arrive'].includes(ref.kind)
     ) {
       this.notice.set(
-        'Enter an explicit known V4 UUID and original kind. No outcome or nonexecution inferred.',
+        'Enter the exact action reference and its type. Nothing is assumed about whether it ran.',
       );
       return;
     }
@@ -609,7 +609,7 @@ export class ConnectedArrival {
       this.observed = false;
       this.formChanged = true;
       this.notice.set(
-        'Known original read explicitly. Current values are separate; read current family and explicitly adopt the current draft before any apply. No observation or authority renewed.',
+        'Original result loaded. Current values are separate; reload the family and use the current draft before applying anything. No observation or authority was renewed.',
       );
     });
   }
@@ -756,13 +756,13 @@ export class ConnectedArrival {
     this.online.set(false);
     this.clear();
     this.notice.set(
-      'Offline: private family/needs/manual evidence/outcomes/forms cleared. Durable minimal references preserved in storage; no automatic replay.',
+      'Offline: private family, needs, evidence, results and form details were cleared. Pending action references are kept; nothing is resent automatically.',
     );
   }
   reconnect() {
     this.online.set(true);
     this.notice.set(
-      'Connected. Read current access/cohort and recover explicitly; no automatic request.',
+      'Back online. Reload your access and the current list, then recover any pending action. Nothing is sent automatically.',
     );
   }
   destroy() {

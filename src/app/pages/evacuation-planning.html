@@ -1,80 +1,79 @@
 <main class="page">
   <header>
-    <p class="eyebrow">MILAGROS · NEW local synthetic planning fixture</p>
+    <p class="eyebrow">MILAGROS · Sample planning exercise</p>
     <h1>Centre and family planning dependencies</h1>
-    <p class="banner"><strong>Synthetic planning only — physical operations unavailable</strong></p>
+    <p class="banner"><strong>Sample planning only. Nothing here moves real people.</strong></p>
     <p>
-      No API, real LGU policy, qualification, live occupancy, saved placement, reservation,
-      confirmation, UUID receipt or fence is connected. This fixture is separate from the expired
-      OP-I trust. Full reload resets every local comparison; no private planning data is stored in
-      the browser.
+      This practice screen is not linked to live records, real LGU policy, qualifications, live
+      occupancy, saved placements, reservations or confirmations. A full page reload resets every
+      comparison; no private planning data is stored in the browser.
     </p>
   </header>
   @if (!enabled) {
     <section class="card">
-      <h2>Local planning unavailable in API mode</h2>
-      <p>No operational adapter or composed DTO is enabled.</p>
+      <h2>Practice planning is not available in the live system</h2>
+      <p>This practice screen only works with sample data.</p>
     </section>
   } @else {
     <section class="card">
-      <h2>Explicit local fixture controls</h2>
+      <h2>Sample data controls</h2>
       <div class="grid">
         <label
-          >Synthetic fixture actor<select [(ngModel)]="role" (ngModelChange)="actorChange()">
-            <option value="planner">SYNTHETIC planner</option>
-            <option value="receiver">SYNTHETIC separately designated receiver</option>
-            <option value="limited">SYNTHETIC private access denied</option>
+          >Sample user<select [(ngModel)]="role" (ngModelChange)="actorChange()">
+            <option value="planner">Sample planner</option>
+            <option value="receiver">Sample receiver (separately assigned)</option>
+            <option value="limited">Sample user without private access</option>
           </select></label
         ><label
-          >NEW synthetic prerequisite fixture<select
+          >Sample situation<select
             [(ngModel)]="scenario"
             (ngModelChange)="configure()"
             [disabled]="!privateRead()"
           >
-            <option value="unknown">Unknown policy, limits, needs and baseline · default</option>
-            <option value="configured">Explicit SYNTHETIC source/limits/baseline only</option>
+            <option value="unknown">Unknown policy, limits, needs and starting counts · default</option>
+            <option value="configured">Sample source, limits and starting counts only</option>
             <option value="source_present">
-              SYNTHETIC selected people present at source · no active transfer
+              Sample selected people present at the source · no active transfer
             </option>
-            <option value="reserved">SYNTHETIC pre-departure reservation</option>
-            <option value="zero_room">Synthetic actual room limit0</option>
-            <option value="shared_unknown">Centre/shared constraint unknown</option>
-            <option value="shared_low">SYNTHETIC shared limit2 · rooms still6 each</option>
-            <option value="needs_zero">Canonical needs dependency revision0</option>
-            <option value="source_lost">Source purpose qualification lost</option>
-            <option value="receiver_lost">Receiving designation lost</option>
+            <option value="reserved">Sample reservation before departure</option>
+            <option value="zero_room">Sample room limit of 0</option>
+            <option value="shared_unknown">Centre-wide limit unknown</option>
+            <option value="shared_low">Sample centre-wide limit of 2 · rooms still 6 each</option>
+            <option value="needs_zero">Needs records not yet recorded</option>
+            <option value="source_lost">Source no longer qualified for this purpose</option>
+            <option value="receiver_lost">Receiving assignment lost</option>
             <option value="no_receive_action">Missing Receive action</option>
-            <option value="in_transit">Synthetic in-transit reservation</option>
+            <option value="in_transit">Sample reservation in transit</option>
             <option value="expired_hold">
-              Expired in-transit hold · reconciliation unavailable
+              Expired in-transit hold · matching not available
             </option>
           </select></label
         >
       </div>
       <label
-        ><input type="checkbox" [(ngModel)]="viewAs" (ngModelChange)="actorChange()" /> Simulated
-        view-as · no authority</label
+        ><input type="checkbox" [(ngModel)]="viewAs" (ngModelChange)="actorChange()" /> Practice
+        view-as · gives no access</label
       ><label
         ><input type="checkbox" [(ngModel)]="superAdmin" (ngModelChange)="actorChange()" />
-        Simulated Super Admin flag · no authority</label
+        Practice Super Admin · gives no access</label
       >
       <div class="actions">
-        <button (click)="read()" [disabled]="busy() || !online()">Read current local fixture</button
+        <button (click)="read()" [disabled]="busy() || !online()">Load sample data</button
         ><button (click)="toggleRoom()" [disabled]="!privateRead()">
-          Change / revert synthetic room limit</button
+          Change / undo sample room limit</button
         ><button (click)="reduceRoom()" [disabled]="!privateRead()">
-          Toggle synthetic room limit1
+          Toggle sample room limit of 1
         </button>
         <button (click)="reduceShared()" [disabled]="!privateRead()">
-          Toggle synthetic shared limit1
+          Toggle sample centre-wide limit of 1
         </button>
         <button (click)="expire()" [disabled]="!privateRead()">
-          Advance simulated clock to expiry
+          Move the test clock to expiry
         </button>
       </div>
       <p>
-        All fixture numbers, identities, source purposes and dates are technical simulation inputs,
-        not LGU rules. Simulated clock never rewinds within this exercise.
+        All numbers, people, source purposes and dates here are sample data, not LGU rules. The test
+        clock never goes back during this exercise.
       </p>
     </section>
     <nav aria-label="Planning views">
@@ -87,14 +86,14 @@
       }
     </nav>
     <p class="notice" role="status" aria-live="polite">
-      {{ busy() ? 'Reading local fixture…' : notice() }}
+      {{ busy() ? 'Loading sample data…' : notice() }}
     </p>
     @if (!privateRead()) {
       <section class="card">
         <h2>Private planning details withheld</h2>
         <p>
-          Selected people, needs, source/receiver details, mapping, forms, comparisons and history
-          are unavailable or cleared. This is not a claim that no records exist.
+          Selected people, needs, source/receiver details, room choices, forms, comparisons and
+          history are unavailable or cleared. This does not mean no records exist.
         </p>
       </section>
     }
@@ -102,18 +101,18 @@
       @switch (view()) {
         @case ('capacity') {
           <section class="card">
-            <h2>P01 · Capacity and room-source readiness</h2>
-            <p class="banner">Synthetic planning only — physical operations unavailable</p>
+            <h2>Capacity and room source readiness</h2>
+            <p class="banner">Sample planning only. Nothing here moves real people.</p>
             <p>
-              Reported/proposed capacity, original file hashes and OP administrative reviews do not
-              supply qualified usable limits. Existing O/OE/OP-I source editors remain separate;
-              this view inspects NEW provisional fixture data only.
+              Reported or proposed capacity, original files and earlier administrative reviews do
+              not set usable limits. Other source editors stay separate; this view shows sample
+              planning data only.
             </p>
             <dl>
               <div>
-                <dt>Centre/shared person constraint</dt>
+                <dt>Centre-wide person limit</dt>
                 <dd>
-                  {{ m.centre_limit === null ? 'Unknown' : m.centre_limit + ' SYNTHETIC persons' }}
+                  {{ m.centre_limit === null ? 'Unknown' : m.centre_limit + ' sample persons' }}
                 </dd>
               </div>
               <div>
@@ -122,9 +121,9 @@
                   {{
                     m.room_limits['fixture-room-B1'] === null
                       ? 'Unknown'
-                      : m.room_limits['fixture-room-B1'] + ' SYNTHETIC persons'
+                      : m.room_limits['fixture-room-B1'] + ' sample persons'
                   }}
-                  ·0 is a real limit
+                  · a limit of 0 counts
                 </dd>
               </div>
               <div>
@@ -133,7 +132,7 @@
                   {{
                     m.room_limits['fixture-room-B2'] === null
                       ? 'Unknown'
-                      : m.room_limits['fixture-room-B2'] + ' SYNTHETIC persons'
+                      : m.room_limits['fixture-room-B2'] + ' sample persons'
                   }}
                 </dd>
               </div>
@@ -141,19 +140,19 @@
                 <dt>Source purpose/qualification</dt>
                 <dd>
                   {{ m.source.purpose }} ·
-                  {{ m.source.qualified ? 'SYNTHETIC purpose fixture only' : 'Unavailable' }} ·
+                  {{ m.source.qualified ? 'Sample purpose only' : 'Unavailable' }} ·
                   revision {{ m.source.revision }}
                 </dd>
               </div>
               <div>
-                <dt>Fixture period / current simulated clock</dt>
+                <dt>Sample period / current test clock</dt>
                 <dd>{{ m.source.effective }} → {{ m.source.expires }} / {{ m.clock }}</dd>
               </div>
             </dl>
-            <h3>Starting baseline, not inferred empty space</h3>
+            <h3>Starting counts, not assumed empty space</h3>
             <p>
-              These values, when set, are explicitly synthetic and may include other families.
-              Unknown is not0. No authoritative available-slot calculation exists.
+              These values, when set, are sample data and may include other families. Unknown is
+              not 0. No official count of free places exists.
             </p>
             <dl>
               <div>
@@ -169,25 +168,24 @@
               </div>
             </dl>
             <p>
-              Centre/shared and each room constraint must both hold. No people-to-family/bed
-              conversion or real service/accessibility threshold is supplied.
+              Both the centre-wide limit and each room limit must hold. People are not converted to
+              families or beds, and no real service or accessibility threshold is given.
             </p>
           </section>
         }
         @case ('eligibility') {
           <section class="card">
-            <h2>P02 · Canonical selected-member eligibility</h2>
-            <p class="banner">Synthetic planning only — physical operations unavailable</p>
+            <h2>Selected-member eligibility</h2>
+            <p class="banner">Sample planning only. Nothing here moves real people.</p>
             <p>
-              Canonical fixture family A has mixed needs. Compare only the selected people and their
-              explicit source/destination room mapping; unselected family needs do not establish
-              selected-member eligibility. Mapping is PROVISIONAL local input, absent from the
-              existing authority.apply DTO.
+              Sample family A has mixed needs. Compare only the selected people and the source and
+              destination rooms you chose for them; the needs of people you did not select do not
+              decide eligibility. Room choices here are practice input only.
             </p>
             <p>
-              Needs dependency revision: {{ m.needs_revision }}. Revision0 means unknown/absent
-              dependency, never no needs. Actual API selection bound31; this view shows three
-              example fixture members.
+              Needs record version: {{ m.needs_revision }}. Version 0 means the needs are unknown or
+              not recorded, never that there are no needs. The live system allows up to 31 people;
+              this view shows three sample members.
             </p>
             @for (person of projection()?.members ?? []; track person.id) {
               <article>
@@ -200,21 +198,21 @@
                   {{ person.label }} · {{ person.id }} · selected need: {{ person.mobility }}</label
                 >
                 <p>
-                  Current SYNTHETIC member state: {{ model.memberState(person.id) }}. This is local
-                  fixture data only.
+                  Current sample member status: {{ model.memberState(person.id) }}. This is sample
+                  data only.
                 </p>
                 @if (model.selected.includes(person.id)) {
-                  <p>Proposed source: fixture-source-room · family fixture-family-A.</p>
+                  <p>Proposed source: sample source room · sample family A.</p>
                   <label
                     >Proposed destination room for {{ person.label
                     }}<select
                       [ngModel]="model.mappings[person.id]?.destination_room_id ?? ''"
                       (ngModelChange)="mapping(person.id, $event)"
                     >
-                      <option value="">Mapping missing · comparison blocked</option>
-                      <option value="fixture-room-B1">SYNTHETIC room B1 · not accessible</option>
+                      <option value="">No room chosen · comparison blocked</option>
+                      <option value="fixture-room-B1">Sample room B1 · not accessible</option>
                       <option value="fixture-room-B2">
-                        SYNTHETIC room B2 · accessible fixture
+                        Sample room B2 · accessible
                       </option>
                     </select></label
                   >
@@ -222,7 +220,7 @@
               </article>
             }
             <label
-              >Synthetic movement intent<select
+              >Sample movement<select
                 [(ngModel)]="intent"
                 (ngModelChange)="changeIntent()"
               >
@@ -235,32 +233,32 @@
               </select></label
             >
             <p>
-              No selection counts as arrival; QR/account identity is not physical confirmation.
-              Missing mapping/selected unknown needs blocks comparison. No private needs or draft is
-              retained in storage.
+              Selecting someone does not record an arrival; a QR code or account is not physical
+              confirmation. A missing room choice or unknown needs blocks the comparison. No private
+              needs or draft is kept in storage.
             </p>
           </section>
         }
         @case ('receiving') {
           <section class="card">
-            <h2>P03 · Receiving and reservation readiness</h2>
-            <p class="banner">Synthetic planning only — physical operations unavailable</p>
+            <h2>Receiving and reservation readiness</h2>
+            <p class="banner">Sample planning only. Nothing here moves real people.</p>
             <dl>
               <div>
-                <dt>Actual simulated actor</dt>
+                <dt>Current sample user</dt>
                 <dd>
                   {{ m.actor.user_id }} / {{ m.actor.person_id }} · Receive action
                   {{ m.actor.receive_action }}
                 </dd>
               </div>
               <div>
-                <dt>Separate fixed receiver</dt>
+                <dt>Separate set receiver</dt>
                 <dd>{{ m.receiver.user_id }} / {{ m.receiver.person_id }}</dd>
               </div>
               <div>
-                <dt>Destination / purpose / current designation</dt>
+                <dt>Destination / purpose / current assignment</dt>
                 <dd>
-                  {{ m.receiver.centre_id }} / {{ m.receiver.purpose }} / {{ m.receiver.current }}
+                  {{ m.receiver.centre_id }} / {{ purposeLabel(m.receiver.purpose) }} / {{ m.receiver.current }}
                 </dd>
               </div>
               <div>
@@ -268,7 +266,7 @@
                 <dd>{{ m.receiver.effective }} → {{ m.receiver.expires }}</dd>
               </div>
               <div>
-                <dt>Synthetic reservation</dt>
+                <dt>Sample reservation</dt>
                 <dd>
                   {{ m.transfer.state }} · selected IDs must match
                   {{ m.transfer.member_ids.join(', ') }}
@@ -276,58 +274,58 @@
               </div>
               <div>
                 <dt>Reservation deadline</dt>
-                <dd>{{ m.transfer.expires }} · simulated clock {{ m.clock }}</dd>
+                <dd>{{ m.transfer.expires }} · test clock {{ m.clock }}</dd>
               </div>
             </dl>
             <p>
-              Existing proposed offices/role names do not confer receiving authority. Actual fixture
-              receiver, destination assignment, purpose qualification and Receive action are
-              separate checks. No editor can appoint their own authority here.
+              Proposed offices or role names do not give receiving authority. The sample receiver,
+              destination assignment, purpose qualification and Receive action are separate checks.
+              No one can appoint themselves here.
             </p>
             <p>
-              Expired/departed reservation stays unresolved pending explicit reconciliation policy.
-              No timer releases a hold, returns a family, records arrival, or checks anyone out.
-              In-transit cancel-to-return is unavailable. The current backend Transfer has no expiry
-              worker; this is a planning dependency, not implemented scheduling.
+              An expired or departed reservation stays unresolved until there is a policy for it. No
+              timer releases a hold, returns a family, records an arrival or checks anyone out.
+              Cancelling while in transit is not available. Automatic expiry is not built yet; this
+              screen only plans for it.
             </p>
           </section>
         }
       }
       <section class="card">
-        <h2>Pure comparison — no saved movement</h2>
+        <h2>Comparison only — no saved movement</h2>
         <p>
-          Provisional fixture relevance: arrival, reserve and receive recheck current destination
-          room and shared limits. An existing hold does not establish current room eligibility.
-          Departure preserves its already held reservation; cancellation and checkout are negative
-          releases. These are synthetic comparison rules, not LGU operating policy.
+          In this sample: arrival, reserve and receive recheck the current destination room and
+          centre-wide limits. An existing hold does not make a room suitable now. Departure keeps its
+          reservation; cancellation and checkout free up places. These are sample rules, not LGU
+          operating policy.
         </p>
         <button (click)="compare()" [disabled]="!privateRead()">
-          Compare current synthetic plan
+          Compare current sample plan
         </button>
         <p>
-          Every comparison uses the same unchanged baseline. It consumes no physical confirmation,
-          reservation, command UUID, receipt or fence from any module.
+          Every comparison uses the same starting counts. It does not use up any confirmation,
+          reservation or receipt from other screens.
         </p>
         @if (original(); as c) {
           <p class="banner">
-            <strong>Synthetic planning only — physical operations unavailable</strong>
+            <strong>Sample planning only. Nothing here moves real people.</strong>
           </p>
-          <h3>Original volatile comparison {{ c.local_id }}</h3>
+          <h3>First comparison {{ c.local_id }}</h3>
           <p>
             {{
               c.result.pass
-                ? 'Original fixture comparison fit its simulated constraints'
-                : 'Original fixture comparison blocked'
+                ? 'First sample comparison fits the sample limits'
+                : 'First sample comparison blocked'
             }}
             · selected persons {{ c.result.selected_persons }} / selected families
             {{ c.result.selected_families }}.
           </p>
           <p>
-            Current applicability:
+            Still applies:
             {{
               model.applicable(c)
-                ? 'Same synthetic inputs at this simulated time only'
-                : 'Stale, blocked or expired — explicit new comparison required; no value-revert revival'
+                ? 'Same sample inputs at this test time only'
+                : 'Out of date, blocked or expired — run a new comparison; changing values back does not restore it'
             }}.
           </p>
           <ul>
@@ -336,45 +334,45 @@
             }
           </ul>
           <p>
-            Proposed counters only (null when unresolved); no baseline or physical state changed:
+            Proposed counts only (blank when unresolved); no starting count or real status changed:
           </p>
           <pre>{{ json(c.result.proposed) }}</pre>
           <h3>Proposed selected-person and reservation movement</h3>
           <p>
-            Transit is not occupancy. These deltas are a pure comparison, never a saved movement or
-            confirmation.
+            People in transit are not counted as present. These changes are a comparison only,
+            never a saved movement or confirmation.
           </p>
           <pre>{{ json(c.result.proposed_movement) }}</pre>
           <details>
-            <summary>Immutable original provisional input manifest</summary>
+            <summary>Inputs used for the first comparison</summary>
             <pre>{{ json(c.manifest) }}</pre>
           </details>
           <details>
-            <summary>Current provisional comparison inputs</summary>
+            <summary>Current comparison inputs</summary>
             <pre>{{ json(m) }}</pre>
           </details>
         }
       </section>
       <section class="card">
-        <h2>Volatile local comparison history</h2>
+        <h2>Comparison history (this page only)</h2>
         <p>
-          Cleared on full reload, context/authority loss or offline. This is not a server receipt,
-          physical command history or evidence of persistence. Physical unknown-result recovery is
-          not implemented;404 would not establish nonexecution.
+          Cleared on a full page reload, when access changes or when you go offline. This is not a
+          saved receipt or a record of real actions. Recovering an unknown result is not available
+          in this practice screen.
         </p>
         @for (c of projection()?.history ?? []; track c.local_id) {
           <article>
             <p>
-              {{ c.local_id }} · original fixture revision {{ c.manifest.revision }} ·
+              {{ c.local_id }} · sample data version {{ c.manifest.revision }} ·
               {{ c.manifest.intent }} ·
               {{
-                c.result.pass ? 'Original simulated comparison fit' : 'Original blocked comparison'
+                c.result.pass ? 'First comparison fit' : 'First comparison blocked'
               }}
-              · now {{ model.applicable(c) ? 'Same local inputs' : 'Not applicable' }}.
+              · now {{ model.applicable(c) ? 'Same sample inputs' : 'Not applicable' }}.
             </p>
           </article>
         } @empty {
-          <p>No comparisons in this currently authorized local exercise.</p>
+          <p>No comparisons yet in this exercise.</p>
         }
       </section>
     }

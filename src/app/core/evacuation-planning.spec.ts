@@ -33,7 +33,7 @@ describe('pure synthetic planning invariants', () => {
     expect(p.manifest().centre_limit).toBe(1);
     expect(p.manifest().room_limits['fixture-room-B1']).toBe(6);
     expect(p.evaluate().pass).toBe(false);
-    expect(p.evaluate().reasons.join(' ')).toContain('centre/shared');
+    expect(p.evaluate().reasons.join(' ')).toContain('sample centre limit');
     expect(p.manifest().transfer.state).toBe('in_transit');
   });
   it('UX001 normal receive fits current limits but never mutates the starting hold', () => {
@@ -125,14 +125,14 @@ describe('pure synthetic planning invariants', () => {
     const p = setup();
     p.configure('zero_room');
     expect(p.manifest().room_limits['fixture-room-B1']).toBe(0);
-    expect(p.evaluate().reasons.join(' ')).toContain('zero is a real limit');
+    expect(p.evaluate().reasons.join(' ')).toContain('a limit of zero counts');
     expect(p.evaluate().reasons.join(' ')).not.toContain('Selected room limit unknown');
   });
   it('shared and room constraints apply independently', () => {
     const p = setup();
     p.configure('shared_low');
     expect(p.manifest().room_limits['fixture-room-B1']).toBe(6);
-    expect(p.evaluate().reasons.join(' ')).toContain('centre/shared');
+    expect(p.evaluate().reasons.join(' ')).toContain('sample centre limit');
     p.configure('shared_unknown');
     expect(p.evaluate().pass).toBe(false);
   });
@@ -142,7 +142,7 @@ describe('pure synthetic planning invariants', () => {
     p.map(p.members[1].id, 'fixture-room-B1');
     const m = p.manifest();
     m.selected[1].member.mobility = 'Not required';
-    expect(p.evaluate(m).reasons.join(' ')).toContain('Canonical selected identity unavailable');
+    expect(p.evaluate(m).reasons.join(' ')).toContain('A selected member could not be found');
   });
   it('more than31 and duplicate selections are blocked', () => {
     const p = setup();
@@ -236,7 +236,7 @@ describe('pure synthetic planning invariants', () => {
     expect(receive.destination_reserved).toBe(0);
     expect(p.evaluate().proposed_movement?.selected_state).toBe('present_at_destination');
     p.map(p.members[0].id, 'fixture-room-B2');
-    expect(p.evaluate().reasons.join(' ')).toContain('exact synthetic reservation');
+    expect(p.evaluate().reasons.join(' ')).toContain('sample reservation’s source and destination rooms');
     p.map(p.members[0].id, 'fixture-room-B1');
     expect(p.manifest().baseline).toEqual(baseline);
   });

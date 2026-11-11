@@ -102,7 +102,7 @@ export function referenceError(e:unknown):Problem{
  if(is(e,422,'RELIEF_SOURCE_NOT_CURRENT'))return{problem:'The checked time must not be in the future, and the re-check time must still be ahead.',fields:['checked_at','expires_at']};
  if(is(e,422,'RELIEF_CYCLE_WINDOW'))return{problem:'The cycle must close after it opens.',fields:['closes_at']};
  if(is(e,422,'RELIEF_NEGATIVE_BUFFER'))return{problem:'The low-stock level cannot be negative.',fields:['low_buffer']};
- if(is(e,409,'IDEMPOTENCY_CONFLICT'))return{problem:'The server already used this request reference for a different change.',fields:[]};
+ if(is(e,409,'IDEMPOTENCY_CONFLICT'))return{problem:'This request reference was already used for a different change.',fields:[]};
  const fields:DraftField[]=[];
  if(e instanceof ApiError&&Array.isArray(e.details))for(const d of e.details as {path?:unknown}[]){const last=typeof d?.path==='string'?d.path.split('/').pop():'';if(last&&last in referenceFieldLabel&&!fields.includes(last as DraftField))fields.push(last as DraftField);}
  return{problem:describeError(e),fields};
@@ -234,7 +234,7 @@ export class ReliefReferencesPanel{
   const epoch=this.epoch;this.writing.set(true);this.error.set('');this.notice.set('');this.saved.set(null);this.existing.set(null);
   try{
    const record=await this.send(p);if(epoch!==this.epoch)return;
-   if(!referenceMatches(record,p.id,p.body.data)){this.pending.set(p);this.fail('The server answered with a record that does not match what was sent. Check the saved record before sending anything else.');return;}
+   if(!referenceMatches(record,p.id,p.body.data)){this.pending.set(p);this.fail('The saved record does not match what was sent. Check the saved record before sending anything else.');return;}
    this.accept(p,record);
   }catch(e){
    if(epoch!==this.epoch)return;
@@ -266,7 +266,7 @@ export class ReliefReferencesPanel{
    const current=await this.read(p.kind,p.id,this.controller?.signal);if(epoch!==this.epoch)return;
    this.editing.set({kind:p.kind,record:current});this.conflictWith.set(current);
    this.fail('Someone else saved this '+referenceKindLabel[p.kind].toLowerCase()+' (now version '+current.version+') while you were editing. Your changes are kept. Check them against the current values below, then save again.');
-  }catch(e){if(epoch===this.epoch)this.fail(join('This record changed on the server and could not be read again',describeError(e),'Your changes are kept'));}
+  }catch(e){if(epoch===this.epoch)this.fail(join('This record was changed elsewhere and could not be reloaded',describeError(e),'Your changes are kept'));}
   finally{if(epoch===this.epoch)this.busy.set(false);}
  }
  private accept(p:ReferencePending,record:ReferenceRecord){
@@ -306,7 +306,7 @@ export class ReliefReferencesPanel{
   try{
    const record=await this.read(kind,id,this.controller?.signal);if(epoch!==this.epoch)return;
    this.key=null;this.kind.set(kind);this.editing.set({kind,record});this.draft.set(referenceDraftOf(kind,record));this.lock.set(null);this.conflictWith.set(null);this.invalid.set([]);this.saved.set(null);
-   this.notice.set('Editing '+referenceKindLabel[kind].toLowerCase()+' "'+record.name+'" at version '+record.version+'. Update "Details checked" if you checked the details again.');
+   this.notice.set('Editing '+referenceKindLabel[kind].toLowerCase()+' "'+record.name+'". Update "Details checked" if you checked the details again.');
   }catch(e){if(epoch===this.epoch)this.fail(describeError(e));}
   finally{if(epoch===this.epoch)this.busy.set(false);}
  }

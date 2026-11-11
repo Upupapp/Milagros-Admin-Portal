@@ -11,7 +11,7 @@ export type ConfigResult={ok:true;receipt:{uuid:string;version:number};current:C
 export const CONFIG_CENTRE='e526e0b9-6479-4e65-86a2-7a40e170af88';
 export const blankEvidence=(kind:EvidenceKind):ConfigEvidence=>({id:crypto.randomUUID(),kind,subject:'',claimed_assessor:'',qualification_source:'',status:'Not assessed',room_id:null,limit:null,unit:'people',source:'',source_revision:'',effective:'',expires:'',finding:'',action:'',authorization:'Unverified',entered_by:''});
 export function configAccess(p:Person,write=false){return (p.superAdmin||p.scope==='lgu'||p.scope.includes('Bacolod'))&&can(p,'sakuna','Centre configuration',write?'Edit':'View');}
-const initial=():ConfigSnapshot=>({id:CONFIG_CENTRE,version:1,dependency_revision:1,profile_revision:1,name:'SYNTHETIC configuration centre',barangay:'Bacolod',reported_capacity:null,zones:[],rooms:[],evidence:[],policy:{source:'',revision:'',receiving_office:'',requirements:'',proposed_roles:'',separation:'Unset',effective:'',expires:'',approver_policy:'Unconfigured'},review:'Draft'});
+const initial=():ConfigSnapshot=>({id:CONFIG_CENTRE,version:1,dependency_revision:1,profile_revision:1,name:'Sample configuration centre',barangay:'Bacolod',reported_capacity:null,zones:[],rooms:[],evidence:[],policy:{source:'',revision:'',receiving_office:'',requirements:'',proposed_roles:'',separation:'Unset',effective:'',expires:'',approver_policy:'Unconfigured'},review:'Draft'});
 /** Local in-memory design adapter. Never registered as an API authority; refresh starts a new exercise. */
 @Injectable({providedIn:'root'})
 export class CentreConfigurationStore {
@@ -24,7 +24,7 @@ export class CentreConfigurationStore {
   const body=JSON.stringify({expected,action,input}),previous=this.commands.get(uuid);
   if(!/^[0-9a-f-]{36}$/i.test(uuid))return{ok:false,code:'invalid',errors:['A valid command reference is required.']};
   if(previous)return previous.actor===p.id&&previous.body===body?{ok:true,receipt:{uuid,version:previous.version},current:this.read(p)!}:{ok:false,code:'conflict',errors:['This reference belongs to a different command.']};
-  const current=this.record();if(current.version!==expected)return{ok:false,code:'conflict',errors:['Configuration changed. Compare the current version before adopting it. Your inputs are retained.']};
+  const current=this.record();if(current.version!==expected)return{ok:false,code:'conflict',errors:['Configuration changed. Compare the current version before you use it. Your changes are kept.']};
   const next=structuredClone(current),errors:string[]=[];
   if(action==='rooms'){
    const payload=structuredClone(input) as {zones:ConfigZone[];rooms:ConfigRoom[]}; const rooms=payload.rooms,zones=payload.zones;

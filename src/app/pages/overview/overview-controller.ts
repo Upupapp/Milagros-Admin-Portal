@@ -136,7 +136,7 @@ export class OverviewController {
     const q: ApiQuery = { from: f.from, to: f.to, compare: 'previous' };
     if (f.barangay) {
       const id = (await this.ids.byName()).get(f.barangay);
-      if (!id) throw new ApiError(0, 'UNKNOWN_BARANGAY', 'The barangay ' + f.barangay + ' is not known to the server');
+      if (!id) throw new ApiError(0, 'UNKNOWN_BARANGAY', 'The barangay ' + f.barangay + ' was not found');
       q['barangay_id'] = id;
     }
     if (f.section) q[this.opts.apiSectionKey ?? SECTION_KEY[this.section]] = f.section;

@@ -6,6 +6,7 @@ import { RegisterSource, sourceReason } from './incident-register-api';
 import { TAB_ITEMS, tabByKey } from './nav';
 import { GROUPED_SUBS } from './sakuna-groups';
 import { duration } from './sakuna-analytics-api';
+import { roleByKey } from './roles';
 import { peso } from './services-api';
 
 /**
@@ -340,15 +341,20 @@ export const clockTime = clock;
 const anyItem = (p: Person, tab: string, action: string) => p.superAdmin || Object.values(p.tabs[tab]?.items ?? {}).some((a) => a.includes(action));
 
 /**
- * Who sees Export on an overview. Interim rule until Q-56 is answered, using existing actions only (§1.6): Sakuna
- * with Export reports, Residents with Export; Dokyu, Tulong and Payments hidden. Only this function changes then.
+ * Who sees Export on an overview (§1.6, Q-56 decided 11 Nov 2026): Sakuna with Export reports, Residents with Export,
+ * as before; Dokyu, Tulong and Payments for the Super Admin and the heads, that is a person whose role is the head of
+ * an office that works in that tab (roles.ts, the same list the server uses). The server decides and audits a refusal.
  */
 export function canExportOverview(p: Person, section: OverviewSection): boolean {
   switch (section) {
     case 'sakuna': return anyItem(p, 'sakuna', 'Export reports');
     case 'residents': return anyItem(p, 'residents', 'Export');
-    default: return false;
+    default: return p.superAdmin || headOf(p, section);
   }
+}
+function headOf(p: Person, tab: string): boolean {
+  const r = p.roleKey ? roleByKey(p.roleKey) : undefined;
+  return !!r && r.level === 'Head' && tab in r.grant && tab in p.tabs;
 }
 export const EXPORT_FORMATS = [
   { key: 'pdf', label: 'PDF', hint: 'to print or share' },

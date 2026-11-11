@@ -1,7 +1,7 @@
 import { validateBoundCheckoutOutcome } from './checkout-outcome';
 import { validateCheckoutFamily } from './checkout-family';
 import { signal } from '@angular/core';
-import { ApiError } from './api-client';
+import { ApiError, describeError } from './api-client';
 import {
   SyntheticCheckoutApi,
   CheckoutContext,
@@ -43,7 +43,7 @@ export class ConnectedCheckout {
   readonly online = signal(true);
   readonly stale = signal(true);
   readonly notice = signal(
-    'Read current server access explicitly. Controls remain off until a separately authorized finite stage.',
+    'Load your current access to begin. Controls stay off until this stage is approved.',
   );
   aggregateId = '';
   sourceId = '';
@@ -108,10 +108,10 @@ export class ConnectedCheckout {
   }
   private error(e: unknown) {
     return e instanceof ApiError
-      ? `${e.status} ${e.code}`
+      ? describeError(e)
       : e instanceof Error
         ? e.message
-        : 'UNAVAILABLE';
+        : 'Not available right now.';
   }
   private syncMarker() {
     // Storage faults remain independent from known server outcomes.
@@ -137,7 +137,7 @@ export class ConnectedCheckout {
         });
       this.stale.set(true);
       this.notice.set(
-        'Departure observation expired. Original issuance remains immutable; read current family and explicitly observe again. No command or renewal was sent.',
+        'The departure check expired. The original stays as issued; reload the family and check again. Nothing was sent.',
       );
     };
     const remaining = Date.parse(observation.expires_at) - Date.now();
@@ -251,7 +251,7 @@ export class ConnectedCheckout {
     if (!c || !id || this.busy()) return;
     const marker = this.pending();
     if (marker && marker.root.aggregate_id !== id) {
-      this.notice.set('Pending reference binds another aggregate. Do not retarget it.');
+      this.notice.set('This pending reference belongs to another record. Do not point it elsewhere.');
       return;
     }
     if (this.expiry) clearTimeout(this.expiry);
@@ -331,7 +331,7 @@ export class ConnectedCheckout {
     if (this.pending() || this.busy() || !this.action('Prepare checkout')) return;
     if (v) {
       if (this.selected.length >= 31) {
-        this.notice.set('Select at most31 canonical members.');
+        this.notice.set('Select up to 31 members.');
         return;
       }
       if (!this.selected.includes(id)) this.selected.push(id);
@@ -463,7 +463,7 @@ export class ConnectedCheckout {
     this.manualSource = '';
     this.observed = false;
     this.formChanged = false;
-    this.notice.set('Current own draft explicitly adopted; old receipt is not a new observation.');
+    this.notice.set('Your current draft is loaded; the old receipt does not count as a new observation.');
   }
   newForm() {
     if (this.pending() || this.busy()) return;
@@ -655,7 +655,7 @@ export class ConnectedCheckout {
       )
     ) {
       this.notice.set(
-        'Enter an explicit known V4 UUID and original kind. No outcome or nonexecution inferred.',
+        'Enter the exact action reference and its type. Nothing is assumed about whether it ran.',
       );
       return;
     }
@@ -683,7 +683,7 @@ export class ConnectedCheckout {
       this.observed = false;
       this.formChanged = true;
       this.notice.set(
-        'Known original read explicitly. Current values are separate; read current family and explicitly adopt the current draft before any apply. No observation or authority renewed.',
+        'Original result loaded. Current values are separate; reload the family and use the current draft before applying anything. No observation or authority was renewed.',
       );
     });
   }
@@ -809,13 +809,13 @@ export class ConnectedCheckout {
     this.online.set(false);
     this.clear();
     this.notice.set(
-      'Offline: private family/needs/manual evidence/outcomes/forms cleared. Durable minimal references preserved in storage; no automatic replay.',
+      'Offline: private family, needs, evidence, results and form details were cleared. Pending action references are kept; nothing is resent automatically.',
     );
   }
   reconnect() {
     this.online.set(true);
     this.notice.set(
-      'Connected. Read current access/cohort and recover explicitly; no automatic request.',
+      'Back online. Reload your access and the current list, then recover any pending action. Nothing is sent automatically.',
     );
   }
   destroy() {

@@ -124,7 +124,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Program", key: "program", type: "text" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Amount", key: "amount", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Sample Resident 08', 'Medical AICS · TUL-0225', 'Tawad', 'Sample amount', 'Mark to Release'], ['Sample Resident 05', 'Educational AICS · TUL-0229', 'Jamorawon', 'Sample amount', 'Approved'], ['Sample Resident 09', 'Social Pension · TUL-0210', 'Bacolod', 'Sample amount', 'Released'], ['Sample Resident 04', 'Medical AICS · TUL-0204', 'Poblacion East', 'Sample amount', 'Released'], ['Sample Resident 09', 'Burial AICS · TUL-0198', 'Bacolod', 'Sample amount', 'Released']],
-    note: "Amounts are not shown in this mockup. They are set by each program.", action: "", rowAction: "Record",
+    note: "Amounts are not shown in this sample. They are set by each program.", action: "", rowAction: "Record",
   },
   {
     tab: "sakuna", sub: "Hotlines",
@@ -134,7 +134,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Line", key: "line", type: "bold" }, { head: "Number", key: "number", type: "text" }, { head: "Source", key: "source", type: "muted" }, { head: "Shown", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['National emergency', '911', 'National hotline', 'In the app'], ['MDRRMO Milagros', 'As published by the LGU', 'milagrosmasbate.gov.ph contact page', 'In the app'], ['LGU main line', 'As published by the LGU', 'milagrosmasbate.gov.ph contact page', 'In the app']],
-    note: "This mockup does not print the municipal numbers. The app holds the ones from the LGU contact page.", action: "Add a hotline", rowAction: "Edit",
+    note: "This sample does not show the municipal numbers. The app shows the ones from the LGU contact page.", action: "Add a hotline", rowAction: "Edit",
   },
   {
     tab: "sakuna", sub: "Evacuation centres",
@@ -161,7 +161,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: "pay", sub: "Payment methods",
     desc: "The ways a resident can pay for a request in the app. In the demo no payment provider is called.",
-    stats: [['Methods offered', '3', 'card', 'blue'], ['Online', '2', 'send', 'green'], ['At the counter', '1', 'building', 'gold'], ['Provider connected', 'None yet', 'alert', 'slate']],
+    stats: [['Methods offered', '3', 'card', 'blue'], ['Online', '2', 'send', 'green'], ['At the counter', '1', 'building', 'gold'], ['Payment provider', 'None yet', 'alert', 'slate']],
     title: "Methods", hint: "",
     cols: [{ head: "Method", key: "method", type: "bold" }, { head: "How it works", key: "how", type: "text" }, { head: "Share of payments", key: "share", type: "bar" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
@@ -236,7 +236,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Message", key: "msg", type: "bold" }, { head: "Audience", key: "aud", type: "text" }, { head: "Sent", key: "when", type: "muted" }, { head: "Delivered", key: "del", type: "bar" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
     rows: [['Fiesta Bazaar is now open', 'Whole LGU', 'Today 08:00', '98%', 'Delivered', 98], ['Coastal Cleanup this Saturday', 'Magsalangi, Tawad', 'Yesterday', '96%', 'Delivered', 96], ['Mark to Release', '11 residents', 'Yesterday', '100%', 'Delivered', 100], ['Palit Basura schedule', 'Whole LGU', '1 Oct', '97%', 'Delivered', 97], ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow 07:00', 'Not sent yet', 'Scheduled', 0]],
-    note: "In the current app, notifications are local demos. Real push needs a messaging service to be connected.", action: "", rowAction: "Open",
+    note: "For now, notifications are samples only. Phone alerts need a messaging service, which is not set up yet.", action: "", rowAction: "Open",
   },
   {
     tab: "dir", sub: "Office hours",

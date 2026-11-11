@@ -82,7 +82,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
             <div class="stack" style="gap: var(--s-2)">
               <h3 class="cap">Where the template's own totals will differ</h3>
               @if (differences().length) {
-                <p class="note warn">The form's built-in formulas count some people differently from the bands on the left. The file keeps the LGU's formulas as supplied, so its TOTAL row will show these differences. Fixing the form is the LGU's decision (Q-25).</p>
+                <p class="note warn">The form's built-in formulas count some people differently from the bands on the left. The file keeps the LGU's formulas as supplied, so its TOTAL row will show these differences. Fixing the form is the LGU's decision.</p>
                 <ul class="plain">@for (d of differences(); track d.code) { <li>{{ d.text }} <b>{{ d.people }}</b> {{ d.people === 1 ? 'person' : 'people' }}.</li> }</ul>
               } @else {
                 <p class="muted">None of the people in this file are affected by the template's formula differences.</p>
@@ -104,7 +104,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
             <!-- Nobody the person may see is present: no file can be made, so no tick and no button (QA follow-up). -->
             <p class="note warn" role="status">No one in your scope is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} outside your scope}. There is nothing to export.</p>
           } @else if (!canExport()) {
-            <p class="note warn" role="status">Downloading this file needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision (Q-17).</p>
+            <p class="note warn" role="status">Downloading this file needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision.</p>
           } @else if (!s.export.allowed && !s.export.needs_partial_confirmation) {
             <p class="note warn" role="status">The file cannot be made: {{ reasonsText(s.export.reasons) }}.</p>
           } @else {

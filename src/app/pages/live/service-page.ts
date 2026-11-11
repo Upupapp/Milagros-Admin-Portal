@@ -43,7 +43,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>{{ def.name }}</h1>
-          <p>{{ def.group }} · {{ def.office }} · {{ d.published_version ? 'version ' + d.published_version : 'not published yet' }}{{ d.draft_version ? ' · draft version ' + d.draft_version + ' saved' : '' }}</p>
+          <p>{{ def.group }} · {{ def.office }} · {{ d.published_version ? 'published' : 'not published yet' }}{{ d.draft_version ? ' · draft saved' : '' }}</p>
         </div>
         <span [class]="'pill tone-' + status()[1]">{{ status()[0] }}</span>
       </section>
@@ -84,7 +84,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
               <h3 style="font-size: var(--fs-md); font-weight: 600">Steps</h3>
               <ol class="plain">@for (p of def.process; track $index) { <li>{{ p }}</li> }</ol>
             }
-            @if (d.draft && d.live) { <p class="note">A draft (version {{ d.draft_version }}) is saved and not yet published.</p> }
+            @if (d.draft && d.live) { <p class="note">A draft is saved and not yet published.</p> }
           </section>
         }
         <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="act-h">
@@ -99,9 +99,9 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
           } @else {
             <p class="muted">Changing it needs the Approve action on {{ d.item }}.</p>
           }
-          <h3 style="font-size: var(--fs-md); font-weight: 600">Versions</h3>
+          <h3 style="font-size: var(--fs-md); font-weight: 600">Publishing history</h3>
           <ul class="plain">
-            @for (v of d.versions; track v.version) { <li>Version {{ v.version }} · {{ v.published_at ? 'published ' + date(v.published_at) : 'not published' }}{{ v.published_by ? ' by ' + v.published_by : '' }}</li> }
+            @for (v of d.versions; track v.version) { <li>{{ v.published_at ? 'Published ' + date(v.published_at) : 'Not published' }}{{ v.published_by ? ' by ' + v.published_by : '' }}</li> }
             @if (!d.versions.length) { <li class="muted">Not published yet.</li> }
           </ul>
         </section>

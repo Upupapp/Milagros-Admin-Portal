@@ -165,13 +165,18 @@ describe('the template summary (Q-51) and the export rule (Q-56 interim)', () =>
     expect(plural(1, 'request', 'requests')).toBe('1 request');
     expect(plural(1250, 'person', 'people')).toBe('1,250 people');
   });
-  it('Export shows for Sakuna with Export reports and Residents with Export; Dokyu, Tulong and Payments wait', () => {
+  it('Export shows for Sakuna with Export reports and Residents with Export; Dokyu, Tulong and Payments for the Super Admin and the heads (Q-56)', () => {
     const desk = person({ sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View', 'Export reports'] } } });
     expect(canExportOverview(desk, 'sakuna')).toBe(true);
     expect(canExportOverview(person({ sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View'] } } }), 'sakuna')).toBe(false);
     expect(canExportOverview(person({ residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View', 'Export'] } } }), 'residents')).toBe(true);
     const sa = person({}, 'lgu', true);
-    expect(['dokyu', 'tulong', 'payments'].map((s) => canExportOverview(sa, s as 'dokyu'))).toEqual([false, false, false]);
+    expect(['dokyu', 'tulong', 'payments'].map((s) => canExportOverview(sa, s as 'dokyu'))).toEqual([true, true, true]);
+    const treasurer = { ...person({ payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile', 'Refund'] } } }), roleKey: 'treasurer' };
+    expect(canExportOverview(treasurer, 'payments')).toBe(true);
+    expect(canExportOverview(treasurer, 'dokyu')).toBe(false);
+    const staff = { ...treasurer, roleKey: 'treasurer-staff' };
+    expect(canExportOverview(staff, 'payments')).toBe(false);
     expect(canExportOverview(sa, 'sakuna')).toBe(true);
   });
 });

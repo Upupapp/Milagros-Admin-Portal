@@ -1,13 +1,10 @@
 <section class="page" aria-label="Evacuation planning">
   <header>
-    <p class="eyebrow">MILAGROS · private server-backed synthetic planning</p>
+    <p class="eyebrow">MILAGROS · private sample planning</p>
     <h1>Centre and family planning dependencies</h1>
-    <p class="banner"><strong>Synthetic planning only — physical operations unavailable</strong></p>
+    <p class="banner"><strong>Sample planning only — no real operations</strong></p>
     <p>
-      NEW synthetic server sources support nonoperational comparison only. No real LGU
-      qualification, live occupancy, saved placement, reservation, confirmation or command is
-      supplied. All comparisons are as-of snapshots, never validity leases. Private planning data is
-      not saved in browser storage.
+      New sample sources are for comparison only. They give no real LGU qualification, live occupancy, saved placement, reservation, confirmation or action. Each comparison shows one moment in time and is not a guarantee. Private planning data is not saved in this browser.
     </p>
     <div class="actions"><a routerLink="/">Back to portal</a></div>
   </header>
@@ -38,7 +35,7 @@
         <button (click)="moreOffices()" [disabled]="busy()">More assigned offices</button>
       }
       <label
-        >NEW synthetic server source<select
+        >New sample source<select
           [(ngModel)]="sourceId"
           (ngModelChange)="readSource()"
           [disabled]="busy()"
@@ -50,7 +47,7 @@
         </select></label
       >
       @if (sourceCursor) {
-        <button (click)="readSources(true)" [disabled]="busy()">More scoped sources</button>
+        <button (click)="readSources(true)" [disabled]="busy()">More sources in your area</button>
       }
       <button (click)="readSource()" [disabled]="busy() || !sourceId">
         Read current selected source
@@ -60,9 +57,9 @@
   <nav aria-label="Planning views">
     @for (
       t of [
-        ['capacity', 'P01 Capacity & room source'],
-        ['eligibility', 'P02 Selected-member comparison'],
-        ['receiving', 'P03 Receiving & reservations'],
+        ['capacity', 'Capacity & room source'],
+        ['eligibility', 'Selected-member comparison'],
+        ['receiving', 'Receiving & reservations'],
       ];
       track t[0]
     ) {
@@ -81,7 +78,7 @@
       <h2>Private planning details withheld or not read</h2>
       <p>
         Member identities, needs, mappings, source/receiver details, comparisons and history are
-        unavailable or cleared. This does not establish that no records exist.
+        unavailable or cleared. This does not mean there are no records.
       </p>
     </section>
   }
@@ -89,16 +86,14 @@
     @switch (view()) {
       @case ('capacity') {
         <section class="card">
-          <h2>P01 · Capacity and room-source readiness</h2>
-          <p class="banner">Synthetic planning only — physical operations unavailable</p>
+          <h2>Capacity and room-source readiness</h2>
+          <p class="banner">Sample planning only — no real operations</p>
           <p>
-            Source {{ d.source.label }} · {{ d.source.id }} v{{ d.source.version }}. Counts are
-            synthetic people, never family-to-person or bed conversions. Unknown is not0; room and
-            shared constraints both apply.
+            Source {{ d.source.label }} · {{ d.source.id }} v{{ d.source.version }}. Counts are sample people, never families or beds. Unknown is not 0; room and shared limits both apply.
           </p>
           @for (c of d.source.centres; track c.centre_id) {
             <article>
-              <h3>SYNTHETIC centre {{ c.centre_id }}</h3>
+              <h3>Sample centre {{ c.centre_id }}</h3>
               <p>
                 Shared limit {{ c.limit ?? 'Unknown' }} persons · baseline present
                 {{ c.baseline.present ?? 'Unknown' }} / reserved
@@ -106,7 +101,7 @@
               </p>
               @for (r of c.rooms; track r.room_id) {
                 <p>
-                  Room {{ r.room_id }} · synthetic limit {{ r.limit ?? 'Unknown' }} · present
+                  Room {{ r.room_id }} · sample limit {{ r.limit ?? 'Unknown' }} · present
                   {{ r.baseline.present ?? 'Unknown' }} / reserved
                   {{ r.baseline.reserved ?? 'Unknown' }} · accessible
                   {{ r.accessible ?? 'Unknown' }} / medical {{ r.medical_support ?? 'Unknown' }} /
@@ -117,9 +112,7 @@
           }
           <h3>Separate reported/proposed configuration</h3>
           <p>
-            Fetched from existing configuration APIs using matching canonical IDs and current
-            revisions. These values are unverified reported/proposed fields; synthetic limits above
-            do not replace or qualify them.
+            Taken from the centre configuration records with matching IDs and current revisions. These are unverified reported or proposed values; the sample limits above do not replace them.
           </p>
           @for (c of configurations(); track c.id) {
             <article>
@@ -134,13 +127,13 @@
                 {{ c.operational_authority }}.
               </p>
               <details>
-                <summary>Reported/proposed room inventory</summary>
+                <summary>Technical details: reported/proposed room inventory</summary>
                 <pre>{{ json(c.inventory) }}</pre>
               </details>
             </article>
           }
           <details>
-            <summary>Capacity, baseline and eligibility purpose/source/period</summary>
+            <summary>Technical details: capacity, baseline and eligibility purpose/source/period</summary>
             <pre>{{
               json({
                 capacity: d.source.capacity,
@@ -153,14 +146,12 @@
       }
       @case ('eligibility') {
         <section class="card">
-          <h2>P02 · Canonical selected-member eligibility</h2>
-          <p class="banner">Synthetic planning only — physical operations unavailable</p>
+          <h2>Selected-member eligibility</h2>
+          <p class="banner">Sample planning only — no real operations</p>
           <p>
             Family {{ d.identity.family_id }} · identity {{ d.identity.identity_kind }}. Needs
             dependency revision {{ d.identity.needs_revision }} / row version
-            {{ d.identity.needs_row_version }}; revision0 means unknown. Select only the intended
-            canonical members, then explicitly map each source/destination. Unselected needs do not
-            determine selected-member eligibility. No physical authority.apply DTO is enabled.
+            {{ d.identity.needs_row_version }}; revision 0 means unknown. Select only the members you mean, then choose each source and destination. Needs of members not selected do not affect eligibility. No real action can be taken.
           </p>
           @for (p of d.members; track p.member_id) {
             <article>
@@ -173,8 +164,8 @@
                 />{{ p.label }} · {{ p.member_id }}</label
               >
               <p>
-                Server-derived mobility {{ p.mobility }} / medical {{ p.medical }} / assisted
-                {{ p.assisted }} · synthetic state {{ p.current_state }}.
+                Mobility from the records {{ p.mobility }} / medical {{ p.medical }} / assisted
+                {{ p.assisted }} · sample state {{ p.current_state }}.
               </p>
               @if (selected.includes(p.member_id)) {
                 @for (side of ['source', 'destination']; track side) {
@@ -208,34 +199,33 @@
             </article>
           }
           <p>
-            Maximum31 selected members. Arrival needs no source; checkout needs no destination.
-            Other intents require exact canonical mapping and reservation membership. Missing or
-            mismatched input is blocked by the server.
+            Up to 31 selected members. Arrival needs no source; checkout needs no destination. Other actions need the exact rooms and the reservation's members. Missing or mismatched input is blocked.
           </p>
         </section>
       }
       @case ('receiving') {
         <section class="card">
-          <h2>P03 · Receiving and reservation readiness</h2>
-          <p class="banner">Synthetic planning only — physical operations unavailable</p>
+          <h2>Receiving and reservation readiness</h2>
+          <p class="banner">Sample planning only — no real operations</p>
           <p>
             Actual current user {{ context()?.user_id }} / person {{ context()?.person_id }}.
-            Designated synthetic receiver {{ d.source.receiver.user_id }} / person
+            Designated sample receiver {{ d.source.receiver.user_id }} / person
             {{ d.source.receiver.person_id }} at centre {{ d.source.receiver.centre_id }}.
           </p>
           <p>
-            The server separately checks actual receiver identity, current Receive action, assigned
-            office/centre, exact purpose and period. Role names, editor flags and view-as confer no
-            authority.
+            The receiver's identity, current Receive action, assigned office or centre, purpose and period are each checked. A role name, editor rights or viewing as someone else gives no authority.
           </p>
-          <pre>{{ json(d.source.receiver.proof) }}</pre>
-          <h3>Exact synthetic reservation</h3>
-          <pre>{{ json(d.source.reservation) }}</pre>
+          <details>
+            <summary>Technical details: receiver check</summary>
+            <pre>{{ json(d.source.receiver.proof) }}</pre>
+          </details>
+          <h3>Sample reservation</h3>
+          <details>
+            <summary>Technical details: reservation</summary>
+            <pre>{{ json(d.source.reservation) }}</pre>
+          </details>
           <p>
-            Selected member IDs and both room mappings must match the reservation. Receipt rechecks
-            current room AND shared limits even with an existing hold. Expired in-transit holds
-            remain unresolved pending explicit reconciliation; no automatic release, return or
-            arrival. No physical recovery or expiry worker is supplied.
+            Selected member IDs and both room mappings must match the reservation. Receipt checks the room and shared limits again, even with a hold. Expired in-transit holds stay open until someone checks them; nothing is released, returned or arrived automatically.
           </p>
         </section>
       }
@@ -255,7 +245,7 @@
       >
       <p>
         {{ selected.length }} selected persons / {{ selected.length ? 1 : 0 }} selected families.
-        Choose members and mappings in P02. Arrival/reserve/receive recheck destination constraints;
+        Choose members and rooms in Selected-member comparison. Arrival/reserve/receive recheck destination constraints;
         departure retains the hold. Predeparture cancel and checkout are negative changes with
         separate checks.
       </p>
@@ -268,10 +258,10 @@
           !context()?.actions?.includes('Compare evacuation plans')
         "
       >
-        Compare current synthetic plan
+        Compare current sample plan
       </button>
       @if (result(); as r) {
-        <p class="banner">Synthetic planning only — physical operations unavailable</p>
+        <p class="banner">Sample planning only — no real operations</p>
         <h3>
           {{
             r.pass
@@ -297,36 +287,37 @@
           }
         </ul>
         <h3>Proposed counts and deltas only</h3>
-        <pre>{{ json(r.proposed) }}</pre>
-        <pre>{{ json(r.deltas) }}</pre>
+        <details>
+          <summary>Technical details: proposed counts and changes</summary>
+          <pre>{{ json(r.proposed) }}</pre>
+          <pre>{{ json(r.deltas) }}</pre>
+        </details>
         <p>
           Proposed selected state {{ r.proposed_selected_state ?? 'Unresolved' }} / reservation
           {{ r.proposed_reservation_state ?? 'Unresolved' }}. Baseline and held transit remain
           unchanged by every comparison.
         </p>
         <details>
-          <summary>Immutable original server comparison manifest</summary>
+          <summary>Technical details: original comparison (cannot change)</summary>
           <pre>{{ json(r) }}</pre>
         </details>
       }
       <details>
-        <summary>Current authorized source identity and member mappings</summary>
+        <summary>Technical details: current authorized source identity and member mappings</summary>
         <pre>{{ json(d.identity) }}</pre>
         <pre>{{ json(mappings) }}</pre>
       </details>
     </section>
     <section class="card">
-      <h2>Volatile comparison history</h2>
+      <h2>Comparison history (not saved)</h2>
       <p>
-        At most10 original as-of responses in memory only; cleared on reload, source/access/context
-        loss or offline. No command UUID, fence, receipt, persisted comparison or physical recovery
-        is created. A missing result never proves physical nonexecution.
+        Up to 10 comparisons are kept on this page only. They clear when you reload, go offline, or your source or access changes. Nothing is saved or sent. A missing result never proves that nothing happened.
       </p>
       @for (r of history(); track $index) {
         <p>
           {{ r.server_time }} · {{ r.intent }} ·
           {{ r.pass ? 'Original comparison fit' : 'Original comparison blocked' }} ·
-          {{ r.comparison_sha256 }} · historical snapshot only.
+          check code · {{ (r.comparison_sha256 ?? '').slice(0, 8) }} · historical snapshot only.
         </p>
       } @empty {
         <p>No comparisons in this current private context.</p>
