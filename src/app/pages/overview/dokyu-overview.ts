@@ -169,7 +169,7 @@ export class DokyuOverview {
     const share = s.target_working_days !== null && s.within_target && s.within_target.n ? Math.round((s.within_target.count / s.within_target.n) * 100) : null;
     const measured = s.target_working_days !== null && toReady !== null && toReady !== undefined && ready >= MIN_N;
     return {
-      key: s.service_key, name: s.item, off: this.svc.isOff({ kind: 'dokyu', service_key: s.service_key }), open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
+      key: s.service_key, name: s.item, off: (s as { switched_off?: boolean }).switched_off ?? this.svc.isOff({ kind: 'dokyu', service_key: s.service_key }), open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
       target: s.target_working_days === null ? 'Not entered' : days(s.target_working_days, 'working days'),
       chip: measured ? (toReady! <= s.target_working_days! ? 'Within published time' : 'Over published time') : '',
       chipTone: measured ? (toReady! <= s.target_working_days! ? 'tone-green' : 'tone-rose') : '',

@@ -94,7 +94,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
             @if (d.status !== 'Archived' && !editing()) { <button type="button" class="btn" [disabled]="busy()" (click)="edit()">{{ d.draft ? 'Edit the draft' : 'Edit as a new draft' }}</button> }
             @if (d.draft_version && mayMove('publish')) { <button type="button" class="btn" [disabled]="busy()" (click)="ask.set('publish')">{{ moves.publish.label }}</button> }
             @for (m of available(); track m) { @if (mayMove(m)) { <button type="button" class="btn" [class.danger]="m === 'archive'" [disabled]="busy()" (click)="ask.set(m)">{{ moveCopy(m).label }}</button> } }
-            @if (d.kind === 'dokyu' && isAdmin()) { <button type="button" class="btn" [disabled]="busy()" (click)="copy()">Copy</button> }
+            @if (mayCopy()) { <button type="button" class="btn" [disabled]="busy()" (click)="copy()">Copy</button> }
             @if (d.kind === 'dokyu' && !isAdmin()) { <p class="muted">Only the Super Admin can copy, publish or switch back on a Dokyu service.</p> }
           } @else {
             <p class="muted">Changing it needs the Approve action on {{ d.item }}.</p>
@@ -165,7 +165,15 @@ export class LiveServicePage {
   protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
   /** DOKYU-TWO-SERVICES (Kim, answer 4): for Dokyu, publishing and switching back on are the Super Admin's only. */
   protected mayMove(m: Move): boolean {
-    return this.s()?.kind !== 'dokyu' || this.isAdmin() || (m !== 'publish' && m !== 'restore');
+    const d = this.s();
+    // The server's own answer wins when it sends one (BE 741d71e); otherwise the Super Admin rule.
+    if (m === 'publish' && typeof d?.can_publish === 'boolean') return d.can_publish;
+    if (m === 'restore' && typeof d?.can_restore === 'boolean') return d.can_restore;
+    return d?.kind !== 'dokyu' || this.isAdmin() || (m !== 'publish' && m !== 'restore');
+  }
+  protected mayCopy(): boolean {
+    const d = this.s();
+    return d?.kind === 'dokyu' && (typeof d.can_copy === 'boolean' ? d.can_copy : this.isAdmin());
   }
   /** Dokyu calls archiving "switching off" (Kim's words). */
   protected moveCopy(m: Move) {
@@ -178,7 +186,7 @@ export class LiveServicePage {
   /** A draft copy to start a new Dokyu service from (Super Admin only; the server checks again). */
   protected async copy() {
     const d = this.s();
-    if (!d || !this.isAdmin()) return;
+    if (!d || !this.mayCopy()) return;
     this.busy.set(true); this.problem.set(''); this.notice.set('');
     try {
       const c = await this.api.copy(d.key);
