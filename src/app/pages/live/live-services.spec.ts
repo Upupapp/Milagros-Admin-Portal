@@ -415,6 +415,35 @@ describe('services from the server (API mode, A3)', () => {
     expect(o.buttons().filter((b) => /Switch|Copy|Publish|Restore/.test(b))).toEqual([]);
   });
 
+  // QA6-02 (BE 1302ee2): an LGU-wide manager publishes fee, time and requirement changes; other fields need the Super Admin.
+  it('QA6-02: Publish follows the server\'s can_publish, the help says the rule, and a refusal names the fields', async () => {
+    let canPublish = true;
+    api.on((c) => {
+      if (c.method === 'GET' && c.path === '/staff/services/dokyu_barangay_clearance') {
+        const s = svc.db.services.find((x) => x.key === 'dokyu_barangay_clearance')!;
+        const def = { key: s.key, kind: 'dokyu', name: s.name, group: s.group, office: s.office, description: '', fee: s.fee, days: s.days, requirements: ['One (1) valid government-issued ID'], process: [], handledBy: 'barangay', payment: { required: true, amount: 50, methods: ['Onsite'] } };
+        return { status: 200, body: { key: s.key, kind: 'dokyu', item: s.item, status: 'Published', published_version: 1, draft_version: 2, live: def, draft: { ...def, name: 'Barangay Clearance (renamed sample)' }, versions: [{ version: 1, published_at: '2026-09-20T01:00:00.000Z', published_by: 'Seed' }], optional_requirements: [], can_manage: true, version: 3, access: 'manage', can_publish: canPublish, can_restore: false, can_copy: false } };
+      }
+      if (c.method === 'POST' && c.path === '/staff/services/dokyu_barangay_clearance/publish') {
+        return envelope(403, 'SUPER_ADMIN_ONLY', 'Only the Super Admin can publish changes to: name. An office manager publishes the fee, the processing time and the requirements.', { details: { fields: ['name'], allowed: ['fee', 'days', 'requirements'] } });
+      }
+      return undefined;
+    }, true);
+    let o = await open('viewer', '/services/dokyu_barangay_clearance');
+    await o.settle(() => o.text().includes('What residents see'));
+    expect(o.text()).toContain('Managers with LGU-wide access may publish changes to the fee, processing time and requirements of an active service. Changes to its name, office, kind or form need the Super Admin.');
+    expect(o.text()).not.toContain('Only the Super Admin can copy, publish');
+    o.click('Publish the draft');
+    o.click('Publish the draft', 'app-confirm-dialog button');
+    await o.settle(() => o.text().includes('Only the Super Admin can publish changes to: name. An office manager publishes the fee, the processing time and the requirements.'));
+    expect(o.text()).not.toContain('(SUPER_ADMIN_ONLY)');
+    o.access.signOut(); TestBed.resetTestingModule();
+    canPublish = false;
+    o = await open('viewer', '/services/dokyu_barangay_clearance');
+    await o.settle(() => o.text().includes('What residents see'));
+    expect(o.buttons()).not.toContain('Publish the draft');
+  });
+
   it('DOKYU-TWO: a request under a switched-off service stays openable and says the service is switched off', async () => {
     switchOff('dokyu_barangay_clearance');
     const q = await open('sa', '/dokyu/request-queue');

@@ -12,7 +12,7 @@ import { ConfirmDialog } from './live-bits';
 import { SERVICE_STATUS } from './services-catalogue';
 import { ServiceTargets } from './service-targets';
 import { Router } from '@angular/router';
-import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
+import { DOKYU_PUBLISH_RULE, dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
@@ -95,7 +95,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
             @if (d.draft_version && mayMove('publish')) { <button type="button" class="btn" [disabled]="busy()" (click)="ask.set('publish')">{{ moves.publish.label }}</button> }
             @for (m of available(); track m) { @if (mayMove(m)) { <button type="button" class="btn" [class.danger]="m === 'archive'" [disabled]="busy()" (click)="ask.set(m)">{{ moveCopy(m).label }}</button> } }
             @if (mayCopy()) { <button type="button" class="btn" [disabled]="busy()" (click)="copy()">Copy</button> }
-            @if (d.kind === 'dokyu' && !isAdmin()) { <p class="muted">Only the Super Admin can copy, publish or switch back on a Dokyu service.</p> }
+            @if (d.kind === 'dokyu' && !isAdmin()) { <p class="muted">{{ publishRule }} Only the Super Admin can copy a Dokyu service or switch one back on.</p> }
           } @else {
             <p class="muted">Changing it needs the Approve action on {{ d.item }}.</p>
           }
@@ -163,7 +163,8 @@ export class LiveServicePage {
   protected readonly status = computed(() => (this.s()?.kind === 'dokyu' && this.off() ? ['Switched off', 'slate'] : SERVICE_STATUS[this.s()?.status ?? ''] ?? [this.s()?.status ?? '', 'slate']));
   protected readonly off = computed(() => switchedOff(this.s()));
   protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
-  /** DOKYU-TWO-SERVICES (Kim, answer 4): for Dokyu, publishing and switching back on are the Super Admin's only. */
+  protected readonly publishRule = DOKYU_PUBLISH_RULE;
+  /** DOKYU-TWO-SERVICES and QA6-02: publishing follows the server's can_publish; switching back on is the Super Admin's. */
   protected mayMove(m: Move): boolean {
     const d = this.s();
     // The server's own answer wins when it sends one (BE 741d71e); otherwise the Super Admin rule.
@@ -259,6 +260,8 @@ export function publishProblem(e: unknown): string {
     const issues = (d?.issues ?? []).map((x) => (typeof x === 'string' ? x : (x as { message?: string })?.message ?? '')).filter(Boolean);
     return 'Fix these first: ' + (issues.length ? issues.join('; ') : e.serverMessage) + '.';
   }
+  // QA6-02: a manager publishing a change only the Super Admin may publish; the server's message names the fields.
+  if (e instanceof ApiError && e.code === 'SUPER_ADMIN_ONLY' && e.serverMessage) return e.serverMessage.replace(/\.?$/, '.');
   if (e instanceof ApiError && ['NAME_TAKEN', 'INVALID_SERVICE_STATUS', 'NOTHING_TO_PUBLISH', 'TULONG_NO_FEE', 'UNKNOWN_REQUIREMENT'].includes(e.code)) return e.serverMessage + '.';
   return describeError(e);
 }
