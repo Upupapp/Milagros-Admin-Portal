@@ -11,6 +11,8 @@ import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { SERVICE_STATUS } from './services-catalogue';
 import { ServiceTargets } from './service-targets';
+import { Router } from '@angular/router';
+import { DOKYU_PUBLISH_RULE, dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
@@ -45,6 +47,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
         </div>
         <span [class]="'pill tone-' + status()[1]">{{ status()[0] }}</span>
       </section>
+      @if (d.kind === 'dokyu' && off()) { <div class="note" role="status">Switched off: not in the app and closed to new requests. Its history is kept, and requests already filed stay in the queue.</div> }
       @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
       @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
@@ -89,8 +92,10 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
           @if (canFile()) { <a class="btn primary" [routerLink]="['/services', d.key, 'new-request']">New walk-in request</a> }
           @if (d.can_manage) {
             @if (d.status !== 'Archived' && !editing()) { <button type="button" class="btn" [disabled]="busy()" (click)="edit()">{{ d.draft ? 'Edit the draft' : 'Edit as a new draft' }}</button> }
-            @if (d.draft_version) { <button type="button" class="btn" [disabled]="busy()" (click)="ask.set('publish')">{{ moves.publish.label }}</button> }
-            @for (m of available(); track m) { <button type="button" class="btn" [class.danger]="m === 'archive'" [disabled]="busy()" (click)="ask.set(m)">{{ moves[m].label }}</button> }
+            @if (d.draft_version && mayMove('publish')) { <button type="button" class="btn" [disabled]="busy()" (click)="ask.set('publish')">{{ moves.publish.label }}</button> }
+            @for (m of available(); track m) { @if (mayMove(m)) { <button type="button" class="btn" [class.danger]="m === 'archive'" [disabled]="busy()" (click)="ask.set(m)">{{ moveCopy(m).label }}</button> } }
+            @if (mayCopy()) { <button type="button" class="btn" [disabled]="busy()" (click)="copy()">Copy</button> }
+            @if (d.kind === 'dokyu' && !isAdmin()) { <p class="muted">{{ publishRule }} Only the Super Admin can copy a Dokyu service or switch one back on.</p> }
           } @else {
             <p class="muted">Changing it needs the Approve action on {{ d.item }}.</p>
           }
@@ -104,7 +109,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
       <!-- Dashboard redesign (Q-58, Q-49): the targets the overviews read, for this item's managers only. -->
       @if (d.can_manage) { <app-service-targets [key]="d.key" [kind]="d.kind" /> }
       @if (ask(); as m) {
-        <app-confirm-dialog [title]="moves[m].title" [confirmLabel]="moves[m].label" [busy]="busy()" (confirm)="move(m)" (cancel)="ask.set(null)"><p>{{ moves[m].body }}</p></app-confirm-dialog>
+        <app-confirm-dialog [title]="moveCopy(m).title" [confirmLabel]="moveCopy(m).label" [busy]="busy()" (confirm)="move(m)" (cancel)="ask.set(null)"><p>{{ moveCopy(m).body }}</p></app-confirm-dialog>
       }
     }
   `,
@@ -155,7 +160,40 @@ export class LiveServicePage {
 
   protected readonly listUrl = computed(() => (this.key().startsWith('tulong') || this.s()?.kind === 'tulong' ? '/tulong/programs' : '/dokyu/services-catalogue'));
   protected readonly shown = computed<ServiceDefinition | null>(() => this.s()?.live ?? this.s()?.draft ?? null);
-  protected readonly status = computed(() => SERVICE_STATUS[this.s()?.status ?? ''] ?? [this.s()?.status ?? '', 'slate']);
+  protected readonly status = computed(() => (this.s()?.kind === 'dokyu' && this.off() ? ['Switched off', 'slate'] : SERVICE_STATUS[this.s()?.status ?? ''] ?? [this.s()?.status ?? '', 'slate']));
+  protected readonly off = computed(() => switchedOff(this.s()));
+  protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
+  protected readonly publishRule = DOKYU_PUBLISH_RULE;
+  /** DOKYU-TWO-SERVICES and QA6-02: publishing follows the server's can_publish; switching back on is the Super Admin's. */
+  protected mayMove(m: Move): boolean {
+    const d = this.s();
+    // The server's own answer wins when it sends one (BE 741d71e); otherwise the Super Admin rule.
+    if (m === 'publish' && typeof d?.can_publish === 'boolean') return d.can_publish;
+    if (m === 'restore' && typeof d?.can_restore === 'boolean') return d.can_restore;
+    return d?.kind !== 'dokyu' || this.isAdmin() || (m !== 'publish' && m !== 'restore');
+  }
+  protected mayCopy(): boolean {
+    const d = this.s();
+    return d?.kind === 'dokyu' && (typeof d.can_copy === 'boolean' ? d.can_copy : this.isAdmin());
+  }
+  /** Dokyu calls archiving "switching off" (Kim's words). */
+  protected moveCopy(m: Move) {
+    if (this.s()?.kind !== 'dokyu') return MOVE_COPY[m];
+    if (m === 'archive') return { label: 'Switch off', title: 'Switch it off?', body: 'It leaves the app and takes no new requests. Its history is kept, and requests already filed stay in the queue.', done: 'Switched off. It is no longer in the app.' };
+    if (m === 'restore') return { label: 'Switch back on', title: 'Switch it back on?', body: 'It comes back to the app as open.', done: 'Switched back on. It is back in the app.' };
+    return MOVE_COPY[m];
+  }
+  private readonly router = inject(Router);
+  /** A draft copy to start a new Dokyu service from (Super Admin only; the server checks again). */
+  protected async copy() {
+    const d = this.s();
+    if (!d || !this.mayCopy()) return;
+    this.busy.set(true); this.problem.set(''); this.notice.set('');
+    try {
+      const c = await this.api.copy(d.key);
+      void this.router.navigate(['/services', c.key]);
+    } catch (e) { this.problem.set(publishProblem(e)); } finally { this.busy.set(false); }
+  }
   protected readonly available = computed(() => AVAILABLE[this.s()?.status ?? ''] ?? []);
   /** A walk-in needs an open service and Process on its item (the server checks again). */
   protected readonly canFile = computed(() => {
@@ -187,7 +225,7 @@ export class LiveServicePage {
 
   protected async move(m: Move) {
     const d = this.s();
-    if (d) await this.run(() => this.api.move(d.key, m, d.version), MOVE_COPY[m].done, () => this.ask.set(null));
+    if (d && this.mayMove(m)) await this.run(() => this.api.move(d.key, m, d.version), this.moveCopy(m).done, () => this.ask.set(null));
   }
 
   private async run(write: () => Promise<ServiceDetail>, done: string, after: () => void) {
@@ -222,6 +260,8 @@ export function publishProblem(e: unknown): string {
     const issues = (d?.issues ?? []).map((x) => (typeof x === 'string' ? x : (x as { message?: string })?.message ?? '')).filter(Boolean);
     return 'Fix these first: ' + (issues.length ? issues.join('; ') : e.serverMessage) + '.';
   }
+  // QA6-02: a manager publishing a change only the Super Admin may publish; the server's message names the fields.
+  if (e instanceof ApiError && e.code === 'SUPER_ADMIN_ONLY' && e.serverMessage) return e.serverMessage.replace(/\.?$/, '.');
   if (e instanceof ApiError && ['NAME_TAKEN', 'INVALID_SERVICE_STATUS', 'NOTHING_TO_PUBLISH', 'TULONG_NO_FEE', 'UNKNOWN_REQUIREMENT'].includes(e.code)) return e.serverMessage + '.';
   return describeError(e);
 }

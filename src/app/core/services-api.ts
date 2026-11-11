@@ -149,6 +149,12 @@ export interface ServiceDetail {
   version?: number;
   /** v1.1.2: `walk_in` for counter staff without the catalogue page (live form only, no draft). */
   access?: 'manage' | 'view' | 'walk_in' | string;
+  /** DOKYU-TWO (BE 741d71e): what this person may do; for Dokyu, publish, restore and copy are the Super Admin's only. */
+  can_publish?: boolean;
+  can_restore?: boolean;
+  can_copy?: boolean;
+  /** A published Dokyu service taken out of the app (stored as Archived). */
+  switched_off?: boolean;
 }
 
 export interface Payment {
@@ -240,6 +246,8 @@ export const REQUEST_COPY: Record<string, string> = {
   CLAIM_CODE_REQUIRED: 'Enter the claim code from the resident\'s app, or record the ID check.',
   CLAIM_CODE_EXPIRED: 'That claim code has expired. Issue a new one; it goes to the resident.',
   RESIDENT_NOT_VERIFIED: 'Only verified residents can have walk-in requests.',
+  DOKYU_SERVICE_NOT_OFFERED: 'This service is switched off, so it cannot be requested. Requests already filed are still being handled.',
+  SUPER_ADMIN_ONLY: 'Only the Super Admin can do this for a Dokyu service.',
   SERVICE_CLOSED: 'This service is not taking requests right now.',
   SLOT_TAKEN: 'Someone else just took the last slot. Reload and try again.',
 };
@@ -307,6 +315,10 @@ export class ServicesApi {
   /** `expectedVersion` is the service `version` read (409 VERSION_CONFLICT when someone else saved first). */
   saveDraft(key: string, definition: ServiceDefinition, optional: string[], expectedVersion?: number) {
     return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', { definition, optional_requirements: optional, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) });
+  }
+  /** A draft copy of a service (POST /staff/services/:key/copy); Dokyu: Super Admin only (DOKYU-TWO-SERVICES). */
+  copy(key: string) {
+    return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/copy', {});
   }
   /** publish, pause, resume, archive, restore (the version goes in the query). */
   move(key: string, move: 'publish' | 'pause' | 'resume' | 'archive' | 'restore', expectedVersion?: number) {

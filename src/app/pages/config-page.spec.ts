@@ -37,17 +37,19 @@ describe('every sub function page', () => {
 });
 
 describe('a table page', () => {
-  it('searches the rows', async () => {
-    const { q, type, click } = await open('/dokyu/services-catalogue');
-    // Ten rows a page, so the page stays within one scroll.
-    expect(q('tbody tr')).toHaveLength(10);
-    expect(text(q('.pager')[0])).toContain('1 to 10 of 20');
-    click(q('.pager .btn')[1]);
-    expect(text(q('.pager')[0])).toContain('11 to 20 of 20');
-    expect(text(q('tbody tr')[0])).toContain('Delayed Death');
+  it('DOKYU-TWO-SERVICES: lists the two services in the app, the others under "Switched off", and searches both', async () => {
+    const { q, type } = await open('/dokyu/services-catalogue');
+    const main = () => q('[aria-labelledby="t-h"] tbody tr'), off = () => q('[aria-labelledby="off-h"] tbody tr');
+    expect(main().map(text)).toEqual([expect.stringContaining('Live Birth copy'), expect.stringContaining('Death Certificate copy')]);
+    expect(text(q('#off-h')[0])).toBe('Switched off');
+    expect(off()).toHaveLength(19);
+    expect(text(off()[0])).toContain('Switched off');
+    // Switched-off services stay readable (their name opens them) but offer no request action.
+    expect(off()[0].querySelectorAll('a.btn, button.btn')).toHaveLength(0);
     type(q('.search input')[0], 'cedula');
-    expect(q('tbody tr')).toHaveLength(1);
-    expect(text(q('tbody tr')[0])).toContain('Cedula');
+    expect(main()).toHaveLength(0);
+    expect(off()).toHaveLength(1);
+    expect(text(off()[0])).toContain('Cedula');
   });
 
   it('filters by status', async () => {

@@ -142,7 +142,7 @@ export class LiveWalkIn {
       if (!d.live) this.missing.set('It has not been published yet.');
       this.s.set(d);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) this.missing.set('It may have been archived, or it is outside your access.');
+      if (e instanceof ApiError && e.status === 404) this.missing.set('It may have been switched off or archived, or it is outside your access.');
       else this.error.set(describeError(e));
     }
   }

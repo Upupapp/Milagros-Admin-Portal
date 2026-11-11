@@ -126,6 +126,18 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
               @if (!rows().length) { <p class="empty">Nothing matches here. Clear the search or filter, or check your barangays and items.</p> }
               @if (p.note) { <p class="muted" style="line-height: 1.5; margin-top: var(--s-1)">{{ p.note }}</p> }
             </section>
+            @if (offRows().length) {
+              <section class="card stack rise d3" style="flex: 1 1 100%; min-width: 0; gap: var(--s-2)" aria-labelledby="off-h">
+                <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="off-h">Switched off</h2><span class="muted">{{ offRows().length }}</span></div>
+                <p class="muted">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
+                <div class="scroll-x" tabindex="0" role="region" aria-label="Switched-off services table; scroll sideways for every column">
+                  <table style="min-width: 480px">
+                    <thead><tr><th>Service</th><th>Section</th><th>Status</th></tr></thead>
+                    <tbody>@for (row of offRows(); track row.idx) { <tr><td><button type="button" class="link" (click)="openRow(row)">{{ row.cells[0] }}</button></td><td><span style="color: var(--slate)">{{ row.cells[1] }}</span></td><td><span class="pill tone-slate">Switched off</span></td></tr> }</tbody>
+                  </table>
+                </div>
+              </section>
+            }
 
             @if (selectedCells(); as cells) { <app-queue-panel [tab]="t" [page]="p" [slug]="slug()" [cells]="cells" /> }
 
@@ -263,6 +275,8 @@ export class ConfigPage {
   /** The banner action becomes "add" unless it is an export or a one-off. */
   protected readonly addLabel = computed(() => {
     if (this.key() === 'tulong/programs') return 'Add a program';
+    // DOKYU-TWO-SERVICES (Kim, answer 4): only the Super Admin adds a Dokyu service.
+    if (this.key() === 'dokyu/services-catalogue' && !this.access.current().superAdmin) return '';
     // An advisory is written under Advisories & alerts; this button goes there.
     if (this.key() === 'sakuna/incident-reports') return canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') ? 'Send advisory' : '';
     const a = this.page()?.action ?? '';
@@ -289,11 +303,18 @@ export class ConfigPage {
     const i = this.col('status');
     const width = this.page()?.cols?.length ?? 0;
     return this.scoped().filter(({ cells }) => {
+      if (this.key() === 'dokyu/services-catalogue' && i >= 0 && String(cells[i]) === 'Switched off') return false;
       if (want !== 'All' && i >= 0 && String(cells[i]) !== want) return false;
       return !q || cells.slice(0, width).some((c) => String(c).toLowerCase().includes(q));
     });
   });
 
+  /** DOKYU-TWO-SERVICES: switched-off Dokyu services, listed apart from the two in the app (search applies). */
+  protected readonly offRows = computed(() => {
+    if (this.key() !== 'dokyu/services-catalogue') return [];
+    const q = this.query().trim().toLowerCase(), i = this.col('status');
+    return this.scoped().filter(({ cells }) => String(cells[i]) === 'Switched off' && (!q || cells.slice(0, 2).some((c) => String(c).toLowerCase().includes(q))));
+  });
   /** One scroll per page: tables show ten rows at a time. */
   protected readonly pageNo = signal(0);
   private readonly paged = computed(() => pageOf(this.rows(), this.pageNo()));

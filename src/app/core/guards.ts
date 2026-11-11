@@ -25,6 +25,12 @@ export const apiMode: CanMatchFn = () => inject(AccessService).mode === 'api';
 /** Historical exercise screens are available only through an explicit local-mode build. */
 export const localMode: CanMatchFn = () => inject(AccessService).mode === 'local';
 
+/** DOKYU-TWO-SERVICES (Kim, answer 4): only the Super Admin may add a Dokyu service, even by typed address. */
+export const dokyuAdminGuard: CanActivateFn = () => {
+  const access = inject(AccessService);
+  return access.current().superAdmin ? true : inject(Router).createUrlTree(['/no-access']);
+};
+
 /** Sends a person to the first sub function they were given. */
 export const homeRedirect: CanActivateFn = () => {
   const access = inject(AccessService);

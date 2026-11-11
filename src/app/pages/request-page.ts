@@ -1,3 +1,4 @@
+import { DOKYU_ACTIVE_ITEMS } from '../core/dokyu-scope';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -33,8 +34,10 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
           <p>{{ r.id }} · {{ r.resident }} · Brgy. {{ r.barangay }} · filed {{ r.source === 'Mobile App' ? 'in the mobile app' : 'at the counter' }}</p>
         </div>
         <span class="pill" [class]="'pill tone-' + tone(status())">{{ status() }}</span>
+        @if (offService()) { <span class="pill tone-slate">Service switched off</span> }
         <a class="btn" [routerLink]="['/', r.tab, slug()]">Back to the queue</a>
       </section>
+      @if (offService()) { <p class="svc-off" role="note" style="padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate)">This service is switched off: it is no longer in the app and takes no new requests. This request carries on as usual.</p> }
 
       <ol class="miles" aria-label="Progress">
         @for (m of stages; track m; let i = $index) { <li [class.done]="i <= stage()" [class.now]="i === stage()"><span>{{ i + 1 }}</span>{{ m }}</li> }
@@ -199,6 +202,8 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
 })
 export class RequestPage {
   private readonly access = inject(AccessService);
+  /** DOKYU-TWO-SERVICES (sample build): a request filed under one of the switched-off Dokyu services. */
+  protected offService() { const r = this.rec(); return !!r && r.tab === 'dokyu' && !DOKYU_ACTIVE_ITEMS.includes(r.item); }
   private readonly data = inject(PageData);
   private readonly requests = inject(RequestStore);
   private readonly services = inject(ServiceStore);

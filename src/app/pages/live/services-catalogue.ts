@@ -7,6 +7,7 @@ import { pageFor } from '../../core/pages';
 import { ServiceRow, ServicesApi } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
+import { DOKYU_PUBLISH_RULE, dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { LIST_STYLES, ListState } from './live-bits';
 
 /** What the catalogue calls each server status (residents see Open or Closed in the app). */
@@ -33,15 +34,15 @@ export const SERVICE_STATUS: Record<string, [string, string]> = {
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="sc-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="sc-h">{{ title() }}</h2>
-        <span class="muted">{{ rows().length }} of {{ items().length }}</span>
+        <span class="muted">{{ inApp().length }} of {{ inAppTotal() }}</span>
       </div>
       <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="title().toLowerCase()" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalogue yet.'" (retry)="load()" />
       @if (rows().length) {
-        <div class="scroll-x">
+        <div class="scroll-x" tabindex="0" role="region" [attr.aria-label]="title() + ' table; scroll sideways for every column'">
           <table style="min-width: 720px">
             <thead><tr><th>Name</th><th>Group</th><th>Office</th><th>Fee</th><th>Processing</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              @for (s of rows(); track s.key) {
+              @for (s of inApp(); track s.key) {
                 <tr>
                   <td><a class="link" [routerLink]="['/services', s.key]">{{ s.name }}</a></td>
                   <td>{{ s.group }}</td>
@@ -56,8 +57,35 @@ export const SERVICE_STATUS: Record<string, [string, string]> = {
           </table>
         </div>
       }
-      @if (!canAdd() && items().length) { <p class="muted">Adding a {{ kind() === 'tulong' ? 'program' : 'service' }} needs the Approve action on something in {{ tab().label }}.</p> }
+      @if (kind() === 'dokyu') {
+        @if (!isAdmin() && items().length) { <p class="muted">Only the Super Admin can add a Dokyu service, copy one or switch one back on. {{ publishRule }}</p> }
+      } @else if (!canAdd() && items().length) { <p class="muted">Adding a {{ kind() === 'tulong' ? 'program' : 'service' }} needs the Approve action on something in {{ tab().label }}.</p> }
     </section>
+    @if (kind() === 'dokyu' && off().length) {
+      <section class="card stack rise d3" style="gap: var(--s-2)" aria-labelledby="sc-off-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+          <h2 id="sc-off-h">Switched off</h2>
+          <span class="muted">{{ off().length }}</span>
+        </div>
+        <p class="muted">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
+        <div class="scroll-x" tabindex="0" role="region" aria-label="Switched-off services table; scroll sideways for every column">
+          <table style="min-width: 600px">
+            <thead><tr><th>Name</th><th>Group</th><th>Office</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (s of off(); track s.key) {
+                <tr>
+                  <td><a class="link" [routerLink]="['/services', s.key]">{{ s.name }}</a></td>
+                  <td>{{ s.group }}</td>
+                  <td>{{ s.office }}</td>
+                  <td><span class="pill tone-slate">Switched off</span></td>
+                  <td style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">View</a></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
   `,
   styles: LIST_STYLES,
 })
@@ -70,7 +98,9 @@ export class LiveServicesCatalogue {
   protected readonly sub = computed(() => (this.kind() === 'tulong' ? 'programs' : 'services-catalogue'));
   protected readonly title = computed(() => (this.kind() === 'tulong' ? 'Programs' : 'Services catalogue'));
   protected readonly desc = computed(() => pageFor(this.kind(), this.sub())?.desc ?? 'What residents can request in the app.');
-  protected readonly statuses = ['All', 'Open', 'Paused', 'Draft', 'Archived'];
+  protected readonly statuses = this.kind() === 'dokyu' ? ['All', 'Open', 'Paused', 'Draft', 'Switched off'] : ['All', 'Open', 'Paused', 'Draft', 'Archived'];
+  protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
+  protected readonly publishRule = DOKYU_PUBLISH_RULE;
   protected readonly status = signal('All');
   protected readonly q = signal('');
   protected readonly items = signal<ServiceRow[]>([]);
@@ -105,7 +135,12 @@ export class LiveServicesCatalogue {
     const t = this.q().trim().toLowerCase();
     return this.items().filter((s) => (this.status() === 'All' || this.label(s)[0] === this.status()) && (!t || (s.name + ' ' + s.group + ' ' + s.office).toLowerCase().includes(t)));
   });
+  /** DOKYU-TWO-SERVICES: Dokyu lists the services in the app first and the switched-off ones in their own group. */
+  protected readonly inApp = computed(() => (this.kind() === 'dokyu' ? this.rows().filter((s) => !switchedOff(s)) : this.rows()));
+  protected readonly inAppTotal = computed(() => (this.kind() === 'dokyu' ? this.items().filter((s) => !switchedOff(s)).length : this.items().length));
+  protected readonly off = computed(() => (this.kind() === 'dokyu' ? this.rows().filter((s) => switchedOff(s)) : []));
   protected label(s: ServiceRow): [string, string] {
+    if (this.kind() === 'dokyu' && switchedOff(s)) return ['Switched off', 'slate'];
     return SERVICE_STATUS[s.status] ?? [s.status, 'slate'];
   }
 }

@@ -1,7 +1,7 @@
 import {inject} from '@angular/core';
 import {API_CONFIG} from './core/api-config';
 import { Routes } from '@angular/router';
-import { anySubGuard, apiMode, authGuard, centresEntryGuard, guestGuard, homeRedirect, localMode, subGuard } from './core/guards';
+import { anySubGuard, apiMode, authGuard, centresEntryGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, subGuard } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
@@ -163,7 +163,7 @@ export const routes: Routes = [
       { path: 'residents/duplicate-accounts', canMatch: [localMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'duplicate-accounts' }, title: 'Duplicate accounts · Milagros Admin', loadComponent: () => import('./pages/duplicates').then((m) => m.Duplicates) },
       { path: 'digital-id/id-card-templates', canActivate: [subGuard], data: { tab: 'digital-id', sub: 'id-card-templates' }, title: 'ID card templates · Milagros Admin', loadComponent: () => import('./pages/id-template').then((m) => m.IdTemplate) },
       { path: 'notifications/broadcasts', canActivate: [subGuard], data: { tab: 'notifications', sub: 'broadcasts' }, title: 'Broadcasts · Milagros Admin', loadComponent: () => import('./pages/broadcasts').then((m) => m.Broadcasts) },
-      { path: 'dokyu/add-service', canActivate: [subGuard], data: { tab: 'dokyu', sub: 'services-catalogue' }, title: 'Add a service · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
+      { path: 'dokyu/add-service', canActivate: [subGuard, dokyuAdminGuard], data: { tab: 'dokyu', sub: 'services-catalogue' }, title: 'Add a service · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
       { path: 'tulong/add-program', canActivate: [subGuard], data: { tab: 'tulong', sub: 'programs' }, title: 'Add a program · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
       { path: 'residents/resident/:id/review', title: 'Verification review · Milagros Admin', loadComponent: () => import('./pages/verify-review').then((m) => m.VerifyReview) },
       { path: 'residents/resident/:id', title: 'Resident · Milagros Admin', loadComponent: () => import('./pages/resident-page').then((m) => m.ResidentPage) },

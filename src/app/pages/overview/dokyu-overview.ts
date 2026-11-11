@@ -1,3 +1,4 @@
+import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
@@ -46,7 +47,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
           <tbody>@for (s of serviceRows(); track s.key) {
-            <tr><td>{{ s.name }}</td><td data-label="Open"><span class="ob"><b>{{ s.open }}</b>@if (s.openPct !== null) { <span class="obt" aria-hidden="true"><span [style.width.%]="s.openPct"></span></span> }</span></td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
+            <tr><td>{{ s.name }}@if (s.off) { <span class="pill plain tone-slate sw">Switched off</span> }</td><td data-label="Open"><span class="ob"><b>{{ s.open }}</b>@if (s.openPct !== null) { <span class="obt" aria-hidden="true"><span [style.width.%]="s.openPct"></span></span> }</span></td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
               <td data-label="Within published time" [class.na]="!s.within && !s.band"><span class="wc">@if (s.share !== null) { <app-ring-gauge class="r16" [share]="s.share / 100" [tone]="s.band?.fill ?? 'var(--brand)'" [size]="18" [showText]="false" /> }<span>{{ s.within }}</span>@if (s.band; as b) { <span class="bw"><span class="dot" [style.background]="b.fill" aria-hidden="true"></span>{{ b.word }}</span> }</span></td><td data-label="Waiting on papers">{{ s.flags }}</td></tr>
           }</tbody>
         </table></div>
@@ -87,7 +88,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
-  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
+  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } td .pill.sw { margin: 0 0 0 var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
     .ob { display: flex; align-items: center; gap: var(--s-2); } .ob b { font-weight: 500; min-width: 2rem; } .obt { flex: 1; min-width: 3rem; max-width: 6rem; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .obt span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--brand-300); }
     .wc { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-2); } .bw { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--text); } .dot { width: 8px; height: 8px; border-radius: 50%; }
     .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
@@ -98,6 +99,8 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
 export class DokyuOverview {
   private readonly api = inject(ServiceAnalyticsApi);
   private readonly access = inject(AccessService);
+  /** DOKYU-TWO-SERVICES: switched-off services keep their figures here, marked as such. */
+  private readonly svc = inject(DokyuServiceState);
   protected readonly workingDays = WORKING_DAYS;
   /** Services seen in an unfiltered reply: the section filter lists the person's own services. */
   private readonly known = signal<{ value: string; label: string }[]>([]);
@@ -108,6 +111,7 @@ export class DokyuOverview {
   protected d = (n: number) => waitDays(n);
 
   constructor() {
+    void this.svc.load();
     effect(() => {
       const d = this.q();
       if (d && !this.ctl.filters().section) untracked(() => this.known.set(d.services.map((s) => ({ value: s.service_key, label: s.item }))));
@@ -181,7 +185,7 @@ export class DokyuOverview {
     const rows = [...(this.q()?.services ?? [])].sort((a, b) => b.open - a.open || a.item.localeCompare(b.item));
     const shown = rows.slice(0, 7).map((s) => this.row(s));
     const rest = rows.slice(7);
-    if (rest.length) shown.push({ key: '_rest', name: plural(rest.length, 'other service', 'other services'), open: formatCount(rest.reduce((n, s) => n + s.open, 0)), median: '', target: '', within: '', chip: '', chipTone: '', band: null, share: null, openPct: null as number | null, flags: formatCount(rest.reduce((n, s) => n + s.open_with_flags, 0)) });
+    if (rest.length) shown.push({ key: '_rest', name: plural(rest.length, 'other service', 'other services'), open: formatCount(rest.reduce((n, s) => n + s.open, 0)), median: '', target: '', within: '', chip: '', chipTone: '', off: false, band: null, share: null, openPct: null as number | null, flags: formatCount(rest.reduce((n, s) => n + s.open_with_flags, 0)) });
     return shown;
   });
   private row(s: ServiceRowFigures) {
@@ -191,7 +195,7 @@ export class DokyuOverview {
     const share = s.target_working_days !== null && s.within_target && s.within_target.n ? Math.round((s.within_target.count / s.within_target.n) * 100) : null;
     const measured = s.target_working_days !== null && toReady !== null && toReady !== undefined && ready >= MIN_N;
     return {
-      key: s.service_key, name: s.item, open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
+      key: s.service_key, name: s.item, off: (s as { switched_off?: boolean }).switched_off ?? this.svc.isOff({ kind: 'dokyu', service_key: s.service_key }), open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
       target: s.target_working_days === null ? 'Not entered' : days(s.target_working_days, 'working days'),
       chip: '', chipTone: '',
       // GF-07 (D-2, Q-69): the median to Mark to Release against the service's own published time: Within, Close or Over, word and colour.

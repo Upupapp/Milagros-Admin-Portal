@@ -249,14 +249,15 @@ describe('services (S2, S4, S5, S6, S11, S15)', () => {
     t.services.remove(key);
   });
 
-  it('lets only someone with Approve on a service change it, and only Access control choose its staff', async () => {
+  it('DOKYU-TWO-SERVICES: only the Super Admin changes a Dokyu service, and only Access control chooses its staff', async () => {
     const t = await start();
     const key = t.services.uniqueKey('dokyu', 'Sample Permit');
     t.services.save({ ...def('Sample Permit'), key, staff: [{ personId: 'tawad1', actions: ['Process'] }] }, { grant: true });
     t.access.signIn('tawad1');
     await t.go('/dokyu/add-service?edit=' + key);
-    expect(text(t.q('p.card')[0])).toContain('needs the Approve action');
+    expect(text(t.q('main')[0] ?? document.body)).toContain("You don't have access to this page");
     expect(t.q('.nav')).toHaveLength(0);
+    t.access.signIn('sa');
     await t.go('/dokyu/request-queue');
     await t.go('/dokyu/add-service?edit=dokyu_no_such_service');
     expect(text(t.q('p.card')[0])).toContain('That service is not here');
