@@ -48,8 +48,13 @@ describe('DB-02 OverviewBlock: the seven states', () => {
     expect(section.getAttribute('aria-labelledby')).toBe(el.querySelector('h2')!.id);
     expect(section.getAttribute('aria-busy')).toBeNull();
   });
-  it('empty: the block\'s own sentence, or "Your filters leave these out."', () => {
-    expect(render('empty', src('available')).text).toContain('No centre has people checked in.');
+  it('empty: the chart frame and the block\'s own sentence together, or "Your filters leave these out."', () => {
+    const { el, text } = render('empty', src('available'));
+    // GF-12 (decided 11 Nov 2026): the chart frame (here the projected figure) draws, with the sentence inside it.
+    const body = el.querySelector('.body.empty')!;
+    expect(body.querySelector('.figure')?.textContent).toBe('Present 0 of 120');
+    expect(body.querySelector('.say[role="status"]')?.textContent?.trim()).toBe('No centre has people checked in.');
+    expect(text).toContain('No centre has people checked in.');
     TestBed.resetTestingModule();
     expect(render('empty', src('available'), undefined, true).text).toContain('Your filters leave these out.');
   });

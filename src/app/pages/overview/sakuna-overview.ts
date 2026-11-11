@@ -81,10 +81,8 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" aside="In range">
-        @if (typeParts().length) {
-          <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="150" />
-          @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
-        } @else { <p class="muted">No reports of any type.</p> }
+        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="150" />
+        @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
         <h3 class="cap">By source</h3>
         @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {
           <app-segment-bar name="Incident reports by source" [segments]="sourceParts()" [height]="10" />
@@ -112,7 +110,7 @@ const SECTION_ICON: Record<string, string> = {
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
       @if (rows()[3].show) {
-      <app-overview-block heading="Evacuee flows" subject="Evacuee flow figures" [state]="flowState()" [source]="flows()" [error]="cen.error()" (retry)="cen.retry()"
+      <app-overview-block heading="Evacuee flows" span="two" subject="Evacuee flow figures" [state]="flowState()" [source]="flows()" [error]="cen.error()" (retry)="cen.retry()"
         caption="People, by when each movement was recorded · not filtered by incident type" emptyText="No arrivals or check-outs in this range.">
         @if (flowTotals(); as t) { <span head class="hx"><app-legend [items]="flowLegend" /><b class="net" [class.up]="t.net > 0" [class.down]="t.net < 0">Net {{ signed(t.net) }}</b></span> }
         @if (flowTotals(); as t) {
@@ -121,20 +119,7 @@ const SECTION_ICON: Record<string, string> = {
         }
       </app-overview-block>
 
-      <app-overview-block heading="Response times" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
-        caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times"
-        footnote="Each row has its own scale. Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the time to dispatch above.">
-        <span head><app-legend [items]="timeLegend" /></span>
-        <dl class="kv stats">
-          <div><dt>Report to dispatch, median</dt><dd>{{ dispatchTile() }}</dd></div>
-          <div><dt>Cases with recorded times</dt><dd>{{ timedCases() }}</dd></div>
-        </dl>
-        <app-dumbbell [rows]="stepRows()" />
-      </app-overview-block>
-      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
-
-      @if (rows()[4].show) {
-      <app-overview-block heading="Advisories" subject="Advisory figures" [state]="advState()" [source]="advManaged() ?? advLegacy()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
+      <app-overview-block heading="Advisories" span="one" subject="Advisory figures" [state]="advState()" [source]="advManaged() ?? advLegacy()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
         caption="States as stored · not filtered by barangay or incident type" emptyText="No advisories in effect.">
         @if (am(); as a) {
           <p class="big"><b>{{ a.in_effect_now }}</b> in effect now@if (al(); as o) {, plus {{ o.in_effect_now }} from the older app counted separately}</p>
@@ -144,8 +129,21 @@ const SECTION_ICON: Record<string, string> = {
           <app-stacked-columns name="Advisories published per day" [columns]="publishedCols()" [layers]="publishedLayer" [grid]="false" [height]="120" highlight="none" [maxBar]="22" [noun]="['advisory', 'advisories']" />
         } @else if (al(); as a) { <p class="line"><b>Older app:</b> {{ plural(a.in_effect_now, 'advisory', 'advisories') }} in effect, counted separately.</p> }
       </app-overview-block>
+      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
 
-      <app-overview-block heading="Relief and stock" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
+      @if (rows()[4].show) {
+      <app-overview-block heading="Response times" span="two" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
+        caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times"
+        footnote="Each row has its own scale. Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the time to dispatch above.">
+        <span head><app-legend [items]="timeLegend" /></span>
+        <dl class="kv stats">
+          <div><dt>Report to dispatch, median</dt><dd>{{ dispatchTile() }}</dd></div>
+          <div><dt>Cases with recorded times</dt><dd>{{ timedCases() }}</dd></div>
+        </dl>
+        <app-dumbbell [rows]="stepRows()" />
+      </app-overview-block>
+
+      <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
         caption="Releases, low stock and relief requests waiting for review · not filtered by incident type"
         emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
         <dl class="kv stats">
@@ -397,8 +395,8 @@ export class SakunaOverview {
   protected readonly rows = computed(() => rowRuns([
     [rowBlock(this.incState(), 'Incident trend', this.cmd() ?? this.leg()), rowBlock(this.pipeState(), 'Incident pipeline', this.cmd() ?? this.leg())],
     [rowBlock(this.whereState(), 'Where it is happening', this.cmd() ?? this.leg()), rowBlock(this.incState(), 'By type and source', this.cmd() ?? this.leg())], [rowBlock(this.centreState(), 'Evacuation centres', this.managed())],
-    [rowBlock(this.flowState(), 'Evacuee flows', this.flows()), rowBlock(this.stepState(), 'Response times', this.cmd())],
-    [rowBlock(this.advState(), 'Advisories', this.advManaged() ?? this.advLegacy()), rowBlock(this.reliefState(), 'Relief and stock', this.relief() ?? this.stock())],
+    [rowBlock(this.flowState(), 'Evacuee flows', this.flows()), rowBlock(this.advState(), 'Advisories', this.advManaged() ?? this.advLegacy())],
+    [rowBlock(this.stepState(), 'Response times', this.cmd()), rowBlock(this.reliefState(), 'Relief and stock', this.relief() ?? this.stock())],
   ]));
   /** UX-19: one barangay reads by name. */
   protected readonly whereEmpty = computed(() => (this.tiles().length === 1 ? this.tiles()[0].name + ': no incident reported in this range.' : 'No barangay reported an incident in this range.'));

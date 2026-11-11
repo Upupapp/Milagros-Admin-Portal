@@ -32,14 +32,8 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
   imports: [OverviewFrame, OverviewBlock, StageStrip, Waffle, Pictogram, Legend, RouterLink],
   template: `
     <app-overview-frame section="tulong" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
-      @if (rows()[0].show) {
-      <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Open applications now, by stored status, in workflow order" emptyText="No open applications." [notes]="scopeNote()">
-        @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Open applications by stage" /> }
-      </app-overview-block>
-      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
-      @if (rows()[1].show) {
+      @if (rows()[0].show) {
       <!-- GF-08 (T-1), Kim-approved substitute 4: the board's rows and released bars; no set-aside segment, no year marker (Q-49). -->
       <app-overview-block heading="Budget by program" span="two" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
         [aside]="budgetAside()" caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" [emptyText]="budgetEmpty()">
@@ -59,9 +53,9 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         <app-waffle name="Applications by status, out of every 100" [parts]="outcome()" [cell]="phone() ? 22 : 18" />
         @if (decided(); as dd) { <p class="muted">Decided in this range: {{ dd.approved }} Approved · {{ dd.rejected }} Rejected.</p> }
       </app-overview-block>
-      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
+      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
-      @if (rows()[2].show) {
+      @if (rows()[1].show) {
       <!-- GF-08 (T-4), Kim-approved substitute 5: the board's pictogram with the classes the profile records, "of N approved". -->
       <app-overview-block heading="Who received assistance" subject="Class figures" [state]="classState()" [source]="classesSrc()" [error]="r.error()" (retry)="r.retry()" aside="In this range"
         caption="Approved applicants in this range, by the classes on their resident profile" emptyText="No approved applications in this range.">
@@ -78,6 +72,13 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
             <span class="amt"><span class="muted">Amount: not recorded</span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }}</span></span></li>
         }</ul>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
+      </app-overview-block>
+      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
+      <!-- Not on the board: after the board's blocks (coordinator, 11 Nov 2026). -->
+      @if (rows()[2].show) {
+      <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
+        caption="Open applications now, by stored status, in workflow order" emptyText="No open applications." [notes]="scopeNote()">
+        @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Open applications by stage" /> }
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
@@ -234,8 +235,8 @@ export class TulongOverview {
   protected readonly budgetEmpty = computed(() => 'No program has a budget for a period that includes ' + manilaDate(this.ctl.filters().to) + '.');
   protected readonly budgetLink = computed(() => (this.budgetRows().some((b) => b.manage) && canOpenSub(this.access.current(), 'tulong', 'programs') ? { label: 'Enter a budget', path: '/tulong/programs' } : null));
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[rowBlock(this.openState(), 'Where open applications are', this.queue())], [rowBlock(this.budgetState(), 'Budget by program', this.budgetsSrc()), rowBlock(this.decisionState(), 'Out of every 100 applications', this.queue())],
-    [rowBlock(this.classState(), 'Who received assistance', this.classesSrc()), rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())]]));
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.budgetState(), 'Budget by program', this.budgetsSrc()), rowBlock(this.decisionState(), 'Out of every 100 applications', this.queue())],
+    [rowBlock(this.classState(), 'Who received assistance', this.classesSrc()), rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())], [rowBlock(this.openState(), 'Where open applications are', this.queue())]]));
   protected readonly plural = plural;
   protected readonly formatCount = formatCount;
   protected readonly budgetLegend: LegendItem[] = [{ label: 'Released', tone: 'var(--brand-700)' }];

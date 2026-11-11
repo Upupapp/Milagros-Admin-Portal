@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -25,7 +26,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 }
 
 @Component({
-  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon],
+  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, NgTemplateOutlet, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="Work and figures from your sections, limited to your access." />
@@ -59,15 +60,20 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
         @if (access.scopeFilter() !== 'ALL') {
           <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the section totals shown here.</p>
         }
+        <!-- Kim's Merged board order: Requests this week and Open work by section, then Needs action and Request pipeline. -->
         <div class="blocks">
-          @if (canQueue()) { <app-needs-action [class]="openWork().length ? 'span-two' : 'span-full'" /> }
+          @if (hasRequests()) {
+            <app-request-charts><ng-container ngProjectAs="[between]"><ng-container *ngTemplateOutlet="ow" /><ng-container *ngTemplateOutlet="na" /></ng-container></app-request-charts>
+          } @else { <ng-container *ngTemplateOutlet="na" /><ng-container *ngTemplateOutlet="ow" /> }
+        </div>
+        <ng-template #na>@if (canQueue()) { <app-needs-action [class]="hasRequests() || openWork().length ? 'span-two' : 'span-full'" /> }</ng-template>
+        <ng-template #ow>
           @if (openWork().length) {
             <!-- GF-04 (M-2): the board's donut. Dokyu requests, verifications and Tulong applications are three separate queues (no record is in two), so their total is honest. -->
             <section class="card stack ow span-one" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2>
               <app-donut-chart name="Open work by section" unit="open items" [parts]="openWork()" /></section>
           }
-          @if (hasRequests()) { <app-request-charts /> }
-        </div>
+        </ng-template>
         <!-- Q-63 interim: the old per-section totals, folded at the bottom (UX-11). -->
         <details class="card all" aria-labelledby="totals-heading">
           <summary id="totals-heading">All current totals</summary>

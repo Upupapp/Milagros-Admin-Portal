@@ -30,24 +30,13 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
   template: `
     <app-overview-frame section="payments" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter" [sections]="sections()">
       @if (rows()[0].show) {
-      <app-overview-block heading="Problems" subject="Payment figures" [state]="problemState()" [source]="states()" [error]="r.error()" (retry)="r.retry()"
-        caption="Payments started in this range, and the reconciled days" [emptyText]="problemsEmpty()" [notes]="problemNotes()">
-        <ul class="probs">
-          @for (p of problems(); track p.label) {
-            <li>@if (p.link) { <a class="prob" [routerLink]="p.link.path" [queryParams]="p.link.query ?? null"><span>{{ p.label }}</span><b>{{ p.value }}</b></a> } @else { <span class="prob"><span>{{ p.label }}</span><b>{{ p.value }}</b></span> }</li>
-          }
-        </ul>
-      </app-overview-block>
-
-      <app-overview-block heading="By method" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="By method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
         caption="Paid in this range, net of refunds" emptyText="No payments in this range.">
         <app-bar-list caption="Collected" unit="net" [rows]="methodRows()" [limit]="3" />
       </app-overview-block>
-      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
-      @if (rows()[1].show) {
       <!-- GF-11 (P-2): the board's paired bars per service, this range against the one before (read with the same filters). -->
-      <app-overview-block heading="This range against the one before" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="This range against the one before" span="one" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
         caption="Paid, net of refunds, by service" emptyText="No payments in this range." [notes]="prevNote()">
         <span head><app-legend [items]="pairLegend()" /></span>
         @if (c(); as cc) {
@@ -55,9 +44,22 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
         }
         <app-paired-bars name="Collected by service, this range and the one before" [rows]="pairRows()" [names]="pairNames()" />
       </app-overview-block>
+      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
+
+      @if (rows()[1].show) {
+      <app-overview-block heading="Recent payments" subject="Recent payments" [state]="recentState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()" span="two"
+        caption="Newest paid first · request reference, no payer name" emptyText="No payments in this range." [link]="txLink()">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Recent payments table; scroll sideways for every column"><table class="as-cards">
+          <thead><tr><th>Time</th><th>Payment ref</th><th>Request ref</th><th>For</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
+          <tbody>@for (p of recent(); track p.ref) {
+            <tr><td>{{ when(p.paid_at || p.created_at) }}</td><td data-label="Payment ref">{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="For">{{ p.item }}</td>
+              <td data-label="Method">{{ p.method }}</td><td data-label="Amount">{{ cash(p.amount_centavos) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(p.status)">{{ word(p.status) }}</span></td></tr>
+          }</tbody>
+        </table></div>
+      </app-overview-block>
 
       <!-- GF-11 (P-3), Kim-approved substitute 3: two semicircle gauges from stored data and the discrepancy count (Q-20). -->
-      <app-overview-block heading="Reconciliation" subject="Reconciliation figures" [state]="reconState()" [source]="recon()" [error]="r.error()" (retry)="r.retry()" [aside]="rangeAside()"
+      <app-overview-block heading="Reconciliation" span="one" subject="Reconciliation figures" [state]="reconState()" [source]="recon()" [error]="r.error()" (retry)="r.retry()" [aside]="rangeAside()"
         caption="Days reconciled with the payment provider in this range" emptyText="No reconciliation recorded in this range." [link]="reconLink()">
         @if (rc(); as x) {
           <div class="gauges">
@@ -71,20 +73,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
       } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
       @if (rows()[2].show) {
-      <app-overview-block heading="Recent payments" subject="Recent payments" [state]="recentState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Newest paid first · request reference, no payer name" emptyText="No payments in this range." [link]="txLink()">
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Recent payments table; scroll sideways for every column"><table class="as-cards">
-          <thead><tr><th>Time</th><th>Payment ref</th><th>Request ref</th><th>For</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
-          <tbody>@for (p of recent(); track p.ref) {
-            <tr><td>{{ when(p.paid_at || p.created_at) }}</td><td data-label="Payment ref">{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="For">{{ p.item }}</td>
-              <td data-label="Method">{{ p.method }}</td><td data-label="Amount">{{ cash(p.amount_centavos) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(p.status)">{{ word(p.status) }}</span></td></tr>
-          }</tbody>
-        </table></div>
-      </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
-
-      @if (rows()[3].show) {
-      <app-overview-block heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
+      <app-overview-block heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()"
         caption="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Payment ref</th><th>Request ref</th><th>Method</th><th>Started</th><th>Amount</th></tr></thead>
@@ -93,7 +82,17 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
           }</tbody>
         </table></div>
       </app-overview-block>
-      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
+
+      <!-- Not on the board: after the board's blocks (coordinator, 11 Nov 2026). -->
+      <app-overview-block heading="Problems" subject="Payment figures" [state]="problemState()" [source]="states()" [error]="r.error()" (retry)="r.retry()"
+        caption="Payments started in this range, and the reconciled days" [emptyText]="problemsEmpty()" [notes]="problemNotes()">
+        <ul class="probs">
+          @for (p of problems(); track p.label) {
+            <li>@if (p.link) { <a class="prob" [routerLink]="p.link.path" [queryParams]="p.link.query ?? null"><span>{{ p.label }}</span><b>{{ p.value }}</b></a> } @else { <span class="prob"><span>{{ p.label }}</span><b>{{ p.value }}</b></span> }</li>
+          }
+        </ul>
+      </app-overview-block>
+      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
   styles: `
@@ -176,11 +175,9 @@ export class PaymentsOverview {
       kpi('pending', 'Pending', this.pend(), { error: e, value: (d) => d.pending, sub: () => 'Checkout started, not yet paid', link: l.tx ? { path: '/payments/transactions', query: { status: 'pending', ...(this.ctl.filters().barangay ? { barangay: this.ctl.filters().barangay } : {}) } } : null }),
       kpi('failed', 'Failed', this.states(), { error: e, value: (d) => d.problems.failed, sub: () => 'Started in range', change: ch(s?.problems.failed, 'states', 'problems.failed'), link: l.tx?.('failed') ?? null }),
       kpi('expired', 'Expired', this.states(), { error: e, value: (d) => d.problems.expired, sub: () => 'Started in range', change: ch(s?.problems.expired, 'states', 'problems.expired'), link: l.tx?.('expired') ?? null }),
-      // P-k6, Kim-approved mock-up 1b: the share of collected payments matched with the provider's records (no deposit step is stored, Q-20).
-      // The sparkline waits for the daily matched share (GF-20). Refunds stay in Problems.
-      kpi('matched', "Matched with provider's records", this.recon(), { error: e, value: (d) => (c && c.payments ? Math.round((d.matched / c.payments) * 100) : null), format: (n) => n + '%',
-        sub: (d) => formatCount(d.matched) + ' of ' + formatCount(c?.payments ?? 0) + ' payments collected', nullAs: { state: 'not_recorded', sub: 'No payments collected in this range' },
-        change: this.matchedChange(), link: l.recon }),
+      // P-k6, Kim-approved mock-up 1b: the share of payments checked on reconciled days that matched the provider's records,
+      // the same basis as the Reconciliation gauge (no deposit step is stored, Q-20). The sparkline waits for GF-20.
+      this.matchedTile(l.recon),
     ];
   });
 
@@ -214,12 +211,18 @@ export class PaymentsOverview {
   protected readonly pendingRows = computed((): PaymentRow[] => (figuresOf(this.pend())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
   protected date = manilaDate;
   protected readonly formatCount = formatCount;
-  /** P-k6's change in points, from both periods' matched and collected counts; none when either is missing. */
-  private matchedChange() {
-    const a = this.r.data(), rc = this.rc(), c = figuresOf(this.coll());
-    const pm = previous(a, 'reconciliation', 'matched'), pp = previous(a, 'collections', 'payments');
-    if (!rc || !c || !c.payments || pm === null || !pp) return null;
-    return changeInWords((rc.matched / c.payments) * 100, (pm / pp) * 100, { kind: 'share', words: this.ctl.words() });
+  /** P-k6: matched ÷ (matched + discrepancies) on reconciled days; with no reconciled day there is no share at all. */
+  private matchedTile(link: Kpi['link']): Kpi {
+    const label = "Matched with provider's records";
+    const t = kpi('matched', label, this.recon(), { error: this.r.error() ? 'x' : '', value: (d) => d.days_reconciled, link });
+    const x = this.rc();
+    if (!x || (t.state !== 'ok' && t.state !== 'partial')) return t;
+    if (!x.days_reconciled) return { key: 'matched', label, state: 'ok', say: 'No days reconciled in this range', link };
+    const checked = x.matched + x.discrepancies;
+    const a = this.r.data(), pm = previous(a, 'reconciliation', 'matched'), pd = previous(a, 'reconciliation', 'discrepancies'), pdays = previous(a, 'reconciliation', 'days_reconciled');
+    const change = t.state === 'ok' && checked && pm !== null && pd !== null && pm + pd > 0 && pdays ? changeInWords((x.matched / checked) * 100, (pm / (pm + pd)) * 100, { kind: 'share', words: this.ctl.words() }) : null;
+    return { ...t, value: checked ? Math.round((x.matched / checked) * 100) + '%' : '0%', say: checked ? undefined : 'No payments checked on the reconciled days',
+      sub: formatCount(x.matched) + ' of ' + formatCount(checked) + ' payments checked · ' + plural(x.days_reconciled, 'day', 'days') + ' reconciled', change };
   }
   protected readonly plural = plural;
   protected readonly rangeAside = computed(() => this.ctl.rangeLine().replace(' (Manila)', ''));
@@ -277,6 +280,7 @@ export class PaymentsOverview {
     return out;
   });
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[rowBlock(this.problemState(), 'Problems', this.states()), rowBlock(this.collectState(), 'By method', this.coll())], [rowBlock(this.collectState(), 'This range against the one before', this.coll()), rowBlock(this.reconState(), 'Reconciliation', this.recon())],
-    [rowBlock(this.recentState(), 'Recent payments', this.coll())], [rowBlock(this.pendingState(), 'Pending, oldest first', this.pend())]]));
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.collectState(), 'By method', this.coll()), rowBlock(this.collectState(), 'This range against the one before', this.coll())],
+    [rowBlock(this.recentState(), 'Recent payments', this.coll()), rowBlock(this.reconState(), 'Reconciliation', this.recon())],
+    [rowBlock(this.pendingState(), 'Pending, oldest first', this.pend()), rowBlock(this.problemState(), 'Problems', this.states())]]));
 }

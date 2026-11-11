@@ -92,6 +92,8 @@ const WEEKDAY = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleD
         <p class="muted">{{ weekLine() }}</p>
       }
     </app-overview-block>
+    <!-- Kim's Merged board: Open work and Needs action sit between the two request charts (its row order). -->
+    <ng-content select="[between]" />
     <app-overview-block heading="Request pipeline" [aside]="title()" span="one" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
       caption="Open now, by stored status; then the requests released this week" emptyText="No requests are open.">
       <app-label-bars name="Request pipeline" [rows]="pipelineBars()" />

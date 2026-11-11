@@ -170,7 +170,9 @@ describe('DB-42 the Merged dashboard', () => {
   it('lists Needs action above the charts, offers only granted quick actions, and keeps the full totals', async () => {
     const { el, text } = await render();
     const blocks = Array.from(el.querySelectorAll('.blocks h2')).map((h) => h.textContent!.trim());
-    expect(blocks[0]).toBe('Needs action');
+    // Kim's Merged board order: the request charts and open work first, then Needs action beside the pipeline.
+    expect(blocks.indexOf('Requests this week')).toBeLessThan(blocks.indexOf('Needs action'));
+    expect(blocks.indexOf('Needs action')).toBeLessThan(blocks.indexOf('Request pipeline'));
     expect(blocks).toContain('Requests this week');
     // GF-04 (M-3): "Request pipeline" with the kinds at the right, and "Released this week" as the last bar.
     expect(blocks).toContain('Request pipeline');

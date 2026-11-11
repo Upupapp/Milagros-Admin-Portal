@@ -1,12 +1,11 @@
 import { Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
-  FIXED_SUMMARY, FOOTER_NOTE, Kpi, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem,
+  FIXED_SUMMARY, FOOTER_NOTE, Kpi, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem, rangeText,
 } from '../../core/overview';
-import { sakunaEntries } from '../../core/sakuna-groups';
 import { refreshEvery } from '../live/live-refresh';
 import { PageFrame } from '../page-frame';
 import { Icon } from '../../core/ui';
@@ -54,7 +53,14 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
   imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport, Icon, Sparkline, SectionCards],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
-      [action]="canExport() ? 'Export' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
+      [action]="canExport() ? 'Export summary' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
+      <!-- Kim's boards: the date range is a white pill in the banner, with the range and barangay under the preset. -->
+      <label inBanner class="datepill"><app-icon name="calendar" [size]="16" />
+        <span class="dp"><select aria-label="Dates" [value]="ctl().filters().preset" (change)="preset($any($event.target).value)">
+          @for (p of presets; track p.key) { <option [value]="p.key" [selected]="p.key === shownPreset()">{{ p.label }}</option> }
+        </select><span class="dsub">{{ dateSub() }}</span></span>
+        <span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
+      </label>
       @if (testPayments()) {
         <p afterBanner class="sample-bar" role="note"><b>Test payments only.</b> Live payments are not switched on, so every figure here comes from test payments.</p>
       }
@@ -63,39 +69,36 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
       <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" [range]="ctl().filters()" (closed)="closeExport()" />
     }
     <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
-    <form class="filters" role="search" aria-label="Filter the overview" (submit)="$event.preventDefault()">
-      <label class="f">Dates
-        <select [value]="ctl().filters().preset" (change)="preset($any($event.target).value)">
-          @for (p of presets; track p.key) { <option [value]="p.key" [selected]="p.key === shownPreset()">{{ p.label }}</option> }
-        </select>
-      </label>
-      @if (shownPreset() === 'custom') {
-        <label class="f">From <input type="date" [value]="customPicked() ? from() : ctl().filters().from" (change)="edit('from', $any($event.target).value)" /></label>
-        <label class="f">To <input type="date" [value]="customPicked() ? to() : ctl().filters().to" (change)="edit('to', $any($event.target).value)" /></label>
-      }
-      @if (ctl().choices().fixed) {
-        <p class="f fixed">Barangay: <b>{{ ctl().choices().names[0] }}</b></p>
-      } @else {
-        <label class="f">Barangay
-          <select [value]="ctl().filters().barangay" (change)="ctl().set({ barangay: $any($event.target).value })">
-            <option value="">{{ ctl().choices().all }}</option>
-            @for (b of ctl().choices().names; track b) { <option [value]="b" [selected]="b === ctl().filters().barangay">{{ b }}</option> }
-          </select>
-        </label>
-      }
-      @if (sectionFilter(); as s) {
-        <label class="f">{{ s.label }}
-          <select [value]="ctl().filters().section" (change)="ctl().set({ section: $any($event.target).value })">
-            <option value="">{{ s.all }}</option>
-            @for (o of s.options; track o.value) { <option [value]="o.value" [selected]="o.value === ctl().filters().section">{{ o.label }}</option> }
-          </select>
-        </label>
-      }
-    </form>
-    <p class="muted">{{ ctl().rangeLine() }}</p>
+    <!-- Kim's boards: one row of pill filters, "Figures as of" at its right. Each select keeps its name (aria-label). -->
+    <div class="fbar">
+      <form class="filters" role="search" aria-label="Filter the overview" (submit)="$event.preventDefault()">
+        @if (shownPreset() === 'custom') {
+          <label class="fp"><span class="pl">From</span><input type="date" [value]="customPicked() ? from() : ctl().filters().from" (change)="edit('from', $any($event.target).value)" /></label>
+          <label class="fp"><span class="pl">To</span><input type="date" [value]="customPicked() ? to() : ctl().filters().to" (change)="edit('to', $any($event.target).value)" /></label>
+        }
+        @if (ctl().choices().fixed) {
+          <p class="fp fixed"><app-icon name="pin" [size]="15" />Barangay: <b>{{ ctl().choices().names[0] }}</b></p>
+        } @else {
+          <label class="fp"><app-icon name="pin" [size]="15" />
+            <select aria-label="Barangay" [value]="ctl().filters().barangay" (change)="ctl().set({ barangay: $any($event.target).value })">
+              <option value="">{{ ctl().choices().all }}</option>
+              @for (b of ctl().choices().names; track b) { <option [value]="b" [selected]="b === ctl().filters().barangay">{{ b }}</option> }
+            </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
+          </label>
+        }
+        @if (sectionFilter(); as s) {
+          <label class="fp">
+            <select [attr.aria-label]="s.label" [value]="ctl().filters().section" (change)="ctl().set({ section: $any($event.target).value })">
+              <option value="">{{ s.all }}</option>
+              @for (o of s.options; track o.value) { <option [value]="o.value" [selected]="o.value === ctl().filters().section">{{ o.label }}</option> }
+            </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
+          </label>
+        }
+      </form>
+      <p class="asof"><span class="dot" aria-hidden="true"></span>{{ refreshLine() }}</p>
+    </div>
     @if (customProblem()) { <p class="note bad" role="alert">{{ customProblem() }}</p> }
     @if (ctl().addressProblem() && !customProblem()) { <p class="note warn" role="status">{{ ctl().addressProblem() }}</p> }
-    <p class="muted">{{ refreshLine() }}</p>
     <p class="sr-only" role="status" aria-live="polite">{{ ctl().announce() }}</p>
 
     @if (kpis().length) {
@@ -139,10 +142,21 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .sample-bar { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .sample-bar b { font-weight: 600; }
-    .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-3); }
-    .f { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); min-width: 0; }
-    .f select, .f input { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
-    .f select:focus-visible, .f input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    .fbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
+    .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; margin: 0; }
+    .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    .fp select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 var(--s-5) 0 0; min-height: var(--ctl-sm); max-width: 100%; cursor: pointer; }
+    .fp select:focus-visible, .fp input:focus-visible { outline: none; }
+    .fp input { border: 0; background: transparent; color: var(--ink); font: inherit; min-height: var(--ctl-sm); }
+    .fp .pl { color: var(--muted); } .fp > app-icon { color: var(--slate); flex: none; }
+    .chev { position: absolute; right: var(--s-3); pointer-events: none; display: inline-flex; color: var(--slate); }
+    .asof { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); } .asof .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+    .datepill { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--white); color: var(--ink); max-width: 100%; }
+    .datepill:focus-within { outline: 2px solid var(--white); outline-offset: 2px; }
+    .datepill .dp { display: flex; flex-direction: column; min-width: 0; }
+    .datepill select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 500; padding: 0 var(--s-6) 0 0; cursor: pointer; }
+    .datepill select:focus-visible { outline: none; } .datepill .dsub { font-size: var(--fs-xs); color: var(--muted); padding-right: var(--s-6); } .datepill > app-icon { color: var(--slate); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .fixed { flex-direction: row; align-items: center; min-height: var(--ctl); } .fixed b { color: var(--ink); font-weight: 500; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
@@ -157,10 +171,9 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
     .sub { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; line-height: 1.4; }
     .foot { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 26px; }
     .chg { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; color: var(--muted); } .chg.green { color: var(--green); } .chg.rose { color: var(--rose); }
-    .links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
     @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-    @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .f select, .f input { min-height: var(--ctl-lg); width: 100%; } }
+    @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .fp { min-height: var(--ctl-lg); } .fp select { flex: 1; width: 100%; } .datepill { flex: 1 1 100%; } }
   `,
 })
 export class OverviewFrame {
@@ -223,6 +236,8 @@ export class OverviewFrame {
     const sec = s ? (s.options.find((o) => o.value === f.section)?.label ?? s.all) : '';
     return [rangeWords(c), b, sec].filter(Boolean).join(' · ');
   });
+  /** The date pill's second line: the range and the barangay choice, as the boards print it. */
+  protected readonly dateSub = computed(() => { const c = this.ctl(), f = c.filters(); return rangeText(f.from, f.to) + ' · ' + (f.barangay || c.choices().all.replace(/^All/, 'all')); });
   protected readonly refreshLine = computed(() => {
     const at = asOfText(this.generated());
     const every = 'Updates by itself every ' + refreshEvery() + '.';
@@ -232,13 +247,6 @@ export class OverviewFrame {
     }
     return at ? at + ' ' + every : every;
   });
-  /** One pill per page of the section the person can open, in the sidebar's order and words (§1.5). No figures. */
-  protected readonly links = computed(() => {
-    const me = this.access.current(), t = this.tab();
-    if (t.key === 'sakuna') return sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', t.subs).map((e) => ({ label: e.label, path: e.path }));
-    return t.subs.filter((s) => canOpenSub(me, t.key, s.slug)).map((s) => ({ label: s.label, path: '/' + t.key + '/' + s.slug }));
-  });
-
   protected preset(p: RangePreset) {
     if (p === 'custom') {
       this.from.set(this.ctl().filters().from);

@@ -21,13 +21,12 @@ let nextId = 0;
         @if (state() === 'ok' || state() === 'partial') { @for (c of chips(); track c) { <span class="pill plain tone-slate">{{ c }}</span> } }
         <!-- GF-12: the boards' header extras (a legend, "View as table", a short caption at the right), only with figures. -->
         @if (aside() && (state() === 'ok' || state() === 'partial' || state() === 'empty')) { <span class="aside">{{ aside() }}</span> }
-        @if (state() === 'ok' || state() === 'partial') { <ng-content select="[head]" /> }
+        @if (state() === 'ok' || state() === 'partial' || state() === 'empty') { <ng-content select="[head]" /> }
       </div>
       <!-- UX-22: the caption describes figures, so it shows only with them (or with the empty sentence). -->
       @if (caption() && (state() === 'ok' || state() === 'partial' || state() === 'empty')) { <p class="muted">{{ caption() }}</p> }
       @switch (state()) {
         @case ('loading') { <p class="muted" role="status">Loading {{ lower() }}…</p> }
-        @case ('empty') { <p class="say" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p> }
         @case ('error') {
           <p class="note bad" role="alert">{{ sentence() }}</p>
           <button type="button" class="btn small" (click)="retry.emit()">Try again</button>
@@ -35,8 +34,11 @@ let nextId = 0;
         @case ('denied') { <p class="say" role="status">{{ sentence() }}</p> }
         @case ('unavailable') { <p class="say" role="status">{{ sentence() }}</p> }
       }
-      @if (state() === 'ok' || state() === 'partial') {
-        <div class="body"><ng-content /></div>
+      <!-- GF-12 (§8, decided 11 Nov 2026): an empty block draws the board's chart frame (axes, gridlines, zero marks) with its sentence inside it. -->
+      @if (state() === 'ok' || state() === 'partial' || state() === 'empty') {
+        <div class="body" [class.empty]="state() === 'empty'"><ng-content />
+          @if (state() === 'empty') { <p class="say over" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p> }
+        </div>
         @if (state() === 'partial') { <p class="note warn" role="status">{{ sentence() }}</p> }
       }
       @if (state() === 'ok' || state() === 'partial' || state() === 'empty') {
@@ -56,6 +58,8 @@ let nextId = 0;
     .aside { font-size: var(--fs-xs); color: var(--muted); }
     .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .say { font-size: var(--fs-sm); color: var(--text); }
+    .body.empty { position: relative; min-height: calc(var(--s-8) * 2); }
+    .over { position: absolute; inset: 0; z-index: 1; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - var(--s-6)); padding: var(--s-2) var(--s-4); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); text-align: center; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .open { align-self: flex-start; font-size: var(--fs-sm); margin-top: auto; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
