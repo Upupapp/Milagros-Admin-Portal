@@ -10,6 +10,8 @@ import { sakunaEntries } from '../../core/sakuna-groups';
 import { refreshEvery } from '../live/live-refresh';
 import { PageFrame } from '../page-frame';
 import { Icon } from '../../core/ui';
+import { Sparkline } from './charts';
+import { SectionCard, SectionCards } from './section-cards';
 import { OverviewController, rangeWords } from './overview-controller';
 import { OverviewExport } from './overview-export';
 
@@ -32,6 +34,15 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
   'payments:failed': { icon: 'x', tone: 'tone-rose' }, 'payments:expired': { icon: 'clock', tone: 'tone-slate' }, 'payments:refunded': { icon: 'back', tone: 'tone-slate' },
 };
 
+/** GF-02: for each figure, which way is worse (the boards' change colours). Unlisted figures: more is worse. */
+export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
+  'sakuna:capacity': 'down',
+  'dokyu:released': 'down', 'dokyu:within': 'down', 'dokyu:fees': 'down',
+  'tulong:decided': 'down', 'tulong:cash': 'down', 'tulong:budget': 'down',
+  'residents:registered': 'down', 'residents:verified': 'down', 'residents:issued': 'down', 'residents:claimed': 'down',
+  'payments:collected': 'down', 'payments:payments': 'down', 'payments:ewallet': 'down',
+};
+
 /**
  * The shared frame of a section overview (OVERVIEW-SPEC §1, DB-01): banner with the template summary and Export, the
  * filter bar (dates, barangay, one section filter), "Figures as of", the KPI row, the "Open a section" links, the
@@ -39,7 +50,7 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
  */
 @Component({
   selector: 'app-overview-frame',
-  imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport, Icon],
+  imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport, Icon, Sparkline, SectionCards],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
       [action]="canExport() ? 'Export' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
@@ -110,14 +121,17 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
         @case ('not_recorded') { <span class="say">Not recorded</span> }
       }
       @if (k.sub && k.state !== 'error') { <span class="sub">{{ k.sub }}</span> }
-      @if (k.change; as c) { <span class="chg" [class]="'chg ' + c.tone"><span aria-hidden="true">{{ c.arrow }}</span> {{ c.text }}</span> }
+      <!-- GF-02: the boards' footer: the change at the left in its good-or-bad colour, the sparkline slot at the right. -->
+      @if (k.state === 'ok' || k.state === 'partial') {
+        <span class="foot">
+          @if (badge(k); as c) { <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> } @else { <span></span> }
+          <app-sparkline [points]="k.spark ?? []" [tone]="badge(k)?.fill ?? 'var(--brand)'" [label]="k.spark?.length ? k.label + ', day by day' : ''" />
+        </span>
+      }
     </ng-template>
 
-    @if (section() === 'sakuna' && links().length) {
-      <nav class="links" aria-labelledby="ov-links-h"><span id="ov-links-h" class="muted">Open a section</span>
-        @for (l of links(); track l.path) { <a class="btn small" [routerLink]="l.path">{{ l.label }}</a> }
-      </nav>
-    }
+    <!-- GF-03: "Open a section" as the boards' section cards, each with its figure and mini chart, only for pages the person can open. -->
+    @if (sections().length) { <app-section-cards [cards]="sections()" /> }
     <div class="blocks"><ng-content /></div>
     <p class="muted">{{ footer }}</p>
   `,
@@ -139,7 +153,9 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
     .val { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.7px; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .unit { margin-left: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
     .say { font-size: var(--fs-sm); color: var(--text); }
-    .sub, .chg { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; } .chg.green { color: var(--green); } .chg.rose { color: var(--rose); }
+    .sub { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; line-height: 1.4; }
+    .foot { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 26px; }
+    .chg { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; color: var(--muted); } .chg.green { color: var(--green); } .chg.rose { color: var(--rose); }
     .links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
     @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -148,6 +164,19 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
 })
 export class OverviewFrame {
   protected look(k: Kpi) { return LOOK[this.section() + ':' + k.key] ?? null; }
+  /**
+   * GF-02: the board's change badge. The colour follows whether the move is good or bad for this figure (rose when more
+   * is worse: incidents, waits, pending; green when more is better: released, verified, collected). The arrow and the
+   * words say the direction, so nothing rests on the colour.
+   */
+  protected badge(k: Kpi) {
+    const c = k.change;
+    if (!c) return null;
+    const worse = WORSE_WHEN[this.section() + ':' + k.key] ?? 'up';
+    const bad = c.arrow === '=' ? null : (c.arrow === '▲') === (worse === 'up');
+    const tone = bad === null ? 'muted' : bad ? 'rose' : 'green';
+    return { arrow: c.arrow === '▲' ? '↑' : c.arrow === '▼' ? '↓' : '=', short: c.short ?? '', words: c.text, tone, fill: tone === 'rose' ? 'var(--rose)' : tone === 'green' ? 'var(--green)' : 'var(--brand)' };
+  }
   private readonly access = inject(AccessService);
   private readonly host = inject(ElementRef<HTMLElement>);
   readonly section = input.required<OverviewSection>();
@@ -162,6 +191,8 @@ export class OverviewFrame {
   /** The `generated_at` of every reply shown. */
   readonly generated = input<(string | null | undefined)[]>([]);
   readonly testPayments = input(false);
+  /** GF-03: the page's section cards (each page builds its own from its figures). */
+  readonly sections = input<SectionCard[]>([]);
   protected readonly presets = PRESETS;
   protected readonly footer = FOOTER_NOTE;
   protected readonly tab = computed(() => tabByKey(this.section())!);

@@ -19,6 +19,9 @@ let nextId = 0;
         <h2 [id]="id">{{ heading() }}</h2>
         @if (state() === 'partial') { <span class="pill tone-gold">Partial data</span> }
         @if (state() === 'ok' || state() === 'partial') { @for (c of chips(); track c) { <span class="pill plain tone-slate">{{ c }}</span> } }
+        <!-- GF-12: the boards' header extras (a legend, "View as table", a short caption at the right), only with figures. -->
+        @if (aside() && (state() === 'ok' || state() === 'partial' || state() === 'empty')) { <span class="aside">{{ aside() }}</span> }
+        @if (state() === 'ok' || state() === 'partial') { <ng-content select="[head]" /> }
       </div>
       <!-- UX-22: the caption describes figures, so it shows only with them (or with the empty sentence). -->
       @if (caption() && (state() === 'ok' || state() === 'partial' || state() === 'empty')) { <p class="muted">{{ caption() }}</p> }
@@ -50,6 +53,7 @@ let nextId = 0;
     .blk { display: flex; flex-direction: column; gap: var(--s-3); min-height: calc(var(--s-8) * 4); height: 100%; padding: var(--s-4) calc(var(--s-4) + var(--s-0)); box-shadow: none; }
     .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .head h2 { font-size: var(--fs-lg); font-weight: 600; margin-right: auto; }
+    .aside { font-size: var(--fs-xs); color: var(--muted); }
     .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .say { font-size: var(--fs-sm); color: var(--text); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
@@ -76,6 +80,8 @@ export class OverviewBlock {
   /** Chips beside the heading: "Test data", "Test stock", "Sample". */
   readonly chips = input<string[]>([]);
   readonly footnote = input('');
+  /** A short caption at the right of the heading, as the boards draw ("Command phases", "In range"). */
+  readonly aside = input('');
   /** Parts of a several-source block that can't be read ("Older-app reports are not in your access."), shown with the figures or the empty sentence. */
   readonly notes = input<string[]>([]);
   readonly link = input<{ label: string; path: string; query?: Record<string, string> } | null>(null);
