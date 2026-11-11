@@ -7,6 +7,7 @@ import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { Mode, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
+import { PageCrumb } from '../core/page-crumb';
 import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
@@ -55,8 +56,9 @@ import { describeError } from '../core/api-client';
           <button type="button" class="menu" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="side"><app-icon [name]="menuOpen() ? 'x' : 'layout'" />Menu</button>
           <div class="crumbs">
             <!-- Under 1100px (Ericson, A5) only the current page shows, and the avatar without the name, so Sign out stays on line one. -->
-            <span class="up">{{ crumb().cluster }}</span><app-icon class="up" name="chevron" [size]="14" /><span [class.up]="!!crumb().sub">{{ crumb().tab }}</span>
-            @if (crumb().sub) { <app-icon class="up" name="chevron" [size]="14" /><b>{{ crumb().sub }}</b> }
+            <span class="up">{{ crumb().cluster }}</span><app-icon class="up" name="chevron" [size]="14" /><span [class.up]="!!crumb().sub || !!leaf()">{{ crumb().tab }}</span>
+            @if (crumb().sub) { <app-icon class="up" name="chevron" [size]="14" />@if (leaf()) { <span class="up">{{ crumb().sub }}</span> } @else { <b>{{ crumb().sub }}</b> } }
+            @if (leaf()) { <app-icon class="up" name="chevron" [size]="14" /><b class="leaf" [attr.title]="leaf()">{{ leaf() }}</b> }
           </div>
           <!-- A tab with no barangay data has nothing to filter, so the selector steps aside. -->
           @if (lguWide()) {
@@ -166,7 +168,7 @@ import { describeError } from '../core/api-client';
     /* Kim's boards: the overview pages and the Dashboard sit on the boards' layered mesh; other pages keep the glow. */
     .main.mesh { background: var(--overview-mesh); }
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-5); background: var(--white); border-bottom: 1px solid var(--line); }
-    .crumbs { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); } .crumbs b { color: var(--ink); font-weight: 500; }
+    .crumbs { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); } .crumbs b { color: var(--ink); font-weight: 500; } .crumbs b.leaf { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--brand-100); background: var(--brand-50); color: var(--brand-700); }
     .field select { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 190px; cursor: pointer; text-overflow: ellipsis; }
     .viewas { border-color: #e2e8f0; background: var(--white); color: var(--ink); padding-left: var(--s-1); }
@@ -297,6 +299,8 @@ export class Shell {
   }
 
   private readonly data = inject(PageData);
+  /** A page's own last breadcrumb step (the Balita compose page: "Create post" or the post's title). */
+  protected readonly leaf = inject(PageCrumb).leaf;
   protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   // API-mode queue membership is server-owned; local sample counts are never a server badge.
   protected readonly waiting = computed(() => this.access.mode === 'api' ? null : (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));

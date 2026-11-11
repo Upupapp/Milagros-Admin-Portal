@@ -6,6 +6,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ImageCropper } from '../../core/content-image';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
+import { fakeBalita } from '../../../testing/fake-balita';
 import { fakeContent } from '../../../testing/fake-content';
 import { until } from '../../../testing/until';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
@@ -15,6 +16,7 @@ const cropper = { fit: async (file: File) => ({ file, cropped: { from: [1200, 90
 describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let fc: ReturnType<typeof fakeContent>;
+  let fb: ReturnType<typeof fakeBalita>;
 
   async function open(who: string, url: string) {
     TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
@@ -33,7 +35,10 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
   }
   const calls = (path: string, method: string) => api.calls.filter((c) => c.path === path && c.method === method);
 
-  beforeEach(() => { sessionStorage.clear(); api = fakeBackend(); fc = fakeContent(api); });
+  beforeEach(() => { sessionStorage.clear(); api = fakeBackend(); fc = fakeContent(api); fb = fakeBalita(api, fc); });
+  /** A Manila date N days from today, as the date field holds it. */
+  const day = (n: number) => new Date(Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  const field = (o: Awaited<ReturnType<typeof open>>, sel: string, v: string) => { const el = o.body.querySelector<HTMLInputElement>(sel)!; el.value = v; el.dispatchEvent(new Event('input')); o.harness.detectChanges(); };
   afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); });
 
   it('a Write-only editor saves a draft (no Publish now) and the page opens it as Edit with the notice', async () => {
@@ -52,8 +57,7 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     o.click('Save as draft');
     await o.settle(() => calls('/staff/posts', 'POST').length === 1 && o.text().includes('The post was saved as a draft.'));
     expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({ title: 'Sample water interruption (test only)', body: 'SAMPLE TEXT. Water is off from 8 to 10 AM.', kind: 'Abiso', category: null, barangay: null, media: [] });
-    // allow_comments is not sent until the server supports it (BL-23).
-    expect(calls('/staff/posts', 'POST')[0].body).not.toHaveProperty('allow_comments');
+    expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({ allow_comments: true });
     await o.settle(() => o.router.url.startsWith('/balita/balita-posts/new-'));
   });
 
@@ -62,8 +66,11 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     await o.settle(() => !!o.body.querySelector('#bl-title'));
     o.type('#bl-title', 'Sample fiesta schedule (test only)');
     o.type('#bl-text', 'SAMPLE TEXT.');
+    // Who sees it, with the server's counts (BL-04).
+    await o.settle(() => o.text().includes('Whole LGU · 10,359 registered residents · 2,140 get Balita notifications'));
     o.click('Publish now');
     expect(o.text()).toContain('Publish now?');
+    expect(o.text()).toContain('Residents see it in the Balita tab now. 2,140 residents get a notification.');
     expect(calls('/staff/posts', 'POST')).toHaveLength(0);
     o.click('Publish now', 'app-confirm-dialog button');
     await o.settle(() => api.calls.some((c) => /\/staff\/posts\/new-\d+\/publish$/.test(c.path)));
@@ -109,7 +116,7 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     expect(o.body.querySelector('app-balita-phone')).not.toBeNull();
   });
 
-  it('the preview mirrors the app in three modes; comments and scheduling say they wait for the server', async () => {
+  it('the preview mirrors the app in three modes; Allow comments can be turned off and is sent', async () => {
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title'));
     o.type('#bl-title', 'Sample advisory (test only)');
@@ -122,11 +129,95 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     sel.value = 'notification'; sel.dispatchEvent(new Event('change')); o.harness.detectChanges();
     expect(phone()).toContain('Abiso: Sample advisory (test only)');
     expect(o.text()).toContain('Only residents who turned on Balita notifications get this.');
-    expect(o.text()).toContain('Turning comments off needs the next server update');
-    expect(o.text()).toContain('Scheduling needs the next server update');
-    expect(o.q<HTMLButtonElement>('button[role=switch]').every((b) => b.disabled)).toBe(true);
+    expect(o.text()).not.toContain('next server update');
+    expect(o.q<HTMLButtonElement>('button[role=switch]').some((b) => b.disabled)).toBe(false);
     expect(o.body.querySelector('app-balita-phone .stage')!.getAttribute('aria-hidden')).toBe('true');
     expect(o.text()).toContain('Preview: Abiso post "Sample advisory (test only)", Whole LGU, no photo, comments on, goes out now.');
+    const cm = o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-cm-l"]')!;
+    cm.click(); o.harness.detectChanges();
+    expect(cm.getAttribute('aria-checked')).toBe('false');
+    expect(o.text()).toContain('Turned off for this post');
+    o.click('Save as draft');
+    await o.settle(() => calls('/staff/posts', 'POST').length === 1);
+    expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({ allow_comments: false });
+  });
+
+  it('scheduling (mockup 8): the checks, "Schedule for …", the confirm, then save and schedule with the version', async () => {
+    const o = await open('sa', '/balita/balita-posts/new');
+    await o.settle(() => !!o.body.querySelector('#bl-title'));
+    o.type('#bl-title', 'Sample water notice (test only)');
+    o.type('#bl-text', 'SAMPLE TEXT.');
+    o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!.click(); o.harness.detectChanges();
+    expect(o.body.querySelector<HTMLInputElement>('input[type=date]')!.min).toBe(day(0));
+    // Today at midnight is in the past: too soon. The main button names the time and stays focusable.
+    field(o, 'input[type=date]', day(0)); field(o, 'input[type=time]', '00:00');
+    expect(o.q('.note.warn[role=alert]').map((x) => x.textContent!.trim())).toContain('Pick a time at least 10 minutes from now.');
+    let main = o.q('.btn.main')[0];
+    expect(main.textContent!.trim()).toMatch(/^Schedule for \d+ [A-Z][a-z]+, 12:00 AM$/);
+    expect(main.getAttribute('aria-disabled')).toBe('true');
+    field(o, 'input[type=date]', day(100));
+    expect(o.text()).toContain('Pick a date within 90 days.');
+    field(o, 'input[type=date]', day(2)); field(o, 'input[type=time]', '08:00');
+    expect(o.q('.note.warn[role=alert]')).toHaveLength(0);
+    main = o.q('.btn.main')[0];
+    const when = main.textContent!.trim().replace('Schedule for ', '');
+    expect(main.getAttribute('aria-disabled')).toBeNull();
+    expect(o.text()).toContain('Residents get it on ' + when + '.');
+    main.click(); o.harness.detectChanges();
+    expect(o.text()).toContain('Schedule this post?');
+    expect(o.text()).toContain('It goes live on ' + when + '. Until then it stays a draft.');
+    o.click('Schedule', 'app-confirm-dialog button');
+    await o.settle(() => api.calls.some((c) => /\/staff\/posts\/new-\d+\/schedule$/.test(c.path)));
+    const sc = api.calls.find((c) => /\/schedule$/.test(c.path))!;
+    expect(sc.method).toBe('POST');
+    expect(sc.body).toEqual({ at: day(2) + 'T08:00:00+08:00', expected_version: 1 });
+    await o.settle(() => o.router.url.startsWith('/balita/balita-posts/new-') && o.text().includes('The post is scheduled for ' + when + '.'));
+    await o.settle(() => o.text().includes('Draft · scheduled for ' + when));
+  });
+
+  it('turning the schedule off on a scheduled draft and saving cancels it; a refused time is explained', async () => {
+    fc.db['posts'][1]['scheduled_at'] = day(3) + 'T00:00:00.000Z';
+    const o = await open('sa', '/balita/balita-posts/p2');
+    await o.settle(() => o.text().includes('Draft · scheduled for'));
+    const sw = o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!;
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    expect(o.body.querySelector<HTMLInputElement>('input[type=time]')!.value).toBe('08:00');
+    sw.click(); o.harness.detectChanges();
+    o.click('Save as draft');
+    await o.settle(() => o.text().includes('The schedule was cancelled. The post stays a draft.'));
+    const del = api.calls.find((c) => c.method === 'DELETE' && c.path === '/staff/posts/p2/schedule')!;
+    expect(del.search).toBe('?expected_version=2');
+    // The server refuses a time (its clock may differ): the draft stays saved and the page says why.
+    fb.refuseSchedule = 'SCHEDULE_TOO_SOON';
+    o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!.click(); o.harness.detectChanges();
+    o.click(o.q('.btn.main')[0].textContent!.trim());
+    o.click('Schedule', 'app-confirm-dialog button');
+    await o.settle(() => o.q('.note.bad').some((x) => x.textContent!.includes('Pick a time at least 10 minutes from now.')));
+  });
+
+  it('an editor without Publish is told that saving cancels the schedule, and the notice confirms it', async () => {
+    fc.db['posts'][1]['scheduled_at'] = day(3) + 'T00:00:00.000Z';
+    const items = (STAFF_ME.editor1.person.tabs as Record<string, { items: Record<string, string[]> }>)['balita'].items;
+    const before = items['Balita posts'];
+    items['Balita posts'] = ['View', 'Write'];
+    try {
+      const o = await open('editor1', '/balita/balita-posts/p2');
+      await o.settle(() => o.text().includes('Draft · scheduled for'));
+      expect(o.text()).toContain('Scheduling needs Publish access.');
+      expect(o.text()).toContain('Saving your changes cancels the schedule. Someone with Publish access needs to schedule it again.');
+      o.click('Save as draft');
+      await o.settle(() => o.text().includes('The schedule was cancelled. The post stays a draft.'));
+      expect(api.calls.some((c) => c.method === 'DELETE')).toBe(false);
+    } finally { items['Balita posts'] = before; }
+  });
+
+  it('the shell breadcrumb ends with "Create post", or the title of the post', async () => {
+    let o = await open('sa', '/balita/balita-posts/new');
+    await o.settle(() => !!o.body.querySelector('.crumbs b.leaf'));
+    expect(o.q('.crumbs > span, .crumbs > b').map((x) => x.textContent!.trim())).toEqual(['Communication', 'Balita & Events', 'Balita posts', 'Create post']);
+    TestBed.resetTestingModule();
+    o = await open('sa', '/balita/balita-posts/p1');
+    await o.settle(() => o.body.querySelector('.crumbs b.leaf')?.textContent === 'Coastal cleanup this Saturday');
   });
 
   it('adds one photo, cropped to 16:9 with the crop note, and removes it', async () => {

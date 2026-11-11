@@ -278,3 +278,42 @@ export class Donut {
     });
   });
 }
+
+/**
+ * The figure cards' sparkline (BALITA-SPEC §0, §1.1): one inline SVG polyline over the daily values, with an area fill
+ * and an end dot in the change colour. Decorative (`aria-hidden`): the card's change words carry the meaning.
+ */
+@Component({
+  selector: 'app-sparkline',
+  host: { 'aria-hidden': 'true' },
+  template: `
+    @if (pts(); as p) {
+      <svg [attr.viewBox]="'0 0 ' + w + ' ' + h" [attr.width]="w" [attr.height]="h" focusable="false" [class]="tone()">
+        <path class="area" [attr.d]="p.area" /><polyline class="line" [attr.points]="p.line" /><circle class="end" [attr.cx]="p.x" [attr.cy]="p.y" r="2.6" />
+      </svg>
+    }
+  `,
+  styles: `
+    :host { display: inline-flex; flex: none; } svg { display: block; overflow: visible; }
+    .line { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+    .good .line { stroke: var(--green); } .good .end { fill: var(--green); } .good .area { fill: var(--green-50); }
+    .bad .line { stroke: var(--rose); } .bad .end { fill: var(--rose); } .bad .area { fill: var(--rose-50); }
+    .none .line { stroke: var(--muted); } .none .end { fill: var(--muted); } .none .area { fill: var(--slate-50); }
+  `,
+})
+export class Sparkline {
+  readonly values = input<number[]>([]);
+  readonly tone = input<'good' | 'bad' | 'none'>('none');
+  protected readonly w = 84;
+  protected readonly h = 26;
+  protected readonly pts = computed(() => {
+    const v = this.values();
+    if (v.length < 2) return null;
+    const top = Math.max(...v), low = Math.min(...v), span = top - low;
+    const pad = 3, ih = this.h - pad * 2;
+    const xy = v.map((n, i) => [(i * this.w) / (v.length - 1), span ? pad + ih - ((n - low) / span) * ih : pad + ih / 2] as const);
+    const line = xy.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
+    const [ex, ey] = xy[xy.length - 1];
+    return { line, area: 'M0,' + this.h + ' L' + line.replace(/ /g, ' L') + ' L' + this.w + ',' + this.h + ' Z', x: ex, y: ey };
+  });
+}

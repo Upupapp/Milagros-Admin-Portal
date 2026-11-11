@@ -1,27 +1,34 @@
 import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { PageCrumb } from '../../core/page-crumb';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
 import { ContentImages, Fitted, ImageCropper } from '../../core/content-image';
 import { clockTime, manilaToday } from '../../core/overview';
 import { Icon, toneOf } from '../../core/ui';
 import { BalitaPhone, EarlierPost, PreviewMode, PreviewPost } from './balita-phone';
-import { BARANGAY_NAMES, Category, KINDS, SERVER, shortDate } from './balita-data';
+import { Audience, BARANGAY_NAMES, Category, KINDS, NO_WHEN, TOO_FAR, TOO_SOON, manilaAt, manilaFields, scheduleProblem, shortDate, whenText } from './balita-data';
 import { ContentThumb } from './content-thumb';
 import { ConfirmDialog } from './live-bits';
 import { PostComments } from './post-comments';
 
 const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
 const TITLE_MAX = 200, TEXT_MAX = 10000, NAME_MAX = 120;
-type Ask = 'publish' | 'live' | 'archive' | 'delete' | 'leave' | null;
+type Ask = 'publish' | 'schedule' | 'live' | 'archive' | 'delete' | 'leave' | null;
+/** What a write did: the saved post and the notice to show. */
+interface Done { x: ContentItem; say: string }
+/** The draft was saved, but the server refused the time (SCHEDULE_TOO_SOON, SCHEDULE_TOO_FAR, NOT_DRAFT). */
+class Refused extends Error {
+  constructor(readonly saved: ContentItem, readonly date: string, readonly time: string, message: string) { super(message); }
+}
 interface Form { barangay: string; kind: string; category: string; title: string; body: string; official: string; author: string; photo: string | null; comments: boolean }
 
 /**
  * Create and edit a Balita post (BALITA-SPEC §4, BL-20 to BL-22 and BL-26; Kim's approved mockups 5 to 8): the form
  * column (Post to, Photo, Post details, Schedule, then the action bar) and the preview column (the phone in three modes
- * and the "Before you publish" checklist). Allow comments and scheduling wait for the server (BL-23, BL-25): until
- * API-BALITA.md says they exist they are shown switched off with one line saying so.
+ * and the "Before you publish" checklist). Allow comments (BL-23), scheduling (BL-25) and the audience count (BL-04)
+ * are the server's, as API-BALITA.md v0.2 describes them.
  */
 @Component({
   selector: 'app-balita-compose',
@@ -98,22 +105,32 @@ interface Form { barangay: string; kind: string; category: string; title: string
             <label class="field">Author<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().author" (input)="set({ author: $any($event.target).value })" /></label>
           </div>
           <div class="swrow">
-            <span class="swtext" id="bl-cm-l"><b>Allow comments</b><span class="muted">Residents can comment; staff with Publish can hide a comment.</span>
-              @if (!server.allowComments) { <span class="muted">Turning comments off needs the next server update, so comments stay on for now.</span> }</span>
-            <button type="button" role="switch" class="sw" [class.on]="f().comments" [attr.aria-checked]="f().comments" aria-labelledby="bl-cm-l" [disabled]="readOnly() || !server.allowComments" (click)="set({ comments: !f().comments })"><span></span></button>
+            <span class="swtext"><b id="bl-cm-l">Allow comments</b><span class="muted" id="bl-cm-d">Residents can comment; staff with Publish can hide a comment.</span></span>
+            <button type="button" role="switch" class="sw" [class.on]="f().comments" [attr.aria-checked]="f().comments" aria-labelledby="bl-cm-l" aria-describedby="bl-cm-d" [disabled]="readOnly()" (click)="set({ comments: !f().comments })"><span></span></button>
           </div>
         </section>
 
+        @if (status() === 'Draft') {
         <section class="card" aria-labelledby="c-sc">
           <div class="hrow"><h2 id="c-sc">Schedule</h2>
-            @if (canPublish()) { <span class="swmini"><span id="bl-sc-l">Set date and time</span><button type="button" role="switch" class="sw" [class.on]="sched()" [attr.aria-checked]="sched()" aria-labelledby="bl-sc-l" [disabled]="readOnly() || !server.schedule" (click)="sched.set(!sched())"><span></span></button></span> }
+            @if (canPublish() && !readOnly()) { <span class="swmini"><span id="bl-sc-l">Set date and time</span><button type="button" role="switch" class="sw" [class.on]="sched()" [attr.aria-checked]="sched()" aria-labelledby="bl-sc-l" [disabled]="busy()" (click)="toggleSched()"><span></span></button></span> }
           </div>
-          @if (!canPublish()) { <p class="muted">Scheduling needs Publish access.</p> }
-          @else {
+          @if (!canPublish() || readOnly()) {
+            <p class="muted">{{ canPublish() ? 'Publish now, or pick when residents get it, for example early morning before office hours.' : 'Scheduling needs Publish access.' }}</p>
+            @if (scheduledAt(); as at) { <p class="ro"><span>Scheduled for</span><b>{{ when(at) }}</b></p> }
+            @if (scheduledAt() && !readOnly()) { <p class="note warn" role="note">Saving your changes cancels the schedule. Someone with Publish access needs to schedule it again.</p> }
+          } @else {
             <p class="muted">Publish now, or pick when residents get it, for example early morning before office hours.</p>
-            @if (!server.schedule) { <p class="muted">Scheduling needs the next server update; until then a post is published when you press Publish now.</p> }
+            @if (sched()) {
+              <div class="two">
+                <label class="field">Date<input #dateEl type="date" [min]="today()" [value]="sDate()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sDate.set($any($event.target).value)" /></label>
+                <label class="field">Time (PHT)<input type="time" [value]="sTime()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sTime.set($any($event.target).value)" /></label>
+              </div>
+              @if (showSchedErr()) { <p class="note warn" id="bl-sc-e" role="alert">{{ schedErr() }}</p> }
+            }
           }
         </section>
+        }
 
         @if (post(); as x) {
           @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" /></section> }
@@ -138,7 +155,7 @@ interface Form { barangay: string; kind: string; category: string; title: string
               <a class="btn" routerLink="/balita/balita-posts">Cancel</a>
               @if (status() !== 'Published') { <button type="button" class="btn" [disabled]="busy() || uploading()" (click)="saveDraft()">{{ busy() && pending() === 'draft' ? 'Saving…' : 'Save as draft' }}</button> }
               @if (status() === 'Published') { <button type="button" class="btn main" [class.off]="!ready()" [attr.aria-disabled]="!ready() || null" [disabled]="busy() || uploading()" (click)="ready() ? ask.set('live') : focusMissing()">Save changes</button> }
-              @else if (canPublish()) { <button type="button" class="btn main" [class.off]="!ready()" [attr.aria-disabled]="!ready() || null" [disabled]="busy() || uploading()" (click)="ready() ? ask.set('publish') : focusMissing()">Publish now</button> }
+              @else if (canPublish()) { <button type="button" class="btn main" [class.off]="!readyAll()" [attr.aria-disabled]="!readyAll() || null" [disabled]="busy() || uploading()" (click)="readyAll() ? ask.set(sched() ? 'schedule' : 'publish') : focusMissing()">{{ mainLabel() }}</button> }
               <a class="btn seep" href="#bl-prev" (click)="seePreview($event)">See preview</a>
             </div>
           </div>
@@ -164,7 +181,8 @@ interface Form { barangay: string; kind: string; category: string; title: string
     }
 
     @switch (ask()) {
-      @case ('publish') { <app-confirm-dialog title="Publish now?" confirmLabel="Publish now" [busy]="busy()" (confirm)="publish()" (cancel)="ask.set(null)"><p>Residents see it in the Balita tab now. Residents who turned on Balita notifications get one.</p></app-confirm-dialog> }
+      @case ('publish') { <app-confirm-dialog title="Publish now?" confirmLabel="Publish now" [busy]="busy()" (confirm)="publish()" (cancel)="ask.set(null)"><p>{{ publishLine() }}</p></app-confirm-dialog> }
+      @case ('schedule') { <app-confirm-dialog title="Schedule this post?" confirmLabel="Schedule" [busy]="busy()" (confirm)="schedule()" (cancel)="ask.set(null)"><p>It goes live on {{ when(at()) }}. Until then it stays a draft.</p></app-confirm-dialog> }
       @case ('live') { <app-confirm-dialog title="Update the live post?" confirmLabel="Save changes" [busy]="busy()" (confirm)="saveLive()" (cancel)="ask.set(null)"><p>Residents see the change at once. No new notification is sent.</p></app-confirm-dialog> }
       @case ('archive') { <app-confirm-dialog title="Archive this post?" confirmLabel="Archive" [busy]="busy()" (confirm)="archive()" (cancel)="ask.set(null)"><p>Residents stop seeing it in the app. It stays on record here.</p></app-confirm-dialog> }
       @case ('delete') { <app-confirm-dialog title="Delete this draft?" confirmLabel="Delete draft" [danger]="true" [busy]="busy()" (confirm)="remove()" (cancel)="ask.set(null)"><p>This cannot be undone.</p></app-confirm-dialog> }
@@ -244,11 +262,12 @@ export class BalitaCompose {
   private readonly api = inject(ContentApi);
   private readonly images = inject(ContentImages);
   private readonly cropper = inject(ImageCropper);
+  private readonly http = inject(ApiClient);
+  private readonly crumbs = inject(PageCrumb);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly kinds = KINDS;
   protected readonly barangays = BARANGAY_NAMES;
-  protected readonly server = SERVER;
   protected readonly titleMax = TITLE_MAX;
   protected readonly textMax = TEXT_MAX;
   protected readonly nameMax = NAME_MAX;
@@ -263,7 +282,15 @@ export class BalitaCompose {
   protected readonly missing = signal(false);
   protected readonly f = signal<Form>(this.blank());
   private readonly saved = signal<string>(JSON.stringify(this.blank()));
+  /** The Schedule switch and its two fields (Manila date, time in PHT). */
   protected readonly sched = signal(false);
+  protected readonly sDate = signal('');
+  protected readonly sTime = signal('');
+  /** Ticks every 30 seconds, so the 10-minute check follows the clock. */
+  private readonly clock = signal(Date.now());
+  protected readonly aud = signal<Audience | null>(null);
+  protected readonly audState = signal<'idle' | 'loading' | 'ok' | 'error'>('idle');
+  private audSeq = 0;
   protected readonly mode = signal<PreviewMode>('feed');
   protected readonly busy = signal(false);
   protected readonly pending = signal<'draft' | 'other' | null>(null);
@@ -283,6 +310,7 @@ export class BalitaCompose {
   private readonly titleEl = viewChild<ElementRef<HTMLInputElement>>('titleEl');
   private readonly textEl = viewChild<ElementRef<HTMLTextAreaElement>>('textEl');
   private readonly noticeEl = viewChild<ElementRef<HTMLElement>>('noticeEl');
+  private readonly dateEl = viewChild<ElementRef<HTMLInputElement>>('dateEl');
   private leaving: ((ok: boolean) => void) | null = null;
   private allowLeave = false;
 
@@ -293,7 +321,12 @@ export class BalitaCompose {
     void this.load();
     effect(() => { this.me(); untracked(() => { if (!this.id && !this.f().author) this.set({ author: this.me().name }, true); }); });
     effect(() => { if (this.notice()) untracked(() => setTimeout(() => this.noticeEl()?.nativeElement.focus())); });
-    inject(DestroyRef).onDestroy(() => this.leaving?.(true));
+    // The shell's last breadcrumb step: "Create post", or the saved post's title.
+    effect(() => { const x = this.post(); this.crumbs.set(this, this.id ? (x ? String(x['title'] ?? '') || 'Untitled' : '') : 'Create post'); });
+    // Who a post reaches (BL-04, Write): read again whenever the audience changes.
+    effect(() => { const b = this.f().barangay, w = this.canWrite(); untracked(() => void this.readAudience(b, w)); });
+    const tick = setInterval(() => this.clock.set(Date.now()), 30000);
+    inject(DestroyRef).onDestroy(() => { this.leaving?.(true); this.crumbs.clear(this); clearInterval(tick); });
   }
 
   private blank(): Form { return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photo: null, comments: true }; }
@@ -313,11 +346,28 @@ export class BalitaCompose {
       this.loading.set(false);
     }
   }
+  private async readAudience(barangay: string, may: boolean) {
+    const n = ++this.audSeq;
+    if (!may) { this.audState.set('idle'); this.aud.set(null); return; }
+    this.audState.set('loading');
+    try {
+      const a = await this.api.read<Audience>('/staff/posts/audience', barangay ? { barangay } : {});
+      if (n !== this.audSeq) return;
+      this.aud.set(a);
+      this.audState.set('ok');
+    } catch {
+      if (n === this.audSeq) { this.aud.set(null); this.audState.set('error'); }
+    }
+  }
   private adopt(x: ContentItem) {
     this.post.set(x);
     const form = this.formOf(x);
     this.f.set(form);
     this.saved.set(JSON.stringify(form));
+    const sa = x['scheduled_at'] ? String(x['scheduled_at']) : '';
+    this.sched.set(!!sa);
+    if (sa) { const m = manilaFields(sa); this.sDate.set(m.date); this.sTime.set(m.time); }
+    this.tried.set(false);
     this.fileName.set('');
     this.fileSize.set('');
   }
@@ -333,12 +383,30 @@ export class BalitaCompose {
     return !this.canWrite();
   });
   protected readonly readOnlyWhy = computed(() => (this.status() === 'Published' ? 'Editing a live post needs Publish access.' : 'Writing a post needs Write access.'));
-  protected readonly dirty = computed(() => JSON.stringify(this.f()) !== this.saved());
+  /** The schedule on the server (a draft only). */
+  protected readonly scheduledAt = computed(() => (this.status() === 'Draft' && this.post()?.['scheduled_at'] ? String(this.post()!['scheduled_at']) : ''));
+  /** The time picked in the Schedule card, or null. */
+  protected readonly at = computed(() => (this.sched() ? manilaAt(this.sDate(), this.sTime()) : null));
+  private readonly schedDirty = computed(() => {
+    if (!this.canPublish() || this.status() !== 'Draft') return false;
+    const was = this.scheduledAt() ? Date.parse(this.scheduledAt()) : null;
+    const now = this.sched() ? (this.at() ? Date.parse(this.at()!) : NaN) : null;
+    return was !== now;
+  });
+  protected readonly dirty = computed(() => JSON.stringify(this.f()) !== this.saved() || this.schedDirty());
+  protected readonly today = computed(() => manilaToday(new Date(this.clock())));
+  protected readonly schedErr = computed(() => (this.sched() ? scheduleProblem(this.at(), new Date(this.clock())) : ''));
+  /** The too-soon and too-far checks show as soon as they apply (mockup 8); a missing field after a try. */
+  protected readonly showSchedErr = computed(() => !!this.schedErr() && (this.schedErr() !== NO_WHEN || this.tried()));
+  protected readonly readyAll = computed(() => this.ready() && !this.schedErr());
+  protected readonly mainLabel = computed(() => (this.sched() ? (this.at() ? 'Schedule for ' + this.when(this.at()) : 'Schedule') : 'Publish now'));
+  protected when(iso: string | null) { return whenText(iso); }
   protected readonly chip = computed(() => {
     const x = this.post(), st = this.status();
     if (!x) return 'Draft · not saved yet';
     if (st === 'Published') return 'Published ' + shortDate(String(x['published_at'] ?? '')) + ' · live in the app';
     if (st === 'Archived') return 'Archived · not shown in the app';
+    if (this.scheduledAt()) return 'Draft · scheduled for ' + whenText(this.scheduledAt());
     const at = String(x['updated_at'] ?? '');
     const when = at && new Date(at).toDateString() && this.isToday(at) ? clockTime(at) : shortDate(at);
     return 'Draft · saved ' + when;
@@ -361,6 +429,7 @@ export class BalitaCompose {
     if (!this.ready()) return 'Add a title (3 characters or more) and the text to publish.';
     if (this.status() === 'Published') return 'This post is live. Saving changes updates it in the app at once.';
     if (!this.canPublish()) return 'Save it as a draft; someone with Publish access publishes it.';
+    if (this.sched()) return this.schedErr() || 'Residents get it on ' + this.when(this.at()) + '.';
     return 'Residents get it in the Balita tab right away.';
   });
 
@@ -380,9 +449,9 @@ export class BalitaCompose {
     .map((x) => ({ id: x.id, kind: String(x['kind'] ?? ''), category: this.catName(String(x['category'] ?? '')), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null, date: shortDate(String(x['published_at'] ?? '')) })));
   protected readonly summary = computed(() => {
     const p = this.preview();
-    return 'Preview: ' + p.kind + ' post "' + (p.title || 'no title yet') + '", ' + (p.barangay ? 'for ' + p.barangay : 'Whole LGU') + ', ' + (p.photo ? 'with a photo' : 'no photo') + ', comments ' + (p.comments ? 'on' : 'off') + ', goes out now.';
+    return 'Preview: ' + p.kind + ' post "' + (p.title || 'no title yet') + '", ' + (p.barangay ? 'for ' + p.barangay : 'Whole LGU') + ', ' + (p.photo ? 'with a photo' : 'no photo') + ', comments ' + (p.comments ? 'on' : 'off') + ', ' + (this.sched() && this.at() && !this.schedErr() ? 'goes out on ' + this.when(this.at()) : 'goes out now') + '.';
   });
-  /** "Before you publish" (spec §4.7). The audience counts need BL-04, so the rows name the audience only. */
+  /** "Before you publish" (spec §4.7), with the audience counts of BL-04 when they can be read. */
   protected readonly checklist = computed(() => {
     const f = this.f(), cat = f.category ? this.catName(f.category) : '';
     return [
@@ -390,9 +459,21 @@ export class BalitaCompose {
       { label: 'Text', mark: this.textOk() ? 'ok' : 'need', detail: this.textOk() ? f.body.length.toLocaleString('en-PH') + ' characters' : 'Write what residents need to know' },
       { label: 'Category', mark: cat ? 'ok' : 'opt', detail: cat ? cat + ' · residents can filter by it' : 'Optional, helps residents find it' },
       { label: 'Photo', mark: f.photo ? 'ok' : 'opt', detail: f.photo ? 'Shown above the post' : 'Optional · posts with a photo stand out in the feed' },
-      { label: 'Who sees it', mark: 'ok', detail: f.barangay ? 'Only residents of ' + f.barangay : 'Whole LGU' },
+      { label: 'Who sees it', mark: 'ok', detail: this.whoDetail() },
       { label: 'Comments', mark: 'ok', detail: f.comments ? 'Residents can comment' : 'Turned off for this post' },
     ];
+  });
+  private readonly whoDetail = computed(() => {
+    const b = this.f().barangay, a = this.aud(), n = (x: number) => x.toLocaleString('en-PH');
+    if (this.audState() === 'loading') return 'Counting residents…';
+    if (this.audState() === 'ok' && a) return (b || 'Whole LGU') + ' · ' + n(a.registered) + (a.registered === 1 ? ' registered resident' : ' registered residents') + ' · ' + n(a.notify_on) + ' get Balita notifications';
+    return b ? 'Only residents of ' + b : 'Whole LGU';
+  });
+  /** The Publish confirm (spec §4.6): the notification count from BL-04, or the plain line without it. */
+  protected readonly publishLine = computed(() => {
+    const a = this.aud();
+    if (this.audState() !== 'ok' || !a) return 'Residents see it in the Balita tab now. Residents who turned on Balita notifications get one.';
+    return 'Residents see it in the Balita tab now. ' + (a.notify_on === 1 ? '1 resident gets a notification.' : a.notify_on.toLocaleString('en-PH') + ' residents get a notification.');
   });
   protected readonly history = computed(() => {
     const h = this.post()?.['history'];
@@ -407,7 +488,20 @@ export class BalitaCompose {
   }
   protected focusMissing() {
     this.tried.set(true);
-    (this.titleOk() ? this.textEl() : this.titleEl())?.nativeElement.focus();
+    if (!this.ready()) (this.titleOk() ? this.textEl() : this.titleEl())?.nativeElement.focus();
+    else this.dateEl()?.nativeElement.focus();
+  }
+  /** Turning the switch on starts at tomorrow, 8:00 AM PHT, or at the post's own schedule. */
+  protected toggleSched() {
+    const on = !this.sched();
+    this.sched.set(on);
+    this.notice.set('');
+    if (on && !this.sDate()) {
+      const sa = this.scheduledAt();
+      const m = sa ? manilaFields(sa) : { date: new Date(Date.parse(this.today() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10), time: '08:00' };
+      this.sDate.set(m.date);
+      this.sTime.set(m.time);
+    }
   }
   protected seePreview(e: Event) { e.preventDefault(); document.getElementById('bl-prev')?.scrollIntoView({ behavior: 'smooth' }); }
 
@@ -442,7 +536,7 @@ export class BalitaCompose {
     return {
       title: f.title.trim(), body: f.body.trim(), kind: f.kind, category: f.category || null, barangay: f.barangay || null,
       official: f.official.trim(), author: f.author.trim(), media: f.photo ? [{ file_id: f.photo }] : [],
-      ...(SERVER.allowComments ? { allow_comments: f.comments } : {}),
+      allow_comments: f.comments,
     };
   }
   /** Creates the draft, or saves the changes with the version seen; a conflict reloads the post and says so. */
@@ -451,39 +545,73 @@ export class BalitaCompose {
     if (!x) return this.api.create('/staff/posts', this.body());
     return this.api.guarded('/staff/posts', x, () => this.api.patch('/staff/posts', x.id, this.body(), x.version));
   }
-  private async run(kind: 'draft' | 'other', job: () => Promise<ContentItem | null>, done: string) {
+  private async run(kind: 'draft' | 'other', job: () => Promise<Done>) {
     this.busy.set(true); this.pending.set(kind); this.problem.set(''); this.conflict.set(''); this.notice.set('');
+    const wasNew = !this.post();
     try {
-      const saved = await job();
+      const { x: saved, say: done } = await job();
       this.ask.set(null);
-      if (saved) {
-        const wasNew = !this.post();
-        this.adopt(saved);
-        this.notice.set(done);
-        if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', saved.id], { replaceUrl: true, state: { notice: done } }); }
-      }
+      this.adopt(saved);
+      this.notice.set(done);
+      if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', saved.id], { replaceUrl: true, state: { notice: done } }); }
     } catch (e) {
       this.ask.set(null);
-      if (e instanceof StaleError) {
+      if (e instanceof Refused) {
+        // The draft was saved but the time was refused: keep the draft open (as Edit) with the reason shown.
+        this.adopt(e.saved);
+        this.sched.set(true);
+        this.sDate.set(e.date); this.sTime.set(e.time);
+        this.problem.set(e.message);
+        if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', e.saved.id], { replaceUrl: true }); }
+      } else if (e instanceof StaleError) {
         if (e.fresh) this.adopt(e.fresh); else this.missing.set(true);
         this.conflict.set('Someone else changed this post while you had it open. It has been reloaded with their changes; check it and make your change again.');
       } else this.problem.set(e instanceof ApiError && e.status === 403 ? 'Your access does not allow this here. ' + describeError(e) : describeError(e));
     } finally { this.busy.set(false); this.pending.set(null); }
   }
+  /**
+   * Saves the draft. With the Schedule switch turned off on a scheduled draft, it also cancels the schedule; an edit by
+   * someone without Publish clears the schedule on the server (API-BALITA.md §6), and the notice says so.
+   */
   protected saveDraft() {
     if (this.f().title.trim().length < 3 || !this.f().body.trim()) { this.focusMissing(); return; }
-    void this.run('draft', () => this.write(), 'The post was saved as a draft.');
+    const was = this.scheduledAt();
+    const cancel = !!was && !this.sched() && this.canPublish();
+    void this.run('draft', async () => {
+      let d = await this.write();
+      if (cancel && d['scheduled_at']) d = await this.unschedule(d);
+      return { x: d, say: was && !d['scheduled_at'] ? 'The schedule was cancelled. The post stays a draft.' : 'The post was saved as a draft.' };
+    });
   }
   protected publish() {
     void this.run('other', async () => {
       const d = await this.write();
-      return this.api.act('/staff/posts', d.id, 'publish', undefined, d.version);
-    }, 'The post is published. Residents see it in the app now.');
+      return { x: await this.api.act('/staff/posts', d.id, 'publish', undefined, d.version), say: 'The post is published. Residents see it in the app now.' };
+    });
   }
-  protected saveLive() { void this.run('other', () => this.write(), 'Changes saved.'); }
+  /** Saves, then sets the time (`POST /staff/posts/:id/schedule`). A refused time keeps the saved draft and says why. */
+  protected schedule() {
+    const at = this.at();
+    if (!at) return;
+    const date = this.sDate(), time = this.sTime();
+    void this.run('other', async () => {
+      const d = await this.write();
+      try {
+        const s = await this.api.act('/staff/posts', d.id, 'schedule', { at }, d.version);
+        return { x: s, say: 'The post is scheduled for ' + this.when(String(s['scheduled_at'] ?? at)) + '.' };
+      } catch (e) {
+        if (!(e instanceof ApiError) || !['SCHEDULE_TOO_SOON', 'SCHEDULE_TOO_FAR', 'NOT_DRAFT'].includes(e.code)) throw e;
+        throw new Refused(d, date, time, e.code === 'SCHEDULE_TOO_SOON' ? TOO_SOON : e.code === 'SCHEDULE_TOO_FAR' ? TOO_FAR : 'Only a draft can be scheduled, and this post is no longer a draft.');
+      }
+    });
+  }
+  private unschedule(d: ContentItem): Promise<ContentItem> {
+    return this.http.delete<ContentItem>('/staff/posts/' + encodeURIComponent(d.id) + '/schedule', { query: { expected_version: d.version } });
+  }
+  protected saveLive() { void this.run('other', async () => ({ x: await this.write(), say: 'Changes saved.' })); }
   protected archive() {
     const x = this.post();
-    if (x) void this.run('other', () => this.api.guarded('/staff/posts', x, () => this.api.act('/staff/posts', x.id, 'archive', undefined, x.version)), 'The post is archived and no longer shown in the app.');
+    if (x) void this.run('other', async () => ({ x: await this.api.guarded('/staff/posts', x, () => this.api.act('/staff/posts', x.id, 'archive', undefined, x.version)), say: 'The post is archived and no longer shown in the app.' }));
   }
   protected async remove() {
     const x = this.post();

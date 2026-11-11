@@ -25,10 +25,10 @@ const PAGE = 20;
       <p class="muted">Residents' comments on Balita posts, newest first. Hidden ones leave the app; residents see “Hidden by the LGU”.</p>
       <div class="frow">
         <div class="tabs" role="group" aria-label="Filter by visibility">
-          @for (s of states; track s) { <button type="button" class="tab" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); limit.set(page)">{{ s }}</button> }
+          @for (s of states; track s) { <button type="button" class="tab" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="pickStatus(s)">{{ s }}</button> }
         </div>
         <label class="psel"><span class="sr-only">Post</span>
-          <select aria-label="Post" [value]="post()" (change)="post.set($any($event.target).value); limit.set(page)">
+          <select aria-label="Post" [value]="post()" (change)="pickPost($any($event.target).value)">
             <option value="">All posts</option>@for (p of posts(); track p.id) { <option [value]="p.id" [selected]="p.id === post()">{{ p.title }}</option> }
           </select><app-icon class="chev" name="down" [size]="14" /></label>
       </div>
@@ -37,10 +37,10 @@ const PAGE = 20;
         @case ('denied') { <p class="say">Comments are not in your access.</p> }
         @case ('error') { <p class="note bad" role="alert">Could not load comments. {{ error() }}</p><button type="button" class="btn small" (click)="load()">Try again</button> }
         @default {
-          @if (!shown().length) { <p class="say">{{ items().length ? 'No comments match these filters.' : 'No comments yet.' }}</p> }
+          @if (!items().length) { <p class="say">{{ status() !== 'All' || post() ? 'No comments match these filters.' : 'No comments yet.' }}</p> }
           @else {
             <ul class="cms">
-              @for (c of paged(); track c.id) {
+              @for (c of items(); track c.id) {
                 <li [class.hid]="c.status === 'Hidden'">
                   <span class="who"><span><b>{{ c.author }}</b> on <a class="plink" [routerLink]="['/balita/balita-posts', c.post_id]">{{ c.post_title }}</a></span><span class="age" [attr.title]="ageOf(c).words"><span aria-hidden="true">{{ ageOf(c).short }}</span><span class="sr-only">{{ ageOf(c).words }}</span></span></span>
                   <span class="body">{{ c.body }}</span>
@@ -51,8 +51,9 @@ const PAGE = 20;
                 </li>
               }
             </ul>
-            @if (shown().length > paged().length) { <button type="button" class="btn small" (click)="limit.set(limit() + page)">Show more</button> }
-            <p class="muted foot">Showing {{ paged().length }} of {{ shown().length }} · newest first</p>
+            @if (next()) { <button type="button" class="btn small" [disabled]="moreBusy()" (click)="more()">{{ moreBusy() ? 'Loading…' : 'Show more' }}</button> }
+            @if (moreError()) { <p class="note bad" role="alert">Could not load more comments. {{ moreError() }}</p> }
+            <p class="muted foot">Showing {{ items().length }} of {{ total() }} · newest first</p>
           }
         }
       }
@@ -97,12 +98,15 @@ const PAGE = 20;
 export class BalitaComments {
   private readonly access = inject(AccessService);
   private readonly api = inject(ContentApi);
-  protected readonly page = PAGE;
   protected readonly states = ['Visible', 'Hidden', 'All'] as const;
   protected readonly status = signal<'Visible' | 'Hidden' | 'All'>('Visible');
   protected readonly post = signal('');
-  protected readonly limit = signal(PAGE);
   protected readonly items = signal<StaffComment[]>([]);
+  protected readonly total = signal(0);
+  protected readonly next = signal<string | null>(null);
+  protected readonly moreBusy = signal(false);
+  protected readonly moreError = signal('');
+  protected readonly posts = signal<{ id: string; title: string }[]>([]);
   protected readonly state = signal<'loading' | 'ok' | 'error' | 'denied'>('loading');
   protected readonly error = signal('');
   protected readonly busy = signal(false);
@@ -110,31 +114,55 @@ export class BalitaComments {
   protected readonly hiding = signal<StaffComment | null>(null);
   protected readonly reason = signal('');
   protected readonly canPublish = computed(() => can(this.access.current(), 'balita', 'Balita posts', 'Publish'));
+  /** Each read is numbered, so a reply to an older filter never replaces a newer one. */
+  private seq = 0;
 
   constructor() {
-    effect(() => { this.access.current(); untracked(() => void this.load()); });
+    effect(() => { this.access.current(); untracked(() => { void this.load(); void this.readPosts(); }); });
   }
 
+  private query(cursor?: string | null) {
+    return { status: this.status() === 'All' ? null : this.status(), post_id: this.post() || null, limit: PAGE, cursor: cursor ?? null };
+  }
+  /** The first page of 20, newest first, with the server's total (API-BALITA.md §3). */
   async load() {
+    const n = ++this.seq;
     this.state.set('loading');
+    this.moreError.set('');
     try {
-      this.items.set((await this.api.read<{ items: StaffComment[] }>('/staff/comments')).items);
+      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>('/staff/comments', this.query());
+      if (n !== this.seq) return;
+      this.items.set(r.items);
+      this.next.set(r.next_cursor ?? null);
+      this.total.set(r.total ?? r.items.length);
       this.state.set('ok');
     } catch (e) {
+      if (n !== this.seq) return;
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) this.state.set('denied');
       else { this.error.set(describeError(e)); this.state.set('error'); }
     }
   }
-
-  /** The posts that have comments, for the post select. */
-  protected readonly posts = computed(() => {
-    const m = new Map<string, string>();
-    for (const c of this.items()) if (!m.has(c.post_id)) m.set(c.post_id, c.post_title);
-    return [...m.entries()].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title));
-  });
-  protected readonly shown = computed(() => this.items().filter((c) => (this.status() === 'All' || c.status === this.status()) && (!this.post() || c.post_id === this.post()))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at)));
-  protected readonly paged = computed(() => this.shown().slice(0, this.limit()));
+  protected async more() {
+    const n = this.seq;
+    this.moreBusy.set(true); this.moreError.set('');
+    try {
+      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>('/staff/comments', this.query(this.next()));
+      if (n !== this.seq) return;
+      const seen = new Set(this.items().map((x) => x.id));
+      this.items.update((v) => [...v, ...r.items.filter((x) => !seen.has(x.id))]);
+      this.next.set(r.next_cursor ?? null);
+      this.total.set(r.total ?? this.total());
+    } catch (e) { this.moreError.set(describeError(e)); } finally { this.moreBusy.set(false); }
+  }
+  /** The post select lists every post by title (the comments are paged, so they cannot list their posts). */
+  private async readPosts() {
+    try {
+      const r = await this.api.list('/staff/posts', { sort: 'created' });
+      this.posts.set(r.items.map((p) => ({ id: p.id, title: String(p['title'] ?? '') || 'Untitled' })).sort((a, b) => a.title.localeCompare(b.title)));
+    } catch { this.posts.set([]); }
+  }
+  protected pickStatus(s: 'Visible' | 'Hidden' | 'All') { this.status.set(s); void this.load(); }
+  protected pickPost(id: string) { this.post.set(id); void this.load(); }
   protected ageOf(c: StaffComment) { return age(c.created_at); }
 
   protected ask(c: StaffComment) { this.reason.set(''); this.problem.set(''); this.hiding.set(c); }
@@ -145,6 +173,7 @@ export class BalitaComments {
     this.problem.set('');
     try {
       const saved = (await this.api.act('/staff/comments', c.id, 'moderate', body)) as unknown as StaffComment;
+      // It stays in place on this page (it no longer matches a Visible or Hidden filter after the next read).
       this.items.update((all) => all.map((x) => (x.id === c.id ? { ...x, ...saved } : x)));
     } catch (e) {
       this.problem.set('That did not save: ' + describeError(e));

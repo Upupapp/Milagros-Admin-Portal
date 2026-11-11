@@ -1,20 +1,14 @@
 import { BARANGAYS } from '../../core/barangays';
 import type { ContentItem } from '../../core/content-api';
-import { manilaToday } from '../../core/overview';
-import type { StaffComment } from './post-comments';
+import { clockTime, manilaToday } from '../../core/overview';
 
 /**
- * Balita redesign (BALITA-SPEC §2, BL-10/BL-11): the shared words and small helpers of the posts page and the comments
- * view. Until the B0 contract (API-BALITA.md) lands, every figure is computed from today's full lists
- * (`GET /staff/posts`, `/staff/comments`, `/staff/events` without paging), so the counts are exact; only the change
- * over 30 days and the sparklines, which need history, say "not available yet".
+ * Balita redesign (BALITA-SPEC §2, BL-10/BL-11; API-BALITA.md v0.2): the shared words, types and small helpers of the
+ * posts page, the comments view and the compose page. Every figure comes from the server: the summary
+ * (`GET /staff/balita/summary`), the filtered and paged lists, and the audience count. Nothing is counted or estimated
+ * here.
  */
 export const KINDS = ['Abiso', 'Programa', 'Barangay'] as const;
-/**
- * What the server supports today (backend-BL ef72598). Each flag is turned on when API-BALITA.md says so (B0, BL-23,
- * BL-25); until then the control is shown switched off with one line saying why, and nothing pretends to work.
- */
-export const SERVER = { summary: false, allowComments: false, schedule: false, audience: false } as const;
 export const BARANGAY_NAMES = BARANGAYS.map((b) => b.name);
 /** The barangay filter value for posts addressed to the whole LGU. */
 export const WHOLE_LGU = 'whole_lgu';
@@ -30,33 +24,16 @@ const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 export const postBarangay = (p: ContentItem) => str(p['barangay']);
 export const postCategory = (p: ContentItem) => str(p['category']);
 
-/** Barangay, kind and category; the status tab and the search are applied separately (counts follow these three). */
-export function matchesScope(p: ContentItem, f: Pick<BalitaFilters, 'barangay' | 'kind' | 'category'>): boolean {
-  if (f.barangay === WHOLE_LGU ? !!postBarangay(p) : f.barangay && postBarangay(p) !== f.barangay) return false;
-  if (f.kind && str(p['kind']) !== f.kind) return false;
-  if (f.category === NO_CATEGORY ? !!postCategory(p) : f.category && postCategory(p) !== f.category) return false;
-  return true;
-}
-export function matchesSearch(p: ContentItem, q: string): boolean {
-  const t = q.trim().toLowerCase();
-  return !t || (str(p['title']) + '\n' + str(p['body'])).toLowerCase().includes(t);
-}
 export function anyFilter(f: BalitaFilters): boolean {
   return !!(f.barangay || f.kind || f.category);
 }
-
-/** Events follow Barangay and Category only (spec §2.2). */
-export function eventMatches(e: ContentItem, f: Pick<BalitaFilters, 'barangay' | 'category'>): boolean {
-  const b = str(e['barangay']);
-  if (f.barangay === WHOLE_LGU ? !!b : f.barangay && b !== f.barangay) return false;
-  const c = str(e['category']);
-  if (f.category === NO_CATEGORY ? !!c : f.category && c !== f.category) return false;
-  return true;
-}
-/** A published event dated today or later (Manila). */
-export function upcoming(e: ContentItem, today = manilaToday()): boolean {
-  const end = str(e['ends_on']) || str(e['starts_on']);
-  return e.status === 'Published' && !!end && end >= today;
+/** The page filters as the server's query (`barangay` / `whole_lgu`, `kind`, `category` / `none`); empty ones left out. */
+export function scopeQuery(f: Pick<BalitaFilters, 'barangay' | 'kind' | 'category'>): Record<string, string> {
+  const q: Record<string, string> = {};
+  if (f.barangay) q['barangay'] = f.barangay;
+  if (f.kind) q['kind'] = f.kind;
+  if (f.category) q['category'] = f.category;
+  return q;
 }
 
 /** "6 Nov" this year, "6 Nov 2025" otherwise (Manila). */
@@ -94,19 +71,60 @@ export function age(iso: string, now = new Date()): { short: string; words: stri
 export function commentWords(n: number): string {
   return n === 0 ? 'No comments' : n === 1 ? '1 comment' : n.toLocaleString('en-PH') + ' comments';
 }
-/** Visible comments per post. */
-export function commentCounts(comments: StaffComment[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const c of comments) if (c.status === 'Visible') m.set(c.post_id, (m.get(c.post_id) ?? 0) + 1);
-  return m;
-}
-/** Visible comments in the last 24 hours (spec §2.3 "New comments"). */
-export function last24h(comments: StaffComment[], now = new Date()): number {
-  const from = now.getTime() - 86400000;
-  return comments.filter((c) => c.status === 'Visible' && Date.parse(c.created_at) >= from).length;
-}
 
 /** Category dots: the count divided by the largest, times 3, rounded up (spec §2.6). */
 export function dots(n: number, max: number): number {
   return max > 0 && n > 0 ? Math.min(3, Math.ceil((n / max) * 3)) : 0;
+}
+
+// ------------------------------------------------------------ the server's replies (API-BALITA.md v0.2)
+/** The dashboards envelope: denied is never 0 (`data` is null). */
+export interface SourceOf<T> { status: 'available' | 'partial' | 'denied' | 'unavailable'; reasons?: string[]; complete?: boolean; checked_at?: string; data: T | null }
+export interface Daily { date: string; value: number }
+export interface BalitaSummary {
+  test_data?: boolean;
+  published: SourceOf<{ now: number; then_30d: number; daily: Daily[] }>;
+  drafts: SourceOf<{ now: number; then_30d: number; scheduled: number; daily: Daily[] }>;
+  comments: SourceOf<{ last_24h: number; previous_24h: number; daily: Daily[] }>;
+  upcoming_events: SourceOf<{ now: number; then_30d: number; daily: Daily[] }>;
+  by_category: SourceOf<{ key: string | null; name: string; hidden: boolean; count: number }[]>;
+}
+/** `GET /staff/posts/audience` (Write). */
+export interface Audience { barangay: string | null; scope: string; registered: number; notify_on: number }
+
+/** The change line of a figure card (spec §2.3): the arrow and number are drawn; the words are for screen readers. */
+export interface Change { arrow: '↑' | '↓' | '='; n: number; tone: 'good' | 'bad' | 'none'; words: string }
+export function change(now: number, then: number, upIsGood: boolean, base: '30 days ago' | 'the 24 hours before'): Change {
+  const d = now - then;
+  if (d === 0) return { arrow: '=', n: 0, tone: 'none', words: 'Same as ' + base };
+  return { arrow: d > 0 ? '↑' : '↓', n: Math.abs(d), tone: d > 0 === upIsGood ? 'good' : 'bad', words: (d > 0 ? 'Up ' : 'Down ') + Math.abs(d).toLocaleString('en-PH') + ' on ' + base };
+}
+
+/** "12 Nov, 8:00 AM" (Manila), as the schedule, the chip and the list meta write it. */
+export function whenText(iso: string | null | undefined, now = new Date()): string {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return '';
+  return shortDate(iso, now) + ', ' + clockTime(iso);
+}
+/** A Manila date and time from the schedule fields, as an instant with the +08:00 offset. */
+export function manilaAt(date: string, time: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const iso = date + 'T' + time + ':00+08:00';
+  return Number.isFinite(Date.parse(iso)) ? iso : null;
+}
+/** The Manila date and time fields of an instant. */
+export function manilaFields(iso: string): { date: string; time: string } {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: false });
+  return { date: manilaToday(d), time: time.startsWith('24') ? '00' + time.slice(2) : time };
+}
+export const TOO_SOON = 'Pick a time at least 10 minutes from now.';
+export const TOO_FAR = 'Pick a date within 90 days.';
+export const NO_WHEN = 'Pick a date and a time.';
+/** The schedule checks of spec §4.5; the server applies the same (SCHEDULE_TOO_SOON, SCHEDULE_TOO_FAR). */
+export function scheduleProblem(at: string | null, now = new Date()): string {
+  if (!at) return NO_WHEN;
+  const t = Date.parse(at);
+  if (t < now.getTime() + 10 * 60000) return TOO_SOON;
+  if (t > now.getTime() + 90 * 86400000) return TOO_FAR;
+  return '';
 }
