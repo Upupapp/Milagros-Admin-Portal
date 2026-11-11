@@ -172,9 +172,11 @@ describe('DB-42 the Merged dashboard', () => {
     const blocks = Array.from(el.querySelectorAll('.blocks h2')).map((h) => h.textContent!.trim());
     expect(blocks[0]).toBe('Needs action');
     expect(blocks).toContain('Requests this week');
-    expect(blocks).toContain('Request pipeline · Dokyu');
+    // GF-04 (M-3): "Request pipeline" with the kinds at the right, and "Released this week" as the last bar.
+    expect(blocks).toContain('Request pipeline');
+    expect(text).toMatch(/Request pipeline\s*Dokyu/);
     expect(text).toContain('34 for me');
-    expect(text).toContain('Released this week: 7');
+    expect(text).toMatch(/Released this week\s*7/);
     expect(el.querySelector('nav.quick')).toBeNull(); // Balita View only: no Post Balita
     expect(el.querySelectorAll('dd').length).toBe(4); // every card is still listed under Current totals
   });

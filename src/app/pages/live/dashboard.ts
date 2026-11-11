@@ -7,7 +7,7 @@ import { PageFrame } from '../page-frame';
 import { AutoRefresh, LiveUpdates } from './live-refresh';
 import { DashboardExtras, UrgentBanner } from '../overview/urgent-banner';
 import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
-import { BarList } from './sakuna-charts';
+import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
 import { asOfText } from '../../core/overview';
 import { peso } from '../../core/services-api';
@@ -25,7 +25,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 }
 
 @Component({
-  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, BarList, Icon],
+  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="Work and figures from your sections, limited to your access." />
@@ -62,8 +62,9 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
         <div class="blocks">
           @if (canQueue()) { <app-needs-action [class]="openWork().length ? 'span-two' : 'span-full'" /> }
           @if (openWork().length) {
-            <section class="card stack ow span-one" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2><p class="muted">Each figure counts its own category; they may overlap, so they are not parts of one whole.</p>
-              <app-bar-list caption="Open now" unit="records" [rows]="openWork()" [limit]="3" /></section>
+            <!-- GF-04 (M-2): the board's donut. Dokyu requests, verifications and Tulong applications are three separate queues (no record is in two), so their total is honest. -->
+            <section class="card stack ow span-one" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2>
+              <app-donut-chart name="Open work by section" unit="open items" [parts]="openWork()" /></section>
           }
           @if (hasRequests()) { <app-request-charts /> }
         </div>
@@ -196,10 +197,10 @@ export class LiveDashboard {
     ].filter((k): k is NonNullable<typeof k> => !!k);
   });
   readonly hasRequests = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue') || canOpenSub(this.access.current(), 'tulong', 'applications'));
-  /** Open work by section (a bar list, not a donut: the categories overlap and are not parts of one whole). */
-  readonly openWork = computed(() => [
-    ['dokyu', 'open', 'Open Dokyu requests'], ['residents', 'pending_verification', 'Waiting for verification'], ['tulong', 'open', 'Open Tulong applications'],
-  ].flatMap(([t, k, label]) => { const x = this.card(t, k); return x ? [{ key: t + k, label, value: x.value }] : []; }));
+  /** Open work by section (GF-04, M-2): the board's three queues in its colours; a queue the person can't read is left out, never a 0. */
+  readonly openWork = computed(() => ([
+    ['dokyu', 'open', 'Dokyu', 'var(--brand)'], ['residents', 'pending_verification', 'Verification', 'var(--gold-600)'], ['tulong', 'open', 'Tulong', 'var(--processing)'],
+  ] as const).flatMap(([t, k, label, tone]) => { const x = this.card(t, k); return x ? [{ key: t + k, label, value: x.value, tone }] : []; }));
   /** A card with its own page: the Command & response cards open the command queue, for those who can open it. */
   cardLink(card: DashboardCard): { commands: string[]; label: string } | null {
     return card.tab === 'sakuna' && card.key.startsWith('command_') && canOpenSub(this.access.current(), 'sakuna', 'command-and-response')
