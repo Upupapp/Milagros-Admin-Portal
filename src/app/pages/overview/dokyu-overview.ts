@@ -8,13 +8,17 @@ import { ServiceAnalyticsApi, ServiceRowFigures, days, releaseBuckets, waitDays 
 const servicesHave = (k: number, s: number, what: string) => (k === 1 ? '1 service of ' + s + ' has ' : k + ' services of ' + s + ' have ') + what;
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
-import { BarList, TrendColumns } from '../live/sakuna-charts';
+import { TrendColumns } from '../live/sakuna-charts';
+import { Histogram, Legend, LegendItem, RingGauge } from './charts';
+import { Band, CLOSE_WORKING_DAYS, pickupBand, targetBand } from './bands';
+import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { StageStrip } from './stage-strip';
 
 const MIN_N = 5;
+const STAGE_ORDER = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Waiting Requirements', 'Under Review', 'Approved', 'Mark to Release'];
 const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so they count as working days.";
 
 /**
@@ -24,12 +28,12 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
  */
 @Component({
   selector: 'app-dokyu-overview',
-  imports: [OverviewFrame, OverviewBlock, BarList, TrendColumns, StageStrip],
+  imports: [OverviewFrame, OverviewBlock, TrendColumns, StageStrip, RingGauge, Legend, Histogram],
   template: `
-    <app-overview-frame section="dokyu" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="serviceFilter()" [generated]="[r.data()?.generated_at]">
+    <app-overview-frame section="dokyu" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="serviceFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
       @if (rows()[0].show) {
       <app-overview-block heading="Where open requests are" subject="Request figures" [state]="queueState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Open requests now, by stored status, in workflow order" [notes]="scopeNote()">
+        caption="Open requests now, by stored status, in workflow order" [aside]="queueAside()" [notes]="scopeNote()">
         @if (q(); as d) { <app-stage-strip [stages]="d.stages" /> }
       </app-overview-block>
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
@@ -37,21 +41,22 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
       @if (rows()[1].show) {
       <app-overview-block heading="How each document service is doing" span="two" subject="Service figures" [state]="serviceState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
         [caption]="workingDays" emptyText="No requests for these services in this range.">
+        <span head><app-legend [items]="bandLegend" /></span>
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
           <tbody>@for (s of serviceRows(); track s.key) {
-            <tr><td>{{ s.name }}</td><td data-label="Open">{{ s.open }}</td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
-              <td data-label="Within published time" [class.na]="!s.within && !s.chip">@if (s.chip) { <span class="pill plain" [class]="'pill plain ' + s.chipTone">{{ s.chip }}</span> } {{ s.within }}</td><td data-label="Waiting on papers">{{ s.flags }}</td></tr>
+            <tr><td>{{ s.name }}</td><td data-label="Open"><span class="ob"><b>{{ s.open }}</b>@if (s.openPct !== null) { <span class="obt" aria-hidden="true"><span [style.width.%]="s.openPct"></span></span> }</span></td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>
+              <td data-label="Within published time" [class.na]="!s.within && !s.band"><span class="wc">@if (s.share !== null) { <app-ring-gauge class="r16" [share]="s.share / 100" [tone]="s.band?.fill ?? 'var(--brand)'" [size]="18" [showText]="false" /> }<span>{{ s.within }}</span>@if (s.band; as b) { <span class="bw"><span class="dot" [style.background]="b.fill" aria-hidden="true"></span>{{ b.word }}</span> }</span></td><td data-label="Waiting on papers">{{ s.flags }}</td></tr>
           }</tbody>
         </table></div>
       </app-overview-block>
 
       <app-overview-block heading="Mark to Release, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
-        caption="Oldest first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
-        <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Waiting for pickup table; scroll sideways for every column"><table class="as-cards">
-          <thead><tr><th>Reference</th><th>Document service</th><th>Barangay</th><th>Days waiting</th></tr></thead>
-          <tbody>@for (w of pickupRows(); track w.id) { <tr><td><span class="ref">{{ w.reference_no }}</span></td><td data-label="Document service">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
-        </table></div>
+        caption="Longest waiting first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
+        @if (pk(); as p) { <p class="big"><b>{{ p.waiting }}</b> {{ p.waiting === 1 ? 'document' : 'documents' }}, longest waiting first</p> }
+        <ul class="wl">@for (w of pickupRows(); track w.id) {
+          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }}</span></span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }} waiting</span></li>
+        }</ul>
         @if (pickupMore()) { <p class="muted">{{ pickupMore() }} more on Release & pickup.</p> }
       </app-overview-block>
       } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
@@ -66,12 +71,19 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
 
       <app-overview-block heading="How long releases take" span="two" subject="Release figures" [state]="releaseState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [caption]="workingDays"
         emptyText="Nothing was released in this range.">
-        <app-bar-list caption="Request to Released" unit="releases" [rows]="buckets()" [limit]="8" />
+        <p class="big"><b>{{ releasedN() }}</b> {{ releasedN() === 1 ? 'release' : 'releases' }} in this range, request to Released</p>
+        <app-histogram name="How long releases take, request to Released" [buckets]="histogram()" [tones]="['var(--brand)', 'var(--brand-200)', 'var(--brand)']" [partNames]="['Within', 'Over', 'Releases']" />
+        <p class="muted">Each bar is the releases that took that many working days. The split within and over each service's own published time is not served yet.</p>
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
   styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
+    .ob { display: flex; align-items: center; gap: var(--s-2); } .ob b { font-weight: 500; min-width: 2rem; } .obt { flex: 1; min-width: 3rem; max-width: 6rem; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .obt span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--brand-300); }
+    .wc { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-2); } .bw { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--text); } .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
+    .wl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
+    .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); }
     @media (max-width: 480px) { td.na { display: none !important; } }`,
 })
 export class DokyuOverview {
@@ -155,7 +167,7 @@ export class DokyuOverview {
     const rows = [...(this.q()?.services ?? [])].sort((a, b) => b.open - a.open || a.item.localeCompare(b.item));
     const shown = rows.slice(0, 7).map((s) => this.row(s));
     const rest = rows.slice(7);
-    if (rest.length) shown.push({ key: '_rest', name: plural(rest.length, 'other service', 'other services'), open: formatCount(rest.reduce((n, s) => n + s.open, 0)), median: '', target: '', within: '', chip: '', chipTone: '', flags: formatCount(rest.reduce((n, s) => n + s.open_with_flags, 0)) });
+    if (rest.length) shown.push({ key: '_rest', name: plural(rest.length, 'other service', 'other services'), open: formatCount(rest.reduce((n, s) => n + s.open, 0)), median: '', target: '', within: '', chip: '', chipTone: '', band: null, share: null, openPct: null as number | null, flags: formatCount(rest.reduce((n, s) => n + s.open_with_flags, 0)) });
     return shown;
   });
   private row(s: ServiceRowFigures) {
@@ -167,8 +179,10 @@ export class DokyuOverview {
     return {
       key: s.service_key, name: s.item, open: formatCount(s.open), median, flags: formatCount(s.open_with_flags),
       target: s.target_working_days === null ? 'Not entered' : days(s.target_working_days, 'working days'),
-      chip: measured ? (toReady! <= s.target_working_days! ? 'Within published time' : 'Over published time') : '',
-      chipTone: measured ? (toReady! <= s.target_working_days! ? 'tone-green' : 'tone-rose') : '',
+      chip: '', chipTone: '',
+      // GF-07 (D-2, Q-69): the median to Mark to Release against the service's own published time: Within, Close or Over, word and colour.
+      band: measured ? targetBand(toReady!, s.target_working_days!) : (null as Band | null), share,
+      openPct: ((100 * s.open) / Math.max(1, ...(this.q()?.services ?? []).map((x) => x.open))) as number | null,
       within: share !== null ? share + '% within' : s.target_working_days !== null && s.within_target?.n === 0 ? 'None to measure' : 'Not measured',
     };
   }
@@ -181,6 +195,37 @@ export class DokyuOverview {
     return weekly ? { bucket: 'week' as const, points: toWeeks(t.points) } : t;
   });
   protected readonly buckets = computed(() => releaseBuckets(this.q()?.turnaround.distribution_working_days ?? []));
+  /** D-5: the board's histogram from the stored distribution; the within/over split waits for GF-22, so every bar is one colour. */
+  protected readonly histogram = computed(() => this.buckets().map((b) => ({ label: b.key === '0' ? 'Same day' : b.key === '7+' ? '7+ days' : b.key + (b.key === '1' ? ' day' : ' days'), within: 0, over: 0, none: b.value })));
+  protected readonly releasedN = computed(() => this.q()?.released_in_range ?? 0);
+  protected readonly pk = computed(() => figuresOf(this.pickup()));
+  /** D-3 (Q-68): the days-waiting pill bands. */
+  protected band(days: number) { return pickupBand(days); }
+  protected readonly bandLegend: LegendItem[] = [{ label: 'Within', tone: 'var(--green)' }, { label: 'Close (over by ' + CLOSE_WORKING_DAYS + ' working day or less)', tone: 'var(--gold)' }, { label: 'Over', tone: 'var(--rose)' }];
+  protected readonly queueAside = computed(() => { const q = this.q(); return q ? formatCount(q.open) + ' open · stages from the app\'s status list' : ''; });
+  // GF-03 (D-s1 to D-s3): the board's section cards, each only for a page the person can open.
+  protected readonly sections = computed<SectionCard[]>(() => {
+    const me = this.access.current(), q = this.q(), p = figuresOf(this.pickup()), out: SectionCard[] = [];
+    if (canOpenSub(me, 'dokyu', 'request-queue')) {
+      const st = q ? [...q.stages].sort((a, b) => STAGE_ORDER.indexOf(a.status) - STAGE_ORDER.indexOf(b.status)) : [];
+      out.push({ key: 'requests', title: 'Requests', icon: 'doc', path: '/dokyu/request-queue', value: q ? formatCount(q.open) : '', say: q ? '' : this.queueState() === 'denied' ? 'Not in your access' : '',
+        sub: q ? 'Open across ' + plural(st.filter((x) => x.open > 0).length, 'stage', 'stages') : '', mini: q ? { kind: 'columns', values: st.map((x) => x.open) } : null });
+    }
+    if (canOpenSub(me, 'dokyu', 'services-catalogue')) {
+      const sv = q ? [...q.services].sort((a, b) => b.open - a.open) : [];
+      const over = sv.map((x, i) => (this.row(x).band?.word === 'Over' ? i : -1)).filter((i) => i >= 0);
+      const withTime = sv.filter((x) => x.target_working_days !== null).length;
+      out.push({ key: 'services', title: 'Document services', icon: 'layout', path: '/dokyu/services-catalogue', value: q ? formatCount(sv.length) : '',
+        sub: !q ? '' : !withTime ? 'No published times entered' : over.length === 1 ? '1 service misses its published time' : over.length + ' services miss their published time',
+        mini: q ? { kind: 'columns', values: sv.slice(0, 12).map((x) => x.open), highlight: over.filter((i) => i < 12) } : null });
+    }
+    if (canOpenSub(me, 'dokyu', 'release-and-pickup')) {
+      // D-s3's sparkline needs releases per day (GF-20); until then the card has its figures and no line.
+      out.push({ key: 'releases', title: 'Releases', icon: 'box', path: '/dokyu/release-and-pickup', value: p ? formatCount(p.waiting) : '', say: p ? '' : this.pickupState() === 'denied' ? 'Not in your access' : '',
+        sub: p ? 'Mark to Release' + (q ? ' · ' + formatCount(q.released_in_range) + ' released in this range' : '') : '' });
+    }
+    return out;
+  });
   /** UX-20: desktop rows; a row whose every block is denied folds into one line. */
   protected readonly rows = computed(() => rowRuns([[rowBlock(this.queueState(), 'Where open requests are', this.queue())], [rowBlock(this.serviceState(), 'How each document service is doing', this.queue()), rowBlock(this.pickupState(), 'Mark to Release, waiting for pickup', this.pickup())],
     [rowBlock(this.filedState(), 'Requests by day', this.queue()), rowBlock(this.releaseState(), 'How long releases take', this.queue())]]));

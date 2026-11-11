@@ -88,21 +88,22 @@ describe('DB-22 Dokyu overview', () => {
     const { tile, get, text } = await render(DokyuOverview, DOKYU);
     // UX-01, UX-02, UX-09: no codes, no export status line, and no 'Open a section' row (the sub-pills do that).
     expect(text).not.toMatch(/Q-d|programme|Export permission/i);
-    expect(text).not.toContain('Open a section');
+    // GF-03: the board's three section cards.
+    expect(text).toContain('Open a section Requests 18 Open across 3 stages Open Requests Document services 2 0 services miss their published time');
     expect(get.mock.calls[0][0]).toBe('dokyu');
     expect(tile('Open requests')).toBe('Open requests 18 2 document services');
-    expect(tile('Released')).toBe('Released 12 In range ▲ Up 2 on the previous 7 days');
+    expect(tile('Released')).toBe('Released 12 In range ↑ 2 Up 2 on the previous 7 days');
     expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
     expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · n=12');
     // UX-48: "1 service of 2 has …"
     expect(tile('Within published time')).toBe('Within published time 88% Request to Mark to Release · 1 service of 2 has a published time');
-    expect(tile('Fees collected')).toBe('Fees collected Test data ₱1,200 Paid, net of refunds ▲ Up 20% on the previous 7 days');
+    expect(tile('Fees collected')).toBe('Fees collected Test data ₱1,200 Paid, net of refunds ↑ 20% Up 20% on the previous 7 days');
   });
 
   it('puts a chip only on a service with a published time; the other reads "Not entered"', async () => {
     const { block } = await render(DokyuOverview, DOKYU);
     const t = block('How each document service is doing');
-    expect(t).toContain('Sample clearance 10 2 working days 3 working days Within published time 88% within 1');
+    expect(t).toContain('Sample clearance 10 2 working days 3 working days 88% within Within 1');
     expect(t).toContain('Sample cedula 8 Too few cases to measure Not entered Not measured 1');
     expect(t).toContain("Working days, Monday to Friday. Holidays aren't stored, so they count as working days.");
   });
@@ -118,7 +119,10 @@ describe('DB-22 Dokyu overview', () => {
     // UX-13: numbered stages, tags on their own line, no median line under five finished stays, half a day in hours.
     expect(block('Where open requests are')).toContain('1 · Submitted 3 Median 12 hours in this stage Oldest · 1 day · SAMPLE-1');
     // QA3-P05: waits in the server's words (whole days, hours under a day).
-    expect(block('Where open requests are')).toContain('2 · Under Verification Largest Longest wait 9 Oldest · 4 days · SAMPLE-2');
+    expect(block('Where open requests are')).toContain('2 · Under Verification Largest 9 Oldest · 4 days · SAMPLE-2');
+    // GF-07 (D-1): Slowest is the highest median time in a stage (n of 5 or more), not the oldest item.
+    expect(block('Where open requests are')).toContain('4 · Approved Slowest 2 Median 1 day in this stage');
+    expect(block('Where open requests are')).not.toContain('Longest wait');
     expect(block('Where open requests are')).not.toContain('Too few');
     expect(block('Where open requests are')).toContain('3 · Under Review None waiting');
     expect(releaseBuckets(QUEUE.turnaround.distribution_working_days).map((r) => r.value)).toEqual([2, 0, 6, 0, 0, 0, 0, 4]);
@@ -175,10 +179,10 @@ describe('DB-23 Tulong overview', () => {
     const { tile, text, block } = await render(TulongOverview, TULONG());
     expect(text).not.toMatch(/Q-d|programme|Export permission/i);
     // UX-14b
-    expect(block('Applications by status')).toContain('All applications in your access, by status now; not filtered by the dates above.');
+    expect(block('Out of every 100 applications')).toContain('All applications in your access, by status now; not filtered by the dates above.');
     expect(tile('Open applications')).toBe('Open applications 18 All open statuses');
-    expect(tile('Decided')).toBe('Decided 20 Approved or Rejected in range ▲ Up 4 on the previous 30 days');
-    expect(tile('Cash released')).toBe('Cash released ₱71,500 Cash payouts in range; goods and services have no peso value ▲ Up ₱71,500 on the previous 30 days');
+    expect(tile('Decided')).toBe('Decided 20 Approved or Rejected in range ↑ 4 Up 4 on the previous 30 days');
+    expect(tile('Cash released')).toBe('Cash released ₱71,500 Cash payouts in range; goods and services have no peso value ↑ ₱71,500 Up ₱71,500 on the previous 30 days');
     expect(tile('Median days to decide')).toBe('Median days to decide 1.2 days Application to first decision · n=20');
     expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Mark to Release');
     expect(tile('Budget used')).toBe('Budget used 25% ₱250,000 of ₱1,000,000 · 1 of 2 programs have a budget');
@@ -188,18 +192,21 @@ describe('DB-23 Tulong overview', () => {
     const { block } = await render(TulongOverview, TULONG());
     const b = block('Budget by program');
     // UX-14a: budgeted programs as rows, the rest in one line, one Enter a budget link for managers.
-    expect(b).toContain('Medical AICS 1 Jan to 31 Dec 2026 ₱1,000,000 ₱250,000 Not recorded ₱750,000');
-    expect(b).toContain('No budget for this period for 1 program: Burial AICS.');
+    // GF-08 (T-1), Kim-approved substitute 4: rows with the released bar, no set-aside segment and no year marker.
+    expect(b).toContain('Budget period 1 Jan to 31 Dec 2026 · ₱1,000,000 entered');
+    expect(b).toContain('Medical AICS ₱1,000,000 budget 25% used ₱250,000 released Set aside: not recorded');
+    expect(b).toContain('No budget entered for 1 program: Burial AICS.');
     expect(b).toContain('Enter a budget');
     expect(b).toContain('Budgets entered by program staff · each counts within its own budget period, not the dates above');
     expect(b).not.toMatch(/programme|Q-\d/);
-    expect(b).toContain("Set-aside amounts aren't recorded, so Remaining doesn't subtract approved applications.");
+    expect(b).toContain('Set-aside amounts aren\'t recorded, so "used" counts cash released only.');
     expect(b).not.toMatch(/pace|projection|at risk/i);
   });
 
   it('a barangay-scoped viewer gets no remaining and no budget-used share', async () => {
     const { block, tile } = await render(TulongOverview, TULONG('your_barangays'), { superAdmin: false, scope: ['Tawad'], tabs: { tulong: { subs: ['programs'], items: { 'Medical AICS': ['View'] } } } });
-    expect(block('Budget by program')).toContain('₱250,000 (your barangays) Not recorded Shown to LGU-wide staff only');
+    expect(block('Budget by program')).toContain('Share used: shown to LGU-wide staff only ₱250,000 (your barangays) released');
+    expect(block('Budget by program')).not.toContain('25% used');
     expect(block('Budget by program')).not.toContain('Enter a budget');
     expect(tile('Budget used')).toBe('Budget used Not available Shown to LGU-wide staff only; your figures cover your barangays');
   });
@@ -207,8 +214,10 @@ describe('DB-23 Tulong overview', () => {
   it('lists who received assistance by class, saying a person may be in more than one', async () => {
     const { block } = await render(TulongOverview, TULONG());
     const b = block('Who received assistance');
-    expect(b).toContain('Senior Citizen 9 Person with Disability (PWD) 0 Solo Parent 4 4Ps Beneficiary 6 No class recorded 3');
-    expect(b).toContain("A person may be in more than one class, so these don't add up to the total.");
+    // GF-08 (T-4), Kim-approved substitute 5: the pictogram with the recorded classes, "of N approved", never a share of 100.
+    expect(b).toContain('= 1 person');
+    expect(b).toContain('Senior Citizen 9 · of 17 approved Person with Disability (PWD) 0 · of 17 approved None Solo Parent 4 · of 17 approved 4Ps Beneficiary 6 · of 17 approved No class recorded 3 · of 17 approved');
+    expect(b).toContain('A person can be in more than one class, so the rows add up to more than 17.');
     expect(b).not.toMatch(/Students|Others/);
   });
 
@@ -223,10 +232,11 @@ describe('DB-23 Tulong overview', () => {
     const awaiting = { statuses: ['Approved', 'Mark to Release'], total: 3, items: [{ ...item('SAMPLE-T1', 4), status: 'Approved' }, { ...item('SAMPLE-T2', 2), status: 'Mark to Release' }] };
     const { block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, awaiting_release: awaiting }) });
     const b = block('Approved, waiting for release');
-    expect(b).toContain('SAMPLE-T1 Barangay Clearance Tawad Approved 4 days');
-    expect(b).toContain('SAMPLE-T2 Barangay Clearance Tawad Mark to Release 2 days');
+    // GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68).
+    expect(b).toContain('SAMPLE-T1 Barangay Clearance · Tawad · Approved Amount: not recorded 4 days');
+    expect(b).toContain('SAMPLE-T2 Barangay Clearance · Tawad · Mark to Release Amount: not recorded 2 days');
     expect(b).toContain('1 more on Payouts.');
-    expect(b).toContain('Amount: Not recorded.');
+    expect(b).toContain('amounts are fixed when the payout is recorded');
     expect(b).not.toContain('₱');
   });
 });
