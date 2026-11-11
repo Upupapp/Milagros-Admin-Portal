@@ -48,7 +48,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
 
       <app-overview-block heading="Mark to Release, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Oldest first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Waiting for pickup table; scroll sideways for every column"><table class="as-cards">
+        <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Waiting for pickup table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Reference</th><th>Document service</th><th>Barangay</th><th>Days waiting</th></tr></thead>
           <tbody>@for (w of pickupRows(); track w.id) { <tr><td><span class="ref">{{ w.reference_no }}</span></td><td data-label="Document service">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
         </table></div>

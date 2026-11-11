@@ -47,7 +47,7 @@ let nextId = 0;
     :host { display: block; min-width: 0; }
     /* UX-08: explicit desktop rows on a six-column grid: half (3), two thirds (4), one third (2) or the full row. */
     @media (min-width: 1000px) { :host(.span-half) { grid-column: span 3; } :host(.span-two) { grid-column: span 4; } :host(.span-one) { grid-column: span 2; } :host(.span-full) { grid-column: 1 / -1; } }
-    .blk { display: flex; flex-direction: column; gap: var(--s-2); min-height: calc(var(--s-8) * 4); height: 100%; }
+    .blk { display: flex; flex-direction: column; gap: var(--s-3); min-height: calc(var(--s-8) * 4); height: 100%; padding: var(--s-4) calc(var(--s-4) + var(--s-0)); box-shadow: none; }
     .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .head h2 { font-size: var(--fs-lg); font-weight: 600; margin-right: auto; }
     .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }

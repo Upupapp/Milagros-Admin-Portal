@@ -50,7 +50,7 @@ import { describeError } from '../core/api-client';
         <p class="side-note"><app-icon name="shield" /> <span>You see only the tabs, sub functions and barangays given to you in Access control.</span></p>
       </nav>
 
-      <div class="main">
+      <div class="main" [class.mesh]="meshPage()">
         <header class="top">
           <button type="button" class="menu" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="side"><app-icon [name]="menuOpen() ? 'x' : 'layout'" />Menu</button>
           <div class="crumbs">
@@ -163,6 +163,8 @@ import { describeError } from '../core/api-client';
     .side-note { margin: var(--s-3) var(--s-1) 0; padding: var(--s-3); border-radius: var(--r-lg); background: var(--brand-wash); border: 1px solid var(--brand-100); display: flex; gap: var(--s-2); font-size: var(--fs-xs); line-height: 1.55; color: var(--muted); } .side-note app-icon { color: var(--brand); }
     /* The app's pale green glow behind the top of every page. */
     .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: radial-gradient(1100px 420px at 100% 0, var(--glow), var(--glow-clear) 72%) no-repeat; }
+    /* Kim's boards: the overview pages and the Dashboard sit on the boards' layered mesh; other pages keep the glow. */
+    .main.mesh { background: var(--overview-mesh); }
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-5); background: var(--white); border-bottom: 1px solid var(--line); }
     .crumbs { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); } .crumbs b { color: var(--ink); font-weight: 500; }
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--brand-100); background: var(--brand-50); color: var(--brand-700); }
@@ -212,6 +214,8 @@ export class Shell {
     { initialValue: this.router.url },
   );
   private readonly segments = computed(() => this.url().split('?')[0].split('/').filter(Boolean));
+  /** The six pages drawn from Kim's dashboard boards (the five section overviews and the Dashboard). */
+  protected readonly meshPage = computed(() => { const [t, s] = this.segments(); return s === 'overview' && ['dashboard', 'sakuna', 'dokyu', 'tulong', 'residents', 'payments'].includes(t); });
   /** A request page and a service page belong to the Dokyu or Tulong tab they came from. */
   private readonly place = computed(() => {
     const [a, b] = this.segments();

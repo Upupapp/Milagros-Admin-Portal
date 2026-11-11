@@ -37,7 +37,7 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
           <app-bar-list caption="Waiting" unit="residents" [rows]="ageRows()" [limit]="4" />
           <p class="line">@for (s of statusRows(); track s.key; let last = $last) { <b>{{ s.label }}</b> {{ s.value }}{{ last ? '' : ' · ' }} }</p>
           @if (oldest().length) {
-            <div class="scroll-x fit" tabindex="0" role="region" aria-label="Oldest waiting verifications table; scroll sideways for every column"><table class="as-cards"><thead><tr><th>Resident number</th><th>Barangay</th><th>Status</th><th>Waiting</th></tr></thead>
+            <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Oldest waiting verifications table; scroll sideways for every column"><table class="as-cards"><thead><tr><th>Resident number</th><th>Barangay</th><th>Status</th><th>Waiting</th></tr></thead>
               <tbody>@for (o of oldest(); track o.id) { <tr><td><a class="ref" [routerLink]="['/residents/verification', o.id]">{{ o.resident_no }}</a></td><td data-label="Barangay">{{ o.barangay }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(o.status)">{{ o.status }}</span></td><td data-label="Waiting">{{ wait(o.waiting_days) }}</td></tr> }</tbody>
             </table></div>
           }
@@ -57,8 +57,8 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
       <app-overview-block heading="From sign-up to Digital ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Accounts created in this range, followed through each step">
         <ol class="funnel">
-          @for (s of steps(); track s.label) {
-            <li><span class="lab">{{ s.label }}</span><b>{{ s.count }}</b>@if (s.share) { <span class="muted">{{ s.share }}</span> }</li>
+          @for (s of steps(); track s.label; let i = $index) {
+            <li [class]="'st' + i"><span class="lab">{{ s.label }}</span><b>{{ s.count }}</b>@if (s.share) { <span class="muted">{{ s.share }}</span> }</li>
           }
         </ol>
         @if (claimNote()) { <p class="muted">{{ claimNote() }}</p> }
@@ -111,8 +111,11 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
     :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } table.age td:not(:first-child), table.age th:not(:first-child) { text-align: right; } td.num { white-space: nowrap; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
     .ref { white-space: nowrap; } .funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
-    .funnel li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
-    .funnel .lab { font-size: var(--fs-sm); color: var(--slate); } .funnel b { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .funnel li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); }
+    .funnel .lab { font-size: var(--fs-sm); } .funnel b { font-size: var(--fs-2xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .funnel .st0 { background: var(--brand-800); color: var(--white); } .funnel .st1 { background: var(--brand-700); color: var(--white); } .funnel .st2 { background: var(--brand); color: var(--white); }
+    .funnel .st0 .muted, .funnel .st1 .muted, .funnel .st2 .muted { color: var(--brand-100); }
+    .funnel .st3 { background: var(--brand-300); color: var(--ink); } .funnel .st4 { background: var(--brand-200); color: var(--ink); } .funnel .st3 .muted, .funnel .st4 .muted { color: var(--text); }
   `,
 })
 export class ResidentsOverview {

@@ -11,6 +11,7 @@ import { BarList } from './sakuna-charts';
 import { waitDays } from '../../core/service-analytics-api';
 import { asOfText } from '../../core/overview';
 import { peso } from '../../core/services-api';
+import { Icon } from '../../core/ui';
 
 export interface DashboardCard { tab: string; key: string; label: string; value: number; oldest_waiting_days?: number | null }
 export interface DashboardSnapshot extends DashboardExtras { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[]; test_data?: boolean; test_data_reasons?: string[] }
@@ -24,7 +25,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 }
 
 @Component({
-  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, BarList],
+  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, BarList, Icon],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="Work and figures from your sections, limited to your access." />
@@ -34,7 +35,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     } @else {
       <app-urgent-banner [data]="snapshot()" [loading]="loading()" [error]="!!error()" />
       @if (quick().length) {
-        <nav class="quick" aria-label="Quick actions">@for (q of quick(); track q.path) { <a class="btn" [routerLink]="q.path">{{ q.label }}</a> }</nav>
+        <nav class="quick" aria-label="Quick actions"><span class="muted qlab" aria-hidden="true">Quick actions</span>@for (q of quick(); track q.path) { <a class="btn" [routerLink]="q.path"><app-icon [name]="q.icon" [size]="16" />{{ q.label }}</a> }</nav>
       }
       @if (loading()) {
         <p role="status">Loading current totals…</p>
@@ -47,7 +48,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
         @if (kpis().length) {
           <section class="kpis" aria-label="Key figures">
             @for (k of kpis(); track k.label) {
-              <div class="kpi"><span class="lab">{{ k.label }}</span><b class="val">{{ number(k.value) }}</b>@if (k.sub) { <span class="sub">{{ k.sub }}</span> }
+              <div class="kpi"><span class="lab"><span [class]="'kpi-ico ' + k.tone" aria-hidden="true"><app-icon [name]="k.icon" [size]="17" /></span><span>{{ k.label }}</span></span><b class="val">{{ number(k.value) }}</b>@if (k.sub) { <span class="sub">{{ k.sub }}</span> }
                 @if (k.rise > 0) { <span class="pill tone-gold rise">+{{ number(k.rise) }} since you looked</span> }
                 @if (k.link) { <a class="link" [routerLink]="k.link">{{ k.open }}</a> }</div>
             }
@@ -93,7 +94,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     }
     @if (canQueue() && (!allowed() || denied())) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm);min-width:0}.kpi .lab{font-size:var(--fs-sm);color:var(--slate)}.kpi .val{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks>.span-two{grid-column:span 4}.blocks>.span-one{grid-column:span 2}.blocks>.span-full{grid-column:1/-1}}.asof{display:flex;flex-direction:column;gap:var(--s-1)}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
+  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:calc(var(--s-1) + var(--s-0));padding:calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);min-width:0}.kpi .lab{display:flex;align-items:center;gap:calc(var(--s-2) + var(--s-0));min-height:calc(var(--s-7) + var(--s-0));font-size:var(--fs-sm);color:var(--muted);line-height:1.3}.kpi .val{font-size:var(--fs-3xl);font-weight:600;letter-spacing:-.7px;line-height:1.1;font-variant-numeric:tabular-nums}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks>.span-two{grid-column:span 4}.blocks>.span-one{grid-column:span 2}.blocks>.span-full{grid-column:1/-1}}.asof{display:flex;flex-direction:column;gap:var(--s-1)}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
 })
 export class LiveDashboard {
   private readonly api = inject(ApiClient);
@@ -165,11 +166,11 @@ export class LiveDashboard {
   readonly quick = computed(() => {
     const me = this.access.current();
     return [
-      canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write') ? { label: 'Post Balita', path: '/balita/balita-posts' } : null,
-      canOpenSub(me, 'notifications', 'broadcasts') && can(me, 'notifications', 'Broadcasts', 'Send') ? { label: 'Send a broadcast', path: '/notifications/broadcasts' } : null,
-      canOpenSub(me, 'sakuna', 'advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'Edit advisory') ? { label: 'Send advisory', path: '/sakuna/advisories-and-alerts' } : null,
-      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Admin users', 'Grant') ? { label: 'Add admin user', path: '/access/admin-users/create' } : null,
-    ].filter((q): q is { label: string; path: string } => !!q);
+      canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write') ? { label: 'Post Balita', path: '/balita/balita-posts', icon: 'news' } : null,
+      canOpenSub(me, 'notifications', 'broadcasts') && can(me, 'notifications', 'Broadcasts', 'Send') ? { label: 'Send a broadcast', path: '/notifications/broadcasts', icon: 'send' } : null,
+      canOpenSub(me, 'sakuna', 'advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'Edit advisory') ? { label: 'Send advisory', path: '/sakuna/advisories-and-alerts', icon: 'alert' } : null,
+      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Admin users', 'Grant') ? { label: 'Add admin user', path: '/access/admin-users/create', icon: 'users' } : null,
+    ].filter((q): q is { label: string; path: string; icon: string } => !!q);
   });
   private card(tab: string, key: string) { return this.snapshot()?.cards.find((c) => c.tab === tab && c.key === key) ?? null; }
   private link(tab: string, sub: string) { return canOpenSub(this.access.current(), tab, sub) ? '/' + tab + '/' + sub : null; }
@@ -177,9 +178,12 @@ export class LiveDashboard {
   readonly kpis = computed(() => {
     const c = (t: string, k: string) => this.card(t, k);
     const oldest = (x: DashboardCard | null) => (x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined ? '' : 'Oldest waiting ' + waitDays(x.oldest_waiting_days));
+    // Kim's Merged board: each figure's tinted icon tile (decorative; the label carries the meaning).
+    const LOOK: Record<string, [string, string]> = { 'Registered residents': ['users', 'tone-brand-soft'], 'Waiting for verification': ['check', 'tone-gold'], 'Open requests': ['doc', 'tone-brand-soft'],
+      'Open applications': ['heart', 'tone-brand-soft'], 'Mark to Release': ['box', 'tone-green'], 'Active incidents': ['alert', 'tone-rose'] };
     const tile = (label: string, cards: (DashboardCard | null)[], sub: (cs: DashboardCard[]) => string, link: string | null, open: string) => {
       const cs = cards.filter((x): x is DashboardCard => !!x);
-      return cs.length ? { label, value: cs.reduce((n, x) => n + x.value, 0), rise: cs.reduce((n, x) => n + this.rise(x), 0), sub: sub(cs), link, open } : null;
+      return cs.length ? { label, icon: LOOK[label]?.[0] ?? 'dash', tone: LOOK[label]?.[1] ?? 'tone-brand-soft', value: cs.reduce((n, x) => n + x.value, 0), rise: cs.reduce((n, x) => n + this.rise(x), 0), sub: sub(cs), link, open } : null;
     };
     const dm = c('dokyu', 'mark_to_release'), tm = c('tulong', 'mark_to_release'), cmd = c('sakuna', 'command_active'), leg = c('sakuna', 'open_incidents');
     return [
