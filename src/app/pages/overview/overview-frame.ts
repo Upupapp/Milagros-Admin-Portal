@@ -26,12 +26,12 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
   'tulong:open': { icon: 'heart', tone: 'tone-brand-soft' }, 'tulong:decided': { icon: 'check', tone: 'tone-green' }, 'tulong:cash': { icon: 'box', tone: 'tone-green' },
   'tulong:budget': { icon: 'peso', tone: 'tone-brand-soft' }, 'tulong:decide': { icon: 'clock', tone: 'tone-brand-soft' }, 'tulong:waiting': { icon: 'box', tone: 'tone-gold' },
   'dokyu:open': { icon: 'doc', tone: 'tone-brand-soft' }, 'dokyu:released': { icon: 'box', tone: 'tone-green' }, 'dokyu:mtr': { icon: 'box', tone: 'tone-gold' },
-  'dokyu:turn': { icon: 'clock', tone: 'tone-brand-soft' }, 'dokyu:within': { icon: 'calendar', tone: 'tone-brand-soft' }, 'dokyu:fees': { icon: 'peso', tone: 'tone-brand-soft' },
+  'dokyu:turn': { icon: 'clock', tone: 'tone-brand-soft' }, 'dokyu:within': { icon: 'calendar', tone: 'tone-brand-soft' }, 'dokyu:waitreq': { icon: 'alert', tone: 'tone-gold' }, 'dokyu:fees': { icon: 'peso', tone: 'tone-brand-soft' },
   'residents:registered': { icon: 'users', tone: 'tone-brand-soft' }, 'residents:waiting': { icon: 'clock', tone: 'tone-gold' }, 'residents:verified': { icon: 'check', tone: 'tone-green' },
-  'residents:time': { icon: 'clock', tone: 'tone-brand-soft' }, 'residents:issued': { icon: 'id', tone: 'tone-brand-soft' }, 'residents:claimed': { icon: 'id', tone: 'tone-brand-soft' },
+  'residents:time': { icon: 'clock', tone: 'tone-brand-soft' }, 'residents:issued': { icon: 'id', tone: 'tone-brand-soft' }, 'residents:claimed': { icon: 'id', tone: 'tone-brand-soft' }, 'residents:resub': { icon: 'doc', tone: 'tone-gold' },
   'payments:collected': { icon: 'peso', tone: 'tone-brand-soft' }, 'payments:payments': { icon: 'card', tone: 'tone-brand-soft' }, 'payments:pending': { icon: 'clock', tone: 'tone-gold' },
   'payments:failed': { icon: 'x', tone: 'tone-rose' }, 'payments:expired': { icon: 'clock', tone: 'tone-slate' }, 'payments:refunded': { icon: 'back', tone: 'tone-slate' },
-  'payments:matched': { icon: 'check', tone: 'tone-green' },
+  'payments:matched': { icon: 'check', tone: 'tone-green' }, 'payments:ewallet': { icon: 'card', tone: 'tone-brand-soft' },
 };
 
 /** GF-02: for each figure, which way is worse (the boards' change colours). Unlisted figures: more is worse. */

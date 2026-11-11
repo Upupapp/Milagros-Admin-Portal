@@ -80,23 +80,26 @@ async function render(page: typeof DokyuOverview | typeof TulongOverview, reply:
     el, get, text: words(el),
     tile: (label: string) => words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!),
     block: (h: string) => words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!),
+    card: (t: string) => words(Array.from(el.querySelectorAll('.card-s')).find((c) => c.querySelector('.t')?.textContent?.trim() === t)!),
   };
 }
 
 describe('DB-22 Dokyu overview', () => {
   it('shows the six KPIs from the queue, pickup and fees blocks, in working days', async () => {
-    const { tile, get, text } = await render(DokyuOverview, DOKYU);
+    const { tile, get, text, el } = await render(DokyuOverview, DOKYU);
     // UX-01, UX-02, UX-09: no codes, no export status line, and no 'Open a section' row (the sub-pills do that).
     expect(text).not.toMatch(/Q-d|programme|Export permission/i);
     // GF-03: the board's three section cards.
-    expect(text).toContain('Open a section Requests 18 Open across 3 stages Open Requests Document services 2 0 services miss their published time');
+    expect(text).toContain('Open a section Requests 18 Open across 3 stages Open Requests Document services 2 88% within their published time · 0 services miss their published time');
     expect(get.mock.calls[0][0]).toBe('dokyu');
     expect(tile('Open requests')).toBe('Open requests 18 2 document services');
     expect(tile('Released')).toBe('Released 12 In range ↑ 2 Up 2 on the previous 7 days');
     expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
     expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · n=12');
     // UX-48: "1 service of 2 has …"
-    expect(tile('Within published time')).toBe('Within published time 88% Request to Mark to Release · 1 service of 2 has a published time');
+    // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time (Q-48) is on the Document services card.
+    expect(tile('Waiting requirements')).toContain('Residents asked for missing papers');
+    expect(Array.from(el.querySelectorAll('.tile .lab .name')).map((n) => n.textContent)).toEqual(['Open requests', 'Released', 'Mark to Release', 'Median turnaround', 'Waiting requirements', 'Fees collected']);
     expect(tile('Fees collected')).toBe('Fees collected Test data ₱1,200 Paid, net of refunds ↑ 20% Up 20% on the previous 7 days');
   });
 
@@ -110,8 +113,9 @@ describe('DB-22 Dokyu overview', () => {
 
   it('with no published time anywhere, "Within published time" is not recorded, never a 0%', async () => {
     const q = { ...QUEUE, within_published_time: null, services: [svc('dokyu_cedula', 8, 4, 1, null, null)] };
-    const { tile } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
-    expect(tile('Within published time')).toBe('Within published time Not recorded No published processing times entered');
+    const { card } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
+    expect(card('Document services')).toContain('No published times entered');
+    expect(card('Document services')).not.toContain('0%');
   });
 
   it('draws the stage strip in workflow order with tags and "None waiting", and buckets releases to 7 or more', async () => {
@@ -143,7 +147,6 @@ describe('DB-22 Dokyu overview', () => {
     const q = { ...QUEUE, to_ready: { basis: 'submitted_to_mark_to_release', n: 9, median_working_days: 1, p90_working_days: 2 } };
     const { tile } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
     expect(tile('Median turnaround')).toContain('Request to Mark to Release · n=9');
-    expect(tile('Within published time')).toContain('Request to Mark to Release ·');
     TestBed.resetTestingModule();
     const r = await render(DokyuOverview, { ...DOKYU, queue: ok({ ...QUEUE, turnaround: { ...QUEUE.turnaround, basis: 'submitted_to_released' } }) });
     expect(r.tile('Median turnaround')).toContain('Request to Released · n=');
@@ -152,11 +155,10 @@ describe('DB-22 Dokyu overview', () => {
   it('v0.7: uses the server summary, measures published time to Mark to Release, and shows the median change with n in both periods', async () => {
     const q = { ...QUEUE, services: [{ ...svc('dokyu_clearance', 10, 8, 2, 3, { n: 0, count: 0 }), ready_in_range: 0, median_working_days_to_ready: null }], within_published_time: { basis: 'submitted_to_mark_to_release', n: 0, count: 0, services_with_target: 1 } };
     const reply = { ...DOKYU, summary: ['Server sentence one.', 'Server sentence two.'], queue: ok(q), compare: cmp({ queue: { released_in_range: 10, 'turnaround.median_working_days': 3, 'turnaround.n': 9 } }) };
-    const { el, tile, block } = await render(DokyuOverview, reply);
+    const { el, tile, block, card } = await render(DokyuOverview, reply);
     expect(el.querySelector('.banner p')?.textContent?.trim()).toBe('Server sentence one. Server sentence two.');
     expect(tile('Median turnaround')).toContain('1 working day faster than the previous 7 days');
-    expect(tile('Within published time')).toContain('None to measure');
-    expect(tile('Within published time')).toContain('Nothing reached Mark to Release in this range for a service with a published time');
+    expect(card('Document services')).toContain('None to measure');
     expect(block('How each document service is doing')).toContain('3 working days None to measure');
   });
 
@@ -171,6 +173,40 @@ describe('DB-22 Dokyu overview', () => {
     // UX-20, UX-49: every row is denied, so the blocks fold into one line.
     expect(text).toContain('5 more figures are not in your access.');
     expect(text).not.toContain('Try again');
+  });
+});
+
+describe('GF-30, GF-32 Dokyu board series (v0.9 §6)', () => {
+  const day = (i: number) => '2026-11-' + String(5 + i).padStart(2, '0');
+  const cardS = (vals: (number | null)[], kind = 'end_of_day', ago: number | null = 10) => ok({ card: 'D-k1', kind, unit: 'requests', basis: 'x', points: vals.map((value, i) => ({ date: day(i), value })), value_7d_ago: kind === 'end_of_day' ? ago : null, value_30d_ago: null, null_reasons: [] });
+  const starts = ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09'];
+  const weeks = starts.map((start, w) => ({ start, days: Array.from({ length: 7 }, (_, d) => ({ date: start + '/' + d, weekday: d + 1, count: w === 5 && d > 2 ? null : w + d })) }));
+  const series = { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { open: cardS([12, 15, 18]), released: cardS([1, 0, 2], 'per_day') },
+    filed_by_weekday_week: ok({ basis: 'submitted_at', from: '2026-10-05', to: '2026-11-15', not_filtered_by_dates: true, weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], weeks }) };
+  const dist = [{ working_days: '0', count: 2, within: 2, over: 0, no_target: 0 }, { working_days: '2', count: 6, within: 4, over: 1, no_target: 1 }, { working_days: '11+', count: 3, within: 0, over: 3, no_target: 0 }];
+  const reply = { ...DOKYU, series, queue: ok({ ...QUEUE, turnaround: { ...QUEUE.turnaround, distribution_working_days: dist } }) };
+  it('draws each card own daily series, with the change on 7 days ago for a point-in-time figure', async () => {
+    const { el, tile } = await render(DokyuOverview, reply);
+    const open = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Open requests'))!;
+    expect(open.querySelector('app-sparkline svg[role="img"]')).not.toBeNull();
+    expect(tile('Open requests')).toContain('↑ 8 Up 8 on 7 days ago');
+    const mtr = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Mark to Release'))!;
+    expect(mtr.querySelector('app-sparkline svg')).toBeNull(); // no series sent: the slot stays empty
+  });
+  it('D-4: the heatmap of the last six Monday weeks, whatever the dates; days not yet are empty cells', async () => {
+    const { el, block } = await render(DokyuOverview, reply);
+    expect(block('Requests by day')).toContain('Last 6 weeks; not filtered by the dates above');
+    const cells = Array.from(el.querySelectorAll('app-heatmap .cell'));
+    expect(cells.length).toBe(42);
+    expect(cells.filter((c) => c.classList.contains('none')).length).toBe(4);
+  });
+  it('D-5: each bucket split within, over and without its own published time; the share within those with a time', async () => {
+    const { block } = await render(DokyuOverview, reply);
+    const b = block('How long releases take');
+    expect(b).toContain('60% of 10 releases with a published time were within it');
+    expect(b).toContain('Same day 2 0 0 2');
+    expect(b).toContain('2 days 4 1 1 6');
+    expect(b).toContain('7+ days 0 3 0 3');
   });
 });
 

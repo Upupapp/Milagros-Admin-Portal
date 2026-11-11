@@ -8,7 +8,8 @@ import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
 import { RouterLink } from '@angular/router';
-import { Legend, LegendItem, Pictogram, Waffle } from './charts';
+import { Legend, LegendItem, LineChart, LineSeries, Pictogram, Waffle, dayShort } from './charts';
+import { BudgetMonths, readableData, seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
 import { pickupBand } from './bands';
 import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
@@ -29,7 +30,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
  */
 @Component({
   selector: 'app-tulong-overview',
-  imports: [OverviewFrame, OverviewBlock, StageStrip, Waffle, Pictogram, Legend, RouterLink],
+  imports: [OverviewFrame, OverviewBlock, StageStrip, Waffle, Pictogram, Legend, RouterLink, LineChart],
   template: `
     <app-overview-frame section="tulong" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
 
@@ -42,7 +43,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
             @if (b.x.scoped) { <span class="btr" aria-hidden="true"></span> } @else { <span class="btr" role="img" [attr.aria-label]="b.name + ': ' + b.x.used + ' used, ' + b.x.released + ' released of ' + b.x.amount"><span [style.width.%]="b.x.pct"></span></span> }
             <span class="bv">@if (b.x.scoped) { <span class="muted">Share used: shown to LGU-wide staff only</span> } @else { <b>{{ b.x.used }} used</b> }<span class="muted">{{ b.x.released }} released</span><span class="muted">Set aside: {{ b.x.setAsideWord }}</span></span></li>
         }</ul>
-        @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.@if (budgetLink(); as l) { <a [routerLink]="l.path">{{ l.label }}</a> }</p> }
+        @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.@if (budgetLink(); as l) {&nbsp;<a [routerLink]="l.path">{{ l.label }}</a> }</p> }
         <app-legend [items]="budgetLegend" />
         <p class="muted">Set-aside amounts aren't recorded, so "used" counts cash released only.</p>
       </app-overview-block>
@@ -56,15 +57,27 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
       @if (rows()[1].show) {
+      <!-- GF-32 (T-3): the board's cumulative released line with its area and end dot; no even-pace line (Q-49). -->
+      <app-overview-block [heading]="relTitle()" span="two" subject="Cash released figures" [state]="relState()" [source]="cash()" [error]="r.error()" (retry)="r.retry()" [caption]="relCaption()"
+        emptyText="No cash was released in this period.">
+        @if (rel(); as x) { <span head><app-legend [items]="relLegend" /></span> }
+        @if (rel(); as x) {
+          <app-line-chart [name]="relTitle()" [series]="x.series" [labels]="x.labels" [height]="230" [yFormat]="pesoAxis" [bucket]="x.bucket" [emptyMax]="300000" />
+          <dl class="kv rtiles">@for (t of x.tiles; track t.label) { <div><dt>{{ t.label }}</dt><dd>{{ t.value }}</dd></div> }</dl>
+        }
+      </app-overview-block>
+
       <!-- GF-08 (T-4), Kim-approved substitute 5: the board's pictogram with the classes the profile records, "of N approved". -->
-      <app-overview-block heading="Who received assistance" subject="Class figures" [state]="classState()" [source]="classesSrc()" [error]="r.error()" (retry)="r.retry()" aside="In this range"
+      <app-overview-block heading="Who received assistance" span="one" subject="Class figures" [state]="classState()" [source]="classesSrc()" [error]="r.error()" (retry)="r.retry()" aside="In this range"
         caption="Approved applicants in this range, by the classes on their resident profile" emptyText="No approved applications in this range.">
         <app-pictogram name="Who received assistance" [rows]="pictoRows()" />
         @if (approvedN(); as n) { <p class="muted">{{ plural(n, 'approved applicant', 'approved applicants') }} in this range. A person can be in more than one class, so the rows add up to more than {{ formatCount(n) }}.</p> }
       </app-overview-block>
+      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
+      @if (rows()[2].show) {
       <!-- GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68). -->
-      <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Approved or Mark to Release, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
         @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · amounts are fixed when the payout is recorded</p> }
         <ul class="wl">@for (w of waitRows(); track w.id) {
@@ -73,14 +86,14 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         }</ul>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
       </app-overview-block>
-      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
+      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
       <!-- Not on the board: after the board's blocks (coordinator, 11 Nov 2026). -->
-      @if (rows()[2].show) {
+      @if (rows()[3].show) {
       <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Open applications now, by stored status, in workflow order" emptyText="No open applications." [notes]="scopeNote()">
         @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Open applications by stage" /> }
       </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
+      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
     </app-overview-frame>
   `,
   styles: `
@@ -90,6 +103,9 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
     .bn, .bv { display: flex; flex-direction: column; font-size: var(--fs-xs); } .bn b { font-size: var(--fs-md); font-weight: 500; } .bv { text-align: right; } .bv b { font-size: var(--fs-md); font-weight: 600; }
     .btr { display: block; height: var(--s-5); border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .btr span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--brand-700); }
     @media (max-width: 480px) { .brows li { grid-template-columns: 1fr auto; } .btr { grid-column: 1 / -1; grid-row: 2; } }
+    .rtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--s-2); margin: 0; }
+    .rtiles > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
+    .rtiles dt { font-size: var(--fs-xs); color: var(--muted); } .rtiles dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
     .wl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
     .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); } .amt { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); } .rowfold { grid-column: 1 / -1; } .ref { white-space: nowrap; } .meter { display: block; min-width: calc(var(--s-8) * 2); } .line { font-size: var(--fs-sm); } .line b { font-weight: 500; }
@@ -189,7 +205,15 @@ export class TulongOverview {
       budget = { key: 'budget', label: 'Budget used', state: bs === 'partial' ? 'partial' : 'ok', value: amount ? Math.round((released / amount) * 100) + '%' : '0%',
         sub: pesoWhole(released) + ' of ' + pesoWhole(amount) + ' · ' + u.set.length + ' of ' + u.total + ' programs have a budget' };
     }
-    return [open, decided, cash, decide, waiting, budget];
+    // GF-30: the board's order (open, decided, cash, budget used, median to decide, waiting) and each card's daily series.
+    const s = seriesOf(a), live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
+    if (live(open)) { open.spark = sparkPoints(s, 'open'); open.change ??= weekAgoChange(s, ['open'], q?.open); }
+    if (live(decided)) decided.spark = sparkPoints(s, 'decided');
+    if (live(cash)) cash.spark = sparkPoints(s, 'cash');
+    if (live(budget)) { budget.spark = sparkPoints(s, 'budget_used'); budget.change ??= weekAgoChange(s, ['budget_used'], budget.value ? parseFloat(budget.value) : null, 'share'); }
+    if (live(decide) && !decide.say) decide.spark = sparkPoints(s, 'median_to_decide');
+    if (live(waiting)) { waiting.spark = sparkPoints(s, 'waiting'); waiting.change ??= weekAgoChange(s, ['waiting'], q ? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0) : null); }
+    return [open, decided, cash, budget, decide, waiting];
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
@@ -236,8 +260,52 @@ export class TulongOverview {
   protected readonly budgetLink = computed(() => (this.budgetRows().some((b) => b.manage) && canOpenSub(this.access.current(), 'tulong', 'programs') ? { label: 'Enter a budget', path: '/tulong/programs' } : null));
   /** UX-20: desktop rows. */
   protected readonly rows = computed(() => rowRuns([[rowBlock(this.budgetState(), 'Budget by program', this.budgetsSrc()), rowBlock(this.decisionState(), 'Out of every 100 applications', this.queue())],
-    [rowBlock(this.classState(), 'Who received assistance', this.classesSrc()), rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())], [rowBlock(this.openState(), 'Where open applications are', this.queue())]]));
+    [rowBlock(this.relState(), this.relTitle(), this.cash()), rowBlock(this.classState(), 'Who received assistance', this.classesSrc())], [rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())],
+    [rowBlock(this.openState(), 'Where open applications are', this.queue())]]));
   protected readonly plural = plural;
+  // ------------------------------------------------------------ GF-32 (T-3)
+  protected readonly relLegend: LegendItem[] = [{ label: 'Released so far', tone: 'var(--brand-700)', kind: 'line' }];
+  protected readonly pesoAxis = (c: number) => (c >= 100_000_000 ? '₱' + (c / 100_000_000).toLocaleString('en-PH', { maximumFractionDigits: 1 }) + 'M' : c >= 100_000 ? '₱' + Math.round(c / 100_000) + 'k' : '₱' + Math.round(c / 100));
+  private readonly months = computed<BudgetMonths | null>(() => { const m = readableData(seriesOf(this.r.data())?.budget_cash_by_month); return m && m.programmes.length ? m : null; });
+  /** "Released this year" when every budget is one calendar year; otherwise the budget period; with no budget, this range. */
+  protected readonly relTitle = computed(() => {
+    const m = this.months();
+    if (!m) return 'Cash released in this range';
+    const ps = m.programmes.map((p) => p.period), y = ps[0].from.slice(0, 4);
+    return ps.every((p) => p.from === y + '-01-01' && p.to === y + '-12-31') ? 'Released this year' : 'Released in the budget period';
+  });
+  protected readonly relCaption = computed(() => (this.months() ? 'Cash released per month, added up, for the programs with a budget · ' + (this.budgetAside() || '') : 'Cash payouts released in this range, added up day by day; no budget is entered'));
+  readonly relState = computed(() => {
+    const r = this.rel(), base = stateFrom(this.r, this.cash());
+    if (base !== 'ok' && base !== 'partial' && base !== 'empty') return base;
+    if (!r) return 'unavailable';
+    return r.total === 0 ? 'empty' : base === 'partial' ? 'partial' : 'ok';
+  });
+  protected readonly rel = computed(() => {
+    const m = this.months(), mon = (k: string) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+    if (m) {
+      const upto = m.range_to.slice(0, 7), keys = [...new Set(m.programmes.flatMap((p) => p.months.map((x) => x.month)))].sort();
+      let run = 0;
+      const values = keys.map((k) => { if (k > upto) return null; run += m.programmes.reduce((n, p) => n + (p.months.find((x) => x.month === k)?.cash_released_centavos ?? 0), 0); return run; });
+      const done = keys.filter((k) => k <= upto), last = done[done.length - 1];
+      const lastMonth = last ? m.programmes.reduce((n, p) => n + (p.months.find((x) => x.month === last)?.cash_released_centavos ?? 0), 0) : 0;
+      const budgets = (figuresOf(this.budgetsSrc())?.programmes ?? []).filter((p) => p.budget);
+      const left = budgets.length && budgets.every((p) => p.budget!.remaining_centavos !== null) ? budgets.reduce((n, p) => n + p.budget!.remaining_centavos!, 0) : null;
+      const series: LineSeries[] = [{ name: 'Released so far', tone: 'var(--brand-700)', values, area: 'var(--brand-wash)', end: 'dot' }];
+      return { series, labels: keys.map(mon), bucket: 'Month', total: run, tiles: [
+        { label: last ? 'Released in ' + new Date(last + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) : 'Released this month', value: pesoWhole(lastMonth) },
+        { label: 'Monthly average so far', value: pesoWhole(done.length ? Math.round(run / done.length) : 0) },
+        { label: 'Left in the budgets', value: left === null ? 'Not shown for your access' : pesoWhole(left) },
+      ] };
+    }
+    // No budget entered: the line still shows cash released, day by day over the range (Q-49: no pace line).
+    const pts = sparkPoints(seriesOf(this.r.data()), 'cash'), days = readableData(seriesOf(this.r.data())?.cards['cash'])?.points ?? [];
+    if (!pts) return null;
+    let run = 0;
+    const values = pts.map((v) => (v === null ? null : (run += v)));
+    return { series: [{ name: 'Released so far', tone: 'var(--brand-700)', values, area: 'var(--brand-wash)', end: 'dot' as const }], labels: days.map((d) => dayShort(d.date)), bucket: 'Day', total: run,
+      tiles: [{ label: 'Released in this range', value: pesoWhole(run) }] };
+  });
   protected readonly formatCount = formatCount;
   protected readonly budgetLegend: LegendItem[] = [{ label: 'Released', tone: 'var(--brand-700)' }];
   /** Substitute 4: one period for every budget is named in the header; otherwise each budget counts within its own. */
@@ -276,8 +344,9 @@ export class TulongOverview {
       out.push(card);
     }
     if (canOpenSub(me, 'tulong', 'payouts')) {
-      // T-s3's sparkline needs the waiting count per day (GF-20); until then the card has its figure and no line.
-      out.push({ key: 'releases', title: 'Releases', icon: 'box', path: '/tulong/payouts', value: q ? formatCount(q.awaiting_release?.total ?? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0)) : '', say: q ? '' : denied, sub: q ? 'Approved or Mark to Release, not yet released' : '' });
+      // GF-31 (T-s3): the waiting count at the end of each day, in rose as the board draws it.
+      const wpts = sparkPoints(seriesOf(this.r.data()), 'waiting');
+      out.push({ mini: wpts ? { kind: 'spark', points: wpts, tone: 'var(--rose)' } : null, key: 'releases', title: 'Releases', icon: 'box', path: '/tulong/payouts', value: q ? formatCount(q.awaiting_release?.total ?? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0)) : '', say: q ? '' : denied, sub: q ? 'Approved or Mark to Release, not yet released' : '' });
     }
     return out;
   });

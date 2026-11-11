@@ -132,8 +132,8 @@ describe('DB-31 Residents overview', () => {
     const { block, el, text } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
     expect(block('Waiting for verification')).toContain('Residents waiting for verification are not in your access.');
     // UX-20: three tiles out of access fold into one line under the readable ones; none reads 0.
-    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual(['Registered residents', 'Resident IDs issued', 'Digital IDs claimed']);
-    expect(text).toContain('3 more figures are not in your access.');
+    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual(['Registered residents', 'Digital IDs claimed']);
+    expect(text).toContain('4 more figures are not in your access.');
   });
 });
 
@@ -153,14 +153,19 @@ describe('DB-33 Payments overview', () => {
     const { tile, block } = await render(PaymentsOverview, PAYMENTS);
     expect(tile('Collected')).toBe('Collected ₱100 Paid, net of refunds, in range ↑ ₱100 Up ₱100 on the previous 7 days');
     expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
-    expect(tile('Failed')).toBe('Failed 1 Started in range ↑ 1 Up 1 on the previous 7 days');
-    expect(tile('Expired')).toBe('Expired 1 Started in range ↓ 2 Down 2 on the previous 7 days');
+    // GF-30: the board's "Failed or expired" card names both stored states; P-k5 is the e-wallet share.
+    expect(tile('Failed or expired')).toBe('Failed or expired 2 1 failed · 1 expired, started in range ↓ 1 Down 1 on the previous 7 days');
+    expect(tile('Paid by e-wallet')).toBe('Paid by e-wallet 80% GCash and Maya, of the amount collected');
     expect(block('Problems')).toContain('Failed 1 Expired 1 Refunded 0 Reconciliation discrepancies Not in your access');
   });
 
   it('prints pesos and counts per method, lists request references only, and words statuses as stored', async () => {
     const { block } = await render(PaymentsOverview, PAYMENTS);
-    expect(block('By method')).toContain('GCash ₱80.00 · 2 payments Maya ₱0.00 · 0 payments Onsite ₱20.00 · 1 payment');
+    // GF-32 (P-1): the stored methods with their share and change, under the stacked area.
+    expect(block('Collections by method')).toContain('GCash ₱80.00 80% 2');
+    expect(block('Collections by method')).toContain('Maya ₱0.00 0% 0');
+    expect(block('Collections by method')).toContain('Onsite ₱20.00 20% 1');
+    expect(block('Collections by method')).not.toMatch(/bank transfer/i);
     expect(block('Recent payments')).toContain('P-1');
     expect(block('Recent payments')).toContain('SAMPLE-DOK-P-1');
     expect(block('Recent payments')).toContain('Paid');
@@ -177,7 +182,7 @@ describe('DB-33 Payments overview', () => {
   it('QA2-04, QA3-P02: a block without its figures fails only itself; the others stay', async () => {
     const bad = { ...PAYMENTS, collections: ok({}), states: ok({}), pending: ok({}), reconciliation: ok({ basis: 'x', days_in_range: 7, days_reconciled: 2, matched: 4, discrepancies: 0 }) };
     const { text, block } = await render(PaymentsOverview, bad);
-    expect(block('By method')).toContain('Payment figures are not available: the figures arrived in an unexpected form; try again.');
+    expect(block('Collections by method')).toContain('Payment figures are not available: the figures arrived in an unexpected form; try again.');
     expect(block('Reconciliation')).toContain('Days reconciled 2 of 7');
     expect(text).not.toContain('Loading');
   });

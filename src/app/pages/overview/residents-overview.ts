@@ -9,6 +9,7 @@ import { toneOf } from '../../core/ui';
 import { RouterLink } from '@angular/router';
 import { previous } from '../../core/sakuna-analytics-api';
 import { days, waitDays } from '../../core/service-analytics-api';
+import { seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
 import { Funnel, LabelBars, Legend, LegendItem, LineChart, LineSeries, Lollipop, Pyramid, PyramidCell, Segment, SegmentBar, dayShort } from './charts';
 import { verifyBand } from './bands';
 import { SectionCard } from './section-cards';
@@ -66,7 +67,7 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
         caption="Pending Review and Resubmitted now, by how long they have waited" emptyText="No one is waiting for verification." [link]="queueLink()">
         @if (v(); as d) {
           <p class="big"><b>{{ formatCount(d.waiting) }}</b> {{ d.waiting === 1 ? 'resident' : 'residents' }}@if (d.oldest_waiting_days !== null) {, oldest waiting {{ wait(d.oldest_waiting_days) }}}</p>
-          <!-- GF-10 (R-4): age tiles over one stacked bar, from the server's bands (the board's Today / 1 day / 2 days or more come with GF-25). -->
+          <!-- GF-10, GF-31 (R-4): age tiles over one stacked bar in the board's bands (Today / 1 day / 2 days or more, Q-68). -->
           <ul class="ages">@for (a of ageParts(); track a.label) { <li [style.--t]="a.tone"><b>{{ formatCount(a.value) }}</b><span>{{ a.label }}</span></li> }</ul>
           <app-segment-bar name="Waiting for verification, by how long" [segments]="ageParts()" [height]="24" [inside]="true" />
           <p class="line">@for (s of statusRows(); track s.key; let last = $last) { <b>{{ s.label }}</b> {{ s.value }}{{ last ? '' : ' · ' }} }</p>
@@ -210,10 +211,18 @@ export class ResidentsOverview {
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
       toVerify.change = toVerify.state === 'ok' && !toVerify.say ? changeInWords(t.median_days, previous(a, 'verification', 'time_to_verify.median_days'), { kind: 'median', unit: 'days', words: w, n: [t.n, previous(a, 'verification', 'time_to_verify.n')] }) : null;
     }
-    const issued = kpi('issued', 'Resident IDs issued', this.ids(), { error: e, value: (d) => d.issued, link: l.ids });
     const claimed = kpi('claimed', 'Digital IDs claimed', this.ids(), { error: e, value: (d) => d.claimed, nullAs: { state: 'not_recorded', sub: 'Not recorded yet' },
       sub: (d) => 'Opened by the resident at least once' + (d.recorded_since ? ' · Recorded since ' + manilaDate(d.recorded_since) : '') + (d.not_recorded ? ' · ' + formatCount(d.not_recorded) + ' not recorded' : '') });
-    return [registered, waiting, verified, toVerify, issued, claimed];
+    // GF-30: the board's cards in its order; R-k6 is resubmissions (sent back to the resident; reasons aren't recorded).
+    const resub = kpi('resub', 'Resubmissions', this.ver(), { error: e, value: (d) => d.by_status['Resubmitted'] ?? 0, sub: () => 'Sent back to the resident, waiting again', link: l.queue });
+    const s = seriesOf(a), live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
+    if (live(registered)) { const c = this.cumulative(); registered.spark = c.length > 1 ? c : null; }
+    if (live(waiting)) { waiting.spark = sparkPoints(s, 'waiting'); waiting.change ??= weekAgoChange(s, ['waiting'], v?.waiting); }
+    if (live(verified)) verified.spark = sparkPoints(s, 'verified');
+    if (live(claimed)) { claimed.spark = sparkPoints(s, 'claimed'); claimed.change ??= weekAgoChange(s, ['claimed'], figuresOf(this.ids())?.claimed); }
+    if (live(toVerify) && !toVerify.say) toVerify.spark = sparkPoints(s, 'median_to_verify');
+    if (live(resub)) { resub.spark = sparkPoints(s, 'resubmitted'); resub.change ??= weekAgoChange(s, ['resubmitted'], v?.by_status['Resubmitted'] ?? 0); }
+    return [registered, waiting, verified, claimed, toVerify, resub];
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
@@ -310,7 +319,17 @@ export class ResidentsOverview {
   protected band(r: string) { return r === '60+' ? '60 and over' : r.replace('-', '–'); }
   // ------------------------------------------------------------ GF-09 / GF-10 chart data
   /** R-4: the server's age bands as three parts (under 1 day, 1 to 2 days, 3 days or more: the last two bands added, never split). */
+  /** GF-31 (R-s2, R-4; v0.9 GF-25, Q-68 decided): the board's bands by calendar days, when served; else the older bands added. */
   protected readonly ageParts = computed<Segment[]>(() => {
+    const byDay = (this.v() as { waiting_by_day?: { band: string; count: number }[] } | null)?.waiting_by_day;
+    if (byDay?.length) {
+      const d = (k: string) => byDay.find((x) => x.band === k)?.count ?? 0;
+      return [
+        { label: 'Today', value: d('today'), tone: 'var(--brand)' },
+        { label: '1 day', value: d('1_day'), tone: 'var(--gold)', ink: 'var(--ink)' },
+        { label: '2 days or more', value: d('2_days_or_more'), tone: 'var(--rose)' },
+      ];
+    }
     const b = (k: string) => this.v()?.waiting_by_age.find((x) => x.band === k)?.count ?? 0;
     return [
       { label: 'Under 1 day', value: b('under_1_day'), tone: 'var(--brand)' },

@@ -9,7 +9,8 @@ const servicesHave = (k: number, s: number, what: string) => (k === 1 ? '1 servi
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
 import { TrendColumns } from '../live/sakuna-charts';
-import { Histogram, Legend, LegendItem, RingGauge } from './charts';
+import { Heatmap, Histogram, Legend, LegendItem, RingGauge, dayShort } from './charts';
+import { readableData, seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
 import { Band, CLOSE_WORKING_DAYS, pickupBand, targetBand } from './bands';
 import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
@@ -28,7 +29,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
  */
 @Component({
   selector: 'app-dokyu-overview',
-  imports: [OverviewFrame, OverviewBlock, TrendColumns, StageStrip, RingGauge, Legend, Histogram],
+  imports: [OverviewFrame, OverviewBlock, TrendColumns, StageStrip, RingGauge, Legend, Histogram, Heatmap],
   template: `
     <app-overview-frame section="dokyu" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="serviceFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
       @if (rows()[0].show) {
@@ -62,8 +63,13 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
       } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
       @if (rows()[2].show) {
-      <app-overview-block heading="Requests by day" span="one" subject="Request figures" [state]="filedState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" emptyText="No requests filed in this range.">
-        @if (trend(); as t) {
+      <!-- GF-32 (D-4): the board's heatmap of the last six Monday weeks, whatever the dates above (v0.9 GF-21). -->
+      <app-overview-block heading="Requests by day" span="one" subject="Request figures" [state]="heatState()" [source]="heatSrc() ?? queue()" [error]="r.error()" (retry)="r.retry()"
+        [aside]="heat() ? 'Weeks starting Monday' : ''" [caption]="heat() ? 'Last 6 weeks; not filtered by the dates above' : ''" emptyText="No requests filed in the last 6 weeks.">
+        @if (heat(); as h) {
+          <app-heatmap name="Requests filed per day, the last 6 weeks" [rows]="h.rows" [cols]="h.cols" [cells]="h.cells" />
+          <p class="muted">{{ h.line }}</p>
+        } @else if (trend(); as t) {
           <app-trend-columns caption="Requests filed" [bucket]="t.bucket" [points]="t.points" />
           @if (filedLine()) { <p class="muted">{{ filedLine() }}</p> }
         }
@@ -71,9 +77,12 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
 
       <app-overview-block heading="How long releases take" span="two" subject="Release figures" [state]="releaseState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [caption]="workingDays"
         emptyText="Nothing was released in this range.">
-        <p class="big"><b>{{ releasedN() }}</b> {{ releasedN() === 1 ? 'release' : 'releases' }} in this range, request to Released</p>
-        <app-histogram name="How long releases take, request to Released" [buckets]="histogram()" [tones]="['var(--brand)', 'var(--brand-200)', 'var(--brand)']" [partNames]="['Within', 'Over', 'Releases']" />
-        <p class="muted">Each bar is the releases that took that many working days. The split within and over each service's own published time is not served yet.</p>
+        <span head><app-legend [items]="histLegend" /></span>
+        @if (withinShare(); as w) { <p class="big"><b>{{ w.pct }}%</b> of {{ plural(w.n, 'release', 'releases') }} with a published time were within it</p> }
+        @else { <p class="big"><b>{{ releasedN() }}</b> {{ releasedN() === 1 ? 'release' : 'releases' }} in this range, request to Released</p> }
+        <!-- GF-32 (D-5, v0.9 GF-22): each bucket split within, over or without its own service's published time; one target line only with one service chosen. -->
+        <app-histogram name="How long releases take, request to Released" [buckets]="histogram()" [tones]="histTones" [partNames]="['Within published time', 'Over published time', 'No published time']" [targetAfter]="target().after" [targetLabel]="target().label" />
+        <p class="muted">Each bar is the releases that took that many working days, split by each request's own service's published time (measured to Mark to Release).</p>
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
@@ -149,14 +158,19 @@ export class DokyuOverview {
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
       turn.change = turn.state === 'ok' && !turn.say ? changeInWords(t.median_working_days, previous(a, 'queue', tk + '.median_working_days'), { kind: 'median', unit: 'working days', words: w, n: [t.n, previous(a, 'queue', tk + '.n')] }) : null;
     }
-    const within = kpi('within', 'Within published time', this.queue(), { error: e, value: (d) => (d.within_published_time && d.within_published_time.n ? Math.round((d.within_published_time.count / d.within_published_time.n) * 100) : null),
-      format: (n) => n + '%', sub: (d) => endPoint(d.within_published_time?.basis, 'Request to Mark to Release') + ' · ' + servicesHave(d.services.filter((x) => x.target_working_days !== null).length, d.services.length, 'a published time'),
-      nullAs: { state: 'not_recorded', sub: 'No published processing times entered' } });
-    const withTime = q?.services.filter((x) => x.target_working_days !== null).length ?? 0;
-    if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'Nothing reached Mark to Release in this range for a service with a published time · ' + servicesHave(withTime, q.services.length, 'one') });
     const fees = kpi('fees', 'Fees collected', this.fees(), { error: e, value: (d) => d.net_centavos, format: (n) => pesoWhole(n), sub: () => 'Paid, net of refunds', chips: ['Test data'],
       change: figuresOf(this.fees()) ? changeInWords(figuresOf(this.fees())!.net_centavos, previous(a, 'fees', 'net_centavos'), { kind: 'peso', words: w }) : null, link: l.payments });
-    return [open, released, mtr, turn, within, fees];
+    // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time moves to the Document services card.
+    const waitReq = kpi('waitreq', 'Waiting requirements', this.queue(), { error: e, value: (d) => d.services.reduce((n, x) => n + x.open_with_flags, 0), sub: () => 'Residents asked for missing papers', link: l.queue?.('Waiting Requirements') ?? null });
+    const s = seriesOf(a), live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
+    if (live(open)) { open.spark = sparkPoints(s, 'open'); open.change ??= weekAgoChange(s, ['open'], q?.open); }
+    if (live(released)) released.spark = sparkPoints(s, 'released');
+    if (live(mtr)) { mtr.spark = sparkPoints(s, 'mark_to_release'); mtr.change ??= weekAgoChange(s, ['mark_to_release'], figuresOf(this.pickup())?.waiting); }
+    // The series is submitted to Released; drawn only when the card measures the same span.
+    if (live(turn) && !turn.say && !ready) turn.spark = sparkPoints(s, 'median_turnaround');
+    if (live(waitReq)) { waitReq.spark = sparkPoints(s, 'waiting_requirements'); waitReq.change ??= weekAgoChange(s, ['waiting_requirements'], q?.services.reduce((n, x) => n + x.open_with_flags, 0)); }
+    if (live(fees)) fees.spark = sparkPoints(s, 'fees');
+    return [open, released, mtr, turn, waitReq, fees];
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
@@ -196,12 +210,53 @@ export class DokyuOverview {
   });
   protected readonly buckets = computed(() => releaseBuckets(this.q()?.turnaround.distribution_working_days ?? []));
   /** D-5: the board's histogram from the stored distribution; the within/over split waits for GF-22, so every bar is one colour. */
-  protected readonly histogram = computed(() => this.buckets().map((b) => ({ label: b.key === '0' ? 'Same day' : b.key === '7+' ? '7+ days' : b.key + (b.key === '1' ? ' day' : ' days'), within: 0, over: 0, none: b.value })));
+  /** D-5: the stored split per bucket (v0.9); a reply without it keeps every release as "no published time", never guessed. */
+  protected readonly histogram = computed(() => {
+    const dist = (this.q()?.turnaround.distribution_working_days ?? []) as { working_days: string; count: number; within?: number; over?: number; no_target?: number }[];
+    const part = (k: string, f: 'within' | 'over' | 'no_target') => dist.filter((d) => (k === '7+' ? d.working_days.endsWith('+') || Number(d.working_days) >= 7 : d.working_days === k)).reduce((n, d) => n + (f === 'no_target' ? d.no_target ?? (d.within === undefined ? d.count : 0) : d[f] ?? 0), 0);
+    return this.buckets().map((b) => ({ label: b.key === '0' ? 'Same day' : b.key === '7+' ? '7+ days' : b.key + (b.key === '1' ? ' day' : ' days'), within: part(b.key, 'within'), over: part(b.key, 'over'), none: part(b.key, 'no_target') }));
+  });
+  protected readonly histTones: [string, string, string] = ['var(--brand)', 'var(--brand-200)', 'var(--slate)'];
+  protected readonly histLegend: LegendItem[] = [{ label: 'Within published time', tone: 'var(--brand)' }, { label: 'Over', tone: 'var(--brand-200)' }, { label: 'No published time', tone: 'var(--slate)' }];
+  protected readonly withinShare = computed(() => { const h = this.histogram(), w = h.reduce((n, b) => n + b.within, 0), o = h.reduce((n, b) => n + b.over, 0); return w + o ? { pct: Math.round((w / (w + o)) * 100), n: w + o } : null; });
+  /** One target line, only with one service chosen and its published time inside the buckets drawn. */
+  protected readonly target = computed(() => {
+    const f = this.ctl.filters().section, s = f ? this.q()?.services.find((x) => x.service_key === f) : null, t = s?.target_working_days ?? null;
+    return t !== null && t >= 0 && t < 7 ? { after: t, label: t + ' working-day published time' } : { after: -1, label: '' };
+  });
+  protected readonly plural = plural;
+  /** D-4 */
+  protected readonly heatSrc = computed(() => (seriesOf(this.r.data())?.filed_by_weekday_week ?? null) as never);
+  protected readonly heat = computed(() => {
+    const h = readableData(seriesOf(this.r.data())?.filed_by_weekday_week);
+    if (!h) return null;
+    const cells = h.weekdays.map((_, wd) => h.weeks.map((w) => w.days.find((d) => d.weekday === wd + 1)?.count ?? null));
+    const all = h.weeks.flatMap((w) => w.days), sum = all.reduce((n, d) => n + (d.count ?? 0), 0);
+    const top = all.reduce<{ date: string; count: number | null } | null>((m, d) => ((d.count ?? -1) > (m?.count ?? -1) ? d : m), null);
+    return { rows: h.weekdays, cols: h.weeks.map((w) => dayShort(w.start)), cells,
+      line: plural(sum, 'request', 'requests') + ' filed in the last 6 weeks' + (top && top.count ? '; the busiest day was ' + dayShort(top.date) + ' (' + top.count + ').' : '.') };
+  });
+  readonly heatState = computed(() => {
+    const src = seriesOf(this.r.data())?.filed_by_weekday_week;
+    if (!src) return this.filedState();
+    const h = this.heat();
+    return src.status === 'denied' ? 'denied' : !h ? 'unavailable' : h.cells.flat().every((v) => !v) ? 'empty' : src.status === 'partial' ? 'partial' : 'ok';
+  });
   protected readonly releasedN = computed(() => this.q()?.released_in_range ?? 0);
   protected readonly pk = computed(() => figuresOf(this.pickup()));
   /** D-3 (Q-68): the days-waiting pill bands. */
   protected band(days: number) { return pickupBand(days); }
   protected readonly bandLegend: LegendItem[] = [{ label: 'Within', tone: 'var(--green)' }, { label: 'Close (over by ' + CLOSE_WORKING_DAYS + ' working day or less)', tone: 'var(--gold)' }, { label: 'Over', tone: 'var(--rose)' }];
+  /** The share within published time (Q-48), shown on the Document services card now that D-k5 is Waiting requirements. */
+  private readonly withinTile = computed<Kpi>(() => {
+    const e = this.r.error() ? 'x' : '', q = this.q();
+    const within = kpi('within', 'Within published time', this.queue(), { error: e, value: (d) => (d.within_published_time && d.within_published_time.n ? Math.round((d.within_published_time.count / d.within_published_time.n) * 100) : null),
+      format: (n) => n + '%', sub: (d) => endPoint(d.within_published_time?.basis, 'Request to Mark to Release') + ' · ' + servicesHave(d.services.filter((x) => x.target_working_days !== null).length, d.services.length, 'a published time'),
+      nullAs: { state: 'not_recorded', sub: 'No published processing times entered' } });
+    const withTime = q?.services.filter((x) => x.target_working_days !== null).length ?? 0;
+    if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'Nothing reached Mark to Release in this range for a service with a published time · ' + servicesHave(withTime, q.services.length, 'one') });
+    return within;
+  });
   protected readonly queueAside = computed(() => { const q = this.q(); return q ? formatCount(q.open) + ' open · stages from the app\'s status list' : ''; });
   // GF-03 (D-s1 to D-s3): the board's section cards, each only for a page the person can open.
   protected readonly sections = computed<SectionCard[]>(() => {
@@ -215,20 +270,22 @@ export class DokyuOverview {
       const sv = q ? [...q.services].sort((a, b) => b.open - a.open) : [];
       const over = sv.map((x, i) => (this.row(x).band?.word === 'Over' ? i : -1)).filter((i) => i >= 0);
       const withTime = sv.filter((x) => x.target_working_days !== null).length;
+      const wt = this.withinTile(), within = wt && (wt.state === 'ok' || wt.state === 'partial') ? (wt.value ? wt.value + ' within their published time' : wt.say ?? '') : '';
       out.push({ key: 'services', title: 'Document services', icon: 'layout', path: '/dokyu/services-catalogue', value: q ? formatCount(sv.length) : '',
-        sub: !q ? '' : !withTime ? 'No published times entered' : over.length === 1 ? '1 service misses its published time' : over.length + ' services miss their published time',
+        sub: !q ? '' : !withTime ? 'No published times entered' : [within, over.length === 1 ? '1 service misses its published time' : over.length + ' services miss their published time'].filter(Boolean).join(' · '),
         mini: q ? { kind: 'columns', values: sv.slice(0, 12).map((x) => x.open), highlight: over.filter((i) => i < 12) } : null });
     }
     if (canOpenSub(me, 'dokyu', 'release-and-pickup')) {
-      // D-s3's sparkline needs releases per day (GF-20); until then the card has its figures and no line.
+      // GF-31 (D-s3): releases per day, from the released card's series.
+      const rel = sparkPoints(seriesOf(this.r.data()), 'released');
       out.push({ key: 'releases', title: 'Releases', icon: 'box', path: '/dokyu/release-and-pickup', value: p ? formatCount(p.waiting) : '', say: p ? '' : this.pickupState() === 'denied' ? 'Not in your access' : '',
-        sub: p ? 'Mark to Release' + (q ? ' · ' + formatCount(q.released_in_range) + ' released in this range' : '') : '' });
+        sub: p ? 'Mark to Release' + (q ? ' · ' + formatCount(q.released_in_range) + ' released in this range' : '') : '', mini: rel ? { kind: 'spark', points: rel, tone: 'var(--brand)' } : null });
     }
     return out;
   });
   /** UX-20: desktop rows; a row whose every block is denied folds into one line. */
   protected readonly rows = computed(() => rowRuns([[rowBlock(this.queueState(), 'Where open requests are', this.queue())], [rowBlock(this.serviceState(), 'How each document service is doing', this.queue()), rowBlock(this.pickupState(), 'Mark to Release, waiting for pickup', this.pickup())],
-    [rowBlock(this.filedState(), 'Requests by day', this.queue()), rowBlock(this.releaseState(), 'How long releases take', this.queue())]]));
+    [rowBlock(this.heatState(), 'Requests by day', this.heatSrc() ?? this.queue()), rowBlock(this.releaseState(), 'How long releases take', this.queue())]]));
   /** UX-23 */
   protected readonly filedLine = computed(() => { const t = this.trend(); return t ? seriesLine(t.points, ['request filed', 'requests filed'], t.bucket) : ''; });
 }

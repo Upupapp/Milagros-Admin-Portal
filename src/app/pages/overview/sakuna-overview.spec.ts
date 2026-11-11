@@ -108,6 +108,21 @@ describe('DB-13 Sakuna overview', () => {
     expect(tile('SOS in range')).toContain('6 App and staff reports ↑ 4 Up 4 on the previous 7 days');
   });
 
+  it('GF-30, GF-33 (v0.9): each card daily series, and report to responding as the third response tile', async () => {
+    const pts = (v: (number | null)[]) => v.map((value, i) => ({ date: '2026-11-0' + (5 + i), value }));
+    const series = { bucket: 'day', today: '2026-11-11', min_n: 5, cards: {
+      active: ok({ card: 'S-k1', kind: 'end_of_day', unit: 'cases', basis: 'x', points: pts([2, 3, 4]), value_7d_ago: 1, value_30d_ago: null, null_reasons: [] }),
+      sos: ok({ card: 'S-k2', kind: 'per_day', unit: 'reports', basis: 'x', points: pts([1, null, 5]), value_7d_ago: null, value_30d_ago: null, null_reasons: ['AFTER_TODAY'] }),
+    } };
+    const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, timings: { to_first_dispatch: timing(12, 28), to_first_responding: timing(9, 41) } } };
+    const { el, block } = await render({ incidents: { ...INCIDENTS, series, command: cmd, legacy: { ...INCIDENTS.legacy, data: { ...INCIDENTS.legacy.data, open_now: 0 } } } });
+    const tile = (l: string) => Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
+    expect(tile('SOS in range').querySelector('app-sparkline svg')?.querySelectorAll('path[fill="none"]').length).toBe(2); // the null day is a gap
+    expect(tile('Active incidents').querySelector('app-sparkline svg')).not.toBeNull();
+    expect(tile('Capacity left').querySelector('app-sparkline svg')).toBeNull();
+    expect(block('Response times')).toContain('Report to responding, median 41 min');
+  });
+
   it('uses one dispatch definition, with n, and calls a faster median faster', async () => {
     const { tile, block } = await render();
     expect(tile('Median time to dispatch')).toBe('Median time to dispatch 28 min Report to first dispatch · n=12 ↓ 6 min 6 min faster than the previous 7 days');

@@ -7,6 +7,7 @@ import {
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
 import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort } from './charts';
+import { seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { ApiClient } from '../../core/api-client';
@@ -134,10 +135,11 @@ const SECTION_ICON: Record<string, string> = {
       @if (rows()[4].show) {
       <app-overview-block heading="Response times" span="two" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
         caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times"
-        footnote="Each row has its own scale. Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the time to dispatch above.">
+        footnote="Each row has its own scale. Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the times above.">
         <span head><app-legend [items]="timeLegend" /></span>
         <dl class="kv stats">
           <div><dt>Report to dispatch, median</dt><dd>{{ dispatchTile() }}</dd></div>
+          <div><dt>Report to responding, median</dt><dd>{{ respondTile() }}</dd></div>
           <div><dt>Cases with recorded times</dt><dd>{{ timedCases() }}</dd></div>
         </dl>
         <app-dumbbell [rows]="stepRows()" />
@@ -330,6 +332,17 @@ export class SakunaOverview {
           kind: 'median', unit: 'min', words: w, n: [t.n, previous(i, 'command', 'timings.to_first_dispatch.n')] }) : null;
       }
     }
+    // GF-30 (v0.9 §6.2): each card's own daily series. Active is drawn only when the card is command cases alone (the
+    // older app has no history); SOS is the command count the card shows; capacity left has no stored history.
+    const si = seriesOf(i), sc = seriesOf(this.cen.data()), sv = seriesOf(this.adv.data());
+    const live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
+    const commandOnly = !!c && (!l || (l.open_now ?? 0) === 0);
+    if (live(active) && commandOnly && cNow !== null) { active.spark = sparkPoints(si, 'active'); active.change ??= weekAgoChange(si, ['active'], cNow); }
+    if (live(sos)) sos.spark = sparkPoints(si, 'sos');
+    if (live(people)) { people.spark = sparkPoints(sc, 'present'); people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people); }
+    const advKeys = [am ? 'in_effect' : '', al ? 'legacy_in_effect' : ''].filter(Boolean);
+    if (live(inEffect) && advKeys.length) { inEffect.spark = sparkPoints(sv, ...advKeys); inEffect.change ??= weekAgoChange(sv, advKeys, (am?.in_effect_now ?? 0) + (al?.in_effect_now ?? 0)); }
+    if (live(dispatch) && !dispatch.say) dispatch.spark = sparkPoints(si, 'median_to_dispatch');
     return [active, sos, people, capacity, inEffect, dispatch];
   });
 
@@ -471,6 +484,8 @@ export class SakunaOverview {
   protected readonly timeLegend: LegendItem[] = [{ label: 'Median', tone: 'var(--brand)', kind: 'dot' }, { label: '90th percentile', tone: 'var(--gold-600)', kind: 'ring' }];
   private readonly dispatchT = computed(() => this.c()?.timings['to_first_dispatch'] as Timing | undefined);
   protected readonly dispatchTile = computed(() => { const t = this.dispatchT(); return !t ? 'Not available' : t.n < 5 || t.median_minutes === null ? 'Too few cases' : duration(t.median_minutes); });
+  /** GF-33 (v0.9 GF-24): receipt to the first server-recorded Responding, the same rules as dispatch. */
+  protected readonly respondTile = computed(() => { const t = this.c()?.timings['to_first_responding'] as Timing | undefined; return !t ? 'Not available' : t.n < 5 || t.median_minutes === null ? 'Too few cases' : duration(t.median_minutes); });
   protected readonly timedCases = computed(() => { const t = this.dispatchT(); return t ? formatCount(t.n) : 'Not available'; });
   protected readonly stepRows = computed(() => (this.c()?.step_timings ?? []).map((s: StepTiming) => {
     const ok = s.median_minutes !== null && s.p90_minutes !== null && s.n >= (this.c()?.step_timings_min_n ?? 5);
@@ -534,7 +549,17 @@ export class SakunaOverview {
         if (!d) return {};
         return { value: formatCount(d.barangays_assessed) + ' of ' + formatCount(d.barangays_in_scope), sub: 'Barangays have reported damage', mini: { kind: 'progress', share: d.barangays_in_scope ? d.barangays_assessed / d.barangays_in_scope : 0, tone: 'var(--gold)' } };
       }
-      // S-s5, S-s8: the server doesn't count these yet (GF-26); the card opens the page, with no figure.
+      // GF-31 (v0.9 GF-26): barangays with a current preparedness assessment, and situation reports per day.
+      case 'barangay-preparedness': {
+        const p = figuresOf(sourceFrom(this.sum, (x) => (x as { preparedness?: Source<{ barangays_in_scope: number; current: number }> }).preparedness));
+        if (!p) return {};
+        return { value: formatCount(p.current) + ' of ' + formatCount(p.barangays_in_scope), sub: 'Barangays assessed so far', mini: { kind: 'progress', share: p.barangays_in_scope ? p.current / p.barangays_in_scope : 0, tone: 'var(--brand)' } };
+      }
+      case 'reports-and-executive': {
+        const r = figuresOf(sourceFrom(this.sum, (x) => (x as { situation_reports?: Source<{ total: number; points: { start: string; count: number }[] }> }).situation_reports));
+        if (!r) return {};
+        return { value: formatCount(r.total), sub: r.total === 1 ? 'Situation report in this range' : 'Situation reports in this range', mini: { kind: 'columns', values: r.points.slice(-7).map((x) => x.count), highlight: 'last' } };
+      }
       default: return {};
     }
   }

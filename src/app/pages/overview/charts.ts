@@ -562,11 +562,13 @@ export class LineChart {
   readonly name = input('');
   /** How the table's first column is headed ("Day", "Week ending", "Month"). */
   readonly bucket = input('Day');
+  /** The scale's top when every value is 0, so an empty frame keeps readable labels (₱ in centavos, for example). */
+  readonly emptyMax = input(0);
   protected readonly seriesNames = computed(() => this.series().map((s) => s.name));
   protected readonly g = computed(() => {
     const W = Math.max(120, this.width()), H = this.height(), padL = 44, padR = 12, padT = 16, padB = 26, plotH = H - padT - padB, plotW = W - padL - padR;
     const vals = this.series().flatMap((s) => s.values.filter((v): v is number => v !== null));
-    const tv = this.zero() ? niceTicks(Math.max(0, ...vals), this.ticks()) : niceRange(vals.length ? Math.min(...vals) : 0, vals.length ? Math.max(...vals) : 0, this.ticks());
+    const tv = this.zero() ? niceTicks(Math.max(0, ...vals) || this.emptyMax(), this.ticks()) : niceRange(vals.length ? Math.min(...vals) : 0, vals.length ? Math.max(...vals) : 0, this.ticks());
     const lo = tv[0], hi = tv[tv.length - 1], span = hi - lo || 1;
     const n = Math.max(1, this.labels().length, ...this.series().map((s) => s.values.length));
     const xs = Array.from({ length: n }, (_, i) => (n === 1 ? padL + plotW / 2 : padL + (i * plotW) / (n - 1)));
@@ -725,7 +727,7 @@ export class Histogram {
     .ch { font-size: var(--fs-xs); color: var(--muted); text-align: center; white-space: nowrap; } .rh { font-size: var(--fs-xs); color: var(--muted); display: flex; align-items: center; }
     .cell { height: 30px; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; }
     .cell.none { border: 1px dashed var(--line); background: var(--white); }
-    .key { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); margin: 0; } .k { width: 18px; height: 12px; border-radius: 3px; }
+    .key { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); margin: 0; } .key .k { flex: none; display: inline-block; width: 18px; height: 12px; border-radius: 3px; }
   `,
 })
 export class Heatmap {

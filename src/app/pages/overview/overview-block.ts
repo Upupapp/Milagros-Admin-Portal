@@ -59,7 +59,9 @@ let nextId = 0;
     .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .say { font-size: var(--fs-sm); color: var(--text); }
     .body.empty { position: relative; min-height: calc(var(--s-8) * 2); }
-    .over { position: absolute; inset: 0; z-index: 1; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - var(--s-6)); padding: var(--s-2) var(--s-4); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); text-align: center; }
+    /* The sentence sits over the chart's plot when the block draws one; over lists and tiles it leads the frame instead, so nothing is hidden. */
+    .over { order: -1; align-self: center; width: fit-content; max-width: calc(100% - var(--s-6)); margin: 0; padding: var(--s-2) var(--s-4); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); text-align: center; pointer-events: none; }
+    .body.empty:has(svg[role="img"]) > .over { position: absolute; inset: 0; z-index: 1; margin: auto; height: fit-content; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .open { align-self: flex-start; font-size: var(--fs-sm); margin-top: auto; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }

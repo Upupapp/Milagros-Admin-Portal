@@ -7,8 +7,8 @@ import { PaymentRow, PeopleAnalyticsApi, paymentWord } from '../../core/people-a
 import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso, requestTone } from '../../core/services-api';
-import { BarList } from '../live/sakuna-charts';
-import { Legend, LegendItem, PairedBars, SemiGauge } from './charts';
+import { Legend, LegendItem, PairedBars, SemiGauge, StackedArea, dayShort } from './charts';
+import { readableData, seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
 import { SectionCard } from './section-cards';
 import { daysIn, shiftDay, rangeText } from '../../core/overview';
 import { OverviewBlock } from './overview-block';
@@ -26,13 +26,22 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
  */
 @Component({
   selector: 'app-payments-overview',
-  imports: [OverviewFrame, OverviewBlock, BarList, RouterLink, PairedBars, Legend, SemiGauge],
+  imports: [OverviewFrame, OverviewBlock, RouterLink, PairedBars, Legend, SemiGauge, StackedArea],
   template: `
     <app-overview-frame section="payments" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter" [sections]="sections()">
       @if (rows()[0].show) {
-      <app-overview-block heading="By method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
+      <!-- GF-32 (P-1, v0.9 GF-26): the board's stacked area per day with the stored methods (no bank transfer, Q-20), then its table. -->
+      <app-overview-block heading="Collections by method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
         caption="Paid in this range, net of refunds" emptyText="No payments in this range.">
-        <app-bar-list caption="Collected" unit="net" [rows]="methodRows()" [limit]="3" />
+        <span head><app-legend [items]="methodLegend()" /></span>
+        @if (methodArea(); as m) { <app-stacked-area name="Collected per day by method" [layers]="m.layers" [labels]="m.labels" [yFormat]="pesoAxis" [valueFormat]="pesoShort" /> }
+        <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Collections by method table; scroll sideways for every column"><table class="as-cards">
+          <thead><tr><th>Method</th><th>This range</th><th>Share</th><th>Payments</th><th>Change</th></tr></thead>
+          <tbody>@for (m of methodTable(); track m.method) {
+            <tr><td><span class="sw" [style.background]="m.tone" aria-hidden="true"></span> {{ m.method }}</td><td data-label="This range">{{ m.net }}</td><td data-label="Share">{{ m.share }}</td><td data-label="Payments">{{ m.payments }}</td>
+              <td data-label="Change">@if (m.change; as c) { <span [class]="'dchip ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> } @else { <span class="muted">No earlier figure</span> }</td></tr>
+          }</tbody>
+        </table></div>
       </app-overview-block>
 
       <!-- GF-11 (P-2): the board's paired bars per service, this range against the one before (read with the same filters). -->
@@ -101,6 +110,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
     .probs li { display: flex; border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
     .prob { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); color: var(--ink); text-decoration: none; } a.prob span { color: var(--brand-700); text-decoration: underline; } a.prob:hover { background: var(--brand-wash); }
     .probs b { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; }
     .gauges { display: flex; flex-wrap: wrap; justify-content: space-around; gap: var(--s-4); } .gauges figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; min-width: 9rem; }
     .gauges figcaption { display: flex; flex-direction: column; font-size: var(--fs-sm); } .gauges figcaption b { font-weight: 500; } .gauges .muted { font-size: var(--fs-xs); }
     .disc { justify-content: center; } .dn { font-size: var(--fs-4xl); font-weight: 600; color: var(--gold-800); line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -169,16 +179,26 @@ export class PaymentsOverview {
     const a = this.r.data(), w = this.ctl.words(), e = this.r.error() ? 'x' : '', l = this.links();
     const c = figuresOf(this.coll()), s = figuresOf(this.states());
     const ch = (v: number | undefined, block: string, path: string, kind: 'count' | 'peso' = 'count') => (v === undefined ? null : changeInWords(v, previous(a, block, path), { kind, words: w }));
-    return [
+    // GF-30: the board's six cards. P-k4 "Failed or expired" names both stored states; P-k5 is the e-wallet share (GCash and Maya).
+    const pf = previous(a, 'states', 'problems.failed'), pe = previous(a, 'states', 'problems.expired');
+    const failed = kpi('failed', 'Failed or expired', this.states(), { error: e, value: (d) => d.problems.failed + d.problems.expired, sub: (d) => formatCount(d.problems.failed) + ' failed · ' + formatCount(d.problems.expired) + ' expired, started in range',
+      change: s && pf !== null && pe !== null ? changeInWords(s.problems.failed + s.problems.expired, pf + pe, { kind: 'count', words: w }) : null, link: l.tx?.('failed') ?? null });
+    const ewallet = kpi('ewallet', 'Paid by e-wallet', this.coll(), { error: e, value: (d) => (d.e_wallet_share && d.e_wallet_share.of_net_centavos ? Math.round((d.e_wallet_share.e_wallet_net_centavos / d.e_wallet_share.of_net_centavos) * 100) : null),
+      format: (n) => n + '%', sub: () => 'GCash and Maya, of the amount collected', nullAs: { state: 'not_recorded', sub: 'Nothing collected in this range' } });
+    const out = [
       kpi('collected', 'Collected', this.coll(), { error: e, value: (d) => d.net_centavos, format: pesoWhole, sub: () => 'Paid, net of refunds, in range', change: ch(c?.net_centavos, 'collections', 'net_centavos', 'peso'), link: l.tx?.('paid') ?? null }),
       kpi('payments', 'Payments', this.coll(), { error: e, value: (d) => d.payments, sub: () => 'Paid in range', change: ch(c?.payments, 'collections', 'payments'), link: l.tx?.('paid') ?? null }),
       kpi('pending', 'Pending', this.pend(), { error: e, value: (d) => d.pending, sub: () => 'Checkout started, not yet paid', link: l.tx ? { path: '/payments/transactions', query: { status: 'pending', ...(this.ctl.filters().barangay ? { barangay: this.ctl.filters().barangay } : {}) } } : null }),
-      kpi('failed', 'Failed', this.states(), { error: e, value: (d) => d.problems.failed, sub: () => 'Started in range', change: ch(s?.problems.failed, 'states', 'problems.failed'), link: l.tx?.('failed') ?? null }),
-      kpi('expired', 'Expired', this.states(), { error: e, value: (d) => d.problems.expired, sub: () => 'Started in range', change: ch(s?.problems.expired, 'states', 'problems.expired'), link: l.tx?.('expired') ?? null }),
+      failed, ewallet,
       // P-k6, Kim-approved mock-up 1b: the share of payments checked on reconciled days that matched the provider's records,
-      // the same basis as the Reconciliation gauge (no deposit step is stored, Q-20). The sparkline waits for GF-20.
+      // the same basis as the Reconciliation gauge (no deposit step is stored, Q-20).
       this.matchedTile(l.recon),
     ];
+    const sr = seriesOf(a), keys = ['collected', 'payments', 'pending', 'failed_or_expired', 'e_wallet_share'];
+    out.forEach((k, i) => { if (i < keys.length && (k.state === 'ok' || k.state === 'partial') && !k.say) k.spark = sparkPoints(sr, keys[i]); });
+    if (out[2].state === 'ok' || out[2].state === 'partial') out[2].change ??= weekAgoChange(sr, ['pending'], figuresOf(this.pend())?.pending);
+    // P-k6's sparkline is not drawn: the served daily share (matched ÷ collected) is not the card's basis (matched ÷ checked).
+    return out;
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
@@ -195,11 +215,7 @@ export class PaymentsOverview {
       { label: 'Reconciliation discrepancies', value: rc ? formatCount(rc.discrepancies) : rs === 'denied' ? 'Not in your access' : this.recon()?.reasons.includes('NOT_BY_METHOD') ? 'Not by method' : 'Not available', link: rc ? l.recon : null },
     ];
   });
-  protected readonly methodRows = computed(() => {
-    const by = figuresOf(this.coll())?.by_method ?? [];
-    return METHODS.map((m) => by.find((x) => x.method === m) ?? { method: m, payments: 0, net_centavos: 0 })
-      .map((x) => ({ key: x.method, label: x.method, value: x.net_centavos, text: peso(x.net_centavos) + ' · ' + plural(x.payments, 'payment', 'payments') }));
-  });
+
   protected readonly serviceRows = computed(() => {
     const rows = [...(figuresOf(this.coll())?.by_service ?? [])].sort((x, y) => y.net_centavos - x.net_centavos || x.item.localeCompare(y.item));
     const top = rows.slice(0, 7).map((x) => ({ key: x.item, label: x.item, value: x.net_centavos, text: peso(x.net_centavos) }));
@@ -211,6 +227,25 @@ export class PaymentsOverview {
   protected readonly pendingRows = computed((): PaymentRow[] => (figuresOf(this.pend())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
   protected date = manilaDate;
   protected readonly formatCount = formatCount;
+  // ------------------------------------------------------------ GF-32 (P-1)
+  private readonly METHOD_TONE: Record<string, string> = { GCash: 'var(--brand-700)', Maya: 'var(--brand-300)', Onsite: 'var(--gold)' };
+  protected readonly pesoAxis = (c: number) => (c >= 100_000 ? '₱' + (c / 100_000).toLocaleString('en-PH', { maximumFractionDigits: 1 }) + 'k' : '₱' + Math.round(c / 100));
+  protected readonly pesoShort = this.pesoAxis;
+  protected readonly methodArea = computed(() => {
+    const m = readableData(seriesOf(this.r.data())?.net_by_method_by_day);
+    if (!m) return null;
+    return { labels: m.points.map((p) => dayShort(String(p.date))), layers: m.methods.map((k) => ({ name: k, tone: this.METHOD_TONE[k] ?? 'var(--slate)', values: m.points.map((p) => Number(p[k] ?? 0)) })) };
+  });
+  protected readonly methodTable = computed(() => {
+    const c = figuresOf(this.coll()), a = this.r.data(), tot = c?.net_centavos ?? 0;
+    return METHODS.map((m) => {
+      const x = c?.by_method.find((y) => y.method === m) ?? { method: m, payments: 0, net_centavos: 0 };
+      const ch = changeInWords(x.net_centavos, previous(a, 'collections', 'by_method.' + m + '.net_centavos'), { kind: 'peso', words: this.ctl.words() });
+      return { method: m, tone: this.METHOD_TONE[m], net: peso(x.net_centavos), share: tot ? Math.round((x.net_centavos / tot) * 100) + '%' : '0%', payments: formatCount(x.payments),
+        change: ch ? { arrow: ch.arrow === '▲' ? '↑' : ch.arrow === '▼' ? '↓' : '=', short: ch.short ?? '', words: ch.text, tone: ch.arrow === '▲' ? 'green' : ch.arrow === '▼' ? 'rose' : 'muted' } : null };
+    });
+  });
+  protected readonly methodLegend = computed<LegendItem[]>(() => this.methodTable().map((m) => ({ label: m.method + ' · ' + m.share, tone: m.tone })));
   /** P-k6: matched ÷ (matched + discrepancies) on reconciled days; with no reconciled day there is no share at all. */
   private matchedTile(link: Kpi['link']): Kpi {
     const label = "Matched with provider's records";
@@ -261,8 +296,10 @@ export class PaymentsOverview {
   protected readonly sections = computed<SectionCard[]>(() => {
     const me = this.access.current(), c = this.c(), out: SectionCard[] = [];
     if (canOpenSub(me, 'payments', 'transactions')) {
-      // P-s1's columns need payments per day (GF-20/GF-26); until then the card has its figure and no columns.
-      out.push({ key: 'tx', title: 'Transactions', icon: 'card', path: '/payments/transactions', value: c ? formatCount(c.payments) : '', say: !c && this.collectState() === 'denied' ? 'Not in your access' : '', sub: c ? 'Payments in this range' : '', chips: ['Test'] });
+      // GF-31 (P-s1): payments per day, the busiest day darker.
+      const pp = sparkPoints(seriesOf(this.r.data()), 'payments');
+      out.push({ key: 'tx', title: 'Transactions', icon: 'card', path: '/payments/transactions', value: c ? formatCount(c.payments) : '', say: !c && this.collectState() === 'denied' ? 'Not in your access' : '', sub: c ? 'Payments in this range' : '', chips: ['Test'],
+        mini: pp ? { kind: 'columns', values: pp.slice(-7).map((v) => v ?? 0) } : null });
     }
     // P-s2, Kim-approved substitute 2: the ring shows days reconciled with the provider, with the discrepancy count (no treasury step, Q-20).
     if (canOpenSub(me, 'payments', 'reconciliation')) {
@@ -280,7 +317,7 @@ export class PaymentsOverview {
     return out;
   });
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[rowBlock(this.collectState(), 'By method', this.coll()), rowBlock(this.collectState(), 'This range against the one before', this.coll())],
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.collectState(), 'Collections by method', this.coll()), rowBlock(this.collectState(), 'This range against the one before', this.coll())],
     [rowBlock(this.recentState(), 'Recent payments', this.coll()), rowBlock(this.reconState(), 'Reconciliation', this.recon())],
     [rowBlock(this.pendingState(), 'Pending, oldest first', this.pend()), rowBlock(this.problemState(), 'Problems', this.states())]]));
 }
