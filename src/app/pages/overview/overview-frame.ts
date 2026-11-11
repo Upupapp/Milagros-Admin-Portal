@@ -9,10 +9,28 @@ import {
 import { sakunaEntries } from '../../core/sakuna-groups';
 import { refreshEvery } from '../live/live-refresh';
 import { PageFrame } from '../page-frame';
+import { Icon } from '../../core/ui';
 import { OverviewController, rangeWords } from './overview-controller';
 import { OverviewExport } from './overview-export';
 
 export interface SectionFilter { label: string; all: string; options: { value: string; label: string }[] }
+
+/**
+ * Kim's boards: each key figure's tinted icon tile, in the boards' tone map (brand, gold, blue, rose, green, slate). The
+ * tile is decorative; the label says what the figure is, so no meaning rests on the colour.
+ */
+const LOOK: Record<string, { icon: string; tone: string }> = {
+  'sakuna:active': { icon: 'alert', tone: 'tone-rose' }, 'sakuna:sos': { icon: 'bell', tone: 'tone-rose' }, 'sakuna:people': { icon: 'users', tone: 'tone-brand-soft' },
+  'sakuna:capacity': { icon: 'home', tone: 'tone-gold' }, 'sakuna:adv': { icon: 'megaphone', tone: 'tone-gold' }, 'sakuna:dispatch': { icon: 'clock', tone: 'tone-brand-soft' },
+  'tulong:open': { icon: 'heart', tone: 'tone-brand-soft' }, 'tulong:decided': { icon: 'check', tone: 'tone-green' }, 'tulong:cash': { icon: 'box', tone: 'tone-green' },
+  'tulong:budget': { icon: 'peso', tone: 'tone-brand-soft' }, 'tulong:decide': { icon: 'clock', tone: 'tone-brand-soft' }, 'tulong:waiting': { icon: 'box', tone: 'tone-gold' },
+  'dokyu:open': { icon: 'doc', tone: 'tone-brand-soft' }, 'dokyu:released': { icon: 'box', tone: 'tone-green' }, 'dokyu:mtr': { icon: 'box', tone: 'tone-gold' },
+  'dokyu:turn': { icon: 'clock', tone: 'tone-brand-soft' }, 'dokyu:within': { icon: 'calendar', tone: 'tone-brand-soft' }, 'dokyu:fees': { icon: 'peso', tone: 'tone-brand-soft' },
+  'residents:registered': { icon: 'users', tone: 'tone-brand-soft' }, 'residents:waiting': { icon: 'clock', tone: 'tone-gold' }, 'residents:verified': { icon: 'check', tone: 'tone-green' },
+  'residents:time': { icon: 'clock', tone: 'tone-brand-soft' }, 'residents:issued': { icon: 'id', tone: 'tone-brand-soft' }, 'residents:claimed': { icon: 'id', tone: 'tone-brand-soft' },
+  'payments:collected': { icon: 'peso', tone: 'tone-brand-soft' }, 'payments:payments': { icon: 'card', tone: 'tone-brand-soft' }, 'payments:pending': { icon: 'clock', tone: 'tone-gold' },
+  'payments:failed': { icon: 'x', tone: 'tone-rose' }, 'payments:expired': { icon: 'clock', tone: 'tone-slate' }, 'payments:refunded': { icon: 'back', tone: 'tone-slate' },
+};
 
 /**
  * The shared frame of a section overview (OVERVIEW-SPEC §1, DB-01): banner with the template summary and Export, the
@@ -21,7 +39,7 @@ export interface SectionFilter { label: string; all: string; options: { value: s
  */
 @Component({
   selector: 'app-overview-frame',
-  imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport],
+  imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport, Icon],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
       [action]="canExport() ? 'Export' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
@@ -81,7 +99,7 @@ export interface SectionFilter { label: string; all: string; options: { value: s
     }
     @if (foldedKpis()) { <p class="muted">{{ foldedKpis() }}</p> }
     <ng-template #tile let-k>
-      <span class="lab">{{ k.label }}@for (c of k.chips ?? []; track c) { <span class="pill plain tone-slate">{{ c }}</span> }@if (k.state === 'partial') { <span class="pill tone-gold">Partial data</span> }</span>
+      <span class="lab">@if (look(k); as o) { <span [class]="'kpi-ico ' + o.tone" aria-hidden="true"><app-icon [name]="o.icon" [size]="17" /></span> }<span class="name">{{ k.label }}</span>@for (c of k.chips ?? []; track c) { <span class="pill plain tone-slate">{{ c }}</span> }@if (k.state === 'partial') { <span class="pill tone-gold">Partial data</span> }</span>
       @switch (k.state) {
         @case ('ok') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
         @case ('partial') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
@@ -116,9 +134,9 @@ export interface SectionFilter { label: string; all: string; options: { value: s
     .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }
-    .tile { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink); text-decoration: none; min-width: 0; }
-    .lab { font-size: var(--fs-sm); color: var(--slate); display: flex; align-items: center; gap: var(--s-1); overflow-wrap: anywhere; } .lab .pill { margin-left: auto; flex: none; }
-    .val { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .tile { display: flex; flex-direction: column; gap: calc(var(--s-1) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); color: var(--ink); text-decoration: none; min-width: 0; }
+    .lab { font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: var(--s-2) calc(var(--s-2) + var(--s-0)); min-height: calc(var(--s-7) + var(--s-0)); line-height: 1.3; flex-wrap: wrap; } .lab .pill { margin-left: auto; flex: none; } .lab .name { flex: 1 1 5rem; min-width: 0; overflow-wrap: break-word; }
+    .val { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.7px; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .unit { margin-left: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
     .say { font-size: var(--fs-sm); color: var(--text); }
     .sub, .chg { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; } .chg.green { color: var(--green); } .chg.rose { color: var(--rose); }
@@ -129,6 +147,7 @@ export interface SectionFilter { label: string; all: string; options: { value: s
   `,
 })
 export class OverviewFrame {
+  protected look(k: Kpi) { return LOOK[this.section() + ':' + k.key] ?? null; }
   private readonly access = inject(AccessService);
   private readonly host = inject(ElementRef<HTMLElement>);
   readonly section = input.required<OverviewSection>();

@@ -120,7 +120,7 @@ export class BarList {
     .trend .col.two { fill: var(--gold-600); }
     .legend2 { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-size: var(--fs-sm); color: var(--text); }
     .legend2 li { display: flex; align-items: center; gap: var(--s-1); } .legend2 b { font-weight: 500; color: var(--ink); }
-    .sw { width: var(--s-3); height: var(--s-3); border-radius: var(--r-sm); background: var(--brand); } .sw.two { background: var(--gold-600); }
+    .sw { width: 10px; height: 10px; border-radius: 3px; background: var(--brand); } .sw.two { background: var(--gold-600); }
   `,
 })
 export class TrendColumns {
@@ -249,7 +249,7 @@ export function donutSlices(rows: { key: string; label: string; value: number; t
     .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); flex: 1 1 160px; min-width: 0; }
     .legend li { display: grid; grid-template-columns: max-content 1fr max-content max-content; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     .legend b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .sw { width: var(--s-3); height: var(--s-3); border-radius: var(--r-sm); }
+    .sw { width: 10px; height: 10px; border-radius: 3px; }
     .lab { color: var(--text); overflow-wrap: anywhere; }
     tr.member td { color: var(--muted); }
     details table { max-width: 360px; }

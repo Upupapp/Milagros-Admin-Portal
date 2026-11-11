@@ -16,15 +16,15 @@ const MIN_N = 5;
   template: `
     <ol class="strip" [attr.aria-label]="label()">
       @for (s of rows(); track s.status; let i = $index) {
-        <li>
+        <li [class.big]="s.status === largest()" [class.slow]="s.status === slowest() && s.status !== largest()">
           <span class="st">{{ i + 1 }} · {{ s.status }}</span>
           @if (s.status === largest() || s.status === slowest()) {
-            <span class="tags">@if (s.status === largest()) { <span class="pill plain tone-slate">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-slate">Longest wait</span> }</span>
+            <span class="tags">@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Longest wait</span> }</span>
           }
           @if (s.open) {
             <b class="n">{{ s.open }}</b>
             @if (median(s); as m) { <span class="muted">{{ m }}</span> }
-            @if (s.oldest; as o) { <span class="muted">Oldest · {{ d(o.days_waiting) }} · <span class="ref">{{ o.reference_no }}</span></span> }
+            @if (s.oldest; as o) { <span class="muted old">Oldest · {{ d(o.days_waiting) }} · <span class="ref">{{ o.reference_no }}</span></span> }
           } @else {
             <span class="none">None waiting</span>
           }
@@ -34,10 +34,12 @@ const MIN_N = 5;
   `,
   styles: `
     .strip { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
-    li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); min-width: 0; }
+    li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); background: var(--white); border: 1px solid var(--line); border-top: 3px solid var(--line); min-width: 0; }
+    li.big { border-top-color: var(--brand); } li.slow { border-top-color: var(--gold); }
+    .old { margin-top: var(--s-1); padding: var(--s-2) calc(var(--s-2) + var(--s-0)); border-radius: var(--r-sm); background: var(--brand-wash); }
     .st { font-size: var(--fs-sm); color: var(--slate); display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
     .tags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ref { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
-    .n { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .n { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.7px; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .none { font-size: var(--fs-sm); color: var(--muted); }
     .muted { overflow-wrap: break-word; }
     @media (max-width: 480px) { .strip { grid-template-columns: minmax(0, 1fr); } }

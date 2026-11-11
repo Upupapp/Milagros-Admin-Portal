@@ -17,6 +17,8 @@ const STEP_LABELS: Record<string, string> = {
 };
 const PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
 const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning'], ['info', 'Info']];
+/** The Sakuna board's level tiles: Danger rose, Warning gold, Info blue (the level word is printed on each). */
+const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone-gold', info: 'tone-blue' };
 
 /**
  * Sakuna overview (DB-13, OVERVIEW-SPEC §7.1) from the Sakuna v2 analytics and DB-10 to DB-12. Command (app and staff)
@@ -70,11 +72,11 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       @if (rows()[2].show) {
       <app-overview-block heading="Evacuation centres" subject="Evacuation centre figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()" [wide]="true"
         caption="Approved centres in your access, fullest first · not filtered by incident type" emptyText="No centre has people checked in." [chips]="['Sample']"
-        footnote="Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity.">
+        footnote="Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved.">
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Centre</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th></tr></thead>
           <tbody>@for (r of centreRows(); track r.id) {
-            <tr><td>{{ r.name }}</td><td data-label="Used">{{ r.used }}</td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td></tr>
+            <tr><td>{{ r.name }}</td><td data-label="Used" class="usedc">@if (r.pPct !== null) { <span class="occ" aria-hidden="true"><span class="fill" [style.width.%]="r.pPct"></span><span class="held" [style.left.%]="r.pPct" [style.width.%]="r.rPct"></span></span> }<b>{{ r.used }}</b></td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td></tr>
           }</tbody>
         </table></div>
         @if (excludedLine()) { <p class="muted">{{ excludedLine() }}</p> }
@@ -101,7 +103,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       <app-overview-block heading="Response times" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
         caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times"
         footnote="Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the time to dispatch above.">
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Response times table; scroll sideways for every column"><table class="as-cards">
+        <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Response times table; scroll sideways for every column"><table class="as-cards">
           <thead><tr><th>Step</th><th>Median</th><th>90% within</th><th>Cases</th></tr></thead>
           <tbody>@for (s of steps(); track s.step) {
             <tr><td>{{ s.label }}</td>
@@ -116,7 +118,8 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       <app-overview-block heading="Advisories" subject="Advisory figures" [state]="advState()" [source]="advManaged() ?? advLegacy()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
         caption="States as stored · not filtered by barangay or incident type" emptyText="No advisories in effect.">
         @if (am(); as a) {
-          <app-bar-list caption="In effect now, by level" unit="advisories" [rows]="levelRows()" [limit]="3" />
+          <p class="cap">In effect now, by level</p>
+          <ul class="levels">@for (l of levelRows(); track l.key) { <li [class]="'lv ' + l.tone"><b>{{ l.value }}</b><span>{{ l.label }}</span></li> }</ul>
           <app-bar-list caption="Created in this range, by state" unit="advisories" [rows]="stateRows()" empty="None created in this range." />
           <app-trend-columns caption="Published" [bucket]="a.published_trend.bucket" [points]="a.published_trend.points" />
           <p class="muted">{{ plural(a.published_in_range ?? sumOf(a.published_trend.points), 'advisory', 'advisories') }} published in this range.</p>
@@ -127,7 +130,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       <app-overview-block heading="Relief and stock" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
         caption="Releases, low stock and relief requests waiting for review · not filtered by incident type"
         emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
-        <dl class="kv">
+        <dl class="kv stats">
           @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div><div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
           @if (stk(); as s) { <div><dt>Lots below the low-stock line</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
         </dl>
@@ -145,13 +148,25 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
     :host { display: block; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
     .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); }
-    .tiles li { display: flex; justify-content: space-between; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-xs); border: 1px solid var(--line); }
+    .tiles li { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); min-height: calc(var(--s-8) + var(--s-4) + var(--s-0)); padding: var(--s-2); border-radius: var(--r-tile); font-size: var(--fs-xs); line-height: 1.2; border: 1px solid var(--line); }
+    .tiles li b { font-size: var(--fs-lg); }
     .tiles li span { overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { font-weight: 600; font-variant-numeric: tabular-nums; }
-    .b0 { background: var(--white); color: var(--muted); } .b1 { background: var(--brand-50); } .b2 { background: var(--brand-100); } .b3 { background: var(--brand-200); color: var(--brand-800); }
+    .b0 { background: var(--white); color: var(--muted); } .b1 { background: var(--brand-100); border-color: var(--brand-100); } .b2 { background: var(--brand-300); border-color: var(--brand-300); } .b3 { background: var(--brand); border-color: var(--brand); color: var(--white); }
     .zeros { display: none; }
     @media (max-width: 480px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles li.zero { display: none; } .zeros { display: block; } }
     .low { margin: 0; padding-left: var(--s-4); font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--s-1); } .low b { font-weight: 500; }
     td { font-variant-numeric: tabular-nums; }
+    .usedc { min-width: 11rem; } .usedc b { font-weight: 600; }
+    .occ { position: relative; display: inline-block; vertical-align: middle; width: calc(100% - 3.5rem); max-width: 14rem; height: 10px; margin-right: var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
+    .occ .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--brand); }
+    .occ .held { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--brand) 0 3px, var(--brand-clear) 3px 6px); }
+    .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .levels { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: var(--s-2); }
+    .lv { display: flex; flex-direction: column; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-xs); }
+    .lv b { font-size: var(--fs-2xl); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .kv.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: var(--s-2); margin: 0; }
+    .kv.stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
+    .kv.stats dt { font-size: var(--fs-xs); color: var(--muted); } .kv.stats dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .rowfold { grid-column: 1 / -1; }
   `,
 })
@@ -350,7 +365,8 @@ export class SakunaOverview {
     const show = (n: number | null | undefined) => (n === null || n === undefined ? 'Not recorded' : formatCount(n));
     return (m?.by_centre ?? []).map((r) => {
       const used = r.capacity ? (((r.present ?? 0) + (r.reserved ?? 0)) / r.capacity) * 100 : null;
-      return { id: r.centre_id, name: r.name, usedN: used ?? -1, used: used === null ? 'Not recorded' : Math.round(used) + '%', present: show(r.present), capacity: show(r.capacity), reserved: show(r.reserved),
+      const pPct = r.capacity ? Math.min(100, ((r.present ?? 0) / r.capacity) * 100) : null, rPct = r.capacity && pPct !== null ? Math.min(100 - pPct, ((r.reserved ?? 0) / r.capacity) * 100) : 0;
+      return { id: r.centre_id, name: r.name, usedN: used ?? -1, used: used === null ? 'Not recorded' : Math.round(used) + '%', pPct, rPct, present: show(r.present), capacity: show(r.capacity), reserved: show(r.reserved),
         families: show(r.families_present ?? fam.get(r.centre_id)) };
     }).sort((a, b) => b.usedN - a.usedN || a.name.localeCompare(b.name)).slice(0, this.listMax());
   });
@@ -369,7 +385,7 @@ export class SakunaOverview {
     step: s.step, label: STEP_LABELS[s.step] ?? s.step, n: s.n,
     median: s.median_minutes === null || s.n < (this.c()?.step_timings_min_n ?? 5) ? null : duration(s.median_minutes), p90: duration(s.p90_minutes),
   })));
-  protected readonly levelRows = computed(() => LEVELS.map(([k, label]) => ({ key: k, label, value: this.am()?.in_effect_by_level?.[k] ?? 0 })));
+  protected readonly levelRows = computed(() => LEVELS.map(([k, label]) => ({ key: k, label, value: this.am()?.in_effect_by_level?.[k] ?? 0, tone: LEVEL_TONE[k] })));
   protected readonly stateRows = computed(() => barRows(this.am()?.by_state));
   protected readonly filteredOut = computed(() => filtered(this.cmd()) && filtered(this.leg()));
   /** UX-20: the desktop rows; a row whose every block is denied folds into one line. */
