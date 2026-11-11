@@ -944,7 +944,7 @@ export class Pyramid {
     <ul class="pb" [attr.aria-label]="name()">
       @for (r of rows(); track r.label) {
         <li>
-          <span class="top"><span class="l">{{ r.label }}</span>@if (r.change; as c) { <span class="chip" [class]="'chip ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> }</span>
+          <span class="top"><span class="l">{{ r.label }}</span>@if (r.change; as c) { <span [class]="'dchip ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> }</span>
           <span class="row" role="img" [attr.aria-label]="r.label + ': ' + names()[0] + ' ' + r.prevText + ', ' + names()[1] + ' ' + r.curText"><span class="n">{{ names()[0] }}</span><span class="tr"><span [style.width.%]="pct(r.prev)" class="prev"></span></span><span class="v">{{ r.prevText }}</span></span>
           <span class="row" aria-hidden="true"><span class="n">{{ names()[1] }}</span><span class="tr"><span [style.width.%]="pct(r.cur)" class="cur"></span></span><b class="v">{{ r.curText }}</b></span>
         </li>
@@ -960,8 +960,8 @@ export class Pyramid {
     .tr { display: block; height: 8px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .tr span { display: block; height: 100%; border-radius: var(--r-pill); }
     .prev { background: var(--line); } .cur { background: var(--brand); }
     .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); } b.v { font-weight: 600; color: var(--ink); }
-    .chip { flex: none; display: inline-flex; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
-    .chip.green { background: var(--green-50); color: var(--green); } .chip.rose { background: var(--rose-50); color: var(--rose); } .chip.muted { background: var(--slate-50); color: var(--slate); }
+    .dchip { flex: none; display: inline-flex; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+    .dchip.green { background: var(--green-50); color: var(--green); } .dchip.rose { background: var(--rose-50); color: var(--rose); } .dchip.muted { background: var(--slate-50); color: var(--slate); }
     @media (max-width: 480px) { .row { grid-template-columns: 4.5rem 1fr 4rem; } }
   `,
 })

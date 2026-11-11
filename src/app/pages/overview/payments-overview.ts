@@ -51,7 +51,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
         caption="Paid, net of refunds, by service" emptyText="No payments in this range." [notes]="prevNote()">
         <span head><app-legend [items]="pairLegend()" /></span>
         @if (c(); as cc) {
-          <p class="big"><b>{{ cash(cc.net_centavos) }}</b>@if (totalChange(); as t) { <span [class]="'chip ' + t.tone" [attr.title]="t.words"><span aria-hidden="true">{{ t.arrow }} {{ t.short }}</span><span class="sr-only">{{ t.words }}</span></span> }@if (prevTotal() !== null) { <span class="muted">from {{ cash(prevTotal()!) }}</span> }</p>
+          <p class="big"><b>{{ cash(cc.net_centavos) }}</b>@if (totalChange(); as t) { <span [class]="'dchip ' + t.tone" [attr.title]="t.words"><span aria-hidden="true">{{ t.arrow }} {{ t.short }}</span><span class="sr-only">{{ t.words }}</span></span> }@if (prevTotal() !== null) { <span class="muted">from {{ cash(prevTotal()!) }}</span> }</p>
         }
         <app-paired-bars name="Collected by service, this range and the one before" [rows]="pairRows()" [names]="pairNames()" />
       </app-overview-block>
@@ -106,7 +106,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
     .gauges figcaption { display: flex; flex-direction: column; font-size: var(--fs-sm); } .gauges figcaption b { font-weight: 500; } .gauges .muted { font-size: var(--fs-xs); }
     .disc { justify-content: center; } .dn { font-size: var(--fs-4xl); font-weight: 600; color: var(--gold-800); line-height: 1.2; font-variant-numeric: tabular-nums; }
     .big { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); font-size: var(--fs-sm); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); }
-    .chip { display: inline-flex; white-space: nowrap; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; } .chip.green { background: var(--green-50); color: var(--green); } .chip.rose { background: var(--rose-50); color: var(--rose); } .chip.muted { background: var(--slate-50); color: var(--slate); }
+    .dchip { display: inline-flex; white-space: nowrap; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; } .dchip.green { background: var(--green-50); color: var(--green); } .dchip.rose { background: var(--rose-50); color: var(--rose); } .dchip.muted { background: var(--slate-50); color: var(--slate); }
   `,
 })
 export class PaymentsOverview {
@@ -176,7 +176,11 @@ export class PaymentsOverview {
       kpi('pending', 'Pending', this.pend(), { error: e, value: (d) => d.pending, sub: () => 'Checkout started, not yet paid', link: l.tx ? { path: '/payments/transactions', query: { status: 'pending', ...(this.ctl.filters().barangay ? { barangay: this.ctl.filters().barangay } : {}) } } : null }),
       kpi('failed', 'Failed', this.states(), { error: e, value: (d) => d.problems.failed, sub: () => 'Started in range', change: ch(s?.problems.failed, 'states', 'problems.failed'), link: l.tx?.('failed') ?? null }),
       kpi('expired', 'Expired', this.states(), { error: e, value: (d) => d.problems.expired, sub: () => 'Started in range', change: ch(s?.problems.expired, 'states', 'problems.expired'), link: l.tx?.('expired') ?? null }),
-      kpi('refunded', 'Refunded', this.states(), { error: e, value: (d) => d.problems.refunded, sub: () => (c ? peso(c.refunded_centavos) + ' refunded from payments paid in range' : 'Started in range'), link: l.tx?.('refunded') ?? null }),
+      // P-k6, Kim-approved mock-up 1b: the share of collected payments matched with the provider's records (no deposit step is stored, Q-20).
+      // The sparkline waits for the daily matched share (GF-20). Refunds stay in Problems.
+      kpi('matched', "Matched with provider's records", this.recon(), { error: e, value: (d) => (c && c.payments ? Math.round((d.matched / c.payments) * 100) : null), format: (n) => n + '%',
+        sub: (d) => formatCount(d.matched) + ' of ' + formatCount(c?.payments ?? 0) + ' payments collected', nullAs: { state: 'not_recorded', sub: 'No payments collected in this range' },
+        change: this.matchedChange(), link: l.recon }),
     ];
   });
 
@@ -210,6 +214,13 @@ export class PaymentsOverview {
   protected readonly pendingRows = computed((): PaymentRow[] => (figuresOf(this.pend())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
   protected date = manilaDate;
   protected readonly formatCount = formatCount;
+  /** P-k6's change in points, from both periods' matched and collected counts; none when either is missing. */
+  private matchedChange() {
+    const a = this.r.data(), rc = this.rc(), c = figuresOf(this.coll());
+    const pm = previous(a, 'reconciliation', 'matched'), pp = previous(a, 'collections', 'payments');
+    if (!rc || !c || !c.payments || pm === null || !pp) return null;
+    return changeInWords((rc.matched / c.payments) * 100, (pm / pp) * 100, { kind: 'share', words: this.ctl.words() });
+  }
   protected readonly plural = plural;
   protected readonly rangeAside = computed(() => this.ctl.rangeLine().replace(' (Manila)', ''));
   protected matchedLabel(x: { matched: number; discrepancies: number }) { return "Matched with the provider's records: " + formatCount(x.matched) + ' of ' + formatCount(x.matched + x.discrepancies) + ' payments'; }

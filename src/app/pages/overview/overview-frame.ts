@@ -32,6 +32,7 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
   'residents:time': { icon: 'clock', tone: 'tone-brand-soft' }, 'residents:issued': { icon: 'id', tone: 'tone-brand-soft' }, 'residents:claimed': { icon: 'id', tone: 'tone-brand-soft' },
   'payments:collected': { icon: 'peso', tone: 'tone-brand-soft' }, 'payments:payments': { icon: 'card', tone: 'tone-brand-soft' }, 'payments:pending': { icon: 'clock', tone: 'tone-gold' },
   'payments:failed': { icon: 'x', tone: 'tone-rose' }, 'payments:expired': { icon: 'clock', tone: 'tone-slate' }, 'payments:refunded': { icon: 'back', tone: 'tone-slate' },
+  'payments:matched': { icon: 'check', tone: 'tone-green' },
 };
 
 /** GF-02: for each figure, which way is worse (the boards' change colours). Unlisted figures: more is worse. */
@@ -40,7 +41,7 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
   'dokyu:released': 'down', 'dokyu:within': 'down', 'dokyu:fees': 'down',
   'tulong:decided': 'down', 'tulong:cash': 'down', 'tulong:budget': 'down',
   'residents:registered': 'down', 'residents:verified': 'down', 'residents:issued': 'down', 'residents:claimed': 'down',
-  'payments:collected': 'down', 'payments:payments': 'down', 'payments:ewallet': 'down',
+  'payments:collected': 'down', 'payments:payments': 'down', 'payments:ewallet': 'down', 'payments:matched': 'down',
 };
 
 /**

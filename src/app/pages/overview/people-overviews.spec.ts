@@ -226,6 +226,18 @@ describe('DB-33 Payments overview', () => {
     expect(block('From sign-up to Digital ID')).toContain('ID issued Not shown: your Digital ID access covers fewer barangays');
   });
 
+  it('P-k6 (Kim-approved mock-up 1b): matched with the provider\'s records, as a share of the payments collected; no deposit words; no fake sparkline', async () => {
+    const withRecon = { ...PAYMENTS, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 5, matched: 2, discrepancies: 1, by_kind: { amount_mismatch: 1 } }),
+      compare: cmp({ collections: { net_centavos: 0, payments: 4 }, reconciliation: { matched: 2 } }) };
+    const { tile, el, text } = await render(PaymentsOverview, withRecon);
+    expect(tile("Matched with provider's records")).toBe("Matched with provider's records 67% 2 of 3 payments collected ↑ 17 pts Up 17 points on the previous 7 days");
+    const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
+    expect(card.querySelector('app-sparkline svg')).toBeNull();
+    expect(card.textContent).not.toMatch(/deposit|treasury/i);
+    expect(text).not.toMatch(/deposit/i);
+    expect(Array.from(el.querySelectorAll('.tile .lab')).some((l) => l.textContent?.includes('Refunded'))).toBe(false);
+  });
+
   it('a barangay-scoped treasurer sees reconciliation denied, in words', async () => {
     const { block } = await render(PaymentsOverview, PAYMENTS);
     expect(block('Reconciliation')).toContain('Reconciliation figures are not shown: reconciliation covers the whole LGU, and your access covers only some barangays.');

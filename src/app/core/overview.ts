@@ -142,7 +142,7 @@ export function changeInWords(current: number | null | undefined, previous: numb
   }
   if (d === 0) return { text: o.words.same, arrow: '=', tone: 'muted', short: 'Same' };
   const dir = d > 0 ? 'Up ' : 'Down ', arrow = d > 0 ? '▲' : '▼';
-  const out = (amount: string): Change => ({ text: dir + amount + ' ' + o.words.on, arrow, tone: 'muted', short: amount.replace(/ points?$/, ' pts') });
+  const out = (amount: string): Change => ({ text: dir + amount + ' ' + o.words.on, arrow, tone: 'muted', short: amount.replace(/ points$/, ' pts').replace(/ point$/, ' pt') });
   if (o.kind === 'share') {
     const pts = Math.abs(d);
     if (pts < 0.5) return out('less than 1 point');
