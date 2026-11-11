@@ -1,0 +1,185 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { describeError } from '../../core/api-client';
+import { tabByKey } from '../../core/nav';
+import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
+import { SakunaOverviewApi, SakunaSummary, usable } from '../../core/sakuna-analytics-api';
+import { Icon } from '../../core/ui';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+
+const BASE = '/sakuna/relief-and-logistics';
+/** Warehouses read for the stock block (each is one inventory read). */
+const MAX_WAREHOUSES = 3;
+const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * FE-01 Sakuna › Relief & logistics board (API builds). Figures come from the Sakuna summary for the last seven days
+ * (`GET /staff/sakuna-analytics/summary`: requests waiting for review, releases, batches below their low-stock line),
+ * and the stock block from the inventory (`GET /staff/relief-context`, `GET /staff/relief-inventory`). Reviews,
+ * receipts, handoffs and corrections stay on their own views, which the chips and cards open.
+ */
+@Component({
+  selector: 'app-relief-board',
+  imports: [PageFrame, BoardTabs, RouterLink, Icon],
+  template: `
+    <app-page-frame [tab]="tab" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()"
+      desc="Requests from the centres and families, and the stock that answers them. Review requests, keep stock above its low-stock line, and release with a QR check at pickup.">
+      @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
+      @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
+    </app-page-frame>
+    <app-board-tabs label="Relief views" [tabs]="views()" selected="board" />
+    @if (canView()) {
+      @if (error()) { <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+      <section class="bcard rise d1" aria-labelledby="rf-h">
+        <div><h2 id="rf-h">Relief flow</h2><p class="bnote">From a request to families receiving it, over the last seven days.</p></div>
+        @if (relief(); as r) {
+          <ol class="flow">
+            <li class="st1"><span class="n">1</span><span class="fl">Waiting for review</span><b>{{ r.pending_review ?? '–' }}</b>
+              @if (r.pending_review === null || r.pending_review === undefined) { <span class="bnote">Not counted for this scope</span> }</li>
+            <li class="arrow" aria-hidden="true"><app-icon name="chevron" [size]="16" /></li>
+            <li class="st4"><span class="n">2</span><span class="fl">Released this week</span><b>{{ r.releases_in_range }}</b></li>
+          </ol>
+          <p class="bnote">Approval and packing are not recorded as separate steps yet.</p>
+        } @else if (!busy()) { <p class="bempty">Relief figures are not available to you.</p> }
+      </section>
+      <div class="bsplit">
+        <section class="bcard rise d2" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
+          <div class="bhead"><div><h2 id="rs-h">Stock on hand</h2><p class="bnote">Free and held stock for each batch. The bar is the free share of what is on hand.</p></div>
+            @if (inv()?.capabilities?.view_inventory) { <a class="btn small" [routerLink]="[base, 'inventory']">Inventory</a> }</div>
+          @if (lots().length) {
+            <ul class="bars">@for (l of lots(); track l.lot_id) {
+              <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ l.lot_code }}</span></span>
+                <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
+                <span class="bv">{{ l.balance.available ?? '–' }} <small>free of {{ l.balance.on_hand ?? '–' }} {{ l.unit.unit_code }}</small></span>
+                <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
+            }</ul>
+            @if (moreWarehouses()) { <p class="bnote">Showing {{ maxWarehouses }} of {{ inv()!.warehouses.length }} warehouses. The inventory has the rest.</p> }
+          } @else if (!busy()) {
+            <p class="bempty">{{ !inv() ? 'Stock recording is not available yet.' : !inv()!.capabilities.view_inventory ? 'Stock levels are not in your access.' : 'No stock batches are recorded yet.' }}</p>
+          }
+          <p class="bnote">How many days the stock lasts needs daily use per item, which is not recorded yet.</p>
+        </section>
+        <aside class="bcard bpanel rise d3" aria-labelledby="rl-h">
+          <div class="bhead"><h2 id="rl-h">Below the low-stock line</h2>@if (stock(); as s) { <span class="bnote">{{ s.low_stock_lots }} of {{ s.lots }} batches</span> }</div>
+          @if (stock(); as s) {
+            @if (s.items_low.length) {
+              <ul class="lows">@for (i of s.items_low; track i.lot_id) {
+                <li>@if (inv()?.capabilities?.view_inventory) {
+                    <a [routerLink]="[base, 'inventory']" [queryParams]="{ lot: i.lot_id }"><span class="t">{{ i.item }}</span><span class="s">{{ i.available ?? 'Unknown' }} free · line {{ i.line }} {{ i.unit_code }} · {{ i.warehouse }}</span></a>
+                  } @else { <span class="t">{{ i.item }}</span><span class="s">{{ i.available ?? 'Unknown' }} free · line {{ i.line }} {{ i.unit_code }} · {{ i.warehouse }}</span> }</li>
+              }</ul>
+            } @else { <p class="bempty">No batch is below its low-stock line.</p> }
+            @if (s.unknown_lots) { <p class="bnote">{{ s.unknown_lots }} batch{{ s.unknown_lots === 1 ? '' : 'es' }} with an unknown balance.</p> }
+          } @else if (!busy()) { <p class="bempty">Stock figures are not available to you.</p> }
+        </aside>
+      </div>
+      <p class="bnote">Relief stock is test data until the LGU confirms the stock records. Low-stock lines are set per item.</p>
+    } @else {
+      <p class="bempty">This page needs Relief &amp; logistics access. Ask an administrator for it.</p>
+    }
+  `,
+  styles: BOARD_STYLES + `
+    .flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s-2); }
+    .flow li:not(.arrow) { flex: 1 1 200px; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s-0) var(--s-2); }
+    .flow li b { grid-column: 1 / -1; font-size: var(--fs-3xl); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+    .flow li .bnote { grid-column: 1 / -1; }
+    .flow .st1 { background: var(--processing-50); border-color: var(--processing-50); } .flow .st1 .fl { color: var(--processing-700); }
+    .flow .st4 { background: var(--slate-50); } .flow .st4 .fl { color: var(--slate); }
+    .flow .fl { font-size: var(--fs-sm); font-weight: 500; }
+    .flow .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; color: var(--white); background: var(--processing); }
+    .flow .st4 .n { background: var(--slate); }
+    .flow .arrow { display: flex; align-items: center; color: var(--muted); }
+    @media (max-width: 480px) { .flow .arrow { display: none; } }
+    .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+    .bars li { display: grid; grid-template-columns: minmax(0, 11rem) minmax(80px, 1fr) auto auto; align-items: center; gap: var(--s-3); }
+    .bn .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .bn .s { display: block; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+    .bar { height: 14px; border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: var(--brand); } .bar > span.low { background: var(--gold); }
+    .bv { font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; } .bv small { color: var(--muted); font-size: var(--fs-xs); }
+    @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; } .bars .bar { grid-column: 1 / -1; grid-row: 2; } }
+    .lows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .lows li > a, .lows li { display: block; }
+    .lows li { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--rose-50); background: var(--rose-50); }
+    .lows a { text-decoration: none; color: inherit; }
+    .lows .t { display: block; font-weight: 500; color: var(--ink); } .lows .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
+  `,
+})
+export class ReliefBoard {
+  private readonly access = inject(AccessService);
+  private readonly summaryApi = inject(SakunaOverviewApi);
+  private readonly stockApi = inject(ReliefStockApi);
+  protected readonly tab = tabByKey('sakuna')!;
+  protected readonly base = BASE;
+  protected readonly maxWarehouses = MAX_WAREHOUSES;
+  protected readonly canView = computed(() => canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') && can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'));
+
+  private readonly summary = signal<SakunaSummary | null>(null);
+  protected readonly inv = signal<InventoryContext | null>(null);
+  protected readonly lots = signal<StockLot[]>([]);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  private epoch = 0;
+
+  protected readonly relief = computed(() => usable(this.summary()?.relief));
+  protected readonly stock = computed(() => usable(this.summary()?.stock));
+  protected readonly moreWarehouses = computed(() => (this.inv()?.warehouses.length ?? 0) > MAX_WAREHOUSES);
+  protected readonly figures = computed<BannerFigure[]>(() => {
+    const r = this.relief(), s = this.stock(), n = (v: number | null | undefined) => (typeof v === 'number' ? String(v) : '–');
+    return [
+      { value: n(r?.pending_review), label: 'requests waiting' },
+      { value: n(s?.low_stock_lots), label: 'batches below line', tone: s && s.low_stock_lots > 0 ? 'warning' : undefined },
+      { value: n(r?.releases_in_range), label: 'releases this week' },
+    ];
+  });
+  protected readonly views = computed<BoardTab[]>(() => {
+    const c = this.inv()?.capabilities, s = this.stock(), r = this.relief();
+    return [
+      { label: 'Overview', link: BASE, value: 'board' },
+      { label: 'Requests', link: BASE + '/needs', count: r?.pending_review ?? null },
+      ...(c?.view_inventory ? [{ label: 'Inventory', link: BASE + '/inventory', count: s && s.low_stock_lots ? s.low_stock_lots + ' low' : null }] : []),
+      { label: 'Handoff', link: BASE + '/distribution-lookup' },
+      ...(c?.view_ledger ? [{ label: 'Ledger', link: BASE + '/stock-ledger' }] : []),
+    ];
+  });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.epoch++);
+    effect(() => {
+      this.access.current();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load() {
+    const epoch = ++this.epoch;
+    this.summary.set(null); this.inv.set(null); this.lots.set([]); this.error.set('');
+    if (!this.canView()) return;
+    this.busy.set(true);
+    const now = new Date();
+    const q: Record<string, string> = { from: day(new Date(now.getTime() - 6 * 86400_000)), to: day(now) };
+    const errors: string[] = [];
+    await Promise.all([
+      this.summaryApi.summary(q).then((s) => { if (epoch === this.epoch) this.summary.set(s); }, (e) => errors.push(describeError(e))),
+      this.loadStock(epoch).catch((e) => errors.push(describeError(e))),
+    ]);
+    if (epoch !== this.epoch) return;
+    if (errors.length) this.error.set(errors[0]);
+    this.busy.set(false);
+  }
+
+  private async loadStock(epoch: number) {
+    const c = await this.stockApi.context();
+    if (epoch !== this.epoch) return;
+    this.inv.set(c);
+    if (!c?.capabilities.view_inventory) return;
+    const pages = await Promise.all(c.warehouses.slice(0, MAX_WAREHOUSES).map((w) => this.stockApi.inventory(w.id)));
+    if (epoch === this.epoch) this.lots.set(pages.flatMap((p) => p.items));
+  }
+
+  protected freeShare(l: StockLot) {
+    const on = Number(l.balance.on_hand), free = Number(l.balance.available);
+    return on > 0 && Number.isFinite(free) ? Math.max(0, Math.min(100, (free / on) * 100)) : 0;
+  }
+}
