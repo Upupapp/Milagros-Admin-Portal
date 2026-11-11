@@ -78,7 +78,7 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('does not publish a delayed queue result after captured context changes', async () => {
-    const ui=await open('sa','/balita/balita-posts');await ui.settle(()=>ui.text().includes('Coastal cleanup'));
+    const ui=await open('sa','/balita/balita-posts/manage');await ui.settle(()=>ui.text().includes('Coastal cleanup'));
     const page=ui.harness.routeDebugElement!.query(By.directive(LiveContentBoard)).componentInstance as {load:(cursor:null,guard:()=>boolean)=>Promise<void>;items:()=>ContentItem[];counts:()=>Record<string,number>};
     const before=JSON.stringify(page.items()),counts=JSON.stringify(page.counts());let current=true;let release!:(result:{items:ContentItem[];counts:Record<string,number>})=>void;
     vi.spyOn(TestBed.inject(ContentApi),'list').mockImplementationOnce(()=>new Promise(resolve=>release=resolve));
@@ -87,7 +87,7 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('writes a Balita post as a draft, then publishes it (editor1)', async () => {
-    const { settle, text, click, type, find } = await open('editor1', '/balita/balita-posts');
+    const { settle, text, click, type, find } = await open('editor1', '/balita/balita-posts/manage');
     await settle(() => text().includes('Coastal cleanup this Saturday'));
     expect(text()).toContain('Live data');
     click('New post');
@@ -107,7 +107,7 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('sends the version it saw and, on a conflict, reloads the post with the yellow warning and Updated tags (v1.1.3)', async () => {
-    const { settle, text, click, type, body } = await open('editor1', '/balita/balita-posts');
+    const { settle, text, click, type, body } = await open('editor1', '/balita/balita-posts/manage');
     await settle(() => text().includes('Free rabies shots'));
     click('Free rabies shots');
     click('Edit');
@@ -131,7 +131,7 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('deletes a draft only after the danger confirm', async () => {
-    const { settle, text, click, body } = await open('editor1', '/balita/balita-posts');
+    const { settle, text, click, body } = await open('editor1', '/balita/balita-posts/manage');
     await settle(() => text().includes('Free rabies shots'));
     click('Free rabies shots');
     click('Delete');
@@ -145,7 +145,7 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('shows a view-only person the posts with locked actions and no New button', async () => {
-    const { settle, text, click, find } = await open('viewer', '/balita/balita-posts');
+    const { settle, text, click, find } = await open('viewer', '/balita/balita-posts/manage');
     await settle(() => text().includes('Free rabies shots'));
     expect(find('New post')).toBeUndefined();
     click('Free rabies shots');
@@ -361,7 +361,7 @@ describe('A4 review fixes (Ericson)', () => {
   });
 
   it('offers the server categories and "Whole LGU" in the post editor', async () => {
-    const { settle, click, text, field } = await open('editor1', '/balita/balita-posts');
+    const { settle, click, text, field } = await open('editor1', '/balita/balita-posts/manage');
     await settle(() => text().includes('Free rabies shots'));
     click('New post');
     await settle(() => (field('Category') as unknown as HTMLSelectElement).options.length > 1);
@@ -372,7 +372,7 @@ describe('A4 review fixes (Ericson)', () => {
   });
 
   it('shows category display names (or title case) and plural counts', async () => {
-    const { settle, text } = await open('editor1', '/balita/balita-posts');
+    const { settle, text } = await open('editor1', '/balita/balita-posts/manage');
     await settle(() => text().includes('Free rabies shots') && text().includes('Health'));
     expect(text()).toContain('Environment'); // not offered by the server: title case
     expect(text()).toContain('2 posts');
@@ -381,7 +381,7 @@ describe('A4 review fixes (Ericson)', () => {
   it('sends expected_version in the query on bodiless verbs, pages the list, and refetches an item whose signed link expired (v1.1.3)', async () => {
     for (let i = 0; i < 55; i++) fc.db['posts'].push({ id: 'pp' + i, kind: 'Abiso', title: 'Notice ' + i, body: 'x', category: null, barangay: null, status: 'Draft', updated_at: '2026-09-20T01:00:00.000Z', version: 1 });
     fc.expireLinks('2000-01-01T00:00:00.000Z');
-    const { settle, body, click, text, harness } = await open('editor1', '/balita/balita-posts');
+    const { settle, body, click, text, harness } = await open('editor1', '/balita/balita-posts/manage');
     await settle(() => text().includes('Show more'));
     expect(body.querySelectorAll('tbody tr').length).toBe(50);
     click('Show more');
@@ -423,7 +423,7 @@ describe('A4 review fixes (Ericson)', () => {
       if (c.path === '/staff/comments/c2/moderate' && c.method === 'POST') { hidden = true; return { status: 200, body: rows()[0] }; }
       return undefined;
     }, true);
-    const { settle, text, click, body, harness } = await open('sa', '/balita/balita-posts');
+    const { settle, text, click, body, harness } = await open('sa', '/balita/balita-posts/manage');
     await settle(() => text().includes('Coastal cleanup this Saturday'));
     click('Coastal cleanup this Saturday');
     await settle(() => text().includes('Comments (2)'));

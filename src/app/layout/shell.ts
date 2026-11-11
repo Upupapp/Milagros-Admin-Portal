@@ -214,8 +214,8 @@ export class Shell {
     { initialValue: this.router.url },
   );
   private readonly segments = computed(() => this.url().split('?')[0].split('/').filter(Boolean));
-  /** The six pages drawn from Kim's dashboard boards (the five section overviews and the Dashboard). */
-  protected readonly meshPage = computed(() => { const [t, s] = this.segments(); return s === 'overview' && ['dashboard', 'sakuna', 'dokyu', 'tulong', 'residents', 'payments'].includes(t); });
+  /** The pages drawn from Kim's boards: the five section overviews, the Dashboard, and Balita posts with its compose and comments pages (BL-12). */
+  protected readonly meshPage = computed(() => { const [t, s] = this.segments(); return (s === 'overview' && ['dashboard', 'sakuna', 'dokyu', 'tulong', 'residents', 'payments'].includes(t)) || (t === 'balita' && s === 'balita-posts'); });
   /** A request page and a service page belong to the Dokyu or Tulong tab they came from. */
   private readonly place = computed(() => {
     const [a, b] = this.segments();

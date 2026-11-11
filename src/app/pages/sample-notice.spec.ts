@@ -16,7 +16,8 @@ const SAMPLE_IN_API = [
   // Their own sample pages.
   '/search?q=cedula', '/digital-id/id-card-templates', '/dokyu/add-service', '/tulong/add-program', '/access/roles/mayor',
   '/residents/resident/R-0001/review', '/digital-id/issue', '/digital-id/card/x', '/digital-id/wallet/philsys', '/digital-id/scan/1',
-  '/balita/balita-posts/x', '/sakuna/hotlines/x',
+  // Balita posts open live pages (BL-10, BALITA-SPEC §4); the events preview is still the sample one.
+  '/balita/events/x', '/sakuna/hotlines/x',
 ];
 
 describe('the sample-data notice', () => {

@@ -187,7 +187,10 @@ const PAGE = 50;
 export class LiveContentBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(ContentApi);
-  protected readonly area: Area = { ...AREAS, ...A5_AREAS }[inject(ActivatedRoute).snapshot.data['area'] as string];
+  private readonly snap = inject(ActivatedRoute).snapshot;
+  protected readonly area: Area = { ...AREAS, ...A5_AREAS }[this.snap.data['area'] as string];
+  /** Balita (until B2): /balita/balita-posts/:id opens that post, /new opens a new one. */
+  private deepLink: { id: string | null; create: boolean } | null = { id: this.snap.paramMap.get('id'), create: !!this.snap.data['create'] };
   protected readonly tab = tabByKey(this.area.tab)!;
   protected readonly desc = pageFor(this.area.tab, this.area.sub)?.desc ?? '';
 
@@ -280,6 +283,10 @@ export class LiveContentBoard {
       }
       const p = this.picked();
       if (p) this.picked.set(rows.find((x) => x.id === p.id) ?? null);
+      const dl = this.deepLink;
+      this.deepLink = null;
+      if (dl?.create && this.canCreate()) this.startNew();
+      else if (dl?.id) { const hit = rows.find((x) => x.id === dl.id) ?? (await this.api.fresh(this.area.path, dl.id).catch(() => null)); if (hit && current()) this.pick(hit); }
     } catch (e) {
       if (!current()) return;
       if (!cursor) this.items.set([]);
