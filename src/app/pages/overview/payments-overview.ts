@@ -31,7 +31,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
         caption="Payments started in this range, and the reconciled days" [emptyText]="problemsEmpty()" [notes]="problemNotes()">
         <ul class="probs">
           @for (p of problems(); track p.label) {
-            <li>@if (p.link) { <a [routerLink]="p.link.path" [queryParams]="p.link.query ?? null">{{ p.label }}</a> } @else { <span>{{ p.label }}</span> }<b>{{ p.value }}</b></li>
+            <li>@if (p.link) { <a class="prob" [routerLink]="p.link.path" [queryParams]="p.link.query ?? null"><span>{{ p.label }}</span><b>{{ p.value }}</b></a> } @else { <span class="prob"><span>{{ p.label }}</span><b>{{ p.value }}</b></span> }</li>
           }
         </ul>
       </app-overview-block>
@@ -89,7 +89,8 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
   styles: `
     :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; }
     .probs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
-    .probs li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
+    .probs li { display: flex; border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
+    .prob { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); color: var(--ink); text-decoration: none; } a.prob span { color: var(--brand-700); text-decoration: underline; } a.prob:hover { background: var(--brand-wash); }
     .probs b { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
   `,
 })

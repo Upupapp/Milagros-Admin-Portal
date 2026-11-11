@@ -1,9 +1,12 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { manilaDate } from '../../core/residents-api';
 import { Kpi, changeInWords, daysIn, medianDays, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
+import { QueueRow, ResidentsApi } from '../../core/residents-api';
+import { toneOf } from '../../core/ui';
+import { RouterLink } from '@angular/router';
 import { previous } from '../../core/sakuna-analytics-api';
 import { days, waitDays } from '../../core/service-analytics-api';
 import { BarList, TrendColumns } from '../live/sakuna-charts';
@@ -13,7 +16,7 @@ import { OverviewFrame } from './overview-frame';
 
 const MIN_N = 5;
 const AGE_BANDS: Record<string, string> = { under_1_day: 'Under 1 day', '1_to_2_days': '1 to 2 days', '3_to_6_days': '3 to 6 days', '7_days_or_more': '7 days or more' };
-const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden where needed, so no one can be singled out.';
+const SUPPRESSION = "Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.";
 
 /**
  * Residents overview (DB-31, OVERVIEW-SPEC §7.4) from `resident-analytics`. "Registered residents · N" and counts per
@@ -23,7 +26,7 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
  */
 @Component({
   selector: 'app-residents-overview',
-  imports: [OverviewFrame, OverviewBlock, BarList, TrendColumns],
+  imports: [OverviewFrame, OverviewBlock, BarList, TrendColumns, RouterLink],
   template: `
     <app-overview-frame section="residents" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]">
       @if (rows()[0].show) {
@@ -32,6 +35,11 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
         @if (v(); as d) {
           <app-bar-list caption="Waiting" unit="residents" [rows]="ageRows()" [limit]="4" />
           <p class="line">@for (s of statusRows(); track s.key; let last = $last) { <b>{{ s.label }}</b> {{ s.value }}{{ last ? '' : ' · ' }} }</p>
+          @if (oldest().length) {
+            <div class="scroll-x"><table class="as-cards"><thead><tr><th>Resident number</th><th>Barangay</th><th>Status</th><th>Waiting</th></tr></thead>
+              <tbody>@for (o of oldest(); track o.id) { <tr><td><a class="ref" [routerLink]="['/residents/verification', o.id]">{{ o.resident_no }}</a></td><td data-label="Barangay">{{ o.barangay }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(o.status)">{{ o.status }}</span></td><td data-label="Waiting">{{ wait(o.waiting_days) }}</td></tr> }</tbody>
+            </table></div>
+          }
         }
       </app-overview-block>
 
@@ -69,27 +77,31 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
 
       <app-overview-block heading="How residents registered" subject="Channel figures" [state]="channelState()" [source]="chan()" [error]="r.error()" (retry)="r.retry()"
         [caption]="channelCaption()" emptyText="No registrations in this range.">
-        <app-bar-list caption="Registered" unit="people" [rows]="channelRows()" [limit]="4" />
+        <app-bar-list caption="Resident accounts · created in the app" unit="accounts" [rows]="accountRows()" [limit]="1" />
+        <app-bar-list [caption]="memberCaption()" unit="people" [rows]="memberRows()" [limit]="3" />
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
       @if (rows()[3].show) {
       <app-overview-block heading="Age and sex" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="suppression" [wide]="true">
-        @if (table()?.hidden_table) {
-          <p class="line" role="status">{{ table()!.sentence || 'Too few residents in this selection to show safely' }}</p>
-          <p class="muted">Registered residents: {{ formatCount(table()!.total) }}.</p>
+        @if (table()?.hidden_table || nothingToShow()) {
+          @if (table()!.hidden_table) {
+            <p class="line" role="status">{{ table()!.sentence || 'Too few residents in this selection to show safely' }}</p>
+            <p class="muted">Registered residents: {{ formatCount(table()!.total) }}.</p>
+          } @else {
+            <p class="line" role="status">Too few registered residents to show age and sex without singling anyone out. {{ plural(table()!.total, 'resident', 'residents') }} in all.</p>
+          }
         } @else if (table(); as t) {
           <div class="scroll-x" tabindex="0" role="region" aria-label="Age and sex table; scroll sideways for every column"><table class="age">
             <thead><tr><th>Age</th>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <th>{{ colWord(c) }}</th> } }<th>All</th></tr></thead>
             <tbody>
               @for (row of t.rows; track row; let i = $index) {
-                <tr><td>{{ band(row) }}</td>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <td>{{ t.cells[i][j].display }}</td> } }<td>{{ t.row_totals[i].display }}</td></tr>
+                <tr><td>{{ band(row) }}</td>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <td class="num">{{ t.cells[i][j].display }}</td> } }<td class="num">{{ t.row_totals[i].display }}</td></tr>
               }
-              <tr><td><b>All ages</b></td>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <td>{{ t.column_totals[j].display }}</td> } }<td><b>{{ formatCount(t.total) }}</b></td></tr>
+              <tr><td><b>All ages</b></td>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <td class="num">{{ t.column_totals[j].display }}</td> } }<td><b>{{ formatCount(t.total) }}</b></td></tr>
             </tbody>
           </table></div>
           @if (droppedLine()) { <p class="muted">{{ droppedLine() }}</p> }
-          @if (unitLine()) { <p class="muted">{{ unitLine() }}</p> }
           <p class="muted">Age today, in Manila, of registered residents.</p>
         }
       </app-overview-block>
@@ -97,15 +109,20 @@ const SUPPRESSION = 'Counts from 1 to 4 show as <5, with one more cell hidden wh
     </app-overview-frame>
   `,
   styles: `
-    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } table.age td:not(:first-child), table.age th:not(:first-child) { text-align: right; }
+    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } table.age td:not(:first-child), table.age th:not(:first-child) { text-align: right; } td.num { white-space: nowrap; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
-    .funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+    .ref { white-space: nowrap; } .funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
     .funnel li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
     .funnel .lab { font-size: var(--fs-sm); color: var(--slate); } .funnel b { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
   `,
 })
 export class ResidentsOverview {
   private readonly api = inject(PeopleAnalyticsApi);
+  private readonly queueApi = inject(ResidentsApi);
+  protected readonly tone = toneOf;
+  protected readonly wait = waitDays;
+  /** QA2-24: the oldest waiting verifications, oldest first, from the queue the block links to. */
+  protected readonly oldest = signal<QueueRow[]>([]);
   private readonly access = inject(AccessService);
   protected readonly plural = plural;
   protected readonly formatCount = formatCount;
@@ -116,8 +133,8 @@ export class ResidentsOverview {
     registrations: { registered: 'number', registered_in_range: 'number', by_barangay: 'array', 'by_week.points': 'array' },
     verification: { waiting: 'number', by_status: 'object', waiting_by_age: 'array', verified_in_range: 'number', 'time_to_verify.n': 'number' },
     funnel: { signed_up: 'number', submitted_verification: 'number', verified: 'number' },
-    digital_id: { issued: 'number', claimed: 'number', not_recorded: 'number', recorded_since: 'string' },
-    channels: { 'resident_accounts.app': 'number', 'staff_entered_people.walk_in': 'number', 'staff_entered_people.outreach': 'number', 'staff_entered_people.not_recorded': 'number', recorded_since: 'string' },
+    digital_id: { issued: 'number', claimed: 'number?', not_recorded: 'number', recorded_since: 'string?' },
+    channels: { 'resident_accounts.app': 'number', 'staff_entered_people.walk_in': 'number', 'staff_entered_people.outreach': 'number', 'staff_entered_people.not_recorded': 'number', recorded_since: 'string?' },
     demographics: (d as { demographics?: { data?: { age_by_sex?: { hidden_table?: boolean } } } }).demographics?.data?.age_by_sex?.hidden_table
       ? ({ 'age_by_sex.total': 'number' } as Shape)
       : ({ 'age_by_sex.rows': 'array', 'age_by_sex.columns': 'array', 'age_by_sex.cells': 'array', 'age_by_sex.row_totals': 'array', 'age_by_sex.column_totals': 'array', 'age_by_sex.total': 'number' } as Shape),
@@ -166,8 +183,8 @@ export class ResidentsOverview {
       toVerify.change = toVerify.state === 'ok' && !toVerify.say ? changeInWords(t.median_days, previous(a, 'verification', 'time_to_verify.median_days'), { kind: 'median', unit: 'days', words: w, n: [t.n, previous(a, 'verification', 'time_to_verify.n')] }) : null;
     }
     const issued = kpi('issued', 'Resident IDs issued', this.ids(), { error: e, value: (d) => d.issued, link: l.ids });
-    const claimed = kpi('claimed', 'Digital IDs claimed', this.ids(), { error: e, value: (d) => d.claimed,
-      sub: (d) => 'Opened by the resident at least once · Recorded since ' + manilaDate(d.recorded_since) + (d.not_recorded ? ' · ' + formatCount(d.not_recorded) + ' not recorded' : '') });
+    const claimed = kpi('claimed', 'Digital IDs claimed', this.ids(), { error: e, value: (d) => d.claimed, nullAs: { state: 'not_recorded', sub: 'Not recorded yet' },
+      sub: (d) => 'Opened by the resident at least once' + (d.recorded_since ? ' · Recorded since ' + manilaDate(d.recorded_since) : '') + (d.not_recorded ? ' · ' + formatCount(d.not_recorded) + ' not recorded' : '') });
     return [registered, waiting, verified, toVerify, issued, claimed];
   });
 
@@ -230,11 +247,29 @@ export class ResidentsOverview {
       { key: 'not_recorded', label: 'Not recorded', value: c.staff_entered_people.not_recorded },
     ];
   });
-  protected readonly channelCaption = computed(() => {
+  protected readonly channelCaption = computed(() => 'Totals now, not filtered by the dates above.');
+  protected readonly accountRows = computed(() => this.channelRows().filter((r) => r.key === 'app'));
+  protected readonly memberRows = computed(() => this.channelRows().filter((r) => r.key !== 'app'));
+  protected readonly memberCaption = computed(() => {
     const c = figuresOf(this.chan());
-    return 'Totals now, not filtered by the dates above. Resident accounts are created in the app; Walk-in and Outreach are people staff add to a household' + (c ? ', recorded since ' + manilaDate(c.recorded_since) : '') + '.';
+    return 'Household members added by staff' + (c?.recorded_since ? ' · recorded since ' + manilaDate(c.recorded_since) : '');
+  });
+  /** UX-41a: every cell is hidden, or a range from 0 to the whole total, so the table would say nothing. */
+  protected readonly nothingToShow = computed(() => {
+    const t = this.table();
+    if (!t || t.hidden_table || !t.cells.length) return false;
+    return t.cells.every((row) => row.every((c) => c.value === null && (c.suppressed === 'hidden' || (c.suppressed === 'range' && !!c.range && c.range.min === 0 && c.range.max >= t.total))));
   });
   protected readonly table = computed(() => figuresOf(this.demo())?.age_by_sex ?? null);
+  constructor() {
+    effect(() => {
+      const b = this.ctl.filters().barangay, may = canOpenSub(this.access.current(), 'residents', 'verification-queue'), n = this.phone() ? 5 : 10;
+      untracked(() => {
+        if (!may) { this.oldest.set([]); return; }
+        this.queueApi.queue({ status: 'open', limit: n, ...(b ? { barangay: b } : {}) }).then((p) => this.oldest.set(p.items.slice(0, n)), () => this.oldest.set([]));
+      });
+    });
+  }
   /** UX-17: a column that is 0 in every row is dropped (a zero can't single anyone out), and said in words. */
   protected readonly keep = computed(() => {
     const t = this.table();

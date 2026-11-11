@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BlockState, Source, deniedSource, formatCount, manilaToday, plural, shiftDay, stateOf } from '../../core/overview';
-import { ServiceAnalytics, ServiceAnalyticsApi, days } from '../../core/service-analytics-api';
+import { ServiceAnalytics, ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
+const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 import { AutoRefresh } from '../live/live-refresh';
 import { BarList, TrendColumns } from '../live/sakuna-charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
@@ -11,7 +12,7 @@ import { OverviewBlock } from './overview-block';
 import { toneOf } from '../../core/ui';
 
 const validQueue = (q: unknown): q is StaffWorkQueue => !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
-const waited = (iso: string) => { const d = (Date.now() - Date.parse(iso)) / 86_400_000; return Number.isFinite(d) ? (d < 1 ? 'Under 1 day' : days(d)) : 'Not recorded'; };
+const waited = (iso: string) => { const d = (Date.now() - Date.parse(iso)) / 86_400_000; return Number.isFinite(d) ? upper(waitDays(d)) : 'Not recorded'; };
 
 /**
  * "Needs action" on the Dashboard (DB-42, OVERVIEW-SPEC §7.6 block 4): the five oldest records in the person's own

@@ -112,5 +112,9 @@ export function days(n: number | null | undefined, unit: 'days' | 'working days'
 }
 /** A wait in words: "under 1 day" below one day (a whole number of days would read "0 days"), otherwise days. */
 export function waitDays(n: number): string {
-  return n < 1 ? 'under 1 day' : days(n);
+  // QA3-P05: the server's own words for a wait: under a day in hours ("5 hours", "less than an hour"), else whole days.
+  if (!Number.isFinite(n)) return 'Not recorded';
+  if (n < 1) { const h = Math.round(n * 24); return h < 1 ? 'less than an hour' : h + (h === 1 ? ' hour' : ' hours'); }
+  const d = Math.round(n);
+  return d + (d === 1 ? ' day' : ' days');
 }

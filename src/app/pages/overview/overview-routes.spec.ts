@@ -160,6 +160,20 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(body.querySelector('.crumbs b')).toBeNull();
   });
 
+  it('QA3-P03: the page\u2019s own barangay choice, met again on reload or Back, never reaches the header', async () => {
+    const { harness, router } = await start('sa');
+    const access = TestBed.inject(AccessService);
+    await harness.navigateByUrl('/dashboard/overview');
+    // A history entry the page wrote itself (its Barangay select) carries ovOwn; reload and Back restore that state.
+    await router.navigateByUrl('/dokyu/overview?barangay=Tawad', { state: { ovOwn: true } });
+    harness.detectChanges();
+    expect(access.scopeFilter()).toBe('ALL');
+    await harness.navigateByUrl('/dashboard/overview');
+    await router.navigateByUrl('/tulong/overview?barangay=Bacolod');
+    expect(access.scopeFilter()).toBe('Bacolod');
+    access.scopeFilter.set('ALL');
+  });
+
   it('every older deep link still opens its own page', async () => {
     const { harness, router } = await start('sa');
     for (const url of ['/dashboard/overview', '/tulong/applications', '/dokyu/request-queue', '/residents/verification-queue', '/payments/transactions', '/sakuna/incident-reports', '/sakuna/relief-and-logistics']) {

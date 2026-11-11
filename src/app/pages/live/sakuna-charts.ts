@@ -85,10 +85,10 @@ export class BarList {
           }
         </svg>
         <div class="axis muted"><span>{{ label(pairs()[0].start) }}</span><span>highest {{ top() }}</span><span>{{ label(pairs()[pairs().length - 1].start) }}</span></div>
-        <details><summary class="muted">Show as a table</summary>
+        @if (table()) { <details><summary class="muted">Show as a table</summary>
           <table><thead><tr><th>{{ bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>{{ names()[0] }}</th><th>{{ names()[1] }}</th></tr></thead>
             <tbody>@for (p of pairs(); track p.start) { <tr><td>{{ label(p.start) }}</td><td>{{ p.a }}</td><td>{{ p.b }}</td></tr> }</tbody></table>
-        </details>
+        </details> }
       } @else {
         <svg class="trend" [attr.viewBox]="'0 0 ' + width + ' ' + height" preserveAspectRatio="none" role="img" [attr.aria-label]="caption() + ': ' + total() + ' in all, highest ' + top() + ' in one ' + bucket()">
           <line class="base" x1="0" [attr.y1]="height - 1" [attr.x2]="width" [attr.y2]="height - 1" />
@@ -133,6 +133,8 @@ export class TrendColumns {
   readonly second = input<{ start: string; count: number }[] | null>(null);
   /** The two series' names, for the legend and the table. */
   readonly names = input<string[]>(['', '']);
+  /** False when the block already has a fuller table of the same days (Evacuee flows). */
+  readonly table = input(true);
   protected readonly paired = computed(() => this.second() !== null);
   /** Both series by bucket, zero where one has no point. */
   protected readonly pairs = computed(() => {

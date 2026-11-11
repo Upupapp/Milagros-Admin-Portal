@@ -3,6 +3,7 @@ import { describeError } from '../../core/api-client';
 import { manilaDate } from '../../core/residents-api';
 import { BudgetChange, ProcessingDays, ProgrammeBudget, ServiceAnalyticsApi } from '../../core/service-analytics-api';
 import { peso } from '../../core/services-api';
+import { ConfirmDialog } from './live-bits';
 
 /** The server's limit, in centavos (₱10,000,000,000). */
 const MAX_CENTAVOS = 1_000_000_000_000;
@@ -17,6 +18,7 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
  */
 @Component({
   selector: 'app-service-targets',
+  imports: [ConfirmDialog],
   template: `
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="tg-h">
       <h2 id="tg-h">Published processing time</h2>
@@ -35,7 +37,7 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
         <p class="muted">Optional. Shown on the Tulong overview as the budget, the cash released in its period and what remains. Set-aside amounts aren't stored.</p>
         @if (budgets(); as list) {
           @if (!list.length) { <p>No budget entered for this program.</p> }
-          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}@if (b.note) { · {{ b.note }} } <button type="button" class="btn small danger" [disabled]="busy()" (click)="removeBudget(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
+          <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}@if (b.note) { · {{ b.note }} } <button type="button" class="btn small danger" [disabled]="busy()" (click)="toRemove.set(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
         }
         <div class="wrap row">
           <label class="field">Amount (₱)<input type="number" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
@@ -52,6 +54,11 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
       }
       @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
     </section>
+    @if (toRemove(); as b) {
+      <app-confirm-dialog title="Remove this budget?" confirmLabel="Remove the budget" [danger]="true" [busy]="busy()" (confirm)="removeBudget(b)" (cancel)="toRemove.set(null)">
+        <p>The budget of {{ money(b.amount_centavos) }} for {{ range(b) }} leaves the Tulong overview. The change is kept in the history below.</p>
+      </app-confirm-dialog>
+    }
   `,
   styles: [`
     .row { gap: var(--s-2); align-items: flex-end; } .row .field { flex: 1 1 140px; }
@@ -69,6 +76,8 @@ export class ServiceTargets {
   /** v0.7: every change, newest first, from the audit log. */
   readonly history = signal<BudgetChange[]>([]);
   readonly note = signal('');
+  /** The budget waiting for the person to confirm its removal. */
+  readonly toRemove = signal<ProgrammeBudget | null>(null);
   protected amountOr(c: number | null) { return c === null ? 'no budget' : peso(c); }
   readonly days = signal('');
   readonly amount = signal('');
@@ -116,6 +125,7 @@ export class ServiceTargets {
       await this.api.removeBudget(this.key(), b.period.from, b.version);
       await this.readBudgets();
       this.done.set('Budget removed for ' + this.range(b) + '.');
+      this.toRemove.set(null);
     } catch (e) { this.bdError.set(describeError(e, LABELS)); } finally { this.busy.set(false); }
   }
   async saveBudget() {

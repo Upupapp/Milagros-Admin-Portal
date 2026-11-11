@@ -25,11 +25,11 @@ export interface ResidentAnalytics extends AnalyticsHead {
     basis: string; signed_up: number; submitted_verification: number; verified: number; id_issued: number | null; id_claimed: number | null;
     id_issued_reason: string | null; id_claimed_reason: string | null; id_claimed_recorded_since: string | null;
   }>;
-  digital_id: RegisterSource<{ issued: number; by_status: Record<string, number>; claimed: number; not_claimed: number; not_recorded: number; recorded_since: string; claimed_basis: string; verified_without_id: number | null; verified_without_id_reason?: string | null }>;
+  digital_id: RegisterSource<{ issued: number; by_status: Record<string, number>; claimed: number | null; not_claimed: number; not_recorded: number; recorded_since: string | null; claimed_basis: string; verified_without_id: number | null; verified_without_id_reason?: string | null }>;
   channels: RegisterSource<{
     resident_accounts: { app: number; basis: string };
     staff_entered_people: { walk_in: number; outreach: number; not_recorded: number; basis: string };
-    recorded_since: string;
+    recorded_since: string | null;
   }>;
   households: RegisterSource<{ households: number; with_another_member_on_the_app: number | null; with_another_member_reason?: string | null; note: string }>;
   demographics: RegisterSource<{ basis: string; unit?: string; barangays?: number; hidden_barangays?: number; age_by_sex: SuppressedTable }>;

@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { medianDays } from '../../core/overview';
-import { StageRow, days } from '../../core/service-analytics-api';
+import { StageRow, waitDays } from '../../core/service-analytics-api';
 
 /**
  * The stage strip of the Dokyu and Tulong overviews (OVERVIEW-SPEC §7.3 block 1): one stored open status per stage,
@@ -36,10 +36,10 @@ const MIN_N = 5;
     .strip { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
     li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); min-width: 0; }
     .st { font-size: var(--fs-sm); color: var(--slate); display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
-    .tags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ref { white-space: nowrap; }
+    .tags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ref { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
     .n { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .none { font-size: var(--fs-sm); color: var(--muted); }
-    .muted { overflow-wrap: anywhere; }
+    .muted { overflow-wrap: break-word; }
     @media (max-width: 480px) { .strip { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
@@ -55,7 +55,7 @@ export class StageStrip {
     // UX-13: under five finished stays there is no median line at all ("too few" beside a count of 1 reads as a contradiction).
     return t.median_days === null || t.n < MIN_N ? '' : 'Median ' + medianDays(t.median_days) + ' in this stage';
   }
-  protected d(n: number) { return days(n); }
+  protected d(n: number) { return waitDays(n); }
 }
 const rank = (s: string) => { const i = ORDER.indexOf(s); return i < 0 ? ORDER.length : i; };
 function top(rows: StageRow[], by: (s: StageRow) => number): string {

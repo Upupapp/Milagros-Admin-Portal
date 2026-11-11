@@ -30,11 +30,14 @@ describe('DB-05: the change in words', () => {
   });
   it('pesos are percent, or absolute pesos when the previous was ₱0; shares are points', () => {
     expect(changeInWords(112_00, 100_00, { kind: 'peso', words: w7 })!.text).toBe('Up 12% on the previous 7 days');
-    expect(changeInWords(1_200_00, 0, { kind: 'peso', words: w7 })!.text).toBe('Up ₱1,200.00 on the previous 7 days');
+    // QA3-P06: whole pesos, as on the tile.
+    expect(changeInWords(1_200_00, 0, { kind: 'peso', words: w7 })!.text).toBe('Up ₱1,200 on the previous 7 days');
     expect(changeInWords(64, 58, { kind: 'share', words: compareWords('30', 30) })!.text).toBe('Up 6 points on the previous 30 days');
   });
   it('time medians say faster in green or slower in rose, and need n of 5 in both periods', () => {
-    expect(changeInWords(1.0, 1.5, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })).toEqual({ text: '0.5 days faster than the previous 30 days', arrow: '▼', tone: 'green' });
+    // QA3-P06: under a day the change reads in hours, like the figure.
+    expect(changeInWords(1.0, 1.5, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })).toEqual({ text: '12 hours faster than the previous 30 days', arrow: '▼', tone: 'green' });
+    expect(changeInWords(2.5, 1, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })!.text).toBe('1.5 days slower than the previous 30 days');
     expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [5, 5] })).toEqual({ text: '6 min slower than the previous 7 days', arrow: '▲', tone: 'rose' });
     expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [4, 9] })).toBeNull();
   });
@@ -127,7 +130,7 @@ describe('DB-02 block states and DB-03 access', () => {
 describe('DB-44 review helpers', () => {
   it('UX-20: a row whose every block is denied folds, and a run of them is one line with the total', () => {
     expect(rowRuns([['ok', 'denied'], ['denied', 'denied'], ['denied', 'denied'], ['denied'], ['ok']])).toEqual([
-      { show: true, note: '' }, { show: false, note: '4 more figures are not in your access.' }, { show: false, note: '' }, { show: true, note: '' }, { show: true, note: '' },
+      { show: true, note: '' }, { show: false, note: '5 more figures are not in your access.' }, { show: false, note: '' }, { show: false, note: '' }, { show: true, note: '' },
     ]);
   });
   it('UX-05: a denial with a reason says "Not shown" and why; plain NO_ACCESS stays "not in your access"', () => {
@@ -137,7 +140,7 @@ describe('DB-44 review helpers', () => {
   });
   it('UX-18 and UX-32: medians under a day in hours, whole pesos on tiles, series lines from figures only', () => {
     expect(medianDays(0.2)).toBe('5 hours');
-    expect(medianDays(0.01)).toBe('Under 1 hour');
+    expect(medianDays(0.01)).toBe('Less than an hour');
     expect(medianDays(1.4)).toBe('1.4 days');
     expect(medianWorkingDays(0)).toBe('Same day');
     expect(pesoWhole(500_000_00)).toBe('₱500,000');

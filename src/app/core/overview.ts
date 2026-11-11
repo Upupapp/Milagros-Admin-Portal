@@ -130,9 +130,10 @@ export function changeInWords(current: number | null | undefined, previous: numb
     const [a, b] = o.n ?? [MEDIAN_MIN_N, MEDIAN_MIN_N];
     if (a === null || a === undefined || b === null || b === undefined || a < MEDIAN_MIN_N || b < MEDIAN_MIN_N) return null;
     const unit = o.unit ?? 'min';
-    const size = unit === 'min' ? Math.round(Math.abs(d)) : Math.round(Math.abs(d) * 10) / 10;
+    const size = unit === 'min' ? Math.round(Math.abs(d)) : unit === 'days' && Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) / 24 : Math.round(Math.abs(d) * 10) / 10;
     if (size === 0) return { text: o.words.same, arrow: '=', tone: 'muted' };
-    const amount = unit === 'min' ? duration(size) : days1(size, unit);
+    const hours = Math.round(size * 24);
+    const amount = unit === 'min' ? duration(size) : unit === 'days' && size < 1 ? (hours < 1 ? 'less than an hour' : hours + (hours === 1 ? ' hour' : ' hours')) : days1(size, unit);
     return d < 0 ? { text: amount + ' faster ' + o.words.than, arrow: '▼', tone: 'green' } : { text: amount + ' slower ' + o.words.than, arrow: '▲', tone: 'rose' };
   }
   if (d === 0) return { text: o.words.same, arrow: '=', tone: 'muted' };
@@ -145,7 +146,7 @@ export function changeInWords(current: number | null | undefined, previous: numb
     return out(r + (r === 1 ? ' point' : ' points'));
   }
   if (o.kind === 'peso') {
-    if (previous === 0) return out(peso(Math.abs(d)));
+    if (previous === 0) return out(pesoWhole(Math.abs(d)));
     return out(percent(d, previous));
   }
   if (previous < 20) return out(num(Math.abs(d)));
@@ -186,6 +187,7 @@ export function reasonText(code: string): string {
     DAMAGE_OFFICE_UNASSIGNED: 'no damage assessment office is assigned to you; ask the person who manages Access control',
     PARTIAL_ITEMS: 'some services are outside your access',
     ANALYTICS_UNAVAILABLE: 'the server could not read these figures',
+    BAD_SHAPE: 'the figures arrived in an unexpected form; try again',
     LGU_SCOPE_REQUIRED: 'reconciliation covers the whole LGU, and your access covers only some barangays',
     NOT_BY_METHOD: 'reconciliation covers every payment method together, so it is not shown for one method',
     DIGITAL_ID_SCOPE_NARROWER: 'your Digital ID access covers fewer barangays than this overview',
@@ -240,7 +242,7 @@ export function kpi<T>(key: string, label: string, src: Source<T> | null | undef
 }): Kpi {
   const s = tileState(stateOf(src, { error: o.error }));
   if (s === 'denied') return deniedTile(key, label, src);
-  if (s !== 'ok' && s !== 'partial') return { key, label, state: s, sub: s === 'unavailable' ? reasons(src?.reasons ?? []) : undefined };
+  if (s !== 'ok' && s !== 'partial') return { key, label, state: s, sub: s === 'unavailable' ? upperFirst(reasons(src?.reasons ?? [])) : undefined };
   const d = src!.data as T;
   const v = o.value(d);
   if (v === null || v === undefined) return { key, label, state: o.nullAs?.state ?? 'unavailable', sub: o.nullAs?.sub };
@@ -405,7 +407,7 @@ export const moreDenied = (n: number) => n + (n === 1 ? ' more figure is' : ' mo
  * Returns, per row, whether to draw it and the note to draw in its place (only on the first row of a run).
  */
 export function rowRuns(rows: BlockState[][]): { show: boolean; note: string }[] {
-  const out = rows.map((r) => ({ show: !(r.length > 1 && r.every((s) => s === 'denied')), note: '' }));
+  const out = rows.map((r) => ({ show: !(r.length > 0 && r.every((s) => s === 'denied')), note: '' }));
   for (let i = 0; i < rows.length; i++) {
     if (out[i].show || (i > 0 && !out[i - 1].show)) continue;
     let n = 0;
@@ -425,7 +427,7 @@ export function medianDays(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return 'Not available';
   if (n < 1) {
     const h = Math.round(n * 24);
-    return h < 1 ? 'Under 1 hour' : h + (h === 1 ? ' hour' : ' hours');
+    return h < 1 ? 'Less than an hour' : h + (h === 1 ? ' hour' : ' hours');
   }
   const v = Math.round(n * 10) / 10;
   return v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (v === 1 ? ' day' : ' days');
@@ -448,10 +450,16 @@ export function seriesLine(points: { start: string; count: number }[], noun: [st
 // ---------------------------------------------------------------- QA2-04: replies in an unexpected form
 
 /** The type each path of a block's data must have: a malformed reply becomes the block's error, never "Loading…". */
-export type Shape = Record<string, 'number' | 'number?' | 'string' | 'array' | 'object'>;
+export type Shape = Record<string, 'number' | 'number?' | 'string' | 'string?' | 'array' | 'object'>;
 const STATUSES = ['available', 'partial', 'denied', 'unavailable'];
 const typeOk = (v: unknown, t: Shape[string]) =>
-  t === 'array' ? Array.isArray(v) : t === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : t === 'number?' ? v === null || (typeof v === 'number' && Number.isFinite(v)) : t === 'number' ? typeof v === 'number' && Number.isFinite(v) : typeof v === t;
+  t === 'array' ? Array.isArray(v) : t === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : t === 'number?' ? v === null || (typeof v === 'number' && Number.isFinite(v)) : t === 'number' ? typeof v === 'number' && Number.isFinite(v) : t === 'string?' ? v === null || typeof v === 'string' : typeof v === t;
+/** QA3-P02: what is wrong with each listed block ('' when it has its expected form). One bad block fails only itself. */
+export function blockProblems(reply: unknown, blocks: Record<string, Shape>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, s] of Object.entries(blocks)) out[k] = shapeProblem(reply, { [k]: s });
+  return out;
+}
 /** What is wrong with a reply, or '' when every listed block and figure has its expected form. */
 export function shapeProblem(reply: unknown, blocks: Record<string, Shape>): string {
   if (!reply || typeof reply !== 'object') return 'no reply body';

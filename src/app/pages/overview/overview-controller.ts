@@ -6,7 +6,7 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import {
-  BAD_SHAPE, BlockState, OverviewFilters, Shape, shapeProblem, OverviewSection, PRESETS, RangePreset, SECTION_KEY, Source, barangayChoices, compareWords, daysIn, deniedSource, filtersFromQuery,
+  BAD_SHAPE, BlockState, OverviewFilters, Shape, blockProblems, OverviewSection, PRESETS, RangePreset, SECTION_KEY, Source, barangayChoices, compareWords, daysIn, deniedSource, filtersFromQuery,
   presetRange, queryOf, rangeProblem, rangeText, stateOf,
 } from '../../core/overview';
 import { AutoRefresh } from '../live/live-refresh';
@@ -73,7 +73,11 @@ export class OverviewController {
   constructor(readonly section: OverviewSection, private readonly opts: { apiSectionKey?: string; sectionValues?: () => string[] } = {}) {
     // D-5 (DB-44): a link that arrives with barangay= opens on that barangay and sets the header selection to it.
     // Changing the page's own Barangay select afterwards never changes the header.
-    const arrived = this.route.snapshot?.queryParamMap?.get('barangay') ?? '';
+    // QA3-P03: the page marks its own navigations in the history entry, so a reload or Back to them never counts as arriving.
+    // The state of the navigation that built the page: a new one (extras), Back (the restored entry) or a reload (the entry's own).
+    const nav = (this.router as unknown as { currentNavigation?: () => { extras?: { state?: { ovOwn?: boolean } } } | null }).currentNavigation?.() ?? this.router.getCurrentNavigation?.();
+    const own = !!nav?.extras?.state?.ovOwn || (typeof history !== 'undefined' && !!(history.state as { ovOwn?: boolean } | null)?.ovOwn);
+    const arrived = own ? '' : this.route.snapshot?.queryParamMap?.get('barangay') ?? '';
     if (arrived && this.choices().names.includes(arrived)) this.access.scopeFilter.set(arrived);
     // The header scope resets the page's barangay (not on the first read: the address may already carry one).
     let first = true;
@@ -97,11 +101,18 @@ export class OverviewController {
   /** Registers an endpoint; its reads follow the page's filters. */
   reader<T>(read: (q: ApiQuery, signal: AbortSignal) => Promise<T>, shape?: Record<string, Shape> | ((d: T) => Record<string, Shape>)): Reader<T> {
     // QA2-04: a reply in an unexpected form is the blocks' error state, never "Loading…" or a thrown error.
+    // QA3-P02: a block in an unexpected form becomes that block's "not available"; only a reply with no usable block fails whole.
     const checked = async (q: ApiQuery, s: AbortSignal) => {
       const d = await read(q, s);
-      const problem = shape ? shapeProblem(d, typeof shape === 'function' ? shape(d) : shape) : d && typeof d === 'object' ? '' : 'no reply body';
-      if (problem) throw new ApiError(0, BAD_SHAPE, 'Unexpected reply: ' + problem);
-      return d;
+      if (!d || typeof d !== 'object') throw new ApiError(0, BAD_SHAPE, 'Unexpected reply: no reply body');
+      if (!shape) return d;
+      const problems = blockProblems(d, typeof shape === 'function' ? shape(d) : shape);
+      const bad = Object.keys(problems).filter((k) => problems[k]);
+      if (bad.length && bad.length === Object.keys(problems).length) throw new ApiError(0, BAD_SHAPE, 'Unexpected reply: ' + bad.map((k) => problems[k]).join('; '));
+      if (!bad.length) return d;
+      const copy = { ...(d as Record<string, unknown>) };
+      for (const k of bad) copy[k] = { status: 'unavailable', reasons: [BAD_SHAPE], complete: false, checked_at: '', data: null };
+      return copy as T;
     };
     const r: ReaderImpl<T> = {
       data: signal<T | null>(null), error: signal<unknown>(null), busy: signal(false), read: checked,
@@ -116,7 +127,7 @@ export class OverviewController {
     const f = { ...this.filters(), ...patch };
     if (patch.preset && patch.preset !== 'custom') Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>));
     if (rangeProblem(f.from, f.to)) return;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: queryOf(f, this.section), queryParamsHandling: 'merge' });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: queryOf(f, this.section), queryParamsHandling: 'merge', state: { ovOwn: true } });
   }
 
   /** The analytics query for the current filters; the barangay goes as the server's id. */

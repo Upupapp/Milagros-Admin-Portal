@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { plural } from '../../core/overview';
 import { duration } from '../../core/sakuna-analytics-api';
-import { days } from '../../core/service-analytics-api';
+import { waitDays } from '../../core/service-analytics-api';
 import { workDestination } from '../live/work-queue';
 import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 
@@ -92,7 +92,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
       const n = figs?.overdue?.count ?? u.candidates.filter((c) => c.category === 'overdue' && c.kind === top.kind).length;
       headline = plural(n, kind === 'dokyu' ? 'request is' : 'application is', kind === 'dokyu' ? 'requests are' : 'applications are') + ' past ' + (n === 1 ? 'its' : 'their') + ' published processing time';
       detail = 'Oldest: ' + [top.ref, top.title, typeof top.working_days_waiting === 'number' && typeof top.target_working_days === 'number'
-        ? plural(top.working_days_waiting, 'working day', 'working days') + ' (published: ' + plural(top.target_working_days, 'working day', 'working days') + ')' : 'waiting ' + days(top.days_waiting)].join(' · ');
+        ? plural(top.working_days_waiting, 'working day', 'working days') + ' (published: ' + plural(top.target_working_days, 'working day', 'working days') + ')' : 'waiting ' + waitDays(top.days_waiting)].join(' · ');
       main = kind === 'dokyu' ? (canOpenSub(me, 'dokyu', 'request-queue') ? { label: 'Open request queue', commands: ['/dokyu/request-queue'] } : null)
         : canOpenSub(me, 'tulong', 'applications') ? { label: 'Open applications', commands: ['/tulong/applications'] } : null;
       break;
@@ -100,14 +100,14 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     case 'pickup': {
       const n = figs?.mark_to_release ?? u.candidates.filter((c) => c.category === 'pickup' && c.kind === top.kind).length;
       headline = plural(n, kind === 'dokyu' ? 'document is' : 'application is', kind === 'dokyu' ? 'documents are' : 'applications are') + ' marked to release';
-      detail = 'Longest waiting ' + days(top.days_waiting);
+      detail = 'Longest waiting ' + waitDays(top.days_waiting);
       main = kind === 'dokyu' ? (canOpenSub(me, 'dokyu', 'release-and-pickup') ? { label: 'Open Release & pickup', commands: ['/dokyu/release-and-pickup'] } : null)
         : canOpenSub(me, 'tulong', 'payouts') ? { label: 'Open Payouts', commands: ['/tulong/payouts'] } : null;
       break;
     }
     default:
       headline = top.kind === 'verification' ? 'The oldest waiting verification' : 'The oldest open ' + (top.kind === 'tulong' ? 'application' : 'request');
-      detail = [top.title, top.ref, 'waiting ' + days(top.days_waiting)].join(' · ');
+      detail = [top.title, top.ref, 'waiting ' + waitDays(top.days_waiting)].join(' · ');
   }
   const dest = recordLink(top);
   const second: Link | null = dest ? { ...dest, label: top.category === 'oldest_open' ? 'Open record' : 'Open ' + top.ref } : null;

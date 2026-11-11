@@ -94,7 +94,8 @@ describe('DB-22 Dokyu overview', () => {
     expect(tile('Released')).toBe('Released 12 In range ▲ Up 2 on the previous 7 days');
     expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
     expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · n=12');
-    expect(tile('Within published time')).toBe('Within published time 88% 1 of 2 services have a published time');
+    // UX-48: "1 service of 2 has …"
+    expect(tile('Within published time')).toBe('Within published time 88% 1 service of 2 has a published time');
     expect(tile('Fees collected')).toBe('Fees collected Test data ₱1,200 Paid, net of refunds ▲ Up 20% on the previous 7 days');
   });
 
@@ -116,7 +117,8 @@ describe('DB-22 Dokyu overview', () => {
     const { block } = await render(DokyuOverview, DOKYU);
     // UX-13: numbered stages, tags on their own line, no median line under five finished stays, half a day in hours.
     expect(block('Where open requests are')).toContain('1 · Submitted 3 Median 12 hours in this stage Oldest · 1 day · SAMPLE-1');
-    expect(block('Where open requests are')).toContain('2 · Under Verification Largest Longest wait 9 Oldest · 4.2 days · SAMPLE-2');
+    // QA3-P05: waits in the server's words (whole days, hours under a day).
+    expect(block('Where open requests are')).toContain('2 · Under Verification Largest Longest wait 9 Oldest · 4 days · SAMPLE-2');
     expect(block('Where open requests are')).not.toContain('Too few');
     expect(block('Where open requests are')).toContain('3 · Under Review None waiting');
     expect(releaseBuckets(QUEUE.turnaround.distribution_working_days).map((r) => r.value)).toEqual([2, 0, 6, 0, 0, 0, 0, 4]);
@@ -152,7 +154,8 @@ describe('DB-22 Dokyu overview', () => {
 
   it('a refused reply makes every block denied, not an error', async () => {
     const { text } = await render(DokyuOverview, new ApiError(403, 'NO_ACCESS', 'no'));
-    expect(text).toContain('Request figures are not in your access.');
+    // UX-20, UX-49: every row is denied, so the blocks fold into one line.
+    expect(text).toContain('5 more figures are not in your access.');
     expect(text).not.toContain('Try again');
   });
 });
@@ -165,7 +168,7 @@ describe('DB-23 Tulong overview', () => {
     expect(block('Applications by status')).toContain('All applications in your access, by status now; not filtered by the dates above.');
     expect(tile('Open applications')).toBe('Open applications 18 All open statuses');
     expect(tile('Decided')).toBe('Decided 20 Approved or Rejected in range ▲ Up 4 on the previous 30 days');
-    expect(tile('Cash released')).toBe('Cash released ₱71,500 Cash payouts in range; goods and services have no peso value ▲ Up ₱71,500.00 on the previous 30 days');
+    expect(tile('Cash released')).toBe('Cash released ₱71,500 Cash payouts in range; goods and services have no peso value ▲ Up ₱71,500 on the previous 30 days');
     expect(tile('Median days to decide')).toBe('Median days to decide 1.2 days Application to first decision · n=20');
     expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Mark to Release');
     expect(tile('Budget used')).toBe('Budget used 25% ₱250,000 of ₱1,000,000 · 1 of 2 programs have a budget');
@@ -176,7 +179,7 @@ describe('DB-23 Tulong overview', () => {
     const b = block('Budget by program');
     // UX-14a: budgeted programs as rows, the rest in one line, one Enter a budget link for managers.
     expect(b).toContain('Medical AICS 1 Jan to 31 Dec 2026 ₱1,000,000 ₱250,000 Not recorded ₱750,000');
-    expect(b).toContain('No budget entered for 1 program: Burial AICS.');
+    expect(b).toContain('No budget for this period for 1 program: Burial AICS.');
     expect(b).toContain('Enter a budget');
     expect(b).toContain('Budgets entered by program staff · each counts within its own budget period, not the dates above');
     expect(b).not.toMatch(/programme|Q-\d/);
@@ -283,6 +286,20 @@ describe('Q-58 / Q-49 staff inputs on a program page', () => {
     f.componentInstance.amount.set('100'); f.componentInstance.note.set('  Sample note (test only) ');
     await f.componentInstance.saveBudget();
     expect(api.setBudget.mock.calls[0][1]).toMatchObject({ amount_centavos: 10000, note: 'Sample note (test only)' });
+  });
+  it('QA3-P04: removing a budget asks first', async () => {
+    const b = { id: 'b1', version: 2, service_key: 'tulong_medical', amount_centavos: 50_000_000, period: { from: '2026-01-01', to: '2026-12-31' }, note: null, set_by: 'Synthetic staff', updated_at: '2026-11-10T06:00:00.000Z' };
+    const api = { processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [b], history: [] }), removeBudget: vi.fn().mockResolvedValue({ removed: true }) };
+    const f = mount(api);
+    await until(() => !!f.componentInstance.budgets(), () => f.detectChanges());
+    f.detectChanges();
+    (Array.from(f.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).find((x) => x.textContent?.startsWith('Remove'))!.click();
+    f.detectChanges();
+    expect(api.removeBudget).not.toHaveBeenCalled();
+    expect(words(f.nativeElement)).toContain('Remove this budget?');
+    await f.componentInstance.removeBudget(b);
+    expect(api.removeBudget).toHaveBeenCalledWith('tulong_medical', '2026-01-01', 2);
+    expect(f.componentInstance.toRemove()).toBeNull();
   });
   it('a Dokyu service has no budget section', async () => {
     const api = { processingDays: vi.fn().mockResolvedValue({ ...pd, kind: 'dokyu' }), budgets: vi.fn() };

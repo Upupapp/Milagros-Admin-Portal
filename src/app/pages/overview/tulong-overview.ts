@@ -3,7 +3,8 @@ import { serverSummary } from '../../core/overview';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
 import { Kpi, changeInWords, medianDays, pesoWhole, rowRuns, figuresOf, formatCount, isAre, kpi, plural, rangeText, sentence, summaryOf, wasWere } from '../../core/overview';
-import { ServiceAnalyticsApi, days } from '../../core/service-analytics-api';
+import { ServiceAnalyticsApi, days, waitDays } from '../../core/service-analytics-api';
+import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
 import { BarList } from '../live/sakuna-charts';
@@ -37,7 +38,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
 
       @if (rows()[1].show) {
       <app-overview-block heading="Budget by program" span="two" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
-        caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" emptyText="No budget entered for any program." [link]="budgetLink()">
+        caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" [emptyText]="budgetEmpty()" [link]="budgetLink()">
         <div class="scroll-x"><table class="as-cards">
           <thead><tr><th>Program</th><th>Budget period</th><th>Budget</th><th>Cash released</th><th>Set aside</th><th>Remaining</th><th>Released of budget</th></tr></thead>
           <tbody>@for (b of budgetedRows(); track b.key) {
@@ -46,7 +47,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
               <td data-label="Released of budget"><span class="track meter" role="img" [attr.aria-label]="b.x.released + ' released of ' + b.x.amount"><span [style.width.%]="b.x.pct"></span></span></td></tr>
           }</tbody>
         </table></div>
-        @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.</p> }
+        @if (unbudgeted().length) { <p class="line">No budget for this period for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.</p> }
         <p class="muted">Set-aside amounts aren't recorded, so Remaining doesn't subtract approved applications.</p>
       </app-overview-block>
 
@@ -74,7 +75,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         footnote="Amount: Not recorded. The amount is fixed only when the payout is recorded.">
         <div class="scroll-x"><table class="as-cards">
           <thead><tr><th>Reference</th><th>Program</th><th>Barangay</th><th>Status</th><th>Days waiting</th></tr></thead>
-          <tbody>@for (w of waitRows(); track w.id) { <tr><td>{{ w.reference_no }}</td><td data-label="Program">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(w.status)">{{ w.status }}</span></td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
+          <tbody>@for (w of waitRows(); track w.id) { <tr><td><span class="ref">{{ w.reference_no }}</span></td><td data-label="Program">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(w.status)">{{ w.status }}</span></td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
         </table></div>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
       </app-overview-block>
@@ -82,7 +83,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
     </app-overview-frame>
   `,
   styles: `
-    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } .meter { display: block; min-width: calc(var(--s-8) * 2); } .line { font-size: var(--fs-sm); } .line b { font-weight: 500; }
+    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } .ref { white-space: nowrap; } .meter { display: block; min-width: calc(var(--s-8) * 2); } .line { font-size: var(--fs-sm); } .line b { font-weight: 500; }
     .bar { display: flex; height: var(--s-4); border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
     .sw { display: inline-block; width: var(--s-3); height: var(--s-3); border-radius: var(--r-sm); vertical-align: middle; }
     .budgets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
@@ -101,7 +102,7 @@ export class TulongOverview {
     cash: { cash_released_centavos: 'number', cash_payouts_without_amount: 'number' }, classes: { approved_applicants: 'number', by_class: 'object', with_none_of_these: 'number' }, budgets: { programmes: 'array' },
   });
   private readonly phone = phoneWidth();
-  protected d = (n: number) => days(n);
+  protected d = (n: number) => waitDays(n);
 
   constructor() {
     effect(() => {
@@ -230,6 +231,7 @@ export class TulongOverview {
   /** UX-14a: programs with a budget as rows; the rest in one line. */
   protected readonly budgetedRows = computed(() => this.budgetRows().filter((b) => !!b.budget).map((b) => ({ ...b, x: b.budget! })));
   protected readonly unbudgeted = computed(() => this.budgetRows().filter((b) => !b.budget).map((b) => b.name));
+  protected readonly budgetEmpty = computed(() => 'No program has a budget for a period that includes ' + manilaDate(this.ctl.filters().to) + '.');
   protected readonly budgetLink = computed(() => (this.budgetRows().some((b) => b.manage) && canOpenSub(this.access.current(), 'tulong', 'programs') ? { label: 'Enter a budget', path: '/tulong/programs' } : null));
   /** UX-20: desktop rows. */
   protected readonly rows = computed(() => rowRuns([[this.openState()], [this.budgetState(), this.decisionState()], [this.classState(), this.waitState()]]));

@@ -51,8 +51,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
 
       @if (rows()[1].show) {
       <app-overview-block heading="Where it is happening" span="two" subject="Incident figures" [state]="whereState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
-        caption="App, staff and older-app reports, by barangay" [emptyText]="whereEmpty()"
-        footnote="Each tile shows its count. Darker tiles have more reports, compared with the busiest barangay in this range.">
+        caption="App, staff and older-app reports, by barangay" [emptyText]="whereEmpty()" [footnote]="tileNote()">
         @if (tiles().length === 1) {
           <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ tiles()[0].name }}</b> · {{ reports(tiles()[0].count) }}</p>
         } @else {
@@ -87,7 +86,7 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
       <app-overview-block heading="Evacuee flows" subject="Evacuee flow figures" [state]="flowState()" [source]="flows()" [error]="cen.error()" (retry)="cen.retry()"
         caption="People, by when each movement was recorded · not filtered by incident type" emptyText="No arrivals or check-outs in this range.">
         @if (flowTotals(); as t) {
-          <app-trend-columns caption="Movements" [bucket]="flowSeries().bucket" [points]="flowSeries().a" [second]="flowSeries().b" [names]="flowNames" />
+          <app-trend-columns caption="Movements" [bucket]="flowSeries().bucket" [points]="flowSeries().a" [second]="flowSeries().b" [names]="flowNames" [table]="false" />
           <dl class="kv">
             <div><dt>Arrived</dt><dd>{{ t.arrived }}</dd></div><div><dt>Transfer in</dt><dd>{{ t.tin }}</dd></div>
             <div><dt>Checked out</dt><dd>{{ t.out }}</dd></div><div><dt>Transfer out</dt><dd>{{ t.tout }}</dd></div>
@@ -128,9 +127,9 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
 
       <app-overview-block heading="Relief and stock" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
         caption="Releases, low stock and relief requests waiting for review · not filtered by incident type"
-        emptyText="No relief releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
+        emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
         <dl class="kv">
-          @if (rel(); as r) { <div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div><div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
+          @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div><div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
           @if (stk(); as s) { <div><dt>Lots below the low-stock line</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
         </dl>
         @if (stk(); as s) {
@@ -146,9 +145,9 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
   styles: `
     :host { display: block; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
-    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(auto-fill, minmax(min(100%, 118px), 1fr)); }
+    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); }
     .tiles li { display: flex; justify-content: space-between; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-xs); border: 1px solid var(--line); }
-    .tiles li span { overflow-wrap: anywhere; } .tiles li b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .tiles li span { overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { font-weight: 600; font-variant-numeric: tabular-nums; }
     .b0 { background: var(--white); color: var(--muted); } .b1 { background: var(--brand-50); } .b2 { background: var(--brand-100); } .b3 { background: var(--brand-200); color: var(--brand-800); }
     .zeros { display: none; }
     @media (max-width: 480px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles li.zero { display: none; } .zeros { display: block; } }
@@ -210,7 +209,7 @@ export class SakunaOverview {
   private readonly advMState = computed(() => stateFrom(this.adv, this.advManaged(), (d) => d.in_effect_now === 0 && d.created_in_range === 0));
   private readonly advLState = computed(() => stateFrom(this.adv, this.advLegacy(), (d) => d.in_effect_now === 0 && d.created_in_range === 0));
   readonly advState = computed(() => combineStates([this.advMState(), this.advLState()]));
-  private readonly relState = computed(() => stateFrom(this.sum, this.relief(), (d) => d.releases_in_range === 0));
+  private readonly relState = computed(() => stateFrom(this.sum, this.relief(), (d) => d.releases_in_range === 0 && d.pending_review === 0));
   private readonly stkState = computed(() => stateFrom(this.sum, this.stock(), (d) => d.low_stock_lots === 0));
   readonly reliefState = computed(() => combineStates([this.relState(), this.stkState()]));
 
@@ -430,5 +429,6 @@ export class SakunaOverview {
     if (typeof r.pending_review === 'number') return formatCount(r.pending_review);
     return r.pending_review_reason === 'NOT_BY_BARANGAY' ? 'Not counted by barangay' : r.pending_review_reason === 'ANALYTICS_LOCAL_LIMIT' ? 'Too many to count; choose a shorter date range' : 'Not available';
   }
+  protected readonly tileNote = computed(() => (this.whereState() === 'ok' && this.tiles().length > 1 ? 'Each tile shows its count. Darker tiles have more reports, compared with the busiest barangay in this range.' : ''));
   protected readonly reliefLink = computed(() => (canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') ? { label: 'Open Relief & logistics', path: '/sakuna/relief-and-logistics' } : null));
 }

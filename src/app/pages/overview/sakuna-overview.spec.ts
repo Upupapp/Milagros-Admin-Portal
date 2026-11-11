@@ -116,8 +116,8 @@ describe('DB-13 Sakuna overview', () => {
     const { tile, block, text } = await render({ centres: { ...CENTRES, managed: denied('READINESS_CENTRE_UNASSIGNED') } });
     // UX-05: a denial with a reason says why, as the block does.
     expect(tile('Capacity left')).toBe('Capacity left Not shown No centre is assigned to you for readiness');
-    expect(block('Evacuation centres')).toContain('Evacuation centre figures are not shown: no centre is assigned to you for readiness.');
-    expect(block('Evacuation centres')).not.toContain('Sample');
+    // UX-49: a denied full-width row folds into the line like any other denied row.
+    expect(text).toContain('1 more figure is not in your access.');
     expect(text).not.toContain('of 1,680 approved places');
   });
 
@@ -159,6 +159,13 @@ describe('DB-13 Sakuna overview', () => {
     const { el, block } = await render({ incidents: { ...INCIDENTS, command: cmd }, summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, pending_review: 7, pending_review_reason: null }) } });
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Event with active cases: Sample typhoon (test only)');
     expect(block('Relief and stock')).toContain('Waiting for review 7');
+  });
+
+  it('QA3-P01, UX-46: relief waiting for review shows even with no releases and no low stock', async () => {
+    const { block } = await render({ summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, pending_review: 3, pending_review_reason: null }), stock: ok({ ...SUMMARY.stock.data, low_stock_lots: 0, items_low: [] }) } });
+    expect(block('Relief and stock')).toContain('Waiting for review 3 Releases in range 0');
+    const none = await (TestBed.resetTestingModule(), render({ summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, pending_review: 0, pending_review_reason: null }), stock: ok({ ...SUMMARY.stock.data, low_stock_lots: 0, items_low: [] }) } }));
+    expect(none.block('Relief and stock')).toContain('No relief requests are waiting for review, no releases in this range and no stock below its low-stock line.');
   });
 
   it('counts advisories in effect by level across both stores', async () => {

@@ -3,7 +3,9 @@ import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
 import { Kpi, changeInWords, daysIn, medianWorkingDays, pesoWhole, rowRuns, seriesLine, figuresOf, formatCount, isAre, kpi, plural, sentence, summaryOf, toWeeks, wasWere } from '../../core/overview';
-import { ServiceAnalyticsApi, ServiceRowFigures, days, releaseBuckets } from '../../core/service-analytics-api';
+import { ServiceAnalyticsApi, ServiceRowFigures, days, releaseBuckets, waitDays } from '../../core/service-analytics-api';
+/** UX-48: "1 service of 20 has one", "3 services of 20 have one". */
+const servicesHave = (k: number, s: number, what: string) => (k === 1 ? '1 service of ' + s + ' has ' : k + ' services of ' + s + ' have ') + what;
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
 import { BarList, TrendColumns } from '../live/sakuna-charts';
@@ -48,7 +50,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
         caption="Oldest first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
         <div class="scroll-x"><table class="as-cards">
           <thead><tr><th>Reference</th><th>Document service</th><th>Barangay</th><th>Days waiting</th></tr></thead>
-          <tbody>@for (w of pickupRows(); track w.id) { <tr><td>{{ w.reference_no }}</td><td data-label="Document service">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
+          <tbody>@for (w of pickupRows(); track w.id) { <tr><td><span class="ref">{{ w.reference_no }}</span></td><td data-label="Document service">{{ w.type_name }}</td><td data-label="Barangay">{{ w.barangay }}</td><td data-label="Days waiting">{{ d(w.days_waiting) }}</td></tr> }</tbody>
         </table></div>
         @if (pickupMore()) { <p class="muted">{{ pickupMore() }} more on Release & pickup.</p> }
       </app-overview-block>
@@ -69,7 +71,7 @@ const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
-  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } .rowfold { grid-column: 1 / -1; }
+  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
     @media (max-width: 480px) { td.na { display: none !important; } }`,
 })
 export class DokyuOverview {
@@ -82,7 +84,7 @@ export class DokyuOverview {
   // QA2-04: a reply without the figures the page reads is the blocks' error state.
   readonly r = this.ctl.reader((q, s) => this.api.get('dokyu', q, s), { queue: { open: 'number', total: 'number', by_status: 'object', stages: 'array', services: 'array', filed_in_range: 'number', 'filed_trend.points': 'array', 'decided_in_range.total': 'number', 'time_to_decide.n': 'number', released_in_range: 'number', 'turnaround.n': 'number', 'turnaround.distribution_working_days': 'array' }, pickup: { waiting: 'number', oldest: 'array' }, fees: { net_centavos: 'number' } });
   private readonly phone = phoneWidth();
-  protected d = (n: number) => days(n);
+  protected d = (n: number) => waitDays(n);
 
   constructor() {
     effect(() => {
@@ -124,21 +126,22 @@ export class DokyuOverview {
     const open = kpi('open', 'Open requests', this.queue(), { error: e, value: (d) => d.open, sub: (d) => plural(d.services.length, 'document service', 'document services'), link: l.queue?.() ?? null });
     const released = kpi('released', 'Released', this.queue(), { error: e, value: (d) => d.released_in_range, sub: () => 'In range',
       change: q ? changeInWords(q.released_in_range, previous(a, 'queue', 'released_in_range'), { kind: 'count', words: w }) : null, link: l.queue?.('Released') ?? null });
-    const mtr = kpi('mtr', 'Mark to Release', this.pickup(), { error: e, value: (d) => d.waiting, sub: (d) => (d.oldest[0] ? 'Longest waiting ' + days(d.oldest[0].days_waiting) : undefined), link: l.pickup });
-    const turn = kpi('turn', 'Median turnaround', this.queue(), { error: e, value: (d) => d.turnaround.n, link: l.queue?.('Released') ?? null });
+    const mtr = kpi('mtr', 'Mark to Release', this.pickup(), { error: e, value: (d) => d.waiting, sub: (d) => (d.oldest[0] ? 'Longest waiting ' + waitDays(d.oldest[0].days_waiting) : undefined), link: l.pickup });
+    const ready = !!q?.to_ready, tk = ready ? 'to_ready' : 'turnaround';
+    const turn = kpi('turn', 'Median turnaround', this.queue(), { error: e, value: (d) => (d.to_ready ?? d.turnaround).n, link: l.queue?.(ready ? 'Mark to Release' : 'Released') ?? null });
     if (q && (turn.state === 'ok' || turn.state === 'partial')) {
-      const t = q.turnaround;
-      turn.sub = 'Request to Released · n=' + t.n;
+      const t = q.to_ready ?? q.turnaround;
+      turn.sub = (ready ? 'Request to Mark to Release' : 'Request to Released') + ' · n=' + t.n;
       if (t.n < MIN_N || t.median_working_days === null) turn.say = 'Too few cases to measure';
       else turn.value = medianWorkingDays(t.median_working_days);
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
-      turn.change = turn.state === 'ok' && !turn.say ? changeInWords(t.median_working_days, previous(a, 'queue', 'turnaround.median_working_days'), { kind: 'median', unit: 'working days', words: w, n: [t.n, previous(a, 'queue', 'turnaround.n')] }) : null;
+      turn.change = turn.state === 'ok' && !turn.say ? changeInWords(t.median_working_days, previous(a, 'queue', tk + '.median_working_days'), { kind: 'median', unit: 'working days', words: w, n: [t.n, previous(a, 'queue', tk + '.n')] }) : null;
     }
     const within = kpi('within', 'Within published time', this.queue(), { error: e, value: (d) => (d.within_published_time && d.within_published_time.n ? Math.round((d.within_published_time.count / d.within_published_time.n) * 100) : null),
-      format: (n) => n + '%', sub: (d) => d.services.filter((x) => x.target_working_days !== null).length + ' of ' + d.services.length + ' services have a published time',
+      format: (n) => n + '%', sub: (d) => servicesHave(d.services.filter((x) => x.target_working_days !== null).length, d.services.length, 'a published time'),
       nullAs: { state: 'not_recorded', sub: 'No published processing times entered' } });
     const withTime = q?.services.filter((x) => x.target_working_days !== null).length ?? 0;
-    if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'Nothing reached Mark to Release in this range for a service with a published time · ' + withTime + ' of ' + q.services.length + ' services have one' });
+    if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'Nothing reached Mark to Release in this range for a service with a published time · ' + servicesHave(withTime, q.services.length, 'one') });
     const fees = kpi('fees', 'Fees collected', this.fees(), { error: e, value: (d) => d.net_centavos, format: (n) => pesoWhole(n), sub: () => 'Paid, net of refunds', chips: ['Test data'],
       change: figuresOf(this.fees()) ? changeInWords(figuresOf(this.fees())!.net_centavos, previous(a, 'fees', 'net_centavos'), { kind: 'peso', words: w }) : null, link: l.payments });
     return [open, released, mtr, turn, within, fees];

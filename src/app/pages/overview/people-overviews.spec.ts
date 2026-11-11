@@ -91,7 +91,9 @@ describe('DB-31 Residents overview', () => {
     expect(tile('Digital IDs claimed')).toBe('Digital IDs claimed 678 Opened by the resident at least once · Recorded since 11 Nov 2026 · 133 not recorded');
     // The range starts before recording did, so the claimed step has no share.
     expect(block('From sign-up to Digital ID')).toContain('ID issued 85 98% of the step before Claimed 40 Claimed: recorded since 11 Nov 2026, so no share is shown.');
-    expect(block('How residents registered')).toContain('App 10,359 Walk-in 12 Outreach 4 Not recorded 230');
+    // UX-42: accounts and household members are two lists.
+    expect(block('How residents registered')).toContain('Resident accounts · created in the app · accounts App 10,359');
+    expect(block('How residents registered')).toContain('Household members added by staff · recorded since 11 Nov 2026 · people Walk-in 12 Outreach 4 Not recorded 230');
     expect(block('How residents registered')).toContain('recorded since 11 Nov 2026');
   });
 
@@ -102,7 +104,8 @@ describe('DB-31 Residents overview', () => {
     expect(t).toContain('Age Male Female All 18–29 12 <5 15');
     expect(t).toContain('30–44 30 hidden hidden');
     expect(t).toContain('All ages 42 <5 50');
-    expect(t).toContain('Counts from 1 to 4 show as <5, with one more cell hidden where needed, so no one can be singled out.');
+    // QA3-P07, UX-41b
+    expect(t).toContain("Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.");
     expect(t).not.toMatch(/\b3\b/);
     expect(t).not.toMatch(/\b8\b/);
   });
@@ -113,7 +116,7 @@ describe('DB-31 Residents overview', () => {
     expect(block('Waiting for verification')).toContain('Under 1 day 80 1 to 2 days 150 3 to 6 days 26 7 days or more 0');
     expect(tile('Verified')).toBe('Verified 300 In range ▲ Up 7% on the previous 30 days');
     expect(tile('Median time to verify')).toBe('Median time to verify 1.4 days Submitted to verified · n=300');
-    expect(words(el.querySelector('.banner p')!)).toBe('10,359 residents are registered. 256 are waiting for verification; the oldest has waited 2.4 days. 300 were verified in this range.');
+    expect(words(el.querySelector('.banner p')!)).toBe('10,359 residents are registered. 256 are waiting for verification; the oldest has waited 2 days. 300 were verified in this range.');
   });
 
   it('a person without the verification queue sees that block denied, never 0', async () => {
@@ -139,7 +142,7 @@ describe('DB-33 Payments overview', () => {
 
   it('collected is net of refunds; pending means a checkout started; problems name failed, expired and refunded', async () => {
     const { tile, block } = await render(PaymentsOverview, PAYMENTS);
-    expect(tile('Collected')).toBe('Collected ₱100 Paid, net of refunds, in range ▲ Up ₱100.00 on the previous 7 days');
+    expect(tile('Collected')).toBe('Collected ₱100 Paid, net of refunds, in range ▲ Up ₱100 on the previous 7 days');
     expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
     expect(tile('Failed')).toBe('Failed 1 Started in range ▲ Up 1 on the previous 7 days');
     expect(tile('Expired')).toBe('Expired 1 Started in range ▼ Down 2 on the previous 7 days');
@@ -162,10 +165,11 @@ describe('DB-33 Payments overview', () => {
     expect(block('Problems')).toContain('Reconciliation discrepancies are not in your access.');
     expect(block('Problems')).not.toContain('no discrepancies');
   });
-  it('QA2-04: a reply whose blocks carry no figures is the error state, never "Loading…" or a thrown error', async () => {
-    const bad = { ...PAYMENTS, collections: ok({}), states: ok({}), pending: ok({}) };
-    const { text } = await render(PaymentsOverview, bad);
-    expect(text).toContain('Could not load payment figures. The figures arrived in an unexpected form. Try again.');
+  it('QA2-04, QA3-P02: a block without its figures fails only itself; the others stay', async () => {
+    const bad = { ...PAYMENTS, collections: ok({}), states: ok({}), pending: ok({}), reconciliation: ok({ basis: 'x', days_in_range: 7, days_reconciled: 2, matched: 4, discrepancies: 0 }) };
+    const { text, block } = await render(PaymentsOverview, bad);
+    expect(block('By method')).toContain('Payment figures are not available: the figures arrived in an unexpected form; try again.');
+    expect(block('Reconciliation')).toContain('Days reconciled 2 of 7');
     expect(text).not.toContain('Loading');
   });
 
@@ -173,6 +177,19 @@ describe('DB-33 Payments overview', () => {
     const { block } = await render(PaymentsOverview, { ...PAYMENTS, reconciliation: { status: 'unavailable', reasons: ['NOT_BY_METHOD'], complete: false, checked_at: T0, data: null } });
     expect(block('Reconciliation')).toContain('Reconciliation figures are not available: reconciliation covers every payment method together, so it is not shown for one method.');
     expect(block('Problems')).toContain('Reconciliation discrepancies Not by method');
+  });
+  it('UX-41a: when every cell is a range from 0 to the total, one sentence replaces the table', async () => {
+    const r = (min: number, max: number) => ({ value: null, display: min + '–' + max, suppressed: 'range', range: { min, max } });
+    const all = { ...RESIDENTS.demographics.data.age_by_sex, total: 11, cells: [[r(0, 11), r(0, 11)], [r(0, 11), r(0, 11)]] };
+    const { block } = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, age_by_sex: all }) });
+    expect(block('Age and sex')).toContain('Too few registered residents to show age and sex without singling anyone out. 11 residents in all.');
+    expect(block('Age and sex')).not.toContain('0–11');
+  });
+  it('QA3-P02: contract-allowed nulls read "Not recorded" and fail nothing else', async () => {
+    const { tile, block } = await render(ResidentsOverview, { ...RESIDENTS, digital_id: ok({ ...RESIDENTS.digital_id.data, claimed: null, recorded_since: null }), channels: ok({ ...RESIDENTS.channels.data, recorded_since: null }) });
+    expect(tile('Digital IDs claimed')).toContain('Not recorded');
+    expect(tile('Registered residents')).toContain('10,359');
+    expect(block('How residents registered')).toContain('Household members added by staff · people');
   });
   it('v0.7: a table too small to show safely shows the server sentence; a narrower Digital ID scope is said', async () => {
     const hidden = { ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 1, hidden_barangays: 1, age_by_sex: { ...RESIDENTS.demographics.data.age_by_sex, cells: [], hidden_table: true, sentence: 'Too few residents in this selection to show safely' } };
