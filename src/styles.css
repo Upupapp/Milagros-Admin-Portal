@@ -100,6 +100,9 @@ table, .stat b, .kpi b { font-variant-numeric: tabular-nums; }
 /* The banner's main action is a white pill on the green, like the app's "Explore Tulong" button. */
 .btn.light, .banner .btn.gold { border-color: var(--white); background: var(--white); color: var(--brand-700); font-weight: 500; }
 .btn.light:hover, .banner .btn.gold:hover { border-color: var(--brand-50); background: var(--brand-50); box-shadow: var(--shadow-feature); }
+/* FE-01 board banners: the second action is an outline on the green ("Export", "Receive stock"). */
+.banner .btn.ghost { border-color: var(--on-brand-line); background: var(--on-brand-soft); color: var(--white); font-weight: 500; }
+.banner .btn.ghost:hover { border-color: var(--on-brand-edge); background: var(--on-brand-chip); box-shadow: none; }
 .btn.small { min-height: var(--ctl); padding: 0 var(--s-3); font-size: var(--fs-sm); }
 .btn.danger { color: var(--rose); }
 .btn.danger.solid { border-color: var(--rose); background: var(--rose); color: var(--white); font-weight: 500; }

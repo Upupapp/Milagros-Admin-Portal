@@ -37,6 +37,7 @@ export const ICONS: Record<string, string> = {
   down: 'M6 9l6 6 6-6',
   arrow: 'M5 12h14M13 6l6 6-6 6',
   tick: 'M5 12l5 5 9-10',
+  plus: 'M12 5v14M5 12h14',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   close: 'M6 6l12 12M18 6 6 18',
 };

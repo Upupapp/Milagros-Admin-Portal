@@ -1,0 +1,285 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { readOverviewQuery, undatedNote } from '../../core/list-filters';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { DokyuServiceState } from '../../core/dokyu-scope';
+import { tabByKey } from '../../core/nav';
+import { RemoteList } from '../../core/remote-list';
+import { manilaDate } from '../../core/residents-api';
+import { CatalogItem, RequestDetail, RequestRow, ServicesApi, requestTone } from '../../core/services-api';
+import { Icon } from '../../core/ui';
+import { CursorPager, ListState } from '../live/live-bits';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
+
+/** The request's path through the office, as the resident sees it in the app (mobile request_milestones.dart). */
+const STAGES = ['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released'];
+/** The status chips under the banner: the server's open statuses, in the order a request moves. */
+const STATUSES = ['Submitted', 'Under Verification', 'Under Review', 'Approved', 'Mark to Release'];
+
+/**
+ * FE-01 Dokyu › Request queue board (API builds). Banner figures and chip counts are the server's totals
+ * (`GET /staff/requests?status=…`, scoped to the person's barangays and items). The panel shows the selected request;
+ * every step (claim, requirements, approve, flag, reject) stays on the request's own page, which the panel opens.
+ */
+@Component({
+  selector: 'app-dokyu-queue-board',
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager],
+  template: `
+    <app-page-frame [tab]="tab" active="request-queue" title="Request queue" [board]="true" [live]="true" [figures]="figures()"
+      desc="Every document request from the app and the counter. Open one to move it along; the resident sees each status change." />
+    <app-board-tabs label="Filter by status" [tabs]="chips()" [(selected)]="status" />
+    @if (undated) { <p class="bnote">{{ undated }}</p> }
+    <div class="bsplit">
+      <section class="bcard rise d2" aria-labelledby="rq-h" [attr.aria-busy]="list.loading()">
+        <h2 id="rq-h" class="sr-only">Requests</h2>
+        <div class="bhead">
+          <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search requests</span>
+            <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Search reference, resident or service" /></label>
+          <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
+          @if (item()) { <button type="button" class="filter on" aria-pressed="true" (click)="item.set('')">Service: {{ item() }} <span aria-hidden="true">×</span><span class="sr-only">, remove this filter</span></button> }
+          <span class="bnote">{{ shown() }}</span>
+        </div>
+        @if (fileable().length) {
+          <div class="walkin" role="group" aria-labelledby="wi-l">
+            <label id="wi-l" for="wi-pick" class="bsub">New walk-in request</label>
+            <select id="wi-pick" (change)="pick.set($any($event.target).value)"><option value="">Choose a service</option>@for (c of fileable(); track c.key) { <option [value]="c.key">{{ c.name }}</option> }</select>
+            <button type="button" class="btn small primary" [disabled]="!pick()" (click)="startWalkIn()">Start</button>
+          </div>
+        }
+        <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="requests" [empty]="emptyText()" (retry)="list.retry()" />
+        @if (list.items().length) {
+          <div class="scroll-x"><table class="blist" style="min-width: 620px">
+            <thead><tr><th>Request</th><th>Resident · barangay</th><th>Waiting</th><th>Status</th></tr></thead>
+            <tbody>@for (r of list.items(); track r.id) {
+              <tr [class.on]="r.id === picked()?.id" (click)="choose(r)">
+                <td><button type="button" class="rowpick" [attr.aria-pressed]="r.id === picked()?.id" (click)="choose(r); $event.stopPropagation()"><span class="t">{{ r.type_name }}</span>
+                  <span class="s">{{ r.reference_no }} · {{ payLine(r) }}@if (svc.isOff(r)) { · Service switched off }</span></button></td>
+                <td><span class="t sm">{{ r.applicant_name }}</span><span class="s">{{ r.barangay }}</span></td>
+                <td [class.late]="days(r.submitted_at) >= 3">{{ waited(r.submitted_at) }}</td>
+                <td><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span>@if (r.open_flags) { <span class="tag tone-gold">{{ r.open_flags }} flagged</span> }</td>
+              </tr>
+            }</tbody>
+          </table></div>
+        }
+        <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of requests" (prev)="list.prev()" (next)="list.next()" />
+      </section>
+      <aside class="bcard bpanel rise d3" aria-label="Selected request" [attr.aria-busy]="detailLoading()">
+        @if (picked(); as r) {
+          <div class="wrap" style="gap: var(--s-2); align-items: center"><span class="ref">{{ r.reference_no }}</span><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span></div>
+          <h2>{{ r.type_name }}</h2>
+          <p class="bnote">{{ r.applicant_name }} · Brgy. {{ r.barangay }} · sent {{ date(r.submitted_at) }}{{ r.source ? ' through ' + r.source : '' }}</p>
+          @if (r.status !== 'Rejected' && r.status !== 'Under Review') {
+            <ol class="stages" aria-label="Progress">@for (s of stages; track s; let i = $index) {
+              <li [class.done]="i < stageAt(r.status)" [class.now]="i === stageAt(r.status)"><span class="dotc" aria-hidden="true"></span>{{ s }}</li>
+            }</ol>
+          }
+          @if (detailError()) { <p class="bempty" role="alert">{{ detailError() }}</p> }
+          @if (detail(); as d) {
+            <dl class="kvs">
+              <div><dt>Fee</dt><dd>{{ d.payment.required ? (d.payment.fee || 'Assessed by the office') : 'No fee' }}</dd></div>
+              <div><dt>Payment</dt><dd>{{ !d.payment.required ? 'None needed' : d.payment.paid ? 'Paid' + (d.payment.method ? ' · ' + d.payment.method : '') : 'To pay' + (d.payment.method ? ' · ' + d.payment.method : '') }}</dd></div>
+              <div><dt>Processing time</dt><dd>{{ d.request?.expectedDays || 'Not recorded' }}</dd></div>
+              <div><dt>Claim at</dt><dd>{{ d.request?.office || d.handled_by || 'Not recorded' }}</dd></div>
+            </dl>
+            @if (d.requirements.length) {
+              <h3 class="bsub">Requirements</h3>
+              <ul class="reqs">@for (q of d.requirements; track q.label) {
+                <li><span class="ck" [class.ok]="q.received && !q.flag" [class.flag]="!!q.flag" aria-hidden="true"><app-icon [name]="q.flag ? 'alert' : 'tick'" [size]="14" /></span>
+                  <span><span class="t">{{ q.label }}</span><span class="s">{{ q.flag ? 'Flagged: ' + q.flag.reason : q.received ? 'Received' : 'Not received yet' }}{{ q.mandatory ? '' : ' · optional' }}</span></span></li>
+              }</ul>
+            }
+          }
+          <div class="bfoot">
+            <a class="btn primary" [routerLink]="['/requests', 'dokyu', r.id]">{{ r.can_work ? 'Open request' : 'View request' }}</a>
+            @if (next()) { <span class="bnote">{{ next() }}</span> }
+          </div>
+        } @else {
+          <p class="bempty">Select a request to see its fee, payment and requirements.</p>
+        }
+      </aside>
+    </div>
+    <p class="bnote">Times are Asia/Manila. The list shows the requests in your barangays and services.</p>
+  `,
+  styles: BOARD_STYLES + `
+    .walkin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .walkin select { min-height: var(--ctl-sm); min-width: 0; flex: 0 1 18rem; }
+    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; }
+    .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .t.sm { font-size: var(--fs-sm); font-weight: 400; }
+    .blist td.late { color: var(--rose); font-weight: 500; }
+    td .tag + .tag { margin-left: var(--s-1); }
+    .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-1); }
+    .stages li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; font-size: var(--fs-2xs); color: var(--muted); }
+    .dotc { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand-200); background: var(--white); }
+    .stages .done .dotc { border-color: var(--brand); background: var(--brand); }
+    .stages .now .dotc { border-color: var(--brand); box-shadow: inset 0 0 0 3px var(--white); background: var(--brand); }
+    .stages .now { color: var(--ink); font-weight: 500; }
+    .reqs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .reqs li { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+    .reqs .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .reqs .s { display: block; color: var(--muted); font-size: var(--fs-xs); }
+    .ck { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--slate-50); color: var(--muted); }
+    .ck.ok { background: var(--green-50); color: var(--green); } .ck.flag { background: var(--gold-50); color: var(--gold-800); }
+  `,
+})
+export class DokyuQueueBoard {
+  protected readonly svc = inject(DokyuServiceState);
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ServicesApi);
+  private readonly router = inject(Router);
+  protected readonly tab = tabByKey('dokyu')!;
+  protected readonly stages = STAGES;
+  private readonly route = inject(ActivatedRoute);
+  /** §9: arriving from an overview tile, the list takes its status, service and barangay from the address. */
+  private readonly fromOverview = readOverviewQuery(this.route, this.access, 'dokyu');
+  protected readonly undated = undatedNote(this.fromOverview);
+  protected readonly status = signal(this.fromOverview.status || 'open');
+  protected readonly mine = signal(false);
+  /** One service, by its catalogue item (the overview links by service key). */
+  protected readonly item = signal('');
+  protected readonly typed = signal('');
+  private readonly query = signal('');
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private destroyed = false;
+
+  /** Server totals per status (null until read, or when the server sends no total). */
+  private readonly counts = signal<Record<string, number | null>>({});
+  protected readonly chips = computed<BoardTab[]>(() => [
+    { label: 'All open', value: 'open', count: this.counts()['open'] ?? null },
+    ...STATUSES.map((s) => ({ label: s, value: s, count: this.counts()[s] ?? null })),
+    // Closed requests and any status a link brought (e.g. Waiting Requirements) stay one click away, without a count.
+    ...[...new Set([this.fromOverview.status, 'Released', 'Rejected'])].filter((s) => s && s !== 'open' && s !== 'all' && !STATUSES.includes(s))
+      .map((s) => ({ label: s, value: s })),
+    { label: 'All', value: 'all' },
+  ]);
+  protected readonly figures = computed<BannerFigure[]>(() => {
+    const c = this.counts(), n = (k: string) => (typeof c[k] === 'number' ? String(c[k]) : '–');
+    return [
+      { value: n('open'), label: 'open requests' },
+      { value: n('Submitted'), label: 'waiting to be opened' },
+      { value: n('Under Review'), label: 'need the resident' },
+      { value: n('Mark to Release'), label: 'ready for pickup' },
+    ];
+  });
+
+  protected readonly list = new RemoteList<RequestRow>(async (cursor) => {
+    const actor = this.access.signedIn(), person = this.access.current();
+    if (!actor || !canOpenSub(person, 'dokyu', 'request-queue')) throw new ApiError(403, 'NO_ACCESS', 'Request queue access is required');
+    const page = await this.api.requests({ kind: 'dokyu', status: this.status(), q: this.query() || undefined, mine: this.mine() ? true : undefined, item: this.item() || undefined, barangay: this.barangay(), cursor, limit: 10 });
+    if (this.destroyed || actor !== this.access.signedIn() || person !== this.access.current()) throw new DOMException('Request queue context changed', 'AbortError');
+    return page;
+  }, 10);
+
+  protected readonly picked = signal<RequestRow | null>(null);
+  protected readonly detail = signal<RequestDetail | null>(null);
+  protected readonly detailLoading = signal(false);
+  protected readonly detailError = signal('');
+  private detailSeq = 0;
+
+  /** Walk-in requests: services this person can file at the counter (Process on the item). */
+  private readonly catalogue = signal<CatalogItem[]>([]);
+  protected readonly pick = signal('');
+  protected readonly fileable = computed(() => {
+    const me = this.access.current();
+    return me ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, 'dokyu', c.item, 'Process')) : [];
+  });
+
+  constructor() {
+    void this.svc.load();
+    inject(DestroyRef).onDestroy(() => { this.destroyed = true; clearTimeout(this.timer); });
+    this.api.catalogue().then((c) => {
+      this.catalogue.set(c.dokyu);
+      const svc = this.fromOverview.service && c.dokyu.find((x) => x.key === this.fromOverview.service);
+      if (svc) this.item.set(svc.item);
+    }, () => this.catalogue.set([]));
+    effect(() => {
+      this.access.scopeFilter();
+      this.access.current();
+      untracked(() => void this.loadCounts());
+    });
+    effect(() => {
+      this.query(); this.status(); this.mine(); this.item(); this.access.scopeFilter(); this.access.current();
+      untracked(() => void this.list.reload());
+    });
+    // The first row is shown in the panel, as on the board; a row that left the list is dropped.
+    effect(() => {
+      const rows = this.list.items();
+      untracked(() => {
+        const p = this.picked();
+        if (!p || !rows.some((r) => r.id === p.id)) { if (rows[0]) this.choose(rows[0]); else { this.picked.set(null); this.detail.set(null); } }
+      });
+    });
+  }
+
+  private barangay() {
+    const f = this.access.scopeFilter();
+    return f === 'ALL' ? undefined : f;
+  }
+
+  private async loadCounts() {
+    const keys = ['open', ...STATUSES];
+    const out: Record<string, number | null> = {};
+    await Promise.all(keys.map(async (s) => {
+      try {
+        const p = await this.api.requests({ kind: 'dokyu', status: s, barangay: this.barangay(), limit: 1 });
+        out[s] = typeof p.total === 'number' ? p.total : null;
+      } catch { out[s] = null; }
+    }));
+    if (!this.destroyed) this.counts.set(out);
+  }
+
+  protected async choose(r: RequestRow) {
+    if (this.picked()?.id === r.id && this.detail()) return;
+    this.picked.set(r);
+    this.detail.set(null);
+    this.detailError.set('');
+    const mine = ++this.detailSeq;
+    this.detailLoading.set(true);
+    try {
+      const d = await this.api.request(r.id);
+      if (mine === this.detailSeq) this.detail.set(d);
+    } catch (e) {
+      if (mine === this.detailSeq) this.detailError.set(describeError(e));
+    } finally {
+      if (mine === this.detailSeq) this.detailLoading.set(false);
+    }
+  }
+
+  /** The server's next step for this person, in words (the request page takes it). */
+  protected readonly next = computed(() => {
+    const s = this.detail()?.steps.find((x) => x.allowed);
+    return s ? 'Next: ' + s.label.toLowerCase() + '.' : '';
+  });
+
+  protected type(v: string) {
+    this.typed.set(v);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+
+  protected startWalkIn() {
+    if (this.pick()) void this.router.navigate(['/services', this.pick(), 'new-request']);
+  }
+
+  protected readonly shown = computed(() => {
+    const t = this.list.total(), n = this.list.items().length;
+    return t === null ? '' : 'Showing ' + n + ' of ' + t + ' · oldest first';
+  });
+  protected readonly emptyText = computed(() =>
+    this.query() || this.mine() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? 'No request matches these filters.' : 'No open requests. New ones from the app and the counter show up here.',
+  );
+  protected payLine(r: RequestRow) {
+    return !r.requires_payment ? 'No fee' : r.paid ? 'Paid' : 'To pay';
+  }
+  protected stageAt(status: string) {
+    const i = STAGES.indexOf(status);
+    return i < 0 ? 0 : i;
+  }
+  protected days(iso: string) {
+    return (Date.now() - Date.parse(iso)) / 86_400_000;
+  }
+  protected readonly waited = waited;
+  protected readonly date = manilaDate;
+  protected readonly tone = requestTone;
+}
