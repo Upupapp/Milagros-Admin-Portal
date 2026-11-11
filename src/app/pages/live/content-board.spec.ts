@@ -202,8 +202,8 @@ describe('A4 content pages from the server (API mode)', () => {
 
   it('guards hotline edits by version (v1.1.3)', async () => {
     const { settle, text, click, type, find } = await open('sa', '/sakuna/hotlines');
-    await settle(() => !!find('Emergency'));
-    click('Emergency');
+    // FE-01: Hotlines is a board of cards; each card has its own Edit (there is no list row to open first).
+    await settle(() => text().includes('Emergency') && !!find('Edit'));
     click('Edit');
     type('Number', '112');
     fc.touch('hotlines', 'h1', { number: '911 / 117' });
@@ -330,7 +330,8 @@ describe('A4 review fixes (Ericson)', () => {
   it('opens canonical S04 operations from the actual sidebar entry without legacy fan-out', async () => {
     api.on(c => c.path === '/staff/alert-context' ? {status:200,body:{offices:[],barangays:[],provider:'unavailable',server_time:new Date().toISOString(),notice:'Canonical scope'}} : ['/staff/alert-communities','/staff/alert-advisories'].includes(c.path) ? {status:200,body:{items:[],next_cursor:null}} : undefined, true);
     const {settle,text} = await open('sa','/sakuna/advisories-and-alerts');
-    await settle(() => text().includes('Scoped advisory library') && text().includes('Scoped advisory library') && text().includes('scope') && !text().includes('Canonical'));
+    // FE-01: the sidebar entry opens the advisories board; the full register is /operations (same canonical source).
+    await settle(() => text().includes('No advisory is in effect') && !text().includes('Canonical'));
     expect(calls('/staff/alert-advisories').length).toBe(1);
     expect(calls('/staff/advisories/audience-count').length).toBe(0);
     expect(calls('/staff/advisories','POST').length).toBe(0);

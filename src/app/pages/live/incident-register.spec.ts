@@ -173,9 +173,10 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       not_available: [],
     } });
     const t = await open('sa', '/sakuna/incident-reports');
-    await t.settle(() => t.body.querySelectorAll('.stats .stat').length === 4);
-    const figs = Array.from(t.body.querySelectorAll('.stats .stat')).map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
-    expect(figs).toEqual(['3Reports in range', '1From residents (app)', '1Entered by staff', '1Older app, not adopted']);
+    // FE-01: the four figures are the board banner's cards (label, then value).
+    await t.settle(() => t.body.querySelectorAll('.bfigs .bfig').length === 4);
+    const figs = Array.from(t.body.querySelectorAll('.bfigs .bfig')).map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
+    expect(figs).toEqual(['Reports in range3', 'From residents (app)1', 'Entered by staff1', 'Older app, not adopted1']);
     // No dates chosen: the figures use the register's own 90 days, so they match the list.
     const q = new URLSearchParams(t.calls('/staff/sakuna-analytics/incidents')[0].search);
     expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -278,7 +279,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       } };
     };
     const t = await open('sa', '/sakuna/incident-reports');
-    await t.settle(() => t.body.querySelectorAll('.stats .stat').length === 4);
+    await t.settle(() => t.body.querySelectorAll('.bfigs .bfig').length === 4);
     t.button('Residents (app)')!.click();
     await t.settle(() => t.text().includes('Older app, not adopted: not included by your filter'));
     expect(t.text()).toContain('Entered by staff: not included by your filter');

@@ -118,11 +118,14 @@ import { describeError } from '../core/api-client';
         <main id="main" tabindex="-1">
           <!-- Sakuna v2: one row of tabs for the open Sakuna group (display only; each tab keeps its own route and permission). -->
           @if (groupRow(); as row) {
+            <!-- FE-01: a board page draws the group's tabs itself, as chips under its banner. -->
+            @if (!boardPage()) {
             <nav class="grouptabs" [attr.aria-label]="row.label + ' sections'">
               @for (t of row.tabs; track t.path) {
                 <a [routerLink]="t.path" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
               }
             </nav>
+            }
             @if (row.tools.length) {
               <p class="tools"><span>Test-stage tools:</span>
                 @for (t of row.tools; track t.path) { <a [routerLink]="t.path" [class.active]="t === row.current">{{ t.label }}</a> }
@@ -258,6 +261,13 @@ export class Shell {
   private readonly mode: Mode = this.access.mode === 'local' ? 'local' : 'api';
   /** The sidebar entry to highlight: a Sakuna group (any of its member pages), or the sub function elsewhere. */
   protected readonly activeEntry = computed(() => (this.activeTab() === 'sakuna' ? groupOfUrl(this.url())?.key ?? this.activeSub() : this.activeSub()));
+  /** FE-01: the open route is a board (`data.board`), which shows the group's tabs as its own chips. */
+  protected readonly boardPage = computed(() => {
+    this.url();
+    let r = this.router.routerState.snapshot.root;
+    while (r.firstChild) r = r.firstChild;
+    return !!r.data['board'];
+  });
   /** The tab row of the open Sakuna group: shown when the person has more than one tab there, or a test-stage tool. */
   protected readonly groupRow = computed(() => {
     if (this.activeTab() !== 'sakuna') return null;

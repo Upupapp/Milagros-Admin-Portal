@@ -159,7 +159,9 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     await harness.navigateByUrl('/sakuna/hotlines');
     harness.detectChanges();
     expect(body.querySelector('main .subtabs')).toBeNull();
-    expect(Array.from(body.querySelectorAll('main nav.grouptabs a')).map((a) => a.textContent!.trim())).toEqual(['Hotlines', 'Coordination directory']);
+    // FE-01: the Hotlines board draws the group's tabs as its own chips under the banner, so the shell's row is hidden there.
+    expect(body.querySelector('main nav.grouptabs')).toBeNull();
+    expect(Array.from(body.querySelectorAll('main app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual(['Hotlines', 'Coordination directory']);
   });
 
   it('a one-tab role sees no tab row, and the Auditor\'s Evacuation centres entry leads to the explanation page', async () => {
