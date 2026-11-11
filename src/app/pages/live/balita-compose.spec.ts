@@ -61,6 +61,30 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     await o.settle(() => o.router.url.startsWith('/balita/balita-posts/new-'));
   });
 
+  it('QA8-01: a Write-only editor without Categories & tags still picks a category', async () => {
+    const tabs = STAFF_ME.editor1.person.tabs as Record<string, { subs: string[]; items: Record<string, string[]> }>;
+    const before = structuredClone(tabs['balita']);
+    tabs['balita'] = { subs: ['balita-posts'], items: { 'Balita posts': ['View', 'Write'] } };
+    try {
+      const o = await open('editor1', '/balita/balita-posts/new');
+      await o.settle(() => o.q('option').some((x) => x.textContent!.trim() === 'Health'));
+      expect(o.text()).not.toContain('Categories could not be loaded');
+    } finally { tabs['balita'] = before; }
+  });
+
+  it("QA8-02: the preview's Earlier list shows only posts the chosen audience would see", async () => {
+    fc.db['posts'][0]['barangay'] = 'Tawad';
+    fc.db['posts'].push({ id: 'p9', kind: 'Abiso', title: 'Sample whole-LGU notice', body: 'SAMPLE', barangay: null, category: null, media: [], status: 'Published', published_at: '2026-10-01T00:00:00.000Z', updated_at: '2026-10-01T00:00:00.000Z', version: 1 });
+    const o = await open('sa', '/balita/balita-posts/new');
+    await o.settle(() => !!o.body.querySelector('#bl-title') && o.text().includes('Sample whole-LGU notice'));
+    const phone = () => o.body.querySelector('app-balita-phone')!.textContent!;
+    expect(phone()).not.toContain('Coastal cleanup this Saturday');
+    const sel = o.body.querySelector<HTMLSelectElement>('section[aria-labelledby="c-to"] select')!;
+    sel.value = 'Tawad'; sel.dispatchEvent(new Event('change')); o.harness.detectChanges();
+    expect(phone()).toContain('Coastal cleanup this Saturday');
+    expect(phone()).toContain('Sample whole-LGU notice');
+  });
+
   it('Publish now asks first, then saves and publishes with the version', async () => {
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title'));

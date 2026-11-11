@@ -443,8 +443,11 @@ export class BalitaCompose {
     const f = this.f();
     return { kind: f.kind, title: f.title.trim(), body: f.body.trim(), official: f.official.trim(), author: f.author.trim(), barangay: f.barangay, category: this.catName(f.category), photo: f.photo, comments: f.comments, when: '' };
   });
-  /** The two newest live posts, as the app's "Earlier" (spec §5.2); none are invented. */
-  protected readonly earlier = computed<EarlierPost[]>(() => this.live().filter((x) => x.status === 'Published' && x.id !== this.post()?.id)
+  /**
+   * The two newest live posts the chosen audience would see, as the app's "Earlier" (spec §5.2, QA8-02): Whole LGU
+   * sees whole-LGU posts only; a barangay sees those and its own (Q-76a). None are invented.
+   */
+  protected readonly earlier = computed<EarlierPost[]>(() => this.live().filter((x) => x.status === 'Published' && x.id !== this.post()?.id && (!x['barangay'] || x['barangay'] === this.f().barangay))
     .sort((a, b) => String(b['published_at'] ?? '').localeCompare(String(a['published_at'] ?? ''))).slice(0, 2)
     .map((x) => ({ id: x.id, kind: String(x['kind'] ?? ''), category: this.catName(String(x['category'] ?? '')), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null, date: shortDate(String(x['published_at'] ?? '')) })));
   protected readonly summary = computed(() => {

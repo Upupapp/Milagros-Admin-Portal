@@ -87,6 +87,8 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
       state.audienceQueries.push(c.search ?? '');
       return { status: 200, body: { level: 'warning', emergency: false, audience_barangays: [], audience: 'All barangays', residents: 1234, inbox: 1234, push_recipients: 1100, devices: 1300, muted: 134, template_paused: false } };
     }
+    // QA8-01: the category list is open to Categories & tags View and to Balita posts writers (they pick one).
+    if (c.method === 'GET' && c.path === '/staff/categories' && meOf(c) && !can(meOf(c)!.person, 'balita', 'Categories & tags', 'View') && !can(meOf(c)!.person, 'balita', 'Balita posts', 'Write')) return envelope(403, 'NO_ACCESS', 'No access to Categories & tags');
     if (c.method === 'GET' && c.path === '/staff/categories') return { status: 200, body: { items: [{ id: 'c1', key: 'health', name: 'Health', status: 'Active' }, { id: 'c2', key: 'notice', name: 'Notice', status: 'Active' }, { id: 'c3', key: 'old', name: 'Old', status: 'Hidden' }] } };
     const base = Object.keys(PATHS).find((p) => c.path === p || c.path.startsWith(p + '/'));
     if (!base) return undefined;
