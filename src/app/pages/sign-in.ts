@@ -78,7 +78,7 @@ import { initials } from '../core/ui';
     </div>
   `,
   styles: `
-    .page { min-height: 100vh; display: flex; flex-wrap: wrap; }
+    .page { min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--overview-mesh); }
     .brand { position: relative; flex: 1 1 380px; min-height: 280px; background: var(--banner); color: var(--white); display: flex; align-items: flex-end; overflow: hidden; }
     .no-photo { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 1; font-size: var(--fs-xs); color: var(--brand-100); } .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 46, 0, 0) 45%, rgba(18, 46, 0, .35) 100%); }
     .brand-in { position: relative; padding: var(--s-6); display: flex; flex-direction: column; gap: var(--s-2); max-width: 460px; }
