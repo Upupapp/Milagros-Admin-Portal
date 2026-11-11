@@ -24,7 +24,7 @@ describe('arrival prototype presentation/private recovery', () => {
       f.detectChanges();
       expect(f.componentInstance.model).toBeNull();
       expect(read).not.toHaveBeenCalled();
-      expect(f.nativeElement.textContent).toContain('Local prototype unavailable in API mode');
+      expect(f.nativeElement.textContent).toContain('Sample screen not available on the live system');
     } finally {
       Object.defineProperty(environment, 'apiBaseUrl', descriptor);
     }
@@ -52,7 +52,7 @@ describe('arrival prototype presentation/private recovery', () => {
   it('renders both accessible surfaces and mandatory realmovement boundary before private read', () => {
     const f = create();
     expect(f.nativeElement.textContent).toContain(
-      'Synthetic execution prototype — no real evacuation movement',
+      'Sample arrival — no real evacuation movement',
     );
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(2);
     expect(f.componentInstance.model!.current()).toBeNull();

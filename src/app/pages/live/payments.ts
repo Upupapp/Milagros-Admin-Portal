@@ -59,7 +59,7 @@ const PAGE = 50;
         </table></div>
         @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more payments' }}</button></div> }
       }
-      <p class="muted">Payments run through the mock provider in this environment. Nothing is charged.</p>
+      <p class="muted">Test payments only. Nothing is charged.</p>
     </section>
     @if (refunding(); as p) {
       <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">

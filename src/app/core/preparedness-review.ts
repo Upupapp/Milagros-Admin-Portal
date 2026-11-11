@@ -5,10 +5,10 @@ import { Person, can, canOpenSub } from './access';
 export type ReadinessDomain = 'Assessment & assistance' | 'Response & transport' | 'Centres' | 'Relief' | 'Communication';
 export const READINESS_CHECKS: {domain:ReadinessDomain; title:string; dependency:string}[] = [
   {domain:'Assessment & assistance',title:'Review exposure and household assistance planning',dependency:'Household assessment and assisted-evacuation evidence required.'},
-  {domain:'Response & transport',title:'Review team and suitable transport readiness',dependency:'S03 resource/dispatch data pending; record planning evidence, not deployment.'},
-  {domain:'Centres',title:'Review receiving-centre capacity and manager readiness',dependency:'S05 facility and safety data pending; no available places are inferred.'},
-  {domain:'Relief',title:'Review relief buffer and supply planning',dependency:'S07 inventory/logistics data pending; no stock availability is inferred.'},
-  {domain:'Communication',title:'Review advisory and community communication readiness',dependency:'S04 delivery/coverage data pending; no notification delivery is inferred.'},
+  {domain:'Response & transport',title:'Review team and suitable transport readiness',dependency:'Team and dispatch data is not linked yet. Record planning evidence, not deployment.'},
+  {domain:'Centres',title:'Review receiving-centre capacity and manager readiness',dependency:'Centre and safety data is not linked yet. No available places are assumed.'},
+  {domain:'Relief',title:'Review relief buffer and supply planning',dependency:'Inventory data is not linked yet. No stock is assumed available.'},
+  {domain:'Communication',title:'Review advisory and community communication readiness',dependency:'Advisory delivery data is not linked yet. No notice is assumed delivered.'},
 ];
 export interface ReadinessAction { id: string; domain:ReadinessDomain; title: string; owner: string; status: 'Unknown' | 'Open' | 'Complete'; evidence: string }
 export interface BarangayAssessment {

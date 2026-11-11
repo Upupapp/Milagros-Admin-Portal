@@ -33,7 +33,7 @@ export interface Editor { kind: 'row' | 'card'; idx: number; title: string; fiel
           <button type="button" class="btn" (click)="editor.set(null)">Cancel</button>
           @if (e.idx >= 0) { <button type="button" class="btn danger" (click)="remove.emit()">Remove</button> }
         </div>
-        <span class="muted">Saved for this session only. There is no backend yet.</span>
+        <span class="muted">Saved for this session only.</span>
       </section>
     }
   `,

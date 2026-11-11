@@ -152,7 +152,7 @@ export function requestError(e: unknown): string {
                     </label>
                     <button type="button" class="btn primary" [disabled]="busy() || uncertain()" (click)="pay()">Record {{ d.payment.fee }}</button>
                   </div>
-                  <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments go through the mock provider; nothing is charged.' }}</p>
+                  <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments only. Nothing is charged.' }}</p>
               } @else if (!d.payment.paid && !CLOSED.has(d.status)) {
                 <p class="muted">{{ cashierText() }}</p>
               }
@@ -486,7 +486,7 @@ export class LiveRequestPage {
   }
   protected pay() {
     const d = this.r();
-    if (d) void this.write(() => this.api.pay(d.id, this.method()), this.method() === 'Onsite' ? 'Payment recorded at the counter. The resident\'s receipt was issued.' : 'Payment recorded (mock provider). A receipt was issued.', true);
+    if (d) void this.write(() => this.api.pay(d.id, this.method()), this.method() === 'Onsite' ? 'Payment recorded at the counter. The resident\'s receipt was issued.' : 'Test payment recorded. A receipt was issued.', true);
   }
   /** E2E2-14: a new claim code replaces the resident's current one, so it is asked once before it is sent. */
   protected readonly confirmReissue = signal(false);

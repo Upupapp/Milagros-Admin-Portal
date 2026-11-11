@@ -261,9 +261,9 @@ export class ConfigPage {
   protected readonly isReports = computed(() => this.key() === 'dashboard/reports-and-exports');
   /** The API-build notice: what on this page is not the server's. */
   protected readonly sampleDetail = computed(() =>
-    this.key() === 'access/scopes' ? "The staff counts read the server's admin users; the figures and the rest of this page are samples."
-    : this.isReports() ? "Reports download the sample rows, not the server's records."
-    : 'This page is not connected to the server yet.');
+    this.key() === 'access/scopes' ? 'The staff counts are live; the figures and the rest of this page are samples.'
+    : this.isReports() ? 'Reports download sample rows, not live records.'
+    : 'This page does not show live records yet.');
   /** Where a tab has an Export action, taking rows out needs it. */
   protected readonly canExport = computed(() => {
     const tab = this.tab();

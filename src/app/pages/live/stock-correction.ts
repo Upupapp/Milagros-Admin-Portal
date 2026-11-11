@@ -100,7 +100,7 @@ export class StockCorrectionPage {
   prepareReview() { if (this.valid() && this.canAdjust() && this.selected()?.adjust?.allowed && !this.locked()) this.review.set(true); }
   private retained(p: Pending) {
     try { if (!validCorrectionPending(p, this.actor()) || sessionStorage.getItem(this.key()) !== JSON.stringify(p)) throw Error('Marker changed'); return true; }
-    catch { this.storageError.set(true); this.error.set('Retained correction changed or is unreadable. No retry or replacement is allowed.'); return false; }
+    catch { this.storageError.set(true); this.error.set('The saved correction changed or cannot be read. It cannot be sent again or replaced.'); return false; }
   }
   private clear(p: Pending) {
     if (!this.retained(p)) return false;
@@ -111,7 +111,7 @@ export class StockCorrectionPage {
     if (!Number.isFinite(Date.parse(d.occurred)) || Date.parse(d.occurred) > Date.now()) { this.review.set(false); this.error.set('Count time is in the future or invalid. Review the actual observed time before submitting.'); return; }
     const p: Pending = {schema: 1, actor: this.actor(), lot: l.lot_id, body: {client_uuid: crypto.randomUUID(), expected_version: l.lot_version, expected_item_version: l.item.version, fields: {counted_on_hand: d.count, occurred_at: d.occurred, source: d.source.trim(), reason: d.reason.trim()}}, binding: {item: l.item.id, warehouse: l.warehouse.id, unit: l.unit.unit_code, precision: l.unit.precision, before: l.balance.on_hand!, held: l.balance.reserved!, quarantined: l.balance.quarantined!}};
     try { if (sessionStorage.getItem(this.key()) !== null) throw Error('Earlier command exists'); sessionStorage.setItem(this.key(), JSON.stringify(p)); this.pending.set(p); }
-    catch { this.storageError.set(true); this.error.set('Cannot retain the exact correction safely. No command was sent.'); return; }
+    catch { this.storageError.set(true); this.error.set('This browser cannot keep the correction safely, so nothing was sent.'); return; }
     await this.sendOriginal();
   }
   private matches(result: CorrectionOutcome, p: Pending) {
@@ -126,9 +126,9 @@ export class StockCorrectionPage {
   }
   private async accepted(result: CorrectionOutcome, p: Pending) {
     if (!this.retained(p)) return;
-    if (!this.matches(result, p)) { this.error.set('Returned original does not match the reviewed correction. Keep its reference; no replacement command is permitted.'); return; }
+    if (!this.matches(result, p)) { this.error.set('The saved record does not match the correction you reviewed. Keep its reference; it cannot be replaced.'); return; }
     this.outcome.set(result); this.selected.set(result.current); this.warehouse.set(result.current.warehouse.id); this.item.set(result.current.item.id); this.clear(p); this.input.set(blank()); this.review.set(false); this.conflict.set(false);
-    this.notice.set(result.original.changed ? 'Correction recorded. The immutable original and separately returned current stock are shown below.' : 'Count recorded with no stock change. No movement or lot version change was created.');
+    this.notice.set(result.original.changed ? 'Correction recorded. The immutable original and separately returned current stock are shown below.' : 'Count recorded with no stock change. No stock movement was made.');
     if (this.context()?.capabilities.view_ledger) await this.readLedger();
   }
   async sendOriginal() {
@@ -137,14 +137,14 @@ export class StockCorrectionPage {
     const dispatchGuard = () => epoch === this.epoch && actor === this.actor() && p.actor === this.actor() && this.pending() === p && !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs() && this.canAdjust() && !this.storageError() && this.retained(p);
     this.writing.set(true); this.error.set(''); this.notice.set('');
     try { const r = await this.api.correct(p.lot, p.body, dispatchGuard); if (epoch === this.epoch) await this.accepted(r, p); }
-    catch (e) { if (epoch === this.epoch) { const rejected = e instanceof ApiError && ([400, 422].includes(e.status) || e.status === 409 && ['VERSION_CONFLICT', 'RELIEF_STOCK_UNIT_CHANGED', 'RELIEF_OPENING_UNKNOWN', 'RELIEF_QUANTITY', 'RELIEF_UNIT_PRECISION'].includes(e.code)); if (rejected) { this.clear(p); this.conflict.set(true); this.review.set(false); } this.handle(e); if (!rejected && !this.authorityLost()) this.notice.set('Outcome unresolved. Keep the original reference/body; recover it or deliberately retry that exact command. No new correction is allowed.'); } }
+    catch (e) { if (epoch === this.epoch) { const rejected = e instanceof ApiError && ([400, 422].includes(e.status) || e.status === 409 && ['VERSION_CONFLICT', 'RELIEF_STOCK_UNIT_CHANGED', 'RELIEF_OPENING_UNKNOWN', 'RELIEF_QUANTITY', 'RELIEF_UNIT_PRECISION'].includes(e.code)); if (rejected) { this.clear(p); this.conflict.set(true); this.review.set(false); } this.handle(e); if (!rejected && !this.authorityLost()) this.notice.set('It is not clear whether the correction was saved. Keep the reference, then check it or send the same correction again. No new correction is allowed.'); } }
     finally { if (epoch === this.epoch) this.writing.set(false); }
   }
   async recover() {
     const p = this.pending(); if (!p || this.busy() || this.writing() || !this.canAdjust() || !this.retained(p)) return;
     const epoch = this.epoch; this.busy.set(true); this.error.set('');
     try { const r = await this.api.recover(p.body.client_uuid, this.controller?.signal); if (epoch === this.epoch) await this.accepted(r, p); }
-    catch (e) { if (epoch === this.epoch) { if (e instanceof ApiError && e.status === 404) this.error.set('Original result not found or visible. This is not proof of noncommit; the exact submitted correction remains retained.'); else this.handle(e); } }
+    catch (e) { if (epoch === this.epoch) { if (e instanceof ApiError && e.status === 404) this.error.set('The result could not be found. This does not mean it was not saved; your correction is kept exactly as sent.'); else this.handle(e); } }
     finally { if (epoch === this.epoch) this.busy.set(false); }
   }
   async compare() {
@@ -155,7 +155,7 @@ export class StockCorrectionPage {
   }
   adopt() {
     const l = this.latest(); if (!l || this.pending() || this.busy() || this.writing()) return;
-    this.selected.set(l); this.latest.set(null); this.outcome.set(null); this.entries.set([]); this.conflict.set(false); this.review.set(false); this.input.update(d => ({...d, count: '', occurred: ''})); this.notice.set('Current batch adopted. Recount and enter a new count/time before reviewing a new correction.');
+    this.selected.set(l); this.latest.set(null); this.outcome.set(null); this.entries.set([]); this.conflict.set(false); this.review.set(false); this.input.update(d => ({...d, count: '', occurred: ''})); this.notice.set('The current batch is loaded. Recount and enter a new count and time before you review a new correction.');
   }
   private async readLedger() {
     const l = this.selected(); if (!l) return; const epoch = this.epoch;

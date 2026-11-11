@@ -118,7 +118,7 @@ describe('connected planning privacy and pure comparison', () => {
     f.detectChanges();
     expect(api.context).not.toHaveBeenCalled();
     expect(f.nativeElement.textContent).toContain(
-      'Synthetic planning only — physical operations unavailable',
+      'Sample planning only — no real operations',
     );
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(3);
   });

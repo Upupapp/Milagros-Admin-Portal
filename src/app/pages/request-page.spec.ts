@@ -56,7 +56,7 @@ describe('sample request page: requirement files', () => {
     );
     for (const list of body.querySelectorAll('app-request-files')) {
       expect(text(list)).toContain('Sample data');
-      expect(text(list)).toContain('a synthetic placeholder with no file to open');
+      expect(text(list)).toContain('there is no real file to open');
     }
     expect(fetch).not.toHaveBeenCalled();
   });

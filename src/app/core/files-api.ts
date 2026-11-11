@@ -81,7 +81,7 @@ export const FILE_COPY = {
   expired: 'The file link expired before it opened. Check the computer clock and try again.',
   /** Said after handing a PDF to its viewer tab: with noopener the portal cannot see whether a pop-up blocker stopped it. */
   pdfOpened: 'The PDF was sent to a new tab. If no tab opened, allow pop-ups for this portal and press Open PDF again.',
-  sample: 'Sample data: a synthetic placeholder with no file to open.',
+  sample: 'Sample data: there is no real file to open.',
 } as const;
 
 /** What a person reads when a file cannot be listed or opened. */

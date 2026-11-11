@@ -42,13 +42,13 @@ export class AuthorityReviewPage implements OnDestroy {
   );
   readonly roles = EXERCISE_ROLES;
   readonly tabs = [
-    ['overview', 'OP01 Authority overview'],
-    ['policy', 'OP02 Policy provenance'],
-    ['designation', 'OP03 Reviewer designation'],
-    ['compare', 'OP04 Compare & submit'],
-    ['decision', 'OP05 Synthetic decision'],
-    ['lifecycle', 'OP06 Lifecycle'],
-    ['history', 'OP07 History & recovery'],
+    ['overview', 'Authority overview'],
+    ['policy', 'Policy source'],
+    ['designation', 'Reviewer designation'],
+    ['compare', 'Compare & submit'],
+    ['decision', 'Sample decision'],
+    ['lifecycle', 'Lifecycle'],
+    ['history', 'History & recovery'],
   ];
   readonly projection = signal<ExerciseProjection | null>(null);
   readonly pending = signal<Pending | null>(null);
@@ -101,7 +101,7 @@ export class AuthorityReviewPage implements OnDestroy {
     );
   }
   actorLabel() {
-    return this.roles.find((r) => r.role === this.role)?.label ?? 'Unknown synthetic actor';
+    return this.roles.find((r) => r.role === this.role)?.label ?? 'Unknown sample user';
   }
   canPrepare() {
     return this.base() && this.role === 'author' && this.engine.role(this.actor()) === 'author';
@@ -161,7 +161,7 @@ export class AuthorityReviewPage implements OnDestroy {
     this.corrupt.set(true);
     this.clearPrivate();
     this.notice.set(
-      message + ' Raw reference is preserved; no replacement, replay or new UUID is authorized.',
+      message + ' The reference is kept. Do not replace, resend or start a new action.',
     );
   }
   private restore() {
@@ -206,7 +206,7 @@ export class AuthorityReviewPage implements OnDestroy {
       return true;
     } catch {
       this.pending.set(p);
-      this.fault('Minimal recovery reference cannot be retained. No fixture command was sent.');
+      this.fault('The recovery reference could not be kept. No test action was sent.');
       return false;
     }
   }
@@ -241,8 +241,8 @@ export class AuthorityReviewPage implements OnDestroy {
       this.corrupt()
         ? 'Recovery reference unavailable or corrupt; new intents remain blocked.'
         : this.pending()
-          ? 'Original fixture intent unresolved. Read the same UUID; no replacement.'
-          : 'Fresh local fixture read only; no API call.',
+          ? 'The earlier test action is still unresolved. Check that same action; do not start a new one.'
+          : 'Sample data reloaded. Nothing was sent.',
     );
   }
   changeActor() {
@@ -332,7 +332,7 @@ export class AuthorityReviewPage implements OnDestroy {
         this.lost.set(true);
         throw new ExerciseFailure(
           'unknown',
-          'Synthetic response delivery lost after the fixture command.',
+          'The test action ran but its reply was lost.',
         );
       }
       this.clearPrivate();
@@ -341,14 +341,14 @@ export class AuthorityReviewPage implements OnDestroy {
       if (kind !== 'policy_draft') this.selectedCase.set(r.resource_id);
       if (this.resolve())
         this.notice.set(
-          'Synthetic fixture result recorded. Original receipt stays separate from current applicability. No operational authority or API change.',
+          'Sample result recorded. The receipt is kept apart from the current status. No real authority was changed.',
         );
     } catch (e) {
       this.clearPrivate();
       this.notice.set(
-        'Outcome unresolved. Same UUID only; no automatic clear/retry/replacement. Conflicts are not absence.',
+        'Result unresolved. Check the same action only; nothing is cleared, retried or replaced automatically. A conflict does not mean it failed.',
       );
-      this.error.set(e instanceof ExerciseFailure ? e.message : 'Fixture result unavailable.');
+      this.error.set(e instanceof ExerciseFailure ? e.message : 'Test result not available.');
     }
   }
   recover() {
@@ -374,17 +374,17 @@ export class AuthorityReviewPage implements OnDestroy {
             c.id === r.resource_id && (p.kind !== 'replacement' || c.replaces_id === p.case_id),
         )
       )
-        throw Error('Original receipt is not in the current fixture');
+        throw Error('The earlier receipt is not in the current sample data');
       this.receipt.set(r);
       if (p.kind !== 'policy_draft') this.selectedCase.set(r.resource_id);
       if (this.resolve())
         this.notice.set(
-          'Same-UUID fixture receipt and current state read separately. No command repeated. Full reload resets the fake backend, so an unknown receipt must remain unresolved.',
+          'The earlier receipt and the current state were loaded separately. Nothing was sent again. A full page reload resets the sample data, so an unknown receipt stays unresolved.',
         );
     } catch (e) {
       this.clearPrivate();
       this.notice.set(
-        'Receipt unknown or denied. This is not absence; replacement remains blocked.',
+        'Receipt unknown or denied. This does not mean it failed; replacing it stays blocked.',
       );
       this.error.set(e instanceof Error ? e.message : 'Recovery unavailable');
     }
@@ -411,7 +411,7 @@ export class AuthorityReviewPage implements OnDestroy {
   }
   reconcile() {
     this.notice.set(
-      'Synthetic manual reconciliation requested. No proof of absence, raw deletion, new UUID or replacement is authorized.',
+      'Manual check requested for this sample. Nothing is deleted or replaced, and no new action is started.',
     );
   }
   @HostListener('window:offline') offline() {

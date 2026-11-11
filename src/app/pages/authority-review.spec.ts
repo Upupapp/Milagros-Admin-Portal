@@ -29,7 +29,7 @@ describe('synthetic authority review screens and private recovery', () => {
     const f = await create();
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(7);
     expect(f.nativeElement.textContent).toContain(
-      'Synthetic administrative review — operational authority unavailable',
+      'Sample administrative review. It gives no real authority.',
     );
     expect(f.componentInstance.projection()?.operational_authority).toBe('unavailable');
     expect(f.componentInstance.canSubmit()).toBe(false);
@@ -81,7 +81,7 @@ describe('synthetic authority review screens and private recovery', () => {
     expect(next.pending()?.uuid).toBe(ref.uuid);
     expect(next.projection()).toBeNull();
     expect(next.base()).toBe(false);
-    expect(next.notice()).toContain('not absence');
+    expect(next.notice()).toContain('does not mean it failed');
   });
   for (const raw of ['{broken', 'null', '{"uuid":"bad"}'])
     it('preserves corrupt raw and blocks create/submit: ' + raw, async () => {
@@ -127,7 +127,7 @@ describe('synthetic authority review screens and private recovery', () => {
     expect(c.pending()).toEqual(p);
     c.recover();
     expect(c.pending()).toEqual(p);
-    expect(c.notice()).toContain('not absence');
+    expect(c.notice()).toContain('does not mean it failed');
   });
   it('authority loss clears policy/designation/case/comparison/receipt and every private form', async () => {
     const f = await create(),
@@ -207,7 +207,7 @@ describe('synthetic authority review screens and private recovery', () => {
     c.recover();
     expect(c.pending()?.uuid).toBe(ref.uuid);
     expect(c.receipt()).toBeNull();
-    expect(c.notice()).toContain('not absence');
+    expect(c.notice()).toContain('does not mean it failed');
   });
   it('current model remains an in-memory fixture service only', () => {
     const engine = TestBed.inject(AuthorityReviewExercise);

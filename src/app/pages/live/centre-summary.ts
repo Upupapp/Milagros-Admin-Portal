@@ -15,8 +15,8 @@ export function excludedReason(code: string): string {
   const say: Record<string, string> = {
     READINESS_NOT_APPROVED: 'readiness not approved',
     READINESS_MEMBER_SCOPE: 'some people recorded there are outside your access',
-    READINESS_SYNTHETIC_SOURCE: 'synthetic test centre',
-    SYNTHETIC_SOURCE: 'synthetic test centre',
+    READINESS_SYNTHETIC_SOURCE: 'test centre',
+    SYNTHETIC_SOURCE: 'test centre',
     READINESS_SOURCE_UNAVAILABLE: 'readiness source not available',
   };
   return say[code] ?? readinessReasonLabel(code);

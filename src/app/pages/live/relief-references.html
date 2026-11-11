@@ -1,7 +1,7 @@
 <section class="card stack" aria-labelledby="references-heading">
  <h2 id="references-heading">Warehouses, items and relief cycles</h2>
  @if(sample){
-  <p class="note" role="note"><b>Sample data.</b> Warehouses, items and relief cycles are saved on the server. This sample build has no server, so nothing can be created or edited here.</p>
+  <p class="note" role="note"><b>Sample data.</b> Warehouses, items and relief cycles are saved on the live system. This sample cannot create or edit them.</p>
  }@else if(!canManage()){
   <p>Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalogue action, on your own account (not while viewing as someone else).</p>
  }@else{
@@ -19,7 +19,7 @@
     </section>
    }
    @if(conflictRows().length){
-    <section class="note warn stack" aria-labelledby="references-conflict"><h3 id="references-conflict">Changed on the server</h3>
+    <section class="note warn stack" aria-labelledby="references-conflict"><h3 id="references-conflict">Changed by someone else</h3>
      <div class="scroll-x" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Saved now</th><th scope="col">Your change</th></tr></thead><tbody>@for(r of conflictRows();track r.field){<tr><th scope="row">{{r.field}}</th><td>{{r.server}}</td><td>{{r.mine}}</td></tr>}</tbody></table></div>
     </section>
    }

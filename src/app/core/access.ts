@@ -397,7 +397,7 @@ export class AccessService {
    * Throws an {@link ApiError}: `INVALID_CREDENTIALS`, `RATE_LIMITED`, `NETWORK`, or `STAFF_ONLY` for a resident account.
    */
   async signInWithPassword(identifier: string, password: string): Promise<void> {
-    if (!this.isApi) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
+    if (!this.isApi) throw new ApiError(0, 'NO_API', 'This is not available in the sample version.');
     const reply = await this.api.post<SignInReply>('/auth/sign-in', { method: 'password', identifier: identifier.trim(), password }, { anonymous: true });
     if (reply.user?.kind !== 'staff') throw new ApiError(403, 'STAFF_ONLY', 'This route is for LGU staff');
     this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null, refreshToken: reply.refresh_token ?? null, refreshExpiresAt: reply.refresh_expires_at ?? null, sessionId: reply.session_id ?? newSessionId() });

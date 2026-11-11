@@ -36,7 +36,7 @@ describe('ReliefMappingRecoveryPage',()=>{
  it('reads nothing without relief View, while viewing as someone else, or without an API connection',async()=>{
   for(const opts of [{who:person([])},{viewingAs:'other-person'},{mode:'local' as const}]){
    const x=await setup(opts);
-   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Use your own authorized relief staff account and an API connection.');
+   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Use your own authorized relief staff account on the live system.');
    vi.restoreAllMocks();TestBed.resetTestingModule();
   }
  });

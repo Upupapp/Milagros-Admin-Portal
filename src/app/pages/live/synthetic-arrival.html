@@ -1,31 +1,25 @@
-<section class="page" aria-label="Synthetic arrival and outcome recovery">
+<section class="page" aria-label="Sample arrival and outcome recovery">
   <header>
-    <p class="eyebrow">MILAGROS · isolated server-backed synthetic rehearsal</p>
-    <h1>Selected-member arrival and own operation outcome</h1>
-    <p class="banner"><strong>Synthetic execution — no real evacuation movement</strong></p>
+    <p class="eyebrow">MILAGROS · Sample arrival rehearsal</p>
+    <h1>Sample arrival</h1>
+    <p class="banner"><strong>Sample arrival — no real evacuation movement</strong></p>
     <p>
-      This dedicated nonproduction cohort has separately established synthetic sources and
-      reconciled counters. Real qualifications and general physical admission remain unavailable.
-      Registry/identity lookup is not arrival; reported configuration or a planning fit is not
-      execution permission. No transfer, checkout, correction or mobile delivery is enabled.
+      This rehearsal uses a separate set of sample families, sources and counts. Real admission is not available. Finding a family in the registry is not an arrival, and a planning fit is not permission to record one. Transfer, checkout, correction and mobile updates are turned off.
     </p>
   </header>
   @if (!model.target.commandsReleased) {
     <section class="card">
-      <h2>GET-only connected screen review</h2>
+      <h2>View-only review</h2>
       <p>
-        All command forwarding is paused, including drafts, confirmation, arrival and fences.
-        Granted actions do not open an execution window. Current source/counters and authorized
-        original outcomes may be read.
+        Saving is paused for drafts, confirmations, arrivals and close actions. You can still view the current source, counts and your own past results.
       </p>
     </section>
   }
   @if (model.target.commandsReleased) {
-    <section class="card" aria-label="Nonproduction test controls">
-      <h2>Explicit synthetic test-control opt-in</h2>
+    <section class="card" aria-label="Sample test controls">
+      <h2>Turn on sample test controls</h2>
       <p>
-        Each command requires a separately released finite backend test stage. This checkbox only
-        enables controls; it does not authorize execution or open a test window.
+        Each action also needs an approved test window. This checkbox only shows the controls; it does not approve or open a test window.
       </p>
       <label
         ><input
@@ -34,13 +28,13 @@
           (change)="armed.set($any($event.target).checked)"
           [disabled]="!model.action('Prepare arrival') && !model.action('Close arrival commands')"
         />
-        Enable controls for the separately authorized synthetic test stage</label
+        Show controls for the approved sample test window</label
       >
       <p>Opt-in clears when access, scope, connectivity or window context changes.</p>
     </section>
   }
   <section class="card">
-    <h2>Actual actor and durable cohort</h2>
+    <h2>Your account and sample group</h2>
     <button (click)="model.readAccess()" [disabled]="model.busy() || !model.online()">
       Read current arrival access
     </button>
@@ -70,7 +64,7 @@
       </button>
     }
   </section>
-  <nav aria-label="Synthetic arrival views">
+  <nav aria-label="Sample arrival views">
     <a
       routerLink="/sakuna/synthetic-arrival/arrival"
       [attr.aria-current]="view() === 'arrival' ? 'page' : null"
@@ -78,24 +72,21 @@
     ><a
       routerLink="/sakuna/synthetic-arrival/outcome"
       [attr.aria-current]="view() === 'outcome' ? 'page' : null"
-      >A02 Own command outcome</a
+      >A02 My action results</a
     >
   </nav>
   <p class="notice" role="status" aria-live="polite">
-    {{ model.busy() ? 'Reading or resolving an explicitly requested operation…' : model.notice() }}
+    {{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
   </p>
   @if (model.pending(); as p) {
     <section class="card">
       <h2>Recovery references remain retained</h2>
       <p>
         Original {{ p.root.kind }} · {{ p.root.uuid }} · aggregate {{ p.root.aggregate_id }}.
-        {{ p.fences.length }} separately identified fence commands retained. No new original
-        operation can replace these references.
+        {{ p.fences.length }} close actions are also kept. A new action cannot replace these references.
       </p>
       <p>
-        A recorded or terminal fence settles itself and its specifically named target only. In
-        particular, closing a fence does not close that fence's original target. Resolve each
-        original UUID explicitly; no404-as-nonexecution, automatic replay or discard.
+        A close action settles only itself and the one action it names. Closing a close action does not close the original. Resolve each reference one by one. A missing result does not mean the action failed, and nothing is retried or discarded automatically.
       </p>
       <div class="actions">
         <a routerLink="/sakuna/synthetic-arrival/outcome">Open own outcome and recovery</a>
@@ -104,11 +95,9 @@
   }
   @if (model.fault()) {
     <section class="card">
-      <h2>Marker storage unreconciled</h2>
+      <h2>Saved references need checking</h2>
       <p>
-        Empty/malformed/foreign/changed/unreadable raw values are preserved. Known server receipts
-        may be shown separately, but no new command or marker erasure is allowed without exact
-        reference verification. No private request payload is stored or reconstructed.
+        Some saved references are empty, damaged or changed. They are kept as they are. Known receipts may still show, but no new action or clean-up is allowed until each reference is checked. No private details are kept.
       </p>
     </section>
   }
@@ -125,20 +114,18 @@
   @if (view() === 'arrival') {
     @if (model.family(); as f) {
       <section class="card">
-        <h2>A01 · Canonical selected-member arrival</h2>
-        <p class="banner">Synthetic execution — no real evacuation movement</p>
+        <h2>A01 · Arrival for selected members</h2>
+        <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
           Family {{ f.aggregate.family_id }} · registry {{ f.aggregate.id }} v{{
             f.aggregate.version
           }}
-          · needs dependency {{ f.needs_revision }}. Revision0 or missing selected support is
-          unknown, not none. Last server read {{ f.server_time }}, an as-of snapshot rather than a
-          validity lease.
+          · needs dependency {{ f.needs_revision }}. Revision 0 or missing support details mean unknown, not none. Last checked {{ f.server_time }}; this is a snapshot, not a guarantee that it is still current.
         </p>
         <fieldset
           [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')"
         >
-          <legend>Select1–31 unique canonical people into ONE room</legend>
+          <legend>Choose 1 to 31 people for one room</legend>
           @for (p of f.members; track p.member_id) {
             <label
               ><input
@@ -155,7 +142,7 @@
           }
         </fieldset>
         <label
-          >Dedicated qualified synthetic source<select
+          >Sample source<select
             [(ngModel)]="model.sourceId"
             (ngModelChange)="model.chooseSource()"
             [disabled]="model.busy() || !!model.pending()"
@@ -164,13 +151,13 @@
             @for (s of f.sources; track s.source.id) {
               <option [value]="s.source.id">
                 {{ s.source.id }} v{{ s.source.version }} ·
-                {{ s.qualified ? 'SYNTHETIC qualified' : 'Unavailable/expired' }} · centre
+                {{ s.qualified ? 'Sample: qualified' : 'Unavailable/expired' }} · centre
                 {{ s.source.centre_id }}
               </option>
             }
           </select></label
         ><label
-          >ONE canonical destination room<select
+          >Destination room<select
             [(ngModel)]="model.roomId"
             (ngModelChange)="model.changed()"
             [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')"
@@ -191,21 +178,20 @@
           selected subset.
         </p>
         @if (model.source(); as s) {
-          <h3>Qualified synthetic source and current baseline</h3>
+          <h3>Sample source and starting count</h3>
           <p>
-            Source {{ s.source.id }} v{{ s.source.version }} · source SHA {{ s.source_sha256 }}.
+            Source {{ s.source.id }} v{{ s.source.version }} · source check {{ s.source_sha256 }}.
             Room AND shared limits apply; shared limit {{ s.source.limit ?? 'Unknown' }} people.
-            Qualification {{ s.qualified ? 'Current SYNTHETIC only' : 'Unavailable' }}.
+            Qualification {{ s.qualified ? 'Current (sample only)' : 'Unavailable' }}.
           </p>
           <p>
             Current counter {{ s.counter.id }} v{{ s.counter.version }}:
             {{ s.counter.present }} present people / {{ s.counter.present_families }} distinct
-            families / {{ s.counter.reserved }} reserved. Baseline {{ s.counter.baseline }} is
-            explicit NEW cohort provenance, never inferred from missing records.
+            families / {{ s.counter.reserved }} reserved. Baseline {{ s.counter.baseline }} was set for this sample group and is never guessed from missing records.
           </p>
           <details>
             <summary>
-              Exact purpose/source/period and canonical profile/configuration bindings
+              Purpose, source, period and profile details
             </summary>
             <pre>{{ json(s.source) }}</pre>
           </details>
@@ -246,8 +232,7 @@
             Explicitly adopt current draft selection for review
           </button>
           <p>
-            Save an explicit edit after selection/source/room changes or value reversal. The backend
-            rechecks all dependencies and actual permissions at execution.
+            Save an explicit edit after selection/source/room changes or value reversal. Everything, including your permissions, is checked again when you record.
           </p>
           <label
             >Private manual physical-observation source<textarea
@@ -260,7 +245,7 @@
               type="checkbox"
               [(ngModel)]="model.observed"
               [disabled]="!armed() || !model.canNew('Confirm arrival')"
-            />I explicitly observed this selected subset in this SYNTHETIC rehearsal.</label
+            />I saw these selected people arrive in this sample rehearsal.</label
           ><button
             (click)="command('confirm')"
             [disabled]="
@@ -272,12 +257,11 @@
               !model.manualSource.trim()
             "
           >
-            Confirm synthetic observation
+            Confirm sample observation
           </button>
           <p>
             Manual only; QR verification unavailable. Current original-outcome confirmation expiry
-            {{ d.confirmation?.expires_at ?? 'Not issued' }}. Observation is120server seconds; it is
-            not room authority. Backend checks expiry and consumption again.
+            {{ d.confirmation?.expires_at ?? 'Not issued' }}. The confirmation lasts 120 seconds and does not reserve the room. Expiry and use are checked again when you record.
           </p>
           <button
             (click)="command('arrive')"
@@ -285,39 +269,34 @@
               !armed() || !model.canNew('Execute arrival') || !model.confirmationCurrent()
             "
           >
-            Record selected-member SYNTHETIC arrival
+            Record sample arrival for the selected members
           </button>
         }
-        <h3>Current committed event readback</h3>
+        <h3>Recorded events</h3>
         <p>
-          Only committed synthetic arrivals change presence and counter projections; no draft,
-          confirmation, planning fit or unknown result establishes check-in.
+          Only recorded sample arrivals change presence and counts. A draft, confirmation, planning fit or unknown result is not a check-in.
         </p>
         <pre>{{ json(f.aggregate.state.stays) }}</pre>
         <details>
-          <summary>Minimal committed event history</summary>
+          <summary>Event history</summary>
           <pre>{{ json(f.events) }}</pre>
         </details>
         <p>
-          Reported/proposed configuration remains separate and unqualified. Wrong committed
-          person/room requires controlled reconciliation, unavailable here. No automatic counter
-          repair, compensation, return, eviction, checkout or transfer.
+          Reported/proposed configuration remains separate and unqualified. A wrong person or room needs an authorized correction, which is not available here. Counts are never repaired, returned, checked out or transferred automatically.
         </p>
       </section>
     }
   }
   @if (view() === 'outcome') {
     <section class="card">
-      <h2>A02 · Own original command and every fence</h2>
+      <h2>A02 · My action results</h2>
       <section class="card" aria-label="Known original lookup">
-        <h3>Read an already known own original</h3>
+        <h3>Look up a result you already have</h3>
         <p>
-          Use the exact UUID from your known receipt and select the same existing family above. This
-          GET does not restore or settle a pending marker. Use graph recovery below for unresolved
-          references or storage faults.
+          Enter the reference from your receipt and choose the same family above. This lookup does not settle an unfinished action. Use the recovery section below for unfinished references or storage problems.
         </p>
         <label
-          >Known original V4 UUID<input
+          >Receipt reference<input
             [(ngModel)]="model.knownUuid"
             (ngModelChange)="model.clearKnownResult()"
             [disabled]="!model.canReadKnown()"
@@ -325,31 +304,30 @@
             autocomplete="off"
         /></label>
         <label
-          >Known original kind<select
+          >Action type<select
             [(ngModel)]="model.knownKind"
             (ngModelChange)="model.clearKnownResult()"
             [disabled]="!model.canReadKnown()"
           >
-            <option value="draft_create">draft_create</option>
-            <option value="draft_edit">draft_edit</option>
-            <option value="confirm">confirm</option>
-            <option value="arrive">arrive</option>
+            <option value="draft_create">Create draft</option>
+            <option value="draft_edit">Edit draft</option>
+            <option value="confirm">Confirm</option>
+            <option value="arrive">Arrival</option>
           </select></label
         >
         <button
           (click)="model.readKnownOriginal()"
           [disabled]="!model.canReadKnown() || !model.knownUuid.trim()"
         >
-          Read known own original
+          Look up result
         </button>
         <p>
-          Denied, missing or malformed results remain unknown; no nonexecution inferred. No lookup
-          input or private receipt is stored.
+          A denied, missing or damaged result stays unknown; it does not mean the action failed. Nothing you enter here is kept.
         </p>
         @if (model.knownOutcome(); as known) {
-          <h4>Immutable known original receipt</h4>
+          <h4>Original receipt (cannot be edited)</h4>
           <pre>{{ json(known.original) }}</pre>
-          <h4>Separate current applicability as of this read</h4>
+          <h4>Current status at the time of this check</h4>
           <pre>{{ json(known.current) }}</pre>
           <p>
             Current confirmation
@@ -359,19 +337,16 @@
           </p>
         }
       </section>
-      <p class="banner">Synthetic execution — no real evacuation movement</p>
+      <p class="banner">Sample arrival — no real evacuation movement</p>
       <p>
-        Each draft_create, draft_edit, confirm, arrive and fence has a recoverable original. A fence
-        uses a NEW UUID and names its target UUID/kind/aggregate. All references remain durable
-        until the original root AND every fence are independently known. At most8 fence references;
-        exceeding this client safety bound requires controlled reconciliation, never truncation.
+        Every draft, edit, confirmation, arrival and close action can be recovered. A close action gets its own new reference and names the action it closes. All references are kept until the original and every close action have a known result. Up to 8 close actions are kept; beyond that, an authorized correction is needed.
       </p>
       <label
-        >Referenced original to read or explicitly close<select
+        >Reference to check or close<select
           [(ngModel)]="model.recoveryTarget"
           [disabled]="model.busy()"
         >
-          <option value="">Choose retained UUID</option>
+          <option value="">Choose a reference</option>
           @for (r of model.references(); track r.uuid) {
             <option [value]="r.uuid">
               {{ r.kind }} · {{ r.uuid }} ·
@@ -387,27 +362,20 @@
             !model.recoveryTarget || model.busy() || !model.action('Recover arrival outcomes')
           "
         >
-          Read own original UUID outcome</button
+          Check the original result</button
         ><button (click)="command('fence')" [disabled]="!armed() || !model.canFence()">
-          Explicitly settle selected target with a NEW fence UUID
+          Close the selected action with a new reference
         </button>
       </div>
       <p>
-        If a fence itself is uncertain, select that fence to settle it while preserving its earlier
-        target. A fence closed without execution does not settle its target. No new apply/new root
-        UUID is allowed while any referenced outcome or marker storage remains unresolved. Current
-        authorization/scope is required; source qualification expiry alone is distinct from original
-        recovery access.
+        If a close action is itself unclear, select it to settle it; its original stays as it is. Closing a close action does not settle the original. No new action is allowed while any reference is unresolved. You need current access to recover; an expired source does not remove that access.
       </p>
       <details>
-        <summary>Minimal versioned protocol references only</summary>
+        <summary>Saved references</summary>
         <pre>{{ json(model.pending()) }}</pre>
       </details>
       <p>
-        Storage contains actor user/person, exact configured API/cohort, kind/UUID/aggregate and
-        fence target identifiers only—no member-room input, labels, needs, manual evidence, QR,
-        confirmation token or raw command. Empty is malformed; onlynull means absent.
-        Changed/unreadable raw values are never erased to escape.
+        Only your account, the sample group, the action and its references are kept here. Members, rooms, needs, evidence and QR details are never kept. Damaged or changed values are never erased automatically.
       </p>
     </section>
   }
@@ -419,12 +387,12 @@
         {{ o.original.recorded_at }}.
         {{
           o.original.definitive_no_execution
-            ? 'This exact command is definitively not executed; its targets are separate.'
-            : 'Original recorded result; current applicability is separate.'
+            ? 'This action was not recorded. The actions it closed are separate.'
+            : 'Original recorded result. Its current status is shown separately.'
         }}
       </p>
       <pre>{{ json(o.original) }}</pre>
-      <h3>Separate current applicability as of {{ o.server_time }}</h3>
+      <h3>Current status as of {{ o.server_time }}</h3>
       <p>
         Current aggregate {{ o.current.aggregate_version }} · source current
         {{ o.current.source_current }} · confirmation current {{ o.current.confirmation_current }}.

@@ -138,12 +138,12 @@ export class ArrivalFixture {
   readonly limited = '00000000-0000-4000-8000-00000000a002';
   readonly members: FixtureMember[] = Array.from({ length: 33 }, (_, i) => ({
     id: crypto.randomUUID(),
-    label: 'NEW SYNTHETIC member ' + (i + 1),
+    label: 'Sample member ' + (i + 1),
     mobility: i === 1 ? 'required' : i === 2 ? 'unknown' : 'none',
   }));
   readonly rooms: FixtureRoom[] = [
-    { id: crypto.randomUUID(), label: 'NEW SYNTHETIC room1', accessible: false, limit: 2 },
-    { id: crypto.randomUUID(), label: 'NEW SYNTHETIC room2', accessible: true, limit: 2 },
+    { id: crypto.randomUUID(), label: 'Sample room 1', accessible: false, limit: 2 },
+    { id: crypto.randomUUID(), label: 'Sample room 2', accessible: true, limit: 2 },
   ];
   clock = Date.parse('2026-10-17T00:00:00.000Z');
   readonly qualification_expires = this.clock + 3_600_000;

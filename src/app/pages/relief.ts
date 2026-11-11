@@ -32,7 +32,7 @@ export class ReliefPage {
  else if(this.view==='approval')result=this.store.approve(p,command,{request:d.request,batch:d.batch,reviewed:this.reviewed()});
  else if(this.view==='delivery'||this.view==='distribution'){if(this.view==='distribution'&&!this.matched()){this.error.set('Match the exact exercise identity first; matching alone never issues relief.');return;}result=this.store.issue(p,command,{request:d.request,physical:this.physical(),transport:d.transport,direct:this.view==='distribution',qr:d.qr});}
  else if(this.view==='receipt')result=this.store.receive(p,command,{request:d.request,received:Number(d.received),damaged:Number(d.damaged),variance:d.variance,physical:this.physical()});else return;
- if(!result.ok){this.error.set(result.errors.join(' '));this.conflict.set(result.code==='conflict');return;}this.reload();this.notice.set(result.replayed?'Already recorded under this action reference; no duplicate movement.':'Saved in this synthetic exercise session only. No real stock, assistance or delivery changed.');}
+ if(!result.ok){this.error.set(result.errors.join(' '));this.conflict.set(result.code==='conflict');return;}this.reload();this.notice.set(result.replayed?'Already recorded under this action reference; no duplicate movement.':'Saved in this sample exercise session only. No real stock, assistance or delivery changed.');}
  compete(){const s=structuredClone(this.store.state());s.version++;this.store.state.set(s);}
 }
 

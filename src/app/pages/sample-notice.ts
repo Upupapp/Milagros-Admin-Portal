@@ -21,6 +21,6 @@ import { AccessService } from '../core/access';
 })
 export class SampleNotice {
   /** What is not connected on this page, in a sentence. */
-  readonly detail = input('This page is not connected to the server yet.');
+  readonly detail = input('This page does not show live records yet.');
   protected readonly show = inject(AccessService).mode === 'api';
 }

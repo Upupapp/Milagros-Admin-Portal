@@ -34,7 +34,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
       </label>
       <a class="btn small" [routerLink]="person().roleKey ? ['/access/roles', person().roleKey] : ['/access/roles']">{{ person().roleKey ? 'Their role' : 'Give a role' }}</a>
       @if (removable()) { <button type="button" class="btn small danger" [disabled]="!canRevoke()" (click)="removePerson()">Remove this person</button> }
-      <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Changes are saved in this browser only, until there is a backend.</p>
+      <p class="muted" style="flex: 1 1 260px; line-height: 1.5">The Super Admin always has everything and cannot be edited. Changes are saved in this browser only, for now.</p>
       @if (isSuper()) { <button type="button" class="btn small" [class.danger]="confirmReset()" (click)="reset()">{{ confirmReset() ? 'Click again: this removes invited people and every change' : 'Reset sample access' }}</button> }
     </section>
     @if (notice()) { <p class="hint" role="status">{{ notice() }}</p> }

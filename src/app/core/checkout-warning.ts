@@ -19,7 +19,7 @@ export function checkoutWarning(value: string, roomLabel = 'A recorded room') {
       roomLabel +
       ': admission support is not fully available. Exit does not require positive admission support.',
     recorded_room_archived:
-      roomLabel + ': archived but still recorded. Exact canonical mapping must remain resolvable.',
+      roomLabel + ': archived but still recorded. Its room placement must still be found.',
     recorded_room_mapping_unresolved:
       roomLabel + ': recorded mapping cannot be resolved. Stop and reconcile before checkout.',
     needs_missing_or_unknown:

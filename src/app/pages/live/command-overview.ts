@@ -35,7 +35,7 @@ export class CommandOverviewPanel {
  readonly stock=computed(()=>this.supported()?source(this.overview().stock,stockData):null);
  readonly advisories=computed(()=>this.supported()?source(this.overview().advisory_coverage,advisoryData):null);
  readonly countsCurrent=computed(()=>this.supported()&&this.overview().command_counts_complete===true&&count(this.overview().active_incidents)&&count(this.overview().affected_barangays));
- readonly phases=[['received','Received'],['validated','Validated'],['dispatched','Dispatched'],['responding','Responding'],['closure_review','Closure review'],['closed','Closed'],['legacy_closed','Legacy closed']];
+ readonly phases=[['received','Received'],['validated','Validated'],['dispatched','Dispatched'],['responding','Responding'],['closure_review','Closure review'],['closed','Closed'],['legacy_closed','Closed (older app)']];
  readonly kinds=['team','vehicle','equipment'];readonly time=formatPHT;
  readonly reasonText=commandOverviewReason;
  reasonList(reasons:string[]){return reasons.map(commandOverviewReason).join(' ');}

@@ -13,4 +13,4 @@
 <label class="choice"><input type="checkbox" [checked]="reviewed()" (change)="reviewed.set(checked($event))">I reviewed this approval, exact quantity, current warehouse, lot, stock source and reservation conditions.</label>
 <button type="button" class="btn primary" [disabled]="!valid()" (click)="reserve()">Reserve the approved quantity</button></fieldset>
 @if(c.has_next_page){<button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'load_more'})">Load more scoped stock choices</button>}
-<p class="notice">The server checks current assignment, warehouse access, published rules, shared claim, stock and exact versions at commit. A reservation is not evidence of physical handover.</p></section>
+<p class="notice">Current assignment, warehouse access, published rules, shared claims, stock and versions are checked again when you confirm. A reservation is not evidence of physical handover.</p></section>

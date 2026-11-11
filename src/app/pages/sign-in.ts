@@ -50,9 +50,9 @@ import { initials } from '../core/ui';
             @if (error()) { <p class="note bad" role="alert" aria-live="assertive">{{ error() }}</p> }
             <button type="submit" class="btn primary go" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
           </form>
-          <section class="dev" aria-label="Connected sign-in information">
-            <p>Your access and connected records come from the server. Use only authorized test accounts and synthetic data in staging.</p>
-            @if (demo().length) { <h3>Local mock accounts</h3><p>These accounts are offered by this server for local testing only.</p><ul class="emails">@for (e of demo(); track e) { <li>{{ e }}</li> }</ul> }
+          <section class="dev" aria-label="Demo sign-in information">
+            <p>Your access and records come from the LGU system. Use only approved test accounts and sample data.</p>
+            @if (demo().length) { <h3>Demo accounts</h3><p>These accounts are for testing only.</p><ul class="emails">@for (e of demo(); track e) { <li>{{ e }}</li> }</ul> }
           </section>
         } @else {
         <ul>
@@ -66,7 +66,7 @@ import { initials } from '../core/ui';
             </li>
           }
         </ul>
-        <p class="muted" style="line-height: 1.5">Real sign-in, with passwords and a server that enforces each person's access, is still to be built. Do not enter real resident data here.</p>
+        <p class="muted" style="line-height: 1.5">Real sign-in with passwords comes later. Do not enter real resident data here.</p>
         }
         @if (!api) {
         <div class="wrap" style="align-items: center; gap: var(--s-2)">

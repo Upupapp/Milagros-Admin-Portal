@@ -3,7 +3,7 @@ const reasons:Record<string,string>={
  RELIEF_QR_APPROVAL_REQUIRED:'A current assigned staff approval is required.',
  RELIEF_QR_MAPPING_REQUIRED:'Staff must complete the current request mapping.',
  RELIEF_QR_ACCOUNT_VERIFICATION_REQUIRED:'The own account identity needs verification.',
- RELIEF_QR_RECIPIENT_UNRESOLVED:'The account owner could not be matched to a current approved recipient. Review the canonical identity record.',
+ RELIEF_QR_RECIPIENT_UNRESOLVED:'The account owner could not be matched to a current approved recipient. Review the resident identity record.',
  RELIEF_QR_STALE:'The reference no longer matches the current request or identity. Ask for a refreshed reference.',
  RELIEF_QR_REVOKED:'This reference has been replaced or revoked. Ask for the current reference.',
  RELIEF_QR_SOURCE_UNAVAILABLE:'Required source records could not be verified. Review the current source records.',

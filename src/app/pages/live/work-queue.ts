@@ -38,7 +38,7 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
   selector: 'app-live-work-queue', imports: [PageFrame, RouterLink, LiveUpdates],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [live]="true"
-      desc="Current work returned by the server for your assigned access. Open a record to review its latest state before acting." />
+      desc="Current work for your assigned access. Open a record to check its latest state before acting." />
     <section class="card stack" aria-labelledby="work-heading" [attr.aria-busy]="loading()">
       <div class="wrap heading"><h2 id="work-heading">Waiting for action</h2>
         <button type="button" class="btn" (click)="refresh()" [disabled]="loading() || !allowed()">Refresh queue</button>
@@ -67,7 +67,7 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
                 @if (destination(item); as target) {
                   <a class="btn small" [routerLink]="target.commands" [queryParams]="target.query ?? null">{{ target.exact ? 'Open record' : 'Open section' }}<span class="sr-only">: {{ item.ref }}</span></a>
                 } @else {
-                  <span class="muted">Connected review is not available for this record type.</span>
+                  <span class="muted">This record type cannot be opened here yet.</span>
                 }
               </li>
             }

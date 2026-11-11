@@ -18,7 +18,7 @@
  <button type="button" class="btn primary" [disabled]="!valid()||!reviewed()" (click)="map()">Save assessment mapping</button></fieldset>
  @if(c.mapped;as mapped){<article class="entry"><h3>Current recorded mapping</h3><p>{{mapped.quantity}} {{mapped.unit.unit_code}} · rule v{{mapped.rule_version}} · item v{{mapped.unit.item_version}}</p><p>This recorded mapping still requires current system evaluation and a separate manual decision.</p></article>}
 </section>
-<section class="card stack"><h2>Identity and shared assistance coverage</h2><p>Canonical identity: {{c.identity.status==='current'?'Current check':'Needs verification'}} · {{c.identity.source_label??'Source not established'}}</p>@for(reason of c.identity.reasons;track $index){<p class="notice">{{reason}}</p>}
+<section class="card stack"><h2>Identity and shared assistance coverage</h2><p>Identity: {{c.identity.status==='current'?'Current check':'Needs verification'}} · {{c.identity.source_label??'Source not established'}}</p>@for(reason of c.identity.reasons;track $index){<p class="notice">{{reason}}</p>}
  @if(c.separate_coverage_review){<p>Shared coverage is checked in the separate source register and decision view. This mapping read does not establish complete coverage or a current eligibility result.</p>}@else{
  <p>Coverage: {{c.coverage.status}} · {{c.coverage.includes_family_and_centre?'Family and centre sources included':'Shared family and centre coverage is not complete'}}</p>@if(c.coverage.checked_at){<p class="muted">Coverage checked {{c.coverage.checked_at|date:'medium'}}</p>}
  @for(reason of c.coverage.reasons;track $index){<p class="notice">{{reason}}</p>}

@@ -80,7 +80,7 @@ export class CheckoutWorkbench {
   readonly original = signal<ExitReceipt | null>(null);
   readonly outcomes = signal<ExitReceipt[]>([]);
   readonly fault = signal(false);
-  readonly notice = signal('Read the new local fixture to begin. No backend is connected.');
+  readonly notice = signal('Load the sample data to begin. Nothing here changes live records.');
   readonly online = signal(true);
   readonly role = signal<'operator' | 'limited'>('operator');
   readonly tick = signal(0);
@@ -139,7 +139,7 @@ export class CheckoutWorkbench {
     try {
       this.current.set(this.fixture.view());
       this.notice.set(
-        'Fresh local RAM fixture read. Counts are simulated, not real current occupancy.',
+        'Sample data loaded. Counts are sample data, not real occupancy.',
       );
     } catch (e) {
       this.clearPrivate();
@@ -308,7 +308,7 @@ export class CheckoutWorkbench {
     if (this.delivery === 'drop_before_forward' || this.delivery === 'delay') {
       if (this.delivery === 'delay') this.delayed = exitCopy(c);
       this.notice.set(
-        'Outcome unknown. Nothing was inferred from missing delivery. Read this UUID; do not replace or replay.',
+        'Result unknown. A missing reply does not mean it failed. Check this action; do not replace or resend it.',
       );
       return;
     }
@@ -357,7 +357,7 @@ export class CheckoutWorkbench {
       if (!r) {
         this.original.set(null);
         this.notice.set(
-          '404 / unknown — not proof of nonexecution. Original references remain. A full reload creates a new volatile fixture and cannot recover the previous one.',
+          'Result unknown. This does not prove the action did not run. The earlier references stay. A full page reload starts new sample data and cannot recover this one.',
         );
         return;
       }
@@ -457,7 +457,7 @@ export class CheckoutWorkbench {
       !this.knownKinds.includes(this.knownKind)
     ) {
       this.notice.set(
-        'Known lookup requires an exact root UUID/kind and no pending storage fault.',
+        'To look up an action, enter its exact reference and type, and fix any storage problem first.',
       );
       return;
     }
@@ -468,7 +468,7 @@ export class CheckoutWorkbench {
         this.fixture.actor,
       );
       if (!r) {
-        this.notice.set('Unknown own UUID or wrong kind. No prior private receipt retained.');
+        this.notice.set('Reference not found, or the wrong type. No earlier private receipt was kept.');
         return;
       }
       this.original.set(r);
@@ -491,7 +491,7 @@ export class CheckoutWorkbench {
     try {
       this.fixture.apply(c);
       this.notice.set(
-        'Explicit delayed local request delivered. Read its original UUID; no automatic result adoption.',
+        'The delayed test request was delivered. Check that action for its result; nothing is applied automatically.',
       );
     } catch (e) {
       this.notice.set(this.message(e) + ' · explicit delayed request had no inferred replacement.');

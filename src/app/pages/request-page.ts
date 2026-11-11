@@ -87,7 +87,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
               </div>
               @if (needsFee()) { <p class="muted">The office assesses this fee for each request. Set it before the resident pays.</p> }
               @if (r.payment.reference && status() === 'Rejected') { <p class="note warn">This request was rejected after it was paid. Reverse the payment so the money is returned.</p> }
-              <p class="muted">Sample fees. Nothing is charged: the LGU has no payment provider connected yet.</p>
+              <p class="muted">Sample fees. Nothing is charged: the LGU has no payment provider set up yet.</p>
             }
             @case ('appeal') {
               @if (r.appeal; as a) {

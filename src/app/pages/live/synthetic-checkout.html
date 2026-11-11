@@ -1,31 +1,30 @@
-<section class="page checkout-page" aria-label="Connected synthetic checkout and own outcomes">
+<section class="page checkout-page" aria-label="Sample checkout and my results">
   <header>
-    <p class="eyebrow">MILAGROS / S06-C-1 / ISOLATED NONPRODUCTION COHORT</p>
-    <h1>Selected-member checkout and own outcome</h1>
-    <p class="banner"><strong>Synthetic checkout — no real departure recorded</strong></p>
+    <p class="eyebrow">MILAGROS · Sample checkout</p>
+    <h1>Sample checkout</h1>
+    <p class="banner"><strong>Sample checkout — no real departure recorded</strong></p>
     <p>
       Permanent checkout of selected people from one recorded source room. No transfer, receiving
       placement, arrival elsewhere, return, correction or citizen self-checkout is recorded.
-      Admission warnings are separate from the independent synthetic exit policy.
+      Admission warnings are separate from the sample exit policy.
     </p>
   </header>
   <section class="card" aria-labelledby="resume-boundary-title">
     <h2 id="resume-boundary-title">Continuing after browser loss</h2>
     <p>
-      The prior recovery review reconciled the named server records only. The old browser's storage
-      remains unavailable and is not certified clean. No old request or recovery key is restored here.
+      The earlier recovery check matched the named records only. The old browser's storage is still unavailable and is not certified clean. No old request or recovery reference is restored here.
     </p>
     <h3>This browser profile</h3>
     <p role="status" aria-live="polite">
       @switch (profileKeys()) {
-        @case ('none') { No checkout recovery keys were found at your last explicit check in this profile. }
-        @case ('present') { Recovery keys are present in this profile. Preserve them and use the existing recovery flow. }
-        @case ('unavailable') { This profile's storage could not be checked. New operations remain unavailable. }
-        @default { This profile's checkout recovery keys have not been observed. }
+        @case ('none') { No checkout recovery references were found the last time you checked this browser. }
+        @case ('present') { This browser has recovery references. Keep them and use the recovery steps below. }
+        @case ('unavailable') { This browser's storage could not be checked. New actions stay unavailable. }
+        @default { This browser has not been checked for recovery references yet. }
       }
     </p>
     <button (click)="observeProfileKeys()" [disabled]="model.busy()">
-      Observe this profile's recovery keys
+      Check this browser for recovery references
     </button>
     <p>
       This observation says nothing about the lost browser and does not authorize checkout. Current
@@ -35,34 +34,31 @@
   </section>
   @if (!model.target.commandsReleased) {
     <section class="card">
-      <h2>GET-only connected screen review</h2>
+      <h2>View-only review</h2>
       <p>
-        All business forwarding is paused, including new drafts, edits, observations, checkout and
-        fences. Granted actions and screen approval do not open a command window. Current family and
-        authorized own original outcomes may be read.
+        Saving is paused for new drafts, edits, observations, checkouts and close actions. You can still view the current family and your own past results.
       </p>
     </section>
   }
   @if (model.target.commandsReleased) {
     <section class="card">
-      <h2>Explicit synthetic test-stage opt-in</h2>
+      <h2>Turn on sample test controls</h2>
       <label class="check"
         ><input
           type="checkbox"
           [checked]="armed()"
           (change)="armed.set($any($event.target).checked)"
           [disabled]="!model.action('Prepare checkout') && !model.action('Close checkout commands')"
-        />Enable controls for the separately authorized finite synthetic stage</label
+        />Show controls for the approved sample test window</label
       >
       <p>
-        Default off; clears on access/scope/window/offline changes. This opt-in does not authorize
-        execution. New drafts, departure observations and checkout also require the separate profile
+        Off by default. It turns off again if your access, scope or test window changes, or you go offline. Turning it on does not approve any action. New drafts, departure observations and checkout also require the separate profile
         check above. Existing reference recovery remains available under its own checks.
       </p>
     </section>
   }
   <section class="card">
-    <h2>Actual actor and durable checkout cohort</h2>
+    <h2>Your account and sample group</h2>
     <button (click)="readAccess()" [disabled]="model.busy() || !model.online()">
       Read current checkout access
     </button>
@@ -73,7 +69,7 @@
       </p>
       <p>Current actions: {{ c.actions.join(', ') }}.</p>
       <label
-        >Existing canonical family<select
+        >Family<select
           [(ngModel)]="model.aggregateId"
           (ngModelChange)="model.readFamily()"
           [disabled]="model.busy() || !!model.pending()"
@@ -90,12 +86,12 @@
         Read current family and recorded presence
       </button>
       <p class="muted">
-        Only existing scoped canonical records are listed. Missing, denied or withheld choices do
+        Only families in your area are listed. Missing, denied or withheld choices do
         not prove no family or outcome exists.
       </p>
     }
   </section>
-  <nav aria-label="Synthetic checkout views">
+  <nav aria-label="Sample checkout views">
     <a
       routerLink="/sakuna/synthetic-checkout/checkout"
       [attr.aria-current]="view() === 'checkout' ? 'page' : null"
@@ -103,18 +99,17 @@
     ><a
       routerLink="/sakuna/synthetic-checkout/outcome"
       [attr.aria-current]="view() === 'outcome' ? 'page' : null"
-      >C02 Own original &amp; current family</a
+      >C02 My results &amp; current family</a
     >
   </nav>
   <p class="notice" role="status" aria-live="polite">
-    {{ model.busy() ? 'Reading or resolving an explicitly requested operation…' : model.notice() }}
+    {{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
   </p>
   @if (model.fault()) {
     <section class="card danger">
       <h2>Recovery storage blocked</h2>
       <p>
-        Malformed, foreign, unreadable or changed bytes remain preserved. Known originals may be
-        shown separately; no new command, replacement or raw marker repair is allowed.
+        Damaged or changed saved references are kept as they are. Known results may still show, but no new action, replacement or repair is allowed.
       </p>
     </section>
   }
@@ -122,8 +117,7 @@
     <section class="card recovery">
       <h2>Pending operation — do not repeat</h2>
       <p>
-        Every root and fence requires its own known outcome. A fence of a fence does not settle the
-        original root.404 remains unknown.
+        Every action and every close attempt needs its own known result. Closing a close attempt does not settle the original. A missing result stays unknown.
       </p>
       @for (ref of model.references(); track ref.uuid) {
         <div class="reference">
@@ -140,7 +134,7 @@
                 !model.online() || model.busy() || !model.action('Recover checkout outcomes')
               "
             >
-              Read this own UUID</button
+              Check this reference</button
             ><button
               (click)="model.recoveryTarget = ref.uuid; command('fence')"
               [disabled]="!armed() || !model.canFence(ref.uuid)"
@@ -156,14 +150,13 @@
     <section class="card">
       <div class="section-head">
         <div>
-          <p class="eyebrow">CURRENT SERVER READBACK</p>
-          <h2>Canonical family and recorded presence</h2>
+          <p class="eyebrow">CURRENT RECORD</p>
+          <h2>Family and recorded presence</h2>
         </div>
         <span class="pill">Aggregate v{{ f.aggregate.version }}</span>
       </div>
       <p class="muted identity">
-        Family {{ f.aggregate.family_id }} · current needs revision {{ f.needs_revision }} · server
-        read {{ f.server_time }}. Missing revision0 means unknown, never no needs.
+        Family {{ f.aggregate.family_id }} · current needs revision {{ f.needs_revision }} · checked {{ f.server_time }}. A missing or 0 revision means unknown, not no needs.
       </p>
       <div class="member-list">
         @for (member of f.members; track member.member_id) {
@@ -208,18 +201,18 @@
           }
           @if (s.policy; as policy) {
             <p class="identity">
-              Independent EXIT policy v{{ policy.version }} / trust{{ policy.trust_revision }} ·
+              Exit policy v{{ policy.version }} / trust{{ policy.trust_revision }} ·
               {{ policy.purpose }} · {{ policy.effective }} to {{ policy.expires }} ·
               {{ policy.revoked ? 'Revoked' : 'Not revoked' }}.
             </p>
           } @else {
-            <p class="banner danger">Independent exit policy missing.</p>
+            <p class="banner danger">Exit policy missing.</p>
           }
           <p class="banner" [class.danger]="!s.exit_applicable">
             Source-level exit applicability:
             {{
               s.exit_applicable
-                ? 'Current synthetic policy; selected presence and observation still require recheck'
+                ? 'Current sample policy; presence and observation are still checked again'
                 : 'Unavailable — new preparation/observation/checkout blocked'
             }}.
           </p>
@@ -262,7 +255,7 @@
           <fieldset
             [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')"
           >
-            <legend>Select1–31 currently present canonical members</legend>
+            <legend>Choose 1 to 31 members who are present</legend>
             @for (member of f.members; track member.member_id) {
               @if (
                 stay(member.member_id)?.state === 'present' &&
@@ -344,7 +337,7 @@
             (click)="command('save')"
             [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Prepare checkout') || !model.validSelection()"
           >
-            Save own checkout draft or explicit edit</button
+            Save checkout draft or edit</button
           ><button
             (click)="model.adoptDraft()"
             [disabled]="!model.draft() || !!model.pending() || model.busy()"
@@ -400,8 +393,7 @@
         >
         <p class="muted">
           User-entered source only; no manufactured default or QR verification. Private text stays
-          in memory and clears on context/offline loss. Observation is server-issued,
-          actual-actor/purpose/selection/version-bound and valid for120seconds. Relevant changes,
+          in memory and clears on context/offline loss. The observation is tied to you, the departure purpose and this exact selection, and lasts 120 seconds. Relevant changes,
           including revert, require explicit saved edit and fresh observation.
         </p>
         <button
@@ -421,10 +413,10 @@
       </section>
       <section class="card commit">
         <p class="eyebrow">3 / SELECTED-MEMBER CHECKOUT</p>
-        <h2>Record permanent synthetic checkout once</h2>
+        <h2>Record permanent sample checkout once</h2>
         <p>
           Only selected present people become departed with no placement. Their recorded-room and
-          centre counts decrease through the signed journal; unselected people and history remain.
+          centre counts go down; unselected people and history remain.
           This is not transfer departure or verified arrival elsewhere.
         </p>
         <button
@@ -432,10 +424,10 @@
           (click)="command('checkout')"
           [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Execute checkout') || !model.observationCurrent()"
         >
-          Record synthetic checkout once
+          Record sample checkout once
         </button>
         <p class="muted">
-          No automatic replay, checkout undo, return, correction or real physical authority.
+          This cannot be repeated, undone, returned or corrected, and it is not a real departure.
         </p>
       </section>
     }
@@ -444,35 +436,34 @@
       <h2>Private current family withheld</h2>
       <p>
         Explicitly read current actual access and choose an available family. Denied, offline or
-        missing private data does not imply an empty centre or no prior command.
+        missing private data does not mean the centre is empty or that nothing was recorded.
       </p>
     </section>
   }
   @if (view() === 'outcome') {
     <section class="card">
-      <h2>Read known own original</h2>
+      <h2>Look up a result you already have</h2>
       <p>
-        Exact kind, V4 UUID and selected aggregate are required. This read never creates a recovery
-        graph or resends an operation.
+        Enter the action type and the reference, and choose the family above. This lookup never starts a recovery or sends anything again.
       </p>
       <label
-        >Known original kind<select
+        >Action type<select
           [(ngModel)]="model.knownKind"
           (ngModelChange)="model.clearKnownResult()"
         >
-          <option value="checkout_draft_create">checkout_draft_create</option>
-          <option value="checkout_draft_edit">checkout_draft_edit</option>
-          <option value="checkout_observe">checkout_observe</option>
-          <option value="checkout">checkout</option>
+          <option value="checkout_draft_create">Create checkout draft</option>
+          <option value="checkout_draft_edit">Edit checkout draft</option>
+          <option value="checkout_observe">Departure observation</option>
+          <option value="checkout">Checkout</option>
         </select></label
       ><label
-        >Known original V4 UUID<input
+        >Receipt reference<input
           [(ngModel)]="model.knownUuid"
           (ngModelChange)="model.clearKnownResult()"
           autocomplete="off"
           spellcheck="false" /></label
       ><button (click)="model.readKnownOriginal()" [disabled]="!model.canReadKnown()">
-        Read known own original
+        Look up result
       </button>
       @if (model.knownOutcome(); as known) {
         <app-checkout-receipt [outcome]="known" [members]="model.family()?.members ?? []" />
@@ -486,8 +477,7 @@
     <section class="card" role="status">
       <h2>Earlier outcome current details withheld</h2>
       <p>
-        The family and outcome reads have different aggregate or source-counter versions. The immutable
-        original above is unchanged. Explicitly reread the current family and this own outcome for
+        The family and the result were read at different versions. The original result above is unchanged. Explicitly reread the current family and this own outcome for
         current draft and applicability details; no lookup or observation is renewed automatically.
       </p>
     </section>
@@ -513,7 +503,7 @@
         <p>
           {{ count.present }} people / {{ count.present_families }} distinct families / counter v{{
             count.version
-          }}. Current family GET provides selected/unselected member states.
+          }}. Load the current family to see each member's state.
         </p>
       }
       @for (warning of latest.current.warnings; track warning) {
@@ -522,7 +512,6 @@
     </section>
   }
   <footer>
-    Dedicated synthetic S06-C-1 cohort / general real authority unavailable / renewed UI review then
-    finite stages and integrated QA acceptance.
+    Sample group only. Real checkout is not available.
   </footer>
 </section>

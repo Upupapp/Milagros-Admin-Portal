@@ -56,7 +56,7 @@ describe('normal persisted permissions editor', () => {
     expect(api.save.mock.calls[0]).toEqual(['target-user', { scope: ['A', 'B'], tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View', 'Declare opening stock'] } } }, expected_version: 4 }]);
     expect(api.save.mock.calls[0][1]).not.toHaveProperty('client_uuid');
     expect(page.target()?.version).toBe(6); expect(page.savedVersion()).toBe(5); expect(page.requiresReadback()).toBe(false);
-    expect(page.notice()).toContain('Current server access verified'); expect(update).not.toHaveBeenCalled(); expect(page.pending()).toBeNull();
+    expect(page.notice()).toContain('Current access checked'); expect(update).not.toHaveBeenCalled(); expect(page.pending()).toBeNull();
   });
 
   it('retains a conflicting draft without automatic retry, merge or adoption', async () => {
@@ -165,7 +165,7 @@ describe('normal persisted permissions editor', () => {
     expect(page.target()?.id).toBe('target-user'); expect(page.target()?.person_id).toBe('target-person');
     expect(page.target()?.version).toBe(5); expect(page.savedVersion()).toBe(5);
     expect(page.requiresReadback()).toBe(true); expect(page.error()).not.toBe('');
-    expect(page.notice()).not.toContain('Current server access verified');
+    expect(page.notice()).not.toContain('Current access checked');
     expect(page.latest()).toBeNull(); expect(api.save).toHaveBeenCalledTimes(1);
   });
 

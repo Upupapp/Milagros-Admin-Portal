@@ -222,7 +222,7 @@ describe('AC 1.3 office assignment hint on the incident queue',()=>{
   TestBed.configureTestingModule({imports:[LiveCommandPage],providers:[provideRouter([]),{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false,mode:'api'}},{provide:CommandApi,useValue:api},hint.provider,{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'queue'}},paramMap:of(convertToParamMap({}))}}]});
   const fixture=TestBed.createComponent(LiveCommandPage);
   const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
-  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'IR-a':'No matching loaded incidents'),()=>fixture.detectChanges());
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'IR-a':'No matching incidents'),()=>fixture.detectChanges());
   if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
   return {fixture,hint};
  }

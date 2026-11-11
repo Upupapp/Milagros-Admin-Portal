@@ -35,7 +35,7 @@ export class ConnectedArrival {
   readonly online = signal(true);
   readonly stale = signal(true);
   readonly notice = signal(
-    'Read current server access explicitly. Command forwarding is paused for initial GET-only review.',
+    'Load your current access to begin. Actions are paused; this screen is view-only for now.',
   );
   aggregateId = '';
   sourceId = '';
@@ -271,7 +271,7 @@ export class ConnectedArrival {
     if (this.pending() || this.busy() || !this.action('Prepare arrival')) return;
     if (v) {
       if (this.selected.length >= 31) {
-        this.notice.set('Select at most31 canonical members.');
+        this.notice.set('Select up to 31 members.');
         return;
       }
       if (!this.selected.includes(id)) this.selected.push(id);
@@ -582,7 +582,7 @@ export class ConnectedArrival {
       !['draft_create', 'draft_edit', 'confirm', 'arrive'].includes(ref.kind)
     ) {
       this.notice.set(
-        'Enter an explicit known V4 UUID and original kind. No outcome or nonexecution inferred.',
+        'Enter the exact action reference and its type. Nothing is assumed about whether it ran.',
       );
       return;
     }
@@ -756,13 +756,13 @@ export class ConnectedArrival {
     this.online.set(false);
     this.clear();
     this.notice.set(
-      'Offline: private family/needs/manual evidence/outcomes/forms cleared. Durable minimal references preserved in storage; no automatic replay.',
+      'Offline: private family, needs, evidence, results and form details were cleared. Pending action references are kept; nothing is resent automatically.',
     );
   }
   reconnect() {
     this.online.set(true);
     this.notice.set(
-      'Connected. Read current access/cohort and recover explicitly; no automatic request.',
+      'Back online. Reload your access and the current list, then recover any pending action. Nothing is sent automatically.',
     );
   }
   destroy() {

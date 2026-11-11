@@ -37,7 +37,7 @@ describe('ReliefOperationPage',()=>{
  it('reads nothing without relief View, while viewing as someone else, or without an API connection',async()=>{
   for(const opts of [{who:person([])},{viewingAs:'other-person'},{mode:'local' as const}]){
    const x=await setup(opts);
-   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Current relief access and an API connection are required to assess this need.');
+   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Assessing this need requires current relief access on the live system.');
    vi.restoreAllMocks();TestBed.resetTestingModule();
   }
  });

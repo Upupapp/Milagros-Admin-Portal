@@ -269,7 +269,7 @@ describe('request files', () => {
   it('shows synthetic placeholders labelled as sample data in sample mode', () => {
     const { el, files } = setup([IMG], { sample: true });
     expect(el.textContent).toContain('Sample data');
-    expect(el.textContent).toContain('Sample data: a synthetic placeholder with no file to open.');
+    expect(el.textContent).toContain('Sample data: there is no real file to open.');
     expect(el.textContent).toMatch(/Sample one-1-valid-government-issued-id\.jpg/);
     expect(el.querySelectorAll('button').length).toBe(0);
     expect(files.meta).not.toHaveBeenCalled();

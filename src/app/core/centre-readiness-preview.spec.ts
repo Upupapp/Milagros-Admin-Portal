@@ -25,8 +25,8 @@ describe('sourced opening reconciliation', () => {
     Object.assign(f, { centre_limit: '3', remaining_present: '2', remaining_reserved: '0', ready: 'yes', basis_reviewed: true, non_overlap: true });
     f.rooms = f.rooms.map(r => ({ ...r, limit: '1', ready: 'yes', accessible: 'no', medical: 'no', assisted: 'no' }));
     const blockers = readinessBlockers(f, b);
-    expect(blockers.some(s => s.includes('exceed the declared centre'))).toBe(true);
-    expect(blockers.some(s => s.includes('exceed the declared room'))).toBe(true);
-    expect(blockers.some(s => s.includes('must be identified and reconciled'))).toBe(true);
+    expect(blockers.some(s => s.includes('are more than the centre limit'))).toBe(true);
+    expect(blockers.some(s => s.includes('are more than the room limit'))).toBe(true);
+    expect(blockers.some(s => s.includes('must be identified and matched'))).toBe(true);
   });
 });

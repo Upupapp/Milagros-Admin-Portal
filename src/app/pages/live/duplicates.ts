@@ -99,7 +99,7 @@ export class LiveDuplicates {
       sessionStorage.setItem(this.storageKey, JSON.stringify(p));
       if (sessionStorage.getItem(this.storageKey) !== JSON.stringify(p)) throw new Error('Storage verification failed');
       this.pending.set(p); return true;
-    } catch { this.storageError.set(true); this.error.set('The action was not sent because its recovery marker could not be retained.'); return false; }
+    } catch { this.storageError.set(true); this.error.set('The action was not sent because this browser could not keep track of it.'); return false; }
   }
   private clearPending(): boolean {
     try { sessionStorage.removeItem(this.storageKey); if (sessionStorage.getItem(this.storageKey) !== null) throw new Error('Storage unavailable'); this.pending.set(null); return true; }

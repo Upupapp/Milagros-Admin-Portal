@@ -268,9 +268,9 @@ describe('the sign-in screen (API mode)', () => {
     const { harness, body } = await screen();
     await until(() => body.querySelectorAll('.dev .emails li').length === 5, () => harness.detectChanges());
     const dev = body.querySelector('section.dev')!;
-    expect(dev.querySelector('h3')!.textContent).toBe('Local mock accounts');
+    expect(dev.querySelector('h3')!.textContent).toBe('Demo accounts');
     expect(dev.textContent).not.toContain('Reset sample data');
-    expect(dev.textContent).toContain('connected records come from the server');
+    expect(dev.textContent).toContain('records come from the LGU system');
     expect(body.querySelector('form.signin')!.textContent).not.toContain('Reset sample data');
     expect(body.querySelector('form.signin')!.compareDocumentPosition(dev) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

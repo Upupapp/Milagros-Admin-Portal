@@ -48,7 +48,7 @@ export class NormalCheckoutPage{
  chooseMember(id:string,on:boolean){this.clearPhysical();this.model.toggleMember(id,on);}
  note(field:'reported_destination'|'follow_up_note',status:''|'recorded'|'not_known_or_not_provided',detail=''){this.clearPhysical();this.model.setNote(field,status||null,detail);}
  noteDetail(field:'reported_destination'|'follow_up_note',detail:string){this.clearPhysical();this.model.setNote(field,'recorded',detail);}
- memberName(id:string){return this.model.current()?.display.members.find(m=>m.member_id===id)?.name??'Canonical member label unavailable';}
+ memberName(id:string){return this.model.current()?.display.members.find(m=>m.member_id===id)?.name??'Member name not available';}
  stay(id:string){return this.model.current()?.aggregate.state.stays.find(s=>s.member_id===id);}
  lockedMember(id:string){return this.model.current()?.aggregate.state.transfers.some(t=>['reserved','in_transit'].includes(t.state)&&t.member_ids.includes(id))??false;}
  eligible(id:string){const stay=this.stay(id),first=this.model.selected().map(member=>this.stay(member)).find(s=>s?.placement)?.placement;return stay?.state==='present'&&!!stay.placement&&!this.lockedMember(id)&&(!first||first.centre_id===stay.placement.centre_id&&first.room_id===stay.placement.room_id);}

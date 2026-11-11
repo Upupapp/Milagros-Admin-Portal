@@ -11,11 +11,11 @@ import {ReliefAssessmentEditor} from '../relief-assessment-editor';
 import type {AssessmentEditorIntent} from '../relief-assessment-editor';
 @Component({selector:'app-live-relief-operation',imports:[DatePipe,RouterLink,ReliefAssessmentEditor],template:`
  <nav aria-label="Relief assessment navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Submitted need</a> · <a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Recover an earlier mapping</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Coverage register</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Decision</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Program rules</a></nav>
- @if(!canView()||!enabled){<p role="status">Current relief access and an API connection are required to assess this need.</p>}
+ @if(!canView()||!enabled){<p role="status">Assessing this need requires current relief access on the live system.</p>}
  @else{
   @if(model.busy()&&!view()){<p role="status">Checking current assessment sources…</p>}
   @if(model.error()&&!view()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Refresh current access</button>}
-  @if(model.storageError()){<p role="alert">Browser command recovery storage is unavailable or invalid. Another write is blocked.</p>}
+  @if(model.storageError()){<p role="alert">This browser could not keep a backup of your work, so saving is paused. Reload the page or try another browser.</p>}
   @if(pendingElsewhere()){<section class="card stack"><h2>Another mapping command is unconfirmed</h2><p>Resolve its original result before another mapping.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open pending assessment</a></section>}
   @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>Mapping outcome unconfirmed</h2><p>Private assessment details are unavailable. This original reference remains pending and blocks another write.</p><code>{{model.pending()!.uuid}}</code><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check original mapping result</button></section>}
   @if(view();as context){<app-relief-assessment-editor [context]="context" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" (action)="dispatch($event)"/>}

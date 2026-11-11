@@ -82,7 +82,7 @@ describe('API work queue currentness and privacy', () => {
     const s = setup(vi.fn().mockResolvedValue({ total: 1, counts: { command_incident: 1 }, items: [command] })); await settled(s);
     const a = s.fixture.nativeElement.querySelector('a[href="/sakuna/command-and-response/incident/' + id + '"]');
     expect(a?.textContent).toContain('Open record');
-    expect(s.fixture.nativeElement.textContent).not.toContain('Connected review is not available');
+    expect(s.fixture.nativeElement.textContent).not.toContain('This record type cannot be opened here yet');
   });
   it('labels truncated lists and does not treat unknown destinations as connected records', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);

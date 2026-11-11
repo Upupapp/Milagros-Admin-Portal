@@ -6,7 +6,7 @@
 } @else if (gate() === 'admin-users') {
   <section class="card"><h2>Admin users access required</h2><p>Office assignments list the staff from Access control › Admin users, which your account cannot open. Ask for Admin users as well as Permissions.</p></section>
 } @else {
-  @if (!live) { <p class="sample" role="note"><b>Sample data.</b> Synthetic offices and assignments, kept in this browser only. Nothing is sent to a server.</p> }
+  @if (!live) { <p class="sample" role="note"><b>Sample data.</b> Sample offices and assignments, kept in this browser only. Nothing is sent.</p> }
   <section class="card why" aria-labelledby="why-h">
     <h2 id="why-h">Why is a queue empty?</h2>
     <p>A Sakuna work queue shows only records from the offices assigned to that person. Someone with a function such as Command &amp; response but no office sees an empty queue. Giving the function is done on <a routerLink="/access/permissions">Staff permissions</a>; who gets which office is the LGU's decision.</p>

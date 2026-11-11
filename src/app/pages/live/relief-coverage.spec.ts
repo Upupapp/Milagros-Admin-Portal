@@ -35,7 +35,7 @@ describe('ReliefCoveragePage',()=>{
   for(const opts of [{who:person([])},{viewingAs:'other-person'},{mode:'local' as const}]){
    const x=await setup(opts);
    expect(x.init).not.toHaveBeenCalled();
-   expect(x.render()).toContain('Current relief access and an API connection are required.');
+   expect(x.render()).toContain('This page needs current relief access on the live system.');
    vi.restoreAllMocks();TestBed.resetTestingModule();
   }
  });

@@ -1,5 +1,5 @@
 <header><p>MILAGROS / Recorded evacuation stays</p><h1>Record selected departures</h1><p>Check out only the people you select from one recorded source room. Other family members and reservations remain unchanged.</p></header>
-@if(!enabled){<section class="card"><h2>Normal checkout connection unavailable</h2><p>These screens use a proposed normal contract. Connect only after backend readiness is confirmed; no physical departure can be recorded here now.</p></section>}
+@if(!enabled){<section class="card"><h2>Normal checkout connection unavailable</h2><p>These screens are a proposal. They will be switched on once the system is ready; no departure can be recorded here now.</p></section>}
 @else if(!canView()||!actual()){<section class="card"><h2>Checkout access unavailable</h2><p>Use your actual signed-in staff identity with current family-view access. Viewing as another person cannot attest or record a departure.</p></section>}
 @else{
 <a [routerLink]="['/sakuna/evacuee-monitoring/family',aggregateId()]">Back to family registry</a>
@@ -14,7 +14,7 @@
 @if(knownEmptyPresentSet()){<p class="notice" role="status">{{knownEmptyStatus()}}</p>}@else if(c.authority.status!=='available'){<h3>{{c.authority.status==='needs_reconciliation'?'Recorded stays need reconciliation':'Current checkout authority unavailable'}}</h3><ul>@for(r of c.authority.reasons;track $index){<li>{{r.detail}}</li>}</ul><p>Contact the authorized coordinator to reconcile the records. This is a recording restriction, not an instruction that anyone must remain at the centre.</p>}
 <h3>1. Select the people physically departing</h3><fieldset class="stack" [disabled]="!canManage()||model.locked()">
 @for(m of c.display.members;track m.member_id){<article class="member"><label class="check"><input type="checkbox" [checked]="model.selected().includes(m.member_id)" [disabled]="!eligible(m.member_id)" (change)="chooseMember(m.member_id,$any($event.target).checked)" />{{m.name}}{{m.is_head?' · family head':''}}</label><p>{{state(m.member_id)}} @if(lockedMember(m.member_id)){· Active transfer: checkout unavailable}@else if(state(m.member_id)==='Recorded present'&&!eligible(m.member_id)){· A recorded source room must match the selected group}</p>@if(stay(m.member_id)?.placement;as p){<p class="fine">{{placeLabel(p)}}</p>}</article>}
-</fieldset><p>Selected {{model.selected().length}} of {{c.display.members.length}} canonical family members. Unselected members are unchanged. Select one source room; whole-family departure is never assumed.</p>
+</fieldset><p>Selected {{model.selected().length}} of {{c.display.members.length}} family members. Unselected members are unchanged. Select one source room; whole-family departure is never assumed.</p>
 <button class="btn" type="button" [disabled]="!canManage()||model.locked()||!model.selected().length" (click)="model.reviewOptions()">Review recorded source and current counts</button></section>
 
 <section class="card stack"><h2>Current reconciled centre and room counts</h2><p>People and distinct families are separate counts. A room can lose its last family member while the same family remains elsewhere in the centre.</p>

@@ -141,7 +141,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.offices.set(o.items);
       this.officeCursor = o.next_cursor;
       this.notice.set(
-        'Current actual server access read. Choose an assigned office; role labels grant nothing.',
+        'Your current access is loaded. Choose an office you are assigned to; a role name alone gives no access.',
       );
     });
   }
@@ -173,7 +173,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.sources.update((v) => (more ? [...v, ...(p.items ?? [])] : (p.items ?? [])));
       this.sourceCursor = p.next_cursor;
       this.notice.set(
-        'Scoped NEW synthetic sources only. No physical or real qualification is available.',
+        'Sample sources for your area only. No real site check or qualification is available.',
       );
     });
   }
@@ -231,7 +231,7 @@ export class ConnectedPlanning implements OnDestroy {
     this.invalidate();
     if (checked) {
       if (this.selected.length >= Math.min(this.context()?.max_selected ?? 31, 31)) {
-        this.notice.set('Select at most31 canonical members.');
+        this.notice.set('Select up to 31 members.');
         return;
       }
       if (!this.selected.includes(id)) this.selected.push(id);
@@ -286,7 +286,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.history.update((v) => [structuredClone(result), ...v].slice(0, 10));
       this.stale.set(false);
       this.notice.set(
-        'Pure server comparison as of ' +
+        'Saved-record comparison as of ' +
           result.server_time +
           '. No validity lease, saved movement, command, receipt or automatic adoption.',
       );

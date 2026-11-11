@@ -3,7 +3,7 @@ import {DatePipe} from '@angular/common';import {RouterLink} from '@angular/rout
 import {AccessService,can,canOpenSub} from '../../core/access';import {API_CONFIG} from '../../core/api-config';import {ApiClient} from '../../core/api-client';import {ReliefIntakeApi} from '../../core/relief-intake-api';import {ReliefMappingRecoveryModel} from '../../core/relief-mapping-recovery';import {distributionPhaseLabel} from '../../core/relief-distribution-view';
 @Component({selector:'app-relief-mapping-recovery',imports:[DatePipe,RouterLink],template:`
 <header class="heading"><div><h1>Recover an earlier assessment mapping</h1><p>Check the original saved command separately from the request's current stage.</p></div><a routerLink="/sakuna/relief-and-logistics/needs">Submitted needs</a></header>
-@if(!allowed()||!enabled){<p role="status">Use your own authorized relief staff account and an API connection.</p>}@else{
+@if(!allowed()||!enabled){<p role="status">Use your own authorized relief staff account on the live system.</p>}@else{
 @if(model.busy()){<p role="status">Checking original mapping access…</p>}
 @if(model.error()){<p role="alert">{{model.error()}}</p>}
 @if(model.storageError()){<p role="alert">The saved command reference is invalid or unavailable. Preserve it before another mapping.</p>}

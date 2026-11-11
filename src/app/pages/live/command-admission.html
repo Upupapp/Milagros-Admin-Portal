@@ -8,7 +8,7 @@
     @if(c.incident_event;as event){<p>Current incident event: {{event.label}} · revision {{event.version}}.</p>}@else{<p>Current incident association is explicitly eventless.</p>}
     @if(c.reason){<p class="note warn">{{c.reason}}</p>}
     @if(stale()){<p class="note warn">This evidence view uses current incident v{{c.case_version}}. Reload the incident before another command; its displayed command snapshot is v{{bundle().incident.version}}.</p>}
-    @if(c.canonical_trip;as trip){<p>This report references canonical trip {{trip.reference}}. It must not create another passenger count.</p>@if(trip.incident_id){<a class="btn" [routerLink]="['/sakuna/command-and-response/response',trip.incident_id]">Open the authorized canonical trip</a>}}
+    @if(c.canonical_trip;as trip){<p>This report refers to trip {{trip.reference}}. It must not create another passenger count.</p>@if(trip.incident_id){<a class="btn" [routerLink]="['/sakuna/command-and-response/response',trip.incident_id]">Open the trip</a>}}
     @if(!c.anchors.length){<p>No recorded transport occurrence is available. Dispatch, an office acknowledgement and a family registration do not establish physical admission.</p>}
     @if(c.link;as link){
       <article class="member stack"><h3>Retained admission confirmation · revision {{link.revision}}</h3>
@@ -45,7 +45,7 @@
             @if(anchor()&&!timeMatches()){<p class="note warn">This admission was recorded before the transport occurred. Use the correct completed source or correct the recorded transport facts through the authorized workflow. These timestamps cannot be backdated here.</p>}
             <dl class="facts"><div><dt>Transport occurred</dt><dd>{{anchor()?time(anchor()!.occurred_at):'Select an occurrence'}}</dd></div><div><dt>Transport recorded</dt><dd>{{anchor()?time(anchor()!.recorded_at):'Select an occurrence'}}</dd></div><div><dt>Physical original recorded</dt><dd>{{time(p.source.recorded_at)}}</dd></div><div><dt>Confirmation recorded</dt><dd>Set by the server when accepted</dd></div></dl>
             <h4>4. Explicit incident and event association</h4>
-            @if(c.incident_event;as event){<p>Current incident event: {{event.label}} · revision {{event.version}}. S06 has no event field; its absence does not establish a match.</p>}@else{<p>This incident has no associated event. Confirm the explicit eventless association; no event will be invented.</p>}
+            @if(c.incident_event;as event){<p>Current incident event: {{event.label}} · revision {{event.version}}. Registrations have no event field, so a missing event does not mean a match.</p>}@else{<p>This incident has no associated event. Confirm the explicit eventless association; no event will be invented.</p>}
             <label class="field">Source for this incident/event association<textarea maxlength="1000" [ngModel]="association()" (ngModelChange)="setAssociation($event)"></textarea></label>
             @if(c.link_revision){<label class="field">Reason for correcting the previous confirmation<textarea maxlength="1000" [ngModel]="correction()" (ngModelChange)="setCorrection($event)"></textarea></label><p>A correction creates another retained revision. It does not edit the original receipt or silently reassign another trip's passenger attribution.</p>}
             <label class="check"><input type="checkbox" [ngModel]="attested()" (ngModelChange)="attested.set($event)" />I recorded this physical admission and checked the exact selected people, transport occurrence and incident/event association shown above.</label>

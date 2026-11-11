@@ -12,11 +12,11 @@ import {ReliefRuleEditor} from '../relief-rule-editor';
 import type {RuleEditorIntent} from '../relief-rule-editor';
 @Component({selector:'app-live-relief-program-rules',imports:[DatePipe,RouterLink,ReliefRuleEditor],template:`
  <nav aria-label="Relief configuration navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs']">Submitted relief needs</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Accessible programs</a></nav>
- @if(!canView()||!enabled){<p role="status">Current relief access and an API connection are required to view program configuration.</p>}
+ @if(!canView()||!enabled){<p role="status">Viewing program settings requires current relief access on the live system.</p>}
  @else{
   @if(model.busy()&&!view()){<p role="status">Checking accessible program configuration…</p>}
   @if(model.error()&&!view()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Refresh current access</button>}
-  @if(model.storageError()){<p role="alert">Browser command recovery storage is unavailable or invalid. Another write is blocked.</p>}
+  @if(model.storageError()){<p role="alert">This browser could not keep a backup of your work, so saving is paused. Reload the page or try another browser.</p>}
   @if(pendingElsewhere()){<section class="card stack"><h2>Another program command is unconfirmed</h2><p>Resolve that original command before another rule change.</p><a [routerLink]="['/sakuna/relief-and-logistics/program-rules',model.pending()!.program_key]">Open pending program</a></section>}
   @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>Rule command outcome unconfirmed</h2><p>Private settings are unavailable. This original reference remains pending and blocks another write.</p><code>{{model.pending()!.uuid}}</code><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check original rule result</button></section>}
   @if(!key()){

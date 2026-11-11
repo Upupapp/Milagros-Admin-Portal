@@ -187,7 +187,7 @@ export class ApiClient {
   }
 
   url(path: string, query?: RequestOptions['query']): string {
-    if (!this.config.baseUrl) throw new ApiError(0, 'NO_API', 'No API is configured (local mode)');
+    if (!this.config.baseUrl) throw new ApiError(0, 'NO_API', 'This is not available in the sample version.');
     const q = Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null);
     const qs = q.length ? '?' + new URLSearchParams(q.map(([k, v]) => [k, String(v)])).toString() : '';
     return this.config.baseUrl + (path.startsWith('/') ? path : '/' + path) + qs;

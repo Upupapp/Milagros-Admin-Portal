@@ -66,8 +66,8 @@ export const SAKUNA_GROUPS: Group[] = [
       { label: 'Family profiling', path: '/sakuna/evacuation-centres/family-profiling', subs: ['evacuee-monitoring'], mode: 'api', match: /^\/sakuna\/evacuation-centres\/family-profiling(\/|$)/ },
     ],
     tools: [
-      { label: 'Synthetic arrival', path: '/sakuna/synthetic-arrival', subs: ['synthetic-arrival'], mode: 'api', match: /^\/sakuna\/synthetic-arrival(\/|$)/ },
-      { label: 'Synthetic checkout', path: '/sakuna/synthetic-checkout', subs: ['synthetic-checkout'], mode: 'api', match: /^\/sakuna\/synthetic-checkout(\/|$)/ },
+      { label: 'Sample arrival', path: '/sakuna/synthetic-arrival', subs: ['synthetic-arrival'], mode: 'api', match: /^\/sakuna\/synthetic-arrival(\/|$)/ },
+      { label: 'Sample checkout', path: '/sakuna/synthetic-checkout', subs: ['synthetic-checkout'], mode: 'api', match: /^\/sakuna\/synthetic-checkout(\/|$)/ },
       { label: 'Evacuation planning', path: '/sakuna/evacuation-planning', subs: ['evacuation-planning'], mode: 'api', match: /^\/sakuna\/evacuation-planning(\/|$)/ },
       { label: 'Centre administrative review', path: '/sakuna/centre-administrative-review', subs: ['centre-administrative-review'], mode: 'api', match: /^\/sakuna\/centre-administrative-review(\/|$)/ },
     ],

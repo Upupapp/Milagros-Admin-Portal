@@ -54,7 +54,7 @@ describe('synthetic authority review invariants — no operational adapter', () 
     const { e, id } = submitted();
     expect(e.project(A).cases![0].state).toBe('submitted');
     e.decide(B, uid(), id, 2, 'administrative_approved', 'Synthetic reason');
-    expect(e.applicability(id)).toContain('operational authority unavailable');
+    expect(e.applicability(id)).toContain('gives no real authority');
     expect(e.project(B).operational_authority).toBe('unavailable');
   });
   it('rejects self-review even with alternative claimed person and SA/viewAs flags', () => {
@@ -142,7 +142,7 @@ describe('synthetic authority review invariants — no operational adapter', () 
     e.advanceExpiry();
     e.simulate('configured');
     expect(e.clock).toBe(e.expiry);
-    expect(e.blockers()).toContain('Synthetic policy/source validity has reached expiry.');
+    expect(e.blockers()).toContain('The sample policy or source has expired.');
     expect(e.applicability(id)).toMatch(/Invalidated|Expired/);
     expect(e.project(B).cases![0].decision).toEqual(original);
   });
@@ -190,7 +190,7 @@ describe('synthetic authority review invariants — no operational adapter', () 
     expect(d.reason).toBe('Synthetic missing source');
     expect(d.actor_user).toBe(B.user);
     expect(d.recorded_at).toBe('2026-10-16T00:00:00.000Z');
-    expect(e.applicability(id)).toBe('Synthetic rejection recorded');
+    expect(e.applicability(id)).toBe('Sample rejection recorded');
     expect(() => e.revoke(B, uid(), id, 3, 'Revoke')).toThrow();
   });
   it('exact same UUID returns immutable receipt without event/case churn', () => {
@@ -200,7 +200,7 @@ describe('synthetic authority review invariants — no operational adapter', () 
     const before = e.project(B);
     expect(e.decide(B, u, id, 2, 'administrative_approved', 'Synthetic')).toEqual(r);
     expect(e.project(B)).toEqual(before);
-    expect(() => e.decide(B, u, id, 2, 'administrative_approved', 'Changed')).toThrow(/UUID/);
+    expect(() => e.decide(B, u, id, 2, 'administrative_approved', 'Changed')).toThrow(/already used/);
   });
   it('unknown or other-actor receipts are never absence or fake Saved', () => {
     const { e, id } = submitted(),
@@ -229,6 +229,6 @@ describe('synthetic authority review invariants — no operational adapter', () 
       'SYNTHETIC administrative decision reason',
     );
     expect(e.project(B).events![0].reason).not.toBe('Changed outside');
-    expect(e.policyView().reviewers[0].label).toBe('Synthetic reviewer B');
+    expect(e.policyView().reviewers[0].label).toBe('Sample reviewer B');
   });
 });

@@ -102,7 +102,7 @@ export const typeLabel = (key: string | null | undefined) => (key ? INCIDENT_TYP
  * status labels; final wording is Q-05, so nothing new is introduced here.
  */
 export const PHASE_LABELS: Record<string, string> = {
-  received: 'Received', validated: 'Validated', dispatched: 'Dispatched', responding: 'Responding', closure_review: 'Closure review', closed: 'Closed', legacy_closed: 'Legacy closed',
+  received: 'Received', validated: 'Validated', dispatched: 'Dispatched', responding: 'Responding', closure_review: 'Closure review', closed: 'Closed', legacy_closed: 'Closed (older app)',
 };
 /** Legacy statuses keep the Incident reports page's existing words. */
 export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;

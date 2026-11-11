@@ -289,7 +289,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
     expect(api.fence).not.toHaveBeenCalled();
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain(
-      'Synthetic administrative review — operational authority unavailable',
+      'Sample administrative review. It gives no real authority.',
     );
   });
   it('failed canonical manifest remains unavailable and never falls back to fixtures', async () => {
@@ -406,7 +406,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
     expect(c.pending()).toEqual(ref);
     expect(sessionStorage.getItem(c.recoveryKey)).toBe(JSON.stringify(ref));
     expect(api.fence).not.toHaveBeenCalled();
-    expect(c.notice()).toContain('No absence proof');
+    expect(c.notice()).toContain('Nothing is cancelled, deleted, started or resent automatically');
   });
   it('explicit sameUUID terminal fence confirms nonexecution only with its original bound target', async () => {
     const f = await create(),
@@ -536,7 +536,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
     current.case.invalidated_at = ctx.server_time;
     await c.openCase(caseId);
     expect(c.current()).toBeNull();
-    expect(c.notice()).toContain('STOP');
+    expect(c.notice()).toContain('Stop here');
     expect(api.current).toHaveBeenCalledTimes(1);
   });
   it('unavailable bytes do not block reasoned reviewer revocation of an exact decision', async () => {

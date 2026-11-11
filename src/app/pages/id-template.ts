@@ -37,7 +37,7 @@ import { SampleNotice } from './sample-notice';
           </div>
           <div class="wrap dim" style="justify-content: space-between"><span>{{ on('until') ? 'Valid until Dec 2027' : '' }}</span><span style="color: var(--gold); letter-spacing: 1px">SAMPLE</span></div>
         </div>
-        <span class="muted">A synthetic demo resident. The real card carries a DEMO mark and no security features.</span>
+        <span class="muted">A sample resident. The real card carries a DEMO mark and no security features.</span>
       </section>
 
       <section class="card stack rise d3" style="flex: 1 1 320px; gap: var(--s-1)" aria-labelledby="f-h">

@@ -53,7 +53,7 @@ export const PROFILING_REASON: Record<string, string> = {
   PROFILING_SCOPE_INCOMPLETE: 'some families there are outside your scope',
   EVAC_OFFICE_UNASSIGNED: 'no evacuation office is assigned to you',
   OUT_OF_SCOPE: 'the centre is outside your scope',
-  SYNTHETIC_SOURCE: 'this is a synthetic test centre',
+  SYNTHETIC_SOURCE: 'this is a test centre',
   PROFILING_TOO_LARGE: 'more than 2,000 people; choose one room',
   PROFILING_TEMPLATE_CHANGED: 'the LGU template on the server no longer matches; the export is stopped until it is checked',
 };

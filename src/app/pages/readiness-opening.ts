@@ -60,7 +60,7 @@ export class ReadinessOpeningPage {
     if (value === 'unassigned') { this.form.set(emptyReadinessForm(this.basis())); this.reviewed.set(null); this.proposal.set(null); this.view.set('declaration'); this.notice.set('Assignment removed. Private proposal and unsaved input cleared.'); }
   }
   compare() { this.latest.set({ ...structuredClone(this.basis()), versions: { ...this.basis().versions, inventory: this.basis().versions.inventory + 1, dependency: this.basis().versions.dependency + 1 } }); this.notice.set('A newer source basis is available. Input is retained; review again after adopting it.'); }
-  adopt() { const next = this.latest(); if (!next) return; this.basis.set(next); this.latest.set(null); this.form.update(f => ({ ...f, basis_reviewed: false, non_overlap: false })); this.reviewed.set(null); this.view.set('opening'); this.notice.set('Current basis adopted. Recheck the canonical lists and reconciliation before reviewing again.'); }
+  adopt() { const next = this.latest(); if (!next) return; this.basis.set(next); this.latest.set(null); this.form.update(f => ({ ...f, basis_reviewed: false, non_overlap: false })); this.reviewed.set(null); this.view.set('opening'); this.notice.set('Current details loaded. Recheck the lists and the record matching before you review again.'); }
   chooseScenario(value: string) {
     this.scenario.set(value); const b = previewReadinessBasis();
     if (value === 'overlap') b.reservations[0]!.member_id = b.present[0]!.member_id;

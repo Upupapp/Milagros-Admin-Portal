@@ -39,7 +39,7 @@ export class ArrivalWorkbench {
   readonly current = signal<FixtureView | null>(null);
   readonly original = signal<ArrivalReceipt | null>(null);
   readonly pending = signal<RecoveryRef | null>(null);
-  readonly notice = signal('Read NEW local fixture explicitly. No backend is connected.');
+  readonly notice = signal('Load the sample data to begin. Nothing here changes live records.');
   readonly busy = signal(false);
   readonly online = signal(true);
   readonly storageFault = signal(false);
@@ -108,7 +108,7 @@ export class ArrivalWorkbench {
       const v = this.server.view(this.actor());
       this.current.set(v);
       this.notice.set(
-        'Fresh NEW local fixture only; known baseline0 comes from this isolated fixture ledger, not a real empty centre.',
+        'Sample data loaded. The starting count of 0 is sample data, not a real empty centre.',
       );
     } catch (e) {
       this.clearPrivate();
@@ -188,7 +188,7 @@ export class ArrivalWorkbench {
     this.confirmationReviewBlocked.set(true);
     if (value) {
       if (this.selected.length >= 31) {
-        this.notice.set('Select at most31 unique canonical fixture members.');
+        this.notice.set('Select up to 31 different sample members.');
         return;
       }
       if (!this.selected.includes(id)) this.selected.push(id);
@@ -212,14 +212,14 @@ export class ArrivalWorkbench {
     this.current.set(null);
     this.observed = false;
     this.notice.set(
-      'NEW fixture dependency revision changed; explicit fresh read and reprepare required. Reverting values never revives a confirmation.',
+      'The sample data changed. Reload it and prepare again. Changing the values back does not restore the confirmation.',
     );
   }
   advance(ms: number) {
     this.server.advance(ms);
     this.current.set(null);
     this.notice.set(
-      'Synthetic clock advanced, never rewound. Read current confirmation/qualification; original receipt cannot renew it.',
+      'The test clock moved forward and cannot go back. Reload the current confirmation; the earlier receipt cannot renew it.',
     );
   }
   context(role: FixtureActor, revoked = false, viewAs = false) {
@@ -230,7 +230,7 @@ export class ArrivalWorkbench {
     this.storageFault.set(false);
     this.restore();
     this.notice.set(
-      'Fixture actor/access context changed. Private input/results cleared; original operation reference remains actor-scoped. Read explicitly.',
+      'The test user or access changed. Private input and results were cleared; the earlier action stays with the earlier user. Reload to continue.',
     );
   }
   freshDraft() {
@@ -252,7 +252,7 @@ export class ArrivalWorkbench {
     this.manualSource = '';
     this.observed = false;
     this.notice.set(
-      'Current saved fixture draft explicitly adopted for review; no new attestation.',
+      'The saved test draft is open for review. It has not been confirmed again.',
     );
   }
   private command(kind: ArrivalKind): FixtureCommand {
@@ -318,7 +318,7 @@ export class ArrivalWorkbench {
       if (this.transport === 'delay') {
         this.delayed = immutable(c);
         this.notice.set(
-          'Request delayed in this fixture; no execution yet. Resolve or explicitly release the delayed test request; never create a replacement UUID.',
+          'This test request is delayed and has not run yet. Resolve or release the delayed request; do not start a new one.',
         );
         return;
       }
@@ -326,7 +326,7 @@ export class ArrivalWorkbench {
       if (n !== this.epoch) return;
       if (this.transport === 'lose_after_commit') {
         this.notice.set(
-          'Fixture committed but response delivery was lost. Unresolved; recover the same UUID, do not resend.',
+          'The test action was saved but the reply was lost. Recover the same request; do not send it again.',
         );
         return;
       }
@@ -360,7 +360,7 @@ export class ArrivalWorkbench {
     if (this.closeReference())
       this.notice.set(
         r.outcome === 'committed'
-          ? 'Original local fixture outcome committed. Fresh current state is separate; no real evacuation movement.'
+          ? 'Test result saved. The current state is shown separately; no real evacuation took place.'
           : 'Definitive LOCAL nonexecution tombstone. No arrival/confirmation consumption; late same-UUID execution cannot apply.',
       );
   }
@@ -425,12 +425,12 @@ export class ArrivalWorkbench {
       const r = await this.server.execute(c);
       if (n !== this.epoch) return;
       this.notice.set(
-        'Delayed fixture response observed: ' +
+        'Delayed test reply received: ' +
           r.outcome +
           '. No automatic adoption; explicitly recover original UUID if pending.',
       );
     } catch (e) {
-      if (n === this.epoch) this.notice.set('Delayed fixture request: ' + this.message(e));
+      if (n === this.epoch) this.notice.set('Delayed test request: ' + this.message(e));
     } finally {
       if (n === this.epoch) this.busy.set(false);
     }

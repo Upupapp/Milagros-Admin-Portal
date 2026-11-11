@@ -43,7 +43,7 @@ export class ConnectedCheckout {
   readonly online = signal(true);
   readonly stale = signal(true);
   readonly notice = signal(
-    'Read current server access explicitly. Controls remain off until a separately authorized finite stage.',
+    'Load your current access to begin. Controls stay off until this stage is approved.',
   );
   aggregateId = '';
   sourceId = '';
@@ -331,7 +331,7 @@ export class ConnectedCheckout {
     if (this.pending() || this.busy() || !this.action('Prepare checkout')) return;
     if (v) {
       if (this.selected.length >= 31) {
-        this.notice.set('Select at most31 canonical members.');
+        this.notice.set('Select up to 31 members.');
         return;
       }
       if (!this.selected.includes(id)) this.selected.push(id);
@@ -655,7 +655,7 @@ export class ConnectedCheckout {
       )
     ) {
       this.notice.set(
-        'Enter an explicit known V4 UUID and original kind. No outcome or nonexecution inferred.',
+        'Enter the exact action reference and its type. Nothing is assumed about whether it ran.',
       );
       return;
     }
@@ -809,13 +809,13 @@ export class ConnectedCheckout {
     this.online.set(false);
     this.clear();
     this.notice.set(
-      'Offline: private family/needs/manual evidence/outcomes/forms cleared. Durable minimal references preserved in storage; no automatic replay.',
+      'Offline: private family, needs, evidence, results and form details were cleared. Pending action references are kept; nothing is resent automatically.',
     );
   }
   reconnect() {
     this.online.set(true);
     this.notice.set(
-      'Connected. Read current access/cohort and recover explicitly; no automatic request.',
+      'Back online. Reload your access and the current list, then recover any pending action. Nothing is sent automatically.',
     );
   }
   destroy() {
