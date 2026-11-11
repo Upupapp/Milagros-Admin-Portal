@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import {ApiError} from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -32,6 +33,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
         }
       </div>
       <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
+      @if (item()) { <button type="button" class="filter on" aria-pressed="true" (click)="item.set('')">Service: {{ item() }} <span aria-hidden="true">×</span><span class="sr-only">, remove this filter</span></button> }
       @if (fileable().length) {
         <div class="walkin" role="group" aria-labelledby="wi-l">
           <label id="wi-l" for="wi-pick">New walk-in request</label>
@@ -45,6 +47,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
         <h2 id="rq-h">{{ title() }}</h2>
         <span class="muted">{{ shown() }}</span>
       </div>
+      @if (undated) { <p class="muted">{{ undated }}</p> }
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" [what]="noun() + 's'" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
@@ -96,7 +99,12 @@ export class LiveRequestQueue {
     ['open', 'Open'], ['Submitted', 'Submitted'], ['Under Verification', 'Under Verification'], ['Under Review', 'Under Review'],
     ['Approved', 'Approved'], ['Mark to Release', 'Mark to Release'], ['Released', 'Released'], ['Rejected', 'Rejected'], ['all', 'All'],
   ];
-  protected readonly status = signal('open');
+  /** §9: arriving from an overview tile, the list takes its status, service and barangay from the address. */
+  private readonly fromOverview = readOverviewQuery(this.route, this.access, this.kind());
+  protected readonly undated = undatedNote(this.fromOverview);
+  protected readonly status = signal(this.fromOverview.status || 'open');
+  /** One service, by its catalogue item (the overview links by service key). */
+  protected readonly item = signal('');
   protected readonly mine = signal(false);
   protected readonly typed = signal('');
   private readonly query = signal('');
@@ -111,6 +119,7 @@ export class LiveRequestQueue {
       status: this.status(),
       q: this.query() || undefined,
       mine: this.mine() ? true : undefined,
+      item: this.item() || undefined,
       barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
       cursor,
       limit: 20,
@@ -132,13 +141,21 @@ export class LiveRequestQueue {
 
   constructor() {
     inject(DestroyRef).onDestroy(()=>{this.destroyed=true;clearTimeout(this.timer);});
-    this.api.catalogue().then((c) => this.catalogue.set(this.kind() === 'tulong' ? c.tulong : c.dokyu), () => this.catalogue.set([]));
+    // A stored status the pills do not list (e.g. Waiting Requirements, from an overview) gets its own pill.
+    if (!this.statuses.some((x) => x[0] === this.status())) this.statuses.splice(this.statuses.length - 1, 0, [this.status(), this.status()]);
+    this.api.catalogue().then((c) => {
+      const list = this.kind() === 'tulong' ? c.tulong : c.dokyu;
+      this.catalogue.set(list);
+      const svc = this.fromOverview.service && list.find((x) => x.key === this.fromOverview.service);
+      if (svc) this.item.set(svc.item);
+    }, () => this.catalogue.set([]));
     let lastActor=this.access.signedIn(),lastPerson=this.access.current();
     effect(() => {
       const actor=this.access.signedIn(),person=this.access.current();
       this.query();
       this.status();
       this.mine();
+      this.item();
       this.access.scopeFilter();
       this.access.current();
       untracked(() => {
@@ -160,7 +177,7 @@ export class LiveRequestQueue {
     return (t === null ? '' : t + ' ' + this.noun() + (t === 1 ? '' : 's')) + (f === 'ALL' ? '' : ' in Brgy. ' + f);
   });
   protected readonly emptyText = computed(() =>
-    this.query() || this.mine() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? `No ${this.noun()} matches these filters.` : `No open ${this.noun()}s. New ones from the app and the counter show up here.`,
+    this.query() || this.mine() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? `No ${this.noun()} matches these filters.` : `No open ${this.noun()}s. New ones from the app and the counter show up here.`,
   );
   protected date = manilaDate;
   protected tone = requestTone;

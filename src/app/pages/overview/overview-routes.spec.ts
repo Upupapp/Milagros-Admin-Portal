@@ -1,0 +1,195 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { routes } from '../../app.routes';
+import { AccessService } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { fakeBackend } from '../../../testing/fake-api';
+import { until } from '../../../testing/until';
+
+/**
+ * DB-03 and Q-55: each section's Overview has its own route before `:tab/:sub`, opens for anyone with any sub of the
+ * tab (no new grant), and is listed first in the sidebar, where the section header now opens it. Display only: every
+ * older route keeps working, and local (sample-data) builds are unchanged.
+ */
+describe('DB-03: section overview routes and the sidebar (API mode)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); });
+
+  async function start(who: string) {
+    sessionStorage.clear();
+    api = fakeBackend();
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    return { harness, router: TestBed.inject(Router), body: document.body };
+  }
+  const side = (body: HTMLElement) => Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim());
+  const header = (body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLAnchorElement>('nav.side a.tab')).find((a) => a.textContent!.trim() === label);
+
+  it('opens all five overviews for the Super Admin, titled and crumbed "Overview"', async () => {
+    const { harness, router, body } = await start('sa');
+    for (const tab of ['sakuna', 'tulong', 'dokyu', 'residents', 'payments']) {
+      await harness.navigateByUrl('/' + tab + '/overview');
+      harness.detectChanges();
+      expect(router.url, tab).toBe('/' + tab + '/overview');
+      expect(body.querySelector('h1')?.textContent?.trim().toLowerCase()).toBe(tab + ' overview');
+      expect(body.querySelector('.crumbs b')?.textContent?.trim()).toBe('Overview');
+      expect(side(body)[0]).toBe('Overview');
+      expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Overview');
+      // Export only where the interim rule allows (Q-56): Sakuna and Residents.
+      const exp = body.querySelector<HTMLButtonElement>('.banner button.btn.gold');
+      expect(!!exp, tab).toBe(tab === 'sakuna' || tab === 'residents');
+      if (exp) {
+        expect(exp.getAttribute('aria-expanded')).toBe('false');
+        exp.click(); harness.detectChanges();
+        expect(exp.getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement?.id).toBe('ov-export-h');
+        body.querySelector<HTMLButtonElement>('#ov-export button.btn:not(.primary)')!.click(); harness.detectChanges();
+        expect(body.querySelector('#ov-export')).toBeNull();
+        await new Promise((r) => setTimeout(r));
+        expect(document.activeElement).toBe(exp);
+      }
+    }
+    expect(document.title).toBe('Payments overview · Milagros Admin');
+  });
+
+  it('lists Overview first, then the same entries; the header opens the Overview; the Dashboard is unchanged', async () => {
+    const { harness, body } = await start('sa');
+    await harness.navigateByUrl('/tulong/applications');
+    harness.detectChanges();
+    expect(side(body)).toEqual(['Overview', 'Applications', 'Programs', 'Windows & eligibility', 'Payouts']);
+    expect(header(body, 'Tulong')?.getAttribute('href')).toBe('/tulong/overview');
+    expect(header(body, 'Sakuna')?.getAttribute('href')).toBe('/sakuna/overview');
+    expect(header(body, 'Dashboard')?.getAttribute('href')).toBe('/dashboard/overview');
+    // The page's sub-pills carry the same "Overview" first; it is not active off the overview.
+    const pills = Array.from(body.querySelectorAll('main .subtabs a')).map((a) => [a.textContent!.trim(), a.classList.contains('active')]);
+    expect(pills[0]).toEqual(['Overview', false]);
+    expect(pills[1]).toEqual(['Applications', true]);
+  });
+
+  it('a scoped person reaches the overviews of the sections they hold, and nothing else (no new grant)', async () => {
+    const { harness, router, body } = await start('mswdo2');
+    await harness.navigateByUrl('/dokyu/overview');
+    expect(router.url).toBe('/dokyu/overview');
+    harness.detectChanges();
+    // One barangay or several: the filter lists only theirs.
+    const options = Array.from(body.querySelectorAll('form[role="search"] select'))[1]?.querySelectorAll('option');
+    expect(Array.from(options ?? []).map((o) => o.textContent!.trim())).toEqual(['All my barangays', 'Tawad', 'Bacolod']);
+    await harness.navigateByUrl('/payments/overview');
+    expect(router.url).toBe('/no-access');
+    await harness.navigateByUrl('/sakuna/overview');
+    expect(router.url).toBe('/no-access');
+  });
+
+  it('a one-barangay person sees the barangay as fixed text; the Sakuna overview opens with Incident reports only', async () => {
+    const { harness, router, body } = await start('tawad1');
+    await harness.navigateByUrl('/sakuna/overview');
+    expect(router.url).toBe('/sakuna/overview');
+    harness.detectChanges();
+    expect(body.querySelector('form[role="search"] .fixed')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Barangay: Tawad');
+    expect(Array.from(body.querySelectorAll('nav.links a')).map((a) => a.textContent!.trim())).toEqual(['Incident reports']);
+  });
+
+  it('keeps the filters in the address; the analytics are asked for the same range', async () => {
+    const { harness, router } = await start('sa');
+    await harness.navigateByUrl('/sakuna/overview?from=2026-11-01&to=2026-11-03&type=sos');
+    harness.detectChanges();
+    await until(() => api.calls.some((c) => c.path.endsWith('/staff/sakuna-analytics/incidents')), () => harness.detectChanges());
+    const call = api.calls.find((c) => c.path.endsWith('/staff/sakuna-analytics/incidents'))!;
+    expect(call.search).toContain('from=2026-11-01');
+    expect(call.search).toContain('to=2026-11-03');
+    expect(call.search).toContain('type=sos');
+    expect(call.search).toContain('compare=previous');
+    // Advisories take no barangay and no type.
+    const adv = api.calls.find((c) => c.path.endsWith('/staff/sakuna-analytics/advisories'));
+    expect(adv?.search ?? '').not.toContain('type=');
+    expect(router.url).toContain('type=sos');
+  });
+
+  it('§9: the list pages read the overview filters from the address, so a tile lands on the same records', async () => {
+    const { harness, router } = await start('sa');
+    const call = async (url: string, path: string) => {
+      const before = api.calls.length;
+      await harness.navigateByUrl(url);
+      harness.detectChanges();
+      await until(() => api.calls.slice(before).some((c) => c.path.endsWith(path)), () => harness.detectChanges(), 4000).catch(() => { throw new Error(url + ' made: ' + api.calls.slice(before).map((c) => c.path).join(', ')); });
+      return api.calls.slice(before).filter((c) => c.path.endsWith(path)).at(-1)!.search;
+    };
+    const rq = await call('/dokyu/request-queue?status=Waiting%20Requirements&barangay=Tawad&from=2026-11-04&to=2026-11-10', '/staff/requests');
+    expect(rq).toContain('status=Waiting+Requirements');
+    expect(rq).toContain('barangay=Tawad');
+    expect(document.body.textContent).toContain('Opened from an overview for 4 to 10 Nov 2026. This list has no date filter, so it shows every matching record.');
+    // The fake backend has no /barangays, which the incident list needs for a barangay id: go back to all barangays.
+    TestBed.inject(AccessService).scopeFilter.set('ALL');
+    const ir = await call('/sakuna/incident-reports?from=2026-11-04&to=2026-11-10&type=sos', '/staff/incident-register');
+    expect(ir).toContain('from=2026-11-04');
+    expect(ir).toContain('to=2026-11-10');
+    expect(ir).toContain('type=sos');
+    const vq = await call('/residents/verification-queue?status=Approved', '/staff/verification-queue');
+    expect(vq).toContain('status=Approved');
+    const tx = await call('/payments/transactions?status=failed&method=GCash', '/staff/payments');
+    expect(tx).toContain('status=failed');
+    expect(tx).toContain('method=GCash');
+    expect(router.url).toContain('/payments/transactions');
+  });
+
+  it('D-5: a link with barangay= sets the header, and the Barangay select on the page never does', async () => {
+    const { harness, body } = await start('sa');
+    const access = TestBed.inject(AccessService);
+    await harness.navigateByUrl('/dokyu/overview?barangay=Tawad');
+    harness.detectChanges();
+    expect(access.scopeFilter()).toBe('Tawad');
+    // UX-09: no "Open a section" row outside Sakuna.
+    expect(body.querySelector('nav.links')).toBeNull();
+    const select = Array.from(body.querySelectorAll<HTMLSelectElement>('form[role="search"] select'))[1];
+    select.value = 'Bacolod'; select.dispatchEvent(new Event('change'));
+    await until(() => TestBed.inject(Router).url.includes('barangay=Bacolod'), () => harness.detectChanges());
+    expect(access.scopeFilter()).toBe('Tawad');
+    access.scopeFilter.set('ALL');
+  });
+
+  it('QA2-20 and QA2-22: unusable dates in a link are said; a section address with no page has no "Overview" crumb', async () => {
+    const { harness, body } = await start('sa');
+    await harness.navigateByUrl('/sakuna/overview?from=2026-02-31&to=2026-03-05');
+    harness.detectChanges();
+    expect(body.textContent).toContain("The dates in this link can't be used, so the page shows Last 7 days. Choose a start and an end date.");
+    await harness.navigateByUrl('/dokyu');
+    harness.detectChanges();
+    expect(body.querySelector('.crumbs b')).toBeNull();
+  });
+
+  it('QA3-P03: the page\u2019s own barangay choice, met again on reload or Back, never reaches the header', async () => {
+    const { harness, router } = await start('sa');
+    const access = TestBed.inject(AccessService);
+    await harness.navigateByUrl('/dashboard/overview');
+    // A history entry the page wrote itself (its Barangay select) carries ovOwn; reload and Back restore that state.
+    await router.navigateByUrl('/dokyu/overview?barangay=Tawad', { state: { ovOwn: true } });
+    harness.detectChanges();
+    expect(access.scopeFilter()).toBe('ALL');
+    await harness.navigateByUrl('/dashboard/overview');
+    await router.navigateByUrl('/tulong/overview?barangay=Bacolod');
+    expect(access.scopeFilter()).toBe('Bacolod');
+    access.scopeFilter.set('ALL');
+  });
+
+  it('every older deep link still opens its own page', async () => {
+    const { harness, router } = await start('sa');
+    for (const url of ['/dashboard/overview', '/tulong/applications', '/dokyu/request-queue', '/residents/verification-queue', '/payments/transactions', '/sakuna/incident-reports', '/sakuna/relief-and-logistics']) {
+      await harness.navigateByUrl(url);
+      expect(router.url, url).toBe(url);
+    }
+  });
+});
+
+describe('DB-03: local (sample-data) builds keep their navigation', () => {
+  it('has no overview route there', async () => {
+    localStorage.clear(); sessionStorage.clear();
+    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+    const harness = await RouterTestingHarness.create();
+    TestBed.inject(AccessService).signIn('sa');
+    await harness.navigateByUrl('/tulong/overview');
+    expect(TestBed.inject(Router).url).toBe('/not-found');
+  });
+});

@@ -1,0 +1,217 @@
+import { Component, ElementRef, computed, inject, input, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { tabByKey } from '../../core/nav';
+import {
+  FIXED_SUMMARY, FOOTER_NOTE, Kpi, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem,
+} from '../../core/overview';
+import { sakunaEntries } from '../../core/sakuna-groups';
+import { refreshEvery } from '../live/live-refresh';
+import { PageFrame } from '../page-frame';
+import { OverviewController, rangeWords } from './overview-controller';
+import { OverviewExport } from './overview-export';
+
+export interface SectionFilter { label: string; all: string; options: { value: string; label: string }[] }
+
+/**
+ * The shared frame of a section overview (OVERVIEW-SPEC §1, DB-01): banner with the template summary and Export, the
+ * filter bar (dates, barangay, one section filter), "Figures as of", the KPI row, the "Open a section" links, the
+ * blocks (projected) and the footer note. Each page brings its own controller, tiles and blocks.
+ */
+@Component({
+  selector: 'app-overview-frame',
+  imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport],
+  template: `
+    <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
+      [action]="canExport() ? 'Export' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
+      @if (testPayments()) {
+        <p afterBanner class="sample-bar" role="note"><b>Test payments only.</b> Live payments are not switched on, so every figure here comes from test payments.</p>
+      }
+    </app-page-frame>
+    @if (exporting() && canExport()) {
+      <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" [range]="ctl().filters()" (closed)="closeExport()" />
+    }
+    <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
+    <form class="filters" role="search" aria-label="Filter the overview" (submit)="$event.preventDefault()">
+      <label class="f">Dates
+        <select [value]="ctl().filters().preset" (change)="preset($any($event.target).value)">
+          @for (p of presets; track p.key) { <option [value]="p.key" [selected]="p.key === shownPreset()">{{ p.label }}</option> }
+        </select>
+      </label>
+      @if (shownPreset() === 'custom') {
+        <label class="f">From <input type="date" [value]="customPicked() ? from() : ctl().filters().from" (change)="edit('from', $any($event.target).value)" /></label>
+        <label class="f">To <input type="date" [value]="customPicked() ? to() : ctl().filters().to" (change)="edit('to', $any($event.target).value)" /></label>
+      }
+      @if (ctl().choices().fixed) {
+        <p class="f fixed">Barangay: <b>{{ ctl().choices().names[0] }}</b></p>
+      } @else {
+        <label class="f">Barangay
+          <select [value]="ctl().filters().barangay" (change)="ctl().set({ barangay: $any($event.target).value })">
+            <option value="">{{ ctl().choices().all }}</option>
+            @for (b of ctl().choices().names; track b) { <option [value]="b" [selected]="b === ctl().filters().barangay">{{ b }}</option> }
+          </select>
+        </label>
+      }
+      @if (sectionFilter(); as s) {
+        <label class="f">{{ s.label }}
+          <select [value]="ctl().filters().section" (change)="ctl().set({ section: $any($event.target).value })">
+            <option value="">{{ s.all }}</option>
+            @for (o of s.options; track o.value) { <option [value]="o.value" [selected]="o.value === ctl().filters().section">{{ o.label }}</option> }
+          </select>
+        </label>
+      }
+    </form>
+    <p class="muted">{{ ctl().rangeLine() }}</p>
+    @if (customProblem()) { <p class="note bad" role="alert">{{ customProblem() }}</p> }
+    @if (ctl().addressProblem() && !customProblem()) { <p class="note warn" role="status">{{ ctl().addressProblem() }}</p> }
+    <p class="muted">{{ refreshLine() }}</p>
+    <p class="sr-only" role="status" aria-live="polite">{{ ctl().announce() }}</p>
+
+    @if (kpis().length) {
+      <section class="kpis" aria-label="Key figures" [style.--cols]="kpiCols()">
+        @for (k of shownKpis(); track k.key) {
+          @if (k.link && (k.state === 'ok' || k.state === 'partial')) {
+            <a class="tile lift" [routerLink]="k.link.path" [queryParams]="k.link.query ?? null"><ng-container *ngTemplateOutlet="tile; context: { $implicit: k }" /></a>
+          } @else {
+            <div class="tile"><ng-container *ngTemplateOutlet="tile; context: { $implicit: k }" /></div>
+          }
+        }
+      </section>
+    }
+    @if (foldedKpis()) { <p class="muted">{{ foldedKpis() }}</p> }
+    <ng-template #tile let-k>
+      <span class="lab">{{ k.label }}@for (c of k.chips ?? []; track c) { <span class="pill plain tone-slate">{{ c }}</span> }@if (k.state === 'partial') { <span class="pill tone-gold">Partial data</span> }</span>
+      @switch (k.state) {
+        @case ('ok') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
+        @case ('partial') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
+        @case ('loading') { <span class="say">Loading…</span> }
+        @case ('denied') { <span class="say">{{ k.say || 'Not in your access' }}</span> }
+        @case ('unavailable') { <span class="say">Not available</span> }
+        @case ('error') { <span class="say">Could not load</span> }
+        @case ('not_recorded') { <span class="say">Not recorded</span> }
+      }
+      @if (k.sub && k.state !== 'error') { <span class="sub">{{ k.sub }}</span> }
+      @if (k.change; as c) { <span class="chg" [class]="'chg ' + c.tone"><span aria-hidden="true">{{ c.arrow }}</span> {{ c.text }}</span> }
+    </ng-template>
+
+    @if (section() === 'sakuna' && links().length) {
+      <nav class="links" aria-labelledby="ov-links-h"><span id="ov-links-h" class="muted">Open a section</span>
+        @for (l of links(); track l.path) { <a class="btn small" [routerLink]="l.path">{{ l.label }}</a> }
+      </nav>
+    }
+    <div class="blocks"><ng-content /></div>
+    <p class="muted">{{ footer }}</p>
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .sample-bar { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .sample-bar b { font-weight: 600; }
+    .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-3); }
+    .f { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); min-width: 0; }
+    .f select, .f input { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
+    .f select:focus-visible, .f input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .fixed { flex-direction: row; align-items: center; min-height: var(--ctl); } .fixed b { color: var(--ink); font-weight: 500; }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }
+    .tile { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink); text-decoration: none; min-width: 0; }
+    .lab { font-size: var(--fs-sm); color: var(--slate); display: flex; align-items: center; gap: var(--s-1); overflow-wrap: anywhere; } .lab .pill { margin-left: auto; flex: none; }
+    .val { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .unit { margin-left: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+    .say { font-size: var(--fs-sm); color: var(--text); }
+    .sub, .chg { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; } .chg.green { color: var(--green); } .chg.rose { color: var(--rose); }
+    .links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .f select, .f input { min-height: var(--ctl-lg); width: 100%; } }
+  `,
+})
+export class OverviewFrame {
+  private readonly access = inject(AccessService);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  readonly section = input.required<OverviewSection>();
+  readonly ctl = input.required<OverviewController>();
+  readonly kpis = input<Kpi[]>([]);
+  /** The template-built sentences (Q-51); none shows the fixed line. */
+  readonly summary = input<string[]>([]);
+  /** "Test data" when every reply on the page says so; otherwise "Live data". */
+  readonly allTest = input(false);
+  readonly chip = input('');
+  readonly sectionFilter = input<SectionFilter | null>(null);
+  /** The `generated_at` of every reply shown. */
+  readonly generated = input<(string | null | undefined)[]>([]);
+  readonly testPayments = input(false);
+  protected readonly presets = PRESETS;
+  protected readonly footer = FOOTER_NOTE;
+  protected readonly tab = computed(() => tabByKey(this.section())!);
+  protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);
+  protected readonly desc = computed(() => this.summary().length ? this.summary().join(' ') : FIXED_SUMMARY);
+  protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
+  protected readonly canExport = computed(() => canExportOverview(this.access.current(), this.section()));
+  protected readonly exporting = signal(false);
+  /** UX-20: with three or more tiles plainly out of access, only the readable ones are drawn, then one line. */
+  private readonly denied = computed(() => this.kpis().filter(plainlyDenied));
+  protected readonly shownKpis = computed(() => (this.denied().length >= 3 ? this.kpis().filter((k) => !plainlyDenied(k)) : this.kpis()));
+  /** A few readable tiles keep tile width (at least three columns), not one stretched tile. */
+  protected readonly kpiCols = computed(() => Math.max(3, this.shownKpis().length));
+  protected readonly foldedKpis = computed(() => (this.denied().length >= 3 ? moreDenied(this.denied().length) : ''));
+  protected readonly queryFn = () => this.ctl().apiQuery();
+
+  /** The custom range being typed, and whether "Custom" is picked before a valid range exists. */
+  protected readonly from = signal('');
+  protected readonly to = signal('');
+  protected readonly customPicked = signal(false);
+  protected readonly shownPreset = computed<RangePreset>(() => (this.customPicked() ? 'custom' : this.ctl().filters().preset));
+  protected readonly customProblem = computed(() => (this.shownPreset() === 'custom' && this.customPicked() ? rangeProblem(this.from(), this.to()) : ''));
+
+  protected readonly filtersLine = computed(() => {
+    const c = this.ctl(), f = c.filters(), s = this.sectionFilter();
+    const b = f.barangay || c.choices().all;
+    const sec = s ? (s.options.find((o) => o.value === f.section)?.label ?? s.all) : '';
+    return [rangeWords(c), b, sec].filter(Boolean).join(' · ');
+  });
+  protected readonly refreshLine = computed(() => {
+    const at = asOfText(this.generated());
+    const every = 'Updates by itself every ' + refreshEvery() + '.';
+    if (this.ctl().failing()) {
+      const t = this.generated().filter((g): g is string => !!g).sort()[0];
+      return 'Could not update automatically' + (t ? '; showing what was read at ' + clockTime(t) : '') + '. Trying again shortly.';
+    }
+    return at ? at + ' ' + every : every;
+  });
+  /** One pill per page of the section the person can open, in the sidebar's order and words (§1.5). No figures. */
+  protected readonly links = computed(() => {
+    const me = this.access.current(), t = this.tab();
+    if (t.key === 'sakuna') return sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', t.subs).map((e) => ({ label: e.label, path: e.path }));
+    return t.subs.filter((s) => canOpenSub(me, t.key, s.slug)).map((s) => ({ label: s.label, path: '/' + t.key + '/' + s.slug }));
+  });
+
+  protected preset(p: RangePreset) {
+    if (p === 'custom') {
+      this.from.set(this.ctl().filters().from);
+      this.to.set(this.ctl().filters().to);
+      this.customPicked.set(true);
+      return;
+    }
+    this.customPicked.set(false);
+    this.ctl().set({ preset: p });
+  }
+  /** A typed custom date: the range is applied as soon as it is valid (at most 366 days). */
+  protected edit(end: 'from' | 'to', value: string) {
+    if (!this.customPicked()) { this.from.set(this.ctl().filters().from); this.to.set(this.ctl().filters().to); this.customPicked.set(true); }
+    (end === 'from' ? this.from : this.to).set(value);
+    if (rangeProblem(this.from(), this.to())) return;
+    this.ctl().set({ preset: 'custom', from: this.from(), to: this.to() });
+  }
+  protected toggleExport() {
+    if (this.exporting()) this.closeExport();
+    else this.exporting.set(true);
+  }
+  protected closeExport() {
+    this.exporting.set(false);
+    // Focus goes back to the Export button (§1.6).
+    queueMicrotask(() => (this.host.nativeElement.querySelector('.banner .btn.gold') as HTMLElement | null)?.focus());
+  }
+}

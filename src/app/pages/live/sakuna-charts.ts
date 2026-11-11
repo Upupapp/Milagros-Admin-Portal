@@ -20,10 +20,10 @@ import { manilaDate } from '../../core/residents-api';
       } @else {
         <ul class="bars">
           @for (r of shown(); track r.key) {
-            <li [title]="r.label + ': ' + r.value">
+            <li [title]="r.label + ': ' + (r.text ?? r.value)">
               <span class="lab">{{ r.label }}</span>
               <span class="track"><span [style.width.%]="pct(r.value)"></span></span>
-              <b class="val">{{ r.value }}</b>
+              <b class="val">{{ r.text ?? fmt(r.value) }}</b>
             </li>
           }
         </ul>
@@ -43,13 +43,14 @@ export class BarList {
   readonly caption = input.required<string>();
   readonly unit = input('');
   /** A row may fix its own token colour (`tone`), e.g. advisory levels; otherwise its place in the order decides. */
-  readonly rows = input<{ key: string; label: string; value: number; tone?: string }[]>([]);
+  readonly rows = input<{ key: string; label: string; value: number; tone?: string; text?: string }[]>([]);
   /** Rows drawn; the rest are summed in one line (never a silent cut). */
   readonly limit = input(8);
   readonly empty = input('Nothing recorded in this range.');
   /** When set, the block is not readable (denied or unavailable) and this says why instead of any bar. */
   readonly note = input('');
   protected readonly shown = computed(() => this.rows().slice(0, this.limit()));
+  protected fmt(v: number) { return v.toLocaleString('en-PH'); }
   protected readonly rest = computed(() => {
     const r = this.rows().slice(this.limit());
     return r.length ? { count: r.length, value: r.reduce((n, x) => n + x.value, 0) } : null;
@@ -68,8 +69,26 @@ export class BarList {
       <figcaption class="cap">{{ caption() }} <span class="muted">· per {{ bucket() }}</span></figcaption>
       @if (note()) {
         <p class="muted" role="status">{{ note() }}</p>
-      } @else if (!points().length) {
+      } @else if (!points().length && !second()?.length) {
         <p class="muted" role="status">Nothing recorded in this range.</p>
+      } @else if (paired()) {
+        <!-- Two series on one scale, side by side and never added (OVERVIEW-SPEC §7.6); the legend sits above. -->
+        <ul class="legend2">
+          <li><span class="sw one"></span>{{ names()[0] }} <b>{{ total() }}</b></li>
+          <li><span class="sw two"></span>{{ names()[1] }} <b>{{ total2() }}</b></li>
+        </ul>
+        <svg class="trend" [attr.viewBox]="'0 0 ' + width + ' ' + height" preserveAspectRatio="none" role="img" [attr.aria-label]="caption() + ': ' + names()[0] + ' ' + total() + ' in all, ' + names()[1] + ' ' + total2() + ' in all, highest ' + top() + ' in one ' + bucket()">
+          <line class="base" x1="0" [attr.y1]="height - 1" [attr.x2]="width" [attr.y2]="height - 1" />
+          @for (p of pairs(); track p.start; let i = $index) {
+            @if (p.a > 0) { <rect class="col" [attr.x]="i * step() + gap()" [attr.y]="height - 1 - h(p.a)" [attr.width]="half()" [attr.height]="h(p.a)" rx="1"><title>{{ label(p.start) }}: {{ names()[0] }} {{ p.a }}</title></rect> }
+            @if (p.b > 0) { <rect class="col two" [attr.x]="i * step() + gap() + half()" [attr.y]="height - 1 - h(p.b)" [attr.width]="half()" [attr.height]="h(p.b)" rx="1"><title>{{ label(p.start) }}: {{ names()[1] }} {{ p.b }}</title></rect> }
+          }
+        </svg>
+        <div class="axis muted"><span>{{ label(pairs()[0].start) }}</span><span>highest {{ top() }}</span><span>{{ label(pairs()[pairs().length - 1].start) }}</span></div>
+        @if (table()) { <details><summary class="muted">Show as a table</summary>
+          <table><thead><tr><th>{{ bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>{{ names()[0] }}</th><th>{{ names()[1] }}</th></tr></thead>
+            <tbody>@for (p of pairs(); track p.start) { <tr><td>{{ label(p.start) }}</td><td>{{ p.a }}</td><td>{{ p.b }}</td></tr> }</tbody></table>
+        </details> }
       } @else {
         <svg class="trend" [attr.viewBox]="'0 0 ' + width + ' ' + height" preserveAspectRatio="none" role="img" [attr.aria-label]="caption() + ': ' + total() + ' in all, highest ' + top() + ' in one ' + bucket()">
           <line class="base" x1="0" [attr.y1]="height - 1" [attr.x2]="width" [attr.y2]="height - 1" />
@@ -97,6 +116,11 @@ export class BarList {
     .trend .hit:hover + .col, .trend .col:hover { fill: var(--brand-700); }
     .axis { display: flex; justify-content: space-between; gap: var(--s-2); }
     details table { max-width: 320px; }
+    details > summary { min-height: var(--ctl-sm); display: list-item; line-height: var(--ctl-sm); cursor: pointer; }
+    .trend .col.two { fill: var(--gold-600); }
+    .legend2 { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-size: var(--fs-sm); color: var(--text); }
+    .legend2 li { display: flex; align-items: center; gap: var(--s-1); } .legend2 b { font-weight: 500; color: var(--ink); }
+    .sw { width: var(--s-3); height: var(--s-3); border-radius: var(--r-sm); background: var(--brand); } .sw.two { background: var(--gold-600); }
   `,
 })
 export class TrendColumns {
@@ -105,12 +129,28 @@ export class TrendColumns {
   readonly bucket = input<'day' | 'week'>('day');
   readonly points = input<{ start: string; count: number }[]>([]);
   readonly note = input('');
+  /** A second series on the same buckets and scale (Dokyu vs Tulong, command vs older app); drawn beside, never added. */
+  readonly second = input<{ start: string; count: number }[] | null>(null);
+  /** The two series' names, for the legend and the table. */
+  readonly names = input<string[]>(['', '']);
+  /** False when the block already has a fuller table of the same days (Evacuee flows). */
+  readonly table = input(true);
+  protected readonly paired = computed(() => this.second() !== null);
+  /** Both series by bucket, zero where one has no point. */
+  protected readonly pairs = computed(() => {
+    const m = new Map<string, { start: string; a: number; b: number }>();
+    for (const p of this.points()) m.set(p.start, { start: p.start, a: p.count, b: 0 });
+    for (const p of this.second() ?? []) m.set(p.start, { start: p.start, a: m.get(p.start)?.a ?? 0, b: p.count });
+    return [...m.values()].sort((x, y) => x.start.localeCompare(y.start));
+  });
   protected readonly width = 600;
   protected readonly height = 96;
-  protected readonly step = computed(() => this.width / Math.max(1, this.points().length));
+  protected readonly step = computed(() => this.width / Math.max(1, this.paired() ? this.pairs().length : this.points().length));
   protected readonly gap = computed(() => Math.min(2, this.step() / 6));
-  protected readonly top = computed(() => Math.max(0, ...this.points().map((p) => p.count)));
+  protected readonly half = computed(() => Math.max(1, (this.step() - this.gap() * 2) / 2));
+  protected readonly top = computed(() => Math.max(0, ...this.points().map((p) => p.count), ...(this.second() ?? []).map((p) => p.count)));
   protected readonly total = computed(() => this.points().reduce((n, p) => n + p.count, 0));
+  protected readonly total2 = computed(() => (this.second() ?? []).reduce((n, p) => n + p.count, 0));
   protected h(v: number) {
     return ((this.height - 4) * v) / Math.max(1, this.top());
   }

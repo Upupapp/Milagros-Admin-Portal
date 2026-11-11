@@ -2,6 +2,7 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../core/access';
 import { Tab } from '../core/nav';
+import { isOverviewTab } from '../core/overview';
 import { Icon } from '../core/ui';
 
 /** The top of every sub function page: banner, sub function pills, four figures. */
@@ -9,6 +10,10 @@ import { Icon } from '../core/ui';
   selector: 'app-page-frame',
   imports: [RouterLink, Icon],
   template: `
+    @if (plain()) {
+      <!-- UX-10: the Dashboard opens with its urgent task, so its head is a plain row, not a second green banner. -->
+      <div class="plainhead"><h1>{{ title() }}</h1><span class="pill plain tone-brand-soft">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
+    } @else {
     <section class="banner rise">
       <svg class="rings" viewBox="0 0 600 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
         <circle class="halo" cx="560" cy="10" r="190" />
@@ -21,16 +26,23 @@ import { Icon } from '../core/ui';
         <p>{{ desc() }}</p>
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
-        <span class="pill plain on-brand">{{ live() ? 'Live data' : 'Sample data' }}</span>
+        @if (chip()) { <span class="pill plain on-brand">{{ chip() }}</span> }
+        <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>
         @if (action()) {
-          <button type="button" class="btn gold" (click)="act.emit()">{{ action() }}</button>
+          <button type="button" class="btn gold" (click)="act.emit()" [attr.aria-expanded]="actionExpanded()" [attr.aria-controls]="actionControls() || null">{{ action() }}</button>
         }
       </div>
     </section>
+    }
 
+    <ng-content select="[afterBanner]" />
     <!-- Sakuna's sections are the shell's group tabs (Sakuna v2), so its pages do not repeat a row of sub-pills. -->
     @if (tab().key !== 'sakuna') {
     <nav class="subtabs" [attr.aria-label]="tab().label + ' sub functions'">
+      <!-- Q-55: "Overview" first on the sections that have one (display only; core/nav.ts is unchanged). -->
+      @if (overview()) {
+        <a [routerLink]="['/', tab().key, 'overview']" [class.active]="active() === 'overview'" [attr.aria-current]="active() === 'overview' ? 'page' : null">Overview</a>
+      }
       @for (s of subs(); track s.slug) {
         <a [routerLink]="['/', tab().key, s.slug]" [class.active]="s.slug === active()" [attr.aria-current]="s.slug === active() ? 'page' : null">{{ s.label }}</a>
       }
@@ -50,7 +62,11 @@ import { Icon } from '../core/ui';
       </section>
     }
   `,
-  styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }`,
+  styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .plainhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); } .plainhead h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; } .plainhead p { flex: 1 1 100%; font-size: var(--fs-sm); }
+    /* Overviews on a phone: the main action is a full-width white pill under the text (OVERVIEW-SPEC §3). */
+    @media (max-width: 480px) { :host(.ov) .banner > .wrap { flex: 1 1 100%; } :host(.ov) .banner .btn.gold { flex: 1 1 100%; justify-content: center; } }`,
+  host: { '[class.ov]': 'actionExpanded() !== null' },
 })
 export class PageFrame {
   private readonly access = inject(AccessService);
@@ -63,6 +79,17 @@ export class PageFrame {
   /** True on pages that show the server's records (API mode) rather than sample data. */
   readonly live = input(false);
   readonly act = output<void>();
+  /** Overrides the data pill ("Test data" when every reply on an overview is test data). */
+  readonly pill = input('');
+  /** A plain heading row instead of the green banner (the Dashboard, whose first banner is the urgent task). */
+  readonly plain = input(false);
+  /** An extra pill before the data pill, e.g. "Active event: …". */
+  readonly chip = input('');
+  /** When the action opens a panel (an overview's Export): whether it is open, and the panel's id. */
+  readonly actionExpanded = input<boolean | null>(null);
+  readonly actionControls = input('');
+  /** API builds: the five sections with an Overview list it first among the sub-pills (Q-55). */
+  protected readonly overview = computed(() => this.access.mode === 'api' && isOverviewTab(this.tab().key) && this.subs().length > 0);
   /** Only the sub functions this person was given. */
   protected readonly subs = computed(() => this.tab().subs.filter((s) => canOpenSub(this.access.current(), this.tab().key, s.slug)));
 }

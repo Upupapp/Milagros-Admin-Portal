@@ -10,6 +10,7 @@ import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { SERVICE_STATUS } from './services-catalogue';
+import { ServiceTargets } from './service-targets';
 
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
@@ -25,7 +26,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
 @Component({
   selector: 'app-live-service-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, ConfirmDialog],
+  imports: [RouterLink, Icon, NotHere, ConfirmDialog, ServiceTargets],
   template: `
     @if (missing()) {
       <app-not-here what="service" [why]="missing()" [to]="listUrl()" label="Back to the catalogue" />
@@ -100,6 +101,8 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
           </ul>
         </section>
       </div>
+      <!-- Dashboard redesign (Q-58, Q-49): the targets the overviews read, for this item's managers only. -->
+      @if (d.can_manage) { <app-service-targets [key]="d.key" [kind]="d.kind" /> }
       @if (ask(); as m) {
         <app-confirm-dialog [title]="moves[m].title" [confirmLabel]="moves[m].label" [busy]="busy()" (confirm)="move(m)" (cancel)="ask.set(null)"><p>{{ moves[m].body }}</p></app-confirm-dialog>
       }

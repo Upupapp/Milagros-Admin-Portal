@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -26,6 +27,7 @@ const PAGE = 50;
         @for (m of methods; track m) { <button type="button" class="filter" [class.on]="method() === m" [attr.aria-pressed]="method() === m" (click)="method.set(m)">{{ m }}</button> }
       </div>
     </div>
+    @if (undated) { <p class="muted">{{ undated }}</p> }
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="tx-h" [attr.aria-busy]="loading()">
@@ -76,8 +78,11 @@ export class LivePayments {
   protected readonly desc = pageFor('payments', 'transactions')?.desc ?? 'Every payment for a request.';
   protected readonly statuses = ['All', 'pending', 'paid', 'refunded', 'failed', 'expired'];
   protected readonly methods = ['All', 'Onsite', 'GCash', 'Maya'];
-  protected readonly status = signal('All');
-  protected readonly method = signal('All');
+  /** §9: status, method and barangay from an overview tile's link. */
+  private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'payments');
+  protected readonly undated = undatedNote(this.fromOverview);
+  protected readonly status = signal(this.statuses.includes(this.fromOverview.status) ? this.fromOverview.status : 'All');
+  protected readonly method = signal(this.methods.includes(this.fromOverview.method) ? this.fromOverview.method : 'All');
   protected readonly items = signal<Payment[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal('');

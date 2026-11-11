@@ -141,7 +141,8 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     await harness.navigateByUrl('/sakuna/command-and-response/queue');
     harness.detectChanges();
     const side = () => Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim());
-    expect(side()).toEqual(['Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive']);
+    // Q-55: "Overview" first, then the same groups (display only).
+    expect(side()).toEqual(['Overview', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive']);
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Incident reports');
     const row = () => Array.from(body.querySelectorAll('main nav.grouptabs a')).map((a) => a.textContent!.trim());
     expect(row()).toEqual(['Reports', 'Command queue', 'Command overview', 'Response resources', 'Staff intake']);

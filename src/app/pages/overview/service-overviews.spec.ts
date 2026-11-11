@@ -1,0 +1,321 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { BarangayIds } from '../../core/incident-register-api';
+import { QueueFigures, ServiceAnalyticsApi, releaseBuckets } from '../../core/service-analytics-api';
+import { ServiceTargets } from '../live/service-targets';
+import { until } from '../../../testing/until';
+import { DokyuOverview } from './dokyu-overview';
+import { TulongOverview } from './tulong-overview';
+
+/** DB-22 and DB-23 (OVERVIEW-SPEC §7.2, §7.3) and the Q-58 / Q-49 staff inputs. */
+const T0 = '2026-11-10T06:41:00.000Z';
+const ok = <T>(data: T) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: T0, data });
+const denied = (r = 'NO_ACCESS') => ({ status: 'denied' as const, reasons: [r], complete: false, checked_at: T0, data: null });
+const spread = (n: number, m: number | null) => ({ n, median_days: m, p90_days: m });
+const item = (ref: string, d: number) => ({ id: ref, reference_no: ref, type_name: 'Barangay Clearance', barangay: 'Tawad', since: T0, days_waiting: d });
+const svc = (key: string, open: number, released: number, median: number | null, target: number | null, within: { n: number; count: number } | null) => ({
+  service_key: key, item: key.replace('dokyu_', 'Sample '), status: 'Published', open, open_with_flags: 1, released_in_range: released, median_working_days: median, p90_working_days: median,
+  target_working_days: target, within_target: within, overdue_open: target === null ? null : 0,
+});
+const QUEUE: QueueFigures = {
+  by_status: { Submitted: 3, 'Under Verification': 9, Approved: 2, 'Mark to Release': 4, Released: 30 }, open: 18, total: 48,
+  filed_in_range: 25, filed_trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 10 }, { start: '2026-11-10', count: 15 }] },
+  decided_in_range: { total: 20, approved: 17, rejected: 3 }, time_to_decide: spread(20, 1.2), released_in_range: 12,
+  turnaround: { ...spread(12, 2.6), median_working_days: 2, p90_working_days: 5, distribution_working_days: [{ working_days: '0', count: 2 }, { working_days: '2', count: 6 }, { working_days: '8', count: 1 }, { working_days: '11+', count: 3 }] },
+  within_published_time: { n: 8, count: 7, services_with_target: 1 }, overdue_open: 1,
+  stages: [
+    { status: 'Submitted', open: 3, days_in_stage: spread(6, 0.5), oldest: item('SAMPLE-1', 1) },
+    { status: 'Under Verification', open: 9, days_in_stage: spread(3, 1), oldest: item('SAMPLE-2', 4.2) },
+    { status: 'Under Review', open: 0, days_in_stage: spread(0, null), oldest: null },
+    { status: 'Approved', open: 2, days_in_stage: spread(5, 1), oldest: item('SAMPLE-A', 2) },
+  ],
+  services: [svc('dokyu_clearance', 10, 8, 2, 3, { n: 8, count: 7 }), svc('dokyu_cedula', 8, 4, 1, null, null)],
+  oldest_open: null, working_days_note: 'weekends_excluded_holidays_not_counted',
+};
+const head = { generated_at: T0, test_data: true, test_data_reasons: ['NON_PRODUCTION', 'MOCK_PAYMENTS'], range: { from: '2026-11-04', to: '2026-11-10' }, not_available: [] };
+const cmp = (b: Record<string, Record<string, number | null>>) => ({ basis: 'previous_period', range: { from: '2026-10-28', to: '2026-11-03' }, blocks: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, ok(v)])) });
+const DOKYU = {
+  ...head, contract: 'service-analytics-v1', kind: 'dokyu', queue: ok(QUEUE), pickup: ok({ waiting: 4, oldest: [item('SAMPLE-9', 3), item('SAMPLE-8', 1)] }),
+  fees: ok({ basis: 'paid_at', authority: 'test_payments', payments: 12, gross_centavos: 1_200_00, refunded_centavos: 0, net_centavos: 1_200_00 }),
+  compare: cmp({ queue: { released_in_range: 10 }, fees: { net_centavos: 1_000_00 } }),
+};
+const budget = (scope: 'whole_lgu' | 'your_barangays') => ({ id: 'b1', version: 1, amount_centavos: 1_000_000_00, period: { from: '2026-01-01', to: '2026-12-31' }, set_by: 'Synthetic staff', updated_at: T0,
+  cash_released_centavos: 250_000_00, cash_released_scope: scope, set_aside_centavos: null, set_aside_reason: 'APPROVED_AMOUNTS_NOT_STORED',
+  remaining_centavos: scope === 'whole_lgu' ? 750_000_00 : null, remaining_reason: scope === 'whole_lgu' ? null : 'SCOPED_TO_BARANGAYS' });
+const TULONG = (scope: 'whole_lgu' | 'your_barangays' = 'whole_lgu') => ({
+  ...head, contract: 'service-analytics-v1', kind: 'tulong', queue: ok({ ...QUEUE, services: [svc('tulong_medical', 6, 2, 1, null, null)] }), pickup: ok({ waiting: 4, oldest: [item('SAMPLE-T1', 2)] }),
+  cash: ok({ basis: 'paid_at', cash_released_centavos: 71_500_00, cash_payouts: 9, cash_payouts_without_amount: 0, goods_payouts: 2, service_payouts: 1 }),
+  classes: ok({ basis: 'x', approved_applicants: 17, by_class: { 'Senior Citizen': 9, 'Solo Parent': 4, '4Ps Beneficiary': 6 }, with_none_of_these: 3, profile_not_found: 0, note: 'a_person_may_be_in_more_than_one' }),
+  budgets: ok({ programmes: [{ service_key: 'tulong_medical', item: 'Medical AICS', reason: null, budget: budget(scope) }, { service_key: 'tulong_burial', item: 'Burial AICS', reason: 'NO_BUDGET_ENTERED', budget: null }] }),
+  compare: cmp({ queue: { 'decided_in_range.total': 16 }, cash: { cash_released_centavos: 0 } }),
+});
+
+function words(el: Node) {
+  const out: string[] = [];
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n.textContent ?? '');
+  return out.join(' ').replace(/\s+/g, ' ').trim();
+}
+async function render(page: typeof DokyuOverview | typeof TulongOverview, reply: unknown, me: Partial<Person> = {}) {
+  const person: Person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {}, ...me };
+  const get = vi.fn((_kind: string, ..._rest: unknown[]) => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply)));
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: ServiceAnalyticsApi, useValue: { get } },
+      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL'), mode: 'api', tabs: signal([]) } },
+      { provide: BarangayIds, useValue: { byName: async () => new Map([['Tawad', 'b-tawad']]) } },
+    ],
+  });
+  const f = TestBed.createComponent(page as typeof DokyuOverview);
+  f.detectChanges();
+  await until(() => !f.nativeElement.querySelector('[aria-busy="true"]'), () => f.detectChanges());
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  return {
+    el, get, text: words(el),
+    tile: (label: string) => words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!),
+    block: (h: string) => words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!),
+  };
+}
+
+describe('DB-22 Dokyu overview', () => {
+  it('shows the six KPIs from the queue, pickup and fees blocks, in working days', async () => {
+    const { tile, get, text } = await render(DokyuOverview, DOKYU);
+    // UX-01, UX-02, UX-09: no codes, no export status line, and no 'Open a section' row (the sub-pills do that).
+    expect(text).not.toMatch(/Q-d|programme|Export permission/i);
+    expect(text).not.toContain('Open a section');
+    expect(get.mock.calls[0][0]).toBe('dokyu');
+    expect(tile('Open requests')).toBe('Open requests 18 2 document services');
+    expect(tile('Released')).toBe('Released 12 In range ▲ Up 2 on the previous 7 days');
+    expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
+    expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · n=12');
+    // UX-48: "1 service of 2 has …"
+    expect(tile('Within published time')).toBe('Within published time 88% Request to Mark to Release · 1 service of 2 has a published time');
+    expect(tile('Fees collected')).toBe('Fees collected Test data ₱1,200 Paid, net of refunds ▲ Up 20% on the previous 7 days');
+  });
+
+  it('puts a chip only on a service with a published time; the other reads "Not entered"', async () => {
+    const { block } = await render(DokyuOverview, DOKYU);
+    const t = block('How each document service is doing');
+    expect(t).toContain('Sample clearance 10 2 working days 3 working days Within published time 88% within 1');
+    expect(t).toContain('Sample cedula 8 Too few cases to measure Not entered Not measured 1');
+    expect(t).toContain("Working days, Monday to Friday. Holidays aren't stored, so they count as working days.");
+  });
+
+  it('with no published time anywhere, "Within published time" is not recorded, never a 0%', async () => {
+    const q = { ...QUEUE, within_published_time: null, services: [svc('dokyu_cedula', 8, 4, 1, null, null)] };
+    const { tile } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
+    expect(tile('Within published time')).toBe('Within published time Not recorded No published processing times entered');
+  });
+
+  it('draws the stage strip in workflow order with tags and "None waiting", and buckets releases to 7 or more', async () => {
+    const { block } = await render(DokyuOverview, DOKYU);
+    // UX-13: numbered stages, tags on their own line, no median line under five finished stays, half a day in hours.
+    expect(block('Where open requests are')).toContain('1 · Submitted 3 Median 12 hours in this stage Oldest · 1 day · SAMPLE-1');
+    // QA3-P05: waits in the server's words (whole days, hours under a day).
+    expect(block('Where open requests are')).toContain('2 · Under Verification Largest Longest wait 9 Oldest · 4 days · SAMPLE-2');
+    expect(block('Where open requests are')).not.toContain('Too few');
+    expect(block('Where open requests are')).toContain('3 · Under Review None waiting');
+    expect(releaseBuckets(QUEUE.turnaround.distribution_working_days).map((r) => r.value)).toEqual([2, 0, 6, 0, 0, 0, 0, 4]);
+  });
+
+  it('never offers a reminder to everyone (Q-06), and a denied fees block says so', async () => {
+    const { text, tile } = await render(DokyuOverview, { ...DOKYU, fees: denied() });
+    expect(text).not.toMatch(/reminder/i);
+    expect(tile('Fees collected')).toBe('Fees collected Not in your access');
+  });
+
+  it('v0.8: builds no sentence of its own; without the server’s, the banner says only the fixed line', async () => {
+    const { el } = await render(DokyuOverview, DOKYU);
+    expect(words(el.querySelector('.banner p')!)).toBe('Figures from stored records, limited to your access.');
+  });
+
+  it('v0.8 (UX-48): each tile names its end point from the server’s basis', async () => {
+    const q = { ...QUEUE, to_ready: { basis: 'submitted_to_mark_to_release', n: 9, median_working_days: 1, p90_working_days: 2 } };
+    const { tile } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
+    expect(tile('Median turnaround')).toContain('Request to Mark to Release · n=9');
+    expect(tile('Within published time')).toContain('Request to Mark to Release ·');
+    TestBed.resetTestingModule();
+    const r = await render(DokyuOverview, { ...DOKYU, queue: ok({ ...QUEUE, turnaround: { ...QUEUE.turnaround, basis: 'submitted_to_released' } }) });
+    expect(r.tile('Median turnaround')).toContain('Request to Released · n=');
+  });
+
+  it('v0.7: uses the server summary, measures published time to Mark to Release, and shows the median change with n in both periods', async () => {
+    const q = { ...QUEUE, services: [{ ...svc('dokyu_clearance', 10, 8, 2, 3, { n: 0, count: 0 }), ready_in_range: 0, median_working_days_to_ready: null }], within_published_time: { basis: 'submitted_to_mark_to_release', n: 0, count: 0, services_with_target: 1 } };
+    const reply = { ...DOKYU, summary: ['Server sentence one.', 'Server sentence two.'], queue: ok(q), compare: cmp({ queue: { released_in_range: 10, 'turnaround.median_working_days': 3, 'turnaround.n': 9 } }) };
+    const { el, tile, block } = await render(DokyuOverview, reply);
+    expect(el.querySelector('.banner p')?.textContent?.trim()).toBe('Server sentence one. Server sentence two.');
+    expect(tile('Median turnaround')).toContain('1 working day faster than the previous 7 days');
+    expect(tile('Within published time')).toContain('None to measure');
+    expect(tile('Within published time')).toContain('Nothing reached Mark to Release in this range for a service with a published time');
+    expect(block('How each document service is doing')).toContain('3 working days None to measure');
+  });
+
+  it('QA2-04: an empty reply body shows the error state, never "Loading…" for good', async () => {
+    const { text } = await render(DokyuOverview, {});
+    expect(text).toContain('Could not load request figures. The figures arrived in an unexpected form. Try again.');
+    expect(text).not.toContain('Loading');
+  });
+
+  it('a refused reply makes every block denied, not an error', async () => {
+    const { text } = await render(DokyuOverview, new ApiError(403, 'NO_ACCESS', 'no'));
+    // UX-20, UX-49: every row is denied, so the blocks fold into one line.
+    expect(text).toContain('5 more figures are not in your access.');
+    expect(text).not.toContain('Try again');
+  });
+});
+
+describe('DB-23 Tulong overview', () => {
+  it('leads with the queue; only cash carries pesos; budget used counts budgets only', async () => {
+    const { tile, text, block } = await render(TulongOverview, TULONG());
+    expect(text).not.toMatch(/Q-d|programme|Export permission/i);
+    // UX-14b
+    expect(block('Applications by status')).toContain('All applications in your access, by status now; not filtered by the dates above.');
+    expect(tile('Open applications')).toBe('Open applications 18 All open statuses');
+    expect(tile('Decided')).toBe('Decided 20 Approved or Rejected in range ▲ Up 4 on the previous 30 days');
+    expect(tile('Cash released')).toBe('Cash released ₱71,500 Cash payouts in range; goods and services have no peso value ▲ Up ₱71,500 on the previous 30 days');
+    expect(tile('Median days to decide')).toBe('Median days to decide 1.2 days Application to first decision · n=20');
+    expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Mark to Release');
+    expect(tile('Budget used')).toBe('Budget used 25% ₱250,000 of ₱1,000,000 · 1 of 2 programs have a budget');
+  });
+
+  it('shows each programme\'s budget, "Not recorded" for set aside, and "No budget entered" with Enter a budget for managers', async () => {
+    const { block } = await render(TulongOverview, TULONG());
+    const b = block('Budget by program');
+    // UX-14a: budgeted programs as rows, the rest in one line, one Enter a budget link for managers.
+    expect(b).toContain('Medical AICS 1 Jan to 31 Dec 2026 ₱1,000,000 ₱250,000 Not recorded ₱750,000');
+    expect(b).toContain('No budget for this period for 1 program: Burial AICS.');
+    expect(b).toContain('Enter a budget');
+    expect(b).toContain('Budgets entered by program staff · each counts within its own budget period, not the dates above');
+    expect(b).not.toMatch(/programme|Q-\d/);
+    expect(b).toContain("Set-aside amounts aren't recorded, so Remaining doesn't subtract approved applications.");
+    expect(b).not.toMatch(/pace|projection|at risk/i);
+  });
+
+  it('a barangay-scoped viewer gets no remaining and no budget-used share', async () => {
+    const { block, tile } = await render(TulongOverview, TULONG('your_barangays'), { superAdmin: false, scope: ['Tawad'], tabs: { tulong: { subs: ['programs'], items: { 'Medical AICS': ['View'] } } } });
+    expect(block('Budget by program')).toContain('₱250,000 (your barangays) Not recorded Shown to LGU-wide staff only');
+    expect(block('Budget by program')).not.toContain('Enter a budget');
+    expect(tile('Budget used')).toBe('Budget used Not available Shown to LGU-wide staff only; your figures cover your barangays');
+  });
+
+  it('lists who received assistance by class, saying a person may be in more than one', async () => {
+    const { block } = await render(TulongOverview, TULONG());
+    const b = block('Who received assistance');
+    expect(b).toContain('Senior Citizen 9 Person with Disability (PWD) 0 Solo Parent 4 4Ps Beneficiary 6 No class recorded 3');
+    expect(b).toContain("A person may be in more than one class, so these don't add up to the total.");
+    expect(b).not.toMatch(/Students|Others/);
+  });
+
+  it('QA2-07: cash payouts with no stored amount are said beside the peso figure', async () => {
+    const t = TULONG();
+    const { tile } = await render(TulongOverview, { ...t, cash: ok({ ...t.cash.data, cash_payouts_without_amount: 2 }) });
+    expect(tile('Cash released')).toContain('2 cash payouts have no amount recorded');
+  });
+
+  it('UX-15 (v0.7): lists every application waiting for release, oldest approval first, with no amount invented', async () => {
+    const t = TULONG();
+    const awaiting = { statuses: ['Approved', 'Mark to Release'], total: 3, items: [{ ...item('SAMPLE-T1', 4), status: 'Approved' }, { ...item('SAMPLE-T2', 2), status: 'Mark to Release' }] };
+    const { block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, awaiting_release: awaiting }) });
+    const b = block('Approved, waiting for release');
+    expect(b).toContain('SAMPLE-T1 Barangay Clearance Tawad Approved 4 days');
+    expect(b).toContain('SAMPLE-T2 Barangay Clearance Tawad Mark to Release 2 days');
+    expect(b).toContain('1 more on Payouts.');
+    expect(b).toContain('Amount: Not recorded.');
+    expect(b).not.toContain('₱');
+  });
+});
+
+describe('Q-58 / Q-49 staff inputs on a program page', () => {
+  function mount(api: Record<string, ReturnType<typeof vi.fn>>, kind: 'dokyu' | 'tulong' = 'tulong') {
+    TestBed.configureTestingModule({ providers: [{ provide: ServiceAnalyticsApi, useValue: api }] });
+    const f = TestBed.createComponent(ServiceTargets);
+    f.componentRef.setInput('key', 'tulong_medical');
+    f.componentRef.setInput('kind', kind);
+    f.detectChanges();
+    return f;
+  }
+  const pd = { service_key: 'tulong_medical', kind: 'tulong', processing_days_max: null, version: 0, set_by: null, updated_at: null };
+  it('saves the processing time in whole working days, with the version, and refuses other values', async () => {
+    const api = { processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [] }), setProcessingDays: vi.fn().mockResolvedValue({ ...pd, processing_days_max: 3, version: 1 }) };
+    const f = mount(api);
+    await until(() => !!f.componentInstance.pd(), () => f.detectChanges());
+    f.componentInstance.days.set('2.5');
+    await f.componentInstance.saveDays(pd as never);
+    expect(api.setProcessingDays).not.toHaveBeenCalled();
+    expect(f.componentInstance.pdError()).toBe('Enter a whole number of working days from 0 to 365, or leave it blank.');
+    f.componentInstance.days.set('3');
+    await f.componentInstance.saveDays(pd as never);
+    expect(api.setProcessingDays).toHaveBeenCalledWith('tulong_medical', 3, 0);
+    expect(f.componentInstance.done()).toBe('Processing time saved: 3 working days.');
+    f.detectChanges();
+    expect(words(f.nativeElement)).toContain('No budget entered for this program.');
+  });
+  it('saves a budget in centavos and explains an overlapping period', async () => {
+    const api = { processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [] }),
+      setBudget: vi.fn().mockRejectedValueOnce(new ApiError(409, 'BUDGET_PERIOD_OVERLAP', 'overlap')).mockResolvedValue({}) };
+    const f = mount(api);
+    await until(() => !!f.componentInstance.budgets(), () => f.detectChanges());
+    f.componentInstance.amount.set('0');
+    await f.componentInstance.saveBudget();
+    expect(f.componentInstance.bdError()).toBe('Enter an amount above ₱0.');
+    f.componentInstance.amount.set('1250.50'); f.componentInstance.from.set('2026-01-01'); f.componentInstance.to.set('2026-12-31');
+    await f.componentInstance.saveBudget();
+    expect(f.componentInstance.bdError()).toBe("This program already has a budget for part of that period. Choose dates that don't overlap it.");
+    await f.componentInstance.saveBudget();
+    expect(api.setBudget).toHaveBeenLastCalledWith('tulong_medical', { period_from: '2026-01-01', period_to: '2026-12-31', amount_centavos: 125050 });
+    expect(f.componentInstance.done()).toBe('Budget saved for 1 Jan 2026 to 31 Dec 2026.');
+  });
+  it('QA2-05, QA2-19: no sub-centavo amount and no amount above the limit is sent', async () => {
+    const api = { processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [] }), setBudget: vi.fn() };
+    const f = mount(api);
+    await until(() => !!f.componentInstance.budgets(), () => f.detectChanges());
+    f.componentInstance.amount.set('0.001');
+    await f.componentInstance.saveBudget();
+    expect(f.componentInstance.bdError()).toBe('Enter the amount in pesos and centavos, with at most two decimals.');
+    f.componentInstance.amount.set('1e15');
+    await f.componentInstance.saveBudget();
+    expect(f.componentInstance.bdError()).toBe('Enter ₱10,000,000,000 or less.');
+    f.componentInstance.amount.set('20000000000');
+    await f.componentInstance.saveBudget();
+    expect(f.componentInstance.bdError()).toBe('Enter ₱10,000,000,000 or less.');
+    expect(api.setBudget).not.toHaveBeenCalled();
+  });
+  it('QA2-18 (v0.7): sends the note and lists the change history', async () => {
+    const hist = [{ action: 'set', at: '2026-11-10T06:00:00.000Z', by: 'Synthetic staff', period: { from: '2026-01-01', to: '2026-12-31' }, from_centavos: 25_000_000, to_centavos: 27_500_000, note: 'Sample correction (test only)' }];
+    const api = { processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [], history: hist }), setBudget: vi.fn().mockResolvedValue({}) };
+    const f = mount(api);
+    await until(() => !!f.componentInstance.budgets(), () => f.detectChanges());
+    f.detectChanges();
+    expect(words(f.nativeElement)).toContain('10 Nov 2026 · Synthetic staff · 1 Jan 2026 to 31 Dec 2026 · ₱250,000.00 → ₱275,000.00 · Note: Sample correction (test only)');
+    f.componentInstance.amount.set('100'); f.componentInstance.note.set('  Sample note (test only) ');
+    await f.componentInstance.saveBudget();
+    expect(api.setBudget.mock.calls[0][1]).toMatchObject({ amount_centavos: 10000, note: 'Sample note (test only)' });
+  });
+  it('QA3-P04: removing a budget asks first', async () => {
+    const b = { id: 'b1', version: 2, service_key: 'tulong_medical', amount_centavos: 50_000_000, period: { from: '2026-01-01', to: '2026-12-31' }, note: null, set_by: 'Synthetic staff', updated_at: '2026-11-10T06:00:00.000Z' };
+    const api = { processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [b], history: [] }), removeBudget: vi.fn().mockResolvedValue({ removed: true }) };
+    const f = mount(api);
+    await until(() => !!f.componentInstance.budgets(), () => f.detectChanges());
+    f.detectChanges();
+    (Array.from(f.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).find((x) => x.textContent?.startsWith('Remove'))!.click();
+    f.detectChanges();
+    expect(api.removeBudget).not.toHaveBeenCalled();
+    expect(words(f.nativeElement)).toContain('Remove this budget?');
+    await f.componentInstance.removeBudget(b);
+    expect(api.removeBudget).toHaveBeenCalledWith('tulong_medical', '2026-01-01', 2);
+    expect(f.componentInstance.toRemove()).toBeNull();
+  });
+  it('a Dokyu service has no budget section', async () => {
+    const api = { processingDays: vi.fn().mockResolvedValue({ ...pd, kind: 'dokyu' }), budgets: vi.fn() };
+    const f = mount(api, 'dokyu');
+    await until(() => !!f.componentInstance.pd(), () => f.detectChanges());
+    expect(f.nativeElement.textContent).not.toContain('Budget');
+    expect(api.budgets).not.toHaveBeenCalled();
+  });
+});

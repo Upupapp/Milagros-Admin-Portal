@@ -44,6 +44,8 @@ describe('server dashboard totals', () => {
     expect(el.querySelectorAll('a[href="/sakuna/command-and-response/queue"]')).toHaveLength(2);
     expect(el.querySelector('a[href="/sakuna/incident-reports"]')?.textContent).toContain('Open incident reports');
     expect(s.page.cardLink(sakuna.cards[0])).toBeNull();
+    // v0.8: the cards count what is active now, and the tile says so.
+    expect(s.page.kpis().find((k) => k.label === 'Active incidents')?.sub).toBe('Now · 7 command');
     // Without Command & response the figures stay, with no link to a page the person cannot open.
     s.current.set({ ...person, tabs: { ...person.tabs, sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View'] } } } });
     s.fixture.detectChanges(); await settled(s);
@@ -82,11 +84,16 @@ describe('server dashboard totals', () => {
   it('distinguishes the header selection from the server-assigned scope without making unsupported filter requests', async () => {
     const s = setup(); await settled(s); s.scopeFilter.set('Bacolod'); s.fixture.detectChanges();
     expect(s.fixture.nativeElement.textContent).toContain('This selection does not filter the section totals');
-    expect(s.page.scopeLabel()).toBe('Dashboard access scope: Tawad'); expect(s.get).toHaveBeenCalledTimes(1);
+    expect(s.page.scopeLabel()).toBe('Dashboard access scope: Tawad');
+    // The dashboard is read once; the Needs action list reads the work queue (DB-42). Nothing asks for a header barangay.
+    expect(s.get.mock.calls.filter((c) => c[0] === '/staff/dashboard')).toHaveLength(1);
+    expect(s.get.mock.calls.every((c) => !JSON.stringify(c[1] ?? {}).includes('Bacolod'))).toBe(true);
   });
   it('preserves server units and does not sum overlapping cards or navigate to unknown/sample destinations', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, scope: null, cards: [{ tab: 'payments', key: 'paid_today_centavos', label: 'Collected today (centavos)', value: 12345 }] }));
-    await settled(s); expect(s.fixture.nativeElement.querySelector('dt').textContent).toContain('(centavos)');
+    // UX-11: money in pesos, never centavos.
+    await settled(s); expect(s.fixture.nativeElement.querySelector('dt').textContent).toBe('Collected today');
+    expect(s.fixture.nativeElement.querySelector('dd').textContent).toBe('₱123.45');
     expect(s.fixture.nativeElement.querySelectorAll('dd')).toHaveLength(1); expect(s.page.scopeLabel()).toBe('Dashboard access scope: whole LGU');
     expect(s.page.sectionLink('unknown')).toBeNull(); expect(s.page.sectionLink('payments')).toBeNull();
   });

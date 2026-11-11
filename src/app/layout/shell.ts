@@ -5,6 +5,7 @@ import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
+import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { Mode, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
@@ -239,9 +240,12 @@ export class Shell {
       tabs: this.access.tabs().filter((t) => t.cluster === label).map((t) => {
         const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug));
         // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
-        const links = t.key === 'sakuna'
+        const own = t.key === 'sakuna'
           ? sakunaEntries(me, this.mode, t.subs)
           : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
+        // Q-55 (display only): API builds list "Overview" first in the five sections, and the header opens it.
+        const links = this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)
+          ? [{ key: 'overview', label: 'Overview', path: '/' + t.key + '/overview' }, ...own] : own;
         return { key: t.key, label: t.label, icon: t.icon, links, firstPath: links[0]?.path ?? '/' + t.key + '/' + t.subs[0].slug };
       }).filter((t) => t.links.length),
     })).filter((c) => c.tabs.length);
@@ -267,7 +271,10 @@ export class Shell {
     if (this.activeTab() === 'search') return { cluster: 'Portal', tab: 'Search', sub: '' };
     if (this.activeTab() === 'no-access') return { cluster: 'Portal', tab: 'No access', sub: '' };
     if (this.activeTab() === 'not-found') return { cluster: 'Portal', tab: 'Not found', sub: '' };
-    return { cluster: t?.cluster ?? 'Portal', tab: t?.label ?? 'Page', sub: t?.subs.find((s) => s.slug === this.activeSub())?.label ?? '' };
+    const overview = this.segments()[1] === 'overview' && isOverviewTab(this.activeTab()) ? 'Overview' : '';
+    // UX-30: the Dashboard's own Overview reads "Overview › Dashboard", not "Overview › Dashboard › Overview".
+    if (this.activeTab() === 'dashboard' && this.activeSub() === 'overview') return { cluster: t?.cluster ?? 'Portal', tab: t?.label ?? 'Dashboard', sub: '' };
+    return { cluster: t?.cluster ?? 'Portal', tab: t?.label ?? 'Page', sub: t?.subs.find((s) => s.slug === this.activeSub())?.label ?? overview };
   });
 
   /** The barangays this person may filter to: their own scope, or all 27. */
