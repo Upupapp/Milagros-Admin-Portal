@@ -3,6 +3,7 @@ import {API_CONFIG} from './core/api-config';
 import { Routes } from '@angular/router';
 import { anySubGuard, apiMode, authGuard, centresEntryGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, subGuard } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
+import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
@@ -113,7 +114,14 @@ export const routes: Routes = [
       { path: 'tulong/windows-and-eligibility', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'tulong', sub: 'windows-and-eligibility' }, title: 'Windows & eligibility · Milagros Admin', loadComponent: () => import('./pages/live/windows').then((m) => m.LiveWindows) },
       { path: 'payments/transactions', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'payments', sub: 'transactions' }, title: 'Transactions · Milagros Admin', loadComponent: () => import('./pages/live/payments').then((m) => m.LivePayments) },
       { path: 'residents/rejected-and-appeals', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'rejected-and-appeals' }, title: 'Rejected & appeals · Milagros Admin', loadComponent: () => import('./pages/live/appeals').then((m) => m.LiveAppeals) },
-      { path: 'balita/balita-posts', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts', area: 'posts' }, title: 'Balita posts · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
+      // Balita redesign (BALITA-SPEC §2-§3, BL-10/BL-11): the posts page and All comments.
+      { path: 'balita/balita-posts', pathMatch: 'full', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts' }, title: 'Balita posts · Milagros Admin', loadComponent: () => import('./pages/live/balita-posts').then((m) => m.BalitaPosts) },
+      { path: 'balita/balita-posts/comments', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts' }, title: 'All comments · Balita posts · Milagros Admin', loadComponent: () => import('./pages/live/balita-comments').then((m) => m.BalitaComments) },
+      // The earlier list-and-panel editor, kept unlinked for its specs until they move to the compose page.
+      { path: 'balita/balita-posts/manage', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts', area: 'posts' }, title: 'Balita posts · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
+      // BALITA-SPEC §4 (BL-20 to BL-22, BL-26): create and edit with the phone preview.
+      { path: 'balita/balita-posts/new', canMatch: [apiMode], canActivate: [subGuard], canDeactivate: [leaveBalitaCompose], data: { tab: 'balita', sub: 'balita-posts' }, title: 'Create post · Milagros Admin', loadComponent: () => import('./pages/live/balita-compose').then((m) => m.BalitaCompose) },
+      { path: 'balita/balita-posts/:id', canMatch: [apiMode], canActivate: [subGuard], canDeactivate: [leaveBalitaCompose], data: { tab: 'balita', sub: 'balita-posts' }, title: 'Post · Milagros Admin', loadComponent: () => import('./pages/live/balita-compose').then((m) => m.BalitaCompose) },
       { path: 'balita/categories-and-tags', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'categories-and-tags', area: 'categories' }, title: 'Categories & tags · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
       { path: 'balita/events', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'events', area: 'events' }, title: 'Events · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
       { path: 'app-content/home-banners', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'app-content', sub: 'home-banners', area: 'banners' }, title: 'Home banners · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
