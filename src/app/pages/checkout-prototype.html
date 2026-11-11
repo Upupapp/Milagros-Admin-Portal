@@ -124,7 +124,7 @@
             <h2 id="current-title">Sample family · source centre</h2>
           </div>
           <span class="pill"
-            >Aggregate v{{ v.aggregateVersion }} / counter v{{ v.counterVersion }}</span
+            >Record v{{ v.aggregateVersion }} / counter v{{ v.counterVersion }}</span
           >
         </div>
         <p class="muted">
@@ -288,7 +288,7 @@
             >
               Save explicit draft edit</button
             ><button (click)="m.adopt()" [disabled]="!m.canAct() || !v.draft || v.draft.consumed">
-              Adopt current saved draft
+              Use the current saved draft
             </button>
           </div>
         </section>
@@ -391,7 +391,7 @@
         <h2>{{ r.kind }} · {{ r.outcome }}</h2>
         <code>{{ r.uuid }}</code>
         <p>
-          At recording: aggregate v{{ r.original.aggregateVersion }}, counter v{{
+          At recording: record v{{ r.original.aggregateVersion }}, counter v{{
             r.original.counterVersion
           }}, {{ r.original.people }} people / {{ r.original.families }} distinct families.
         </p>

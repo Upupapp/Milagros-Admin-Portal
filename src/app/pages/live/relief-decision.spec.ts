@@ -60,7 +60,7 @@ describe('ReliefDecisionPage',()=>{
   const x=await setup();const decide=vi.spyOn(x.page.model,'decide').mockResolvedValue(true);
   x.page.model.pending.set({intake_id:'intake-7',uuid:'00000000-0000-4000-8000-000000000002'} as never);
   await x.page.dispatch({kind:'approve',fields:{}} as unknown as DecisionEditorIntent);expect(decide).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another decision command is unconfirmed');
+  expect(x.render()).toContain('Another decision action is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-7/decision"]')).not.toBeNull();
  });
 
@@ -68,7 +68,7 @@ describe('ReliefDecisionPage',()=>{
   const x=await setup();
   x.page.model.blockingCoverage.set({intake_id:'intake-1'} as never);x.page.model.blockingMapping.set({intake_id:'intake-1'} as never);
   const text=x.render();
-  expect(text).toContain('Another workflow command is unconfirmed');expect(text).toContain('An earlier mapping is unconfirmed');
+  expect(text).toContain('Another workflow action is unconfirmed');expect(text).toContain('An earlier mapping is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/mapping-recovery"]')).not.toBeNull();
  });
 });

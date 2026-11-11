@@ -288,7 +288,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.notice.set(
         'Saved-record comparison as of ' +
           result.server_time +
-          '. No validity lease, saved movement, command, receipt or automatic adoption.',
+          '. Nothing is held, moved, saved or recorded.',
       );
     });
   }

@@ -30,7 +30,7 @@
       <fieldset class="member stack" [disabled]="locked()||busy()||stale()||!c.authority.can_confirm">
         <legend>1. Recorded transport occurrence</legend>
         @for(a of c.anchors;track a.history_id){<label class="check"><input type="radio" name="admission-transport-anchor" [checked]="anchorId()===a.history_id" (change)="chooseAnchor(a.history_id)" />{{a.people}} transported people · occurred {{time(a.occurred_at)}} · recorded {{time(a.recorded_at)}}</label>}
-        <p>Transport entry event: @if(anchor()?.event;as event){ {{event.label}} · revision {{event.version}} }@else{ No associated event recorded }.</p><p>The immutable transport entry is retained. A later narrative update is separate from this occurrence.</p>
+        <p>Transport entry event: @if(anchor()?.event;as event){ {{event.label}} · revision {{event.version}} }@else{ No associated event recorded }.</p><p>The original transport entry is kept and can't be changed. A later narrative update is separate from this occurrence.</p>
         <h3>2. Your completed physical admission</h3>
         <p>Use the generated admission reference on your completed normal arrival or destination-receipt result. Only its actual recorder can confirm this link with current authority.</p>
         <div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring">Open evacuation family records</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Open receiving workflow</a></div>

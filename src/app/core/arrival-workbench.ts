@@ -203,7 +203,7 @@ export class ArrivalWorkbench {
     this.confirmationReviewBlocked.set(true);
     this.room = id;
     this.observed = false;
-    this.notice.set('Room input changed. Save an explicit edit; original receipt stays immutable.');
+    this.notice.set('Room input changed. Save it as an edit; the original receipt can\'t be changed.');
   }
   configure(s: ArrivalScenario) {
     if (this.busy()) return;
@@ -427,7 +427,7 @@ export class ArrivalWorkbench {
       this.notice.set(
         'Delayed test reply received: ' +
           r.outcome +
-          '. No automatic adoption; explicitly recover original UUID if pending.',
+          '. Nothing is taken over automatically; check the original reference if it is pending.',
       );
     } catch (e) {
       if (n === this.epoch) this.notice.set('Delayed test request: ' + this.message(e));

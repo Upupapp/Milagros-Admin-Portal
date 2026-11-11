@@ -233,7 +233,7 @@ export class CheckoutWorkbench {
     this.dirty = false;
     this.observed = false;
     this.tick.update((n) => n + 1);
-    this.notice.set('Saved draft explicitly adopted. Recheck current people before observing.');
+    this.notice.set('Saved draft loaded. Recheck the current people before recording an observation.');
   }
   canObserve() {
     return this.canAct() && this.savedMatches() && !this.editRequired && this.observed;
@@ -473,7 +473,7 @@ export class CheckoutWorkbench {
       }
       this.original.set(r);
       this.current.set(this.fixture.view());
-      this.notice.set('Own immutable original loaded; current family shown separately.');
+      this.notice.set('Your original record is loaded (it can\'t be changed); the current family is shown separately.');
     } catch (e) {
       this.clearPrivate();
       this.notice.set(this.message(e));

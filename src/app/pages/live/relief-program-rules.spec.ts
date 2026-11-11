@@ -76,7 +76,7 @@ describe('ReliefProgramRulesPage',()=>{
   const x=await setup({url:'/sakuna/relief-and-logistics/program-rules/sample-program'});const publish=vi.spyOn(x.page.model,'publish').mockResolvedValue(undefined as never);
   x.page.model.pending.set({program_key:'other-program',uuid:'00000000-0000-4000-8000-000000000008'} as never);
   await x.page.dispatch({kind:'publish',expected_version:1,expected_material_version:1,reviewed_material_hash:'h'} as unknown as RuleEditorIntent);expect(publish).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another program command is unconfirmed');
+  expect(x.render()).toContain('Another program action is unconfirmed');
   expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/other-program"]')).not.toBeNull();
  });
 });

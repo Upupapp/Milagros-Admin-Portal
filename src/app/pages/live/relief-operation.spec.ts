@@ -62,7 +62,7 @@ describe('ReliefOperationPage',()=>{
   const x=await setup();const map=vi.spyOn(x.page.model,'map').mockResolvedValue(true);
   x.page.model.pending.set({intake_id:'intake-8',uuid:'00000000-0000-4000-8000-000000000005'} as never);
   await x.page.dispatch(mapIntent([{item_id:'item-1',unit,quantity:'1'}]));expect(map).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another mapping command is unconfirmed');
+  expect(x.render()).toContain('Another mapping action is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-8/assessment"]')).not.toBeNull();
  });
 

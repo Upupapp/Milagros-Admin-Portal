@@ -2,8 +2,8 @@ import { Component, input } from '@angular/core';
 import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
 @Component({
   selector: 'app-checkout-receipt',
-  template: ` <section class="receipt" aria-label="Own immutable checkout original">
-    <p class="eyebrow">OWN IMMUTABLE ORIGINAL</p>
+  template: ` <section class="receipt" aria-label="Your original checkout record">
+    <p class="eyebrow">YOUR ORIGINAL RECORD</p>
     <h3>{{ outcome().original.kind }} · {{ outcome().original.state }}</h3>
     <code>{{ outcome().original.client_uuid }}</code>
     <p>
@@ -44,8 +44,7 @@ import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
         <p>
           At this commit: {{ result.counter.present }} people /
           {{ result.counter.present_families }} distinct families /
-          {{ result.counter.reserved }} reserved; counter v{{ result.counter.version }}, aggregate
-          v{{ result.aggregate_version }}.
+          {{ result.counter.reserved }} reserved; counter v{{ result.counter.version }}, record v{{ result.aggregate_version }}.
         </p>
         <p>
           Current family readback separately shows selected departed and unselected present people.

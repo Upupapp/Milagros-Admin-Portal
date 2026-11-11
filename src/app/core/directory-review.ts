@@ -32,7 +32,7 @@ const initialRoles=():OperationRole[]=>[
  {id:'responder',version:1,name:'Responder',purpose:'Exercise assigned incident work; cannot approve relief or close municipal review.',rules:[rule('incident',['View','Edit'],boundary({barangays:['Matanglad'],events:['EVENT-EX-01']}))]},
  {id:'centre',version:1,name:'Centre manager',purpose:'Exercise only assigned centre/office; no cross-centre admission authority.',rules:[rule('centre',['View','Edit'],boundary({centres:['CENTRE-EX-01'],offices:['OFFICE-EX-OPS']}))]},
  {id:'logistics',version:1,name:'Logistics office',purpose:'Exercise relief preparation; approval/release remain separately granted actions.',rules:[rule('relief',['View','Edit'],boundary({offices:['OFFICE-EX-LOGISTICS'],events:['EVENT-EX-01']}))]},
- {id:'executive',version:1,name:'Executive reader',purpose:'Exercise aggregate decision evidence, without raw household access or export by default.',rules:[rule('report',['View'],boundary({lgu:true,events:['EVENT-EX-01']}))]},
+ {id:'executive',version:1,name:'Executive reader',purpose:'Practice summary figures for decisions, without household details or export by default.',rules:[rule('report',['View'],boundary({lgu:true,events:['EVENT-EX-01']}))]},
 ];
 @Injectable({providedIn:'root'})
 export class DirectoryReviewStore{

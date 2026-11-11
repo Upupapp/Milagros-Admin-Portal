@@ -137,7 +137,7 @@ export class ConnectedCheckout {
         });
       this.stale.set(true);
       this.notice.set(
-        'Departure observation expired. Original issuance remains immutable; read current family and explicitly observe again. No command or renewal was sent.',
+        'The departure check expired. The original stays as issued; reload the family and check again. Nothing was sent.',
       );
     };
     const remaining = Date.parse(observation.expires_at) - Date.now();
@@ -251,7 +251,7 @@ export class ConnectedCheckout {
     if (!c || !id || this.busy()) return;
     const marker = this.pending();
     if (marker && marker.root.aggregate_id !== id) {
-      this.notice.set('Pending reference binds another aggregate. Do not retarget it.');
+      this.notice.set('This pending reference belongs to another record. Do not point it elsewhere.');
       return;
     }
     if (this.expiry) clearTimeout(this.expiry);
@@ -463,7 +463,7 @@ export class ConnectedCheckout {
     this.manualSource = '';
     this.observed = false;
     this.formChanged = false;
-    this.notice.set('Current own draft explicitly adopted; old receipt is not a new observation.');
+    this.notice.set('Your current draft is loaded; the old receipt does not count as a new observation.');
   }
   newForm() {
     if (this.pending() || this.busy()) return;
@@ -683,7 +683,7 @@ export class ConnectedCheckout {
       this.observed = false;
       this.formChanged = true;
       this.notice.set(
-        'Known original read explicitly. Current values are separate; read current family and explicitly adopt the current draft before any apply. No observation or authority renewed.',
+        'Original result loaded. Current values are separate; reload the family and use the current draft before applying anything. No observation or authority was renewed.',
       );
     });
   }

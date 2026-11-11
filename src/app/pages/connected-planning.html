@@ -127,13 +127,13 @@
                 {{ c.operational_authority }}.
               </p>
               <details>
-                <summary>Reported/proposed room inventory</summary>
+                <summary>Technical details: reported/proposed room inventory</summary>
                 <pre>{{ json(c.inventory) }}</pre>
               </details>
             </article>
           }
           <details>
-            <summary>Capacity, baseline and eligibility purpose/source/period</summary>
+            <summary>Technical details: capacity, baseline and eligibility purpose/source/period</summary>
             <pre>{{
               json({
                 capacity: d.source.capacity,
@@ -215,9 +215,15 @@
           <p>
             The receiver's identity, current Receive action, assigned office or centre, purpose and period are each checked. A role name, editor rights or viewing as someone else gives no authority.
           </p>
-          <pre>{{ json(d.source.receiver.proof) }}</pre>
+          <details>
+            <summary>Technical details: receiver check</summary>
+            <pre>{{ json(d.source.receiver.proof) }}</pre>
+          </details>
           <h3>Sample reservation</h3>
-          <pre>{{ json(d.source.reservation) }}</pre>
+          <details>
+            <summary>Technical details: reservation</summary>
+            <pre>{{ json(d.source.reservation) }}</pre>
+          </details>
           <p>
             Selected member IDs and both room mappings must match the reservation. Receipt checks the room and shared limits again, even with a hold. Expired in-transit holds stay open until someone checks them; nothing is released, returned or arrived automatically.
           </p>
@@ -281,20 +287,23 @@
           }
         </ul>
         <h3>Proposed counts and deltas only</h3>
-        <pre>{{ json(r.proposed) }}</pre>
-        <pre>{{ json(r.deltas) }}</pre>
+        <details>
+          <summary>Technical details: proposed counts and changes</summary>
+          <pre>{{ json(r.proposed) }}</pre>
+          <pre>{{ json(r.deltas) }}</pre>
+        </details>
         <p>
           Proposed selected state {{ r.proposed_selected_state ?? 'Unresolved' }} / reservation
           {{ r.proposed_reservation_state ?? 'Unresolved' }}. Baseline and held transit remain
           unchanged by every comparison.
         </p>
         <details>
-          <summary>Original comparison (cannot change)</summary>
+          <summary>Technical details: original comparison (cannot change)</summary>
           <pre>{{ json(r) }}</pre>
         </details>
       }
       <details>
-        <summary>Current authorized source identity and member mappings</summary>
+        <summary>Technical details: current authorized source identity and member mappings</summary>
         <pre>{{ json(d.identity) }}</pre>
         <pre>{{ json(mappings) }}</pre>
       </details>
@@ -308,7 +317,7 @@
         <p>
           {{ r.server_time }} · {{ r.intent }} ·
           {{ r.pass ? 'Original comparison fit' : 'Original comparison blocked' }} ·
-          {{ r.comparison_sha256 }} · historical snapshot only.
+          check code · {{ (r.comparison_sha256 ?? '').slice(0, 8) }} · historical snapshot only.
         </p>
       } @empty {
         <p>No comparisons in this current private context.</p>

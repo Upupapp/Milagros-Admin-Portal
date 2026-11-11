@@ -3,7 +3,7 @@ const states:Record<string,string>={draft:'Draft',submitted:'Submitted for MDRRM
 const actions:Record<string,string>={material:'Material saved',submit:'Submitted for MDRRMO review',decision:'Decision recorded',assignment:'Assignment updated'};
 const reasons:Record<string,string>={
  EXPLICIT_MDRRMO_APPROVAL_REQUIRED:'MDRRMO approval required. Obtain designated MDRRMO approval for this exact material.',
- READINESS_BASIS_CHANGED:'The source or opening basis changed. Compare the latest centre basis, review the retained input and resubmit current material.',
+ READINESS_BASIS_CHANGED:'The source or opening details changed. Compare the latest centre details, review your kept input and send the current material again.',
  READINESS_MATERIAL_CONFLICT:'The saved material changed. Compare the latest revision before saving again.',
  READINESS_NOT_APPLICABLE:'Readiness cannot be confirmed. Resolve the source, room facts and opening reconciliation before submitting.',
  READINESS_ASSIGNMENT_REQUIRED:'An explicit centre assignment is required. Ask an authorized administrator to review the assignment.',
@@ -27,7 +27,7 @@ const reasons:Record<string,string>={
  CENTRE_FACTS_UNKNOWN_OR_NOT_READY:'Centre readiness or its person limit is unknown or not ready. Complete the sourced centre facts.',
  OPENING_NOT_FULLY_RECONCILED:'Opening reconciliation is incomplete. Review all people and reservations, resolve overlap and source the remaining counts.',
  ACTIVE_ROOM_REQUIRED:'An active configured room is required. Review the centre configuration.',
- ROOM_SET_CHANGED:'The configured rooms changed. Compare the latest basis and review every current room.',
+ ROOM_SET_CHANGED:'The configured rooms changed. Compare the latest details and review every current room.',
  CENTRE_OVER_CAPACITY:'Present and reserved people exceed the centre limit. Resolve the counts or source a valid limit.',
  ROOM_OVER_CAPACITY:'Present and reserved people exceed a room limit. Review the affected room and reconcile its counts.',
  ROOM_FACTS_UNKNOWN_OR_NOT_READY:'Room readiness, capacity or support facts are incomplete or not ready. Review every room.',
@@ -46,12 +46,12 @@ const reasons:Record<string,string>={
  READINESS_OVERLAP:'Some people are both present and reserved. Fix the duplicates before approval.',
  READINESS_PROJECTION_MISMATCH:'Member room placements disagree. Match the records before approval.',
  READINESS_ROOM_UNAVAILABLE:'A referenced room is missing or inactive. Review the current room configuration.',
- READINESS_SOURCE_CHANGED:'The source changed. Compare the latest basis, review and resubmit current material.',
+ READINESS_SOURCE_CHANGED:'The source changed. Compare the latest details, review and send the current material again.',
  READINESS_SYNTHETIC_SOURCE:'This source cannot establish normal readiness. Use normal, sourced records.'
 };
 export function readinessStateLabel(value?:string|null):string{return value?states[value]??'Status unavailable':'No declaration';}
 export function readinessActionLabel(value:string):string{return actions[value]??'History entry';}
 export function readinessReasonLabel(code:string,state?:string):string{
  if(code==='EXPLICIT_MDRRMO_APPROVAL_REQUIRED'&&state==='changes_requested')return 'MDRRMO requested changes. Edit and save the material, review the returned draft, then resubmit for approval.';
- return reasons[code]??'Readiness could not be confirmed. Review the source and current centre basis before proceeding.';
+ return reasons[code]??'Readiness could not be confirmed. Review the source and current centre details before you continue.';
 }

@@ -96,7 +96,7 @@ describe('normal stock command safety', () => {
     const { page, api } = await setup(); enter(page);
     api.receive.mockImplementationOnce(async (_id: string, body: { client_uuid: string }) => outcome(body.client_uuid));
     await page.submit();
-    expect(page.notice()).toContain('Stock command recorded');
+    expect(page.notice()).toContain('Stock entry recorded');
     api.balance.mockResolvedValue(lot(4)); await page.choose('lot');
     expect(page.selected()?.lot_version).toBe(4); expect(page.outcome()).toBeNull();
     expect(page.notice()).not.toContain('recorded'); expect(page.notice()).not.toContain('original receipt');

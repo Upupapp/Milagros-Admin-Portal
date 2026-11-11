@@ -3,7 +3,7 @@
  <section class="card"><h2>Assignment controls unavailable</h2><p>Use your actual account with Admin users visibility and Permissions Grant or Revoke access.</p></section>
 } @else {
  @if (model.error()) {<p class="notice bad" role="alert">{{model.error()}}</p>}
- @if (model.storageError()) {<p class="notice bad">Command recovery storage is unavailable or unverified. Changes are blocked. Preserve this session and contact support.</p>}
+ @if (model.storageError()) {<p class="notice bad">This browser could not read or save the backup of your unfinished work, so changes are paused. Make sure this browser allows site storage. If this message stays, keep this tab open and contact support.</p>}
  @if (model.pending(); as pending) {
   <section class="card stack" aria-live="polite"><h2>Confirm the earlier change</h2><p>The outcome is not yet verified. Another change is blocked. Checking uses a read request and does not repeat the change.</p>
   @if (pendingElsewhere()) {<a [routerLink]="['/access/admin-users',pending.target_person_id,'relief-intake-assignments']">Open the account with the pending change</a>}
@@ -29,7 +29,7 @@
    <div class="filters"><button class="btn primary" type="button" [disabled]="!reviewed()||!may('Grant')||!model.canActivate()" (click)="change(true)">Activate assignment</button><button class="btn danger" type="button" [disabled]="!reviewed()||!may('Revoke')||!model.canRevoke()" (click)="change(false)">Revoke assignment</button></div>
   </section>
  }
- @if (model.original(); as original) {<section class="card"><h2>Recorded change</h2><p>{{original.kind==='assign'?'Assignment activated':'Assignment revoked'}} · {{scopeLabel(original.assignment.scope)}} · recorded version {{original.assignment.version}}</p><p>{{original.recorded_at | date:'medium'}}</p><p class="muted">This is the original command result. Current assignments above may include later changes.</p><details><summary>Audit identifiers</summary><p>Actor: <code>{{original.acting_person_id}}</code></p><p>Command: <code>{{original.client_uuid}}</code></p></details></section>}
+ @if (model.original(); as original) {<section class="card"><h2>Recorded change</h2><p>{{original.kind==='assign'?'Assignment activated':'Assignment revoked'}} · {{scopeLabel(original.assignment.scope)}} · recorded version {{original.assignment.version}}</p><p>{{original.recorded_at | date:'medium'}}</p><p class="muted">This is the result of the original action. Current assignments above may include later changes.</p><details><summary>Audit identifiers</summary><p>Actor: <code>{{original.acting_person_id}}</code></p><p>Action reference: <code>{{original.client_uuid}}</code></p></details></section>}
  @if (model.busy()) {<p role="status">Loading verified records…</p>}
  @if (!model.control()&&!model.pending()&&!model.conflict()&&!model.busy()) {<button type="button" class="btn" (click)="refresh()">Reload assignment access</button>}
 }

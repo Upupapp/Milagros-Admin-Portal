@@ -24,7 +24,7 @@ export class CentreConfigurationStore {
   const body=JSON.stringify({expected,action,input}),previous=this.commands.get(uuid);
   if(!/^[0-9a-f-]{36}$/i.test(uuid))return{ok:false,code:'invalid',errors:['A valid command reference is required.']};
   if(previous)return previous.actor===p.id&&previous.body===body?{ok:true,receipt:{uuid,version:previous.version},current:this.read(p)!}:{ok:false,code:'conflict',errors:['This reference belongs to a different command.']};
-  const current=this.record();if(current.version!==expected)return{ok:false,code:'conflict',errors:['Configuration changed. Compare the current version before adopting it. Your inputs are retained.']};
+  const current=this.record();if(current.version!==expected)return{ok:false,code:'conflict',errors:['Configuration changed. Compare the current version before you use it. Your changes are kept.']};
   const next=structuredClone(current),errors:string[]=[];
   if(action==='rooms'){
    const payload=structuredClone(input) as {zones:ConfigZone[];rooms:ConfigRoom[]}; const rooms=payload.rooms,zones=payload.zones;

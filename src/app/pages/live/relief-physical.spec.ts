@@ -63,13 +63,13 @@ describe('ReliefPhysicalPage',()=>{
   const x=await setup();const command=vi.spyOn(x.page.model,'command').mockResolvedValue(true);
   x.page.model.pending.set({intake_id:'intake-6',uuid:'00000000-0000-4000-8000-000000000007'} as never);
   await x.page.dispatch({kind:'release',fields:{}} as unknown as PhysicalEditorIntent);expect(command).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another physical command is unconfirmed');
+  expect(x.render()).toContain('Another physical action is unconfirmed');
   expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-6/physical"]')).not.toBeNull();
  });
 
  it('names an unconfirmed earlier workflow command before any physical action',async()=>{
   const x=await setup();
   x.page.model.blockingEarlier.set(true as never);
-  expect(x.render()).toContain('An earlier workflow command is unconfirmed');
+  expect(x.render()).toContain('An earlier workflow action is unconfirmed');
  });
 });

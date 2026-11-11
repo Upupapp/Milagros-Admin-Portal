@@ -348,8 +348,8 @@
               <h3>Original file the case relies on</h3>
               <p>
                 {{ c.bound.original.id }} · {{ c.bound.original.mime }} ·
-                {{ c.bound.original.size }} bytes (sample) · sample file check {{
-                  c.bound.original.sha256
+                {{ c.bound.original.size }} bytes (sample) · sample file check code · {{
+                  (c.bound.original.sha256 ?? '').slice(0, 8)
                 }}
               </p>
               <p>

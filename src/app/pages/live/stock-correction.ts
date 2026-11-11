@@ -128,7 +128,7 @@ export class StockCorrectionPage {
     if (!this.retained(p)) return;
     if (!this.matches(result, p)) { this.error.set('The saved record does not match the correction you reviewed. Keep its reference; it cannot be replaced.'); return; }
     this.outcome.set(result); this.selected.set(result.current); this.warehouse.set(result.current.warehouse.id); this.item.set(result.current.item.id); this.clear(p); this.input.set(blank()); this.review.set(false); this.conflict.set(false);
-    this.notice.set(result.original.changed ? 'Correction recorded. The immutable original and separately returned current stock are shown below.' : 'Count recorded with no stock change. No stock movement was made.');
+    this.notice.set(result.original.changed ? 'Correction recorded. The original (it can\'t be changed) and the current stock are shown below.' : 'Count recorded with no stock change. No stock movement was made.');
     if (this.context()?.capabilities.view_ledger) await this.readLedger();
   }
   async sendOriginal() {

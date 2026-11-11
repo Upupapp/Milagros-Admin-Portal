@@ -19,6 +19,10 @@ import {
 })
 export class EvacuationPlanningPage implements OnDestroy {
   readonly model = inject(EvacuationPlanning);
+  /** The receiving purpose in plain words; the stored value stays as the model compares it. */
+  purposeLabel(p: string): string {
+    return p === 'SYNTHETIC receiving planning' ? 'Sample receiving plan' : p;
+  }
   readonly enabled = !environment.apiBaseUrl;
   readonly view = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'capacity')),

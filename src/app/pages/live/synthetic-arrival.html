@@ -82,7 +82,7 @@
     <section class="card">
       <h2>Recovery references remain retained</h2>
       <p>
-        Original {{ p.root.kind }} · {{ p.root.uuid }} · aggregate {{ p.root.aggregate_id }}.
+        Original {{ p.root.kind }} · {{ p.root.uuid }} · record {{ p.root.aggregate_id }}.
         {{ p.fences.length }} close actions are also kept. A new action cannot replace these references.
       </p>
       <p>
@@ -180,7 +180,7 @@
         @if (model.source(); as s) {
           <h3>Sample source and starting count</h3>
           <p>
-            Source {{ s.source.id }} v{{ s.source.version }} · source check {{ s.source_sha256 }}.
+            Source {{ s.source.id }} v{{ s.source.version }} · source check code · {{ (s.source_sha256 ?? '').slice(0, 8) }}.
             Room AND shared limits apply; shared limit {{ s.source.limit ?? 'Unknown' }} people.
             Qualification {{ s.qualified ? 'Current (sample only)' : 'Unavailable' }}.
           </p>
@@ -223,13 +223,13 @@
         @if (model.draft(); as d) {
           <h3>Own current draft as of original-outcome read</h3>
           <p>
-            {{ d.id }} v{{ d.version }} · selection {{ d.selection_revision }} · aggregate
+            {{ d.id }} v{{ d.version }} · selection {{ d.selection_revision }} · record
             {{ d.aggregate_version }} / counter {{ d.counter_version }}.
             {{ d.consumed_at ? 'Consumed' : 'Not consumed as of this read' }}. Recovered original
             confirmation never renews current validity.
           </p>
           <button (click)="model.adoptDraft()" [disabled]="model.busy() || !!model.pending()">
-            Explicitly adopt current draft selection for review
+            Use the current draft selection for review
           </button>
           <p>
             Save an explicit edit after selection/source/room changes or value reversal. Everything, including your permissions, is checked again when you record.
@@ -381,7 +381,7 @@
   }
   @for (o of model.outcomes(); track o.original.client_uuid) {
     <section class="card">
-      <h2>Immutable original {{ o.original.kind }} outcome</h2>
+      <h2>Original (can't be changed) {{ o.original.kind }} outcome</h2>
       <p>
         {{ o.original.client_uuid }} · {{ o.original.state }} · recorded
         {{ o.original.recorded_at }}.
@@ -394,7 +394,7 @@
       <pre>{{ json(o.original) }}</pre>
       <h3>Current status as of {{ o.server_time }}</h3>
       <p>
-        Current aggregate {{ o.current.aggregate_version }} · source current
+        Current record version {{ o.current.aggregate_version }} · source current
         {{ o.current.source_current }} · confirmation current {{ o.current.confirmation_current }}.
         An old issued confirmation cannot be revived after edit, expiry or consumption.
       </p>

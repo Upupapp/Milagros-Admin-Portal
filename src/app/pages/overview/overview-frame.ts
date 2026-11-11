@@ -218,6 +218,8 @@ export class OverviewFrame {
   /** The `generated_at` of every reply shown. */
   readonly generated = input<(string | null | undefined)[]>([]);
   readonly testPayments = input(false);
+  /** Q-56: the server's `can_export` on the page's reply; followed exactly when present, else the portal's rule. */
+  readonly serverExport = input<boolean | null | undefined>(undefined);
   /** GF-03: the page's section cards (each page builds its own from its figures). */
   readonly sections = input<SectionCard[]>([]);
   protected readonly presets = PRESETS;
@@ -226,7 +228,7 @@ export class OverviewFrame {
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);
   protected readonly desc = computed(() => this.summary().length ? this.summary().join(' ') : FIXED_SUMMARY);
   protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
-  protected readonly canExport = computed(() => canExportOverview(this.access.current(), this.section()));
+  protected readonly canExport = computed(() => { const s = this.serverExport(); return typeof s === 'boolean' ? s : canExportOverview(this.access.current(), this.section()); });
   protected readonly exporting = signal(false);
   /** UX-20: with three or more tiles plainly out of access, only the readable ones are drawn, then one line. */
   private readonly denied = computed(() => this.kpis().filter(plainlyDenied));

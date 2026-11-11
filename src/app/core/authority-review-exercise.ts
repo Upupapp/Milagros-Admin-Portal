@@ -450,7 +450,7 @@ export class AuthorityReviewExercise {
       this.event(
         a,
         'draft_inputs_recaptured',
-        'Explicit current comparison adopted for this draft only',
+        'Current comparison used for this draft only',
         next,
       );
       return { id, version: next.version };

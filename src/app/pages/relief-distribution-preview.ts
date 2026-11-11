@@ -29,12 +29,13 @@ export function distributionFixture(scenario:DistributionScenario):DistributionV
 }
 
 @Component({selector:'app-relief-distribution-preview',imports:[ReliefDistributionView],template:`
- @if(enabled){<section class="preview"><h2>Sample distribution screen</h2><p>Sample data only. Nothing here is published, moved, decided or handed over.</p><label>Review scenario <select (change)="choose($event);workflow.open('program')">@for(scenario of scenarios;track scenario){<option [value]="scenario">{{scenario}}</option>}</select></label>@if(notice()){<p role="status">{{notice()}}</p>}</section><app-relief-distribution-view #workflow [record]="record()" [readonly]="scenario()==='denied'" [conflict]="scenario()==='changed'" [uncertain]="scenario()==='uncertain'?'00000000-0000-4000-8000-000000000001':null" (action)="notice.set('Sample screen only. Nothing was sent: '+$event.kind)"/>}
+ @if(enabled){<section class="preview"><h2>Sample distribution screen</h2><p>Sample data only. Nothing here is published, moved, decided or handed over.</p><label>Review scenario <select (change)="choose($event);workflow.open('program')">@for(scenario of scenarios;track scenario){<option [value]="scenario">{{scenarioLabels[scenario]}}</option>}</select></label>@if(notice()){<p role="status">{{notice()}}</p>}</section><app-relief-distribution-view #workflow [record]="record()" [readonly]="scenario()==='denied'" [conflict]="scenario()==='changed'" [uncertain]="scenario()==='uncertain'?'00000000-0000-4000-8000-000000000001':null" (action)="notice.set('Sample screen only. Nothing was sent: '+$event.kind)"/>}
  @else{<p role="status">This sample screen is not available here. No action is available.</p>}
  `,styles:`:host{display:grid;gap:var(--s-5)}.preview{padding:var(--s-4);border:2px solid var(--brand);border-radius:var(--r-lg);background:var(--brand-50)}.preview h2{font-size:var(--fs-lg)}select{display:block;min-height:var(--ctl-lg);font:inherit;max-width:100%;margin-block:var(--s-2)}p{overflow-wrap:anywhere}`})
 export class ReliefDistributionPreview {
  readonly enabled=inject(API_CONFIG).mode==='local'&&inject(ActivatedRoute).snapshot.queryParamMap.get('preview')==='1';
- readonly scenarios=distributionScenarios;
+  readonly scenarios=distributionScenarios;
+ readonly scenarioLabels:Record<DistributionScenario,string>={'policy-required':'Program rules not published','eligible-review':'Eligible, ready for review','coverage-overlap':'Overlaps a centre allocation',reserved:'Stock reserved','in-transit':'On the way',variance:'Received with a shortfall',received:'Received in full',changed:'Changed by someone else',uncertain:'Earlier action unconfirmed',denied:'No permission'};
  readonly scenario=signal<DistributionScenario>('policy-required');
  readonly record=computed(()=>distributionFixture(this.scenario()));
  readonly notice=signal('');

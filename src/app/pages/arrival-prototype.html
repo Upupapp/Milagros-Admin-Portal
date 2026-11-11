@@ -111,7 +111,7 @@
           <p>
             Family {{ c.family_id }} · centre {{ c.centre_id }} · {{ c.members.length }} sample members. Identity registration is not physical presence. Source
             {{ c.source_id }} revision {{ c.source_revision }} / needs {{ c.needs_revision }} /
-            aggregate {{ c.aggregate_version }}.
+            record {{ c.aggregate_version }}.
           </p>
           <p>
             Sample clock {{ date(c.clock) }}; sample qualification expires
@@ -165,12 +165,12 @@
             <h3>Current own saved LOCAL draft</h3>
             <p>
               {{ d.id }} v{{ d.version }} · selection revision {{ d.selection_revision }} ·
-              aggregate {{ d.aggregate_version }} · source {{ d.source_revision }} / needs
+              record {{ d.aggregate_version }} · source {{ d.source_revision }} / needs
               {{ d.needs_revision }} ·
               {{ d.consumed ? 'Consumed by local simulated arrival' : 'Not consumed' }}.
             </p>
             <button (click)="m.adoptDraft()" [disabled]="!m.canAct()">
-              Explicitly adopt current draft for review
+              Use the current draft for review
             </button>
             <details>
               <summary>Current selected IDs and room</summary>

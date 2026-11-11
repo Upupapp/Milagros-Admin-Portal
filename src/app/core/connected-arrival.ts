@@ -198,7 +198,7 @@ export class ConnectedArrival {
     if (!c || !id || this.busy()) return;
     const marker = this.pending();
     if (marker && marker.root.aggregate_id !== id) {
-      this.notice.set('Pending reference binds another aggregate. Do not retarget it.');
+      this.notice.set('This pending reference belongs to another record. Do not point it elsewhere.');
       return;
     }
     if (this.expiry) clearTimeout(this.expiry);
@@ -338,7 +338,7 @@ export class ConnectedArrival {
     this.manualSource = '';
     this.observed = false;
     this.formChanged = false;
-    this.notice.set('Current own draft explicitly adopted; old receipt is not a new observation.');
+    this.notice.set('Your current draft is loaded; the old receipt does not count as a new observation.');
   }
   newForm() {
     if (this.pending() || this.busy()) return;
@@ -609,7 +609,7 @@ export class ConnectedArrival {
       this.observed = false;
       this.formChanged = true;
       this.notice.set(
-        'Known original read explicitly. Current values are separate; read current family and explicitly adopt the current draft before any apply. No observation or authority renewed.',
+        'Original result loaded. Current values are separate; reload the family and use the current draft before applying anything. No observation or authority was renewed.',
       );
     });
   }

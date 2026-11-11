@@ -17,11 +17,11 @@ function fixture(scenario:Scenario):ReliefAssessmentContext {
  return c;
 }
 @Component({selector:'app-relief-assessment-preview',imports:[ReliefAssessmentEditor],template:`
- @if(enabled){<section class="preview-surface"><h2>Sample assessment screen</h2><p>Sample data only. Nothing is mapped, checked, approved or moved.</p><label>Review scenario<select [value]="scenario()" (change)="choose($event)">@for(s of scenarios;track s){<option [value]="s">{{s}}</option>}</select></label>@if(notice()){<p role="status">{{notice()}}</p>}</section><app-relief-assessment-editor [context]="context()" [conflict]="scenario()==='changed'" [uncertain]="scenario()==='uncertain'?'SYNTHETIC-command':''" (action)="notice.set('Sample screen only. Nothing was sent: '+$event.kind)"/>}
+ @if(enabled){<section class="preview-surface"><h2>Sample assessment screen</h2><p>Sample data only. Nothing is mapped, checked, approved or moved.</p><label>Review scenario<select [value]="scenario()" (change)="choose($event)">@for(s of scenarios;track s){<option [value]="s">{{scenarioLabels[s]}}</option>}</select></label>@if(notice()){<p role="status">{{notice()}}</p>}</section><app-relief-assessment-editor [context]="context()" [conflict]="scenario()==='changed'" [uncertain]="scenario()==='uncertain'?'SYNTHETIC-command':''" (action)="notice.set('Sample screen only. Nothing was sent: '+$event.kind)"/>}
  @else{<p role="status">This sample screen is not available here.</p>}
  `,styles:`:host{display:grid;gap:var(--s-5)}.preview-surface{padding:var(--s-4);border:2px solid var(--brand);border-radius:var(--r-lg);background:var(--brand-50);color:var(--ink)}h2{font-size:var(--fs-lg)}select{display:block;min-height:var(--ctl-lg);font:inherit;max-width:100%;margin-block:var(--s-2)}p{overflow-wrap:anywhere}`})
 export class ReliefAssessmentPreview {
  readonly enabled=inject(API_CONFIG).mode==='local'&&inject(ActivatedRoute).snapshot.queryParamMap.get('preview')==='1';
- readonly scenarios=scenarios;readonly scenario=signal<Scenario>('unconfigured');readonly context=computed(()=>fixture(this.scenario()));readonly notice=signal('');
+ readonly scenarios=scenarios;readonly scenarioLabels:Record<Scenario,string>={unconfigured:'No program set up',mapping:'Ready to map',mapped:'Mapped to a program',overlap:'Overlaps a centre allocation',evaluated:'Eligibility checked',unassigned:'No reviewer assigned',changed:'Changed by someone else',uncertain:'Earlier action unconfirmed'};readonly scenario=signal<Scenario>('unconfigured');readonly context=computed(()=>fixture(this.scenario()));readonly notice=signal('');
  choose(event:Event){const value=(event.target as HTMLSelectElement).value;if(scenarios.includes(value as Scenario)){this.scenario.set(value as Scenario);this.notice.set('');}}
 }

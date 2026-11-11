@@ -33,7 +33,7 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
   selector: 'app-residents-overview',
   imports: [OverviewFrame, OverviewBlock, RouterLink, LineChart, Legend, Funnel, SegmentBar, LabelBars, Pyramid, Lollipop],
   template: `
-    <app-overview-frame section="residents" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
+    <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
       @if (rows()[0].show) {
       <app-overview-block heading="Registered residents over time" span="two" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
         caption="Resident accounts in your access at the end of each {{ trend()?.bucket ?? 'week' }}" emptyText="No one registered in this range.">
@@ -241,6 +241,8 @@ export class ResidentsOverview {
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
   readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
+  /** Q-56: the server's export permission on this reply, when it sends one. */
+  readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);
 
   protected readonly ageRows = computed(() => (this.v()?.waiting_by_age ?? []).map((b) => ({ key: b.band, label: AGE_BANDS[b.band] ?? b.band, value: b.count })));
   protected readonly statusRows = computed(() => Object.entries(this.v()?.by_status ?? {}).map(([key, value]) => ({ key, label: key, value })));

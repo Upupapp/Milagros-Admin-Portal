@@ -29,7 +29,7 @@
     <p>
       This observation says nothing about the lost browser and does not authorize checkout. Current
       access, the current family and draft, and a new explicit departure observation are still required.
-      An expired observation remains historical; it is never renewed by reading or adopting a draft.
+      An expired observation remains historical; it is never renewed by reading or using a draft.
     </p>
   </section>
   @if (!model.target.commandsReleased) {
@@ -123,7 +123,7 @@
         <div class="reference">
           <strong>{{ ref.kind }}</strong
           ><code>{{ ref.uuid }}</code
-          ><span>Aggregate {{ ref.aggregate_id }}</span
+          ><span>Record {{ ref.aggregate_id }}</span
           ><span>{{
             model.resolvedUuid(ref.uuid) ? 'Own outcome known' : 'Outcome unresolved'
           }}</span>
@@ -153,7 +153,7 @@
           <p class="eyebrow">CURRENT RECORD</p>
           <h2>Family and recorded presence</h2>
         </div>
-        <span class="pill">Aggregate v{{ f.aggregate.version }}</span>
+        <span class="pill">Record v{{ f.aggregate.version }}</span>
       </div>
       <p class="muted identity">
         Family {{ f.aggregate.family_id }} · current needs revision {{ f.needs_revision }} · checked {{ f.server_time }}. A missing or 0 revision means unknown, not no needs.
@@ -342,7 +342,7 @@
             (click)="model.adoptDraft()"
             [disabled]="!model.draft() || !!model.pending() || model.busy()"
           >
-            Adopt current own draft</button
+            Use your current draft</button
           ><button (click)="model.newForm()" [disabled]="!!model.pending() || model.busy()">
             New explicit selection
           </button>
@@ -486,7 +486,7 @@
       <h2>Own-outcome applicability at last explicit read</h2>
       <p>Read at {{ latest.server_time }}. A later read may change these current values.</p>
       <p>
-        Aggregate v{{ latest.current.aggregate_version }} · exit applicable{{
+        Record v{{ latest.current.aggregate_version }} · exit applicable{{
           latest.current.exit_applicable
         }}
         · observation current{{ latest.current.observation_current }}.
