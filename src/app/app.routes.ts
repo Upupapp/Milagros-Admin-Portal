@@ -3,6 +3,7 @@ import {API_CONFIG} from './core/api-config';
 import { Routes } from '@angular/router';
 import { anySubGuard, apiMode, authGuard, centresEntryGuard, guestGuard, homeRedirect, localMode, subGuard } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
+import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
@@ -116,9 +117,11 @@ export const routes: Routes = [
       // Balita redesign (BALITA-SPEC §2-§3, BL-10/BL-11): the posts page and All comments.
       { path: 'balita/balita-posts', pathMatch: 'full', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts' }, title: 'Balita posts · Milagros Admin', loadComponent: () => import('./pages/live/balita-posts').then((m) => m.BalitaPosts) },
       { path: 'balita/balita-posts/comments', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts' }, title: 'All comments · Balita posts · Milagros Admin', loadComponent: () => import('./pages/live/balita-comments').then((m) => m.BalitaComments) },
-      // Until the compose page (B2) lands, a post opens in the existing editor.
-      { path: 'balita/balita-posts/new', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts', area: 'posts', create: true }, title: 'Create post · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
-      { path: 'balita/balita-posts/:id', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts', area: 'posts' }, title: 'Post · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
+      // The earlier list-and-panel editor, kept unlinked for its specs until they move to the compose page.
+      { path: 'balita/balita-posts/manage', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'balita-posts', area: 'posts' }, title: 'Balita posts · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
+      // BALITA-SPEC §4 (BL-20 to BL-22, BL-26): create and edit with the phone preview.
+      { path: 'balita/balita-posts/new', canMatch: [apiMode], canActivate: [subGuard], canDeactivate: [leaveBalitaCompose], data: { tab: 'balita', sub: 'balita-posts' }, title: 'Create post · Milagros Admin', loadComponent: () => import('./pages/live/balita-compose').then((m) => m.BalitaCompose) },
+      { path: 'balita/balita-posts/:id', canMatch: [apiMode], canActivate: [subGuard], canDeactivate: [leaveBalitaCompose], data: { tab: 'balita', sub: 'balita-posts' }, title: 'Post · Milagros Admin', loadComponent: () => import('./pages/live/balita-compose').then((m) => m.BalitaCompose) },
       { path: 'balita/categories-and-tags', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'categories-and-tags', area: 'categories' }, title: 'Categories & tags · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
       { path: 'balita/events', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'balita', sub: 'events', area: 'events' }, title: 'Events · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },
       { path: 'app-content/home-banners', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'app-content', sub: 'home-banners', area: 'banners' }, title: 'Home banners · Milagros Admin', loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard) },

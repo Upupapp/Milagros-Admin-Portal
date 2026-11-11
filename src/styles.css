@@ -33,9 +33,9 @@
 
   /* The one scale for spacing, type, controls and corners. Use these, never raw px. */
   --s-0: 2px; --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px; --s-8: 40px;
-  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 22px; --fs-3xl: 26px; --fs-4xl: 38px;
+  --fs-3xs: 10px; --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 22px; --fs-3xl: 26px; --fs-4xl: 38px;
   --ctl-sm: 32px; --ctl: 36px; --ctl-lg: 44px; --ctl-xl: 52px;
-  --r-sm: 8px; --r-tile: 10px; --r-md: 12px; --r-lg: 16px; --r-xl: 22px; --r-pill: 999px;
+  --r-sm: 8px; --r-tile: 10px; --r-phone: 48px; --r-phone-in: 39px; --r-md: 12px; --r-lg: 16px; --r-xl: 22px; --r-pill: 999px;
 }
 /* Fingers need bigger targets than a mouse. */
 @media (pointer: coarse) {

@@ -10,6 +10,11 @@ import type { StaffComment } from './post-comments';
  * over 30 days and the sparklines, which need history, say "not available yet".
  */
 export const KINDS = ['Abiso', 'Programa', 'Barangay'] as const;
+/**
+ * What the server supports today (backend-BL ef72598). Each flag is turned on when API-BALITA.md says so (B0, BL-23,
+ * BL-25); until then the control is shown switched off with one line saying why, and nothing pretends to work.
+ */
+export const SERVER = { summary: false, allowComments: false, schedule: false, audience: false } as const;
 export const BARANGAY_NAMES = BARANGAYS.map((b) => b.name);
 /** The barangay filter value for posts addressed to the whole LGU. */
 export const WHOLE_LGU = 'whole_lgu';

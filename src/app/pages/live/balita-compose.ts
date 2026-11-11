@@ -1,0 +1,514 @@
+import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService, can } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
+import { ContentImages, Fitted, ImageCropper } from '../../core/content-image';
+import { clockTime, manilaToday } from '../../core/overview';
+import { Icon, toneOf } from '../../core/ui';
+import { BalitaPhone, EarlierPost, PreviewMode, PreviewPost } from './balita-phone';
+import { BARANGAY_NAMES, Category, KINDS, SERVER, shortDate } from './balita-data';
+import { ContentThumb } from './content-thumb';
+import { ConfirmDialog } from './live-bits';
+import { PostComments } from './post-comments';
+
+const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
+const TITLE_MAX = 200, TEXT_MAX = 10000, NAME_MAX = 120;
+type Ask = 'publish' | 'live' | 'archive' | 'delete' | 'leave' | null;
+interface Form { barangay: string; kind: string; category: string; title: string; body: string; official: string; author: string; photo: string | null; comments: boolean }
+
+/**
+ * Create and edit a Balita post (BALITA-SPEC §4, BL-20 to BL-22 and BL-26; Kim's approved mockups 5 to 8): the form
+ * column (Post to, Photo, Post details, Schedule, then the action bar) and the preview column (the phone in three modes
+ * and the "Before you publish" checklist). Allow comments and scheduling wait for the server (BL-23, BL-25): until
+ * API-BALITA.md says they exist they are shown switched off with one line saying so.
+ */
+@Component({
+  selector: 'app-balita-compose',
+  imports: [RouterLink, Icon, BalitaPhone, ContentThumb, ConfirmDialog, PostComments],
+  template: `
+    <a class="back" routerLink="/balita/balita-posts"><app-icon name="back" [size]="14" />Balita posts</a>
+    <div class="head"><h1>{{ heading() }}</h1>@if (!missing()) { <span [class]="'st ' + chipTone()">{{ chip() }}</span> }</div>
+
+    @if (loading()) { <p class="muted" role="status">Loading the post…</p> }
+    @else if (missing()) { <div class="card"><p class="say">That post is not here. It may have been deleted, or it is outside your access.</p><a class="btn small" routerLink="/balita/balita-posts">Back to Balita posts</a></div> }
+    @else {
+    <div class="grid">
+      <div class="formcol">
+        @if (notice()) { <p class="note ok" role="status" tabindex="-1" #noticeEl>{{ notice() }}</p> }
+        @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
+        @if (conflict()) { <p class="note warn" role="alert">{{ conflict() }}</p> }
+        @if (status() === 'Archived') { <p class="note" role="note">Archived posts can't be edited.</p> }
+        @else if (readOnly()) { <p class="note" role="note">{{ readOnlyWhy() }}</p> }
+
+        <section class="card" aria-labelledby="c-to">
+          <h2 id="c-to">Post to</h2>
+          <div class="panel"><span class="m" aria-hidden="true">M</span><span><b>Milagros app · Balita</b><span class="muted">Residents see it in the Balita tab. Those who turned on Balita notifications also get one.</span></span></div>
+          @if (readOnly()) { <p class="ro"><span>Who should see it</span><b>{{ f().barangay || 'Whole LGU' }}</b></p> }
+          @else {
+            <label class="field">Who should see it
+              <select [value]="f().barangay" (change)="set({ barangay: $any($event.target).value })"><option value="">Whole LGU</option>@for (b of barangays; track b) { <option [value]="b" [selected]="b === f().barangay">{{ b }}</option> }</select>
+            </label>
+          }
+          <p class="hint">Whole LGU reaches every resident; a barangay reaches only its residents.</p>
+        </section>
+
+        <section class="card" aria-labelledby="c-ph">
+          <h2 id="c-ph">Photo</h2>
+          <p class="muted">One photo shown above the post. Use only photos the LGU has approved for the app.</p>
+          @if (f().photo; as ph) {
+            <div class="file"><span class="fthumb" aria-hidden="true"><app-content-thumb [fileId]="ph" ratio="16 / 9" /></span>
+              <span class="fname"><b>{{ fileName() || 'Photo attached' }}</b><span class="muted">{{ fileSize() ? fileSize() + ' · ' : '' }}cropped to 16:9 in the app</span></span>
+              @if (!readOnly()) { <button type="button" class="btn small rm" (click)="removePhoto()">Remove</button> }</div>
+          } @else if (readOnly()) { <p class="say">No photo.</p> }
+          @else {
+            <label class="btn addph"><app-icon name="image" [size]="16" />Add photo<input class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" [disabled]="uploading()" (change)="pick($any($event.target))" /></label>
+          }
+          @if (uploading()) { <p class="muted" role="status">Uploading…</p> }
+          @if (cropNote()) { <p class="note warn" role="status">{{ cropNote() }}</p> }
+          @if (photoError()) { <p class="note bad" role="alert">{{ photoError() }}</p> }
+        </section>
+
+        <section class="card" aria-labelledby="c-dt">
+          <h2 id="c-dt">Post details</h2>
+          <fieldset class="kinds" [disabled]="readOnly()"><legend>Kind</legend>
+            <div class="kgrid" role="radiogroup" aria-label="Kind">
+              @for (k of kinds; track k) {
+                <label class="kc" [class.on]="f().kind === k"><input type="radio" name="bl-kind" class="sr-only" [value]="k" [checked]="f().kind === k" (change)="set({ kind: k })" /><b>{{ k }}</b><span>{{ hint(k) }}</span></label>
+              }
+            </div>
+          </fieldset>
+          @if (readOnly()) { <p class="ro"><span>Category</span><b>{{ catName(f().category) || 'No category' }}</b></p> }
+          @else {
+            <label class="field">Category
+              @if (catState() === 'loading') { <select disabled><option>Loading categories…</option></select> }
+              @else { <select [value]="f().category" (change)="set({ category: $any($event.target).value })"><option value="">No category</option>@for (c of activeCats(); track c.key) { <option [value]="c.key" [selected]="c.key === f().category">{{ c.name }}</option> }</select> }
+            </label>
+            @if (catState() === 'error') { <p class="note warn" role="status">Categories could not be loaded; you can still save without one.</p> }
+          }
+          <label class="field" for="bl-title"><span class="lrow"><span>Title <span class="sr-only">(required)</span></span><span class="cnt" id="bl-title-c">{{ f().title.length }} / {{ titleMax }}</span></span></label>
+          <input id="bl-title" #titleEl type="text" [maxLength]="titleMax" [readOnly]="readOnly()" [value]="f().title" placeholder="What residents will read first" aria-required="true" [attr.aria-invalid]="showErr() && !titleOk() ? 'true' : null" [attr.aria-describedby]="'bl-title-c' + (showErr() && !titleOk() ? ' bl-title-e' : '')" [class.bad]="showErr() && !titleOk()" (input)="set({ title: $any($event.target).value })" />
+          @if (showErr() && !titleOk()) { <p class="err" id="bl-title-e">At least 3 characters.</p> }
+          <label class="field" for="bl-text"><span class="lrow"><span>Text <span class="sr-only">(required)</span></span><span class="cnt" id="bl-text-c">{{ f().body.length.toLocaleString('en-PH') }} / 10,000</span></span></label>
+          <textarea id="bl-text" #textEl rows="7" [maxLength]="textMax" [readOnly]="readOnly()" [value]="f().body" placeholder="Write the notice, program or barangay update in full" aria-required="true" [attr.aria-invalid]="showErr() && !textOk() ? 'true' : null" [attr.aria-describedby]="'bl-text-c' + (showErr() && !textOk() ? ' bl-text-e' : '')" [class.bad]="showErr() && !textOk()" (input)="set({ body: $any($event.target).value })"></textarea>
+          @if (showErr() && !textOk()) { <p class="err" id="bl-text-e">Write the text residents will read.</p> }
+          <p class="sr-only" aria-live="polite">{{ nearLimit() }}</p>
+          <div class="two">
+            <label class="field">Official<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().official" placeholder="Municipality of Milagros" (input)="set({ official: $any($event.target).value })" /></label>
+            <label class="field">Author<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().author" (input)="set({ author: $any($event.target).value })" /></label>
+          </div>
+          <div class="swrow">
+            <span class="swtext" id="bl-cm-l"><b>Allow comments</b><span class="muted">Residents can comment; staff with Publish can hide a comment.</span>
+              @if (!server.allowComments) { <span class="muted">Turning comments off needs the next server update, so comments stay on for now.</span> }</span>
+            <button type="button" role="switch" class="sw" [class.on]="f().comments" [attr.aria-checked]="f().comments" aria-labelledby="bl-cm-l" [disabled]="readOnly() || !server.allowComments" (click)="set({ comments: !f().comments })"><span></span></button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="c-sc">
+          <div class="hrow"><h2 id="c-sc">Schedule</h2>
+            @if (canPublish()) { <span class="swmini"><span id="bl-sc-l">Set date and time</span><button type="button" role="switch" class="sw" [class.on]="sched()" [attr.aria-checked]="sched()" aria-labelledby="bl-sc-l" [disabled]="readOnly() || !server.schedule" (click)="sched.set(!sched())"><span></span></button></span> }
+          </div>
+          @if (!canPublish()) { <p class="muted">Scheduling needs Publish access.</p> }
+          @else {
+            <p class="muted">Publish now, or pick when residents get it, for example early morning before office hours.</p>
+            @if (!server.schedule) { <p class="muted">Scheduling needs the next server update; until then a post is published when you press Publish now.</p> }
+          }
+        </section>
+
+        @if (post(); as x) {
+          @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" /></section> }
+          @if (history().length) {
+            <section class="card" aria-labelledby="c-hi"><h2 id="c-hi">History</h2>
+              <ul class="hist">@for (h of history(); track $index) { <li>{{ h }}</li> }</ul></section>
+          }
+          @if (status() === 'Published' && canPublish()) {
+            <section class="card" aria-labelledby="c-ar"><h2 id="c-ar">Archive this post</h2><p class="muted">Residents stop seeing it in the app. It stays on record here.</p>
+              <button type="button" class="btn small" [disabled]="busy()" (click)="ask.set('archive')">Archive</button></section>
+          }
+          @if (status() === 'Draft' && canWrite()) {
+            <section class="card" aria-labelledby="c-de"><h2 id="c-de">Delete this draft</h2><p class="muted">This cannot be undone.</p>
+              <button type="button" class="btn small danger" [disabled]="busy()" (click)="ask.set('delete')">Delete draft</button></section>
+          }
+        }
+
+        @if (!readOnly()) {
+          <div class="card bar">
+            <p class="help" [class.need]="!ready()" role="status">{{ help() }}</p>
+            <div class="acts">
+              <a class="btn" routerLink="/balita/balita-posts">Cancel</a>
+              @if (status() !== 'Published') { <button type="button" class="btn" [disabled]="busy() || uploading()" (click)="saveDraft()">{{ busy() && pending() === 'draft' ? 'Saving…' : 'Save as draft' }}</button> }
+              @if (status() === 'Published') { <button type="button" class="btn main" [class.off]="!ready()" [attr.aria-disabled]="!ready() || null" [disabled]="busy() || uploading()" (click)="ready() ? ask.set('live') : focusMissing()">Save changes</button> }
+              @else if (canPublish()) { <button type="button" class="btn main" [class.off]="!ready()" [attr.aria-disabled]="!ready() || null" [disabled]="busy() || uploading()" (click)="ready() ? ask.set('publish') : focusMissing()">Publish now</button> }
+              <a class="btn seep" href="#bl-prev" (click)="seePreview($event)">See preview</a>
+            </div>
+          </div>
+        }
+      </div>
+
+      <aside class="card prev" id="bl-prev" aria-label="Preview">
+        <div class="hrow"><span><h2>Preview</h2><span class="muted">What residents see on their phones</span></span>
+          <label class="psel"><span class="sr-only">Preview</span><select aria-label="Preview" [value]="mode()" (change)="mode.set($any($event.target).value)"><option value="feed">Balita feed preview</option><option value="opened">Opened post preview</option><option value="notification">Notification preview</option></select></label>
+        </div>
+        <p class="sr-only">{{ summary() }}</p>
+        <app-balita-phone [mode]="mode()" [p]="preview()" [earlier]="earlier()" [chips]="chips()" />
+        @if (mode() === 'notification') { <p class="muted center">Only residents who turned on Balita notifications get this{{ f().barangay ? ', in ' + f().barangay : '' }}.</p> }
+        <h3 class="bh">Before you publish</h3>
+        <ul class="check" aria-label="Before you publish">
+          @for (c of checklist(); track c.label) {
+            <li><span [class]="'mk ' + c.mark" aria-hidden="true">{{ c.mark === 'ok' ? '✓' : c.mark === 'need' ? '!' : '–' }}</span><span class="sr-only">{{ c.mark === 'ok' ? 'Done' : c.mark === 'need' ? 'Needed' : 'Optional, not added' }}: </span><span class="ct"><b>{{ c.label }}</b><span class="muted">{{ c.detail }}</span></span></li>
+          }
+        </ul>
+        <p class="muted foot">A close preview of the Milagros app; spacing on a real phone may differ slightly.</p>
+      </aside>
+    </div>
+    }
+
+    @switch (ask()) {
+      @case ('publish') { <app-confirm-dialog title="Publish now?" confirmLabel="Publish now" [busy]="busy()" (confirm)="publish()" (cancel)="ask.set(null)"><p>Residents see it in the Balita tab now. Residents who turned on Balita notifications get one.</p></app-confirm-dialog> }
+      @case ('live') { <app-confirm-dialog title="Update the live post?" confirmLabel="Save changes" [busy]="busy()" (confirm)="saveLive()" (cancel)="ask.set(null)"><p>Residents see the change at once. No new notification is sent.</p></app-confirm-dialog> }
+      @case ('archive') { <app-confirm-dialog title="Archive this post?" confirmLabel="Archive" [busy]="busy()" (confirm)="archive()" (cancel)="ask.set(null)"><p>Residents stop seeing it in the app. It stays on record here.</p></app-confirm-dialog> }
+      @case ('delete') { <app-confirm-dialog title="Delete this draft?" confirmLabel="Delete draft" [danger]="true" [busy]="busy()" (confirm)="remove()" (cancel)="ask.set(null)"><p>This cannot be undone.</p></app-confirm-dialog> }
+      @case ('leave') { <app-confirm-dialog title="Leave without saving?" confirmLabel="Leave" cancelLabel="Stay" [danger]="true" (confirm)="answerLeave(true)" (cancel)="answerLeave(false)"><p>Your changes to this post will be lost.</p></app-confirm-dialog> }
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .back { display: inline-flex; align-items: center; gap: var(--s-1); align-self: flex-start; color: var(--brand-700); font-size: var(--fs-sm); text-decoration: none; min-height: var(--ctl-sm); }
+    .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+    .head h1 { font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }
+    .st { padding: var(--s-0) var(--s-3); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; } .st.slate { background: var(--slate-50); color: var(--slate); } .st.green { background: var(--green-50); color: var(--green); }
+    .grid { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 1100px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .prev { position: sticky; top: var(--s-3); } }
+    .formcol { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) calc(var(--s-4) + var(--s-0)); min-width: 0; }
+    .card h2 { font-size: var(--fs-lg); font-weight: 600; }
+    .hrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); } .hrow > span:first-child { display: flex; flex-direction: column; gap: var(--s-0); }
+    .panel { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); font-size: var(--fs-sm); }
+    .panel > span:last-child { display: flex; flex-direction: column; gap: var(--s-0); } .panel b { color: var(--ink); font-weight: 600; }
+    .m { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--brand); color: var(--white); box-shadow: 0 0 0 2px var(--gold-300); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
+    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .field select, .field input, input#bl-title, textarea { width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-md); font-weight: 400; }
+    textarea { padding: var(--s-2) var(--s-3); resize: vertical; line-height: 1.5; }
+    .field select:focus-visible, .field input:focus-visible, input#bl-title:focus-visible, textarea:focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    input.bad, textarea.bad { border-color: var(--rose); }
+    .err { margin-top: calc(-1 * var(--s-2)); font-size: var(--fs-xs); color: var(--rose); }
+    .lrow { display: flex; justify-content: space-between; gap: var(--s-2); } .cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+    .hint { font-size: var(--fs-xs); color: var(--muted); }
+    .ro { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-sm); } .ro span { color: var(--muted); } .ro b { color: var(--ink); font-weight: 500; }
+    .file { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); }
+    .fthumb { flex: none; width: 88px; border-radius: var(--r-sm); overflow: hidden; background: linear-gradient(145deg, var(--brand-200), var(--brand-300)); } .fthumb app-content-thumb { width: 100%; }
+    .fname { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); overflow-wrap: anywhere; } .fname b { font-weight: 500; color: var(--ink); }
+    .btn.rm { color: var(--rose); }
+    .addph { align-self: flex-start; cursor: pointer; } .addph:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .kinds { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; } .kinds legend { padding: 0 0 var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .kgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+    .kc { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; min-width: 0; }
+    .kc span { font-size: var(--fs-xs); color: var(--muted); } .kc.on { background: var(--brand-50); border-color: var(--brand); color: var(--brand-700); } .kc.on span { color: var(--brand-700); }
+    .kc:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+    .swrow { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .swtext { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-sm); } .swtext b { font-weight: 600; color: var(--ink); }
+    .swmini { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); }
+    .sw { flex: none; position: relative; width: 44px; height: 26px; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--slate-50); cursor: pointer; }
+    .sw span { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--white); box-shadow: var(--shadow-sm); transition: left .15s ease; }
+    .sw.on { background: var(--brand); border-color: var(--brand); } .sw.on span { left: 20px; }
+    .sw:disabled { cursor: not-allowed; opacity: .6; }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate); }
+    .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .say { font-size: var(--fs-sm); color: var(--text); }
+    .hist { margin: 0; padding-left: var(--s-4); font-size: var(--fs-sm); color: var(--slate); display: flex; flex-direction: column; gap: var(--s-1); }
+    .bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); box-shadow: var(--shadow); }
+    .help { flex: 1 1 12rem; font-size: var(--fs-xs); color: var(--muted); } .help.need { color: var(--gold-800); }
+    .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: flex-end; }
+    .btn.main { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 600; }
+    .btn.main.off { border-color: var(--slate-50); background: var(--slate-50); color: var(--muted); }
+    .seep { display: none; }
+    .prev { gap: var(--s-3); }
+    .psel select { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .center { text-align: center; } .bh { font-size: var(--fs-md); font-weight: 600; }
+    .check { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .check li { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+    .ct { display: flex; flex-direction: column; } .ct b { font-weight: 500; color: var(--ink); }
+    .mk { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-xs); font-weight: 700; }
+    .mk.ok { background: var(--green-50); color: var(--green); } .mk.need { background: var(--gold-50); color: var(--gold-800); } .mk.opt { background: var(--slate-50); color: var(--muted); }
+    .foot { font-size: var(--fs-xs); }
+    @media (max-width: 480px) {
+      .two { grid-template-columns: minmax(0, 1fr); }
+      .seep { display: inline-flex; }
+      .acts { justify-content: flex-start; }
+    }
+  `,
+})
+export class BalitaCompose {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(ContentApi);
+  private readonly images = inject(ContentImages);
+  private readonly cropper = inject(ImageCropper);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly kinds = KINDS;
+  protected readonly barangays = BARANGAY_NAMES;
+  protected readonly server = SERVER;
+  protected readonly titleMax = TITLE_MAX;
+  protected readonly textMax = TEXT_MAX;
+  protected readonly nameMax = NAME_MAX;
+
+  private readonly id = this.route.snapshot.paramMap.get('id');
+  private readonly me = computed(() => this.access.current());
+  protected readonly canWrite = computed(() => can(this.me(), 'balita', 'Balita posts', 'Write'));
+  protected readonly canPublish = computed(() => can(this.me(), 'balita', 'Balita posts', 'Publish'));
+
+  protected readonly post = signal<ContentItem | null>(null);
+  protected readonly loading = signal(!!this.id);
+  protected readonly missing = signal(false);
+  protected readonly f = signal<Form>(this.blank());
+  private readonly saved = signal<string>(JSON.stringify(this.blank()));
+  protected readonly sched = signal(false);
+  protected readonly mode = signal<PreviewMode>('feed');
+  protected readonly busy = signal(false);
+  protected readonly pending = signal<'draft' | 'other' | null>(null);
+  protected readonly notice = signal('');
+  protected readonly problem = signal('');
+  protected readonly conflict = signal('');
+  protected readonly ask = signal<Ask>(null);
+  protected readonly tried = signal(false);
+  protected readonly uploading = signal(false);
+  protected readonly cropNote = signal('');
+  protected readonly photoError = signal('');
+  protected readonly fileName = signal('');
+  protected readonly fileSize = signal('');
+  private readonly cats = signal<Category[]>([]);
+  protected readonly catState = signal<'loading' | 'ok' | 'error'>('loading');
+  private readonly live = signal<ContentItem[]>([]);
+  private readonly titleEl = viewChild<ElementRef<HTMLInputElement>>('titleEl');
+  private readonly textEl = viewChild<ElementRef<HTMLTextAreaElement>>('textEl');
+  private readonly noticeEl = viewChild<ElementRef<HTMLElement>>('noticeEl');
+  private leaving: ((ok: boolean) => void) | null = null;
+  private allowLeave = false;
+
+  constructor() {
+    // A new post just saved opens here as Edit, with the notice it was saved with.
+    const carried = (this.router.getCurrentNavigation()?.extras.state as { notice?: string } | undefined)?.notice;
+    if (carried) this.notice.set(carried);
+    void this.load();
+    effect(() => { this.me(); untracked(() => { if (!this.id && !this.f().author) this.set({ author: this.me().name }, true); }); });
+    effect(() => { if (this.notice()) untracked(() => setTimeout(() => this.noticeEl()?.nativeElement.focus())); });
+    inject(DestroyRef).onDestroy(() => this.leaving?.(true));
+  }
+
+  private blank(): Form { return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photo: null, comments: true }; }
+  private formOf(x: ContentItem): Form {
+    const m = Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null;
+    return { barangay: String(x['barangay'] ?? ''), kind: String(x['kind'] ?? 'Abiso'), category: String(x['category'] ?? ''), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), official: String(x['official'] ?? ''), author: String(x['author'] ?? ''), photo: m, comments: x['allow_comments'] !== false };
+  }
+
+  private async load() {
+    const [p, c, l] = await Promise.allSettled([this.id ? this.api.one('/staff/posts', this.id) : Promise.resolve(null), this.api.list('/staff/categories'), this.api.list('/staff/posts', { status: 'Published' })]);
+    if (c.status === 'fulfilled') { this.cats.set(c.value.items.map((x) => ({ key: String(x['key']), name: String(x['name']), status: String(x['status']), sort: Number(x['sort'] ?? 0) }))); this.catState.set('ok'); } else this.catState.set('error');
+    if (l.status === 'fulfilled') this.live.set(l.value.items);
+    if (this.id) {
+      if (p.status === 'fulfilled' && p.value) this.adopt(p.value);
+      else if (p.status === 'rejected' && p.reason instanceof ApiError && p.reason.status !== 404) this.problem.set(describeError(p.reason));
+      else this.missing.set(true);
+      this.loading.set(false);
+    }
+  }
+  private adopt(x: ContentItem) {
+    this.post.set(x);
+    const form = this.formOf(x);
+    this.f.set(form);
+    this.saved.set(JSON.stringify(form));
+    this.fileName.set('');
+    this.fileSize.set('');
+  }
+
+  // ------------------------------------------------------------ state
+  protected readonly status = computed(() => this.post()?.status ?? 'Draft');
+  protected readonly heading = computed(() => (this.id ? (this.readOnly() ? 'Post' : 'Edit post') : 'Create post'));
+  /** View only, or a live post without Publish, or an archived post: the fields are shown as text (spec §4, Q-40). */
+  protected readonly readOnly = computed(() => {
+    const st = this.status();
+    if (st === 'Archived') return true;
+    if (st === 'Published') return !this.canPublish();
+    return !this.canWrite();
+  });
+  protected readonly readOnlyWhy = computed(() => (this.status() === 'Published' ? 'Editing a live post needs Publish access.' : 'Writing a post needs Write access.'));
+  protected readonly dirty = computed(() => JSON.stringify(this.f()) !== this.saved());
+  protected readonly chip = computed(() => {
+    const x = this.post(), st = this.status();
+    if (!x) return 'Draft · not saved yet';
+    if (st === 'Published') return 'Published ' + shortDate(String(x['published_at'] ?? '')) + ' · live in the app';
+    if (st === 'Archived') return 'Archived · not shown in the app';
+    const at = String(x['updated_at'] ?? '');
+    const when = at && new Date(at).toDateString() && this.isToday(at) ? clockTime(at) : shortDate(at);
+    return 'Draft · saved ' + when;
+  });
+  protected readonly chipTone = computed(() => (toneOf(this.status()) === 'green' ? 'green' : 'slate'));
+  private isToday(iso: string) { return manilaToday(new Date(iso)) === manilaToday(); }
+
+  protected readonly titleOk = computed(() => this.f().title.trim().length >= 3);
+  protected readonly textOk = computed(() => this.f().body.trim().length >= 1);
+  protected readonly ready = computed(() => this.titleOk() && this.textOk());
+  protected readonly showErr = computed(() => this.tried() || (this.f().title.length > 0 && !this.titleOk()));
+  protected readonly nearLimit = computed(() => {
+    const t = this.f().title.length, b = this.f().body.length;
+    if (t >= TITLE_MAX * 0.9) return t + ' of ' + TITLE_MAX + ' characters';
+    if (b >= TEXT_MAX * 0.9) return b.toLocaleString('en-PH') + ' of 10,000 characters';
+    return '';
+  });
+  /** The action bar's help line (spec §4.6). */
+  protected readonly help = computed(() => {
+    if (!this.ready()) return 'Add a title (3 characters or more) and the text to publish.';
+    if (this.status() === 'Published') return 'This post is live. Saving changes updates it in the app at once.';
+    if (!this.canPublish()) return 'Save it as a draft; someone with Publish access publishes it.';
+    return 'Residents get it in the Balita tab right away.';
+  });
+
+  protected readonly activeCats = computed(() => this.cats().filter((c) => c.status !== 'Hidden' || c.key === this.f().category).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)));
+  protected catName(k: string) { return this.cats().find((c) => c.key === k)?.name ?? k; }
+  protected hint(k: string) { return KIND_HINT[k] ?? ''; }
+  protected readonly chips = computed(() => this.cats().filter((c) => c.status !== 'Hidden').sort((a, b) => a.sort - b.sort).slice(0, 3).map((c) => c.name));
+
+  // ------------------------------------------------------------ preview
+  protected readonly preview = computed<PreviewPost>(() => {
+    const f = this.f();
+    return { kind: f.kind, title: f.title.trim(), body: f.body.trim(), official: f.official.trim(), author: f.author.trim(), barangay: f.barangay, category: this.catName(f.category), photo: f.photo, comments: f.comments, when: '' };
+  });
+  /** The two newest live posts, as the app's "Earlier" (spec §5.2); none are invented. */
+  protected readonly earlier = computed<EarlierPost[]>(() => this.live().filter((x) => x.status === 'Published' && x.id !== this.post()?.id)
+    .sort((a, b) => String(b['published_at'] ?? '').localeCompare(String(a['published_at'] ?? ''))).slice(0, 2)
+    .map((x) => ({ id: x.id, kind: String(x['kind'] ?? ''), category: this.catName(String(x['category'] ?? '')), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null, date: shortDate(String(x['published_at'] ?? '')) })));
+  protected readonly summary = computed(() => {
+    const p = this.preview();
+    return 'Preview: ' + p.kind + ' post "' + (p.title || 'no title yet') + '", ' + (p.barangay ? 'for ' + p.barangay : 'Whole LGU') + ', ' + (p.photo ? 'with a photo' : 'no photo') + ', comments ' + (p.comments ? 'on' : 'off') + ', goes out now.';
+  });
+  /** "Before you publish" (spec §4.7). The audience counts need BL-04, so the rows name the audience only. */
+  protected readonly checklist = computed(() => {
+    const f = this.f(), cat = f.category ? this.catName(f.category) : '';
+    return [
+      { label: 'Title', mark: this.titleOk() ? 'ok' : 'need', detail: this.titleOk() ? f.title.length + ' of 200 characters' : 'At least 3 characters' },
+      { label: 'Text', mark: this.textOk() ? 'ok' : 'need', detail: this.textOk() ? f.body.length.toLocaleString('en-PH') + ' characters' : 'Write what residents need to know' },
+      { label: 'Category', mark: cat ? 'ok' : 'opt', detail: cat ? cat + ' · residents can filter by it' : 'Optional, helps residents find it' },
+      { label: 'Photo', mark: f.photo ? 'ok' : 'opt', detail: f.photo ? 'Shown above the post' : 'Optional · posts with a photo stand out in the feed' },
+      { label: 'Who sees it', mark: 'ok', detail: f.barangay ? 'Only residents of ' + f.barangay : 'Whole LGU' },
+      { label: 'Comments', mark: 'ok', detail: f.comments ? 'Residents can comment' : 'Turned off for this post' },
+    ];
+  });
+  protected readonly history = computed(() => {
+    const h = this.post()?.['history'];
+    return Array.isArray(h) ? h.map((e) => { const x = e as Record<string, unknown>; return [x['what'], x['by'], shortDate(String(x['at'] ?? ''))].filter(Boolean).join(' · '); }) : [];
+  });
+
+  // ------------------------------------------------------------ edits
+  protected set(change: Partial<Form>, quiet = false) {
+    this.f.update((v) => ({ ...v, ...change }));
+    if (quiet) this.saved.set(JSON.stringify(this.f()));
+    if (!quiet) { this.notice.set(''); }
+  }
+  protected focusMissing() {
+    this.tried.set(true);
+    (this.titleOk() ? this.textEl() : this.titleEl())?.nativeElement.focus();
+  }
+  protected seePreview(e: Event) { e.preventDefault(); document.getElementById('bl-prev')?.scrollIntoView({ behavior: 'smooth' }); }
+
+  protected async pick(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.cropNote.set(''); this.photoError.set('');
+    if (file.size > 10 * 1024 * 1024) return this.photoError.set('That picture is over 10 MB. Choose a smaller one.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return this.photoError.set('Use a JPG, PNG or WebP picture.');
+    this.uploading.set(true);
+    try {
+      let fitted: Fitted;
+      try { fitted = await this.cropper.fit(file, 16 / 9); } catch { this.photoError.set('This picture could not be read. Use a JPG, PNG or WebP picture.'); return; }
+      const up = await this.images.upload(fitted.file, 'post_media');
+      this.set({ photo: up.id });
+      this.fileName.set(file.name);
+      this.fileSize.set((fitted.file.size / (1024 * 1024)).toFixed(1) + ' MB');
+      if (fitted.cropped) {
+        const [w, h] = fitted.cropped.from, r = w / h;
+        this.cropNote.set(`This picture was ${w} × ${h} px (${Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall'}). The app shows a wide 16:9 picture, so ${r > 16 / 9 ? 'the sides were' : 'the top and bottom were'} trimmed. Check the preview.`);
+      }
+    } catch (e) {
+      this.photoError.set(e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is over 10 MB. Choose a smaller one.' : describeError(e));
+    } finally { this.uploading.set(false); }
+  }
+  protected removePhoto() { this.set({ photo: null }); this.fileName.set(''); this.fileSize.set(''); this.cropNote.set(''); }
+
+  // ------------------------------------------------------------ writes
+  private body(): Record<string, unknown> {
+    const f = this.f();
+    return {
+      title: f.title.trim(), body: f.body.trim(), kind: f.kind, category: f.category || null, barangay: f.barangay || null,
+      official: f.official.trim(), author: f.author.trim(), media: f.photo ? [{ file_id: f.photo }] : [],
+      ...(SERVER.allowComments ? { allow_comments: f.comments } : {}),
+    };
+  }
+  /** Creates the draft, or saves the changes with the version seen; a conflict reloads the post and says so. */
+  private async write(): Promise<ContentItem> {
+    const x = this.post();
+    if (!x) return this.api.create('/staff/posts', this.body());
+    return this.api.guarded('/staff/posts', x, () => this.api.patch('/staff/posts', x.id, this.body(), x.version));
+  }
+  private async run(kind: 'draft' | 'other', job: () => Promise<ContentItem | null>, done: string) {
+    this.busy.set(true); this.pending.set(kind); this.problem.set(''); this.conflict.set(''); this.notice.set('');
+    try {
+      const saved = await job();
+      this.ask.set(null);
+      if (saved) {
+        const wasNew = !this.post();
+        this.adopt(saved);
+        this.notice.set(done);
+        if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', saved.id], { replaceUrl: true, state: { notice: done } }); }
+      }
+    } catch (e) {
+      this.ask.set(null);
+      if (e instanceof StaleError) {
+        if (e.fresh) this.adopt(e.fresh); else this.missing.set(true);
+        this.conflict.set('Someone else changed this post while you had it open. It has been reloaded with their changes; check it and make your change again.');
+      } else this.problem.set(e instanceof ApiError && e.status === 403 ? 'Your access does not allow this here. ' + describeError(e) : describeError(e));
+    } finally { this.busy.set(false); this.pending.set(null); }
+  }
+  protected saveDraft() {
+    if (this.f().title.trim().length < 3 || !this.f().body.trim()) { this.focusMissing(); return; }
+    void this.run('draft', () => this.write(), 'The post was saved as a draft.');
+  }
+  protected publish() {
+    void this.run('other', async () => {
+      const d = await this.write();
+      return this.api.act('/staff/posts', d.id, 'publish', undefined, d.version);
+    }, 'The post is published. Residents see it in the app now.');
+  }
+  protected saveLive() { void this.run('other', () => this.write(), 'Changes saved.'); }
+  protected archive() {
+    const x = this.post();
+    if (x) void this.run('other', () => this.api.guarded('/staff/posts', x, () => this.api.act('/staff/posts', x.id, 'archive', undefined, x.version)), 'The post is archived and no longer shown in the app.');
+  }
+  protected async remove() {
+    const x = this.post();
+    if (!x) return;
+    this.busy.set(true);
+    try {
+      await this.api.remove('/staff/posts', x.id, x.version);
+      this.allowLeave = true;
+      void this.router.navigate(['/balita/balita-posts']);
+    } catch (e) { this.ask.set(null); this.problem.set(describeError(e)); } finally { this.busy.set(false); }
+  }
+
+  // ------------------------------------------------------------ leaving
+  /** The route guard: leaving with unsaved changes asks first (spec §4.6). */
+  leave(): boolean | Promise<boolean> {
+    if (this.allowLeave || !this.dirty() || this.readOnly()) return true;
+    this.ask.set('leave');
+    return new Promise((ok) => (this.leaving = ok));
+  }
+  protected answerLeave(ok: boolean) {
+    this.ask.set(null);
+    const r = this.leaving;
+    this.leaving = null;
+    r?.(ok);
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) { if (this.dirty() && !this.readOnly()) e.preventDefault(); }
+}

@@ -78,7 +78,7 @@ export class CursorPager {
       <h2 [id]="id + '-t'">{{ title() }}</h2>
       <div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div>
       <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
-        <button type="button" class="btn" (click)="cancel.emit()" #cancelBtn>Cancel</button>
+        <button type="button" class="btn" (click)="cancel.emit()" #cancelBtn>{{ cancelLabel() }}</button>
         <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button>
       </div>
     </div>
@@ -95,6 +95,7 @@ export class ConfirmDialog implements AfterViewInit {
   protected readonly id = 'confirm-' + ++ConfirmDialog.n;
   readonly title = input.required<string>();
   readonly confirmLabel = input('Confirm');
+  readonly cancelLabel = input('Cancel');
   readonly busy = input(false);
   /** Not ready yet (a reason still missing): the confirm button is off but keeps its label. */
   readonly disabled = input(false);
