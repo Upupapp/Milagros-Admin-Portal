@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
@@ -6,7 +6,12 @@ import {
   BlockState, Kpi, Source, changeInWords, combineStates, filtered, kpi, rowBlock, figuresOf, formatCount, plural, readable, tileState, toWeeks, blockSentence, daysIn, rowRuns, seriesLine, rangeText,
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
-import { BarList, Donut, TrendColumns } from '../live/sakuna-charts';
+import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort } from './charts';
+import { OCCUPANCY_NOTE, occupancyBand } from './bands';
+import { SectionCard } from './section-cards';
+import { ApiClient } from '../../core/api-client';
+import { sakunaEntries } from '../../core/sakuna-groups';
+import { tabByKey } from '../../core/nav';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
@@ -20,6 +25,16 @@ const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning']
 /** The Sakuna board's level tiles: Danger rose, Warning gold, Info blue (the level word is printed on each). */
 const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone-gold', info: 'tone-blue' };
 
+/** S-3: the board's display bins of report counts per barangay, with their words (the count is printed on every tile). */
+const HEAT_WORDS = ['0', '1–2', '3–5', '6–9', '10 or more'];
+const heatBand = (n: number) => (n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
+/** S-4: each type keeps its board colour whatever its rank. */
+const TYPE_TONE: Record<string, string> = { sos: 'var(--rose)', flood: 'var(--brand)', rescue: 'var(--gold)' };
+/** GF-03: the section cards' icons, as on the board. */
+const SECTION_ICON: Record<string, string> = {
+  'incident-reports': 'alert', hotlines: 'phone', 'evacuation-centres': 'home', 'advisories-and-alerts': 'megaphone', 'barangay-preparedness': 'shield',
+  'relief-and-logistics': 'box', 'damage-and-needs': 'doc', 'reports-and-executive': 'dash',
+};
 /**
  * Sakuna overview (DB-13, OVERVIEW-SPEC §7.1) from the Sakuna v2 analytics and DB-10 to DB-12. Command (app and staff)
  * and older-app reports stay separate layers and are added only where both are readable. People checked in and people
@@ -28,31 +43,31 @@ const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone
  */
 @Component({
   selector: 'app-sakuna-overview',
-  imports: [OverviewFrame, OverviewBlock, BarList, TrendColumns, Donut],
+  imports: [OverviewFrame, OverviewBlock, ...CHARTS],
   template: `
-    <app-overview-frame section="sakuna" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()">
+    <app-overview-frame section="sakuna" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()">
 
       @if (rows()[0].show) {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
-        caption="Reports received per day · command and older-app reports are separate series, never added" emptyText="No incident reports in this range.">
-        @if (trendPaired()) {
-          <app-trend-columns caption="Reports received" [bucket]="trend().bucket" [points]="trend().a" [second]="trend().b" [names]="['App and staff (command)', 'Older app']" />
-        } @else {
-          <app-trend-columns [caption]="trend().name" [bucket]="trend().bucket" [points]="trend().a" />
-        }
-        @if (trendLine()) { <p class="muted">{{ trendLine() }}</p> }
+        emptyText="No incident reports in this range.">
+        <span head class="hx"><app-legend [items]="trendLegend()" /><button type="button" class="linkish" [attr.aria-expanded]="trendTable()" (click)="trendTable.set(!trendTable())">{{ trendTable() ? 'Hide the table' : 'View as table' }}</button></span>
+        <app-stacked-columns name="Incident reports per day" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" />
+        <p class="muted">{{ trendLine() }}@if (trendPaired()) { Command and older-app reports are drawn as separate layers; the number over each day is the two together. }</p>
       </app-overview-block>
 
       <app-overview-block heading="Incident pipeline" span="one" subject="Incident figures" [state]="pipeState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
-        caption="Phases of the cases received in this range, as recorded" emptyText="No command cases in this range.">
-        @if (c(); as d) { <app-bar-list caption="Command cases by phase" unit="cases" [rows]="phaseRows()" [limit]="8" /> }
-        @if (l(); as d) { <p class="line"><b>Older app:</b> {{ legacyLine() }}</p> }
+        aside="Command phases" emptyText="No command cases in this range.">
+        @if (c(); as d) {
+          <app-stepper name="Command cases by phase" [steps]="phaseSteps()" />
+          <p class="muted">{{ pipelineLine() }}</p>
+        }
+        @if (l(); as d) { <p class="line"><b>Older app:</b> {{ legacyLine() }}, counted separately.</p> }
       </app-overview-block>
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
       @if (rows()[1].show) {
       <app-overview-block heading="Where it is happening" span="two" subject="Incident figures" [state]="whereState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
-        caption="App, staff and older-app reports, by barangay" [emptyText]="whereEmpty()" [footnote]="tileNote()">
+        [aside]="whereAside()" [emptyText]="whereEmpty()">
         @if (tiles().length === 1) {
           <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ tiles()[0].name }}</b> · {{ reports(tiles()[0].count) }}</p>
         } @else {
@@ -60,23 +75,36 @@ const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone
             @for (t of tiles(); track t.name) { <li [class]="'b' + t.band" [class.zero]="!t.count"><span>{{ t.name }}</span><b>{{ t.count }}</b></li> }
           </ul>
           @if (zeroCount()) { <p class="muted zeros">{{ zeroCount() }} {{ zeroCount() === 1 ? 'barangay' : 'barangays' }}: none</p> }
+          <p class="hkey" aria-hidden="true">@for (b of heatKey; track b; let i = $index) { <span [class]="'k b' + i"></span>{{ b }} }</p>
+          <p class="muted">Each tile shows its count; the colour is only the band.</p>
         }
       </app-overview-block>
 
-      <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()">
-        <app-donut caption="By type" unit="reports" [rows]="typeRows()" [fallback]="typeFallback()" />
-        <app-bar-list caption="By source" unit="reports" [rows]="sourceRows()" [note]="sourceNote()" />
+      <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" aside="In range">
+        @if (typeParts().length) {
+          <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="150" />
+          @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
+        } @else { <p class="muted">No reports of any type.</p> }
+        <h3 class="cap">By source</h3>
+        @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {
+          <app-segment-bar name="Incident reports by source" [segments]="sourceParts()" [height]="10" />
+          <app-legend [column]="true" [items]="sourceLegend()" />
+        }
       </app-overview-block>
       } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
       @if (rows()[2].show) {
       <app-overview-block heading="Evacuation centres" subject="Evacuation centre figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()" [wide]="true"
         caption="Approved centres in your access, fullest first · not filtered by incident type" emptyText="No centre has people checked in." [chips]="['Sample']"
-        footnote="Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved.">
+        [footnote]="centreFoot">
+        @if (centreHead().length) { <p class="sumrow">@for (x of centreHead(); track x) { <span>{{ x }}</span> }</p> }
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards">
-          <thead><tr><th>Centre</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th></tr></thead>
+          <thead><tr><th>Centre</th><th>Occupied · reserved</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th><th>Band</th></tr></thead>
           <tbody>@for (r of centreRows(); track r.id) {
-            <tr><td>{{ r.name }}</td><td data-label="Used" class="usedc">@if (r.pPct !== null) { <span class="occ" aria-hidden="true"><span class="fill" [style.width.%]="r.pPct"></span><span class="held" [style.left.%]="r.pPct" [style.width.%]="r.rPct"></span></span> }<b>{{ r.used }}</b></td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td></tr>
+            <tr><td>{{ r.name }}@if (r.barangay) { <span class="muted sub2">{{ r.barangay }}</span> }</td>
+              <td data-label="Occupied · reserved" class="usedc">@if (r.pPct !== null) { <span class="occ" aria-hidden="true" [style.--band]="r.band?.fill ?? 'var(--brand)'"><span class="fill" [style.width.%]="r.pPct"></span><span class="held" [style.left.%]="r.pPct" [style.width.%]="r.rPct"></span></span> }</td>
+              <td data-label="Used"><b>{{ r.used }}</b></td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td>
+              <td data-label="Band">@if (r.band; as b) { <span [class]="'pill ' + b.pill">{{ b.word }}</span> } @else { <span class="muted">Not recorded</span> }</td></tr>
           }</tbody>
         </table></div>
         @if (excludedLine()) { <p class="muted">{{ excludedLine() }}</p> }
@@ -86,31 +114,22 @@ const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone
       @if (rows()[3].show) {
       <app-overview-block heading="Evacuee flows" subject="Evacuee flow figures" [state]="flowState()" [source]="flows()" [error]="cen.error()" (retry)="cen.retry()"
         caption="People, by when each movement was recorded · not filtered by incident type" emptyText="No arrivals or check-outs in this range.">
+        @if (flowTotals(); as t) { <span head class="hx"><app-legend [items]="flowLegend" /><b class="net" [class.up]="t.net > 0" [class.down]="t.net < 0">Net {{ signed(t.net) }}</b></span> }
         @if (flowTotals(); as t) {
-          <app-trend-columns caption="Movements" [bucket]="flowSeries().bucket" [points]="flowSeries().a" [second]="flowSeries().b" [names]="flowNames" [table]="false" />
-          <dl class="kv">
-            <div><dt>Arrived</dt><dd>{{ t.arrived }}</dd></div><div><dt>Transfer in</dt><dd>{{ t.tin }}</dd></div>
-            <div><dt>Checked out</dt><dd>{{ t.out }}</dd></div><div><dt>Transfer out</dt><dd>{{ t.tout }}</dd></div>
-            <div><dt>Net</dt><dd><b>{{ t.net > 0 ? '+' : '' }}{{ t.net }}</b> people</dd></div>
-          </dl>
-          <details><summary class="muted">Show as a table</summary>
-            <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuee flows by day table; scroll sideways for every column"><table><thead><tr><th>Day</th><th>Arrived</th><th>Transfer in</th><th>Checked out</th><th>Transfer out</th><th>Net</th></tr></thead>
-              <tbody>@for (p of flowDays(); track p.start) { <tr><td>{{ day(p.start) }}</td><td>{{ p.arrived_people }}</td><td>{{ p.transfer_received_people }}</td><td>{{ p.checked_out_people }}</td><td>{{ p.transfer_departed_people }}</td><td>{{ net(p) }}</td></tr> }</tbody></table></div>
-          </details>
+          <app-diverging-columns name="Evacuee movements per day" [columns]="flowCols()" [upLayers]="flowUp" [downLayers]="flowDown" />
+          <p class="muted">Arrivals and transfers in sit above the line, check-outs and transfers out below; the label is the day's net change. Net {{ signed(t.net) }} in this range: {{ t.arrived }} arrived, {{ t.tin }} transferred in, {{ t.out }} checked out, {{ t.tout }} transferred out.</p>
         }
       </app-overview-block>
 
       <app-overview-block heading="Response times" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
         caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times"
-        footnote="Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the time to dispatch above.">
-        <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Response times table; scroll sideways for every column"><table class="as-cards">
-          <thead><tr><th>Step</th><th>Median</th><th>90% within</th><th>Cases</th></tr></thead>
-          <tbody>@for (s of steps(); track s.step) {
-            <tr><td>{{ s.label }}</td>
-              @if (s.median !== null) { <td data-label="Median">{{ s.median }}</td><td data-label="90% within">{{ s.p90 }}</td> } @else { <td colspan="2" data-label="Median" class="muted">Too few cases to measure</td> }
-              <td data-label="Cases">n={{ s.n }}</td></tr>
-          }</tbody>
-        </table></div>
+        footnote="Each row has its own scale. Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the time to dispatch above.">
+        <span head><app-legend [items]="timeLegend" /></span>
+        <dl class="kv stats">
+          <div><dt>Report to dispatch, median</dt><dd>{{ dispatchTile() }}</dd></div>
+          <div><dt>Cases with recorded times</dt><dd>{{ timedCases() }}</dd></div>
+        </dl>
+        <app-dumbbell [rows]="stepRows()" />
       </app-overview-block>
       } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
 
@@ -118,25 +137,26 @@ const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone
       <app-overview-block heading="Advisories" subject="Advisory figures" [state]="advState()" [source]="advManaged() ?? advLegacy()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
         caption="States as stored · not filtered by barangay or incident type" emptyText="No advisories in effect.">
         @if (am(); as a) {
-          <p class="cap">In effect now, by level</p>
+          <p class="big"><b>{{ a.in_effect_now }}</b> in effect now@if (al(); as o) {, plus {{ o.in_effect_now }} from the older app counted separately}</p>
           <ul class="levels">@for (l of levelRows(); track l.key) { <li [class]="'lv ' + l.tone"><b>{{ l.value }}</b><span>{{ l.label }}</span></li> }</ul>
-          <app-bar-list caption="Created in this range, by state" unit="advisories" [rows]="stateRows()" empty="None created in this range." />
-          <app-trend-columns caption="Published" [bucket]="a.published_trend.bucket" [points]="a.published_trend.points" />
-          <p class="muted">{{ plural(a.published_in_range ?? sumOf(a.published_trend.points), 'advisory', 'advisories') }} published in this range.</p>
-        }
-        @if (al(); as a) { <p class="line"><b>Older app:</b> {{ plural(a.in_effect_now, 'advisory', 'advisories') }} in effect, counted separately.</p> }
+          <ul class="chips" aria-label="Created in this range, by state">@for (s of stateChips(); track s.key) { <li class="pill plain tone-slate">{{ s.label }} {{ s.value }}</li> }</ul>
+          <p class="cap">Published per day, {{ rangeShort() }}</p>
+          <app-stacked-columns name="Advisories published per day" [columns]="publishedCols()" [layers]="publishedLayer" [grid]="false" [height]="120" highlight="none" [maxBar]="22" [noun]="['advisory', 'advisories']" />
+        } @else if (al(); as a) { <p class="line"><b>Older app:</b> {{ plural(a.in_effect_now, 'advisory', 'advisories') }} in effect, counted separately.</p> }
       </app-overview-block>
 
       <app-overview-block heading="Relief and stock" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
         caption="Releases, low stock and relief requests waiting for review · not filtered by incident type"
         emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
         <dl class="kv stats">
-          @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div><div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
+          @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
           @if (stk(); as s) { <div><dt>Lots below the low-stock line</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
+          @if (rel(); as r) { <div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
         </dl>
         @if (stk(); as s) {
           @if (s.items_low.length) {
-            <ul class="low">@for (i of s.items_low.slice(0, listMax()); track i.lot_id) { <li><b>{{ i.item }}</b> · {{ i.warehouse }} · {{ i.available ?? 'Not recorded' }} of a {{ i.line }} {{ i.unit_code }} line</li> }</ul>
+            <p class="cap">Below the low-stock line</p>
+            <ul class="low">@for (i of s.items_low.slice(0, listMax()); track i.lot_id) { <li><span>{{ i.item }} <span class="muted">· {{ i.warehouse }}</span></span><span class="oh"><b>{{ i.available ?? 'Not recorded' }}</b> on hand · line {{ i.line }} {{ i.unit_code }}</span></li> }</ul>
             @if (s.items_low.length > listMax()) { <p class="muted">{{ s.items_low.length - listMax() }} more on the stock page.</p> }
           }
         }
@@ -147,20 +167,30 @@ const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone
   styles: `
     :host { display: block; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
-    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); }
-    .tiles li { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); min-height: calc(var(--s-8) + var(--s-4) + var(--s-0)); padding: var(--s-2); border-radius: var(--r-tile); font-size: var(--fs-xs); line-height: 1.2; border: 1px solid var(--line); }
-    .tiles li b { font-size: var(--fs-lg); }
-    .tiles li span { overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { font-weight: 600; font-variant-numeric: tabular-nums; }
-    .b0 { background: var(--white); color: var(--muted); } .b1 { background: var(--brand-100); border-color: var(--brand-100); } .b2 { background: var(--brand-300); border-color: var(--brand-300); } .b3 { background: var(--brand); border-color: var(--brand); color: var(--white); }
+    .hx { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+    .linkish { background: none; border: 0; padding: 0; min-height: var(--ctl-sm); color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
+    .linkish:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .tiles li { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); min-height: calc(var(--s-8) + var(--s-4)); padding: var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.2; border: 1px solid transparent; }
+    .tiles li span { overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .b0 { background: var(--white); border-color: var(--line) !important; color: var(--text); } .b1 { background: var(--brand-100); } .b2 { background: var(--brand-300); color: var(--ink); }
+    .b3 { background: var(--brand); color: var(--white); } .b4 { background: var(--brand-800); color: var(--white); }
+    .hkey { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--fs-xs); color: var(--text); }
+    .hkey .k { width: 12px; height: 12px; border-radius: 3px; border: 1px solid transparent; margin-left: var(--s-1); }
     .zeros { display: none; }
+    @media (max-width: 760px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles li.zero { display: none; } .zeros { display: block; } }
-    .low { margin: 0; padding-left: var(--s-4); font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--s-1); } .low b { font-weight: 500; }
-    td { font-variant-numeric: tabular-nums; }
-    .usedc { min-width: 11rem; } .usedc b { font-weight: 600; }
-    .occ { position: relative; display: inline-block; vertical-align: middle; width: calc(100% - 3.5rem); max-width: 14rem; height: 10px; margin-right: var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
-    .occ .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--brand); }
-    .occ .held { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--brand) 0 3px, var(--brand-clear) 3px 6px); }
-    .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .low { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); display: flex; flex-direction: column; } .low li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); } .low b { font-weight: 600; color: var(--rose); }
+    td { font-variant-numeric: tabular-nums; } td b { font-weight: 600; } .sub2 { display: block; font-size: var(--fs-xs); }
+    .usedc { min-width: 11rem; }
+    .occ { position: relative; display: block; width: 100%; min-width: 8rem; height: 8px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
+    .occ .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--band); }
+    .occ .held { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--band) 0 3px, var(--white) 3px 6px); }
+    .sumrow { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); margin: 0; font-size: var(--fs-sm); color: var(--text); }
+    .cap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
+    .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .net { font-size: var(--fs-sm); font-weight: 600; } .net.up { color: var(--green); } .net.down { color: var(--rose); }
     .levels { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: var(--s-2); }
     .lv { display: flex; flex-direction: column; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-xs); }
     .lv b { font-size: var(--fs-2xl); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -323,11 +353,6 @@ export class SakunaOverview {
     const pts = (p: { start: string; count: number }[] | undefined) => (weekly ? toWeeks(p ?? []) : p ?? []);
     return { bucket: weekly ? ('week' as const) : bucket, a: pts(c?.points ?? (c ? [] : l?.points)), b: pts(l?.points), name: c ? 'App and staff (command) reports' : 'Older-app reports' };
   });
-  protected readonly phaseRows = computed(() => {
-    const p = this.c()?.by_phase ?? {};
-    const rows = PHASES.map((k) => ({ key: k, label: PHASE_LABELS[k], value: p[k] ?? 0 }));
-    return (p['legacy_closed'] ?? 0) > 0 ? [...rows, { key: 'legacy_closed', label: PHASE_LABELS['legacy_closed'], value: p['legacy_closed'] }] : rows;
-  });
   protected readonly legacyLine = computed(() => {
     const s = this.l()?.by_status ?? {};
     return ['New', 'Acknowledged', 'Closed'].map((k) => (s[k] ?? 0) + ' ' + k).join(' · ');
@@ -338,27 +363,11 @@ export class SakunaOverview {
     const f = this.ctl.filters(), names = f.barangay ? [f.barangay] : this.ctl.choices().names;
     const m = new Map<string, number>(names.map((n) => [n, 0]));
     for (const b of [...(this.c()?.by_barangay ?? []), ...(this.l()?.by_barangay ?? [])]) if (m.has(b.barangay)) m.set(b.barangay, m.get(b.barangay)! + b.count);
-    const max = Math.max(1, ...m.values());
-    return [...m.entries()].map(([name, count]) => ({ name, count, band: count ? Math.min(3, Math.ceil((count / max) * 3)) : 0 })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    // GF-05 (S-3): the board's absolute bins of counts (display bins, not LGU policy), in the board's order (by name).
+    return [...m.entries()].map(([name, count]) => ({ name, count, band: heatBand(count) })).sort((a, b) => a.name.localeCompare(b.name));
   });
   protected readonly zeroCount = computed(() => this.tiles().filter((t) => !t.count).length);
-  protected readonly typeRows = computed(() => {
-    const m: Record<string, number> = {};
-    for (const s of [this.c()?.by_type, this.l()?.by_type]) for (const [k, v] of Object.entries(s ?? {})) m[k] = (m[k] ?? 0) + v;
-    // Fixed order, so each type keeps its colour whatever its rank.
-    return Object.keys(INCIDENT_TYPE_LABELS).filter((k) => m[k]).map((k) => ({ key: k, label: INCIDENT_TYPE_LABELS[k], value: m[k] }))
-      .concat(Object.keys(m).filter((k) => !(k in INCIDENT_TYPE_LABELS) && m[k]).map((k) => ({ key: k, label: k, value: m[k] })));
-  });
-  protected readonly typeFallback = computed(() => this.typeRows().map((r) => r.label + ' ' + r.value).join(' · ') || 'No reports of any type.');
   protected readonly sourceNote = computed(() => (this.c() && this.l() ? '' : 'Not drawn: part of the whole is not in your access or not available, so the split would hide it.'));
-  protected readonly sourceRows = computed(() => {
-    const c = this.c(), l = this.l();
-    return [
-      { key: 'resident_app', label: 'Resident (app)', value: c?.by_source['resident_app'] ?? 0 },
-      { key: 'staff_intake', label: 'Staff', value: c?.by_source['staff_intake'] ?? 0 },
-      { key: 'older_app', label: 'Older app (incl. adopted)', value: (l?.total ?? 0) + (c?.by_source['legacy_adopted'] ?? 0) },
-    ];
-  });
   protected readonly centreRows = computed(() => {
     const m = figuresOf(this.managed()), roster = figuresOf(this.roster());
     const fam = new Map((roster?.by_centre ?? []).map((r) => [r.centre_id, r.present_families]));
@@ -366,7 +375,7 @@ export class SakunaOverview {
     return (m?.by_centre ?? []).map((r) => {
       const used = r.capacity ? (((r.present ?? 0) + (r.reserved ?? 0)) / r.capacity) * 100 : null;
       const pPct = r.capacity ? Math.min(100, ((r.present ?? 0) / r.capacity) * 100) : null, rPct = r.capacity && pPct !== null ? Math.min(100 - pPct, ((r.reserved ?? 0) / r.capacity) * 100) : 0;
-      return { id: r.centre_id, name: r.name, usedN: used ?? -1, used: used === null ? 'Not recorded' : Math.round(used) + '%', pPct, rPct, present: show(r.present), capacity: show(r.capacity), reserved: show(r.reserved),
+      return { id: r.centre_id, name: r.name, barangay: r.barangay ?? '', band: used === null ? null : occupancyBand(Math.round(used)), usedN: used ?? -1, used: used === null ? 'Not recorded' : Math.round(used) + '%', pPct, rPct, present: show(r.present), capacity: show(r.capacity), reserved: show(r.reserved),
         families: show(r.families_present ?? fam.get(r.centre_id)) };
     }).sort((a, b) => b.usedN - a.usedN || a.name.localeCompare(b.name)).slice(0, this.listMax());
   });
@@ -381,12 +390,8 @@ export class SakunaOverview {
   }
   protected readonly flowTotals = computed(() => { const f = figuresOf(this.flows()); return f ? this.totalsOf(f.points) : null; });
   protected readonly flowDays = computed(() => (figuresOf(this.flows())?.points ?? []).filter((p) => p.arrived_people + p.checked_out_people + p.transfer_departed_people + p.transfer_received_people > 0));
-  protected readonly steps = computed(() => (this.c()?.step_timings ?? []).map((s: StepTiming) => ({
-    step: s.step, label: STEP_LABELS[s.step] ?? s.step, n: s.n,
-    median: s.median_minutes === null || s.n < (this.c()?.step_timings_min_n ?? 5) ? null : duration(s.median_minutes), p90: duration(s.p90_minutes),
-  })));
   protected readonly levelRows = computed(() => LEVELS.map(([k, label]) => ({ key: k, label, value: this.am()?.in_effect_by_level?.[k] ?? 0, tone: LEVEL_TONE[k] })));
-  protected readonly stateRows = computed(() => barRows(this.am()?.by_state));
+
   protected readonly filteredOut = computed(() => filtered(this.cmd()) && filtered(this.leg()));
   /** UX-20: the desktop rows; a row whose every block is denied folds into one line. */
   protected readonly rows = computed(() => rowRuns([
@@ -397,6 +402,155 @@ export class SakunaOverview {
   ]));
   /** UX-19: one barangay reads by name. */
   protected readonly whereEmpty = computed(() => (this.tiles().length === 1 ? this.tiles()[0].name + ': no incident reported in this range.' : 'No barangay reported an incident in this range.'));
+  // ------------------------------------------------------------ GF-05 / GF-06 chart data
+  /** S-1: "View as table" in the trend's header, as on the board. */
+  readonly trendTable = signal(false);
+  protected readonly trendLayers = computed<Layer[]>(() => (this.trendPaired() ? [{ name: 'Command', tone: 'var(--brand)' }, { name: 'Older app', tone: 'var(--brand-300)' }] : [{ name: this.c() ? 'Command' : 'Older app', tone: 'var(--brand)' }]));
+  protected readonly trendLegend = computed<LegendItem[]>(() => this.trendLayers().map((l) => ({ label: l.name, tone: l.tone })));
+  protected readonly trendCols = computed<Column[]>(() => {
+    const t = this.trend(), b = new Map(t.b.map((p) => [p.start, p.count]));
+    return t.a.map((p) => ({ label: dayShort(p.start), parts: this.trendPaired() ? [p.count, b.get(p.start) ?? 0] : [p.count] }));
+  });
+  /** S-2: the command phases in order; Closed is the end of the line. */
+  protected readonly phaseSteps = computed(() => {
+    const p = this.c()?.by_phase ?? {};
+    const steps = PHASES.map((k) => ({ key: k, label: PHASE_LABELS[k], value: p[k] ?? 0, done: k === 'closed' }));
+    return (p['legacy_closed'] ?? 0) > 0 ? [...steps, { key: 'legacy_closed', label: PHASE_LABELS['legacy_closed'], value: p['legacy_closed'], done: true }] : steps;
+  });
+  protected readonly pipelineLine = computed(() => {
+    const s = this.phaseSteps(), open = s.filter((x) => !x.done), closed = s.filter((x) => x.done).reduce((n, x) => n + x.value, 0);
+    const n = open.reduce((m, x) => m + x.value, 0);
+    return plural(n, 'command case', 'command cases') + ' open (' + open.map((x) => x.value).join(' + ') + '), ' + formatCount(closed) + ' closed.';
+  });
+  protected readonly heatKey = HEAT_WORDS;
+  protected readonly whereAside = computed(() => (this.ctl.filters().barangay ? this.ctl.filters().barangay : this.ctl.choices().fixed ? 'Your barangays' : 'All ' + this.ctl.choices().names.length + ' barangays'));
+  /** S-4: fixed colours by type (SOS rose, Flooding brand, Rescue gold); another type in the top three takes blue; the rest are Other. */
+  private readonly typeCounts = computed(() => {
+    const m: Record<string, number> = {};
+    for (const s of [this.c()?.by_type, this.l()?.by_type]) for (const [k, v] of Object.entries(s ?? {})) m[k] = (m[k] ?? 0) + v;
+    return Object.entries(m).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  });
+  protected readonly typeParts = computed<Part[]>(() => {
+    const rows = this.typeCounts(), top = rows.length > 4 ? rows.slice(0, 3) : rows, rest = rows.length > 4 ? rows.slice(3) : [];
+    let spare = ['var(--processing)', 'var(--brand-300)', 'var(--slate)'];
+    const parts: Part[] = top.map(([k, v]) => { const fixed = TYPE_TONE[k]; const tone = fixed ?? spare[0]; if (!fixed) spare = spare.slice(1); return { key: k, label: INCIDENT_TYPE_LABELS[k] ?? k, value: v, tone }; });
+    if (rest.length) parts.push({ key: '_other', label: 'Other', value: rest.reduce((n, [, v]) => n + v, 0), tone: 'var(--slate)' });
+    return parts;
+  });
+  protected readonly otherLine = computed(() => {
+    const rows = this.typeCounts();
+    return rows.length > 4 ? 'Other: ' + rows.slice(3).map(([k, v]) => (INCIDENT_TYPE_LABELS[k] ?? k).toLowerCase() + ' ' + v).join(', ') + '.' : '';
+  });
+  /** S-5: the whole split by source, as one 100% bar; drawn only when every part of the whole is readable. */
+  private readonly sources = computed(() => {
+    const c = this.c(), l = this.l();
+    return [
+      { label: 'Resident app', value: c?.by_source['resident_app'] ?? 0, tone: 'var(--brand)' },
+      { label: 'Staff', value: c?.by_source['staff_intake'] ?? 0, tone: 'var(--brand-300)' },
+      { label: 'Older app (incl. adopted)', value: (l?.total ?? 0) + (c?.by_source['legacy_adopted'] ?? 0), tone: 'var(--slate)' },
+    ];
+  });
+  protected readonly sourceParts = computed(() => this.sources());
+  protected readonly sourceLegend = computed<LegendItem[]>(() => this.sources().map((x) => ({ label: x.label, tone: x.tone, value: formatCount(x.value) })));
+  /** S-6: the board's summary row over the centres table, and the bands' note (Q-67). */
+  protected readonly centreFoot = 'Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved. ' + OCCUPANCY_NOTE;
+  protected readonly centreHead = computed(() => {
+    const m = figuresOf(this.managed());
+    if (!m) return [];
+    return [
+      plural(m.reported_open_centres, 'centre open', 'centres open'),
+      m.present_people === null ? '' : formatCount(m.present_people) + ' present',
+      m.capacity_residual_people === null || m.approved_capacity_people === null ? '' : formatCount(m.capacity_residual_people) + ' places left of ' + formatCount(m.approved_capacity_people) + ' approved',
+    ].filter(Boolean);
+  });
+  /** S-7 */
+  protected readonly flowLegend: LegendItem[] = [{ label: 'Arrived', tone: 'var(--brand)' }, { label: 'Transfer in', tone: 'var(--brand-300)' }, { label: 'Checked out', tone: 'var(--gold-600)' }, { label: 'Transfer out', tone: 'var(--gold-300)' }];
+  protected readonly flowUp: Layer[] = [{ name: 'Arrived', tone: 'var(--brand)' }, { name: 'Transfer in', tone: 'var(--brand-300)' }];
+  protected readonly flowDown: Layer[] = [{ name: 'Checked out', tone: 'var(--gold-600)' }, { name: 'Transfer out', tone: 'var(--gold-300)' }];
+  protected readonly flowCols = computed(() => (figuresOf(this.flows())?.points ?? []).map((p) => ({ label: dayShort(p.start), up: [p.arrived_people, p.transfer_received_people], down: [p.checked_out_people, p.transfer_departed_people] })));
+  protected signed(n: number) { return n > 0 ? '+' + formatCount(n) : n < 0 ? '−' + formatCount(-n) : '0'; }
+  /** S-10: the board's tiles (report to responding waits for GF-24) and a dumbbell per step. */
+  protected readonly timeLegend: LegendItem[] = [{ label: 'Median', tone: 'var(--brand)', kind: 'dot' }, { label: '90th percentile', tone: 'var(--gold-600)', kind: 'ring' }];
+  private readonly dispatchT = computed(() => this.c()?.timings['to_first_dispatch'] as Timing | undefined);
+  protected readonly dispatchTile = computed(() => { const t = this.dispatchT(); return !t ? 'Not available' : t.n < 5 || t.median_minutes === null ? 'Too few cases' : duration(t.median_minutes); });
+  protected readonly timedCases = computed(() => { const t = this.dispatchT(); return t ? formatCount(t.n) : 'Not available'; });
+  protected readonly stepRows = computed(() => (this.c()?.step_timings ?? []).map((s: StepTiming) => {
+    const ok = s.median_minutes !== null && s.p90_minutes !== null && s.n >= (this.c()?.step_timings_min_n ?? 5);
+    return { label: STEP_LABELS[s.step] ?? s.step, median: ok ? s.median_minutes : null, p90: ok ? s.p90_minutes : null, medianText: ok ? duration(s.median_minutes!) : '', p90Text: ok ? duration(s.p90_minutes!) : '', n: 'n=' + s.n };
+  }));
+  /** S-9: the stored states as chips. */
+  protected readonly stateChips = computed(() => {
+    const a = this.am();
+    if (!a) return [];
+    const rows = barRows(a.by_state).filter((r) => r.value > 0);
+    return a.expired_published > 0 && !rows.some((r) => /expired/i.test(r.key)) ? [...rows, { key: 'expired_published', label: 'Expired', value: a.expired_published }] : rows;
+  });
+  protected readonly publishedLayer: Layer[] = [{ name: 'Published', tone: 'var(--brand)' }];
+  protected readonly publishedCols = computed<Column[]>(() => (this.am()?.published_trend.points ?? []).map((p) => ({ label: dayNumber(p.start), parts: [p.count] })));
+  protected readonly rangeShort = computed(() => rangeText(this.ctl.filters().from, this.ctl.filters().to));
+
+  // ------------------------------------------------------------ GF-03: section cards
+  private readonly hotlines = signal<{ total: number; shown: number; more: boolean } | null>(null);
+  private readonly apiClient = inject(ApiClient);
+  protected readonly sections = computed<SectionCard[]>(() => {
+    const me = this.access.current(), entries = sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', tabByKey('sakuna')!.subs);
+    return entries.map((e) => ({ key: e.key, title: e.label, icon: SECTION_ICON[e.key] ?? 'alert', path: e.path, ...this.cardFigures(e.key) }));
+  });
+  private cardFigures(key: string): Partial<SectionCard> {
+    const denied = { say: 'Not in your access' };
+    switch (key) {
+      case 'incident-reports': {
+        if (!readable(this.incState())) return this.incState() === 'denied' ? denied : {};
+        const a = this.kpis()[0], cols = this.trendCols().slice(-7), totals = cols.map((x) => x.parts.reduce((k, v) => k + v, 0)), n = totals.reduce((m, v) => m + v, 0);
+        return { value: a.value ?? '', say: a.value ? '' : a.say || 'Not available', sub: 'Active · ' + plural(n, 'report', 'reports') + ' in the last ' + cols.length + (this.trend().bucket === 'week' ? ' weeks' : ' days'), mini: { kind: 'columns', values: totals } };
+      }
+      case 'hotlines': {
+        const h = this.hotlines();
+        if (!h) return {};
+        return { value: (h.more ? 'At least ' : '') + formatCount(h.total), sub: h.shown === h.total ? 'All ' + formatCount(h.total) + ' numbers shown in the app' : formatCount(h.shown) + ' of ' + formatCount(h.total) + ' numbers shown in the app', mini: { kind: 'ring', share: h.total ? h.shown / h.total : 0 }, chips: ['Sample'] };
+      }
+      case 'evacuation-centres': {
+        const m = figuresOf(this.managed());
+        if (!m) return this.centreState() === 'denied' ? denied : {};
+        if (m.capacity_residual_people === null || m.approved_capacity_people === null) return { say: 'No approved capacity recorded', sub: plural(m.reported_open_centres, 'centre open', 'centres open') };
+        const used = m.approved_capacity_people ? ((m.present_people ?? 0) + (m.reserved_people ?? 0)) / m.approved_capacity_people : 0;
+        return { value: formatCount(m.capacity_residual_people), sub: 'Places left · ' + plural(m.reported_open_centres, 'centre open', 'centres open'), mini: { kind: 'progress', share: used, tone: 'var(--gold)' } };
+      }
+      case 'advisories-and-alerts': {
+        const am = this.am(), al = this.al();
+        if (!am && !al) return this.advState() === 'denied' ? denied : {};
+        const lv = (k: string) => (am?.in_effect_by_level?.[k] ?? 0) + (al?.in_effect_by_level?.[k] ?? 0);
+        return { value: formatCount((am?.in_effect_now ?? 0) + (al?.in_effect_now ?? 0)), sub: 'In effect · ' + lv('danger') + ' danger',
+          mini: { kind: 'segments', parts: [{ label: 'Danger', value: lv('danger'), tone: 'var(--rose)' }, { label: 'Warning', value: lv('warning'), tone: 'var(--gold)' }, { label: 'Info', value: lv('info'), tone: 'var(--processing)' }] } };
+      }
+      case 'relief-and-logistics': {
+        const r = this.rel(), st = this.stk();
+        if (!r && !st) return this.reliefState() === 'denied' ? denied : {};
+        const lows = (st?.items_low ?? []).map((i) => { const a = parseFloat(i.available ?? ''), l = parseFloat(i.line); return Number.isFinite(a) && l > 0 ? Math.min(100, (a / l) * 100) : 0; });
+        return { value: r && typeof r.pending_review === 'number' ? formatCount(r.pending_review) : '', say: r && typeof r.pending_review !== 'number' ? this.pendingReview(r) : '',
+          sub: [r ? 'Requests pending' : '', st ? plural(st.low_stock_lots, 'lot low', 'lots low') : ''].filter(Boolean).join(' · '), chips: ['Test stock'],
+          mini: lows.length ? { kind: 'columns', values: lows.slice(0, 7), highlight: 'none', tone: 'var(--rose)', max: 100 } : null };
+      }
+      case 'damage-and-needs': {
+        const d = figuresOf(sourceFrom(this.sum, (x) => x.damage));
+        if (!d) return {};
+        return { value: formatCount(d.barangays_assessed) + ' of ' + formatCount(d.barangays_in_scope), sub: 'Barangays have reported damage', mini: { kind: 'progress', share: d.barangays_in_scope ? d.barangays_assessed / d.barangays_in_scope : 0, tone: 'var(--gold)' } };
+      }
+      // S-s5, S-s8: the server doesn't count these yet (GF-26); the card opens the page, with no figure.
+      default: return {};
+    }
+  }
+  constructor() {
+    effect(() => {
+      const may = canOpenSub(this.access.current(), 'sakuna', 'hotlines') && this.access.mode !== 'local';
+      untracked(() => {
+        if (!may) { this.hotlines.set(null); return; }
+        this.apiClient.get<{ items: { shown?: boolean }[]; next_cursor?: string | null }>('/staff/hotlines').then(
+          (r) => this.hotlines.set(Array.isArray(r?.items) ? { total: r.items.length, shown: r.items.filter((x) => !!x.shown).length, more: !!r.next_cursor } : null), () => this.hotlines.set(null));
+      });
+    });
+  }
+
   /** UX-23: one line from the figures under the trend. */
   protected readonly trendLine = computed(() => {
     const t = this.trend(), m = new Map<string, number>();
@@ -404,16 +558,6 @@ export class SakunaOverview {
     return seriesLine([...m.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([start, count]) => ({ start, count })), ['report', 'reports'], t.bucket);
   });
   protected sumOf(points: { count: number }[]) { return points.reduce((n, p) => n + p.count, 0); }
-  protected readonly flowNames = ['Arrived and transferred in', 'Checked out and transferred out'];
-  /** UX-24: movements in and out per day (weekly on a phone over 31 days), never added together. */
-  protected readonly flowSeries = computed(() => {
-    const f = figuresOf(this.flows());
-    const pts = f?.points ?? [];
-    const a = pts.map((p) => ({ start: p.start, count: p.arrived_people + p.transfer_received_people }));
-    const b = pts.map((p) => ({ start: p.start, count: p.checked_out_people + p.transfer_departed_people }));
-    const weekly = this.phone() && (f?.bucket ?? 'day') === 'day' && daysIn(this.ctl.filters().from, this.ctl.filters().to) > 31;
-    return weekly ? { bucket: 'week' as const, a: toWeeks(a), b: toWeeks(b) } : { bucket: f?.bucket ?? ('day' as const), a, b };
-  });
   protected net(p: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }) {
     const n = p.arrived_people + p.transfer_received_people - p.checked_out_people - p.transfer_departed_people;
     return (n > 0 ? '+' : '') + n;
@@ -430,6 +574,5 @@ export class SakunaOverview {
     if (typeof r.pending_review === 'number') return formatCount(r.pending_review);
     return r.pending_review_reason === 'NOT_BY_BARANGAY' ? 'Not counted by barangay' : r.pending_review_reason === 'ANALYTICS_LOCAL_LIMIT' ? 'Too many to count; choose a shorter date range' : 'Not available';
   }
-  protected readonly tileNote = computed(() => (this.whereState() === 'ok' && this.tiles().length > 1 ? 'Each tile shows its count. Darker tiles have more reports, compared with the busiest barangay in this range.' : ''));
   protected readonly reliefLink = computed(() => (canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') ? { label: 'Open Relief & logistics', path: '/sakuna/relief-and-logistics' } : null));
 }

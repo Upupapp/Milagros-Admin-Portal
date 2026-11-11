@@ -104,14 +104,16 @@ describe('DB-13 Sakuna overview', () => {
     const { tile } = await render();
     // Not resolution.active (5, cases received in the range) nor New + Acknowledged in range (2); no change line.
     expect(tile('Active incidents')).toBe('Active incidents 7 Now · 4 command · 3 from the older app');
-    expect(tile('SOS in range')).toContain('6 App and staff reports ▲ Up 4 on the previous 7 days');
+    // GF-02: the board's badge (arrow and short change), with the words for screen readers and the tooltip.
+    expect(tile('SOS in range')).toContain('6 App and staff reports ↑ 4 Up 4 on the previous 7 days');
   });
 
   it('uses one dispatch definition, with n, and calls a faster median faster', async () => {
     const { tile, block } = await render();
-    expect(tile('Median time to dispatch')).toBe('Median time to dispatch 28 min Report to first dispatch · n=12 ▼ 6 min faster than the previous 7 days');
-    expect(tile('Median time to dispatch').match(/▼/)).toBeTruthy();
-    expect(block('Response times')).toContain('Received → Validated 40 min 3 h 10 min n=12');
+    expect(tile('Median time to dispatch')).toBe('Median time to dispatch 28 min Report to first dispatch · n=12 ↓ 6 min 6 min faster than the previous 7 days');
+    expect(tile('Median time to dispatch').match(/↓/)).toBeTruthy();
+    // GF-06 (S-10): a dumbbell per step, each on its own scale.
+    expect(block('Response times')).toContain('Received → Validated 40 min · p90 3 h 10 min n=12');
     expect(block('Response times')).toContain('Validated → Dispatched Too few cases to measure n=4');
   });
 
@@ -156,7 +158,7 @@ describe('DB-13 Sakuna overview', () => {
     const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, active_now: null, active_now_reason: 'ANALYTICS_LOCAL_LIMIT' } };
     const { tile, block } = await render({ incidents: { ...INCIDENTS, command: cmd } });
     expect(tile('Active incidents')).toBe('Active incidents Not available Too many active cases to count here now; 3 older-app reports are open now');
-    expect(block('Incident pipeline')).toContain('Phases of the cases received in this range');
+    expect(block('Incident pipeline')).toContain('Command phases');
   });
 
   it('QA2-06: a partial median with fewer than 5 cases says so; n is never drawn as the median', async () => {
@@ -176,7 +178,8 @@ describe('DB-13 Sakuna overview', () => {
 
   it('QA3-P01, UX-46: relief waiting for review shows even with no releases and no low stock', async () => {
     const { block } = await render({ summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, pending_review: 3, pending_review_reason: null }), stock: ok({ ...SUMMARY.stock.data, low_stock_lots: 0, items_low: [] }) } });
-    expect(block('Relief and stock')).toContain('Waiting for review 3 Releases in range 0');
+    expect(block('Relief and stock')).toContain('Waiting for review 3');
+    expect(block('Relief and stock')).toContain('Releases in range 0');
     const none = await (TestBed.resetTestingModule(), render({ summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, pending_review: 0, pending_review_reason: null }), stock: ok({ ...SUMMARY.stock.data, low_stock_lots: 0, items_low: [] }) } }));
     expect(none.block('Relief and stock')).toContain('No relief requests are waiting for review, no releases in this range and no stock below its low-stock line.');
   });
@@ -206,6 +209,7 @@ describe('DB-13 Sakuna overview', () => {
     const { el, block } = await render();
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Test data');
     expect(block('Relief and stock')).toContain('Test stock');
-    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse · 3.750 of a 4.000 kg line');
+    // GF-06 (S-11): the board's low-stock list: item, on hand, its line.
+    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.750 on hand · line 4.000 kg');
   });
 });
