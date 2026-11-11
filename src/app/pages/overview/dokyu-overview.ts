@@ -10,7 +10,7 @@ import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
 import { TrendColumns } from '../live/sakuna-charts';
 import { Heatmap, Histogram, Legend, LegendItem, RingGauge, dayShort } from './charts';
-import { readableData, seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
+import { readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { Band, CLOSE_WORKING_DAYS, pickupBand, targetBand } from './bands';
 import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
@@ -163,13 +163,13 @@ export class DokyuOverview {
     // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time moves to the Document services card.
     const waitReq = kpi('waitreq', 'Waiting requirements', this.queue(), { error: e, value: (d) => d.services.reduce((n, x) => n + x.open_with_flags, 0), sub: () => 'Residents asked for missing papers', link: l.queue?.('Waiting Requirements') ?? null });
     const s = seriesOf(a), live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
-    if (live(open)) { open.spark = sparkPoints(s, 'open'); open.change ??= weekAgoChange(s, ['open'], q?.open); }
-    if (live(released)) released.spark = sparkPoints(s, 'released');
-    if (live(mtr)) { mtr.spark = sparkPoints(s, 'mark_to_release'); mtr.change ??= weekAgoChange(s, ['mark_to_release'], figuresOf(this.pickup())?.waiting); }
+    if (live(open)) { withSpark(open, s, 'open'); open.change ??= weekAgoChange(s, ['open'], q?.open); }
+    if (live(released)) withSpark(released, s, 'released');
+    if (live(mtr)) { withSpark(mtr, s, 'mark_to_release'); mtr.change ??= weekAgoChange(s, ['mark_to_release'], figuresOf(this.pickup())?.waiting); }
     // The series is submitted to Released; drawn only when the card measures the same span.
-    if (live(turn) && !turn.say && !ready) turn.spark = sparkPoints(s, 'median_turnaround');
-    if (live(waitReq)) { waitReq.spark = sparkPoints(s, 'waiting_requirements'); waitReq.change ??= weekAgoChange(s, ['waiting_requirements'], q?.services.reduce((n, x) => n + x.open_with_flags, 0)); }
-    if (live(fees)) fees.spark = sparkPoints(s, 'fees');
+    if (live(turn) && !turn.say && !ready) withSpark(turn, s, 'median_turnaround');
+    if (live(waitReq)) { withSpark(waitReq, s, 'waiting_requirements'); waitReq.change ??= weekAgoChange(s, ['waiting_requirements'], q?.services.reduce((n, x) => n + x.open_with_flags, 0)); }
+    if (live(fees)) withSpark(fees, s, 'fees');
     return [open, released, mtr, turn, waitReq, fees];
   });
 

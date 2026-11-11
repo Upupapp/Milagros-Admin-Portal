@@ -189,7 +189,9 @@ describe('GF-30, GF-32 Dokyu board series (v0.9 §6)', () => {
     const { el, tile } = await render(DokyuOverview, reply);
     const open = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Open requests'))!;
     expect(open.querySelector('app-sparkline svg[role="img"]')).not.toBeNull();
-    expect(tile('Open requests')).toContain('↑ 8 Up 8 on 7 days ago');
+    expect(tile('Open requests')).toContain('↑ 8 Up 8 since 7 days ago');
+    // QA5-09: the sparkline's label carries its figures.
+    expect(open.querySelector('app-sparkline svg')?.getAttribute('aria-label')).toBe('Open requests, day by day: 12 on 5 Nov to 18 on 7 Nov, highest 18');
     const mtr = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Mark to Release'))!;
     expect(mtr.querySelector('app-sparkline svg')).toBeNull(); // no series sent: the slot stays empty
   });
@@ -207,6 +209,16 @@ describe('GF-30, GF-32 Dokyu board series (v0.9 §6)', () => {
     expect(b).toContain('Same day 2 0 0 2');
     expect(b).toContain('2 days 4 1 1 6');
     expect(b).toContain('7+ days 0 3 0 3');
+  });
+});
+
+describe('QA5-02 Tulong waiting for release', () => {
+  it('draws no line or change from a series on another measure (BE `waiting` is Mark to Release only)', async () => {
+    const waiting = ok({ card: 'T-k6', kind: 'end_of_day', unit: 'applications', basis: 'status_history', points: [{ date: '2026-11-10', value: 0 }, { date: '2026-11-11', value: 0 }], value_7d_ago: 0, value_30d_ago: null, null_reasons: [] });
+    const { el, tile } = await render(TulongOverview, { ...TULONG(), series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { waiting } } });
+    const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Waiting for release'))!;
+    expect(card.querySelector('app-sparkline svg')).toBeNull();
+    expect(tile('Waiting for release')).not.toContain('7 days ago');
   });
 });
 

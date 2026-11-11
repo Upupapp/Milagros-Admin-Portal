@@ -47,6 +47,10 @@ describe('GF-01 minis', () => {
     expect(r.el.querySelectorAll('path[fill="none"]').length).toBe(2); // split at the gap
     expect(r.el.querySelectorAll('circle').length).toBe(1);
     expect(r.aria()).toBe('Open, day by day');
+    // QA5-03: a known value between two gaps (a median between days with too few cases) is a dot, never dropped.
+    const lone = render(Sparkline, { points: [4, null, 5, null, 6], tone: 'var(--brand)', label: 'x' });
+    expect(lone.el.querySelectorAll('circle.lone').length).toBe(2);
+    expect(lone.el.querySelectorAll('circle').length).toBe(3);
     const e = render(Sparkline, { points: [] });
     expect(e.el.querySelector('svg')).toBeNull();
     expect(e.el.querySelector('.slot')).not.toBeNull();
@@ -56,6 +60,8 @@ describe('GF-01 minis', () => {
     const rects = Array.from(r.el.querySelectorAll('rect')) as unknown as SVGElement[];
     expect(rects.length).toBe(3);
     expect(rects.map((x) => (x as unknown as HTMLElement).style.fill)).toEqual(['var(--brand-300)', 'var(--brand-700)', 'var(--brand-300)']);
+    // QA5-13: a day with no figure is no column, not a 0.
+    expect(render(MiniColumns, { values: [2, null, 3] }).el.querySelectorAll('rect').length).toBe(2);
     const z = render(MiniColumns, { values: [0, 0, 0] });
     expect(z.el.querySelectorAll('rect').length).toBe(0);
     expect(z.el.querySelector('line')).not.toBeNull();
@@ -71,6 +77,10 @@ describe('GF-01 minis', () => {
     expect(g.text).toBe('70%');
     expect(g.aria()).toBe('Days reconciled: 21 of 30');
     expect(render(SemiGauge, { share: 0 }).el.querySelectorAll('path').length).toBe(1);
+    // QA5-12: nothing to measure draws the track only, with no percent.
+    const none = render(SemiGauge, { share: null, label: 'None to measure' });
+    expect(none.el.querySelectorAll('path').length).toBe(1);
+    expect(none.text).toBe('');
   });
   it('SegmentBar: one part per non-zero value with its label inside, the sentence and a hidden table', () => {
     const r = render(SegmentBar, { name: 'Waiting', inside: true, segments: [{ label: 'Today', value: 96, tone: 'var(--brand)' }, { label: '1 day', value: 104, tone: 'var(--gold)' }, { label: '2 days or more', value: 0, tone: 'var(--rose)' }] });

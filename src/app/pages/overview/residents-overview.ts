@@ -9,7 +9,7 @@ import { toneOf } from '../../core/ui';
 import { RouterLink } from '@angular/router';
 import { previous } from '../../core/sakuna-analytics-api';
 import { days, waitDays } from '../../core/service-analytics-api';
-import { seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
+import { seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { Funnel, LabelBars, Legend, LegendItem, LineChart, LineSeries, Lollipop, Pyramid, PyramidCell, Segment, SegmentBar, dayShort } from './charts';
 import { verifyBand } from './bands';
 import { SectionCard } from './section-cards';
@@ -116,6 +116,18 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
           @if (g.missing) { <p class="line"><b>{{ g.caption }}:</b> {{ g.missing }}</p> }
           @else { <h3 class="cap">{{ g.caption }}</h3><app-label-bars [name]="g.caption" [rows]="g.bars" [of]="g.total" /> }
         }
+        <!-- QA5-04 (R-6 part two, v0.9 GF-25): what was added in the range, one stacked bar per kind of record, never summed (UX-42). -->
+        @if (added().length) {
+          <h3 class="cap">Added in this range</h3>
+          @for (g of added(); track g.key) {
+            <div class="added"><span class="muted">{{ g.caption }}</span>
+              @if (g.missing) { <span class="line">{{ g.missing }}</span> } @else {
+                <app-segment-bar [name]="'Added in this range, ' + g.caption" [segments]="g.parts" [height]="10" />
+                <app-legend [items]="g.legend" />
+              }
+            </div>
+          }
+        }
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
@@ -136,6 +148,7 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
     .wl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
     .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); } .tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); }
     .cap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .added { display: flex; flex-direction: column; gap: var(--s-1); } .added .muted { font-size: var(--fs-xs); }
     details > summary { min-height: var(--ctl-sm); display: list-item; line-height: var(--ctl-sm); cursor: pointer; }
   `,
 })
@@ -216,12 +229,12 @@ export class ResidentsOverview {
     // GF-30: the board's cards in its order; R-k6 is resubmissions (sent back to the resident; reasons aren't recorded).
     const resub = kpi('resub', 'Resubmissions', this.ver(), { error: e, value: (d) => d.by_status['Resubmitted'] ?? 0, sub: () => 'Sent back to the resident, waiting again', link: l.queue });
     const s = seriesOf(a), live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
-    if (live(registered)) { const c = this.cumulative(); registered.spark = c.length > 1 ? c : null; }
-    if (live(waiting)) { waiting.spark = sparkPoints(s, 'waiting'); waiting.change ??= weekAgoChange(s, ['waiting'], v?.waiting); }
-    if (live(verified)) verified.spark = sparkPoints(s, 'verified');
-    if (live(claimed)) { claimed.spark = sparkPoints(s, 'claimed'); claimed.change ??= weekAgoChange(s, ['claimed'], figuresOf(this.ids())?.claimed); }
-    if (live(toVerify) && !toVerify.say) toVerify.spark = sparkPoints(s, 'median_to_verify');
-    if (live(resub)) { resub.spark = sparkPoints(s, 'resubmitted'); resub.change ??= weekAgoChange(s, ['resubmitted'], v?.by_status['Resubmitted'] ?? 0); }
+    if (live(registered)) { const c = this.cumulative(); registered.spark = c.length > 1 ? c : null; registered.sparkUnit = 'residents'; registered.sparkDates = (this.trend()?.points ?? []).map((p) => p.start); }
+    if (live(waiting)) { withSpark(waiting, s, 'waiting'); waiting.change ??= weekAgoChange(s, ['waiting'], v?.waiting); }
+    if (live(verified)) withSpark(verified, s, 'verified');
+    if (live(claimed)) { withSpark(claimed, s, 'claimed'); claimed.change ??= weekAgoChange(s, ['claimed'], figuresOf(this.ids())?.claimed); }
+    if (live(toVerify) && !toVerify.say) withSpark(toVerify, s, 'median_to_verify');
+    if (live(resub)) { withSpark(resub, s, 'resubmitted'); resub.change ??= weekAgoChange(s, ['resubmitted'], v?.by_status['Resubmitted'] ?? 0); }
     return [registered, waiting, verified, claimed, toVerify, resub];
   });
 
@@ -281,6 +294,19 @@ export class ResidentsOverview {
         total: g.rows.reduce((n, r) => n + (r.count ?? 0), 0),
         bars: g.rows.map((r, i) => { const tot = g.rows.reduce((n, x) => n + (x.count ?? 0), 0); return { key: r.channel, label: CHANNEL_WORDS[r.channel] ?? r.channel, value: r.count ?? 0, tone: ['var(--brand)', 'var(--brand-600)', 'var(--brand-300)', 'var(--slate)'][i] ?? 'var(--slate)', note: tot ? Math.round(((r.count ?? 0) / tot) * 100) + '%' : '0%' }; }),
       };
+    });
+  });
+  /** QA5-04: `channels.added_in_range` grouped by kind of record, in the stored words; a null count is said, never a 0. */
+  protected readonly added = computed(() => {
+    const c = figuresOf(this.chan()) as { added_in_range?: { group: string; channel: string; count: number | null }[]; groups?: { key: string; label: string }[] } | null;
+    const rows = c?.added_in_range ?? [];
+    if (!rows.length) return [];
+    const tones = ['var(--brand)', 'var(--brand-600)', 'var(--brand-300)', 'var(--slate)'];
+    return [...new Set(rows.map((r) => r.group))].map((key) => {
+      const rs = rows.filter((r) => r.group === key), caption = c?.groups?.find((g) => g.key === key)?.label ?? key;
+      const parts = rs.map((r, i) => ({ label: CHANNEL_WORDS[r.channel] ?? r.channel, value: r.count ?? 0, tone: tones[i] ?? 'var(--slate)' }));
+      return { key, caption, missing: rs.some((r) => r.count === null) ? 'Not available: too many household records to count here' : '',
+        parts, legend: parts.map((p) => ({ label: p.label, tone: p.tone, value: formatCount(p.value) })) };
     });
   });
   /** v0.8 (UX-41, QA3-P10): the server hides a table that would say nothing exact; its sentence is the page's and the export's. */

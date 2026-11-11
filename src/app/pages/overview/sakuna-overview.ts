@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { serverSummary } from '../../core/overview';
+import { reasonText, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
 import {
@@ -7,7 +7,7 @@ import {
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
 import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort } from './charts';
-import { seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
+import { seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { ApiClient } from '../../core/api-client';
@@ -337,12 +337,12 @@ export class SakunaOverview {
     const si = seriesOf(i), sc = seriesOf(this.cen.data()), sv = seriesOf(this.adv.data());
     const live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
     const commandOnly = !!c && (!l || (l.open_now ?? 0) === 0);
-    if (live(active) && commandOnly && cNow !== null) { active.spark = sparkPoints(si, 'active'); active.change ??= weekAgoChange(si, ['active'], cNow); }
-    if (live(sos)) sos.spark = sparkPoints(si, 'sos');
-    if (live(people)) { people.spark = sparkPoints(sc, 'present'); people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people); }
+    if (live(active) && commandOnly && cNow !== null) { withSpark(active, si, 'active'); active.change ??= weekAgoChange(si, ['active'], cNow); }
+    if (live(sos)) withSpark(sos, si, 'sos');
+    if (live(people)) { withSpark(people, sc, 'present'); people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people); }
     const advKeys = [am ? 'in_effect' : '', al ? 'legacy_in_effect' : ''].filter(Boolean);
-    if (live(inEffect) && advKeys.length) { inEffect.spark = sparkPoints(sv, ...advKeys); inEffect.change ??= weekAgoChange(sv, advKeys, (am?.in_effect_now ?? 0) + (al?.in_effect_now ?? 0)); }
-    if (live(dispatch) && !dispatch.say) dispatch.spark = sparkPoints(si, 'median_to_dispatch');
+    if (live(inEffect) && advKeys.length) { withSpark(inEffect, sv, ...advKeys); inEffect.change ??= weekAgoChange(sv, advKeys, (am?.in_effect_now ?? 0) + (al?.in_effect_now ?? 0)); }
+    if (live(dispatch) && !dispatch.say) withSpark(dispatch, si, 'median_to_dispatch');
     return [active, sos, people, capacity, inEffect, dispatch];
   });
 
@@ -509,6 +509,15 @@ export class SakunaOverview {
     const me = this.access.current(), entries = sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', tabByKey('sakuna')!.subs);
     return entries.map((e) => ({ key: e.key, title: e.label, icon: SECTION_ICON[e.key] ?? 'alert', path: e.path, ...this.cardFigures(e.key) }));
   });
+  /** QA5-07/08 (UX-05 on section cards): an unreadable source says why: its own reason, or "Not in your access". */
+  private cardReason(state: BlockState, src: Source<unknown> | null | undefined): Partial<SectionCard> {
+    if (state === 'loading') return {};
+    const own = (src?.reasons ?? []).filter((r) => r !== 'NO_ACCESS' && r !== 'NOT_IN_SCOPE');
+    if (state === 'denied') return own.length ? { say: 'Not shown', sub: own.map(reasonText).join('; ').replace(/^./, (c) => c.toUpperCase()) } : { say: 'Not in your access' };
+    if (state === 'unavailable') return { say: 'Not available', sub: own.map(reasonText).join('; ').replace(/^./, (c) => c.toUpperCase()) };
+    if (state === 'error') return { say: 'Could not load' };
+    return {};
+  }
   private cardFigures(key: string): Partial<SectionCard> {
     const denied = { say: 'Not in your access' };
     switch (key) {
@@ -524,7 +533,7 @@ export class SakunaOverview {
       }
       case 'evacuation-centres': {
         const m = figuresOf(this.managed());
-        if (!m) return this.centreState() === 'denied' ? denied : {};
+        if (!m) return this.cardReason(this.centreState(), this.managed());
         if (m.capacity_residual_people === null || m.approved_capacity_people === null) return { say: 'No approved capacity recorded', sub: plural(m.reported_open_centres, 'centre open', 'centres open') };
         const used = m.approved_capacity_people ? ((m.present_people ?? 0) + (m.reserved_people ?? 0)) / m.approved_capacity_people : 0;
         return { value: formatCount(m.capacity_residual_people), sub: 'Places left · ' + plural(m.reported_open_centres, 'centre open', 'centres open'), mini: { kind: 'progress', share: used, tone: 'var(--gold)' } };
@@ -545,19 +554,19 @@ export class SakunaOverview {
           mini: lows.length ? { kind: 'columns', values: lows.slice(0, 7), highlight: 'none', tone: 'var(--rose)', max: 100 } : null };
       }
       case 'damage-and-needs': {
-        const d = figuresOf(sourceFrom(this.sum, (x) => x.damage));
-        if (!d) return {};
+        const ds = sourceFrom(this.sum, (x) => x.damage), d = figuresOf(ds);
+        if (!d) return this.cardReason(stateFrom(this.sum, ds), ds);
         return { value: formatCount(d.barangays_assessed) + ' of ' + formatCount(d.barangays_in_scope), sub: 'Barangays have reported damage', mini: { kind: 'progress', share: d.barangays_in_scope ? d.barangays_assessed / d.barangays_in_scope : 0, tone: 'var(--gold)' } };
       }
       // GF-31 (v0.9 GF-26): barangays with a current preparedness assessment, and situation reports per day.
       case 'barangay-preparedness': {
-        const p = figuresOf(sourceFrom(this.sum, (x) => (x as { preparedness?: Source<{ barangays_in_scope: number; current: number }> }).preparedness));
-        if (!p) return {};
+        const ps = sourceFrom(this.sum, (x) => (x as { preparedness?: Source<{ barangays_in_scope: number; current: number }> }).preparedness), p = figuresOf(ps);
+        if (!p) return this.cardReason(stateFrom(this.sum, ps), ps);
         return { value: formatCount(p.current) + ' of ' + formatCount(p.barangays_in_scope), sub: 'Barangays assessed so far', mini: { kind: 'progress', share: p.barangays_in_scope ? p.current / p.barangays_in_scope : 0, tone: 'var(--brand)' } };
       }
       case 'reports-and-executive': {
-        const r = figuresOf(sourceFrom(this.sum, (x) => (x as { situation_reports?: Source<{ total: number; points: { start: string; count: number }[] }> }).situation_reports));
-        if (!r) return {};
+        const rs = sourceFrom(this.sum, (x) => (x as { situation_reports?: Source<{ total: number; points: { start: string; count: number }[] }> }).situation_reports), r = figuresOf(rs);
+        if (!r) return this.cardReason(stateFrom(this.sum, rs), rs);
         return { value: formatCount(r.total), sub: r.total === 1 ? 'Situation report in this range' : 'Situation reports in this range', mini: { kind: 'columns', values: r.points.slice(-7).map((x) => x.count), highlight: 'last' } };
       }
       default: return {};

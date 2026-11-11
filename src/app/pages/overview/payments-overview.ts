@@ -8,7 +8,7 @@ import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso, requestTone } from '../../core/services-api';
 import { Legend, LegendItem, PairedBars, SemiGauge, StackedArea, dayShort } from './charts';
-import { readableData, seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
+import { readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { SectionCard } from './section-cards';
 import { daysIn, shiftDay, rangeText } from '../../core/overview';
 import { OverviewBlock } from './overview-block';
@@ -73,7 +73,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
         @if (rc(); as x) {
           <div class="gauges">
             <figure><app-semi-gauge [share]="x.days_in_range ? x.days_reconciled / x.days_in_range : 0" tone="var(--green)" [label]="'Days reconciled: ' + x.days_reconciled + ' of ' + x.days_in_range" /><figcaption><b>Days reconciled</b><span class="muted">{{ x.days_reconciled }} of {{ x.days_in_range }} days</span></figcaption></figure>
-            <figure><app-semi-gauge [share]="matchedShare(x)" tone="var(--brand)" [label]="matchedLabel(x)" /><figcaption><b>Matched with the provider's records</b><span class="muted">{{ formatCount(x.matched) }} of {{ formatCount(x.matched + x.discrepancies) }} payments</span></figcaption></figure>
+            <figure><app-semi-gauge [share]="x.matched + x.discrepancies ? matchedShare(x) : null" tone="var(--brand)" [label]="matchedLabel(x)" /><figcaption><b>Matched with the provider's records</b><span class="muted">@if (x.matched + x.discrepancies) { {{ formatCount(x.matched) }} of {{ formatCount(x.matched + x.discrepancies) }} payments } @else { None to measure }</span></figcaption></figure>
             <figure class="disc"><b class="dn">{{ formatCount(x.discrepancies) }}</b><figcaption><b>{{ x.discrepancies === 1 ? 'Discrepancy' : 'Discrepancies' }}</b><span class="muted">{{ kinds(x.by_kind) }}</span></figcaption></figure>
           </div>
           <p class="muted">{{ x.days_reconciled }} of the {{ x.days_in_range }} days were reconciled with the payment provider; {{ plural(x.discrepancies, 'payment differs', 'payments differ') }}.</p>
@@ -194,10 +194,11 @@ export class PaymentsOverview {
       // the same basis as the Reconciliation gauge (no deposit step is stored, Q-20).
       this.matchedTile(l.recon),
     ];
-    const sr = seriesOf(a), keys = ['collected', 'payments', 'pending', 'failed_or_expired', 'e_wallet_share'];
-    out.forEach((k, i) => { if (i < keys.length && (k.state === 'ok' || k.state === 'partial') && !k.say) k.spark = sparkPoints(sr, keys[i]); });
+    // P-k6 (BE 854733d): the daily matched share is now on the card's own basis, matched ÷ (matched + discrepancies);
+    // a day not reconciled is a gap (NOT_RECONCILED).
+    const sr = seriesOf(a), keys = ['collected', 'payments', 'pending', 'failed_or_expired', 'e_wallet_share', 'matched_share'];
+    out.forEach((k, i) => { if (i < keys.length && (k.state === 'ok' || k.state === 'partial') && !k.say) withSpark(k, sr, keys[i]); });
     if (out[2].state === 'ok' || out[2].state === 'partial') out[2].change ??= weekAgoChange(sr, ['pending'], figuresOf(this.pend())?.pending);
-    // P-k6's sparkline is not drawn: the served daily share (matched ÷ collected) is not the card's basis (matched ÷ checked).
     return out;
   });
 
@@ -261,7 +262,7 @@ export class PaymentsOverview {
   }
   protected readonly plural = plural;
   protected readonly rangeAside = computed(() => this.ctl.rangeLine().replace(' (Manila)', ''));
-  protected matchedLabel(x: { matched: number; discrepancies: number }) { return "Matched with the provider's records: " + formatCount(x.matched) + ' of ' + formatCount(x.matched + x.discrepancies) + ' payments'; }
+  protected matchedLabel(x: { matched: number; discrepancies: number }) { return "Matched with the provider's records: " + (x.matched + x.discrepancies ? formatCount(x.matched) + ' of ' + formatCount(x.matched + x.discrepancies) + ' payments' : 'none to measure'); }
   protected matchedShare(x: { matched: number; discrepancies: number }) { const n = x.matched + x.discrepancies; return n ? x.matched / n : 0; }
   protected kinds(by: Record<string, number> | null | undefined) {
     const k = by ?? {};
@@ -299,7 +300,7 @@ export class PaymentsOverview {
       // GF-31 (P-s1): payments per day, the busiest day darker.
       const pp = sparkPoints(seriesOf(this.r.data()), 'payments');
       out.push({ key: 'tx', title: 'Transactions', icon: 'card', path: '/payments/transactions', value: c ? formatCount(c.payments) : '', say: !c && this.collectState() === 'denied' ? 'Not in your access' : '', sub: c ? 'Payments in this range' : '', chips: ['Test'],
-        mini: pp ? { kind: 'columns', values: pp.slice(-7).map((v) => v ?? 0) } : null });
+        mini: pp ? { kind: 'columns', values: pp.slice(-7) } : null });
     }
     // P-s2, Kim-approved substitute 2: the ring shows days reconciled with the provider, with the discrepancy count (no treasury step, Q-20).
     if (canOpenSub(me, 'payments', 'reconciliation')) {

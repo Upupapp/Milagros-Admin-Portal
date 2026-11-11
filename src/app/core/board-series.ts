@@ -1,4 +1,4 @@
-import { Change, CompareWords, ChangeKind, Source, changeInWords } from './overview';
+import { Change, CompareWords, ChangeKind, Kpi, Source, changeInWords } from './overview';
 
 /**
  * API-DASHBOARDS v0.9 §6 (GF-20 to GF-26): the `series` object on every overview reply, for the boards' sparklines and
@@ -54,11 +54,19 @@ export function sparkPoints(s: BoardSeries | null, ...keys: string[]): (number |
   });
   return out.some((v) => v !== null) ? out : null;
 }
+/** Puts a card's sparkline on a tile, with the unit and days its accessible label needs (QA5-09). */
+export function withSpark(k: Kpi, s: BoardSeries | null, ...keys: string[]): void {
+  const pts = sparkPoints(s, ...keys), first = keys.map((x) => cardSeries(s, x)).find((x) => !!x);
+  k.spark = pts;
+  k.sparkUnit = first?.unit;
+  k.sparkDates = first?.points.map((p) => p.date);
+}
+
 /** The keys of a sum that are readable (so a card can say which stores it adds). */
 export const readableKeys = (s: BoardSeries | null, ...keys: string[]) => keys.filter((k) => !!cardSeries(s, k));
 
 /** "vs 7 days ago" (GRAPH-FIDELITY §3): a point-in-time figure against itself at the end of the day 7 days back. */
-export const WEEK_AGO: CompareWords = { on: 'on 7 days ago', than: 'than 7 days ago', same: 'Same as 7 days ago' };
+export const WEEK_AGO: CompareWords = { on: 'since 7 days ago', than: 'than 7 days ago', same: 'Same as 7 days ago' };
 export function weekAgoChange(s: BoardSeries | null, keys: string[], current: number | null | undefined, kind: ChangeKind = 'count'): Change | null {
   const all = keys.map((k) => cardSeries(s, k));
   if (!all.length || all.some((x) => !x || x.kind !== 'end_of_day' || x.value_7d_ago === null)) return null;

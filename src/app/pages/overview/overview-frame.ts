@@ -4,12 +4,13 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
-  FIXED_SUMMARY, FOOTER_NOTE, Kpi, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem, rangeText,
+  FIXED_SUMMARY, FOOTER_NOTE, Kpi, medianDays, pesoWhole, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem, rangeText,
 } from '../../core/overview';
 import { refreshEvery } from '../live/live-refresh';
 import { PageFrame } from '../page-frame';
 import { Icon } from '../../core/ui';
 import { Sparkline } from './charts';
+import { duration } from '../../core/sakuna-analytics-api';
 import { SectionCard, SectionCards } from './section-cards';
 import { OverviewController, rangeWords } from './overview-controller';
 import { OverviewExport } from './overview-export';
@@ -129,7 +130,7 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
       @if (k.state === 'ok' || k.state === 'partial') {
         <span class="foot">
           @if (badge(k); as c) { <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> } @else { <span></span> }
-          <app-sparkline [points]="k.spark ?? []" [tone]="badge(k)?.fill ?? 'var(--brand)'" [label]="k.spark?.length ? k.label + ', day by day' : ''" />
+          <app-sparkline [points]="k.spark ?? []" [tone]="badge(k)?.fill ?? 'var(--brand)'" [label]="sparkLabel(k)" />
         </span>
       }
     </ng-template>
@@ -183,6 +184,18 @@ export class OverviewFrame {
    * is worse: incidents, waits, pending; green when more is better: released, verified, collected). The arrow and the
    * words say the direction, so nothing rests on the colour.
    */
+  /** QA5-09: "Open requests, day by day: 0 on 5 Nov to 2 on 11 Nov, highest 2; 3 days with no figure". */
+  protected sparkLabel(k: Kpi): string {
+    const p = k.spark ?? [], d = k.sparkDates ?? [];
+    const known = p.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v !== null);
+    if (!known.length) return '';
+    const u = k.sparkUnit ?? '', f = (n: number) => (u === 'centavos' ? pesoWhole(n) : u === 'percent' ? Math.round(n * 10) / 10 + '%' : u === 'minutes' ? duration(n)
+      : u === 'days' || u === 'working_days' ? medianDays(n).replace(/ days?$/, '') + (u === 'working_days' ? ' working days' : ' days') : n.toLocaleString('en-PH'));
+    const day = (i: number) => (d[i] ? ' on ' + new Date(d[i] + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+    const a = known[0], b = known[known.length - 1], gaps = p.length - known.length;
+    return k.label + ', day by day: ' + f(a.v) + day(a.i) + (known.length > 1 ? ' to ' + f(b.v) + day(b.i) : '') + ', highest ' + f(Math.max(...known.map((x) => x.v)))
+      + (gaps ? '; ' + gaps + (gaps === 1 ? ' day' : ' days') + ' with no figure' : '');
+  }
   protected badge(k: Kpi) {
     const c = k.change;
     if (!c) return null;

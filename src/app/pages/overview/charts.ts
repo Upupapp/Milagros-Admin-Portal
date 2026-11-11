@@ -136,6 +136,7 @@ export class Legend {
       <svg [attr.width]="w" [attr.height]="h" [attr.viewBox]="'0 0 ' + w + ' ' + h" [attr.role]="label() ? 'img' : null" [attr.aria-label]="label() || null" [attr.aria-hidden]="label() ? null : 'true'">
         @for (a of p.areas; track $index) { <path [attr.d]="a" [style.fill]="tone()" opacity="0.12" /> }
         @for (l of p.lines; track $index) { <path [attr.d]="l" fill="none" [style.stroke]="tone()" stroke-width="1.8" stroke-linejoin="round" /> }
+        @for (d of p.dots; track $index) { <circle [attr.cx]="d.x" [attr.cy]="d.y" r="2" [style.fill]="tone()" class="lone" /> }
         @if (p.end; as e) { <circle [attr.cx]="e.x" [attr.cy]="e.y" r="2.6" [style.fill]="tone()" /> }
       </svg>
     } @else { <span class="slot" aria-hidden="true"></span> }
@@ -158,8 +159,10 @@ export class Sparkline {
     const y = (v: number) => (hi === lo ? this.h / 2 : 5 + (1 - (v - lo) / span) * (this.h - 9));
     const segs = segments(xs, ys.map((v) => (v === null ? null : y(v))));
     const last = [...ys.keys()].reverse().find((i) => ys[i] !== null)!;
+    // QA5-03: a known value between two gaps (a median between days with too few cases) is a dot, never dropped.
     return {
-      lines: segs.map(pathOf),
+      dots: segs.filter((s) => s.length === 1 && s[0].x !== xs[last]).map((s) => s[0]),
+      lines: segs.filter((s) => s.length > 1).map(pathOf),
       areas: segs.filter((s) => s.length > 1).map((s) => pathOf(s) + ' L' + s[s.length - 1].x.toFixed(1) + ' ' + this.h + ' L' + s[0].x.toFixed(1) + ' ' + this.h + ' Z'),
       end: { x: xs[last], y: y(ys[last]!) },
     };
@@ -179,7 +182,8 @@ export class Sparkline {
 })
 export class MiniColumns {
   protected readonly h = 40;
-  readonly values = input<number[]>([]);
+  /** One value per column; null draws no column (a day with no figure is not a 0). */
+  readonly values = input<(number | null)[]>([]);
   /** 'peak' (the largest; ties go to the latest), 'last', or the indexes to highlight. */
   readonly highlight = input<'peak' | 'last' | 'none' | number[]>('peak');
   readonly tone = input('var(--brand-300)');
@@ -188,11 +192,11 @@ export class MiniColumns {
   readonly max = input<number | null>(null);
   protected readonly w = computed(() => 110);
   protected readonly bars = computed(() => {
-    const v = this.values(), n = Math.max(1, v.length), max = this.max() ?? Math.max(1, ...v);
+    const v = this.values(), n = Math.max(1, v.length), nums = v.map((x) => x ?? 0), max = this.max() ?? Math.max(1, ...nums);
     const step = this.w() / n, width = Math.max(2, step * 0.82), hl = this.highlight();
-    const peak = v.reduce((m, x, i) => (x >= v[m] ? i : m), 0);
-    const on = (i: number) => (hl === 'peak' ? i === peak && v[i] > 0 : hl === 'last' ? i === v.length - 1 : hl === 'none' ? false : hl.includes(i));
-    return v.map((x, i) => ({ x: +(i * step + (step - width) / 2).toFixed(1), width: +width.toFixed(1), height: +((Math.min(x, max) / max) * (this.h - 4)).toFixed(1), tone: on(i) ? this.highlightTone() : this.tone() }));
+    const peak = nums.reduce((m, x, i) => (x >= nums[m] ? i : m), 0);
+    const on = (i: number) => (hl === 'peak' ? i === peak && nums[i] > 0 : hl === 'last' ? i === v.length - 1 : hl === 'none' ? false : hl.includes(i));
+    return v.map((x, i) => ({ x: +(i * step + (step - width) / 2).toFixed(1), width: +width.toFixed(1), height: x === null ? 0 : +((Math.min(x, max) / max) * (this.h - 4)).toFixed(1), tone: on(i) ? this.highlightTone() : this.tone() }));
   });
 }
 
@@ -291,7 +295,7 @@ export class SemiGauge {
   readonly share = input<number | null>(0);
   readonly tone = input('var(--green)');
   readonly label = input('');
-  protected readonly text = computed(() => { const s = this.share(); return s === null ? '–' : Math.round(s * 100) + '%'; });
+  protected readonly text = computed(() => { const s = this.share(); return s === null ? '' : Math.round(s * 100) + '%'; });
   protected readonly arc = computed(() => {
     const s = this.share();
     if (s === null || !(s > 0)) return '';
@@ -915,13 +919,13 @@ export interface PyramidCell { min: number; max: number; display: string }
     :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
     .tot { display: flex; justify-content: space-between; margin: 0; font-size: var(--fs-xs); color: var(--muted); }
     .py { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); }
-    .py li { display: grid; grid-template-columns: 1fr 3.25rem 1fr; align-items: center; gap: var(--s-2); }
+    .py li { display: grid; grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1fr); align-items: center; gap: var(--s-2); }
     .side { display: flex; align-items: center; height: 22px; min-width: 0; } .side.l { justify-content: flex-end; }
     .bar, .ext { height: 100%; flex: none; } .side.l .bar { border-radius: 0 3px 3px 0; } .side.r .bar { border-radius: 3px 0 0 3px; }
     .side.l .ext { border-radius: 3px 0 0 3px; } .side.r .ext { border-radius: 0 3px 3px 0; }
     .side.l .bar:first-of-type:last-child, .side.l .ext + .bar { border-radius: 3px; }
     .lab { font-size: var(--fs-xs); color: var(--muted); padding: 0 var(--s-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .band { text-align: center; font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
+    .band { text-align: center; font-size: var(--fs-sm); color: var(--text); line-height: 1.2; overflow-wrap: break-word; }
   `,
 })
 export class Pyramid {

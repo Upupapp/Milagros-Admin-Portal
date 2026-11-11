@@ -9,7 +9,7 @@ import { previous } from '../../core/sakuna-analytics-api';
 import { peso } from '../../core/services-api';
 import { RouterLink } from '@angular/router';
 import { Legend, LegendItem, LineChart, LineSeries, Pictogram, Waffle, dayShort } from './charts';
-import { BudgetMonths, readableData, seriesOf, sparkPoints, weekAgoChange } from '../../core/board-series';
+import { BudgetMonths, readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { pickupBand } from './bands';
 import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
@@ -19,6 +19,8 @@ import { StageStrip } from './stage-strip';
 import { toneOf } from '../../core/ui';
 
 const MIN_N = 5;
+/** QA5-02: the series on the waiting card's own measure (Approved + Mark to Release), named by BE in API-DASHBOARDS §6.2. */
+const WAITING_SERIES = 'awaiting_release';
 /** The four outcome statuses of the decision bar (stored words, all in app_status.dart); the rest are one "Other" part. */
 const OUTCOMES: [string, string][] = [['Approved', 'var(--green)'], ['Waiting Requirements', 'var(--gold)'], ['Under Review', 'var(--slate)'], ['Rejected', 'var(--rose)']];
 const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', '4Ps Beneficiary'];
@@ -207,12 +209,14 @@ export class TulongOverview {
     }
     // GF-30: the board's order (open, decided, cash, budget used, median to decide, waiting) and each card's daily series.
     const s = seriesOf(a), live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
-    if (live(open)) { open.spark = sparkPoints(s, 'open'); open.change ??= weekAgoChange(s, ['open'], q?.open); }
-    if (live(decided)) decided.spark = sparkPoints(s, 'decided');
-    if (live(cash)) cash.spark = sparkPoints(s, 'cash');
-    if (live(budget)) { budget.spark = sparkPoints(s, 'budget_used'); budget.change ??= weekAgoChange(s, ['budget_used'], budget.value ? parseFloat(budget.value) : null, 'share'); }
-    if (live(decide) && !decide.say) decide.spark = sparkPoints(s, 'median_to_decide');
-    if (live(waiting)) { waiting.spark = sparkPoints(s, 'waiting'); waiting.change ??= weekAgoChange(s, ['waiting'], q ? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0) : null); }
+    if (live(open)) { withSpark(open, s, 'open'); open.change ??= weekAgoChange(s, ['open'], q?.open); }
+    if (live(decided)) withSpark(decided, s, 'decided');
+    if (live(cash)) withSpark(cash, s, 'cash');
+    if (live(budget)) { withSpark(budget, s, 'budget_used'); budget.change ??= weekAgoChange(s, ['budget_used'], budget.value ? parseFloat(budget.value) : null, 'share'); }
+    if (live(decide) && !decide.say) withSpark(decide, s, 'median_to_decide');
+    // QA5-02: the card counts Approved + Mark to Release; BE's `waiting` series is Mark to Release only, so it is not drawn
+    // under this card. The line and the change come from the series on the card's own measure once BE serves it.
+    if (live(waiting)) { withSpark(waiting, s, WAITING_SERIES); waiting.change ??= weekAgoChange(s, [WAITING_SERIES], q ? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0) : null); }
     return [open, decided, cash, budget, decide, waiting];
   });
 
@@ -345,7 +349,7 @@ export class TulongOverview {
     }
     if (canOpenSub(me, 'tulong', 'payouts')) {
       // GF-31 (T-s3): the waiting count at the end of each day, in rose as the board draws it.
-      const wpts = sparkPoints(seriesOf(this.r.data()), 'waiting');
+      const wpts = sparkPoints(seriesOf(this.r.data()), WAITING_SERIES);
       out.push({ mini: wpts ? { kind: 'spark', points: wpts, tone: 'var(--rose)' } : null, key: 'releases', title: 'Releases', icon: 'box', path: '/tulong/payouts', value: q ? formatCount(q.awaiting_release?.total ?? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0)) : '', say: q ? '' : denied, sub: q ? 'Approved or Mark to Release, not yet released' : '' });
     }
     return out;

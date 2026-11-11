@@ -25,7 +25,7 @@ describe('GF-30 board series', () => {
   });
   it('compares a point-in-time figure with itself 7 days ago, only for end-of-day series', () => {
     const s = S({ open: src(card([4, 6], 'end_of_day', 2)), released: src(card([1], 'per_day')) });
-    expect(weekAgoChange(s, ['open'], 6)).toMatchObject({ text: 'Up 4 on 7 days ago', arrow: '▲', short: '4' });
+    expect(weekAgoChange(s, ['open'], 6)).toMatchObject({ text: 'Up 4 since 7 days ago', arrow: '▲', short: '4' });
     expect(weekAgoChange(s, ['released'], 1)).toBeNull();
     expect(weekAgoChange(S({ open: src(card([4], 'end_of_day', null)) }), ['open'], 4)).toBeNull();
   });

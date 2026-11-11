@@ -117,7 +117,10 @@ describe('DB-13 Sakuna overview', () => {
     const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, timings: { to_first_dispatch: timing(12, 28), to_first_responding: timing(9, 41) } } };
     const { el, block } = await render({ incidents: { ...INCIDENTS, series, command: cmd, legacy: { ...INCIDENTS.legacy, data: { ...INCIDENTS.legacy.data, open_now: 0 } } } });
     const tile = (l: string) => Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
-    expect(tile('SOS in range').querySelector('app-sparkline svg')?.querySelectorAll('path[fill="none"]').length).toBe(2); // the null day is a gap
+    // The null day is a gap; each known day on its own is a dot (QA5-03), never joined across the gap.
+    const sos = tile('SOS in range').querySelector('app-sparkline svg')!;
+    expect(sos.querySelectorAll('path[fill="none"]').length).toBe(0);
+    expect(sos.querySelectorAll('circle').length).toBe(2);
     expect(tile('Active incidents').querySelector('app-sparkline svg')).not.toBeNull();
     expect(tile('Capacity left').querySelector('app-sparkline svg')).toBeNull();
     expect(block('Response times')).toContain('Report to responding, median 41 min');
@@ -140,6 +143,15 @@ describe('DB-13 Sakuna overview', () => {
     expect(text).toContain('Evacuation centres: no centre is assigned to you for readiness.');
     expect(text).not.toContain('1 more figure is not in your access.');
     expect(text).not.toContain('of 1,680 approved places');
+  });
+
+  it('QA5-07, QA5-08: a section card that cannot read its source says why, never a blank or a wrong reason', async () => {
+    const { el } = await render({ centres: { ...CENTRES, managed: denied('READINESS_CENTRE_UNASSIGNED') }, summary: new ApiError(403, 'NO_ACCESS', 'no') });
+    const card = (t: string) => Array.from(el.querySelectorAll('.card-s')).find((c) => c.querySelector('.t')?.textContent?.trim() === t)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    expect(card('Evacuation centres')).toMatch(/Not shown\s*No centre is assigned to you for readiness/);
+    expect(card('Barangay preparedness')).toContain('Not in your access');
+    expect(card('Reports & executive')).toContain('Not in your access');
+    expect(card('Damage & needs')).toContain('Not in your access');
   });
 
   it('lists centres fullest first with numbers only (no band words), and carries the Sample chip', async () => {

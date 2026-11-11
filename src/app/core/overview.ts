@@ -234,6 +234,9 @@ export interface Kpi {
   link?: { path: string; query?: Record<string, string> } | null;
   /** GF-02/GF-30: the figure's daily series for the card's sparkline; absent until the server sends one (never drawn from guesses). */
   spark?: (number | null)[] | null;
+  /** The series' unit ("centavos", "percent", "minutes", "days" …) and days, for the sparkline's label (QA5-09). */
+  sparkUnit?: string;
+  sparkDates?: string[];
 }
 
 /** A tile's state from its block's state: an empty block is a real 0. */

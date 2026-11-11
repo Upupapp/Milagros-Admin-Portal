@@ -246,6 +246,31 @@ describe('DB-33 Payments overview', () => {
     TestBed.resetTestingModule();
     const none = await render(PaymentsOverview, { ...PAYMENTS, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 0, matched: 0, discrepancies: 0, by_kind: {} }) });
     expect(none.tile("Matched with provider's records")).toBe("Matched with provider's records No days reconciled in this range");
+    // QA5-12: the gauge says there was nothing to measure, with no arc and no percent.
+    expect(none.block('Reconciliation')).toContain("Matched with the provider's records None to measure");
+    expect(none.el.querySelectorAll('app-semi-gauge')[1]?.querySelectorAll('path').length).toBe(1);
+  });
+
+  it('P-k6 (BE 854733d): the daily matched share on the card\u2019s basis, a day not reconciled a gap', async () => {
+    const pts = [{ date: '2026-11-09', value: 98, share: 98 }, { date: '2026-11-10', value: null, share: null }, { date: '2026-11-11', value: 100, share: 100 }];
+    const matched_share = ok({ card: 'P-k6', kind: 'share_per_day', unit: 'percent', basis: 'x', points: pts, value_7d_ago: null, value_30d_ago: null, null_reasons: ['NOT_RECONCILED'] });
+    const withRecon = { ...PAYMENTS, series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { matched_share } }, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 2, matched: 9, discrepancies: 1, by_kind: {} }) };
+    const { el } = await render(PaymentsOverview, withRecon);
+    const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
+    const svg = card.querySelector('app-sparkline svg')!;
+    expect(svg.getAttribute('aria-label')).toBe("Matched with provider's records, day by day: 98% on 9 Nov to 100% on 11 Nov, highest 100%; 1 day with no figure");
+    expect(svg.querySelectorAll('circle').length).toBe(2); // the lone first day is a dot, then the end dot
+  });
+
+  it('QA5-04 (R-6): "Added in this range" as one stacked bar per kind of record, never summed', async () => {
+    const ch = { ...RESIDENTS.channels.data, added_in_range: [{ group: 'resident_accounts', channel: 'app', count: 9 }, { group: 'staff_entered_people', channel: 'walk_in', count: 3 }, { group: 'staff_entered_people', channel: 'outreach', count: 1 }, { group: 'staff_entered_people', channel: 'not_recorded', count: 0 }] };
+    const { block, el } = await render(ResidentsOverview, { ...RESIDENTS, channels: ok(ch) });
+    const b = block('How residents registered');
+    expect(b).toContain('Added in this range Resident accounts · created in the app');
+    expect(b).toContain('Household members added by staff');
+    expect(el.querySelectorAll('.added app-segment-bar').length).toBe(2);
+    expect(b).toContain('Walk-in 3 Outreach 1 Not recorded 0');
+    expect(b).not.toContain('13');
   });
 
   it('a barangay-scoped treasurer sees reconciliation denied, in words', async () => {
