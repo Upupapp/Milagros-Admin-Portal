@@ -40,8 +40,7 @@
     </button>
     @if (model.context(); as c) {
       <p>
-        Actual user {{ c.actor_user_id }} / person {{ c.acting_person_id }} · cohort
-        {{ c.cohort_id }}. Actions: {{ c.actions.join(', ') }}.
+        Actions: {{ c.actions.join(', ') }}.
       </p>
       <label
         >Existing registered family<select
@@ -51,7 +50,7 @@
         >
           <option value="">Choose a current scoped registry</option>
           @for (f of model.choices(); track f.aggregate_id) {
-            <option [value]="f.aggregate_id">{{ f.label }} · registry v{{ f.version }}</option>
+            <option [value]="f.aggregate_id">{{ f.label }}</option>
           }
         </select></label
       >
@@ -82,7 +81,7 @@
     <section class="card">
       <h2>Recovery references remain retained</h2>
       <p>
-        Original {{ p.root.kind }} · {{ p.root.uuid }} · record {{ p.root.aggregate_id }}.
+        Original {{ w(p.root.kind) }}.
         {{ p.fences.length }} close actions are also kept. A new action cannot replace these references.
       </p>
       <p>
@@ -117,10 +116,7 @@
         <h2>A01 · Arrival for selected members</h2>
         <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
-          Family {{ f.aggregate.family_id }} · registry {{ f.aggregate.id }} v{{
-            f.aggregate.version
-          }}
-          · needs dependency {{ f.needs_revision }}. Revision 0 or missing support details mean unknown, not none. Last checked {{ f.server_time }}; this is a snapshot, not a guarantee that it is still current.
+          Missing support details mean unknown, not none. Last checked {{ when(f.server_time) }}; this is a snapshot, not a guarantee that it is still current.
         </p>
         <fieldset
           [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')"
@@ -132,12 +128,12 @@
                 type="checkbox"
                 [checked]="model.selected.includes(p.member_id)"
                 (change)="model.select(p.member_id, $any($event.target).checked)"
-              />{{ p.label }} · {{ p.member_id }}</label
+              />{{ p.label }}</label
             >
             <p>
-              Current selected-support fields: mobility {{ p.mobility }} / medical {{ p.medical }} /
-              assisted {{ p.assisted }}. Current committed state
-              {{ present(p.member_id)?.state ?? 'No current stay recorded' }}.
+              Current selected-support fields: mobility {{ w(p.mobility) }} / medical {{ w(p.medical) }} /
+              assisted {{ w(p.assisted) }}. Current committed state
+              {{ w(present(p.member_id)?.state) || 'No current stay recorded' }}.
             </p>
           }
         </fieldset>
@@ -150,9 +146,8 @@
             <option value="">Choose source</option>
             @for (s of f.sources; track s.source.id) {
               <option [value]="s.source.id">
-                {{ s.source.id }} v{{ s.source.version }} ·
-                {{ s.qualified ? 'Sample: qualified' : 'Unavailable/expired' }} · centre
-                {{ s.source.centre_id }}
+                Sample source {{ $index + 1 }} ·
+                {{ s.qualified ? 'Sample: qualified' : 'Unavailable/expired' }}
               </option>
             }
           </select></label
@@ -165,7 +160,7 @@
             <option value="">Choose a room</option>
             @for (r of model.source()?.source?.rooms ?? []; track r.room_id) {
               <option [value]="r.room_id">
-                {{ r.room_id }} · person limit {{ r.limit ?? 'Unknown' }} · mobility
+                Room {{ $index + 1 }} · person limit {{ r.limit ?? 'Unknown' }} · mobility
                 {{ r.mobility ?? 'Unknown' }} / medical {{ r.medical ?? 'Unknown' }} / assisted
                 {{ r.assisted ?? 'Unknown' }}
               </option>
@@ -180,12 +175,12 @@
         @if (model.source(); as s) {
           <h3>Sample source and starting count</h3>
           <p>
-            Source {{ s.source.id }} v{{ s.source.version }} · source check code · {{ (s.source_sha256 ?? '').slice(0, 8) }}.
+            Sample source · check code · {{ (s.source_sha256 ?? '').slice(0, 8) }}.
             Room AND shared limits apply; shared limit {{ s.source.limit ?? 'Unknown' }} people.
             Qualification {{ s.qualified ? 'Current (sample only)' : 'Unavailable' }}.
           </p>
           <p>
-            Current counter {{ s.counter.id }} v{{ s.counter.version }}:
+            Current count:
             {{ s.counter.present }} present people / {{ s.counter.present_families }} distinct
             families / {{ s.counter.reserved }} reserved. Baseline {{ s.counter.baseline }} was set for this sample group and is never guessed from missing records.
           </p>
@@ -223,8 +218,6 @@
         @if (model.draft(); as d) {
           <h3>Own current draft as of original-outcome read</h3>
           <p>
-            {{ d.id }} v{{ d.version }} · selection {{ d.selection_revision }} · record
-            {{ d.aggregate_version }} / counter {{ d.counter_version }}.
             {{ d.consumed_at ? 'Consumed' : 'Not consumed as of this read' }}. Recovered original
             confirmation never renews current validity.
           </p>
@@ -261,7 +254,7 @@
           </button>
           <p>
             Manual only; QR verification unavailable. Current original-outcome confirmation expiry
-            {{ d.confirmation?.expires_at ?? 'Not issued' }}. The confirmation lasts 120 seconds and does not reserve the room. Expiry and use are checked again when you record.
+            {{ when(d.confirmation?.expires_at) || 'Not issued' }}. The confirmation lasts 120 seconds and does not reserve the room. Expiry and use are checked again when you record.
           </p>
           <button
             (click)="command('arrive')"
@@ -276,7 +269,10 @@
         <p>
           Only recorded sample arrivals change presence and counts. A draft, confirmation, planning fit or unknown result is not a check-in.
         </p>
-        <pre>{{ json(f.aggregate.state.stays) }}</pre>
+        <details>
+          <summary>Technical details: recorded stays</summary>
+          <pre>{{ json(f.aggregate.state.stays) }}</pre>
+        </details>
         <details>
           <summary>Event history</summary>
           <pre>{{ json(f.events) }}</pre>
@@ -326,9 +322,9 @@
         </p>
         @if (model.knownOutcome(); as known) {
           <h4>Original receipt (cannot be edited)</h4>
-          <pre>{{ json(known.original) }}</pre>
+          <details><summary>Technical details: original receipt</summary><pre>{{ json(known.original) }}</pre></details>
           <h4>Current status at the time of this check</h4>
-          <pre>{{ json(known.current) }}</pre>
+          <details><summary>Technical details: current status</summary><pre>{{ json(known.current) }}</pre></details>
           <p>
             Current confirmation
             {{ known.current.confirmation_current ? 'Current as of this read' : 'Not current' }};
@@ -349,7 +345,7 @@
           <option value="">Choose a reference</option>
           @for (r of model.references(); track r.uuid) {
             <option [value]="r.uuid">
-              {{ r.kind }} · {{ r.uuid }} ·
+              {{ w(r.kind) }} · reference {{ $index + 1 }} ·
               {{ model.resolvedUuid(r.uuid) ? 'Original known' : 'Unresolved' }}
             </option>
           }
@@ -381,24 +377,24 @@
   }
   @for (o of model.outcomes(); track o.original.client_uuid) {
     <section class="card">
-      <h2>Original (can't be changed) {{ o.original.kind }} outcome</h2>
+      <h2>Original (can't be changed) {{ w(o.original.kind) }} outcome</h2>
       <p>
-        {{ o.original.client_uuid }} · {{ o.original.state }} · recorded
-        {{ o.original.recorded_at }}.
+        {{ w(o.original.state) }} · recorded
+        {{ when(o.original.recorded_at) }}.
         {{
           o.original.definitive_no_execution
             ? 'This action was not recorded. The actions it closed are separate.'
             : 'Original recorded result. Its current status is shown separately.'
         }}
       </p>
-      <pre>{{ json(o.original) }}</pre>
-      <h3>Current status as of {{ o.server_time }}</h3>
+      <details><summary>Technical details: original outcome</summary><pre>{{ json(o.original) }}</pre></details>
+      <h3>Current status as of {{ when(o.server_time) }}</h3>
       <p>
-        Current record version {{ o.current.aggregate_version }} · source current
-        {{ o.current.source_current }} · confirmation current {{ o.current.confirmation_current }}.
+        Source current
+        {{ o.current.source_current ? 'Yes' : 'No' }} · confirmation current {{ o.current.confirmation_current ? 'Yes' : 'No' }}.
         An old issued confirmation cannot be revived after edit, expiry or consumption.
       </p>
-      <pre>{{ json(o.current) }}</pre>
+      <details><summary>Technical details: current status</summary><pre>{{ json(o.current) }}</pre></details>
     </section>
   }
 </section>

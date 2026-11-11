@@ -9,6 +9,7 @@ import {ReliefReferencesPanel} from './relief-references';
 import {ReliefStockApi,InventoryContext,StockLot,LedgerEntry,StockOutcome,DeclareOpening,ReceiveStock,exactDecimalValid,exactDecimalEquivalent,stockLedgerLabel} from '../../core/relief-stock-api';
 import {OfficeAssignmentHint} from './office-access';
 import {revealAlert} from '../reveal-alert';
+import {plainKey,manilaDateTime} from '../../core/plain-words';
 
 type Input={quantity:string;source:string;provider:string;reason:string;occurred_at:string;confirmed:boolean};
 type Pending={schema:1;actor:string;lot:string;kind:'opening'|'receive';binding:{item_id:string;warehouse_id:string;unit_code:string;precision:number};body:DeclareOpening|ReceiveStock};
@@ -44,7 +45,7 @@ export class ReliefStockPage{
  private epoch=0;private controller:AbortController|null=null;private readonly host=inject<ElementRef<HTMLElement>>(ElementRef);private readonly injector=inject(Injector);
  /** After a refused save the person is correcting what they confirmed, so the confirmation stays (Final-QA L-3). */
  private keepConfirmed=false;
- readonly localTime=reliefLocalTime;
+ readonly localTime=reliefLocalTime;readonly plain=plainKey;readonly when=manilaDateTime;
  constructor(){effect(()=>{this.actor();this.canView();untracked(()=>this.reset());});inject(DestroyRef).onDestroy(()=>{this.epoch++;this.controller?.abort();});}
  link(view:string){return ['/sakuna/relief-and-logistics',view];}
  quantity(value:string|null){return value===null?'Unknown':value;}

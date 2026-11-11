@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {Component,DestroyRef,HostListener,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';import {ActivatedRoute,Router,RouterLink} from '@angular/router';import {toSignal} from '@angular/core/rxjs-interop';import {map} from 'rxjs';
 import {AccessService} from '../../core/access';import {API_CONFIG} from '../../core/api-config';import {loadApiSession} from '../../core/session';import {ApiError,describeError} from '../../core/api-client';
@@ -7,6 +8,7 @@ export type OriginalReference=OriginalTarget&{uuid:string;kind:'upload'|'attach'
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Component({selector:'app-live-centre-originals',imports:[FormsModule,RouterLink],templateUrl:'./centre-originals.html',styleUrls:['../original-evidence.css']})
 export class LiveCentreOriginals {
+ readonly w = plainKey; readonly when = manilaDateTime;
  readonly access=inject(AccessService);readonly api=inject(CentreOriginalsApi);readonly configs=inject(CentreConfigurationApi);private config=inject(API_CONFIG);private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
  readonly view=toSignal(this.route.paramMap.pipe(map(p=>p.get('view')??'originals')),{initialValue:'originals'});readonly query=toSignal(this.route.queryParamMap.pipe(map(p=>({centre:p.get('centre')??'',evidence:p.get('evidence')??''}))),{initialValue:{centre:'',evidence:''}});
  readonly tabs=[['originals','OE01 Originals'],['select','OE02 Select'],['transfer','OE03 Transfer & recovery'],['attach','OE04 Review & attach'],['download','OE05 Original access'],['history','OE06 History & unlink']];

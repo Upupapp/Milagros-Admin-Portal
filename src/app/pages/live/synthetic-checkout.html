@@ -63,10 +63,6 @@
       Read current checkout access
     </button>
     @if (model.context(); as c) {
-      <p class="identity">
-        Actual user {{ c.actor_user_id }} / person {{ c.acting_person_id }} · cohort
-        {{ c.cohort_id }}.
-      </p>
       <p>Current actions: {{ c.actions.join(', ') }}.</p>
       <label
         >Family<select
@@ -76,7 +72,7 @@
         >
           <option value="">Choose a current scoped family</option>
           @for (f of model.choices(); track f.aggregate_id) {
-            <option [value]="f.aggregate_id">{{ f.label }} · registry v{{ f.version }}</option>
+            <option [value]="f.aggregate_id">{{ f.label }}</option>
           }
         </select></label
       ><button
@@ -121,9 +117,8 @@
       </p>
       @for (ref of model.references(); track ref.uuid) {
         <div class="reference">
-          <strong>{{ ref.kind }}</strong
-          ><code>{{ ref.uuid }}</code
-          ><span>Record {{ ref.aggregate_id }}</span
+          <strong>{{ plain(ref.kind) }}</strong
+          ><details><summary>Receipt reference</summary><code>{{ ref.uuid }}</code></details
           ><span>{{
             model.resolvedUuid(ref.uuid) ? 'Own outcome known' : 'Outcome unresolved'
           }}</span>
@@ -153,25 +148,24 @@
           <p class="eyebrow">CURRENT RECORD</p>
           <h2>Family and recorded presence</h2>
         </div>
-        <span class="pill">Record v{{ f.aggregate.version }}</span>
       </div>
       <p class="muted identity">
-        Family {{ f.aggregate.family_id }} · current needs revision {{ f.needs_revision }} · checked {{ f.server_time }}. A missing or 0 revision means unknown, not no needs.
+        Checked {{ when(f.server_time) }}.
       </p>
       <div class="member-list">
         @for (member of f.members; track member.member_id) {
           <div class="member">
             <strong>{{ member.label }}</strong
-            ><span>{{ stay(member.member_id)?.state ?? 'No recorded present stay' }}</span
+            ><span>{{ plain(stay(member.member_id)?.state) || 'No recorded present stay' }}</span
             ><span class="identity">{{
-              stay(member.member_id)?.placement?.room_id ?? 'No current placement'
+              stay(member.member_id)?.placement ? roomLabel(stay(member.member_id)?.placement?.room_id) : 'No current placement'
             }}</span>
           </div>
         }
       </div>
       @for (s of f.sources; track s.source.id) {
         <div class="room">
-          <h3 class="identity">Recorded centre {{ s.source.centre_id }}</h3>
+          <h3 class="identity">Recorded centre {{ $index + 1 }}</h3>
           <div class="stats">
             <div>
               <strong>{{ s.counter.present }}</strong
@@ -187,12 +181,12 @@
             </div>
           </div>
           <p>
-            Current source counter v{{ s.counter.version }}. One member leaving does not remove the
+            One member leaving does not remove the
             family count while another remains in this centre.
           </p>
           @for (room of s.counter.rooms; track room.room_id) {
             <p class="identity">
-              Recorded room {{ room.room_id }}: {{ room.present }} people /
+              {{ roomLabel(room.room_id) }}: {{ room.present }} people /
               {{ room.present_families }} distinct families / {{ room.reserved }} reserved.
             </p>
           }
@@ -201,8 +195,7 @@
           }
           @if (s.policy; as policy) {
             <p class="identity">
-              Exit policy v{{ policy.version }} / trust{{ policy.trust_revision }} ·
-              {{ policy.purpose }} · {{ policy.effective }} to {{ policy.expires }} ·
+              Exit policy · {{ plain(policy.purpose) }} · {{ when(policy.effective) }} to {{ when(policy.expires) }} ·
               {{ policy.revoked ? 'Revoked' : 'Not revoked' }}.
             </p>
           } @else {
@@ -232,7 +225,7 @@
             <option value="">Choose a recorded source</option>
             @for (s of f.sources; track s.source.id) {
               <option [value]="s.source.id">
-                {{ s.source.centre_id }} · counter v{{ s.counter.version }}
+                Recorded centre {{ $index + 1 }}
               </option>
             }
           </select></label
@@ -247,7 +240,7 @@
               <option value="">Select one recorded room</option>
               @for (room of s.source.rooms; track room.room_id; let index = $index) {
                 <option [value]="room.room_id">
-                  Recorded room {{ index + 1 }} · {{ room.room_id }}
+                  Recorded room {{ index + 1 }}
                 </option>
               }
             </select></label
@@ -353,15 +346,11 @@
         <h2>Observe the exact saved selection</h2>
         @if (model.draft(); as d) {
           <p>
-            Own saved draft v{{ d.version }} / selection{{ d.selection_revision }} ·
-            {{ d.consumed_at ? 'Consumed' : 'Unconsumed' }} · saved policy trust{{
-              d.policy_trust_revision
-            }}
-            / current trust{{ model.source()?.policy?.trust_revision ?? 'Unavailable' }}.
+            Own saved draft · {{ d.consumed_at ? 'Consumed' : 'Unconsumed' }}.
           </p>
           @if (d.observation) {
             <p>
-              Original issuance expires {{ d.observation.expires_at }}. Current applicability:
+              Original issuance expires {{ when(d.observation.expires_at) }}. Current applicability:
               {{
                 model.observationCurrent()
                   ? 'Current exact observation'
@@ -484,26 +473,19 @@
   } @else if (model.latestCurrent(); as latest) {
     <section class="card">
       <h2>Own-outcome applicability at last explicit read</h2>
-      <p>Read at {{ latest.server_time }}. A later read may change these current values.</p>
+      <p>Read at {{ when(latest.server_time) }}. A later read may change these current values.</p>
       <p>
-        Record v{{ latest.current.aggregate_version }} · exit applicable{{
-          latest.current.exit_applicable
-        }}
-        · observation current{{ latest.current.observation_current }}.
+        Exit applicable: {{ latest.current.exit_applicable ? 'yes' : 'no' }} · observation current:
+        {{ latest.current.observation_current ? 'yes' : 'no' }}.
       </p>
       @if (latest.current.draft; as d) {
         <p>
-          Current own draft v{{ d.version }} / selection{{ d.selection_revision }} / policy trust{{
-            d.policy_trust_revision
-          }}
-          / {{ d.consumed_at ? 'Consumed' : 'Unconsumed' }}.
+          Current own draft · {{ d.consumed_at ? 'Consumed' : 'Unconsumed' }}.
         </p>
       }
       @if (latest.current.counter; as count) {
         <p>
-          {{ count.present }} people / {{ count.present_families }} distinct families / counter v{{
-            count.version
-          }}. Load the current family to see each member's state.
+          {{ count.present }} people / {{ count.present_families }} distinct families. Load the current family to see each member's state.
         </p>
       }
       @for (warning of latest.current.warnings; track warning) {

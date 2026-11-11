@@ -13,6 +13,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import { API_CONFIG } from '../../core/api-config';
 import { loadApiSession } from '../../core/session';
 import { describeError } from '../../core/api-client';
@@ -51,6 +52,11 @@ const ACTION: Record<ReviewKind, string> = {
   styleUrls: ['../original-evidence.css', '../authority-review.css', './centre-review.css'],
 })
 export class LiveCentreReview {
+  readonly w = plainKey;
+  readonly when = manilaDateTime;
+  reasons(list: string[]) {
+    return list.map(plainKey).join(', ');
+  }
   readonly access = inject(AccessService);
   readonly api = inject(CentreReviewApi);
   private configs = inject(CentreConfigurationApi);
@@ -784,7 +790,7 @@ export class LiveCentreReview {
       (this.policy()?.provenance?.id !== r.resource_id ||
         (this.policy()?.provenance?.version ?? 0) < (r.resource_version ?? 1))
     )
-      throw Error('Provenance receipt/current mismatch');
+      throw Error('The source record changed; reload and check it');
     this.receipt.set(r);
     if (this.resolve())
       this.notice.set(

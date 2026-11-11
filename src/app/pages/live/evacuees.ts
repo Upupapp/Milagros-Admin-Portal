@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {CentreSummary} from './centre-summary';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
@@ -21,6 +22,7 @@ const blankAid=():EvacAssistanceFields=>({kind:'',provider:'',occurred_at:'',fol
 const blankPreparation=():EvacPreparationFields=>({purpose:'arrival',member_ids:[],placement:null,transfer_id:null,destination:'',follow_up:''});
 @Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture,OfficeAssignmentHint,CentreSummary],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}']})
 export class LiveEvacuees {
+ readonly w = plainKey; readonly when = manilaDateTime;
  readonly access=inject(AccessService);private api=inject(EvacuationApi);
  /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
  readonly canOpenCentreDirectory=computed(()=>canOpenSub(this.access.current(),'sakuna','centre-profiles'));private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);

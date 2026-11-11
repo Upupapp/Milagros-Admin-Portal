@@ -549,7 +549,7 @@ export class AuthorityReviewExercise {
       )
         throw new ExerciseFailure(
           'invalid',
-          'Only bounded provenance draft fields are allowed; no designation or authority assignment.',
+          'Only the source fields of the draft can be changed; no designation or authority is assigned.',
         );
       this.draft = { ...clone(input), version: this.draft.version + 1 };
       this.event(

@@ -10,9 +10,11 @@ import {NormalTransferApi} from '../../core/normal-transfer-api';
 import {NormalTransferModel} from '../../core/normal-transfer-model';
 import {counterText,physicalStageText,transferStateText} from '../../core/normal-transfer-presentation';
 import type {Phase,Kind,TransferState} from '../../core/normal-transfer-types';
+import {plainKey} from '../../core/plain-words';
 
 @Component({selector:'app-normal-transfer',imports:[FormsModule,RouterLink,DatePipe],templateUrl:'./normal-transfer.html',styleUrl:'./normal-transfer.css'})
 export class NormalTransferPage {
+  readonly w=plainKey;
   readonly access=inject(AccessService);
   private readonly api=inject(NormalTransferApi);
   private readonly config=inject(API_CONFIG);

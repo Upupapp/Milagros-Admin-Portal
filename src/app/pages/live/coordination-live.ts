@@ -5,10 +5,16 @@ import {map} from 'rxjs';
 import {ActivatedRoute,RouterLink} from '@angular/router';
 import {AccessService,canOpenSub} from '../../core/access';
 import {ApiError,describeError} from '../../core/api-client';
+import {tabByKey} from '../../core/nav';
+import {plainKey, manilaDateTime} from '../../core/plain-words';
 import {CoordinationApi,CoordinationContact,CoordinationContext,CoordinationCatalogue,CoordinationAssignment,CoordinationScope,CoordinationData,CoordinationReceipt,CoordinationAudit,CoordinationHistory,CoordinationAvailability,PublicCoordinationContact,coordinationLeaseRemaining,emptyCoordinationScope,emptyCoordinationData} from '../../core/coordination-api';
 
 @Component({selector:'app-coordination-live',imports:[FormsModule,RouterLink],templateUrl:'./coordination-live.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
 export class LiveCoordinationPage{
+  /** QA9-02: tab names, sub-function names and keys in plain words. */
+  readonly w=plainKey; readonly when=manilaDateTime;
+  tabLabel(k:string){return tabByKey(k)?.label??plainKey(k);}
+  subLabel(l:string){return l.replace(/^Synthetic /,'Sample ');}
  readonly api=inject(CoordinationApi);readonly access=inject(AccessService);private route=inject(ActivatedRoute);private destroy=inject(DestroyRef);
  readonly view=this.route.snapshot.data['view'] as 'directory'|'verify'|'roles'|'matrix'|'audit';private routeId=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))),{initialValue:this.route.snapshot.paramMap.get('id')});get id(){return this.routeId();}
  readonly context=signal<CoordinationContext|null>(null);readonly rows=signal<CoordinationContact[]>([]);readonly next=signal<string|null>(null);readonly contact=signal<CoordinationContact|null>(null);readonly latest=signal<CoordinationContact|null>(null);readonly draft=signal<CoordinationData>(emptyCoordinationData());readonly catalogue=signal<CoordinationCatalogue|null>(null);readonly assignment=signal<CoordinationAssignment|null>(null);readonly latestAssignment=signal<CoordinationAssignment|null>(null);readonly scope=signal<CoordinationScope>(emptyCoordinationScope());readonly audit=signal<CoordinationAudit[]>([]);readonly auditNext=signal<string|null>(null);readonly receipt=signal<CoordinationReceipt|null>(null);

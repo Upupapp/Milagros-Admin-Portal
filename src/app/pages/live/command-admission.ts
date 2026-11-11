@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {Component,DestroyRef,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
@@ -9,6 +10,7 @@ import {formatPHT} from '../../core/command-review';
 
 @Component({selector:'app-command-admission',imports:[FormsModule,RouterLink],templateUrl:'./command-admission.html',styleUrls:['../vulnerability.css','../command.css','./command-admission.css']})
 export class CommandAdmissionPanel {
+ readonly w = plainKey; readonly when = manilaDateTime;
   readonly bundle=input.required<CommandBundle>();readonly locked=input(false);
   readonly command=output<AdmissionCommand>();readonly denied=output<unknown>();readonly reviewState=output<AdmissionReviewState|null>();
   private api=inject(CommandAdmissionApi);private access=inject(AccessService);

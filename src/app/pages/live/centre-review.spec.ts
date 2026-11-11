@@ -298,7 +298,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
       c = f.componentInstance;
     expect(c.manifest()).toBeNull();
     expect(c.canNew()).toBe(false);
-    expect(c.manifestError()).toContain('REVIEW_UNAVAILABLE');
+    expect(c.manifestError()).not.toContain('REVIEW_UNAVAILABLE');
     expect(api.command).not.toHaveBeenCalled();
   });
   it('source bootstrap is separate from provenance editing and reviewer self-appointment', async () => {

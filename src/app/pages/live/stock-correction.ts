@@ -7,6 +7,7 @@ import {ApiError, describeError} from '../../core/api-client';
 import {InventoryContext, LedgerEntry, ReliefStockApi, StockLot, exactDecimalEquivalent, exactDecimalValid, stockLedgerLabel} from '../../core/relief-stock-api';
 import {CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount} from '../../core/stock-correction-api';
 import {reliefLocalTime, reliefTimeFromPHT} from '../../core/relief-time';
+import {manilaDateTime} from '../../core/plain-words';
 
 type Input = {count: string; occurred: string; source: string; reason: string};
 type Pending = {schema: 1; actor: string; lot: string; body: CorrectStock; binding: {item: string; warehouse: string; unit: string; precision: number; before: string; held: string; quarantined: string}};
@@ -29,6 +30,7 @@ export function validCorrectionPending(value: unknown, actor: string): value is 
   styles: [':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,select,textarea{min-width:0;max-width:100%}p,code{overflow-wrap:anywhere}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}.balances strong{display:block}']
 })
 export class StockCorrectionPage {
+  readonly when = manilaDateTime;
   readonly stock = inject(ReliefStockApi); readonly api = inject(StockCorrectionApi); readonly access = inject(AccessService); private config = inject(API_CONFIG);
   readonly context = signal<InventoryContext | null>(null); readonly warehouse = signal(''); readonly item = signal(''); readonly lots = signal<StockLot[]>([]); readonly cursor = signal<string | null>(null);
   readonly selected = signal<StockLot | null>(null); readonly latest = signal<StockLot | null>(null); readonly input = signal(blank()); readonly review = signal(false);

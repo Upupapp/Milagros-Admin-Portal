@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -34,6 +35,7 @@ export class NormalArrivalPage {
   private async start(allowed:boolean){const epoch=++this.epoch;this.model.destroy();this.startError.set('');this.starting.set(false);this.clearAttestation();if(!this.enabled||!allowed)return;const id=this.params()?.get('id');if(!id)return;this.starting.set(true);
     try{const context=await this.api.context();if(epoch!==this.epoch)return;if(context.contract!=='S06-ARRIVAL-1'||context.actor.person_id!==this.access.current().id||!this.actual())throw Error('Arrival access does not match the current signed-in staff identity.');await this.model.connect(context.actor,id);}catch(e){if(epoch===this.epoch)this.startError.set(describeError(e));}finally{if(epoch===this.epoch)this.starting.set(false);}
   }
+  readonly w = plainKey; readonly when = manilaDateTime;
   clearAttestation(){this.manualSource.set('');this.physicallyPresent.set(false);this.arrivalReviewed.set(false);}
   chooseMember(id:string,checked:boolean){this.clearAttestation();this.model.chooseMember(id,checked);}
   chooseRoom(centre:string,room:string){this.clearAttestation();this.model.chooseRoom(centre,room);}

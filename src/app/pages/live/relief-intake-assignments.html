@@ -12,16 +12,16 @@
  }
  @if (model.conflict() && !model.pending()) {
   <section class="card stack"><h2>Review current assignments</h2><p>The previous selection is no longer ready to change. Load and review the current record first.</p><button class="btn" type="button" [disabled]="model.busy()" (click)="model.compare()">Load current records</button>
-  @if (model.comparison(); as current) {<p>Current account: {{current.target.label}} · {{current.target.active?'Active':'Turned off'}}.</p>@for(record of current.assignments;track record.id){<p>{{scopeLabel(record.scope)}} · {{record.active?'Active':'Revoked'}} · version {{record.version}}</p>}<button class="btn" type="button" [disabled]="model.busy()" (click)="model.adopt()">Use these records and choose again</button>}
+  @if (model.comparison(); as current) {<p>Current account: {{current.target.label}} · {{current.target.active?'Active':'Turned off'}}.</p>@for(record of current.assignments;track record.id){<p>{{scopeLabel(record.scope)}} · {{record.active?'Active':'Revoked'}}</p>}<button class="btn" type="button" [disabled]="model.busy()" (click)="model.adopt()">Use these records and choose again</button>}
   </section>
  }
  @if (model.control(); as control) {
   <section class="card stack"><div class="summary"><div><h2>{{control.target.label}}</h2><p>{{control.target.active?'Active account':'Account turned off'}}</p></div><p class="muted">Current as of {{control.server_time | date:'medium'}}</p></div>
    <p class="notice">This assignment allows intake review within its scope. The staff member still needs Relief View / Approve relief permissions and geographic access. Giving this assignment does not approve a request or change stock.</p>
    <h3>Recorded assignments</h3>
-   @for (record of control.assignments;track record.id) {<article class="entry"><h3>{{scopeLabel(record.scope)}}</h3><p>{{record.active?'Active':'Revoked'}} · version {{record.version}}</p><p class="muted">Recorded {{record.recorded_at | date:'medium'}}</p></article>} @empty {<p>No relief review assignments recorded.</p>}
+   @for (record of control.assignments;track record.id) {<article class="entry"><h3>{{scopeLabel(record.scope)}}</h3><p>{{record.active?'Active':'Revoked'}}</p><p class="muted">Recorded {{record.recorded_at | date:'medium'}}</p></article>} @empty {<p>No relief review assignments recorded.</p>}
    <label class="field">Review scope<select [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose a scope</option><option value="overall">Overall Tulong intake</option>@for (program of model.programs();track program.key) {<option [value]="'program:'+program.key">{{program.label}}</option>}</select></label>
-   @if (model.record(); as record) {<p>Selected assignment is {{record.active?'active':'revoked'}} at version {{record.version}}.</p>}
+   @if (model.record(); as record) {<p>Selected assignment is {{record.active?'active':'revoked'}}.</p>}
    @if (!control.target.active) {<p class="notice warning">This account is turned off. An existing assignment can be revoked; activation is unavailable.</p>}
    @for(reason of control.capabilities.grant.reasons;track $index){<p class="muted">Activation: {{reason.detail}}</p>}
    @for(reason of control.capabilities.revoke.reasons;track $index){<p class="muted">Revocation: {{reason.detail}}</p>}
@@ -29,7 +29,7 @@
    <div class="filters"><button class="btn primary" type="button" [disabled]="!reviewed()||!may('Grant')||!model.canActivate()" (click)="change(true)">Activate assignment</button><button class="btn danger" type="button" [disabled]="!reviewed()||!may('Revoke')||!model.canRevoke()" (click)="change(false)">Revoke assignment</button></div>
   </section>
  }
- @if (model.original(); as original) {<section class="card"><h2>Recorded change</h2><p>{{original.kind==='assign'?'Assignment activated':'Assignment revoked'}} · {{scopeLabel(original.assignment.scope)}} · recorded version {{original.assignment.version}}</p><p>{{original.recorded_at | date:'medium'}}</p><p class="muted">This is the result of the original action. Current assignments above may include later changes.</p><details><summary>Audit identifiers</summary><p>Actor: <code>{{original.acting_person_id}}</code></p><p>Action reference: <code>{{original.client_uuid}}</code></p></details></section>}
+ @if (model.original(); as original) {<section class="card"><h2>Recorded change</h2><p>{{original.kind==='assign'?'Assignment activated':'Assignment revoked'}} · {{scopeLabel(original.assignment.scope)}}</p><p>{{original.recorded_at | date:'medium'}}</p><p class="muted">This is the result of the original action. Current assignments above may include later changes.</p></section>}
  @if (model.busy()) {<p role="status">Loading verified records…</p>}
  @if (!model.control()&&!model.pending()&&!model.conflict()&&!model.busy()) {<button type="button" class="btn" (click)="refresh()">Reload assignment access</button>}
 }

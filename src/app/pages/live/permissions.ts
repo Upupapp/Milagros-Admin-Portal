@@ -6,6 +6,7 @@ import {API_CONFIG} from '../../core/api-config';
 import {ApiError,describeError} from '../../core/api-client';
 import {AdminPermissionsApi,PermissionCatalog,PermissionCatalogTab,PermissionUser,PermissionUserDetail,SavePermissionGrants} from '../../core/admin-permissions-api';
 import {GrantDraft,permissionDiff,catalogueUnknowns,changePermissionAction,changePermissionSub,changePermissionTab} from '../../core/permission-draft';
+import {plainKey,manilaDateTime} from '../../core/plain-words';
 
 type Pending={schema:1;actor:string;target_id:string;person_id:string;body:SavePermissionGrants};
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -18,7 +19,7 @@ export function validPermissionPending(v:unknown,actor:string):v is Pending{
 const empty=():GrantDraft=>({scope:[],tabs:{}});
 
 @Component({selector:'app-live-permissions',imports:[FormsModule,RouterLink],templateUrl:'./permissions.html',styleUrls:['../vulnerability.css','../centres.css'],styles:[`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s-2)}fieldset{min-width:0}input,select{max-width:100%;min-width:0}.scroll-x{overflow-x:auto}th,td{white-space:nowrap;vertical-align:top}table{min-width:720px;width:100%}.row-name{min-width:150px}.row-name,thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}#permission-functions{scroll-margin-top:calc(var(--ctl-xl) + var(--s-8))}code,li{overflow-wrap:anywhere}small{display:block}.change-list{max-height:20rem;overflow:auto}`]})
-export class LivePermissionsPage{
+export class LivePermissionsPage{readonly w=plainKey;readonly when=manilaDateTime;
  readonly api=inject(AdminPermissionsApi);readonly access=inject(AccessService);private config=inject(API_CONFIG);private route=inject(ActivatedRoute);private host=inject<ElementRef<HTMLElement>>(ElementRef);private injector=inject(Injector);
  readonly catalog=signal<PermissionCatalog|null>(null);readonly users=signal<PermissionUser[]>([]);readonly cursor=signal<string|null>(null);readonly target=signal<PermissionUserDetail|null>(null);readonly draft=signal<GrantDraft>(empty());readonly latest=signal<PermissionUserDetail|null>(null);readonly selectedTab=signal('');readonly pending=signal<Pending|null>(null);
  readonly busy=signal(false);readonly writing=signal(false);readonly conflict=signal(false);readonly requiresReadback=signal(false);readonly storageError=signal(false);readonly error=signal('');readonly notice=signal('');readonly savedVersion=signal<number|null>(null);

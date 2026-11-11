@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked,viewChildren} from '@angular/core';
 import {FormsModule,NgModel} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
@@ -18,9 +19,13 @@ export class LiveDamagePage {
  constructor(){effect(()=>{this.actor();this.id();untracked(()=>{this.clear();if(this.canView())void this.load();else this.busy.set(false);});});inject(DestroyRef).onDestroy(()=>{this.epoch++;this.controller?.abort();});}
  permission(action:string){return this.canView()&&can(this.access.current(),'sakuna','Damage & needs',action);}
  link(view:string,id?:string){return ['/sakuna/damage-and-needs',view,...(id?[id]:[])];}
- officeName(id:string){return this.context()?.offices.find(o=>o.id===id)?.name??id;}
- barangayName(id:string){return this.context()?.barangays.find(b=>b.id===id)?.name??id;}
- eventName(id:string){return this.events().find(e=>e.id===id)?.name??id;}
+ readonly w = plainKey; readonly when = manilaDateTime;
+ reasons(list:string[]){return list.map(plainKey).join(', ');}
+ familyNames(ids:string[]){return ids.map(id=>this.families().find(f=>f.id===id)?.name??'Family not in the loaded list').join(', ');}
+ assessmentLabel(id:string){return this.rows().find(r=>r.id===id)?.barangay??'';}
+ officeName(id:string){return this.context()?.offices.find(o=>o.id===id)?.name??'Office not in your list';}
+ barangayName(id:string){return this.context()?.barangays.find(b=>b.id===id)?.name??'Barangay not in your list';}
+ eventName(id:string){return this.events().find(e=>e.id===id)?.name??'Event not in the loaded list';}
  metadata(id:string){return this.bundle()?.evidence.find(e=>e.id===id)??this.metadataCache()[id]??null;}
  needKey(index:number){return this.needKeys[index]??String(index);}
  private clear(){this.epoch++;this.refs++;this.controller?.abort();this.controller=new AbortController();this.context.set(null);this.events.set([]);this.eventCursor.set(null);this.historyError.set('');this.referenceError.set('');this.needKeys=[];this.rows.set([]);this.cursor.set(null);this.eventId.set('');this.officeId.set('');this.barangayId.set('');this.bundle.set(null);this.draft.set(null);this.latest.set(null);this.aggregate.set(null);this.history.set([]);this.historyCursor.set(null);this.families.set([]);this.familyCursor.set(null);this.owners.set({});this.metadataCache.set({});this.uploads.set([]);this.inspected.set([]);this.unavailableFiles.set([]);this.digestRefreshRequired.set(false);this.conflict.set(false);this.requiresReload.set(false);this.error.set('');this.notice.set('');this.commandSource.set('');this.reason.set('');this.eventDraft.set({name:'',started_on:'',source:''});this.eventKey=crypto.randomUUID();this.clearChecks();this.busy.set(true);this.writing.set(false);this.uploading.set(false);this.referenceBusy.set(false);this.createKey=crypto.randomUUID();this.saveKey=crypto.randomUUID();this.rotateCommands();}

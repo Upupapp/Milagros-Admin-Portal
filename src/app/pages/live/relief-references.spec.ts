@@ -199,7 +199,7 @@ describe('ReliefReferencesPanel',()=>{
   const x=await setup();x.api.item.mockResolvedValue(item());
   await x.panel.edit('item',itemId);
   expect(x.panel.editing()?.record.version).toBe(2);expect(x.panel.draft().unit_code).toBe('kg');
-  expect(x.render()).toContain('Edit item · version 2');
+  expect(x.render()).toContain('Edit item');expect(x.render()).not.toContain('version 2');
   x.panel.set('name','Sample item renamed (synthetic)');
   x.api.editItem.mockRejectedValueOnce(new ApiError(0,'NETWORK','Offline'));
   await x.panel.save();

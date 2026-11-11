@@ -33,15 +33,14 @@
       </select></label
     >
     <p>
-      Person: {{ ctx()?.person_id || 'Unavailable' }} · user:
-      {{ ctx()?.user_id || 'Unavailable' }}. View-as, Super Admin, role names and acting as another
+      Only your own signed-in account is checked. View-as, Super Admin, role names and acting as another
       person do not count here.
     </p>
     <button (click)="refresh()" [disabled]="busy() || !online()">
       Refresh your access
     </button>
     <p>
-      System time: {{ ctx()?.server_time || 'Not verified' }}. These sample dates are not LGU
+      System time: {{ when(ctx()?.server_time) || 'Not verified' }}. These sample dates are not LGU
       schedules. Validity is checked again at every action.
     </p>
   </section>
@@ -76,7 +75,7 @@
   @if (pending(); as p) {
     <section class="card">
       <h2>Unresolved earlier action</h2>
-      <p>{{ p.kind }} · {{ p.uuid }}</p>
+      <p>{{ w(p.kind) }}</p>
       <p>
         An unknown, denied, conflict, unavailable or timed-out result does not prove the action did
         not run. Do not resend it or start a new one. Refresh your access, then recover the result.
@@ -109,7 +108,6 @@
     <section class="card">
       <h2>Current saved inputs</h2>
       <p>
-        Configuration {{ configuration() }}.
         {{
           policy()?.configured
             ? 'Sample policy is set up'
@@ -130,7 +128,7 @@
         >
           <option value="">Choose a case to check</option>
           @for (c of cases(); track c.id) {
-            <option [value]="c.id">{{ c.id }} · v{{ c.version }} · {{ c.state }}</option>
+            <option [value]="c.id">Case from {{ when(c.created_at) }} · {{ w(c.state) }}</option>
           }
         </select></label
       >
@@ -143,14 +141,13 @@
       @if (current(); as r) {
         <dl>
           <div>
-            <dt>Current case / version</dt>
-            <dd>{{ r.case.id }} / {{ r.case.version }} · {{ r.case.state }}</dd>
+            <dt>Current case</dt>
+            <dd>Case from {{ when(r.case.created_at) }} · {{ w(r.case.state) }}</dd>
           </div>
           <div>
-            <dt>Current deciding case / version</dt>
+            <dt>Current deciding case</dt>
             <dd>
-              {{ r.lineage?.current_case_id || 'No decision yet' }} /
-              {{ r.lineage?.version ?? 'Unavailable' }}
+              {{ r.lineage?.current_case_id ? (r.lineage?.current_case_id === r.case.id ? 'This case' : 'Another case') : 'No decision yet' }}
             </dd>
           </div>
           <div>
@@ -161,20 +158,20 @@
                   ? 'Sample administrative result is current. It gives no real authority.'
                   : 'Not administratively current'
               }}
-              · {{ r.applicability.reasons.join(', ') || 'No other reason given' }}
+              · {{ reasons(r.applicability.reasons) || 'No other reason given' }}
             </dd>
           </div>
           <div>
             <dt>Invalidation found at</dt>
             <dd>
-              {{ r.case.invalidated_at || 'No invalidation recorded' }} ·
-              {{ r.case.invalidation_reasons.join(', ') }}
+              {{ when(r.case.invalidated_at) || 'No invalidation recorded' }} ·
+              {{ reasons(r.case.invalidation_reasons) }}
             </dd>
           </div>
         </dl>
         <p>
-          Preparer {{ r.case.prepared_by }} / {{ r.case.prepared_person_id }} · original reason
-          {{ r.case.reason }}. Previous case {{ r.case.predecessor_id || 'None' }}.
+          Original reason {{ r.case.reason }}. Previous case
+          {{ r.case.predecessor_id ? 'Recorded' : 'None' }}.
         </p>
       }
     </section>
@@ -182,9 +179,7 @@
       <section class="card">
         <h2>Original receipt</h2>
         <p>
-          {{ r.kind }} · {{ r.client_uuid }} · {{ r.state }} · resource
-          {{ r.resource_id || 'None' }} / original version {{ r.resource_version ?? 'None' }} ·
-          {{ r.recorded_at }}.
+          {{ w(r.kind) }} · {{ w(r.state) }} · {{ when(r.recorded_at) }}.
         </p>
         <p>
           The current case and status can differ. Stopped without running:
@@ -224,8 +219,8 @@
           @if (policy()?.policy; as p) {
             <dl>
               <div>
-                <dt>Sample policy / version</dt>
-                <dd>{{ p.id }} / {{ p.version }} · {{ p.fixture_key }}</dd>
+                <dt>Sample policy</dt>
+                <dd>{{ w(p.fixture_key) }}</dd>
               </div>
               <div>
                 <dt>Purpose</dt>
@@ -237,13 +232,13 @@
               </div>
               <div>
                 <dt>Sample validity</dt>
-                <dd>{{ p.effective }} → {{ p.expires }} · revoked {{ p.revoked }}</dd>
+                <dd>{{ when(p.effective) }} → {{ when(p.expires) }} · revoked {{ p.revoked ? 'Yes' : 'No' }}</dd>
               </div>
               <div>
                 <dt>Required selected evidence</dt>
                 <dd>
-                  {{ p.required_evidence_ids.join(', ') }} · originals required
-                  {{ p.require_originals }}
+                  {{ p.required_evidence_ids.length }} evidence records · originals required
+                  {{ p.require_originals ? 'Yes' : 'No' }}
                 </dd>
               </div>
             </dl>
@@ -296,13 +291,12 @@
           </p>
           @for (d of policy()?.policy?.designations ?? []; track d.user_id) {
             <article>
-              <h3>Sample {{ d.role }}</h3>
-              <p>{{ d.user_id }} / person {{ d.person_id }}</p>
+              <h3>Sample {{ w(d.role) }}</h3>
               <p>
                 Purpose {{ d.purpose }} · qualification source {{ d.qualification_source }} /
                 version {{ d.qualification_revision }}.
               </p>
-              <p>{{ d.effective }} → {{ d.expires }} · revoked {{ d.revoked }}.</p>
+              <p>{{ when(d.effective) }} → {{ when(d.expires) }} · revoked {{ d.revoked ? 'Yes' : 'No' }}.</p>
             </article>
           }
           <p>
@@ -371,9 +365,7 @@
               · {{ d.reason }}
             </p>
             <p>
-              Decision {{ d.id }} / {{ d.version }} · case version decided
-              {{ d.case_version }} · reviewer {{ d.actor_user_id }} /
-              {{ d.acting_person_id }} · {{ d.recorded_at }}.
+              Decided {{ when(d.recorded_at) }}.
             </p>
             <details>
               <summary>Reviewer qualification and access at the time</summary>
@@ -455,10 +447,9 @@
           </button>
           @for (e of events(); track e.id) {
             <article>
-              <h3>Sample event · {{ e.action }}</h3>
+              <h3>Sample event · {{ w(e.action) }}</h3>
               <p>
-                {{ e.case_id || 'No case' }} · {{ e.reason }} · {{ e.actor_user_id }} /
-                {{ e.acting_person_id }} · {{ e.recorded_at }}
+                {{ e.reason }} · {{ when(e.recorded_at) }}
               </p>
               <details>
                 <summary>Case details as recorded, with all inputs</summary>

@@ -306,7 +306,7 @@ export class ReliefReferencesPanel{
   try{
    const record=await this.read(kind,id,this.controller?.signal);if(epoch!==this.epoch)return;
    this.key=null;this.kind.set(kind);this.editing.set({kind,record});this.draft.set(referenceDraftOf(kind,record));this.lock.set(null);this.conflictWith.set(null);this.invalid.set([]);this.saved.set(null);
-   this.notice.set('Editing '+referenceKindLabel[kind].toLowerCase()+' "'+record.name+'" at version '+record.version+'. Update "Details checked" if you checked the details again.');
+   this.notice.set('Editing '+referenceKindLabel[kind].toLowerCase()+' "'+record.name+'". Update "Details checked" if you checked the details again.');
   }catch(e){if(epoch===this.epoch)this.fail(describeError(e));}
   finally{if(epoch===this.epoch)this.busy.set(false);}
  }

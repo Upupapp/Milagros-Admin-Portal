@@ -28,7 +28,7 @@ describe('current consolidation refresh',()=>{
   let resolve!:(value:DamageAggregate)=>void;
   const api=TestBed.inject(DamageApi);api.aggregate=()=>new Promise(done=>resolve=done);
   page.aggregate.set(summary());const pending=page.loadAggregate();expect(page.aggregate()).toBeNull();expect(page.busy()).toBe(true);resolve({...summary(),unique_identified_people:3});await pending;expect(page.aggregate()?.unique_identified_people).toBe(3);
-  api.aggregate=async()=>{throw new ApiError(503,'UNAVAILABLE','Synthetic current read unavailable');};await page.loadAggregate();expect(page.aggregate()).toBeNull();expect(page.busy()).toBe(false);expect(page.error()).toContain('Try again in a moment.');
+  api.aggregate=async()=>{throw new ApiError(503,'UNAVAILABLE','Synthetic current read unavailable');};await page.loadAggregate();expect(page.aggregate()).toBeNull();expect(page.busy()).toBe(false);expect(page.error()).toContain('Synthetic current read unavailable');expect(page.error()).not.toContain('UNAVAILABLE)');
   api.aggregate=async()=>({...summary(),unique_identified_people:1});await page.loadAggregate();expect(page.aggregate()?.unique_identified_people).toBe(1);expect(page.error()).toBe('');
  });
  it('does not restore an old event summary or its failure after context changes',async()=>{

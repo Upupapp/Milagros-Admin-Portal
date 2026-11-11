@@ -6,10 +6,12 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { ReliefReviewApi, ReliefReviewDetail, ReliefReviewSummary, ReviewDisposition, StaffReliefReview } from '../../core/relief-review-api';
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 
 interface PendingReview { uuid: string; request_id: string; actor: string }
 @Component({ selector: 'app-relief-review', imports: [FormsModule, RouterLink], templateUrl: './relief-review.html', styleUrl: './relief-review.css' })
 export class ReliefReviewPage {
+  readonly w = plainKey; readonly when = manilaDateTime;
   readonly api = inject(ReliefReviewApi); readonly access = inject(AccessService);
   private config = inject(API_CONFIG); private route = inject(ActivatedRoute);
   private params = toSignal(this.route.paramMap); private host = inject<ElementRef<HTMLElement>>(ElementRef); private injector = inject(Injector);

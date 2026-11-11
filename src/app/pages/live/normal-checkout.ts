@@ -7,8 +7,10 @@ import {API_CONFIG} from '../../core/api-config';
 import {describeError} from '../../core/api-client';
 import {NormalCheckoutApi} from '../../core/normal-checkout-api';
 import {NormalCheckoutModel} from '../../core/normal-checkout-model';
+import {plainKey,manilaDateTime} from '../../core/plain-words';
 @Component({selector:'app-normal-checkout',imports:[FormsModule,RouterLink],templateUrl:'./normal-checkout.html',styleUrl:'./normal-checkout.css'})
 export class NormalCheckoutPage{
+ readonly w=plainKey;readonly when=manilaDateTime;
  readonly access=inject(AccessService);readonly api=inject(NormalCheckoutApi);private config=inject(API_CONFIG);private params=toSignal(inject(ActivatedRoute).paramMap);private epoch=0;
  readonly model=new NormalCheckoutModel(this.api,{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},this.config.baseUrl??'none');
  readonly enabled=this.config.mode==='api'&&!!this.config.baseUrl;readonly starting=signal(false);readonly startError=signal('');readonly manualSource=signal('');readonly physicalDeparture=signal(false);readonly finalReviewed=signal(false);readonly now=signal(Date.now());

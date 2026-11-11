@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked,viewChildren} from '@angular/core';
 import {FormsModule,NgModel} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
@@ -20,8 +21,11 @@ export class LiveExecutivePage{
  link(view:string){return ['/sakuna/reports-and-executive',view];}
  legacyProvenance(r:ExecutiveReport){return r.manifest.schema_version==='S09-1'?r.manifest.provenance:[];}
  aggregateProvenance(r:ExecutiveReport){return r.manifest.schema_version==='S09-2'?r.manifest.provenance:[];}
- officeName(id:string){return this.context()?.offices.find(o=>o.id===id)?.name||id;}
- barangayName(id:string){return this.context()?.barangays.find(b=>b.id===id)?.name||id;}
+ readonly w = plainKey; readonly when = manilaDateTime;
+ officeName(id:string){return this.context()?.offices.find(o=>o.id===id)?.name||'Office not in your list';}
+ officeNames(ids:string[]|null|undefined){return (ids??[]).map(id=>this.officeName(id)).join(', ');}
+ barangayNames(ids:string[]|null|undefined){return (ids??[]).map(id=>this.barangayName(id)).join(', ');}
+ barangayName(id:string){return this.context()?.barangays.find(b=>b.id===id)?.name||'Barangay not in your list';}
  private clearAttestation(){for(const m of this.models())if(String(m.name)==='completion-attested')m.control.setValue(false);this.completionAttested.set(false);this.closeKey=crypto.randomUUID();}
  private clear(){this.epoch++;this.listSequence++;this.controller?.abort();this.controller=new AbortController();this.context.set(null);this.params.set(initialParams());this.knowledgeMode.set('current');this.report.set(null);this.reports.set([]);this.cursor.set(null);this.comparison.set(null);this.comparisonId.set('');this.source.set(null);this.plans.set([]);this.planCursor.set(null);this.selectedPlan.set(null);this.plan.set(emptyExecutivePlan());this.planOffice.set('');this.planBarangay.set('');this.latest.set(null);this.history.set([]);this.historyCursor.set(null);this.completionEvidence.set('');this.clearAttestation();this.conflict.set(false);this.requiresReload.set(false);this.error.set('');this.notice.set('');this.busy.set(true);this.writing.set(false);this.generateKey=crypto.randomUUID();this.planKey=crypto.randomUUID();}
  private handle(error:unknown){if(error instanceof ApiError&&[401,403].includes(error.status)){this.clear();this.busy.set(false);this.error.set(describeError(error));return;}this.error.set(describeError(error));}

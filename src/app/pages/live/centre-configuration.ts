@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {Component,DestroyRef,HostListener,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';import {ActivatedRoute,Router,RouterLink} from '@angular/router';import {toSignal} from '@angular/core/rxjs-interop';import {map} from 'rxjs';
 import {AccessService} from '../../core/access';import {API_CONFIG} from '../../core/api-config';import {ApiError,describeError} from '../../core/api-client';import {loadApiSession} from '../../core/session';
@@ -8,6 +9,9 @@ type Pending={uuid:string;kind:CommandKind|'lookup';centre_id:string};
 @Component({selector:'app-live-centre-configuration',imports:[FormsModule,RouterLink,LiveConfigurationSummary],templateUrl:'./centre-configuration.html',styleUrls:['../centre-configuration.css']})
 export class LiveCentreConfiguration {
  readonly reasonLabel=configurationReason;
+ readonly w = plainKey; readonly when = manilaDateTime;
+ centreName(id:string){return this.centres().find(c=>c.id===id)?.name??'not in your current list';}
+ evidenceLabel(e:OEvidence){return e.private?.subject||plainKey(e.kind)+' evidence';}
  readonly access=inject(AccessService);readonly api=inject(CentreConfigurationApi);private config=inject(API_CONFIG);private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
  readonly view=toSignal(this.route.paramMap.pipe(map(p=>p.get('view')??'overview')),{initialValue:'overview'});readonly query=toSignal(this.route.queryParamMap.pipe(map(p=>p.get('centre')??'')),{initialValue:''});
  readonly context=signal<OContext|null>(null);readonly centres=signal<OCentre[]>([]);readonly offices=signal<OOffice[]>([]);readonly selected=signal('');readonly record=signal<OView|null>(null);readonly latest=signal<OView|null>(null);readonly history=signal<OHistory[]>([]);readonly receipt=signal<OReceipt|null>(null);readonly pending=signal<Pending|null>(null);readonly invalidRef=signal(false);readonly busy=signal(false);readonly dirty=signal(false);readonly conflict=signal(false);readonly notice=signal('');readonly errors=signal<string[]>([]);readonly online=signal(typeof navigator==='undefined'||navigator.onLine);readonly manual=signal('');readonly loadedActor=signal('');

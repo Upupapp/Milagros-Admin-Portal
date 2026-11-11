@@ -110,7 +110,9 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
   `,
   styles: [`
     .idcard { display: flex; flex-direction: column; gap: var(--s-3); max-width: 440px; padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); }
-    .idcard.dim { opacity: .65; }
+    /* QA9-07: a card that is not active is greyed, not faded, so its text keeps AA contrast. */
+    .idcard.dim { filter: grayscale(.85); }
+    .idcard .avatar.tone-brand { background: var(--brand-700); }
     .head { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--brand-200); } .head b { font-size: var(--fs-lg); font-weight: 600; color: var(--gold); }
     .mini { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-3); flex: 1; } .mini dt { font-size: var(--fs-xs); color: var(--brand-200); } .mini dd { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
     .qr { flex: none; display: flex; align-items: center; justify-content: center; width: var(--ctl-xl); height: var(--ctl-xl); border-radius: var(--r-md); background: var(--white); color: var(--brand-700); }

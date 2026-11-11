@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {Component,DestroyRef,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
@@ -11,6 +12,7 @@ interface ReviewRow {preview:ImportPreviewRow;fields:IntakeFields;decision:Impor
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Component({selector:'app-live-centre-imports',imports:[FormsModule,RouterLink],templateUrl:'./centre-imports.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0} input,textarea,select{max-width:100%}.import-id{overflow-wrap:anywhere}']})
 export class LiveCentreImports {
+ readonly w = plainKey; readonly when = manilaDateTime;
  readonly access=inject(AccessService);private api=inject(CentreImportsApi);private centres=inject(CentreProfilesApi);private destroy=inject(DestroyRef);
  readonly context=signal<CentreContext|null>(null);readonly rows=signal<ReviewRow[]>([]);readonly preview=signal<ImportPreview|null>(null);readonly csv=signal('');readonly fileName=signal('');readonly job=signal('');readonly recoveryJob=signal('');readonly results=signal<ImportResult[]>([]);readonly resultExpiry=signal('');readonly current=signal<ManagedCentre|null>(null);readonly busy=signal(false);readonly error=signal('');readonly notice=signal('');readonly confirmed=signal(false);readonly reconciled=signal(false);
  private generation=0;private fileGeneration=0;private controller=new AbortController();private elapsedStart=0;private previewLifetime=0;private nextCursor:string|null=null;private seenCursors=new Set<string>();

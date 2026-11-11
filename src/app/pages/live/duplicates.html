@@ -5,7 +5,7 @@
   @if (storageError()) { <p class="note warn" role="alert">Recovery information could not be read or saved. Decisions are disabled; no retained action is retried.</p> }
   @if (pending(); as p) {
     <section class="card stack" aria-label="Uncertain action recovery">
-      <h2>Review an earlier action</h2><p>A {{ p.action }} action may have been sent for this pair. It is not retried automatically.</p>
+      <h2>Review an earlier action</h2><p>A "{{ w(p.action) }}" action may have been sent for this pair. It is not retried automatically.</p>
       <button class="btn" type="button" [disabled]="reading() || writing()" (click)="readPending()">Read current record</button>
       @if (changedAfterPending()) { <p>A different current revision is available. It does not prove this action caused the change.</p><button class="btn" type="button" (click)="acknowledgeCurrent()">Acknowledge current state</button> }
       @else { <p>No later revision has been confirmed. Further decisions remain disabled. Ask an administrator to investigate if this persists.</p> }
@@ -20,18 +20,18 @@
     @if (loading()) { <p role="status">Loading flagged pairs…</p> }
     @if (total() !== null) { <p class="muted">{{ total() }} in this list · {{ items().length }} shown</p> }
     <p class="muted">Review opens the current record. Refresh pairs updates this list.</p>
-    <ul class="pair-list">@for (p of items(); track p.id) { <li><button type="button" class="btn" [disabled]="writing()" (click)="readDetail(p.id)">Review {{ p.ref }}</button><p>{{ p.barangay }} · {{ p.status }} · listed version {{ p.version }}</p></li> }</ul>
+    <ul class="pair-list">@for (p of items(); track p.id) { <li><button type="button" class="btn" [disabled]="writing()" (click)="readDetail(p.id)">Review {{ p.ref }}</button><p>{{ p.barangay }} · {{ w(p.status) }}</p></li> }</ul>
     @if (!loading() && total() === 0) { <p>No flagged pairs match this view.</p> }
     <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="10" [busy]="loading() || writing()" label="Pages of pairs" (prev)="loadList(false,true)" (next)="loadList(true)" />
   </section>
   @if (reading()) { <p class="card" role="status">Reading current account details…</p> }
   @if (detail(); as d) {
     <section class="card stack" aria-labelledby="pair-heading" [attr.aria-busy]="writing()">
-      <h2 id="pair-heading">{{ d.ref }} · {{ d.barangay }}</h2><p>{{ d.status }} · version {{ d.version }}@if (d.resolution) { · decision: {{ d.resolution }} }</p>
-      <p class="muted">Match rule: {{ d.match.rule }} · score {{ d.match.score }} · fields: {{ d.match.fields.join(', ') }}. Detected {{ date(d.detected_at) }} ({{ d.detected_by }}).</p>
+      <h2 id="pair-heading">{{ d.ref }} · {{ d.barangay }}</h2><p>{{ w(d.status) }}@if (d.resolution) { · decision: {{ w(d.resolution) }} }</p>
+      <p class="muted">Match rule: {{ w(d.match.rule) }} · score {{ d.match.score }} · fields: {{ d.match.fields.join(', ') }}. Detected {{ date(d.detected_at) }} ({{ w(d.detected_by) }}).</p>
       <p>Resident response: {{ d.citizen_response || 'No response recorded' }}</p>
       <div class="sides">@for (side of d.sides; track side.account_id; let index = $index) {
-        <section class="side stack"><h3>{{ index === 0 ? 'First account (kept for Same person)' : 'Second sign-up' }}</h3><strong>{{ side.name }}</strong><span>{{ side.resident_no }} · {{ human(side.kind) }}</span><p>Status: {{ side.status }} · {{ side.verified ? 'Verified' : 'Not verified' }} · {{ side.blocked ? 'Blocked from verification' : 'Not blocked' }}</p>
+        <section class="side stack"><h3>{{ index === 0 ? 'First account (kept for Same person)' : 'Second sign-up' }}</h3><strong>{{ side.name }}</strong><span>{{ side.resident_no }} · {{ human(side.kind) }}</span><p>Status: {{ w(side.status) }} · {{ side.verified ? 'Verified' : 'Not verified' }} · {{ side.blocked ? 'Blocked from verification' : 'Not blocked' }}</p>
           @if (canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident',side.account_id]">Open this account</a> }
           <dl>@for (field of side.fields; track $index; let fieldIndex = $index) { <dt>{{ fieldLabel(field[0]) }}</dt><dd [class.match]="d.same[fieldIndex]">{{ human(field[1]) || 'Not supplied' }}@if (d.same[fieldIndex]) { <span> (matches)</span> }</dd> }</dl>
         </section>

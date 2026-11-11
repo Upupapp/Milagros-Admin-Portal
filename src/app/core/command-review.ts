@@ -46,7 +46,7 @@ export function intakeErrors(i:CommandIncident):string[]{
  if(!['Citizen app','Barangay','Hotline','Responder','Walk-in'].includes(i.source)||!['SOS alert','Rescue request','Flooding','Medical emergency','Fire','Road incident','Other'].includes(i.category)||!SEVERITIES.includes(i.severity))e.push('Choose a valid report source, category and severity.');
  if(i.people!==null&&(!Number.isInteger(i.people)||i.people<0))e.push('Affected people must be a whole number of zero or more, or unknown.');
  if(i.households!==null&&(!Number.isInteger(i.households)||i.households<0))e.push('Reported households must be a whole number of zero or more, or unknown.');
- if(!['None','Household','Family'].includes(i.reportedRelation.kind)||(i.reportedRelation.kind!=='None'&&(!i.reportedRelation.id.trim()||!i.reportedRelation.source.trim())))e.push('A reported household/family reference requires an ID and provenance source; no lookup is performed.');
+ if(!['None','Household','Family'].includes(i.reportedRelation.kind)||(i.reportedRelation.kind!=='None'&&(!i.reportedRelation.id.trim()||!i.reportedRelation.source.trim())))e.push('A reported household or family reference needs an ID and its source; no lookup is made.');
  if(i.reportedRelation.kind==='None'&&(i.reportedRelation.id.trim()||i.reportedRelation.source.trim()))e.push('Clear the reported reference or choose its household/family kind.');
  if((i.latitude===null)!==(i.longitude===null))e.push('Supply both GPS coordinates, or leave both unknown.');
  if(i.latitude!==null&&(!Number.isFinite(i.latitude)||i.latitude < -90||i.latitude>90)||i.longitude!==null&&(!Number.isFinite(i.longitude)||i.longitude < -180||i.longitude>180))e.push('GPS latitude/longitude are outside valid bounds.');

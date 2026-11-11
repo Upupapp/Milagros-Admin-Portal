@@ -1,34 +1,28 @@
 import { Component, input } from '@angular/core';
 import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 @Component({
   selector: 'app-checkout-receipt',
   template: ` <section class="receipt" aria-label="Your original checkout record">
     <p class="eyebrow">YOUR ORIGINAL RECORD</p>
-    <h3>{{ outcome().original.kind }} · {{ outcome().original.state }}</h3>
-    <code>{{ outcome().original.client_uuid }}</code>
+    <h3>{{ w(outcome().original.kind) }} · {{ w(outcome().original.state) }}</h3>
     <p>
-      Recorded {{ outcome().original.recorded_at }}. This is the original result; current
+      Recorded {{ when(outcome().original.recorded_at) }}. This is the original result; current
       applicability is shown separately.
     </p>
     @if (outcome().original.result; as result) {
       @if (result.kind === 'checkout_draft') {
         @let d = result.draft;
         <p>
-          Original draft v{{ d.version }} / selection{{ d.selection_revision }} / policy trust{{
-            d.policy_trust_revision
-          }}. {{ d.consumed_at ? 'Consumed in this original' : 'Unconsumed in this original' }}.
+          Original draft. {{ d.consumed_at ? 'Consumed in this original' : 'Unconsumed in this original' }}.
         </p>
         <p>Original selected people: {{ labels(d.member_ids) }}.</p>
-        <p>
-          Recorded room {{ d.source_placement.room_id }} / centre
-          {{ d.source_placement.centre_id }}.
-        </p>
-        <p>Private destination ({{ d.destination.status }}): {{ d.destination.detail }}</p>
-        <p>Private follow-up ({{ d.follow_up.status }}): {{ d.follow_up.detail }}</p>
+        <p>Private destination ({{ w(d.destination.status) }}): {{ d.destination.detail }}</p>
+        <p>Private follow-up ({{ w(d.follow_up.status) }}): {{ d.follow_up.detail }}</p>
         @if (d.observation; as o) {
           <p>
             Original departure observation issued for this saved selection; expires
-            {{ o.expires_at }}. Private observation source: {{ o.manual_source }}.
+            {{ when(o.expires_at) }}. Private observation source: {{ o.manual_source }}.
           </p>
           <p>
             Original issuance does not prove that this observation remains current or unconsumed.
@@ -38,13 +32,9 @@ import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
       @if (result.kind === 'checkout') {
         <p>Selected people recorded departed: {{ labels(result.member_ids) }}.</p>
         <p>
-          Former recorded room {{ result.source_placement.room_id }} / centre
-          {{ result.source_placement.centre_id }}.
-        </p>
-        <p>
           At this commit: {{ result.counter.present }} people /
           {{ result.counter.present_families }} distinct families /
-          {{ result.counter.reserved }} reserved; counter v{{ result.counter.version }}, record v{{ result.aggregate_version }}.
+          {{ result.counter.reserved }} reserved.
         </p>
         <p>
           Current family readback separately shows selected departed and unselected present people.
@@ -53,17 +43,16 @@ import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
       }
       @if (result.kind === 'checkout_fence') {
         <p>
-          Named target {{ result.target_kind }}: <code>{{ result.target_uuid }}</code
-          >.
+          Named target: {{ w(result.target_kind) }}.
         </p>
         <p>
-          Target settlement: {{ result.settlement }}. This original fence settles its named target
+          Target settlement: {{ w(result.settlement) }}. This original fence settles its named target
           only; other root/fence references remain independent.
         </p>
       }
     } @else {
       <p>
-        This exact UUID was closed without execution. Other referenced operations require their own
+        This exact action was closed without execution. Other referenced operations require their own
         independent outcomes.
       </p>
     }
@@ -94,6 +83,8 @@ import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
 export class CheckoutReceipt {
   readonly outcome = input.required<CheckoutOutcome>();
   readonly members = input<{ member_id: string; label: string }[]>([]);
+  readonly w = plainKey;
+  readonly when = manilaDateTime;
   labels(ids: string[]) {
     return ids.map((id) => this.members().find((m) => m.member_id === id)?.label ?? id).join(', ');
   }

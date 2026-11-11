@@ -4,6 +4,7 @@ import{AccessService,can,canOpenSub}from'../../core/access';import{API_CONFIG}fr
 import{ApiError,describeError}from'../../core/api-client';
 import{StaffCreateApi,CreateStaffBody}from'../../core/staff-create-api';
 import type{PermissionCatalog,PermissionUserDetail}from'../../core/admin-permissions-api';
+import {plainKey} from '../../core/plain-words';
 type Pending={schema:1;actor:string;body:CreateStaffBody;person_id:string|null};
 const blank=()=>({name:'',email:'',role_title:''});
 export function validStaffCreatePending(value:unknown,actor:string):value is Pending{
@@ -11,7 +12,7 @@ export function validStaffCreatePending(value:unknown,actor:string):value is Pen
  return p.schema===1&&p.actor===actor&&(p.person_id===null||typeof p.person_id==='string'&&!!p.person_id)&&!!b&&typeof b.name==='string'&&!!b.name&&b.name.length<=120&&typeof b.email==='string'&&!!b.email&&b.email.length<=320&&typeof b.role_title==='string'&&b.role_title.length<=120&&(b.scope==='lgu'||Array.isArray(b.scope)&&b.scope.every(x=>typeof x==='string'))&&Object.keys(b).sort().join(',')==='email,name,role_title,scope';
 }
 @Component({selector:'app-staff-create',imports:[FormsModule,RouterLink],templateUrl:'./staff-create.html',styleUrls:['../vulnerability.css','../centres.css'],styles:[':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0}p,dd,code{overflow-wrap:anywhere}.scope-list{max-height:18rem;overflow:auto}']})
-export class StaffCreatePage{
+export class StaffCreatePage{readonly w=plainKey;
  readonly api=inject(StaffCreateApi);readonly access=inject(AccessService);private config=inject(API_CONFIG);
  readonly form=signal(blank());readonly scopeMode=signal('');readonly selected=signal<string[]>([]);readonly review=signal(false);readonly catalog=signal<PermissionCatalog|null>(null);readonly pending=signal<Pending|null>(null);readonly account=signal<PermissionUserDetail|null>(null);readonly creationResponse=signal(false);readonly confirmedPersonId=signal('');readonly busy=signal(false);readonly writing=signal(false);readonly storageError=signal(false);readonly authorityLost=signal(false);readonly error=signal('');readonly notice=signal('');
  readonly actor=computed(()=>JSON.stringify([this.access.signedIn()?.id,this.access.current().id]));readonly canRead=computed(()=>!this.access.viewingAs()&&canOpenSub(this.access.current(),'access','admin-users')&&can(this.access.current(),'access','Admin users','View'));

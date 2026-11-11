@@ -330,7 +330,7 @@ describe('A4 review fixes (Ericson)', () => {
   it('opens canonical S04 operations from the actual sidebar entry without legacy fan-out', async () => {
     api.on(c => c.path === '/staff/alert-context' ? {status:200,body:{offices:[],barangays:[],provider:'unavailable',server_time:new Date().toISOString(),notice:'Canonical scope'}} : ['/staff/alert-communities','/staff/alert-advisories'].includes(c.path) ? {status:200,body:{items:[],next_cursor:null}} : undefined, true);
     const {settle,text} = await open('sa','/sakuna/advisories-and-alerts');
-    await settle(() => text().includes('Scoped advisory library') && text().includes('Canonical scope'));
+    await settle(() => text().includes('Scoped advisory library') && text().includes('Scoped advisory library') && text().includes('scope') && !text().includes('Canonical'));
     expect(calls('/staff/alert-advisories').length).toBe(1);
     expect(calls('/staff/advisories/audience-count').length).toBe(0);
     expect(calls('/staff/advisories','POST').length).toBe(0);

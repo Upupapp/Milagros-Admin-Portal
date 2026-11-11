@@ -1,3 +1,4 @@
+import { plainKey, manilaDateTime } from '../../core/plain-words';
 import {CentreSummary} from './centre-summary';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
@@ -11,6 +12,7 @@ import {SavedCentreLocationView} from './saved-centre-location';
 
 @Component({selector:'app-live-centre-profiles',imports:[FormsModule,RouterLink,SavedCentreLocationView,CentreSummary],templateUrl:'./centre-profiles.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
 export class LiveCentreProfiles {
+ readonly w = plainKey; readonly when = manilaDateTime;
  readonly access=inject(AccessService);private api=inject(CentreProfilesApi);private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
  readonly view=this.route.snapshot.data['view'] as 'registry'|'profile'|'map'|'unavailable';private routeId=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))),{initialValue:this.route.snapshot.paramMap.get('id')});get id(){return this.routeId()??(this.view==='profile'?'new':null);}
  readonly context=signal<CentreContext|null>(null);readonly barangays=signal<{id:string;name:string}[]>([]);readonly rows=signal<ManagedCentre[]>([]);readonly next=signal<string|null>(null);readonly record=signal<ManagedCentre|null>(null);readonly draft=signal<CentreProfile>(blankCentreProfile());readonly latest=signal<ManagedCentre|null>(null);readonly receipt=signal<CentreReceipt|null>(null);readonly readRequired=signal(false);readonly conflict=signal(false);readonly busy=signal(false);readonly error=signal('');readonly notice=signal('');

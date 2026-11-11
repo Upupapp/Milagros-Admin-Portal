@@ -1,6 +1,7 @@
 import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
+import {plainKey} from '../../core/plain-words';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
 import {AccessService,can,canOpenSub} from '../../core/access';
@@ -9,6 +10,8 @@ import {AssessmentFields,FIELD_KEYS,LiveAssessment,PlanningRow,PreparednessApi,P
 import {supportTime} from '../../core/vulnerability-api';
 @Component({selector:'app-live-preparedness',imports:[FormsModule,RouterLink],templateUrl:'./preparedness-live.html',styleUrls:['../vulnerability.css','./vulnerability-live.css']})
 export class LivePreparednessPage {
+  /** QA9-02: server keys in plain words. */
+  readonly w = plainKey;
  readonly api=inject(PreparednessApi);readonly access=inject(AccessService);private route=inject(ActivatedRoute);readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));readonly view=this.route.snapshot.data['view'] as string;
  readonly canView=computed(()=>canOpenSub(this.access.current(),'sakuna','barangay-preparedness')&&can(this.access.current(),'sakuna','Barangay preparedness','View'));readonly canEdit=computed(()=>this.canView()&&can(this.access.current(),'sakuna','Barangay preparedness','Edit'));readonly canPublish=computed(()=>this.canEdit()&&can(this.access.current(),'sakuna','Barangay preparedness','Publish'));
  readonly rows=signal<PreparednessBundle[]>([]);readonly actions=signal<PlanningRow[]>([]);readonly total=signal(0);readonly counts=signal<Record<string,number>>({});readonly cursor=signal<string|null>(null);readonly bundle=signal<PreparednessBundle|null>(null);readonly draft=signal<LiveAssessment|null>(null);readonly latest=signal<PreparednessBundle|null>(null);readonly busy=signal(false);readonly error=signal('');readonly notice=signal('');readonly conflict=signal(false);readonly history=signal<{id:string;reason:string;actor_user_id:string|null;created_at:string}[]>([]);readonly historyError=signal('');readonly historyCursor=signal<string|null>(null);
