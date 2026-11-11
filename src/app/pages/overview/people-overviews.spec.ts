@@ -95,16 +95,17 @@ describe('DB-31 Residents overview', () => {
     const { tile, block } = await render(ResidentsOverview, RESIDENTS);
     expect(tile('Digital IDs claimed')).toBe('Digital IDs claimed 678 Opened by the resident at least once · Recorded since 11 Nov 2026 · 133 not recorded');
     // The range starts before recording did, so the claimed step has no share.
-    expect(block('From sign-up to Digital ID')).toContain('ID issued 85 98% of the step before Claimed 40 Claimed: recorded since 11 Nov 2026, so no share is shown.');
+    expect(block('From sign-up to Digital ID')).toContain('ID issued 85 98% of the step before Claimed 40 Recorded since 11 Nov 2026 Claimed: recorded since 11 Nov 2026, so no share is shown.');
     // UX-42: accounts and household members are two lists.
-    expect(block('How residents registered')).toContain('Resident accounts · created in the app · accounts App 10,359');
-    expect(block('How residents registered')).toContain('Household members added by staff · recorded since 11 Nov 2026 · people Walk-in 12 Outreach 4 Not recorded 230');
+    // GF-10 (R-6): each list's rows with their share of that list (UX-42 words).
+    expect(block('How residents registered')).toContain('Resident accounts · created in the app App 10,359 100%');
+    expect(block('How residents registered')).toContain('Household members added by staff · recorded since 11 Nov 2026 Walk-in 12 5% Outreach 4 2% Not recorded 230 93%');
     expect(block('How residents registered')).toContain('recorded since 11 Nov 2026');
   });
 
   it('shows the age × sex table as the server sent it: "<5" and hidden cells are never worked out', async () => {
     const { block } = await render(ResidentsOverview, RESIDENTS);
-    const t = block('Age and sex');
+    const t = block('Who is on the app');
     // UX-17: a real table with en-dash bands; the server's display values as sent.
     expect(t).toContain('Age Male Female All 18–29 12 <5 15');
     expect(t).toContain('30–44 30 hidden hidden');
@@ -115,11 +116,14 @@ describe('DB-31 Residents overview', () => {
     expect(t).not.toMatch(/\b8\b/);
   });
 
-  it('leads with the verification queue and shows the server’s sentences', async () => {
+  it('follows the board’s block order and shows the server’s sentences', async () => {
     const { el, tile, block } = await render(ResidentsOverview, RESIDENTS);
-    expect(el.querySelector('app-overview-block h2')?.textContent).toBe('Waiting for verification');
-    expect(block('Waiting for verification')).toContain('Under 1 day 80 1 to 2 days 150 3 to 6 days 26 7 days or more 0');
-    expect(tile('Verified')).toBe('Verified 300 In range ▲ Up 7% on the previous 30 days');
+    // Kim's Residents board order: the registrations line and the funnel lead; the queue sits beside the barangay counts.
+    expect(el.querySelector('app-overview-block h2')?.textContent).toBe('Registered residents over time');
+    // GF-10 (R-4): the age tiles and the stacked bar; 3 to 6 days and 7 or more are added into "3 days or more", never split.
+    expect(block('Waiting for verification')).toContain('80 Under 1 day 150 1 to 2 days 26 3 days or more');
+    expect(block('Waiting for verification')).toContain('Part Count Under 1 day 80 1 to 2 days 150 3 days or more 26');
+    expect(tile('Verified')).toBe('Verified 300 In range ↑ 7% Up 7% on the previous 30 days');
     expect(tile('Median time to verify')).toBe('Median time to verify 1.4 days Submitted to verified · n=300');
     expect(words(el.querySelector('.banner p')!)).toBe('10,359 residents are registered. 256 residents are waiting for verification now; the oldest has waited 2 days. 300 residents were verified in this range.');
   });
@@ -128,8 +132,8 @@ describe('DB-31 Residents overview', () => {
     const { block, el, text } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
     expect(block('Waiting for verification')).toContain('Residents waiting for verification are not in your access.');
     // UX-20: three tiles out of access fold into one line under the readable ones; none reads 0.
-    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual(['Registered residents', 'Resident IDs issued', 'Digital IDs claimed']);
-    expect(text).toContain('3 more figures are not in your access.');
+    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual(['Registered residents', 'Digital IDs claimed']);
+    expect(text).toContain('4 more figures are not in your access.');
   });
 });
 
@@ -147,16 +151,21 @@ describe('DB-33 Payments overview', () => {
 
   it('collected is net of refunds; pending means a checkout started; problems name failed, expired and refunded', async () => {
     const { tile, block } = await render(PaymentsOverview, PAYMENTS);
-    expect(tile('Collected')).toBe('Collected ₱100 Paid, net of refunds, in range ▲ Up ₱100 on the previous 7 days');
+    expect(tile('Collected')).toBe('Collected ₱100 Paid, net of refunds, in range ↑ ₱100 Up ₱100 on the previous 7 days');
     expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
-    expect(tile('Failed')).toBe('Failed 1 Started in range ▲ Up 1 on the previous 7 days');
-    expect(tile('Expired')).toBe('Expired 1 Started in range ▼ Down 2 on the previous 7 days');
+    // GF-30: the board's "Failed or expired" card names both stored states; P-k5 is the e-wallet share.
+    expect(tile('Failed or expired')).toBe('Failed or expired 2 1 failed · 1 expired, started in range ↓ 1 Down 1 on the previous 7 days');
+    expect(tile('Paid by e-wallet')).toBe('Paid by e-wallet 80% GCash and Maya, of the amount collected');
     expect(block('Problems')).toContain('Failed 1 Expired 1 Refunded 0 Reconciliation discrepancies Not in your access');
   });
 
   it('prints pesos and counts per method, lists request references only, and words statuses as stored', async () => {
     const { block } = await render(PaymentsOverview, PAYMENTS);
-    expect(block('By method')).toContain('GCash ₱80.00 · 2 payments Maya ₱0.00 · 0 payments Onsite ₱20.00 · 1 payment');
+    // GF-32 (P-1): the stored methods with their share and change, under the stacked area.
+    expect(block('Collections by method')).toContain('GCash ₱80.00 80% 2');
+    expect(block('Collections by method')).toContain('Maya ₱0.00 0% 0');
+    expect(block('Collections by method')).toContain('Onsite ₱20.00 20% 1');
+    expect(block('Collections by method')).not.toMatch(/bank transfer/i);
     expect(block('Recent payments')).toContain('P-1');
     expect(block('Recent payments')).toContain('SAMPLE-DOK-P-1');
     expect(block('Recent payments')).toContain('Paid');
@@ -173,7 +182,7 @@ describe('DB-33 Payments overview', () => {
   it('QA2-04, QA3-P02: a block without its figures fails only itself; the others stay', async () => {
     const bad = { ...PAYMENTS, collections: ok({}), states: ok({}), pending: ok({}), reconciliation: ok({ basis: 'x', days_in_range: 7, days_reconciled: 2, matched: 4, discrepancies: 0 }) };
     const { text, block } = await render(PaymentsOverview, bad);
-    expect(block('By method')).toContain('Payment figures are not available: the figures arrived in an unexpected form; try again.');
+    expect(block('Collections by method')).toContain('Payment figures are not available: the figures arrived in an unexpected form; try again.');
     expect(block('Reconciliation')).toContain('Days reconciled 2 of 7');
     expect(text).not.toContain('Loading');
   });
@@ -188,14 +197,14 @@ describe('DB-33 Payments overview', () => {
     const ranges = { ...RESIDENTS.demographics.data.age_by_sex, total: 11, cells: [[r(0, 11), r(0, 11)], [r(0, 11), r(0, 11)]] };
     let x = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, age_by_sex: ranges }) });
     // A table the server sent is drawn as sent; the page no longer hides it on its own rule.
-    expect(x.block('Age and sex')).toContain('0–11');
+    expect(x.block('Who is on the app')).toContain('0–11');
     TestBed.resetTestingModule();
     const hidden = { ...ranges, hidden_table: true, sentence: 'Too few residents in this selection to show safely' };
     x = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 27, hidden_barangays: 4, age_by_sex: hidden }) });
-    expect(x.block('Age and sex')).toContain('Too few residents in this selection to show safely. Registered residents: 11.');
-    expect(x.block('Age and sex')).not.toContain('0–11');
+    expect(x.block('Who is on the app')).toContain('Too few residents in this selection to show safely. Registered residents: 11.');
+    expect(x.block('Who is on the app')).not.toContain('0–11');
     // QA4-P04: no range caption over a hidden table.
-    expect(x.block('Age and sex')).not.toContain('appears as a range');
+    expect(x.block('Who is on the app')).not.toContain('appears as a range');
   });
   it('v0.8 (UX-42, QA3-B08): the two lists come from groups[] in the server’s words, never added; past the bound the staff list says so', async () => {
     const c = RESIDENTS.channels.data;
@@ -203,7 +212,7 @@ describe('DB-33 Payments overview', () => {
       groups: [c.groups[0], { ...c.groups[1], rows: c.groups[1].rows.map((r) => ({ ...r, count: null })) }] };
     const { block } = await render(ResidentsOverview, { ...RESIDENTS, channels: { status: 'partial', reasons: ['ANALYTICS_LOCAL_LIMIT'], complete: false, data: over } });
     const b = block('How residents registered');
-    expect(b).toContain('Resident accounts · created in the app · accounts App 10,359');
+    expect(b).toContain('Resident accounts · created in the app App 10,359');
     expect(b).toContain('Household members added by staff · recorded since 11 Nov 2026: too many household records to count here, so they are not shown');
     expect(b).not.toContain('Walk-in 0');
     expect(b).not.toContain('lower bounds');
@@ -213,14 +222,55 @@ describe('DB-33 Payments overview', () => {
     const { tile, block } = await render(ResidentsOverview, { ...RESIDENTS, digital_id: ok({ ...RESIDENTS.digital_id.data, claimed: null, recorded_since: null }), channels: ok({ ...RESIDENTS.channels.data, recorded_since: null, groups: RESIDENTS.channels.data.groups.map((g) => ({ ...g, recorded_since: null })) }) });
     expect(tile('Digital IDs claimed')).toContain('Not recorded');
     expect(tile('Registered residents')).toContain('10,359');
-    expect(block('How residents registered')).toContain('Household members added by staff · people');
+    expect(block('How residents registered')).toContain('Household members added by staff Walk-in 12');
   });
   it('v0.7: a table too small to show safely shows the server sentence; a narrower Digital ID scope is said', async () => {
     const hidden = { ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 1, hidden_barangays: 1, age_by_sex: { ...RESIDENTS.demographics.data.age_by_sex, cells: [], hidden_table: true, sentence: 'Too few residents in this selection to show safely' } };
     const { block } = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok(hidden), funnel: ok({ ...RESIDENTS.funnel.data, id_issued: null, id_issued_reason: 'DIGITAL_ID_SCOPE_NARROWER' }) });
-    expect(block('Age and sex')).toContain('Too few residents in this selection to show safely');
-    expect(block('Age and sex')).not.toContain('18–29');
+    expect(block('Who is on the app')).toContain('Too few residents in this selection to show safely');
+    expect(block('Who is on the app')).not.toContain('18–29');
     expect(block('From sign-up to Digital ID')).toContain('ID issued Not shown: your Digital ID access covers fewer barangays');
+  });
+
+  it('P-k6 (Kim-approved mock-up 1b): matched with the provider records on reconciled days; no deposit words; no fake sparkline', async () => {
+    const withRecon = { ...PAYMENTS, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 5, matched: 2, discrepancies: 1, by_kind: { amount_mismatch: 1 } }),
+      compare: cmp({ collections: { net_centavos: 0, payments: 4 }, reconciliation: { matched: 2, discrepancies: 2, days_reconciled: 3 } }) };
+    const { tile, el, text } = await render(PaymentsOverview, withRecon);
+    // The same basis as the Reconciliation gauge: matched ÷ (matched + discrepancies), on reconciled days.
+    expect(tile("Matched with provider's records")).toBe("Matched with provider's records 67% 2 of 3 payments checked · 5 days reconciled ↑ 17 pts Up 17 points on the previous 7 days");
+    const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
+    expect(card.querySelector('app-sparkline svg')).toBeNull();
+    expect(card.textContent).not.toMatch(/deposit|treasury/i);
+    expect(text).not.toMatch(/deposit/i);
+    expect(Array.from(el.querySelectorAll('.tile .lab')).some((l) => l.textContent?.includes('Refunded'))).toBe(false);
+    TestBed.resetTestingModule();
+    const none = await render(PaymentsOverview, { ...PAYMENTS, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 0, matched: 0, discrepancies: 0, by_kind: {} }) });
+    expect(none.tile("Matched with provider's records")).toBe("Matched with provider's records No days reconciled in this range");
+    // QA5-12: the gauge says there was nothing to measure, with no arc and no percent.
+    expect(none.block('Reconciliation')).toContain("Matched with the provider's records None to measure");
+    expect(none.el.querySelectorAll('app-semi-gauge')[1]?.querySelectorAll('path').length).toBe(1);
+  });
+
+  it('P-k6 (BE 854733d): the daily matched share on the card\u2019s basis, a day not reconciled a gap', async () => {
+    const pts = [{ date: '2026-11-09', value: 98, share: 98 }, { date: '2026-11-10', value: null, share: null }, { date: '2026-11-11', value: 100, share: 100 }];
+    const matched_share = ok({ card: 'P-k6', kind: 'share_per_day', unit: 'percent', basis: 'x', points: pts, value_7d_ago: null, value_30d_ago: null, null_reasons: ['NOT_RECONCILED'] });
+    const withRecon = { ...PAYMENTS, series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { matched_share } }, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 2, matched: 9, discrepancies: 1, by_kind: {} }) };
+    const { el } = await render(PaymentsOverview, withRecon);
+    const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
+    const svg = card.querySelector('app-sparkline svg')!;
+    expect(svg.getAttribute('aria-label')).toBe("Matched with provider's records, day by day: 98% on 9 Nov to 100% on 11 Nov, highest 100%; 1 day with no figure");
+    expect(svg.querySelectorAll('circle').length).toBe(2); // the lone first day is a dot, then the end dot
+  });
+
+  it('QA5-04 (R-6): "Added in this range" as one stacked bar per kind of record, never summed', async () => {
+    const ch = { ...RESIDENTS.channels.data, added_in_range: [{ group: 'resident_accounts', channel: 'app', count: 9 }, { group: 'staff_entered_people', channel: 'walk_in', count: 3 }, { group: 'staff_entered_people', channel: 'outreach', count: 1 }, { group: 'staff_entered_people', channel: 'not_recorded', count: 0 }] };
+    const { block, el } = await render(ResidentsOverview, { ...RESIDENTS, channels: ok(ch) });
+    const b = block('How residents registered');
+    expect(b).toContain('Added in this range Resident accounts · created in the app');
+    expect(b).toContain('Household members added by staff');
+    expect(el.querySelectorAll('.added app-segment-bar').length).toBe(2);
+    expect(b).toContain('Walk-in 3 Outreach 1 Not recorded 0');
+    expect(b).not.toContain('13');
   });
 
   it('a barangay-scoped treasurer sees reconciliation denied, in words', async () => {

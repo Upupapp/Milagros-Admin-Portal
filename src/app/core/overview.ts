@@ -98,7 +98,11 @@ export function compareWords(preset: RangePreset, days: number): CompareWords {
 // ---------------------------------------------------------------- the change in words (DB-05, §1.4)
 
 export type ChangeKind = 'count' | 'peso' | 'share' | 'median';
-export interface Change { text: string; arrow: '▲' | '▼' | '='; tone: 'muted' | 'green' | 'rose' }
+/** `short` is the board's badge ("4", "36%", "6 min"); `text` is the full words, said to screen readers and in the tooltip. */
+export interface Change { text: string; arrow: '▲' | '▼' | '='; tone: 'muted' | 'green' | 'rose'; short?: string }
+
+/** Q-70 (decided 11 Nov 2026): below this earlier figure a count's change reads as a plain number ("Up 4"), from it in percent. */
+export const PLAIN_CHANGE_BELOW = 20;
 export interface ChangeOptions {
   kind: ChangeKind;
   words: CompareWords;
@@ -131,14 +135,14 @@ export function changeInWords(current: number | null | undefined, previous: numb
     if (a === null || a === undefined || b === null || b === undefined || a < MEDIAN_MIN_N || b < MEDIAN_MIN_N) return null;
     const unit = o.unit ?? 'min';
     const size = unit === 'min' ? Math.round(Math.abs(d)) : unit === 'days' && Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) / 24 : Math.round(Math.abs(d) * 10) / 10;
-    if (size === 0) return { text: o.words.same, arrow: '=', tone: 'muted' };
+    if (size === 0) return { text: o.words.same, arrow: '=', tone: 'muted', short: 'Same' };
     const hours = Math.round(size * 24);
     const amount = unit === 'min' ? duration(size) : unit === 'days' && size < 1 ? (hours < 1 ? 'under 1 hour' : hours + (hours === 1 ? ' hour' : ' hours')) : days1(size, unit);
-    return d < 0 ? { text: amount + ' faster ' + o.words.than, arrow: '▼', tone: 'green' } : { text: amount + ' slower ' + o.words.than, arrow: '▲', tone: 'rose' };
+    return d < 0 ? { text: amount + ' faster ' + o.words.than, arrow: '▼', tone: 'green', short: amount } : { text: amount + ' slower ' + o.words.than, arrow: '▲', tone: 'rose', short: amount };
   }
-  if (d === 0) return { text: o.words.same, arrow: '=', tone: 'muted' };
+  if (d === 0) return { text: o.words.same, arrow: '=', tone: 'muted', short: 'Same' };
   const dir = d > 0 ? 'Up ' : 'Down ', arrow = d > 0 ? '▲' : '▼';
-  const out = (amount: string): Change => ({ text: dir + amount + ' ' + o.words.on, arrow, tone: 'muted' });
+  const out = (amount: string): Change => ({ text: dir + amount + ' ' + o.words.on, arrow, tone: 'muted', short: amount.replace(/ points$/, ' pts').replace(/ point$/, ' pt') });
   if (o.kind === 'share') {
     const pts = Math.abs(d);
     if (pts < 0.5) return out('less than 1 point');
@@ -149,7 +153,7 @@ export function changeInWords(current: number | null | undefined, previous: numb
     if (previous === 0) return out(pesoWhole(Math.abs(d)));
     return out(percent(d, previous));
   }
-  if (previous < 20) return out(num(Math.abs(d)));
+  if (previous < PLAIN_CHANGE_BELOW) return out(num(Math.abs(d)));
   return out(percent(d, previous));
 }
 function percent(d: number, previous: number): string {
@@ -228,6 +232,11 @@ export interface Kpi {
   say?: string;
   /** The list page filtered to the same records, when the person can open it. */
   link?: { path: string; query?: Record<string, string> } | null;
+  /** GF-02/GF-30: the figure's daily series for the card's sparkline; absent until the server sends one (never drawn from guesses). */
+  spark?: (number | null)[] | null;
+  /** The series' unit ("centavos", "percent", "minutes", "days" …) and days, for the sparkline's label (QA5-09). */
+  sparkUnit?: string;
+  sparkDates?: string[];
 }
 
 /** A tile's state from its block's state: an empty block is a real 0. */

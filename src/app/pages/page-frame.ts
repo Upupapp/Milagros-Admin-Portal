@@ -28,6 +28,7 @@ import { Icon } from '../core/ui';
       <div class="wrap" style="gap: var(--s-2); align-items: center">
         @if (chip()) { <span class="pill plain on-brand">{{ chip() }}</span> }
         <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>
+        <ng-content select="[inBanner]" />
         @if (action()) {
           <button type="button" class="btn gold" (click)="act.emit()" [attr.aria-expanded]="actionExpanded()" [attr.aria-controls]="actionControls() || null">{{ action() }}</button>
         }

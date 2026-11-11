@@ -14,17 +14,17 @@ const person = (tabs: Person['tabs'], scope: Person['scope'] = 'lgu', superAdmin
 
 describe('DB-05: the change in words', () => {
   it('counts below 20 are absolute, never a percentage (2 → 6 reads "Up 4")', () => {
-    expect(changeInWords(6, 2, { kind: 'count', words: w7 })).toEqual({ text: 'Up 4 on the previous 7 days', arrow: '▲', tone: 'muted' });
+    expect(changeInWords(6, 2, { kind: 'count', words: w7 })).toMatchObject({ text: 'Up 4 on the previous 7 days', arrow: '▲', tone: 'muted' });
     expect(changeInWords(6, 2, { kind: 'count', words: w7 })!.text).not.toContain('%');
   });
   it('counts from 20 are whole percent; a rise from 0 is absolute; a tiny change is "less than 1%"', () => {
     expect(changeInWords(86, 77, { kind: 'count', words: w7 })!.text).toBe('Up 12% on the previous 7 days');
     expect(changeInWords(6, 0, { kind: 'count', words: w7 })!.text).toBe('Up 6 on the previous 7 days');
     expect(changeInWords(1001, 1000, { kind: 'count', words: compareWords('30', 30) })!.text).toBe('Up less than 1% on the previous 30 days');
-    expect(changeInWords(10, 30, { kind: 'count', words: w7 })).toEqual({ text: 'Down 67% on the previous 7 days', arrow: '▼', tone: 'muted' });
+    expect(changeInWords(10, 30, { kind: 'count', words: w7 })).toMatchObject({ text: 'Down 67% on the previous 7 days', arrow: '▼', tone: 'muted' });
   });
   it('no change says so; Today compares with yesterday; Custom names its length', () => {
-    expect(changeInWords(5, 5, { kind: 'count', words: w7 })).toEqual({ text: 'Same as the previous 7 days', arrow: '=', tone: 'muted' });
+    expect(changeInWords(5, 5, { kind: 'count', words: w7 })).toMatchObject({ text: 'Same as the previous 7 days', arrow: '=', tone: 'muted' });
     expect(changeInWords(3, 1, { kind: 'count', words: compareWords('today', 1) })!.text).toBe('Up 2 on yesterday');
     expect(changeInWords(3, 1, { kind: 'count', words: compareWords('custom', 12) })!.text).toBe('Up 2 on the previous 12 days');
   });
@@ -36,9 +36,9 @@ describe('DB-05: the change in words', () => {
   });
   it('time medians say faster in green or slower in rose, and need n of 5 in both periods', () => {
     // QA3-P06: under a day the change reads in hours, like the figure.
-    expect(changeInWords(1.0, 1.5, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })).toEqual({ text: '12 hours faster than the previous 30 days', arrow: '▼', tone: 'green' });
+    expect(changeInWords(1.0, 1.5, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })).toMatchObject({ text: '12 hours faster than the previous 30 days', arrow: '▼', tone: 'green' });
     expect(changeInWords(2.5, 1, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })!.text).toBe('1.5 days slower than the previous 30 days');
-    expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [5, 5] })).toEqual({ text: '6 min slower than the previous 7 days', arrow: '▲', tone: 'rose' });
+    expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [5, 5] })).toMatchObject({ text: '6 min slower than the previous 7 days', arrow: '▲', tone: 'rose' });
     expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [4, 9] })).toBeNull();
   });
   it('a missing previous value is never a 0: no change line at all', () => {

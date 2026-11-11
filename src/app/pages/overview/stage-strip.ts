@@ -4,8 +4,8 @@ import { StageRow, waitDays } from '../../core/service-analytics-api';
 
 /**
  * The stage strip of the Dokyu and Tulong overviews (OVERVIEW-SPEC §7.3 block 1): one stored open status per stage,
- * in workflow order, with its count, the median time in that stage and the oldest request. "Largest" and "Longest
- * wait" are plain pills on their own line, not status pills. Every value is printed, so the strip is its own table. A vertical list
+ * in workflow order, with its count, the median time in that stage and the oldest request. "Largest" (most open) and
+ * "Slowest" (highest median time in the stage, n ≥ 5; GF-07) are plain pills beside the stage, with the board's top accents. Every value is printed, so the strip is its own table. A vertical list
  * on a phone.
  */
 const ORDER = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Waiting Requirements', 'Under Review', 'Approved', 'Mark to Release'];
@@ -17,13 +17,10 @@ const MIN_N = 5;
     <ol class="strip" [attr.aria-label]="label()">
       @for (s of rows(); track s.status; let i = $index) {
         <li [class.big]="s.status === largest()" [class.slow]="s.status === slowest() && s.status !== largest()">
-          <span class="st">{{ i + 1 }} · {{ s.status }}</span>
-          @if (s.status === largest() || s.status === slowest()) {
-            <span class="tags">@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Longest wait</span> }</span>
-          }
+          <span class="st"><span class="nm">{{ i + 1 }} · {{ s.status }}</span>@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Slowest</span> }</span>
           @if (s.open) {
             <b class="n">{{ s.open }}</b>
-            @if (median(s); as m) { <span class="muted">{{ m }}</span> }
+            @if (median(s); as m) { <span class="md" [class.slow]="s.status === slowest()">{{ m }}</span> }
             @if (s.oldest; as o) { <span class="muted old">Oldest · {{ d(o.days_waiting) }} · <span class="ref">{{ o.reference_no }}</span></span> }
           } @else {
             <span class="none">None waiting</span>
@@ -36,9 +33,10 @@ const MIN_N = 5;
     .strip { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
     li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); background: var(--white); border: 1px solid var(--line); border-top: 3px solid var(--line); min-width: 0; }
     li.big { border-top-color: var(--brand); } li.slow { border-top-color: var(--gold); }
+    .n { font-size: calc(var(--fs-3xl) + var(--s-1)) !important; }
     .old { margin-top: var(--s-1); padding: var(--s-2) calc(var(--s-2) + var(--s-0)); border-radius: var(--r-sm); background: var(--brand-wash); }
     .st { font-size: var(--fs-sm); color: var(--slate); display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
-    .tags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ref { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
+    .st .nm { flex: 1 1 6rem; min-width: 0; } .md { font-size: var(--fs-sm); color: var(--muted); } .md.slow { color: var(--gold-800); } .ref { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
     .n { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.7px; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .none { font-size: var(--fs-sm); color: var(--muted); }
     .muted { overflow-wrap: break-word; }
@@ -51,7 +49,8 @@ export class StageStrip {
   /** The stored statuses the server lists, in workflow order; any other open status goes after them, as stored. */
   protected readonly rows = computed(() => [...this.stages()].sort((a, b) => rank(a.status) - rank(b.status)));
   protected readonly largest = computed(() => top(this.stages(), (s) => s.open));
-  protected readonly slowest = computed(() => top(this.stages(), (s) => s.oldest?.days_waiting ?? 0));
+  /** GF-07 (D-1): the slowest stage is the highest median time in the stage, only where it can be measured (n ≥ 5). */
+  protected readonly slowest = computed(() => top(this.stages(), (s) => (s.open && s.days_in_stage.n >= MIN_N && s.days_in_stage.median_days !== null ? s.days_in_stage.median_days : 0)));
   protected median(s: StageRow) {
     const t = s.days_in_stage;
     // UX-13: under five finished stays there is no median line at all ("too few" beside a count of 1 reads as a contradiction).

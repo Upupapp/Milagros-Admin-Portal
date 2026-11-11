@@ -75,7 +75,7 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(router.url).toBe('/dokyu/overview');
     harness.detectChanges();
     // One barangay or several: the filter lists only theirs.
-    const options = Array.from(body.querySelectorAll('form[role="search"] select'))[1]?.querySelectorAll('option');
+    const options = body.querySelector('form[role="search"] select[aria-label="Barangay"]')?.querySelectorAll('option');
     expect(Array.from(options ?? []).map((o) => o.textContent!.trim())).toEqual(['All my barangays', 'Tawad', 'Bacolod']);
     await harness.navigateByUrl('/payments/overview');
     expect(router.url).toBe('/no-access');
@@ -89,7 +89,8 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(router.url).toBe('/sakuna/overview');
     harness.detectChanges();
     expect(body.querySelector('form[role="search"] .fixed')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Barangay: Tawad');
-    expect(Array.from(body.querySelectorAll('nav.links a')).map((a) => a.textContent!.trim())).toEqual(['Incident reports']);
+    // GF-03: "Open a section" is the board's section cards, one per page the person can open.
+    expect(Array.from(body.querySelectorAll('.card-s .t')).map((a) => a.textContent!.trim())).toEqual(['Incident reports']);
   });
 
   it('keeps the filters in the address; the analytics are asked for the same range', async () => {
@@ -141,9 +142,9 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     await harness.navigateByUrl('/dokyu/overview?barangay=Tawad');
     harness.detectChanges();
     expect(access.scopeFilter()).toBe('Tawad');
-    // UX-09: no "Open a section" row outside Sakuna.
-    expect(body.querySelector('nav.links')).toBeNull();
-    const select = Array.from(body.querySelectorAll<HTMLSelectElement>('form[role="search"] select'))[1];
+    // Kim's boards: the dates are the banner's pill; the barangay is a pill filter in the row under it.
+    expect(body.querySelector('.banner select[aria-label="Dates"]')).not.toBeNull();
+    const select = body.querySelector<HTMLSelectElement>('form[role="search"] select[aria-label="Barangay"]')!;
     select.value = 'Bacolod'; select.dispatchEvent(new Event('change'));
     await until(() => TestBed.inject(Router).url.includes('barangay=Bacolod'), () => harness.detectChanges());
     expect(access.scopeFilter()).toBe('Tawad');

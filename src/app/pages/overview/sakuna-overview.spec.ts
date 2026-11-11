@@ -104,14 +104,56 @@ describe('DB-13 Sakuna overview', () => {
     const { tile } = await render();
     // Not resolution.active (5, cases received in the range) nor New + Acknowledged in range (2); no change line.
     expect(tile('Active incidents')).toBe('Active incidents 7 Now · 4 command · 3 from the older app');
-    expect(tile('SOS in range')).toContain('6 App and staff reports ▲ Up 4 on the previous 7 days');
+    // GF-02: the board's badge (arrow and short change), with the words for screen readers and the tooltip.
+    expect(tile('SOS in range')).toContain('6 App and staff reports ↑ 4 Up 4 on the previous 7 days');
+  });
+
+  it('GF-30, GF-33 (v0.9): each card daily series, and report to responding as the third response tile', async () => {
+    const pts = (v: (number | null)[]) => v.map((value, i) => ({ date: '2026-11-0' + (5 + i), value }));
+    const series = { bucket: 'day', today: '2026-11-11', min_n: 5, cards: {
+      active: ok({ card: 'S-k1', kind: 'end_of_day', unit: 'cases', basis: 'x', points: pts([2, 3, 4]), value_7d_ago: 1, value_30d_ago: null, null_reasons: [] }),
+      sos: ok({ card: 'S-k2', kind: 'per_day', unit: 'reports', basis: 'x', points: pts([1, null, 5]), value_7d_ago: null, value_30d_ago: null, null_reasons: ['AFTER_TODAY'] }),
+      legacy_open: ok({ card: 'S-k1', kind: 'end_of_day', unit: 'reports', basis: 'x', points: pts([0, 0, 0]), value_7d_ago: 0, value_30d_ago: null, null_reasons: [] }),
+    } };
+    const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, timings: { to_first_dispatch: timing(12, 28), to_first_responding: timing(9, 41) } } };
+    const { el, block } = await render({ incidents: { ...INCIDENTS, series, command: cmd, legacy: { ...INCIDENTS.legacy, data: { ...INCIDENTS.legacy.data, open_now: 0 } } } });
+    const tile = (l: string) => Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
+    // The null day is a gap; each known day on its own is a dot (QA5-03), never joined across the gap.
+    const sos = tile('SOS in range').querySelector('app-sparkline svg')!;
+    expect(sos.querySelectorAll('path[fill="none"]').length).toBe(0);
+    expect(sos.querySelectorAll('circle').length).toBe(2);
+    expect(tile('Active incidents').querySelector('app-sparkline svg')).not.toBeNull();
+    expect(tile('Capacity left').querySelector('app-sparkline svg')).toBeNull();
+    expect(block('Response times')).toContain('Report to responding, median 41 min');
+  });
+
+  it('QA5-05 (BE 9cd38c6): Active incidents adds the command and older-app series; without the older-app one, no half line', async () => {
+    const pts = (v: number[]) => v.map((value, i) => ({ date: '2026-11-0' + (5 + i), value }));
+    const s = (key: string, v: number[], ago: number) => ({ [key]: ok({ card: 'S-k1', kind: 'end_of_day', unit: 'cases', basis: 'x', points: pts(v), value_7d_ago: ago, value_30d_ago: null, null_reasons: [] }) });
+    const both = { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { ...s('active', [2, 3, 4], 1), ...s('legacy_open', [1, 2, 3], 1) } };
+    const r = await render({ incidents: { ...INCIDENTS, series: both } });
+    const tile = (l: string) => Array.from(r.el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
+    // The card is 4 command + 3 older app = 7; the line is the two series added (3, 5, 7), and the change 7 against 2.
+    expect(tile('Active incidents').querySelector('app-sparkline svg')?.getAttribute('aria-label')).toBe('Active incidents, day by day: 3 on 5 Nov to 7 on 7 Nov, highest 7');
+    expect(r.tile('Active incidents')).toContain('↑ 5 Up 5 since 7 days ago');
+    TestBed.resetTestingModule();
+    const half = await render({ incidents: { ...INCIDENTS, series: { ...both, cards: s('active', [2, 3, 4], 1) } } });
+    expect(Array.from(half.el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Active incidents'))!.querySelector('app-sparkline svg')).toBeNull();
+  });
+
+  it('QA5-06 (BE 9cd38c6): SOS shows its change from zero when the previous period lists the key as 0', async () => {
+    const prev = INCIDENTS.compare.blocks['command'].data as Record<string, number | null>;
+    const withZero = { ...INCIDENTS, compare: { ...INCIDENTS.compare, blocks: { ...INCIDENTS.compare.blocks, command: ok({ ...prev, 'by_type.sos': 0 }) } } };
+    const { tile } = await render({ incidents: withZero });
+    expect(tile('SOS in range')).toContain('↑ 6 Up 6 on the previous 7 days');
   });
 
   it('uses one dispatch definition, with n, and calls a faster median faster', async () => {
     const { tile, block } = await render();
-    expect(tile('Median time to dispatch')).toBe('Median time to dispatch 28 min Report to first dispatch · n=12 ▼ 6 min faster than the previous 7 days');
-    expect(tile('Median time to dispatch').match(/▼/)).toBeTruthy();
-    expect(block('Response times')).toContain('Received → Validated 40 min 3 h 10 min n=12');
+    expect(tile('Median time to dispatch')).toBe('Median time to dispatch 28 min Report to first dispatch · n=12 ↓ 6 min 6 min faster than the previous 7 days');
+    expect(tile('Median time to dispatch').match(/↓/)).toBeTruthy();
+    // GF-06 (S-10): a dumbbell per step, each on its own scale.
+    expect(block('Response times')).toContain('Received → Validated 40 min · p90 3 h 10 min n=12');
     expect(block('Response times')).toContain('Validated → Dispatched Too few cases to measure n=4');
   });
 
@@ -123,6 +165,15 @@ describe('DB-13 Sakuna overview', () => {
     expect(text).toContain('Evacuation centres: no centre is assigned to you for readiness.');
     expect(text).not.toContain('1 more figure is not in your access.');
     expect(text).not.toContain('of 1,680 approved places');
+  });
+
+  it('QA5-07, QA5-08: a section card that cannot read its source says why, never a blank or a wrong reason', async () => {
+    const { el } = await render({ centres: { ...CENTRES, managed: denied('READINESS_CENTRE_UNASSIGNED') }, summary: new ApiError(403, 'NO_ACCESS', 'no') });
+    const card = (t: string) => Array.from(el.querySelectorAll('.card-s')).find((c) => c.querySelector('.t')?.textContent?.trim() === t)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    expect(card('Evacuation centres')).toMatch(/Not shown\s*No centre is assigned to you for readiness/);
+    expect(card('Barangay preparedness')).toContain('Not in your access');
+    expect(card('Reports & executive')).toContain('Not in your access');
+    expect(card('Damage & needs')).toContain('Not in your access');
   });
 
   it('lists centres fullest first with numbers only (no band words), and carries the Sample chip', async () => {
@@ -156,7 +207,7 @@ describe('DB-13 Sakuna overview', () => {
     const cmd = { ...INCIDENTS.command, data: { ...INCIDENTS.command.data, active_now: null, active_now_reason: 'ANALYTICS_LOCAL_LIMIT' } };
     const { tile, block } = await render({ incidents: { ...INCIDENTS, command: cmd } });
     expect(tile('Active incidents')).toBe('Active incidents Not available Too many active cases to count here now; 3 older-app reports are open now');
-    expect(block('Incident pipeline')).toContain('Phases of the cases received in this range');
+    expect(block('Incident pipeline')).toContain('Command phases');
   });
 
   it('QA2-06: a partial median with fewer than 5 cases says so; n is never drawn as the median', async () => {
@@ -176,7 +227,8 @@ describe('DB-13 Sakuna overview', () => {
 
   it('QA3-P01, UX-46: relief waiting for review shows even with no releases and no low stock', async () => {
     const { block } = await render({ summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, pending_review: 3, pending_review_reason: null }), stock: ok({ ...SUMMARY.stock.data, low_stock_lots: 0, items_low: [] }) } });
-    expect(block('Relief and stock')).toContain('Waiting for review 3 Releases in range 0');
+    expect(block('Relief and stock')).toContain('Waiting for review 3');
+    expect(block('Relief and stock')).toContain('Releases in range 0');
     const none = await (TestBed.resetTestingModule(), render({ summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, pending_review: 0, pending_review_reason: null }), stock: ok({ ...SUMMARY.stock.data, low_stock_lots: 0, items_low: [] }) } }));
     expect(none.block('Relief and stock')).toContain('No relief requests are waiting for review, no releases in this range and no stock below its low-stock line.');
   });
@@ -206,6 +258,7 @@ describe('DB-13 Sakuna overview', () => {
     const { el, block } = await render();
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Test data');
     expect(block('Relief and stock')).toContain('Test stock');
-    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse · 3.750 of a 4.000 kg line');
+    // GF-06 (S-11): the board's low-stock list: item, on hand, its line.
+    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.750 on hand · line 4.000 kg');
   });
 });

@@ -170,11 +170,15 @@ describe('DB-42 the Merged dashboard', () => {
   it('lists Needs action above the charts, offers only granted quick actions, and keeps the full totals', async () => {
     const { el, text } = await render();
     const blocks = Array.from(el.querySelectorAll('.blocks h2')).map((h) => h.textContent!.trim());
-    expect(blocks[0]).toBe('Needs action');
+    // Kim's Merged board order: the request charts and open work first, then Needs action beside the pipeline.
+    expect(blocks.indexOf('Requests this week')).toBeLessThan(blocks.indexOf('Needs action'));
+    expect(blocks.indexOf('Needs action')).toBeLessThan(blocks.indexOf('Request pipeline'));
     expect(blocks).toContain('Requests this week');
-    expect(blocks).toContain('Request pipeline · Dokyu');
+    // GF-04 (M-3): "Request pipeline" with the kinds at the right, and "Released this week" as the last bar.
+    expect(blocks).toContain('Request pipeline');
+    expect(text).toMatch(/Request pipeline\s*Dokyu/);
     expect(text).toContain('34 for me');
-    expect(text).toContain('Released this week: 7');
+    expect(text).toMatch(/Released this week\s*7/);
     expect(el.querySelector('nav.quick')).toBeNull(); // Balita View only: no Post Balita
     expect(el.querySelectorAll('dd').length).toBe(4); // every card is still listed under Current totals
   });

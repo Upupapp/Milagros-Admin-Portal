@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -7,7 +8,7 @@ import { PageFrame } from '../page-frame';
 import { AutoRefresh, LiveUpdates } from './live-refresh';
 import { DashboardExtras, UrgentBanner } from '../overview/urgent-banner';
 import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
-import { BarList } from './sakuna-charts';
+import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
 import { asOfText } from '../../core/overview';
 import { peso } from '../../core/services-api';
@@ -25,7 +26,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 }
 
 @Component({
-  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, BarList, Icon],
+  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, NgTemplateOutlet, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="Work and figures from your sections, limited to your access." />
@@ -59,14 +60,20 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
         @if (access.scopeFilter() !== 'ALL') {
           <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the section totals shown here.</p>
         }
+        <!-- Kim's Merged board order: Requests this week and Open work by section, then Needs action and Request pipeline. -->
         <div class="blocks">
-          @if (canQueue()) { <app-needs-action [class]="openWork().length ? 'span-two' : 'span-full'" /> }
-          @if (openWork().length) {
-            <section class="card stack ow span-one" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2><p class="muted">Each figure counts its own category; they may overlap, so they are not parts of one whole.</p>
-              <app-bar-list caption="Open now" unit="records" [rows]="openWork()" [limit]="3" /></section>
-          }
-          @if (hasRequests()) { <app-request-charts /> }
+          @if (hasRequests()) {
+            <app-request-charts><ng-container ngProjectAs="[between]"><ng-container *ngTemplateOutlet="ow" /><ng-container *ngTemplateOutlet="na" /></ng-container></app-request-charts>
+          } @else { <ng-container *ngTemplateOutlet="na" /><ng-container *ngTemplateOutlet="ow" /> }
         </div>
+        <ng-template #na>@if (canQueue()) { <app-needs-action [class]="hasRequests() || openWork().length ? 'span-two' : 'span-full'" /> }</ng-template>
+        <ng-template #ow>
+          @if (openWork().length) {
+            <!-- GF-04 (M-2): the board's donut. Dokyu requests, verifications and Tulong applications are three separate queues (no record is in two), so their total is honest. -->
+            <section class="card stack ow span-one" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2>
+              <app-donut-chart name="Open work by section" unit="open items" [parts]="openWork()" /></section>
+          }
+        </ng-template>
         <!-- Q-63 interim: the old per-section totals, folded at the bottom (UX-11). -->
         <details class="card all" aria-labelledby="totals-heading">
           <summary id="totals-heading">All current totals</summary>
@@ -94,7 +101,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     }
     @if (canQueue() && (!allowed() || denied())) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:calc(var(--s-1) + var(--s-0));padding:calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);min-width:0}.kpi .lab{display:flex;align-items:center;gap:calc(var(--s-2) + var(--s-0));min-height:calc(var(--s-7) + var(--s-0));font-size:var(--fs-sm);color:var(--muted);line-height:1.3}.kpi .val{font-size:var(--fs-3xl);font-weight:600;letter-spacing:-.7px;line-height:1.1;font-variant-numeric:tabular-nums}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks>.span-two{grid-column:span 4}.blocks>.span-one{grid-column:span 2}.blocks>.span-full{grid-column:1/-1}}.asof{display:flex;flex-direction:column;gap:var(--s-1)}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
+  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:calc(var(--s-1) + var(--s-0));padding:calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);min-width:0}.kpi .lab{display:flex;align-items:center;gap:calc(var(--s-2) + var(--s-0));min-height:calc(var(--s-7) + var(--s-0));font-size:var(--fs-sm);color:var(--muted);line-height:1.3}.kpi .val{font-size:var(--fs-3xl);font-weight:600;letter-spacing:-.7px;line-height:1.1;font-variant-numeric:tabular-nums}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks .span-two{grid-column:span 4}.blocks .span-one{grid-column:span 2}.blocks .span-full{grid-column:1/-1}}.asof{display:flex;flex-direction:column;gap:var(--s-1)}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
 })
 export class LiveDashboard {
   private readonly api = inject(ApiClient);
@@ -196,10 +203,10 @@ export class LiveDashboard {
     ].filter((k): k is NonNullable<typeof k> => !!k);
   });
   readonly hasRequests = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue') || canOpenSub(this.access.current(), 'tulong', 'applications'));
-  /** Open work by section (a bar list, not a donut: the categories overlap and are not parts of one whole). */
-  readonly openWork = computed(() => [
-    ['dokyu', 'open', 'Open Dokyu requests'], ['residents', 'pending_verification', 'Waiting for verification'], ['tulong', 'open', 'Open Tulong applications'],
-  ].flatMap(([t, k, label]) => { const x = this.card(t, k); return x ? [{ key: t + k, label, value: x.value }] : []; }));
+  /** Open work by section (GF-04, M-2): the board's three queues in its colours; a queue the person can't read is left out, never a 0. */
+  readonly openWork = computed(() => ([
+    ['dokyu', 'open', 'Dokyu', 'var(--brand)'], ['residents', 'pending_verification', 'Verification', 'var(--gold-600)'], ['tulong', 'open', 'Tulong', 'var(--processing)'],
+  ] as const).flatMap(([t, k, label, tone]) => { const x = this.card(t, k); return x ? [{ key: t + k, label, value: x.value, tone }] : []; }));
   /** A card with its own page: the Command & response cards open the command queue, for those who can open it. */
   cardLink(card: DashboardCard): { commands: string[]; label: string } | null {
     return card.tab === 'sakuna' && card.key.startsWith('command_') && canOpenSub(this.access.current(), 'sakuna', 'command-and-response')

@@ -6,7 +6,7 @@ import { BlockState, Source, deniedSource, formatCount, manilaToday, plural, shi
 import { ServiceAnalytics, ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
 const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 import { AutoRefresh } from '../live/live-refresh';
-import { BarList, TrendColumns } from '../live/sakuna-charts';
+import { LabelBars, LegendItem, LineChart, LineSeries, Legend } from './charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
 import { OverviewBlock } from './overview-block';
 import { toneOf } from '../../core/ui';
@@ -72,30 +72,34 @@ const PIPELINE = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verificat
 type Kind = 'dokyu' | 'tulong';
 
 /**
- * The Dashboard's request charts (DB-42 blocks 5 and 7): requests filed per day this week as two series (Dokyu in
- * brand green, Tulong in gold, the same scale, never added), and the current pipeline by stored status with
- * "Released this week" as its own figure beside it, not a bar on the same scale. From service-analytics, only for the
- * kinds the person can open; each kind keeps its own state.
+ * The Dashboard's request charts (DB-42 blocks 5 and 7, GF-04 M-1 and M-3): requests filed per day this week as the
+ * board's two lines (Dokyu `--brand` with its area, Tulong `--gold-600`, one scale, never added), and the current
+ * pipeline by stored status in the status colours, with "Released this week" as the last bar, as the board draws it.
+ * From service-analytics, only for the kinds the person can open; each kind keeps its own state.
  */
+/** The status tones (core/ui STATUS_TONE) as bar colours; Under Review and the other gold statuses use the board's `--gold-600`. */
+const BAR_TONE: Record<string, string> = { slate: 'var(--slate)', blue: 'var(--processing)', gold: 'var(--gold-600)', green: 'var(--green)', rose: 'var(--rose)' };
+const WEEKDAY = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 @Component({
   selector: 'app-request-charts',
-  imports: [OverviewBlock, TrendColumns, BarList],
+  imports: [OverviewBlock, LineChart, LabelBars, Legend],
   template: `
     <app-overview-block heading="Requests this week" span="two" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
       caption="Filed per day, the last 7 days" emptyText="No requests filed this week.">
+      @if (series(); as s) { <span head><app-legend [items]="legend()" /></span> }
       @if (series(); as s) {
-        @if (s.b) { <app-trend-columns caption="Requests filed" [points]="s.a" [second]="s.b" [names]="s.names" /> }
-        @else { <app-trend-columns [caption]="s.names[0] + ' filed'" [points]="s.a" /> }
+        <app-line-chart name="Requests filed per day, the last 7 days" [series]="lines()" [labels]="weekdays()" [height]="210" />
         <p class="muted">{{ weekLine() }}</p>
       }
     </app-overview-block>
-    <app-overview-block [heading]="'Request pipeline · ' + title()" span="one" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
-      caption="Open now, by stored status" emptyText="No requests are open.">
-      <p class="released">Released this week: <b>{{ released() }}</b></p>
-      <app-bar-list caption="Open now" unit="requests" [rows]="pipeline()" [limit]="8" />
+    <!-- Kim's Merged board: Open work and Needs action sit between the two request charts (its row order). -->
+    <ng-content select="[between]" />
+    <app-overview-block heading="Request pipeline" [aside]="title()" span="one" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
+      caption="Open now, by stored status; then the requests released this week" emptyText="No requests are open.">
+      <app-label-bars name="Request pipeline" [rows]="pipelineBars()" />
     </app-overview-block>
   `,
-  styles: `:host { display: contents; } .released { font-size: var(--fs-sm); } .released b { font-size: var(--fs-lg); font-weight: 600; }`,
+  styles: `:host { display: contents; }`,
 })
 export class RequestCharts {
   private readonly api = inject(ServiceAnalyticsApi);
@@ -142,6 +146,20 @@ export class RequestCharts {
     if (d) return kindNoun('dokyu', sum('dokyu')) + ' filed in the last 7 days.';
     if (t) return kindNoun('tulong', sum('tulong')) + ' filed in the last 7 days.';
     return '';
+  });
+  readonly lines = computed<LineSeries[]>(() => {
+    const d = this.q('dokyu'), t = this.q('tulong'), out: LineSeries[] = [];
+    if (d) out.push({ name: 'Dokyu', tone: 'var(--brand)', values: d.filed_trend.points.map((p) => p.count), area: 'var(--brand-100)', areaOpacity: 0.6 });
+    if (t) out.push({ name: 'Tulong', tone: 'var(--gold-600)', values: t.filed_trend.points.map((p) => p.count) });
+    return out;
+  });
+  readonly legend = computed<LegendItem[]>(() => this.lines().map((l) => ({ label: l.name, tone: l.tone, kind: 'line' })));
+  readonly weekdays = computed(() => ((this.q('dokyu') ?? this.q('tulong'))?.filed_trend.points ?? []).map((p) => WEEKDAY(p.start)));
+  /** M-3: the open statuses in workflow order, then "Released this week" as the last bar (`--brand`), one scale. */
+  readonly pipelineBars = computed(() => {
+    const rows = this.pipeline().map((r) => ({ ...r, tone: BAR_TONE[toneOf(r.label)] ?? 'var(--slate)' }));
+    const readable = this.kinds().map((k) => this.q(k)).filter((x) => !!x);
+    return readable.length ? [...rows, { key: '_released', label: 'Released this week', value: readable.reduce((n, x) => n + x!.released_in_range, 0), tone: 'var(--brand)' }] : rows;
   });
   readonly pipeline = computed(() => {
     const sum: Record<string, number> = {};
