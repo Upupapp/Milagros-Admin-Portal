@@ -8,6 +8,9 @@ import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { peso, requestTone } from '../../core/services-api';
 import { BarList } from '../live/sakuna-charts';
+import { Legend, LegendItem, PairedBars, SemiGauge } from './charts';
+import { SectionCard } from './section-cards';
+import { daysIn, shiftDay, rangeText } from '../../core/overview';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame } from './overview-frame';
@@ -23,9 +26,9 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
  */
 @Component({
   selector: 'app-payments-overview',
-  imports: [OverviewFrame, OverviewBlock, BarList, RouterLink],
+  imports: [OverviewFrame, OverviewBlock, BarList, RouterLink, PairedBars, Legend, SemiGauge],
   template: `
-    <app-overview-frame section="payments" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter">
+    <app-overview-frame section="payments" [ctl]="ctl" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter" [sections]="sections()">
       @if (rows()[0].show) {
       <app-overview-block heading="Problems" subject="Payment figures" [state]="problemState()" [source]="states()" [error]="r.error()" (retry)="r.retry()"
         caption="Payments started in this range, and the reconciled days" [emptyText]="problemsEmpty()" [notes]="problemNotes()">
@@ -43,19 +46,26 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
       @if (rows()[1].show) {
-      <app-overview-block heading="By service" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
-        caption="Paid in this range, net of refunds" emptyText="No payments in this range.">
-        <app-bar-list caption="Collected" unit="net" [rows]="serviceRows()" [limit]="8" />
+      <!-- GF-11 (P-2): the board's paired bars per service, this range against the one before (read with the same filters). -->
+      <app-overview-block heading="This range against the one before" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
+        caption="Paid, net of refunds, by service" emptyText="No payments in this range." [notes]="prevNote()">
+        <span head><app-legend [items]="pairLegend()" /></span>
+        @if (c(); as cc) {
+          <p class="big"><b>{{ cash(cc.net_centavos) }}</b>@if (totalChange(); as t) { <span [class]="'chip ' + t.tone" [attr.title]="t.words"><span aria-hidden="true">{{ t.arrow }} {{ t.short }}</span><span class="sr-only">{{ t.words }}</span></span> }@if (prevTotal() !== null) { <span class="muted">from {{ cash(prevTotal()!) }}</span> }</p>
+        }
+        <app-paired-bars name="Collected by service, this range and the one before" [rows]="pairRows()" [names]="pairNames()" />
       </app-overview-block>
 
-      <app-overview-block heading="Reconciliation" subject="Reconciliation figures" [state]="reconState()" [source]="recon()" [error]="r.error()" (retry)="r.retry()"
+      <!-- GF-11 (P-3), Kim-approved substitute 3: two semicircle gauges from stored data and the discrepancy count (Q-20). -->
+      <app-overview-block heading="Reconciliation" subject="Reconciliation figures" [state]="reconState()" [source]="recon()" [error]="r.error()" (retry)="r.retry()" [aside]="rangeAside()"
         caption="Days reconciled with the payment provider in this range" emptyText="No reconciliation recorded in this range." [link]="reconLink()">
         @if (rc(); as x) {
-          <dl class="kv">
-            <div><dt>Days reconciled</dt><dd>{{ x.days_reconciled }} of {{ x.days_in_range }}</dd></div>
-            <div><dt>Matched with the provider's records</dt><dd>{{ x.matched }}</dd></div>
-            <div><dt>Discrepancies</dt><dd>{{ x.discrepancies }}</dd></div>
-          </dl>
+          <div class="gauges">
+            <figure><app-semi-gauge [share]="x.days_in_range ? x.days_reconciled / x.days_in_range : 0" tone="var(--green)" [label]="'Days reconciled: ' + x.days_reconciled + ' of ' + x.days_in_range" /><figcaption><b>Days reconciled</b><span class="muted">{{ x.days_reconciled }} of {{ x.days_in_range }} days</span></figcaption></figure>
+            <figure><app-semi-gauge [share]="matchedShare(x)" tone="var(--brand)" [label]="matchedLabel(x)" /><figcaption><b>Matched with the provider's records</b><span class="muted">{{ formatCount(x.matched) }} of {{ formatCount(x.matched + x.discrepancies) }} payments</span></figcaption></figure>
+            <figure class="disc"><b class="dn">{{ formatCount(x.discrepancies) }}</b><figcaption><b>{{ x.discrepancies === 1 ? 'Discrepancy' : 'Discrepancies' }}</b><span class="muted">{{ kinds(x.by_kind) }}</span></figcaption></figure>
+          </div>
+          <p class="muted">{{ x.days_reconciled }} of the {{ x.days_in_range }} days were reconciled with the payment provider; {{ plural(x.discrepancies, 'payment differs', 'payments differ') }}.</p>
         }
       </app-overview-block>
       } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
@@ -92,6 +102,11 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
     .probs li { display: flex; border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
     .prob { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); color: var(--ink); text-decoration: none; } a.prob span { color: var(--brand-700); text-decoration: underline; } a.prob:hover { background: var(--brand-wash); }
     .probs b { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .gauges { display: flex; flex-wrap: wrap; justify-content: space-around; gap: var(--s-4); } .gauges figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; min-width: 9rem; }
+    .gauges figcaption { display: flex; flex-direction: column; font-size: var(--fs-sm); } .gauges figcaption b { font-weight: 500; } .gauges .muted { font-size: var(--fs-xs); }
+    .disc { justify-content: center; } .dn { font-size: var(--fs-4xl); font-weight: 600; color: var(--gold-800); line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .big { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); font-size: var(--fs-sm); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); }
+    .chip { display: inline-flex; white-space: nowrap; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; } .chip.green { background: var(--green-50); color: var(--green); } .chip.rose { background: var(--rose-50); color: var(--rose); } .chip.muted { background: var(--slate-50); color: var(--slate); }
   `,
 })
 export class PaymentsOverview {
@@ -107,6 +122,12 @@ export class PaymentsOverview {
     pending: { pending: 'number', oldest: 'array' },
     reconciliation: { days_reconciled: 'number', days_in_range: 'number', matched: 'number', discrepancies: 'number' },
   });
+  /** GF-11 (P-2): the same endpoint for the range before (the same number of days, ending the day before), so each service's earlier figure is a stored one. */
+  readonly prev = this.ctl.reader((q, s) => {
+    const n = daysIn(q['from'], q['to']), to = shiftDay(q['from'], -1), from = shiftDay(q['from'], -n);
+    const { compare: _c, ...rest } = q;
+    return this.api.payments({ ...rest, from, to }, s);
+  }, { collections: { net_centavos: 'number', by_service: 'array' } });
   private readonly phone = phoneWidth();
   protected readonly cash = peso;
   protected readonly tone = requestTone;
@@ -188,7 +209,63 @@ export class PaymentsOverview {
   protected readonly recent = computed(() => (figuresOf(this.coll())?.recent ?? []).slice(0, this.phone() ? 5 : 10));
   protected readonly pendingRows = computed((): PaymentRow[] => (figuresOf(this.pend())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
   protected date = manilaDate;
+  protected readonly formatCount = formatCount;
+  protected readonly plural = plural;
+  protected readonly rangeAside = computed(() => this.ctl.rangeLine().replace(' (Manila)', ''));
+  protected matchedLabel(x: { matched: number; discrepancies: number }) { return "Matched with the provider's records: " + formatCount(x.matched) + ' of ' + formatCount(x.matched + x.discrepancies) + ' payments'; }
+  protected matchedShare(x: { matched: number; discrepancies: number }) { const n = x.matched + x.discrepancies; return n ? x.matched / n : 0; }
+  protected kinds(by: Record<string, number> | null | undefined) {
+    const k = by ?? {};
+    const words: Record<string, string> = { missing_at_provider: 'missing at the provider', missing_here: 'missing here', amount_mismatch: k['amount_mismatch'] === 1 ? 'amount differs' : 'amounts differ' };
+    const parts = Object.entries(k).filter(([, v]) => v > 0).map(([key, v]) => v + ' ' + (words[key] ?? key.replace(/_/g, ' ')));
+    return parts.join(' · ') || 'None';
+  }
+  // ------------------------------------------------------------ GF-11 (P-2) and GF-03 (P-s1 to P-s3)
+  protected readonly c = computed(() => figuresOf(this.coll()));
+  private readonly pc = computed(() => figuresOf(sourceFrom(this.prev, (d) => d.collections)));
+  protected readonly prevRange = computed(() => { const f = this.ctl.filters(), n = daysIn(f.from, f.to); return rangeText(shiftDay(f.from, -n), shiftDay(f.from, -1)); });
+  protected readonly pairNames = computed<[string, string]>(() => ['Before', 'This range']);
+  protected readonly pairLegend = computed<LegendItem[]>(() => [{ label: 'Before (' + this.prevRange() + ')', tone: 'var(--line)' }, { label: 'This range', tone: 'var(--brand)' }]);
+  protected readonly prevNote = computed(() => (this.c() && !this.pc() && !this.prev.busy() ? ['The range before could not be read, so only this range is drawn.'] : []));
+  protected readonly prevTotal = computed(() => this.pc()?.net_centavos ?? null);
+  /** Money collected: more is better (green), less is worse (rose); the arrow and the words say which. */
+  private chip(cur: number, before: number | null | undefined) {
+    const ch = changeInWords(cur, before, { kind: 'peso', words: this.ctl.words() });
+    if (!ch) return null;
+    return { arrow: ch.arrow === '▲' ? '↑' : ch.arrow === '▼' ? '↓' : '=', short: ch.short ?? '', words: ch.text, tone: ch.arrow === '▲' ? 'green' : ch.arrow === '▼' ? 'rose' : 'muted' };
+  }
+  protected readonly totalChange = computed(() => { const c = this.c(); return c ? this.chip(c.net_centavos, this.prevTotal()) : null; });
+  protected readonly pairRows = computed(() => {
+    const cur = this.c()?.by_service ?? [], pre = this.pc()?.by_service ?? null;
+    const names = [...new Set([...cur.map((x) => x.item), ...(pre ?? []).map((x) => x.item)])];
+    const rows = names.map((item) => {
+      const a = cur.find((x) => x.item === item)?.net_centavos ?? 0, b = pre ? pre.find((x) => x.item === item)?.net_centavos ?? 0 : null;
+      return { label: item, prev: b ?? 0, cur: a, prevText: b === null ? 'Not available' : peso(b), curText: peso(a), change: b === null ? null : this.chip(a, b) };
+    }).sort((x, y) => y.cur - x.cur || y.prev - x.prev || x.label.localeCompare(y.label));
+    return rows.slice(0, this.phone() ? 5 : 8);
+  });
+  protected readonly sections = computed<SectionCard[]>(() => {
+    const me = this.access.current(), c = this.c(), out: SectionCard[] = [];
+    if (canOpenSub(me, 'payments', 'transactions')) {
+      // P-s1's columns need payments per day (GF-20/GF-26); until then the card has its figure and no columns.
+      out.push({ key: 'tx', title: 'Transactions', icon: 'card', path: '/payments/transactions', value: c ? formatCount(c.payments) : '', say: !c && this.collectState() === 'denied' ? 'Not in your access' : '', sub: c ? 'Payments in this range' : '', chips: ['Test'] });
+    }
+    // P-s2, Kim-approved substitute 2: the ring shows days reconciled with the provider, with the discrepancy count (no treasury step, Q-20).
+    if (canOpenSub(me, 'payments', 'reconciliation')) {
+      const x = this.rc(), denied = this.recon()?.status === 'denied';
+      out.push({ key: 'recon', title: 'Reconciliation', icon: 'check', path: '/payments/reconciliation', value: x ? x.days_reconciled + ' of ' + x.days_in_range : '', say: x ? '' : denied ? 'Shown to LGU-wide staff only' : '',
+        sub: x ? 'Days reconciled · ' + plural(x.discrepancies, 'discrepancy', 'discrepancies') : '', mini: x ? { kind: 'ring', share: x.days_in_range ? x.days_reconciled / x.days_in_range : 0 } : null });
+    }
+    if (canOpenSub(me, 'payments', 'transactions')) {
+      const by = [...(c?.by_service ?? [])].sort((a, b) => b.net_centavos - a.net_centavos), tones = ['var(--brand)', 'var(--brand-300)', 'var(--gold-600)', 'var(--gold-300)', 'var(--slate)'];
+      const parts = by.slice(0, 4).map((x, i) => ({ label: x.item, value: x.net_centavos, tone: tones[i] }));
+      if (by.length > 4) parts.push({ label: 'Other services', value: by.slice(4).reduce((n, x) => n + x.net_centavos, 0), tone: tones[4] });
+      out.push({ key: 'fees', title: 'Fees', icon: 'peso', path: '/payments/transactions', query: { status: 'paid' }, value: c ? pesoWhole(c.net_centavos) : '', sub: c ? 'Collected' + (by[0] ? ' · most from ' + by[0].item : '') : '',
+        mini: c && c.net_centavos > 0 ? { kind: 'segments', parts } : null });
+    }
+    return out;
+  });
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[rowBlock(this.problemState(), 'Problems', this.states()), rowBlock(this.collectState(), 'By method', this.coll())], [rowBlock(this.collectState(), 'By service', this.coll()), rowBlock(this.reconState(), 'Reconciliation', this.recon())],
+  protected readonly rows = computed(() => rowRuns([[rowBlock(this.problemState(), 'Problems', this.states()), rowBlock(this.collectState(), 'By method', this.coll())], [rowBlock(this.collectState(), 'This range against the one before', this.coll()), rowBlock(this.reconState(), 'Reconciliation', this.recon())],
     [rowBlock(this.recentState(), 'Recent payments', this.coll())], [rowBlock(this.pendingState(), 'Pending, oldest first', this.pend())]]));
 }
