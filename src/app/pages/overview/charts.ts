@@ -864,7 +864,7 @@ export class Pictogram {
     :host { display: block; min-width: 0; }
     .fn { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .fn li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); }
-    .bar { min-height: 42px; box-sizing: border-box; border-radius: var(--r-tile); padding: 0 var(--s-4); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); font-weight: 500; }
+    .bar { min-height: calc(var(--ctl-lg) - var(--s-0)); box-sizing: border-box; border-radius: var(--r-tile); padding: 0 var(--s-4); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); font-weight: 500; }
     .bar b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .bar.none { border: 1px dashed var(--line); background: var(--white); color: var(--text); } .bar.none b { font-size: var(--fs-sm); font-weight: 500; white-space: normal; text-align: right; }
     .nt { font-size: var(--fs-xs); }
