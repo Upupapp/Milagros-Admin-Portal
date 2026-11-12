@@ -125,4 +125,28 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     await t.settle(() => api.calls.some((c) => c.path === '/staff/coordination-contacts/c1/withdraw'));
     expect(api.calls.find((c) => c.path === '/staff/coordination-contacts/c1/withdraw')!.body).toMatchObject({ expected_version: 3, reason: 'Number moved to a new desk.' });
   });
+
+  it('Hotlines without Coordination directory access: the public list read-only, not an error (audit 12 Nov)', async () => {
+    const now = Date.now();
+    const pub = (id: string, name: string, phone: string) => ({ id, version: 1, content_revision: 1, name, organization: 'Synthetic MDRRMO', group: 'Responder', jurisdiction: [], phone, website: null, public_location: null,
+      public_source_label: 'Synthetic source', verification_statement: 'Channel verification recorded by authorized staff', checked_at: iso(now - HOUR), verification_expires_at: iso(now + HOUR), fallback: 'Call 911',
+      availability: 'unknown', availability_checked_at: null, availability_expires_at: null, server_time: iso(now), valid_until: iso(now + 30_000), dial_requires_fresh_detail: true });
+    const t = await open('/sakuna/hotlines', (c) => {
+      if (c.path === '/staff/coordination-context' || c.path === '/staff/coordination-contacts') return { status: 403, body: { error: { code: 'NO_ACCESS', message: 'No access to Coordination directory' } } };
+      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [pub('p1', 'TEST public desk', '+639171234567'), pub('p2', 'TEST second desk', '+63565782035')] } };
+      if (c.path === '/hotlines') return { status: 200, body: { items: [{ id: 'n1', name: 'National emergency hotline', office: 'National', number: '911', kind: 'emergency', source: 'x' }], notice: 'x' } };
+      return undefined;
+    });
+    await t.settle(() => [...t.body.querySelectorAll('.list .hcard')].some((x) => x.textContent!.includes('TEST second desk')));
+    const list = t.body.querySelector('.list')!.textContent!.replace(/\s+/g, ' ');
+    expect(list).toContain('You are seeing the contacts residents see in the app.');
+    expect(list).toContain('TEST public desk');
+    expect(list).toContain('0917 123 4567');
+    expect(list).toContain('(056) 578-2035');
+    expect(list).not.toContain('does not include');
+    expect(list).not.toContain('Try again');
+    // Read-only: no switch, arrows, edit or verify links.
+    expect(t.body.querySelector('.list input[role=switch], .list button.arrow')).toBeNull();
+    expect(t.hrefs().filter((h) => h!.startsWith('/sakuna/hotlines/verify/'))).toEqual([]);
+  });
 });

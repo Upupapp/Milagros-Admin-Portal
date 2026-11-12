@@ -57,7 +57,9 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(visibleTabs(ec, ROLES['desk'], 'api').map((t) => t.label)).toEqual(['Centres', 'Map', 'Evacuees', 'Receiving', 'Family profiling']);
     expect(visibleTabs(ec, ROLES['head'], 'api').map((t) => t.label)).toEqual(['Centres']);
     expect(visibleTools(ec, ROLES['desk'], 'api')).toEqual([]);
-    expect(visibleTools(ec, ROLES['sa'], 'api').map((t) => t.label)).toEqual(['Sample arrival', 'Sample checkout', 'Evacuation planning', 'Centre administrative review']);
+    // Centre reviews are decided only by an ordinary named person (backend REVIEW_AUTHORITY), so the Super Admin gets no link.
+    expect(visibleTools(ec, ROLES['sa'], 'api').map((t) => t.label)).toEqual(['Sample arrival', 'Sample checkout', 'Evacuation planning']);
+    expect(visibleTools(ec, person(['centre-administrative-review']), 'api').map((t) => t.label)).toContain('Centre administrative review');
     const ir = SAKUNA_GROUPS.find((g) => g.key === 'incident-reports')!;
     expect(visibleTabs(ir, ROLES['tawad1'], 'api').map((t) => t.label)).toEqual(['Reports']);
     expect(visibleTabs(ir, ROLES['head'], 'api').map((t) => t.label)).toEqual(['Reports', 'Command queue', 'Command overview', 'Response resources', 'Staff intake']);
@@ -156,7 +158,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Evacuation centres');
     expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Centres');
     expect(body.querySelector('main .tools span')?.textContent).toBe('Test-stage tools:');
-    expect(Array.from(body.querySelectorAll('main .tools a')).map((x) => x.textContent!.trim())).toEqual(['Sample arrival', 'Sample checkout', 'Evacuation planning', 'Centre administrative review']);
+    expect(Array.from(body.querySelectorAll('main .tools a')).map((x) => x.textContent!.trim())).toEqual(['Sample arrival', 'Sample checkout', 'Evacuation planning']);
     // A page that already had the row of all Sakuna sub-pills no longer repeats it.
     await harness.navigateByUrl('/sakuna/hotlines');
     harness.detectChanges();

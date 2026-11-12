@@ -20,6 +20,8 @@ export interface GroupTab {
   subs: string[];
   /** Only in this mode (the page exists only there). */
   mode?: Mode;
+  /** Hidden from the Super Admin when the server refuses the Super Admin on that page by rule. */
+  notSuperAdmin?: boolean;
   /** URL prefixes that belong to this tab (its own page and record pages opened from it). */
   match: RegExp;
 }
@@ -69,7 +71,9 @@ export const SAKUNA_GROUPS: Group[] = [
       { label: 'Sample arrival', path: '/sakuna/synthetic-arrival', subs: ['synthetic-arrival'], mode: 'api', match: /^\/sakuna\/synthetic-arrival(\/|$)/ },
       { label: 'Sample checkout', path: '/sakuna/synthetic-checkout', subs: ['synthetic-checkout'], mode: 'api', match: /^\/sakuna\/synthetic-checkout(\/|$)/ },
       { label: 'Evacuation planning', path: '/sakuna/evacuation-planning', subs: ['evacuation-planning'], mode: 'api', match: /^\/sakuna\/evacuation-planning(\/|$)/ },
-      { label: 'Centre administrative review', path: '/sakuna/centre-administrative-review', subs: ['centre-administrative-review'], mode: 'api', match: /^\/sakuna\/centre-administrative-review(\/|$)/ },
+      // The server decides centre reviews only for an ordinary named person (REVIEW_AUTHORITY: no Super Admin or
+      // view-as), so the Super Admin is not shown a link it cannot use.
+      { label: 'Centre administrative review', path: '/sakuna/centre-administrative-review', subs: ['centre-administrative-review'], mode: 'api', notSuperAdmin: true, match: /^\/sakuna\/centre-administrative-review(\/|$)/ },
     ],
   },
   { key: 'advisories-and-alerts', label: 'Advisories & alerts', tabs: [{ label: 'Advisories & alerts', path: '/sakuna/advisories-and-alerts', subs: ['advisories-and-alerts'], match: /^\/sakuna\/advisories-and-alerts(\/|$)/ }] },
@@ -82,7 +86,7 @@ export const SAKUNA_GROUPS: Group[] = [
 /** Every sub that has a place in a group (as a tab or a test-stage tool). */
 export const GROUPED_SUBS = new Set(SAKUNA_GROUPS.flatMap((g) => [...g.tabs, ...(g.tools ?? [])].flatMap((t) => t.subs)));
 
-const allowed = (p: Person, mode: Mode) => (t: GroupTab) => (!t.mode || t.mode === mode) && t.subs.some((s) => canOpenSub(p, 'sakuna', s));
+const allowed = (p: Person, mode: Mode) => (t: GroupTab) => (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, 'sakuna', s));
 
 /** The tabs of a group this person can open, in order. */
 export function visibleTabs(g: Group, p: Person, mode: Mode): GroupTab[] {

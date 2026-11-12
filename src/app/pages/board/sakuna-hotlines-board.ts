@@ -54,6 +54,23 @@ const CONTACT = '/sakuna/hotlines/verify/';
             </div>
           </article>
         }
+        @if (publicOnly()) {
+          <!-- Without the Coordination directory sub function the staff list is refused (403). Show the same public
+               list residents read instead of an error, read-only. -->
+          <p class="note" role="status">You are seeing the contacts residents see in the app. Editing, verifying and the order need access to the Coordination directory.</p>
+          @if (!publicLoading() && !publicList().length) { <p class="bnote">No contact is live in the app right now.</p> }
+          @for (p of publicList(); track p.id; let i = $index) {
+            <article class="hcard">
+              <div class="move"><span class="pos">{{ i + (national() ? 2 : 1) }}</span></div>
+              <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
+              <div class="body">
+                <h3><span>{{ p.name }}</span><span class="tag tone-slate">{{ groupLabel(p.group) }}</span><span class="tag tone-green">Live in the app</span></h3>
+                @if (p.phone) { <p class="num">{{ phone(p.phone) }}</p> } @else if (p.website) { <p class="web">{{ p.website }}</p> }
+                <p class="bnote">{{ p.organization }}@if (p.public_source_label) { · Source: {{ p.public_source_label }} }</p>
+              </div>
+            </article>
+          }
+        } @else {
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="public contacts" empty="No public contact yet. Add one, verify it and publish it to show it in the app." (retry)="load()" />
         @for (c of items(); track c.id; let i = $index, first = $first, last = $last) {
           <article class="hcard" [class.off]="!isLive(c)">
@@ -96,6 +113,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
               @if (canOpenContact()) { <a class="btn small" [routerLink]="contactLink(c.id)">{{ canEdit() ? 'Edit' : 'View' }}</a> }
             </div>
           </article>
+        }
         }
         @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
         <p class="bnote">Internal contacts never show in the app; they are in the Coordination directory. The app lists the public contacts in this order.@if (canMove() && items().length > 1) { Use the arrows to reorder. }</p>
@@ -199,6 +217,8 @@ export class SakunaHotlinesBoard {
   protected readonly national = signal<{ name: string; number: string } | null>(null);
   protected readonly reason = signal('');
   private epoch = 0;
+  /** True when the staff list is refused (no Coordination directory access): the board shows the public list read-only. */
+  protected readonly publicOnly = signal(false);
 
   protected readonly chips = computed(() => groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length }));
   private can(action: string) {
@@ -262,6 +282,7 @@ export class SakunaHotlinesBoard {
     const epoch = ++this.epoch;
     this.loading.set(true);
     this.error.set('');
+    this.publicOnly.set(false);
     void this.loadPublic(epoch);
     void this.loadNational(epoch);
     try {
@@ -273,7 +294,9 @@ export class SakunaHotlinesBoard {
     } catch (e) {
       if (epoch !== this.epoch) return;
       this.items.set([]);
-      this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include the coordination contacts.' : describeError(e));
+      this.more.set(false);
+      if (e instanceof ApiError && e.status === 403) this.publicOnly.set(true);
+      else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }
