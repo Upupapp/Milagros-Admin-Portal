@@ -1,0 +1,20 @@
+/**
+ * FE-05: how the portal shows a Philippine number. Storage, edits and tel: links keep E.164 (+63…); only what people
+ * read changes, in the local form residents know:
+ * - mobile (+63 9XX…, 10 digits after +63): "0963 226 0916"
+ * - Metro Manila landline (+63 2 + 8 digits): "(02) 8123-4567"
+ * - provincial landline (+63 + 2-digit area code + 7 digits, e.g. Masbate 56): "(056) 578-2035"
+ * Anything else (another country, a short code such as 911, text the server did not normalise) is shown as it is.
+ * The mobile app uses the same rule.
+ */
+export function localPhone(value: string | null | undefined): string {
+  if (!value) return '';
+  const d = value.replace(/[\s()-]/g, '');
+  const m = /^\+63(\d+)$/.exec(d);
+  if (!m) return value;
+  const n = m[1];
+  if (/^9\d{9}$/.test(n)) return `0${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`;
+  if (/^2\d{8}$/.test(n)) return `(02) ${n.slice(1, 5)}-${n.slice(5)}`;
+  if (/^[3-8]\d{8}$/.test(n)) return `(0${n.slice(0, 2)}) ${n.slice(2, 5)}-${n.slice(5)}`;
+  return value;
+}

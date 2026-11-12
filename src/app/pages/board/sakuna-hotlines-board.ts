@@ -6,6 +6,7 @@ import { CoordinationApi, CoordinationContact, CoordinationContext, Coordination
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
+import { localPhone } from '../../core/phone';
 import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
@@ -68,7 +69,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
             <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
             <div class="body">
               <h3><span>{{ c.state.data.name }}</span><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span><span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span></h3>
-              @if (c.state.data.phone) { <p class="num">{{ c.state.data.phone }}</p> } @else if (c.state.data.website) { <p class="web">{{ c.state.data.website }}</p> }
+              @if (c.state.data.phone) { <p class="num">{{ phone(c.state.data.phone) }}</p> } @else if (c.state.data.website) { <p class="web">{{ c.state.data.website }}</p> }
               <p class="bnote">{{ c.state.data.organization }}@if (c.state.data.public_source_label) { · Source: {{ c.state.data.public_source_label }} }</p>
               @if (askingWhy() === c.id) {
                 <form class="why" (submit)="$event.preventDefault(); hide(c)" [attr.aria-label]="'Hide ' + c.state.data.name + ' from the app'">
@@ -228,6 +229,8 @@ export class SakunaHotlinesBoard {
   protected stateTone(c: CoordinationContact) {
     return this.isLive(c) ? 'tone-green' : c.state.revoked_at ? 'tone-rose' : c.verification_current ? 'tone-blue' : 'tone-gold';
   }
+  /** FE-05: the local form for reading; storage and edits keep E.164. */
+  protected readonly phone = localPhone;
   protected groupLabel(g: CoordinationGroup) {
     return GROUP_LABEL[g] ?? g;
   }
