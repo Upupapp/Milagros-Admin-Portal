@@ -15,18 +15,39 @@ import {parseFamilyRecordLocator,LocatorInputMode} from '../../core/family-recor
 import {validFamilyIdentity} from '../../core/family-record-validation';
 import {FamilyRecordCapture} from '../family-record-capture';
 import {OfficeAssignmentHint} from './office-access';
+import {tabByKey} from '../../core/nav';
+import {Icon} from '../../core/ui';
+import {BannerFigure,PageFrame} from '../page-frame';
+import {BOARD_STYLES,BoardTabs} from '../board/board-kit';
+import {SAKUNA_BOARD_STYLES,groupChips} from '../board/sakuna-chips';
+import {OPS_BOARD_STYLES} from '../board/ops-board';
 type Kind='registration'|'assistance'|'complete'|'preparation';
 interface PendingRef {uuid:string;kind:Kind;}
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const blankAid=():EvacAssistanceFields=>({kind:'',provider:'',occurred_at:'',follow_up:'',citizen_summary:'',private_note:''});
 const blankPreparation=():EvacPreparationFields=>({purpose:'arrival',member_ids:[],placement:null,transfer_id:null,destination:'',follow_up:''});
-@Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture,OfficeAssignmentHint,CentreSummary],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}']})
+@Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture,OfficeAssignmentHint,CentreSummary,PageFrame,BoardTabs,Icon],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}',BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES+'.fam .btn{min-height:var(--ctl)}']})
 export class LiveEvacuees {
  readonly w = plainKey; readonly when = manilaDateTime;
  readonly access=inject(AccessService);private api=inject(EvacuationApi);
  /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
  readonly canOpenCentreDirectory=computed(()=>canOpenSub(this.access.current(),'sakuna','centre-profiles'));private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
  readonly view=this.route.snapshot.data['view'] as 'registry'|'identity'|'family'|'preparation'|'unavailable';private params=toSignal(this.route.paramMap.pipe(map(p=>({id:p.get('id'),draft:p.get('draftId')}))),{initialValue:{id:this.route.snapshot.paramMap.get('id'),draft:this.route.snapshot.paramMap.get('draftId')}});get id(){return this.params().id;}get draftId(){return this.params().draft;}
+ /** FE-06 board: the Sakuna tab, the Evacuation centres group's chips and this view's title. */
+ readonly tab=tabByKey('sakuna')!;
+ readonly title=this.view==='registry'?'Family identity registry':this.view==='identity'?'Register a family identity':this.view==='preparation'?'Arrival / departure preparation':this.view==='family'?'Family registry and assistance':'Physical evacuation capability unavailable';
+ readonly chips=computed(()=>groupChips('evacuation-centres',this.access.current()));
+ /** The registry's selected row (the first until one is picked). */
+ readonly pickedId=signal('');readonly picked=computed(()=>this.rows().find(c=>c.aggregate.id===this.pickedId())??this.rows()[0]??null);
+ stateText(c:EvacBundle){return c.aggregate.state.stays.length===0&&c.aggregate.state.transfers.length===0?'Registered identity · Not physically checked in':'Physical state withheld in this independent view';}
+ head(c:EvacBundle){return c.display.members.find(m=>m.is_head)?.name??'Not recorded';}
+ /** Banner figures: what this screen has read from the server (a "+" means more pages are not loaded yet). */
+ readonly figures=computed<BannerFigure[]>(()=>{
+  const more=(n:number,next:string|null)=>String(n)+(next?'+':'');
+  if(this.view==='registry'){const changed=this.rows().filter(c=>!c.identity_current).length;return this.context()?[{label:'Registered identities',value:more(this.rows().length,this.next())},{label:'Identity changed',value:String(changed),tone:changed?'warning':undefined}]:[];}
+  const c=this.record();if(!c)return [];
+  return [{label:'Current members',value:String(c.display.members.length)},{label:'Assistance records',value:more(this.assistance().length,this.assistanceNext())},{label:'Citizen requests',value:more(this.requests().length,this.requestNext()),tone:'info'}];
+ });
  readonly context=signal<EvacContext|null>(null);readonly offices=signal<{id:string;name:string}[]>([]);readonly officeNext=signal<string|null>(null);readonly office=signal('');readonly identities=signal<EvacIdentity[]>([]);readonly identityNext=signal<string|null>(null);readonly identity=signal<EvacIdentity|null>(null);readonly reviewed=signal(false);readonly rows=signal<EvacBundle[]>([]);readonly next=signal<string|null>(null);readonly record=signal<EvacBundle|null>(null);readonly latest=signal<EvacBundle|null>(null);
  readonly aid=signal(blankAid());readonly assistance=signal<EvacAssistance[]>([]);readonly assistanceNext=signal<string|null>(null);readonly requests=signal<EvacRequest[]>([]);readonly requestNext=signal<string|null>(null);readonly history=signal<EvacHistory[]>([]);readonly historyNext=signal<string|null>(null);readonly assistanceHistory=signal<EvacAssistanceHistory[]>([]);readonly assistanceHistoryNext=signal<string|null>(null);readonly assistanceHistoryId=signal('');readonly completing=signal<EvacAssistance|null>(null);readonly completionSource=signal('');readonly preparation=signal<EvacPreparation|null>(null);readonly preparationFields=signal(blankPreparation());
  readonly pendingRef=signal<PendingRef|null>(null);readonly recoveryInput=signal('');readonly recovered=signal<{receipt:EvacCommandReceipt;current:EvacBundle;assistance:EvacAssistance}|null>(null);readonly receipt=signal<{uuid:string;id:string;version:number;kind:Kind}|null>(null);readonly conflict=signal(false);readonly readRequired=signal(false);readonly busy=signal(false);readonly error=signal('');readonly notice=signal('');

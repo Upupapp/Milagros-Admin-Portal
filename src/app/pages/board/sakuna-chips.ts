@@ -1,15 +1,16 @@
 import { Person } from '../../core/access';
-import { SAKUNA_GROUPS, visibleTabs } from '../../core/sakuna-groups';
+import { Mode, SAKUNA_GROUPS, visibleTabs } from '../../core/sakuna-groups';
 import { BoardTab } from './board-kit';
 
 /**
  * FE-01: a Sakuna group's tabs as a board's chips (the shell hides its own row on a board, `data.board`). Only the tabs
  * the person can open are listed, exactly as the shell's row and the sidebar decide (`core/sakuna-groups.ts`). Every
- * chip is a link; the board's own tab is the one whose `value` matches the board's selected path.
+ * chip is a link; the board's own tab is the one whose `value` matches the board's selected path. `mode` picks the tabs of
+ * the sample-data build (FE-06: Command & response and Evacuee monitoring are boards in both builds).
  */
-export function groupChips(group: string, me: Person, counts: Record<string, number | string | null | undefined> = {}): BoardTab[] {
+export function groupChips(group: string, me: Person, counts: Record<string, number | string | null | undefined> = {}, mode: Mode = 'api'): BoardTab[] {
   const g = SAKUNA_GROUPS.find((x) => x.key === group);
-  return g ? visibleTabs(g, me, 'api').map((t) => ({ label: t.label, link: t.path, value: t.path, count: counts[t.path] })) : [];
+  return g ? visibleTabs(g, me, mode).map((t) => ({ label: t.label, link: t.path, value: t.path, count: counts[t.path] })) : [];
 }
 
 /** Shared bits of the Sakuna boards' own CSS (the shared kit is not changed). */

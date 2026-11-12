@@ -5,10 +5,17 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
+import { tabByKey } from '../core/nav';
+import { Icon } from '../core/ui';
+import { BannerFigure, PageFrame } from './page-frame';
+import { BOARD_STYLES, BoardTab, BoardTabs } from './board/board-kit';
+import { SAKUNA_BOARD_STYLES, groupChips } from './board/sakuna-chips';
+import { OPS_BOARD_STYLES, phaseBar, severityTone } from './board/ops-board';
 import { CommandIncident, CommandResource, CommandResult, CommandReviewStore, ResponseAction, ReviewMedia, SEVERITIES, RESPONSE_ACTIONS, canReadIncident, commandPermission, invalidateResource, incidentActive, newIncident, prioritizeIncidents, resourceAvailable, formatPHT } from '../core/command-review';
 
 const localTime=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,23);
-@Component({selector:'app-command',imports:[FormsModule,RouterLink],templateUrl:'./command.html',styleUrls:['./vulnerability.css','./command.css']})
+const CR='/sakuna/command-and-response';
+@Component({selector:'app-command',imports:[FormsModule,RouterLink,PageFrame,BoardTabs,Icon],templateUrl:'./command.html',styleUrls:['./vulnerability.css','./command.css'],styles:[BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES]})
 export class CommandPage {
  readonly access=inject(AccessService);readonly store=inject(CommandReviewStore);private readonly route=inject(ActivatedRoute);private readonly router=inject(Router);
  readonly view=this.route.snapshot.data['view'] as string;
@@ -33,6 +40,29 @@ export class CommandPage {
  readonly resources=computed(()=>commandPermission(this.access.current(),'View')?this.store.resources():[]);
  readonly deployed=computed(()=>this.resources().filter(r=>r.assignedTo&&this.rows().some(i=>i.id===r.assignedTo)).length);
  readonly canManageResources=computed(()=>this.may('Edit')&&(this.access.current().superAdmin||this.access.current().scope==='lgu'));
+ /** FE-06 board: the Sakuna tab, the group's chips (sample-data build) and the chip this view is under. */
+ readonly tab=tabByKey('sakuna')!;
+ readonly chips=computed(()=>groupChips('incident-reports',this.access.current(),{},'local'));
+ readonly chipPath=['incident','validate','dispatch','response','closure','closure-review'].includes(this.view)?'/sakuna/incident-reports':this.view==='queue'?CR+'/queue':['resources','resource-edit'].includes(this.view)?CR+'/resources':this.view==='intake'?CR+'/intake':CR;
+ /** The incident's workflow screens, as the page linked them (each step only for the person who holds its action). */
+ caseTabs(id:string):BoardTab[]{const t=(label:string,v:string):BoardTab=>({label,link:CR+'/'+v+'/'+id,value:v});return [t('Incident detail','incident'),...(this.may('Verify')?[t('Validation','validate')]:[]),...(this.may('Dispatch')?[t('Dispatch','dispatch')]:[]),t('Response timeline','response'),...(this.may('Respond')?[t('Prepare closure','closure')]:[]),...(this.may('Close')?[t('Closure review','closure-review')]:[])];}
+ /** Banner figures: the page's scoped command summary, or the open incident's stage, severity and location. */
+ readonly figures=computed<BannerFigure[]>(()=>{
+  const d=this.draft();
+  if(d?.id)return [{label:'Stage',value:d.stage},{label:'Severity',value:d.severity,tone:d.severity==='Critical'?'danger':undefined},{label:'Location',value:d.locationConfirmed?'Confirmed':'Unverified',tone:d.locationConfirmed?undefined:'warning'}];
+  if(!['command','queue'].includes(this.view))return [];
+  return [{label:'Active exercise incidents',value:String(this.active().length)},{label:'Critical in your scope',value:String(this.critical()),tone:this.critical()?'danger':undefined},{label:'Affected barangays in scope',value:String(this.affected())}];
+ });
+ readonly stageFilters=['Active','All',...this.stages];
+ stageCount(s:string){return s==='All'?this.rows().length:s==='Active'?this.active().length:this.rows().filter(i=>i.stage===s).length;}
+ stageAt(stage:string){return Math.max(0,this.stages.indexOf(stage));}
+ bar(stage:string){return phaseBar(this.stageAt(stage),this.stages.length);}
+ stageTone(stage:string){return stage==='Closed'?'green':stage==='Received'?'gold':'blue';}
+ readonly sevTone=severityTone;
+ /** The queue's selected row (the first on the page until one is picked). */
+ readonly pickedId=signal('');readonly picked=computed(()=>this.paged().find(i=>i.id===this.pickedId())??this.paged()[0]??null);
+ /** The queue panel's next step for the incident's stage, when the person holds that step's action. */
+ nextStep(i:CommandIncident):string|null{if(i.stage==='Received'&&this.may('Verify'))return 'validate';if(i.stage==='Validated'&&this.may('Dispatch'))return 'dispatch';if((i.stage==='Dispatched'||i.stage==='Responding')&&this.may('Respond'))return 'response';if(i.stage==='Closure review'&&this.may('Close'))return 'closure-review';return null;}
  private readonly intakeKey=crypto.randomUUID();
  constructor(){inject(DestroyRef).onDestroy(()=>this.store.releaseUnusedMedia());effect(()=>{this.access.current();this.id();untracked(()=>{this.draft.set(this.view==='intake'?newIncident():this.selected()?structuredClone(this.selected()!):null);const r=this.resources().find(r=>r.id===this.id());this.resourceDraft.set(this.view==='resource-edit'?(r?structuredClone(r):this.id()?null:this.blankResource()):null);this.errors.set([]);this.notice.set('');this.eventTime.set(localTime());});});}
  may(action:string){return commandPermission(this.access.current(),action);}

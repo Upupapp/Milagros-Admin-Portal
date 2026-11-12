@@ -144,9 +144,11 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     // Q-55: "Overview" first, then the same groups (display only).
     expect(side()).toEqual(['Overview', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive']);
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Incident reports');
-    const row = () => Array.from(body.querySelectorAll('main nav.grouptabs a')).map((a) => a.textContent!.trim());
-    expect(row()).toEqual(['Reports', 'Command queue', 'Command overview', 'Response resources', 'Staff intake']);
-    expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Command queue');
+    // FE-06: the Command queue is a board, so the group's tabs are its own chips under the banner and the shell's row is hidden.
+    const chips = () => Array.from(body.querySelectorAll('main app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim());
+    expect(chips()).toEqual(['Reports', 'Command queue', 'Command overview', 'Response resources', 'Staff intake']);
+    expect(body.querySelector('main app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Command queue');
+    expect(body.querySelector('main nav.grouptabs')).toBeNull();
     // No second row: the page's own screen pills are gone.
     expect(body.querySelector('nav[aria-label="Command screens"]')).toBeNull();
     await harness.navigateByUrl('/sakuna/centre-profiles');

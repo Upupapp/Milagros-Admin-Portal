@@ -7,14 +7,35 @@ import {AccessService} from '../core/access';
 import {CentreReviewStore} from '../core/centre-review';
 import {CheckInWrite,EVAC_IDENTITIES,EvacAssistance,EvacIdentity,EvacRegistration,EvacResult,RegistrationReviewStore,TransferWrite,registrationPermission,registrationState} from '../core/registration-review';
 import {formatPHT} from '../core/command-review';
+import {tabByKey} from '../core/nav';
+import {Icon} from '../core/ui';
+import {BannerFigure,PageFrame} from './page-frame';
+import {BOARD_STYLES,BoardTab,BoardTabs} from './board/board-kit';
+import {SAKUNA_BOARD_STYLES,groupChips} from './board/sakuna-chips';
+import {OPS_BOARD_STYLES} from './board/ops-board';
 const occurred=()=>new Date(Math.floor(Date.now()/1000)*1000).toISOString();
-@Component({selector:'app-evacuees',imports:[FormsModule,RouterLink],templateUrl:'./evacuees.html',styleUrls:['./vulnerability.css','./centres.css']})
+@Component({selector:'app-evacuees',imports:[FormsModule,RouterLink,PageFrame,BoardTabs,Icon],templateUrl:'./evacuees.html',styleUrls:['./vulnerability.css','./centres.css'],styles:[BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES+'.mlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s-1);font-size:var(--fs-sm)}.mlist li{display:flex;justify-content:space-between;gap:var(--s-2);padding:var(--s-1) 0;border-bottom:1px solid var(--line)}']})
 export class EvacueesPage {
  readonly access=inject(AccessService);readonly centres=inject(CentreReviewStore);readonly store=inject(RegistrationReviewStore);private route=inject(ActivatedRoute);private router=inject(Router);readonly view=this.route.snapshot.data['view'] as string;readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));readonly local=this.access.mode==='local';readonly state=signal('ready');readonly errors=signal<string[]>([]);readonly notice=signal('');readonly query=signal('');readonly status=signal('All');readonly saved=signal<EvacRegistration|null>(null);readonly latest=signal<EvacRegistration|null>(null);readonly conflict=signal(false);readonly time=formatPHT;readonly phase=registrationState;
  readonly canView=computed(()=>registrationPermission(this.access.current()));readonly rows=computed(()=>this.store.all().filter(r=>this.store.canRead(this.access.current(),r)).filter(r=>`${this.family(r.family_id)?.name} ${this.centreName(r.centre_id)} ${this.phase(r)}`.toLowerCase().includes(this.query().toLowerCase())&&(this.status()==='All'||this.phase(r)===this.status())));readonly facilities=computed(()=>this.centres.all().filter(c=>this.access.current().superAdmin||this.access.current().scope==='lgu'||(this.access.current().scope as string[]).includes(c.barangay)));readonly totals=computed(()=>({present:this.facilities().reduce((n,c)=>n+(c.occupancy.people??0),0),families:this.facilities().reduce((n,c)=>n+(c.occupancy.families??0),0),reserved:this.facilities().reduce((n,c)=>n+(c.occupancy.reservedPeople??0),0),transit:this.rows().reduce((n,r)=>n+r.members.filter(m=>m.state==='In transit').length,0)}));
  readonly lookupCentre=signal('');readonly lookupMode=signal<'Exercise QR reference'|'Staff fallback'>('Exercise QR reference');readonly lookupReference=signal('');readonly lookupSource=signal('');readonly intake=this.store.intakeDraft;readonly familyMatch=signal<EvacIdentity|null>(null);
  readonly aid=signal<Omit<EvacAssistance,'id'>>({kind:'Accessibility support',member_ids:[],provider:'',at:occurred(),follow_up:'',relief_ref:'',source:''});private aidKey=crypto.randomUUID();readonly transfer=signal<TransferWrite>({key:crypto.randomUUID(),target_id:'',zone_id:'',expected_target_version:0,transport:'',route:'',receiver:'',family_access:'',source:'',gaps_reviewed:false});readonly moveAt=signal(occurred());readonly moveSource=signal('');readonly physicallyMoved=signal(false);private departKey=crypto.randomUUID();private receiveKey=crypto.randomUUID();private cancelKey=crypto.randomUUID();readonly checkoutMembers=signal<string[]>([]);readonly checkoutAt=signal(occurred());readonly destination=signal('');readonly followUp=signal('');readonly checkoutPhysical=signal(false);private checkoutKey=crypto.randomUUID();
  readonly titles:Record<string,string>={registry:'Evacuee registration and monitoring',checkin:'Exercise identity lookup',confirm:'Confirm family arrival and placement',family:'Evacuated family profile',assistance:'Record family assistance',transfer:'Reserve, depart and receive family',checkout:'Member checkout and reconciliation'};
+ /** FE-06 board: the Sakuna tab, the Evacuation centres group's chips (sample-data build) and the banner figures. */
+ readonly tab=tabByKey('sakuna')!;
+ readonly chips=computed(()=>groupChips('evacuation-centres',this.access.current(),{},'local'));
+ readonly statusFilters=['All','Present','Reserved transfer','In transit','Checked out'];
+ readonly figures=computed<BannerFigure[]>(()=>{
+  const r=this.saved();
+  if(r&&!['registry','checkin','confirm'].includes(this.view))return [{label:'Family state',value:this.phase(r)},{label:'Members',value:String(r.members.length)},{label:'Placement',value:this.centreName(r.centre_id)}];
+  if(this.view!=='registry')return [];
+  const t=this.totals();return [{label:'Exercise present people',value:String(t.present)},{label:'Exercise present families',value:String(t.families)},{label:'Held receiving places · not added to present',value:String(t.reserved),tone:'info'}];
+ });
+ stateTone(state:string){return state==='Present'?'green':state==='Checked out'?'slate':'gold';}
+ /** The family's action screens, as the page linked them (each only for the person who holds its action). */
+ familyTabs(id:string):BoardTab[]{const t=(label:string,v:string):BoardTab=>({label,link:'/sakuna/evacuee-monitoring/'+v+'/'+id,value:v});return [t('Family profile','family'),...(this.permission('Assist')?[t('Assistance','assistance')]:[]),...(this.permission('Transfer')||this.permission('Receive')?[t('Transfer / receipt','transfer')]:[]),...(this.permission('Check out')?[t('Member checkout','checkout')]:[])];}
+ /** The registry's selected row (the first until one is picked). */
+ readonly pickedId=signal('');readonly picked=computed(()=>this.rows().find(r=>r.id===this.pickedId())??this.rows()[0]??null);
  private readonly models=viewChildren(NgModel);
  private clearCheck(name:string){for(const m of this.models())if(String(m.name)===name)m.control.setValue(false);}
  constructor(){effect(()=>{this.id();this.access.current();untracked(()=>this.load());});}
