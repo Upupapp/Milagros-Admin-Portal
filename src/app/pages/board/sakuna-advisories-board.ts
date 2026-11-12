@@ -99,25 +99,22 @@ const BASE = '/sakuna/advisories-and-alerts';
             </div>
             <!-- FE-02: copies of what the app shows (Milagros-Mobile): the Notifications screen's Advisories row
                  (notifications_screen.dart _tile, a server item from notification_feed.dart) and the system
-                 notification (push_notifications.dart shows the push title and body). The server sends the same
-                 generic notice for every advisory (Milagros-Backend alerts/push.ts advisoryNotice). -->
+                 notification (push_notifications.dart shows the push title and body). Since BE-04 the server sends the
+                 advisory's own title and body (Milagros-Backend alerts/push.ts advisoryNotice; the body is capped at
+                 1,500 bytes), and danger advisories push on the Emergency channel. -->
             @if (pv() === 'lock') {
               <app-phone-frame [lock]="true">
                 <div class="clock"><b>{{ clock() }}</b><span>{{ today() }}</span></div>
-                @if (a.content.level === 'danger') {
-                  <p class="lsnote">No push for a danger advisory yet: residents find it in the app's Notifications. Whether danger advisories ring through quiet hours (Q-06) is not decided.</p>
-                } @else {
-                  <div class="note"><span class="who"><span class="m" aria-hidden="true">M</span>Milagros</span><b>{{ notice.title }}</b><span class="clip">{{ notice.body }}</span></div>
-                }
+                <div class="note"><span class="who"><span class="m" aria-hidden="true">M</span>Milagros</span><b>{{ a.content.title }}</b><span class="clip">{{ a.content.body }}</span></div>
               </app-phone-frame>
-              <p class="cap">The lock screen shows the push as the phone draws it. A push goes out only when advisory push is switched on.</p>
+              <p class="cap">The lock screen shows the push as the phone draws it, cutting a long message. A push goes out only while advisory push is switched on.@if (a.content.level === 'danger') { A danger advisory uses the Emergency channel and rings even in quiet hours. }</p>
             } @else {
               <app-phone-frame title="Notifications" [center]="true">
                 <div class="ichips"><span>All</span><span>Requests</span><span>Balita</span><span>Events</span><span class="on">Advisories</span></div>
                 <span class="grp">TODAY</span>
                 <div class="irow">
                   <span class="idisc" aria-hidden="true"><app-icon name="alert" [size]="16" /></span>
-                  <span class="itext"><span class="ikind">Advisory</span><b>{{ notice.title }}</b><span class="ibody">{{ notice.body }}</span></span>
+                  <span class="itext"><span class="ikind">Advisory</span><b>{{ a.content.title }}</b><span class="ibody">{{ a.content.body }}</span></span>
                   <span class="dot" aria-hidden="true"></span>
                 </div>
               </app-phone-frame>
@@ -157,7 +154,6 @@ const BASE = '/sakuna/advisories-and-alerts';
     .note b { color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
     .who { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-2xs); color: var(--muted); }
     .m { width: var(--s-4); height: var(--s-4); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-3xs); font-weight: 600; }
-    .lsnote { margin: 0; padding: var(--s-3); border-radius: var(--r-lg); background: var(--on-brand-soft); color: var(--white); font-size: var(--fs-2xs); line-height: 1.45; }
     .ichips { display: flex; gap: var(--s-1); overflow: hidden; } .ichips span { flex: none; padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--white); border: 1px solid var(--line); color: var(--slate); font-size: var(--fs-2xs); }
     .ichips .on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; }
     .grp { padding: var(--s-2) var(--s-0) 0; font-size: var(--fs-2xs); font-weight: 500; letter-spacing: .4px; color: var(--muted); }
@@ -187,11 +183,6 @@ export class SakunaAdvisoriesBoard {
   protected readonly detailLoading = signal(false);
   protected readonly detailError = signal('');
   protected readonly pv = signal<'lock' | 'app'>('lock');
-  /** The resident's notice for every advisory, word for word from the server (alerts/push.ts advisoryNotice). */
-  protected readonly notice = {
-    title: 'Advisory update available',
-    body: 'Open to check the current authorized advisory. This notice does not prove delivery or completed outreach.',
-  };
   private readonly names = signal(new Map<string, string>());
   protected readonly now = signal(Date.now());
   private epoch = 0;
