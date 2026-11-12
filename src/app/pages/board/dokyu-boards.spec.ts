@@ -45,8 +45,14 @@ describe('FE-01 Dokyu › Requirements & forms board', () => {
     await until(() => t.text().includes('Authorization letter'), t.tick);
     expect(t.text()).toContain('2 requirements · 1 required');
     expect(t.el.querySelector('.reqs')!.textContent).toContain('Optional');
-    expect(t.el.querySelector('.phone')!.textContent).toContain('₱155.00 · 3-5 working days · 2 requirements');
-    expect(t.el.querySelector('.phone')!.textContent).toContain('Start request');
+    // FE-02: the app's request form (new_request_screen.dart): Purpose, Requirements, one upload box each, its button.
+    const phone = t.el.querySelector('.phone')!.textContent!;
+    expect(phone).toContain('Live Birth copy');
+    expect(phone).toContain('Attach a document for each requirement below.');
+    expect(phone).toContain('Upload Valid ID');
+    expect(phone).toContain('Upload Authorization letter');
+    expect(phone).toContain('Continue to Payment');
+    expect(phone).not.toContain('Start request');
     expect(t.el.querySelector('.phone button, .phone a')).toBeNull();
     expect(t.hrefs()).not.toContain('/services/dokyu_live_birth');
     expect(t.text()).not.toContain('Downloadable forms');

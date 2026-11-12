@@ -9,6 +9,8 @@ import { Icon } from '../../core/ui';
 import { AREAS } from '../live/content-areas';
 import { ConfirmDialog, ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
+import { PhoneFrame } from './phone-frame';
+import { ApiClient } from '../../core/api-client';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 
@@ -23,7 +25,7 @@ const AREA = AREAS['hotlines'];
  */
 @Component({
   selector: 'app-sakuna-hotlines-board',
-  imports: [PageFrame, BoardTabs, Icon, ListState, ConfirmDialog, NgTemplateOutlet],
+  imports: [PageFrame, BoardTabs, Icon, ListState, ConfirmDialog, NgTemplateOutlet, PhoneFrame],
   template: `
     <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone"
       [desc]="desc()">
@@ -72,16 +74,29 @@ const AREA = AREAS['hotlines'];
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
-        <div class="phone"><div class="screen">
-          <div class="phead"><span>Sakuna</span><b>Hotlines</b><span>Tap a number to call. Free calls depend on your network.</span></div>
-          <ul class="plist">
-            @for (h of inApp(); track h.id) {
-              <li><span class="pico" aria-hidden="true"><app-icon [name]="h['kind'] === 'emergency' ? 'alert' : 'phone'" [size]="14" /></span>
-                <span class="pt"><b>{{ h['name'] }}</b><span>{{ h['number'] }}</span></span><span class="call" aria-hidden="true"><app-icon name="phone" [size]="14" /></span></li>
-            } @empty { <li class="none">No hotlines are shown. Residents see an empty screen.</li> }
-          </ul>
-        </div></div>
-        <p class="cap">Follows the app's Hotlines screen. Check the final spacing in the app.</p>
+        <!-- FE-02: a copy of the app's Emergency contacts screen (Milagros-Mobile directory/connected_public_directory.dart),
+             filled from the same public list the app reads, GET /coordination-contacts. -->
+        <app-phone-frame title="Emergency contacts">
+          <b class="ph3">Public contacts</b>
+          <span>Find verified local emergency contacts.</span>
+          <span class="plink"><app-icon name="phone" [size]="14" />Life in danger? Call 911</span>
+          <span class="pfield"><app-icon name="search" [size]="14" />Search office or service</span>
+          <span class="pfield sel"><span><small>Service</small>All</span><app-icon name="down" [size]="14" /></span>
+          @if (contactsLoading()) {
+            <span class="pmuted">Checking current public contacts…</span>
+          } @else if (!contactsAvailable()) {
+            <div class="pcard"><b class="ph3">Directory unavailable</b><span>Current local contact information cannot be confirmed. If life is in danger, use 911.</span></div>
+          } @else if (!contacts().length) {
+            <span>No current verified public contacts match. This does not mean no help is available.</span>
+          } @else {
+            @for (c of contacts(); track c.id) {
+              <div class="pcard"><b class="ph3">{{ c.name }}</b><span>{{ c.organization }}</span><span>{{ groupLabel(c.group) }}</span><span>{{ c.availability }}</span><span class="plink">View verified contact</span></div>
+            }
+          }
+          <span class="plink">Refresh contacts</span>
+          <span>Listed availability does not confirm a connected call or dispatched help.</span>
+        </app-phone-frame>
+        <p class="cap">The app's Emergency contacts screen lists the verified public contacts from the Coordination directory. It does not read the hotlines on this page.</p>
       </aside>
     </div>
 
@@ -153,16 +168,13 @@ const AREA = AREAS['hotlines'];
     .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
     .field input:not([type=checkbox]), .field select { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
     .req { color: var(--rose); }
+    .ph3 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+    .plink { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand); font-weight: 500; }
+    .pfield { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--muted); }
+    .pfield.sel { justify-content: space-between; color: var(--ink); } .pfield small { display: block; font-size: var(--fs-3xs); color: var(--muted); }
+    .pcard { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); }
+    .pmuted { color: var(--muted); }
     .preview { display: flex; flex-direction: column; gap: var(--s-2); position: sticky; top: var(--s-4); }
-    .phead { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-6) var(--s-4) var(--s-4); background: var(--brand-800); color: var(--white); }
-    .phead b { font-size: var(--fs-xl); font-weight: 600; }
-    .phead span { font-size: var(--fs-2xs); opacity: .9; }
-    .plist { list-style: none; margin: 0; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-2); overflow: auto; }
-    .plist li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow-sm); }
-    .plist li.none { justify-content: center; text-align: center; color: var(--muted); box-shadow: none; background: transparent; }
-    .pico { width: var(--s-7); height: var(--s-7); flex: none; border-radius: var(--r-tile); display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
-    .pt { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pt b { color: var(--ink); font-weight: 600; font-size: var(--fs-xs); } .pt span { color: var(--muted); font-size: var(--fs-2xs); }
-    .call { width: var(--s-7); height: var(--s-7); flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); }
     @media (max-width: 640px) {
       .hcard { grid-template-columns: auto minmax(0, 1fr); }
       .hcard .ico { display: none; }
@@ -197,7 +209,31 @@ export class SakunaHotlinesBoard {
     return 'The emergency numbers residents see in the app, and the internal directory staff use to coordinate.' + (this.items().length ? ' ' + (n === 1 ? '1 number is' : n + ' numbers are') + ' live in the app.' : '') + (this.items().some((h) => !h['number']) ? ' Hotlines without a number stay out of the app.' : '');
   });
 
+  /** What the app's Emergency contacts screen lists (public, the same reply the app reads). */
+  private readonly client = inject(ApiClient);
+  protected readonly contacts = signal<{ id: string; name: string; organization: string; group: string; availability: string }[]>([]);
+  protected readonly contactsAvailable = signal(false);
+  protected readonly contactsLoading = signal(true);
+  /** The app's Service names for a contact group (connected_public_directory.dart `groups`). */
+  protected groupLabel(g: string) {
+    return ({ MDRRMO: 'MDRRMO', Responder: 'Responders', PNP: 'PNP', BFP: 'BFP', Hospital: 'Hospitals', Agency: 'Agencies' } as Record<string, string>)[g] ?? g;
+  }
+  private async loadContacts() {
+    try {
+      const r = await this.client.get<{ items?: { id: string; name: string; organization: string; group: string; availability: string }[]; availability?: string }>('/coordination-contacts', { anonymous: true, query: { limit: 50 } });
+      this.contactsAvailable.set(r?.availability === 'available');
+      this.contacts.set(r?.items ?? []);
+    } catch {
+      // The app shows "Directory unavailable" when it cannot read the list; so does the preview.
+      this.contactsAvailable.set(false);
+      this.contacts.set([]);
+    } finally {
+      this.contactsLoading.set(false);
+    }
+  }
+
   constructor() {
+    void this.loadContacts();
     effect(() => {
       this.access.current(); this.access.signedIn();
       untracked(() => void this.load());

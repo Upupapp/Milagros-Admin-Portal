@@ -70,19 +70,23 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.hrefs()).toContain('/sakuna/centre-readiness');
   });
 
-  it('Hotlines: the switch hides a hotline with its version, and the phone lists only shown numbers', async () => {
+  it('Hotlines: the switch hides a hotline with its version, and the phone is the app\'s Emergency contacts screen', async () => {
     const row = { id: 'h1', name: 'TEST hotline', office: 'Synthetic office', number: '911', kind: 'emergency', source: 'synthetic', shown: true, sort: 0, updated_at: iso(0), version: 4 };
     let shown = true;
     const t = await open('/sakuna/hotlines', (c) => {
       if (c.path === '/staff/hotlines' && c.method === 'GET') return { status: 200, body: { items: [{ ...row, shown }], next_cursor: null } };
       if (c.path === '/staff/hotlines/h1' && c.method === 'PATCH') { shown = (c.body as { shown: boolean }).shown; return { status: 200, body: { ...row, shown, version: 5 } }; }
+      // FE-02: the app reads the public coordination contacts (connected_public_directory.dart), not /staff/hotlines.
+      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, items: [{ id: 'c1', name: 'TEST responder desk', organization: 'Synthetic MDRRMO', group: 'Responder', availability: '24 hours' }] } };
       return undefined;
     });
-    await t.settle(() => !!t.body.querySelector('.plist li b'));
+    await t.settle(() => (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST responder desk') && !!t.body.querySelector('input[role=switch]'));
+    const phone = t.body.querySelector('.phone')!.textContent!;
+    for (const words of ['Emergency contacts', 'Public contacts', 'Life in danger? Call 911', 'Search office or service', 'Synthetic MDRRMO', 'Responders', 'View verified contact']) expect(phone).toContain(words);
+    expect(phone).not.toContain('TEST hotline');
     const sw = t.body.querySelector<HTMLInputElement>('input[role=switch]')!;
     sw.checked = false; sw.dispatchEvent(new Event('change'));
     await t.settle(() => t.text().includes('is hidden from the app'));
     expect(api.calls.find((c) => c.method === 'PATCH')!.body).toEqual({ shown: false, expected_version: 4 });
-    expect(t.text()).toContain('No hotlines are shown');
   });
 });

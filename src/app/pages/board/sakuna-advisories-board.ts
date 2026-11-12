@@ -8,6 +8,7 @@ import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
+import { PhoneFrame } from './phone-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES } from './sakuna-chips';
 
@@ -23,7 +24,7 @@ const BASE = '/sakuna/advisories-and-alerts';
  */
 @Component({
   selector: 'app-sakuna-advisories-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, PhoneFrame],
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc()">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
@@ -96,23 +97,32 @@ const BASE = '/sakuna/advisories-and-alerts';
               <button type="button" role="tab" [attr.aria-selected]="pv() === 'lock'" [class.on]="pv() === 'lock'" (click)="pv.set('lock')">Lock screen</button>
               <button type="button" role="tab" [attr.aria-selected]="pv() === 'app'" [class.on]="pv() === 'app'" (click)="pv.set('app')">In the app</button>
             </div>
-            <div class="phone"><div class="screen" [class.lock]="pv() === 'lock'">
-              @if (pv() === 'lock') {
+            <!-- FE-02: copies of what the app shows (Milagros-Mobile): the Notifications screen's Advisories row
+                 (notifications_screen.dart _tile, a server item from notification_feed.dart) and the system
+                 notification (push_notifications.dart shows the push title and body). The server sends the same
+                 generic notice for every advisory (Milagros-Backend alerts/push.ts advisoryNotice). -->
+            @if (pv() === 'lock') {
+              <app-phone-frame [lock]="true">
                 <div class="clock"><b>{{ clock() }}</b><span>{{ today() }}</span></div>
-                <div class="note"><span class="who"><span class="m" aria-hidden="true">M</span>MILAGROS · now</span><span [class]="'tag tone-' + tone(a)">{{ level(a) }}</span><b>{{ a.content.title }}</b><span class="clip">{{ a.content.push_text || a.content.body }}</span></div>
-              } @else {
-                <div class="ahead"><span>Sakuna · Advisories</span><b>Milagros</b></div>
-                <div class="abody">
-                  <span [class]="'tag tone-' + tone(a)">{{ level(a) }}</span>
-                  <b>{{ a.content.title }}</b>
-                  <p>{{ a.content.body }}</p>
-                  @if (a.content.protective_action) { <span class="k">What to do</span><p>{{ a.content.protective_action }}</p> }
-                  @if (a.content.assistance) { <p>{{ a.content.assistance }}</p> }
-                  <span class="bnote">In effect until {{ when(a.content.expires_at) }}</span>
+                @if (a.content.level === 'danger') {
+                  <p class="lsnote">No push for a danger advisory yet: residents find it in the app's Notifications. Whether danger advisories ring through quiet hours (Q-06) is not decided.</p>
+                } @else {
+                  <div class="note"><span class="who"><span class="m" aria-hidden="true">M</span>Milagros</span><b>{{ notice.title }}</b><span class="clip">{{ notice.body }}</span></div>
+                }
+              </app-phone-frame>
+              <p class="cap">The lock screen shows the push as the phone draws it. A push goes out only when advisory push is switched on.</p>
+            } @else {
+              <app-phone-frame title="Notifications" [center]="true">
+                <div class="ichips"><span>All</span><span>Requests</span><span>Balita</span><span>Events</span><span class="on">Advisories</span></div>
+                <span class="grp">TODAY</span>
+                <div class="irow">
+                  <span class="idisc" aria-hidden="true"><app-icon name="alert" [size]="16" /></span>
+                  <span class="itext"><span class="ikind">Advisory</span><b>{{ notice.title }}</b><span class="ibody">{{ notice.body }}</span></span>
+                  <span class="dot" aria-hidden="true"></span>
                 </div>
-              }
-            </div></div>
-            <p class="cap">Follows the app's advisory screens. Check the final spacing in the app.</p>
+              </app-phone-frame>
+              <p class="cap">The app's Notifications, Advisories: the row a resident sees. Opening it shows the advisory itself.</p>
+            }
           </aside>
         </div>
       }
@@ -142,17 +152,23 @@ const BASE = '/sakuna/advisories-and-alerts';
     .comm { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .comm li { display: flex; flex-direction: column; padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--ink); }
     .pv { display: flex; flex-direction: column; gap: var(--s-2); }
-    .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); padding: var(--s-6) var(--s-3); gap: var(--s-4); }
-    .clock { display: flex; flex-direction: column; align-items: center; } .clock b { font-size: var(--fs-4xl); font-weight: 600; } .clock span { font-size: var(--fs-xs); }
+    .clock { padding-top: var(--s-4); display: flex; flex-direction: column; align-items: center; } .clock b { font-size: var(--fs-4xl); font-weight: 600; } .clock span { font-size: var(--fs-xs); }
     .note { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--text); }
     .note b { color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
     .who { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-2xs); color: var(--muted); }
     .m { width: var(--s-4); height: var(--s-4); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-3xs); font-weight: 600; }
+    .lsnote { margin: 0; padding: var(--s-3); border-radius: var(--r-lg); background: var(--on-brand-soft); color: var(--white); font-size: var(--fs-2xs); line-height: 1.45; }
+    .ichips { display: flex; gap: var(--s-1); overflow: hidden; } .ichips span { flex: none; padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--white); border: 1px solid var(--line); color: var(--slate); font-size: var(--fs-2xs); }
+    .ichips .on { background: var(--ink); border-color: var(--ink); color: var(--white); font-weight: 500; }
+    .grp { padding: var(--s-2) var(--s-0) 0; font-size: var(--fs-2xs); font-weight: 500; letter-spacing: .4px; color: var(--muted); }
+    .irow { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+    .idisc { flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; display: grid; place-items: center; background: var(--rose-50); color: var(--rose); }
+    .itext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
+    .ikind { font-size: var(--fs-2xs); font-weight: 500; color: var(--rose); }
+    .itext b { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .ibody { color: var(--muted); line-height: 1.38; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+    .dot { flex: none; width: var(--s-2); height: var(--s-2); margin-top: var(--s-1); border-radius: 50%; background: var(--rose); }
     .clip { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-    .ahead { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-6) var(--s-4) var(--s-3); background: var(--brand-800); color: var(--white); } .ahead span { font-size: var(--fs-2xs); opacity: .9; } .ahead b { font-size: var(--fs-lg); font-weight: 600; }
-    .abody { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-3); overflow: auto; }
-    .abody b { color: var(--ink); font-size: var(--fs-md); font-weight: 600; } .abody p { margin: 0; }
-    .k { font-size: var(--fs-2xs); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
   `,
 })
 export class SakunaAdvisoriesBoard {
@@ -171,6 +187,11 @@ export class SakunaAdvisoriesBoard {
   protected readonly detailLoading = signal(false);
   protected readonly detailError = signal('');
   protected readonly pv = signal<'lock' | 'app'>('lock');
+  /** The resident's notice for every advisory, word for word from the server (alerts/push.ts advisoryNotice). */
+  protected readonly notice = {
+    title: 'Advisory update available',
+    body: 'Open to check the current authorized advisory. This notice does not prove delivery or completed outreach.',
+  };
   private readonly names = signal(new Map<string, string>());
   protected readonly now = signal(Date.now());
   private epoch = 0;

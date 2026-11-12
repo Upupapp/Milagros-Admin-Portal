@@ -26,8 +26,11 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
         @switch (mode()) {
           @case ('feed') {
             <div class="app">
-              <header class="ah"><span class="m">M</span><span class="ht"><b>Balita</b><small>News from the Municipality of Milagros</small></span><app-icon name="search" [size]="16" /></header>
-              <div class="chips"><span class="on">Lahat</span><span>Abiso</span><span>Programa</span>@for (c of chips(); track c) { <span>{{ c }}</span> }</div>
+              <!-- FE-02: the app's Balita header (Milagros-Mobile balita/balita_screen.dart): the menu button, "Balita · Municipal
+                   news", the alerts bell, the Community advisories link, then the chips with "My barangay" after Abiso. -->
+              <header class="ah"><span class="circ"><app-icon name="layout" [size]="14" /></span><span class="ht"><b>Balita</b><small>·  Municipal news</small></span><span class="circ"><app-icon name="bell" [size]="14" /></span></header>
+              <span class="adv"><app-icon name="megaphone" [size]="14" />Community advisories</span>
+              <div class="chips"><span class="on">Lahat</span><span>Abiso</span><span class="pin"><app-icon name="pin" [size]="12" />My barangay<app-icon name="down" [size]="12" /></span><span>Programa</span>@for (c of chips(); track c) { <span>{{ c }}</span> }</div>
               <span class="mark">Your post · preview</span>
               <article class="card mine">
                 @if (p().photo; as ph) { <span class="pic"><app-content-thumb [fileId]="ph" /></span> }
@@ -95,7 +98,10 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 92px; height: 22px; border-radius: var(--r-pill); background: var(--ink); z-index: 2; }
     .app { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-2); padding: calc(var(--s-7) + var(--s-3)) var(--s-3) var(--s-2); }
     .app > * { flex-shrink: 0; }
-    .ah { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); } .ah .ht { flex: 1; display: flex; flex-direction: column; } .ah b { font-size: var(--fs-lg); color: var(--ink); } .ah small { font-size: var(--fs-3xs); color: var(--muted); }
+    .ah { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); } .ah .ht { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s-1); white-space: nowrap; overflow: hidden; } .ah b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); } .ah small { font-size: var(--fs-2xs); color: var(--muted); }
+    .circ { flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; display: grid; place-items: center; background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); }
+    .adv { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand); font-weight: 500; }
+    .chips .pin { display: inline-flex; align-items: center; gap: var(--s-1); }
     .m { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: var(--white); box-shadow: 0 0 0 2px var(--gold-300); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; } .m.sm { width: 18px; height: 18px; font-size: var(--fs-3xs); }
     .chips { display: flex; gap: var(--s-1); overflow: hidden; white-space: nowrap; margin: 0 calc(-1 * var(--s-3)); padding: 0 var(--s-3); }
     .chips span { flex: none; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--white); border: 1px solid var(--line); color: var(--ink); } .chips .on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 600; }

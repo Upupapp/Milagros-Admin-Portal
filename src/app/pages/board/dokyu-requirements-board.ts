@@ -8,6 +8,7 @@ import { ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES } from './board-kit';
+import { PhoneFrame } from './phone-frame';
 import { dokyuCatalogue, feeText } from './dokyu-catalogue-data';
 
 const PAGE = 8;
@@ -21,7 +22,7 @@ const PAGE = 8;
  */
 @Component({
   selector: 'app-dokyu-requirements-board',
-  imports: [PageFrame, RouterLink, Icon, ListState, Pager],
+  imports: [PageFrame, RouterLink, Icon, ListState, Pager, PhoneFrame],
   template: `
     <app-page-frame [tab]="tab" active="requirements-and-forms" title="Requirements & forms" [board]="true" [live]="true" icon="check" [figures]="figures()"
       desc="What residents must send with each request. Residents see this list in the app before they apply, so they can prepare everything at once." />
@@ -63,21 +64,24 @@ const PAGE = 8;
       <aside class="bcard rise d3" aria-labelledby="rf-ph-h">
         <h2 id="rf-ph-h" class="bsub">What residents see</h2>
         @if (picked(); as s) {
-          <div class="phone" role="img" [attr.aria-label]="'The ' + s.name + ' screen in the app, with its ' + count(s)">
-            <div class="screen" aria-hidden="true">
-              <div class="top"><span class="crumb">Dokyu · Request a document</span><b>{{ s.name }}</b>
-                <span class="meta">{{ fee(s) }} · {{ s.days || 'Not recorded' }} · {{ s.requirements_detail.length }} {{ s.requirements_detail.length === 1 ? 'requirement' : 'requirements' }}</span></div>
-              <div class="body">
-                @if (s.requirements_detail.length) {
-                  <span class="h">Requirements</span>
-                  @for (r of s.requirements_detail; track r.label) {
-                    <span class="item"><span class="box"></span><span><span class="l">{{ r.label }}</span><span class="d">{{ r.mandatory ? 'Required' : 'Optional' }}</span></span></span>
-                  }
-                }
-                <span class="start">Start request</span>
-              </div>
-            </div>
-          </div>
+          <!-- FE-02: a copy of the app's request form (Milagros-Mobile shared/new_request_screen.dart): the service name in
+               the app bar, the Process card, Purpose, Requirements with one upload box each, and the app's own button. -->
+          <app-phone-frame [title]="s.name" [label]="'The ' + s.name + ' request form in the app, with its ' + count(s)">
+            @if (process(s).length) {
+              <div class="pcard"><span class="ph"><app-icon name="clock" [size]="14" />Process</span>
+                <span class="steps">@for (p of process(s); track $index) { <span class="step"><i>{{ $index + 1 }}</i>{{ p }}</span> }</span></div>
+            }
+            <span class="flabel">Purpose</span>
+            <span class="finput">e.g. Employment requirement, medical assistance for hospital bill...</span>
+            <b class="rh">Requirements</b>
+            <span class="rsub">Attach a document for each requirement below.</span>
+            @for (r of s.requirements_detail; track r.label) {
+              <span class="rl">{{ r.label }}@if (!r.mandatory) { <em>Optional</em> }</span>
+              <span class="up"><app-icon name="download" [size]="16" class="flip" />Upload {{ r.label }}</span>
+            }
+            <span class="go">{{ s.fee !== 'Free' ? 'Continue to Payment' : 'Submit Request' }}<app-icon [name]="s.fee !== 'Free' ? 'arrow' : 'send'" [size]="14" /></span>
+          </app-phone-frame>
+          <p class="cap">The app's request form. Services the app gives their own form questions open its step-by-step form instead, with the same Requirements step.</p>
         } @else { <p class="bempty">Select a service to preview it.</p> }
       </aside>
     </div>
@@ -99,24 +103,32 @@ const PAGE = 8;
     .reqs .t { flex: 1 1 auto; min-width: 0; color: var(--ink); font-size: var(--fs-md); font-weight: 500; }
     .ic { flex: none; width: 32px; height: 32px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
     .warn { padding: var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
-    .phone { align-self: center; width: min(100%, 270px); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); }
-    .screen { border-radius: var(--r-phone-in); overflow: hidden; background: var(--paper); display: flex; flex-direction: column; min-height: 440px; }
-    .top { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-8) var(--s-4) var(--s-3); background: var(--brand); color: var(--white); }
-    .top b { font-size: var(--fs-md); font-weight: 600; }
-    .crumb, .meta { font-size: var(--fs-2xs); opacity: .9; }
-    .body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-6); }
-    .h { font-size: var(--fs-xs); font-weight: 500; color: var(--ink); }
-    .item { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-2); border-radius: var(--r-md); background: var(--white); }
-    .box { flex: none; width: 14px; height: 14px; margin-top: var(--s-0); border-radius: var(--r-sm); border: 2px solid var(--brand-300); }
-    .item .l { display: block; font-size: var(--fs-xs); font-weight: 500; color: var(--ink); }
-    .item .d { display: block; font-size: var(--fs-2xs); color: var(--muted); }
-    .start { margin-top: auto; padding: var(--s-2); border-radius: var(--r-pill); background: var(--brand); color: var(--white); font-size: var(--fs-xs); font-weight: 500; text-align: center; }
+    .pcard { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); }
+    .ph { display: inline-flex; align-items: center; gap: var(--s-1); font-weight: 600; color: var(--ink); } .ph app-icon { color: var(--brand); }
+    .steps { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .step { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-2xs); font-weight: 500; }
+    .step i { width: var(--s-4); height: var(--s-4); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
+    .flabel { margin-top: var(--s-1); font-weight: 500; color: var(--ink); }
+    .finput { min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--muted); }
+    .rh { margin-top: var(--s-2); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+    .rsub { color: var(--muted); }
+    .rl { display: flex; align-items: center; gap: var(--s-1); font-weight: 600; color: var(--ink); }
+    .rl em { padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
+    .up { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding: var(--s-4) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--brand-200); background: var(--brand-50); color: var(--brand); font-weight: 600; text-align: center; }
+    .flip { transform: rotate(180deg); }
+    .go { margin-top: var(--s-3); min-height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand); color: var(--white); font-weight: 500; display: flex; align-items: center; justify-content: center; gap: var(--s-2); }
+    .cap { font-size: var(--fs-xs); color: var(--muted); text-align: center; }
   `,
 })
 export class DokyuRequirementsBoard {
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('dokyu')!;
   protected readonly cat = dokyuCatalogue();
+  /** The service's process steps, as the catalogue sends them to the app (`process`). */
+  protected process(s: CatalogService): string[] {
+    const p = (s as CatalogService & { process?: unknown }).process;
+    return Array.isArray(p) ? p.map(String) : [];
+  }
   protected readonly pageSize = PAGE;
   protected readonly q = signal('');
   protected readonly page = signal(0);
