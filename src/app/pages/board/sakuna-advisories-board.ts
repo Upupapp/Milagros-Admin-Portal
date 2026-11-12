@@ -159,7 +159,7 @@ const BASE = '/sakuna/advisories-and-alerts';
     .m { width: var(--s-4); height: var(--s-4); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-3xs); font-weight: 600; }
     .lsnote { margin: 0; padding: var(--s-3); border-radius: var(--r-lg); background: var(--on-brand-soft); color: var(--white); font-size: var(--fs-2xs); line-height: 1.45; }
     .ichips { display: flex; gap: var(--s-1); overflow: hidden; } .ichips span { flex: none; padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--white); border: 1px solid var(--line); color: var(--slate); font-size: var(--fs-2xs); }
-    .ichips .on { background: var(--ink); border-color: var(--ink); color: var(--white); font-weight: 500; }
+    .ichips .on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; }
     .grp { padding: var(--s-2) var(--s-0) 0; font-size: var(--fs-2xs); font-weight: 500; letter-spacing: .4px; color: var(--muted); }
     .irow { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
     .idisc { flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; display: grid; place-items: center; background: var(--rose-50); color: var(--rose); }

@@ -79,7 +79,7 @@ const AREA = AREAS['hotlines'];
         <app-phone-frame title="Emergency contacts">
           <b class="ph3">Public contacts</b>
           <span>Find verified local emergency contacts.</span>
-          <span class="plink"><app-icon name="phone" [size]="14" />Life in danger? Call 911</span>
+          <span class="tbtn"><app-icon name="phone" [size]="14" />Life in danger? Call 911</span>
           <span class="pfield"><app-icon name="search" [size]="14" />Search office or service</span>
           <span class="pfield sel"><span><small>Service</small>All</span><app-icon name="down" [size]="14" /></span>
           @if (contactsLoading()) {
@@ -90,10 +90,10 @@ const AREA = AREAS['hotlines'];
             <span>No current verified public contacts match. This does not mean no help is available.</span>
           } @else {
             @for (c of contacts(); track c.id) {
-              <div class="pcard"><b class="ph3">{{ c.name }}</b><span>{{ c.organization }}</span><span>{{ groupLabel(c.group) }}</span><span>{{ c.availability }}</span><span class="plink">View verified contact</span></div>
+              <div class="pcard"><b class="ph3">{{ c.name }}</b><span>{{ c.organization }}</span><span>{{ groupLabel(c.group) }}</span><span>{{ c.availability }}</span><span class="tbtn in">View verified contact</span></div>
             }
           }
-          <span class="plink">Refresh contacts</span>
+          <span class="tbtn">Refresh contacts</span>
           <span>Listed availability does not confirm a connected call or dispatched help.</span>
         </app-phone-frame>
         <p class="cap">The app's Emergency contacts screen lists the verified public contacts from the Coordination directory. It does not read the hotlines on this page.</p>
@@ -169,7 +169,9 @@ const AREA = AREAS['hotlines'];
     .field input:not([type=checkbox]), .field select { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
     .req { color: var(--rose); }
     .ph3 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
-    .plink { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand); font-weight: 500; }
+    /* The app's TextButton (app_theme.dart): grey, full width in the page's list so its label is centred; left in a card. */
+    .tbtn { display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--ctl-lg); color: var(--muted); font-weight: 500; }
+    .tbtn.in { justify-content: flex-start; min-height: var(--ctl); }
     .pfield { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--muted); }
     .pfield.sel { justify-content: space-between; color: var(--ink); } .pfield small { display: block; font-size: var(--fs-3xs); color: var(--muted); }
     .pcard { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); }

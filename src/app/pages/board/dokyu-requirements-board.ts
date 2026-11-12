@@ -76,8 +76,12 @@ const PAGE = 8;
             <b class="rh">Requirements</b>
             <span class="rsub">Attach a document for each requirement below.</span>
             @for (r of s.requirements_detail; track r.label) {
-              <span class="rl">{{ r.label }}@if (!r.mandatory) { <em>Optional</em> }</span>
-              <span class="up"><app-icon name="download" [size]="16" class="flip" />Upload {{ r.label }}</span>
+              <span class="rl">{{ r.label }}@if (!r.mandatory || optionalWording(r.label)) { <em>Optional</em> }</span>
+              @if (staffHandled(r.label)) {
+                <span class="staff"><app-icon name="info" [size]="14" />Handled by our staff during processing — no document to upload here.</span>
+              } @else {
+                <span class="up"><app-icon name="doc" [size]="18" />Upload {{ r.label }}</span>
+              }
             }
             <span class="go">{{ s.fee !== 'Free' ? 'Continue to Payment' : 'Submit Request' }}<app-icon [name]="s.fee !== 'Free' ? 'arrow' : 'send'" [size]="14" /></span>
           </app-phone-frame>
@@ -115,7 +119,8 @@ const PAGE = 8;
     .rl { display: flex; align-items: center; gap: var(--s-1); font-weight: 600; color: var(--ink); }
     .rl em { padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
     .up { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding: var(--s-4) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--brand-200); background: var(--brand-50); color: var(--brand); font-weight: 600; text-align: center; }
-    .flip { transform: rotate(180deg); }
+    .staff { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--paper); color: var(--muted); line-height: 1.35; }
+    .staff app-icon { flex: none; }
     .go { margin-top: var(--s-3); min-height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand); color: var(--white); font-weight: 500; display: flex; align-items: center; justify-content: center; gap: var(--s-2); }
     .cap { font-size: var(--fs-xs); color: var(--muted); text-align: center; }
   `,
@@ -124,6 +129,14 @@ export class DokyuRequirementsBoard {
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('dokyu')!;
   protected readonly cat = dokyuCatalogue();
+  /** The app's rule for a requirement residents never upload a file for (requirement_document_type.dart). */
+  protected staffHandled(label: string) {
+    return /brief interview|case study|case assessment|details of the record being requested/i.test(label);
+  }
+  /** The app's rule for a requirement it marks Optional by its wording, on top of the catalogue's flag. */
+  protected optionalWording(label: string) {
+    return /if applicable|if available|if any/i.test(label);
+  }
   /** The service's process steps, as the catalogue sends them to the app (`process`). */
   protected process(s: CatalogService): string[] {
     const p = (s as CatalogService & { process?: unknown }).process;

@@ -23,7 +23,5 @@ export const SAKUNA_BOARD_STYLES = `
   .seg .n { color: var(--muted); font-size: var(--fs-xs); }
   .notice { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
   .notice.ok { background: var(--green-50); color: var(--green); } .notice.bad { background: var(--rose-50); color: var(--rose); } .notice.warn { background: var(--gold-50); color: var(--gold-800); }
-  .phone { width: min(100%, 300px); aspect-ratio: 300 / 600; margin: 0 auto; border: 8px solid var(--ink); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); }
-  .screen { height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); }
   .cap { font-size: var(--fs-xs); color: var(--muted); text-align: center; }
 `;
