@@ -81,11 +81,25 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       if (c.path === '/staff/coordination-context') return { status: 200, body: { person_id: 'p', super_admin: true, scope: null, actions: ['Edit coordination contacts', 'Publish coordination contacts', 'Verify coordination contacts'], centre_authority: 'unavailable', server_time: iso(now) } };
       if (c.path === '/staff/coordination-contacts' && c.method === 'GET') return { status: 200, body: { items: [live, ready, raw, internal], next_cursor: null, server_time: iso(now) } };
       if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [{ id: 'c1', version: 3, content_revision: 1, name: 'TEST live desk', organization: 'Synthetic MDRRMO', group: 'Responder', jurisdiction: [], phone: '0917 000 0000', website: null, public_location: null, public_source_label: 'Synthetic source', verification_statement: 'Channel verification recorded by authorized staff', checked_at: iso(now - HOUR), verification_expires_at: iso(now + 24 * HOUR), fallback: 'Call 911', availability: 'reported_available', availability_checked_at: iso(now - HOUR), availability_expires_at: iso(now + HOUR), server_time: iso(now), valid_until: iso(now + 30_000), dial_requires_fresh_detail: true }] } };
+      if (c.path === '/hotlines') return { status: 200, body: { items: [{ id: 'n1', name: 'National emergency hotline', office: 'National', number: '911', kind: 'emergency', source: 'EO 56' }], notice: 'x' } };
+      if (c.method === 'POST' && /\/staff\/coordination-contacts\/c[123]\/order$/.test(c.path)) return { status: 200, body: { entity_id: 'x', version: 9, content_revision: 1, command_uuid: 'u', recorded_at: iso(now) } };
       if (c.method === 'POST' && /\/staff\/coordination-contacts\/c[12]\/(publish|withdraw)$/.test(c.path)) return { status: 200, body: { entity_id: 'x', version: 9, content_revision: 1, command_uuid: 'u', recorded_at: iso(now) } };
       return undefined;
     });
     await t.settle(() => t.text().includes('TEST verified desk') && (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST live desk'));
     expect(t.text()).toContain('1 contact is live in the app.');
+    // FE-03: the protected national 911 is a fixed first line, with no switch, edit or arrows.
+    await t.settle(() => !!t.body.querySelector('.hcard.fixed'));
+    const fixed = t.body.querySelector('.hcard.fixed')!;
+    expect(fixed.textContent).toContain('National emergency hotline');
+    expect(fixed.textContent).toContain('Always shown in the app');
+    expect(fixed.querySelector('input, button, a')).toBeNull();
+    // FE-03: arrows set the order (BE-03); with no order yet the shown list is numbered 1..n.
+    t.body.querySelector<HTMLButtonElement>('button[aria-label="Move TEST live desk down"]')!.click();
+    await t.settle(() => api.calls.filter((c) => c.path.endsWith('/order')).length === 3);
+    expect(api.calls.filter((c) => c.path.endsWith('/order')).map((c) => [c.path.split('/')[3], (c.body as { order: number }).order, (c.body as { expected_version: number }).expected_version]))
+      .toEqual([['c2', 1, 5], ['c1', 2, 3], ['c3', 3, 1]]);
+    await t.settle(() => !t.body.querySelector<HTMLButtonElement>('button[aria-label="Move TEST live desk down"]')!.disabled);
     expect(t.text()).not.toContain('TEST internal desk');
     const phone = t.body.querySelector('.phone')!.textContent!;
     for (const words of ['Emergency contacts', 'Public contacts', 'Life in danger? Call 911', 'Search office or service', 'Responders', 'Reported available', 'View verified contact']) expect(phone).toContain(words);

@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { CoordinationApi, CoordinationContact, CoordinationContext, CoordinationGroup, PublicCoordinationContact } from '../../core/coordination-api';
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
@@ -41,9 +41,31 @@ const CONTACT = '/sakuna/hotlines/verify/';
           <h2 id="hl-h" class="bnote">The public contacts residents see in the app's Emergency contacts. A contact shows once it is verified and published.</h2>
           @if (canAdd()) { <a class="btn small" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="14" />Add contact</a> }
         </div>
+        @if (national(); as n) {
+          <!-- FE-03 (owner): the protected national 911 (GET /hotlines) is a fixed first line. Staff cannot hide,
+               edit or move it; the app always shows its own Life in danger? Call 911 button. -->
+          <article class="hcard fixed">
+            <span class="move"><span class="pos">1</span></span>
+            <span class="ico" aria-hidden="true"><app-icon name="alert" [size]="20" /></span>
+            <div class="body">
+              <h3><span>{{ n.name }}</span><span class="tag tone-slate">Emergency</span><span class="tag tone-green">Always shown in the app</span></h3>
+              <p class="num">{{ n.number }}</p>
+              <p class="bnote">The app always shows "Life in danger? Call 911". Staff cannot hide, withdraw or move it.</p>
+            </div>
+          </article>
+        }
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="public contacts" empty="No public contact yet. Add one, verify it and publish it to show it in the app." (retry)="load()" />
-        @for (c of items(); track c.id) {
+        @for (c of items(); track c.id; let i = $index, first = $first, last = $last) {
           <article class="hcard" [class.off]="!isLive(c)">
+            <div class="move">
+              @if (canEdit()) {
+                <button type="button" class="arrow" [disabled]="busy() || first" (click)="move(i, -1)" [attr.aria-label]="'Move ' + c.state.data.name + ' up'"><app-icon name="down" [size]="14" class="up" /></button>
+              }
+              <span class="pos">{{ i + (national() ? 2 : 1) }}</span>
+              @if (canEdit()) {
+                <button type="button" class="arrow" [disabled]="busy() || last" (click)="move(i, 1)" [attr.aria-label]="'Move ' + c.state.data.name + ' down'"><app-icon name="down" [size]="14" /></button>
+              }
+            </div>
             <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
             <div class="body">
               <h3><span>{{ c.state.data.name }}</span><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span><span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span></h3>
@@ -76,7 +98,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
           </article>
         }
         @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
-        <p class="bnote">Internal contacts never show in the app; they are in the Coordination directory. The app lists public contacts in the order the server keeps them. Life in danger? Residents are told to call 911.</p>
+        <p class="bnote">Internal contacts never show in the app; they are in the Coordination directory. The app lists the public contacts in this order.@if (canEdit() && items().length > 1) { Use the arrows to reorder. }</p>
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
@@ -109,8 +131,14 @@ const CONTACT = '/sakuna/hotlines/verify/';
     @media (max-width: 1100px) { .hsplit { grid-template-columns: minmax(0, 1fr); } }
     .list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .list h2.bnote { font-weight: 400; font-size: var(--fs-sm); }
-    .hcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+    .hcard { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
     .hcard.off { background: var(--paper); box-shadow: none; }
+    .hcard.fixed { border-color: var(--brand-200); }
+    .move { display: flex; flex-direction: column; align-items: center; gap: var(--s-0); min-width: var(--s-6); }
+    .arrow { width: var(--s-6); height: var(--s-6); display: grid; place-items: center; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--slate); cursor: pointer; }
+    .arrow:disabled { opacity: .4; cursor: default; }
+    .arrow .up { transform: rotate(180deg); }
+    .pos { font-size: var(--fs-sm); color: var(--slate); font-variant-numeric: tabular-nums; }
     .ico { width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-lg); display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
     .off .ico { background: var(--slate-50); color: var(--slate); }
     .body { min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
@@ -140,15 +168,16 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .pmuted { color: var(--muted); }
     .preview { display: flex; flex-direction: column; gap: var(--s-2); position: sticky; top: var(--s-4); }
     @media (max-width: 640px) {
-      .hcard { grid-template-columns: minmax(0, 1fr); }
+      .hcard { grid-template-columns: auto minmax(0, 1fr); }
       .hcard .ico { display: none; }
-      .acts { justify-content: flex-start; }
+      .acts { grid-column: 1 / -1; justify-content: flex-start; }
     }
   `,
 })
 export class SakunaHotlinesBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(CoordinationApi);
+  private readonly client = inject(ApiClient);
   protected readonly tab = tabByKey('sakuna')!;
 
   /** The staff list of public contacts (internal ones never show in the app). */
@@ -166,6 +195,8 @@ export class SakunaHotlinesBoard {
   protected readonly problem = signal('');
   protected readonly conflict = signal('');
   protected readonly askingWhy = signal('');
+  /** The protected national 911 from the public hotlines (GET /hotlines, kind emergency, number 911). */
+  protected readonly national = signal<{ name: string; number: string } | null>(null);
   protected readonly reason = signal('');
   private epoch = 0;
 
@@ -225,6 +256,7 @@ export class SakunaHotlinesBoard {
     this.loading.set(true);
     this.error.set('');
     void this.loadPublic(epoch);
+    void this.loadNational(epoch);
     try {
       const [context, page] = await Promise.all([this.api.context(), this.api.list({ limit: 50 })]);
       if (epoch !== this.epoch) return;
@@ -237,6 +269,17 @@ export class SakunaHotlinesBoard {
       this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include the coordination contacts.' : describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
+    }
+  }
+
+  private async loadNational(epoch: number) {
+    try {
+      const r = await this.client.get<{ items?: { name: string; number: string | null; kind: string }[] }>('/hotlines', { anonymous: true });
+      if (epoch !== this.epoch) return;
+      const n = (r?.items ?? []).find((h) => h.kind === 'emergency' && h.number === '911');
+      this.national.set(n ? { name: n.name, number: '911' } : null);
+    } catch {
+      if (epoch === this.epoch) this.national.set(null);
     }
   }
 
@@ -255,6 +298,26 @@ export class SakunaHotlinesBoard {
     } finally {
       if (epoch === this.epoch) this.publicLoading.set(false);
     }
+  }
+
+  /**
+   * BE-03: moves a contact one place (POST .../order, version-guarded). When both neighbours already have their own
+   * order, the two swap; otherwise the shown list is numbered 1..n, writing only the contacts whose number changes.
+   */
+  protected async move(i: number, dir: -1 | 1) {
+    const list = [...this.items()], a = list[i], b = list[i + dir];
+    if (!a || !b) return;
+    const oa = a.state.order, ob = b.state.order;
+    let writes: { c: CoordinationContact; order: number }[];
+    if (typeof oa === 'number' && typeof ob === 'number' && oa !== ob) writes = [{ c: a, order: ob }, { c: b, order: oa }];
+    else {
+      [list[i], list[i + dir]] = [b, a];
+      writes = list.map((c, k) => ({ c, order: k + 1 })).filter((w) => w.c.state.order !== w.order);
+    }
+    await this.write(async () => {
+      for (const w of writes) await this.api.order(w.c.id, { client_uuid: crypto.randomUUID(), expected_version: w.c.version, order: w.order });
+      return a.state.data.name + ' moved ' + (dir < 0 ? 'up.' : 'down.');
+    });
   }
 
   /** On publishes a verified contact; off asks why first (withdrawing needs a reason). */
@@ -297,7 +360,7 @@ export class SakunaHotlinesBoard {
         this.conflict.set('Someone else changed this contact while you had it open. It has been reloaded; check it and try again.');
       } else {
         await this.load();
-        this.problem.set(describeError(e, { reason: 'Why it is hidden' }));
+        this.problem.set(describeError(e, { reason: 'Why it is hidden', order: 'Order' }));
       }
     } finally {
       this.busy.set(false);

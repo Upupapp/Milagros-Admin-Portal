@@ -5,7 +5,7 @@ export interface CoordinationData{name:string;organization:string;group:Coordina
 export interface CoordinationVerification{id:string;content_revision:number;verified_by:string|null;recorded_at:string;checked_at:string;expires_at:string;evidence:string;}
 export interface CoordinationPublication{content_revision:number;verification_id:string;published_by:string|null;at:string;}
 export interface CoordinationAvailability{value:'unknown'|'reported_available'|'reported_unavailable';source_evidence:string;checked_at:string|null;expires_at:string|null;}
-export interface CoordinationState{data:CoordinationData;content_revision:number;verification:CoordinationVerification|null;publication:CoordinationPublication|null;revoked_at:string|null;revoked_reason:string|null;availability:CoordinationAvailability;}
+export interface CoordinationState{data:CoordinationData;content_revision:number;verification:CoordinationVerification|null;publication:CoordinationPublication|null;revoked_at:string|null;revoked_reason:string|null;availability:CoordinationAvailability;/** BE-03: the position residents see (1 first); absent or null = after the ordered ones. */order?:number|null;}
 export interface CoordinationContact{id:string;version:number;created_at:string;updated_at:string;state:CoordinationState;verification_current:boolean;publication_current:boolean;server_time:string;}
 export interface CoordinationReceipt{entity_id:string;version:number;content_revision:number;command_uuid:string;recorded_at:string;}
 export interface CoordinationKey{client_uuid:string;expected_version:number;}
@@ -40,6 +40,8 @@ export class CoordinationApi{
  verify(id:string,body:CoordinationKey&{attested:true;checked_at:string;expires_at:string;evidence:string}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/verify',body);}
  publish(id:string,body:CoordinationKey){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/publish',body);}
  suppress(id:string,action:'withdraw'|'revoke',body:CoordinationKey&{reason:string}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/'+action,body);}
+ /** BE-03: the position residents see, 1-999, or null to clear it; never touches verification or publication. */
+ order(id:string,body:CoordinationKey&{order:number|null}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/order',body);}
  availability(id:string,body:CoordinationKey&{availability:CoordinationAvailability}){return this.client.post<CoordinationReceipt>(this.root+'/'+encodeURIComponent(id)+'/availability',body);}
  history(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<CoordinationPage<CoordinationHistory>>(this.root+'/'+encodeURIComponent(id)+'/history',{query:{cursor},signal});}
  audit(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<CoordinationPage<CoordinationAudit>>(this.root+'/'+encodeURIComponent(id)+'/audit',{query:{cursor},signal});}
