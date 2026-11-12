@@ -1,35 +1,35 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
-import { AccessService, can } from '../../core/access';
+import { RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
+import { CoordinationApi, CoordinationContact, CoordinationContext, CoordinationGroup, PublicCoordinationContact } from '../../core/coordination-api';
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
-import { AREAS } from '../live/content-areas';
-import { ConfirmDialog, ListState } from '../live/live-bits';
+import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
-import { PhoneFrame } from './phone-frame';
-import { ApiClient } from '../../core/api-client';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
+import { PhoneFrame } from './phone-frame';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 
-const PATH = '/staff/hotlines';
-const AREA = AREAS['hotlines'];
+/** The app's Service names for a contact group (Milagros-Mobile connected_public_directory.dart `groups`). */
+const GROUP_LABEL: Record<CoordinationGroup, string> = { MDRRMO: 'MDRRMO', Responder: 'Responders', PNP: 'PNP', BFP: 'BFP', Hospital: 'Hospitals', Agency: 'Agencies' };
+/** The editor and verification page of one contact (the Coordination directory's own page). */
+const CONTACT = '/sakuna/hotlines/verify/';
 
 /**
- * FE-01 Sakuna › Hotlines board (API builds). The hotlines residents see, in the app's order, from
- * `GET /staff/hotlines`. Each card shows its number and whether it is shown in the app; the toggle, the editor,
- * the arrows (the server's `sort`, sent with PATCH) and removing a hotline all write through the same version-guarded
- * calls the content page used. The phone shows what the app's Hotlines screen lists: shown hotlines with a number.
+ * Sakuna › Hotlines board (API builds), owner ruling (c), 12 Nov 2026: one list. The board shows the public
+ * coordination contacts, the same list the app's Emergency contacts screen reads (`GET /coordination-contacts`).
+ * "Shown in app" is that list: switching it on publishes a verified contact (`…/publish`), switching it off withdraws
+ * it with a reason (`…/withdraw`). Adding and editing a contact, and verifying it, stay on the Coordination
+ * directory's own contact page. There is no staff route to set the app's order, so the board has no arrows.
  */
 @Component({
   selector: 'app-sakuna-hotlines-board',
-  imports: [PageFrame, BoardTabs, Icon, ListState, ConfirmDialog, NgTemplateOutlet, PhoneFrame],
+  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink, PhoneFrame],
   template: `
-    <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone"
-      [desc]="desc()">
-      @if (canWrite()) { <button inBanner type="button" class="btn light" (click)="startNew()"><app-icon name="plus" [size]="16" />Add hotline</button> }
+    <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone" [desc]="desc()">
+      @if (canAdd()) { <a inBanner class="btn light" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="16" />Add contact</a> }
     </app-page-frame>
     <app-board-tabs label="Hotlines sections" [tabs]="chips()" [selected]="'/sakuna/hotlines'" />
     @if (notice()) { <p class="notice ok" role="status">{{ notice() }}</p> }
@@ -38,43 +38,49 @@ const AREA = AREAS['hotlines'];
     <div class="hsplit">
       <section class="list" aria-labelledby="hl-h" [attr.aria-busy]="loading()">
         <div class="bhead">
-          <h2 id="hl-h" class="bnote">Residents see shown hotlines in this order.@if (canWrite()) { Use the arrows to reorder. }</h2>
-          @if (canWrite()) { <button type="button" class="btn small" (click)="startNew()"><app-icon name="plus" [size]="14" />Add hotline</button> }
+          <h2 id="hl-h" class="bnote">The public contacts residents see in the app's Emergency contacts. A contact shows once it is verified and published.</h2>
+          @if (canAdd()) { <a class="btn small" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="14" />Add contact</a> }
         </div>
-        @if (editing(); as ed) { @if (!ed.id) { <ng-container *ngTemplateOutlet="editor" /> } }
-        <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="hotlines" empty="No hotlines yet." (retry)="load()" />
-        @for (h of items(); track h.id; let i = $index, last = $last, first = $first) {
-          <article class="hcard" [class.off]="!h['shown']">
-            <div class="move">
-              @if (canWrite()) {
-                <button type="button" class="arrow" [disabled]="busy() || first" (click)="move(i, -1)" [attr.aria-label]="'Move ' + h['name'] + ' up'"><app-icon name="down" [size]="14" class="up" /></button>
-              }
-              <span class="pos">{{ i + 1 }}</span>
-              @if (canWrite()) {
-                <button type="button" class="arrow" [disabled]="busy() || last" (click)="move(i, 1)" [attr.aria-label]="'Move ' + h['name'] + ' down'"><app-icon name="down" [size]="14" /></button>
-              }
-            </div>
-            <span class="ico" aria-hidden="true"><app-icon [name]="h['kind'] === 'emergency' ? 'alert' : 'phone'" [size]="20" /></span>
+        <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="public contacts" empty="No public contact yet. Add one, verify it and publish it to show it in the app." (retry)="load()" />
+        @for (c of items(); track c.id) {
+          <article class="hcard" [class.off]="!isLive(c)">
+            <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
             <div class="body">
-              <h3><span>{{ h['name'] }}</span><span class="tag tone-slate">{{ h['kind'] === 'emergency' ? 'Emergency' : 'Municipal' }}</span></h3>
-              @if (h['number']) { <p class="num">{{ h['number'] }}</p> } @else { <p class="nonum">No number yet. Residents do not see it until it has one.</p> }
-              <p class="bnote">{{ h['office'] }}@if (h['source']) { · Source: {{ h['source'] }} }</p>
+              <h3><span>{{ c.state.data.name }}</span><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span><span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span></h3>
+              @if (c.state.data.phone) { <p class="num">{{ c.state.data.phone }}</p> } @else if (c.state.data.website) { <p class="web">{{ c.state.data.website }}</p> }
+              <p class="bnote">{{ c.state.data.organization }}@if (c.state.data.public_source_label) { · Source: {{ c.state.data.public_source_label }} }</p>
+              @if (askingWhy() === c.id) {
+                <form class="why" (submit)="$event.preventDefault(); hide(c)" [attr.aria-label]="'Hide ' + c.state.data.name + ' from the app'">
+                  <label class="field"><span>Why is it hidden from the app?</span>
+                    <input type="text" maxlength="2000" [value]="reason()" (input)="reason.set($any($event.target).value)" required /></label>
+                  <div class="wrap" style="gap: var(--s-2)">
+                    <button type="submit" class="btn small danger solid" [disabled]="busy() || !reason().trim()">Hide from the app</button>
+                    <button type="button" class="btn small" [disabled]="busy()" (click)="askingWhy.set('')">Cancel</button>
+                  </div>
+                </form>
+              }
             </div>
             <div class="acts">
-              <label class="toggle" [class.locked]="!canWrite()">
-                <input type="checkbox" role="switch" [checked]="!!h['shown']" [disabled]="!canWrite() || busy()" (change)="setShown(h, $any($event.target).checked)" />
-                <span class="track" aria-hidden="true"></span><span>Shown in app</span>
-              </label>
-              @if (canWrite()) { <button type="button" class="btn small" [disabled]="busy()" (click)="startEdit(h)">Edit</button> }
+              @if (canPublish() && (isLive(c) || c.verification_current)) {
+                <label class="toggle">
+                  <input type="checkbox" role="switch" [checked]="isLive(c)" [disabled]="busy()" (change)="flip(c, $any($event.target))" />
+                  <span class="track" aria-hidden="true"></span><span>Shown in app</span>
+                </label>
+              } @else if (!isLive(c) && !c.verification_current && canOpenContact()) {
+                <a class="btn small" [routerLink]="contactLink(c.id)">Verify to show it</a>
+              } @else {
+                <span class="toggle locked"><span class="track" [class.on]="isLive(c)" aria-hidden="true"></span><span>{{ isLive(c) ? 'Shown in app' : 'Not shown' }}</span></span>
+              }
+              @if (canOpenContact()) { <a class="btn small" [routerLink]="contactLink(c.id)">{{ canEdit() ? 'Edit' : 'View' }}</a> }
             </div>
-            @if (editing()?.id === h.id) { <div class="inline"><ng-container *ngTemplateOutlet="editor" /></div> }
           </article>
         }
-        <p class="bnote">Only shown hotlines that have a number appear in the app. Life in danger? Residents are told to call 911.</p>
+        @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
+        <p class="bnote">Internal contacts never show in the app; they are in the Coordination directory. The app lists public contacts in the order the server keeps them. Life in danger? Residents are told to call 911.</p>
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
-        <!-- FE-02: a copy of the app's Emergency contacts screen (Milagros-Mobile directory/connected_public_directory.dart),
+        <!-- A copy of the app's Emergency contacts screen (Milagros-Mobile directory/connected_public_directory.dart),
              filled from the same public list the app reads, GET /coordination-contacts. -->
         <app-phone-frame title="Emergency contacts">
           <b class="ph3">Public contacts</b>
@@ -82,92 +88,48 @@ const AREA = AREAS['hotlines'];
           <span class="tbtn"><app-icon name="phone" [size]="14" />Life in danger? Call 911</span>
           <span class="pfield"><app-icon name="search" [size]="14" />Search office or service</span>
           <span class="pfield sel"><span><small>Service</small>All</span><app-icon name="down" [size]="14" /></span>
-          @if (contactsLoading()) {
+          @if (publicLoading()) {
             <span class="pmuted">Checking current public contacts…</span>
-          } @else if (!contactsAvailable()) {
+          } @else if (!publicAvailable()) {
             <div class="pcard"><b class="ph3">Directory unavailable</b><span>Current local contact information cannot be confirmed. If life is in danger, use 911.</span></div>
-          } @else if (!contacts().length) {
-            <span>No current verified public contacts match. This does not mean no help is available.</span>
           } @else {
-            @for (c of contacts(); track c.id) {
-              <div class="pcard"><b class="ph3">{{ c.name }}</b><span>{{ c.organization }}</span><span>{{ groupLabel(c.group) }}</span><span>{{ c.availability }}</span><span class="tbtn in">View verified contact</span></div>
+            @for (p of publicList(); track p.id) {
+              <div class="pcard"><b class="ph3">{{ p.name }}</b><span>{{ p.organization }}</span><span>{{ groupLabel(p.group) }}</span><span>{{ availabilityWords(p) }}</span><span class="tbtn in">View verified contact</span></div>
             }
           }
           <span class="tbtn">Refresh contacts</span>
           <span>Listed availability does not confirm a connected call or dispatched help.</span>
         </app-phone-frame>
-        <p class="cap">The app's Emergency contacts screen lists the verified public contacts from the Coordination directory. It does not read the hotlines on this page.</p>
+        <p class="cap">The app's Emergency contacts screen, from the same public list as the cards here.</p>
       </aside>
     </div>
-
-    <ng-template #editor>
-      @if (editing(); as ed) {
-        <form class="editor" (submit)="$event.preventDefault(); save()" [attr.aria-label]="ed.id ? 'Edit hotline' : 'New hotline'">
-          <h3>{{ ed.id ? 'Edit hotline' : 'New hotline' }}</h3>
-          @for (f of fields; track f.key) {
-            <label class="field" [class.check]="f.type === 'check'">
-              @if (f.type === 'check') {
-                <input type="checkbox" [checked]="!!vals()[f.key]" (change)="set(f.key, $any($event.target).checked)" /><span>{{ f.label }}</span>
-              } @else if (f.type === 'select') {
-                <span>{{ f.label }}</span>
-                <select [value]="str(f.key)" (change)="set(f.key, $any($event.target).value)">@for (o of f.options ?? []; track o) { <option [value]="o" [selected]="str(f.key) === o">{{ o === 'emergency' ? 'Emergency' : 'Municipal' }}</option> }</select>
-              } @else {
-                <span>{{ f.label }}@if (f.required) { <span class="req" aria-hidden="true"> *</span> }</span>
-                <input type="text" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [required]="!!f.required" />
-              }
-            </label>
-          }
-          @if (missing().length) { <p class="bnote">Still needed: {{ missing().join(', ') }}.</p> }
-          <div class="wrap" style="gap: var(--s-2)">
-            <button type="submit" class="btn primary" [disabled]="busy() || missing().length > 0">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : 'Save' }}</button>
-            <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
-            @if (ed.id) { <button type="button" class="btn danger" [disabled]="busy()" (click)="removing.set(ed)">Remove</button> }
-          </div>
-        </form>
-      }
-    </ng-template>
-
-    @if (removing(); as r) {
-      <app-confirm-dialog [title]="'Remove: ' + r['name']" confirmLabel="Remove" [danger]="true" [busy]="busy()" (confirm)="remove(r)" (cancel)="removing.set(null)">
-        <p>Remove this hotline? Residents stop seeing it in the app. This cannot be undone.</p>
-      </app-confirm-dialog>
-    }
   `,
   styles: BOARD_STYLES + SAKUNA_BOARD_STYLES + `
     .hsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--s-4); align-items: start; }
     @media (max-width: 1100px) { .hsplit { grid-template-columns: minmax(0, 1fr); } }
     .list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .list h2.bnote { font-weight: 400; font-size: var(--fs-sm); }
-    .hcard { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+    .hcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
     .hcard.off { background: var(--paper); box-shadow: none; }
-    .move { display: flex; flex-direction: column; align-items: center; gap: var(--s-0); }
-    .arrow { width: var(--s-6); height: var(--s-6); display: grid; place-items: center; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--slate); cursor: pointer; }
-    .arrow:disabled { opacity: .4; cursor: default; }
-    .arrow .up { transform: rotate(180deg); }
-    .pos { font-size: var(--fs-sm); color: var(--slate); font-variant-numeric: tabular-nums; }
     .ico { width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-lg); display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
     .off .ico { background: var(--slate-50); color: var(--slate); }
     .body { min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
     .body h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
     .num { font-size: var(--fs-xl); font-weight: 600; color: var(--brand-700); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .off .num { color: var(--ink); }
-    .nonum { font-size: var(--fs-sm); color: var(--gold-800); }
+    .web { font-size: var(--fs-md); color: var(--brand-700); overflow-wrap: anywhere; }
     .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); justify-content: flex-end; }
     .toggle { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); cursor: pointer; position: relative; }
     .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
     .track { width: var(--s-8); height: var(--s-5); border-radius: var(--r-pill); background: var(--line); position: relative; transition: background-color .15s ease; flex: none; }
     .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: calc(var(--s-5) - 4px); height: calc(var(--s-5) - 4px); border-radius: 50%; background: var(--white); box-shadow: var(--shadow-sm); transition: transform .15s ease; }
-    .toggle input:checked + .track { background: var(--brand); }
-    .toggle input:checked + .track::after { transform: translateX(calc(var(--s-8) - var(--s-5))); }
+    .toggle input:checked + .track, .track.on { background: var(--brand); }
+    .toggle input:checked + .track::after, .track.on::after { transform: translateX(calc(var(--s-8) - var(--s-5))); }
     .toggle input:focus-visible + .track { box-shadow: var(--focus-ring); }
     .toggle.locked { cursor: default; opacity: .7; }
-    .inline { grid-column: 1 / -1; }
-    .editor { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg); background: var(--paper); border: 1px solid var(--line); }
-    .editor h3 { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .why { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--paper); border: 1px solid var(--line); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
-    .field input:not([type=checkbox]), .field select { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
-    .req { color: var(--rose); }
+    .field input { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
     .ph3 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
     /* The app's TextButton (app_theme.dart): grey, full width in the page's list so its label is centred; left in a card. */
     .tbtn { display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--ctl-lg); color: var(--muted); font-weight: 500; }
@@ -178,64 +140,79 @@ const AREA = AREAS['hotlines'];
     .pmuted { color: var(--muted); }
     .preview { display: flex; flex-direction: column; gap: var(--s-2); position: sticky; top: var(--s-4); }
     @media (max-width: 640px) {
-      .hcard { grid-template-columns: auto minmax(0, 1fr); }
+      .hcard { grid-template-columns: minmax(0, 1fr); }
       .hcard .ico { display: none; }
-      .acts { grid-column: 1 / -1; justify-content: flex-start; }
+      .acts { justify-content: flex-start; }
     }
   `,
 })
 export class SakunaHotlinesBoard {
   private readonly access = inject(AccessService);
-  private readonly api = inject(ContentApi);
+  private readonly api = inject(CoordinationApi);
   protected readonly tab = tabByKey('sakuna')!;
-  protected readonly fields = AREA.fields ?? [];
 
-  protected readonly items = signal<ContentItem[]>([]);
+  /** The staff list of public contacts (internal ones never show in the app). */
+  protected readonly items = signal<CoordinationContact[]>([]);
+  protected readonly more = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
+  private readonly context = signal<CoordinationContext | null>(null);
+  /** What the app shows: the public list, read like the app reads it. */
+  protected readonly publicList = signal<PublicCoordinationContact[]>([]);
+  protected readonly publicAvailable = signal(false);
+  protected readonly publicLoading = signal(true);
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly conflict = signal('');
-  protected readonly editing = signal<ContentItem | null>(null);
-  protected readonly removing = signal<ContentItem | null>(null);
-  protected readonly vals = signal<Record<string, unknown>>({});
+  protected readonly askingWhy = signal('');
+  protected readonly reason = signal('');
   private epoch = 0;
 
-  /** Add, edit, show or hide, reorder and remove all need Publish on Hotlines (the server checks it too). */
-  protected readonly canWrite = computed(() => can(this.access.current(), 'sakuna', 'Hotlines', 'Publish'));
-  protected readonly inApp = computed(() => this.items().filter((h) => h['shown'] && h['number']));
-  protected readonly chips = computed(() => groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.loading() && !this.items().length ? null : this.items().length }));
+  protected readonly chips = computed(() => groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length }));
+  private can(action: string) {
+    return this.context()?.actions.includes(action) ?? false;
+  }
+  /** The contact page lives under the Coordination directory sub function (app.routes.ts, sakuna/hotlines/verify/:id). */
+  protected readonly canOpenContact = computed(() => canOpenSub(this.access.current(), 'sakuna', 'coordination-directory'));
+  protected readonly canEdit = computed(() => this.can('Edit coordination contacts'));
+  protected readonly canAdd = computed(() => this.canEdit() && this.canOpenContact());
+  protected readonly canPublish = computed(() => this.can('Publish coordination contacts'));
+  protected contactLink(id: string) {
+    return CONTACT + encodeURIComponent(id);
+  }
+
+  /** Live in the app: in the public list the app reads (the server decides: verified, published, current). */
+  private readonly liveIds = computed(() => new Set(this.publicList().map((p) => p.id)));
+  protected isLive(c: CoordinationContact) {
+    return this.liveIds().has(c.id);
+  }
+  protected stateWord(c: CoordinationContact) {
+    if (this.isLive(c)) return 'Live in the app';
+    if (c.state.revoked_at) return 'Verification revoked';
+    if (c.verification_current) return 'Verified, not shown';
+    return 'Needs verification';
+  }
+  protected stateTone(c: CoordinationContact) {
+    return this.isLive(c) ? 'tone-green' : c.state.revoked_at ? 'tone-rose' : c.verification_current ? 'tone-blue' : 'tone-gold';
+  }
+  protected groupLabel(g: CoordinationGroup) {
+    return GROUP_LABEL[g] ?? g;
+  }
+  /** The app's words (public_contacts_api.dart): a report counts only inside its checked-to-expiry window. */
+  protected availabilityWords(p: PublicCoordinationContact) {
+    const at = Date.parse(p.server_time), from = Date.parse(p.availability_checked_at ?? ''), to = Date.parse(p.availability_expires_at ?? '');
+    const current = Number.isFinite(from) && Number.isFinite(to) && from <= at && to > at;
+    return !current ? 'Availability not confirmed' : p.availability === 'reported_available' ? 'Reported available' : p.availability === 'reported_unavailable' ? 'Reported unavailable' : 'Availability not confirmed';
+  }
+
   protected readonly desc = computed(() => {
-    const n = this.inApp().length;
-    return 'The emergency numbers residents see in the app, and the internal directory staff use to coordinate.' + (this.items().length ? ' ' + (n === 1 ? '1 number is' : n + ' numbers are') + ' live in the app.' : '') + (this.items().some((h) => !h['number']) ? ' Hotlines without a number stay out of the app.' : '');
+    const n = this.publicList().length;
+    const live = this.publicLoading() ? '' : n === 0 ? ' No contact is live in the app right now.' : ' ' + (n === 1 ? '1 contact is' : n + ' contacts are') + ' live in the app.';
+    return 'The emergency contacts residents see in the app, from the same list staff use to coordinate.' + live;
   });
 
-  /** What the app's Emergency contacts screen lists (public, the same reply the app reads). */
-  private readonly client = inject(ApiClient);
-  protected readonly contacts = signal<{ id: string; name: string; organization: string; group: string; availability: string }[]>([]);
-  protected readonly contactsAvailable = signal(false);
-  protected readonly contactsLoading = signal(true);
-  /** The app's Service names for a contact group (connected_public_directory.dart `groups`). */
-  protected groupLabel(g: string) {
-    return ({ MDRRMO: 'MDRRMO', Responder: 'Responders', PNP: 'PNP', BFP: 'BFP', Hospital: 'Hospitals', Agency: 'Agencies' } as Record<string, string>)[g] ?? g;
-  }
-  private async loadContacts() {
-    try {
-      const r = await this.client.get<{ items?: { id: string; name: string; organization: string; group: string; availability: string }[]; availability?: string }>('/coordination-contacts', { anonymous: true, query: { limit: 50 } });
-      this.contactsAvailable.set(r?.availability === 'available');
-      this.contacts.set(r?.items ?? []);
-    } catch {
-      // The app shows "Directory unavailable" when it cannot read the list; so does the preview.
-      this.contactsAvailable.set(false);
-      this.contacts.set([]);
-    } finally {
-      this.contactsLoading.set(false);
-    }
-  }
-
   constructor() {
-    void this.loadContacts();
     effect(() => {
       this.access.current(); this.access.signedIn();
       untracked(() => void this.load());
@@ -247,123 +224,83 @@ export class SakunaHotlinesBoard {
     const epoch = ++this.epoch;
     this.loading.set(true);
     this.error.set('');
+    void this.loadPublic(epoch);
     try {
-      const out: ContentItem[] = [];
-      let cursor: string | null | undefined;
-      // The list is short (a handful of numbers); follow the cursor so the order is complete.
-      for (let page = 0; page < 10; page++) {
-        const r = await this.api.list(PATH, { limit: 50, cursor: cursor ?? undefined });
-        out.push(...r.items);
-        cursor = r.next_cursor;
-        if (!cursor) break;
-      }
+      const [context, page] = await Promise.all([this.api.context(), this.api.list({ limit: 50 })]);
       if (epoch !== this.epoch) return;
-      this.items.set(out.sort((a, b) => num(a['sort']) - num(b['sort']) || String(a['name']).localeCompare(String(b['name']))));
+      this.context.set(context);
+      this.items.set(page.items.filter((c) => c.state.data.visibility === 'public'));
+      this.more.set(!!page.next_cursor);
     } catch (e) {
       if (epoch !== this.epoch) return;
       this.items.set([]);
-      this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include hotlines.' : describeError(e));
+      this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include the coordination contacts.' : describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }
   }
 
-  protected startNew() {
-    this.vals.set({ name: '', office: '', number: '', kind: 'municipal', source: '', shown: true });
-    this.editing.set({ id: '' });
-    this.clear();
+  private async loadPublic(epoch: number) {
+    this.publicLoading.set(true);
+    try {
+      const r = await this.api.publicList({ limit: 50 });
+      if (epoch !== this.epoch) return;
+      this.publicAvailable.set(r?.availability === 'available');
+      this.publicList.set(r?.items ?? []);
+    } catch {
+      // The app shows "Directory unavailable" when it cannot read the list; so does the preview.
+      if (epoch !== this.epoch) return;
+      this.publicAvailable.set(false);
+      this.publicList.set([]);
+    } finally {
+      if (epoch === this.epoch) this.publicLoading.set(false);
+    }
   }
-  protected startEdit(h: ContentItem) {
-    this.vals.set({ ...(AREA.values?.(h) ?? {}) });
-    this.editing.set(h);
-    this.clear();
-  }
-  protected set(key: string, v: unknown) {
-    this.vals.update((o) => ({ ...o, [key]: v }));
-  }
-  protected str(key: string) {
-    const v = this.vals()[key];
-    return v === null || v === undefined ? '' : String(v);
-  }
-  protected readonly missing = computed(() => this.fields.filter((f) => {
-    const t = this.str(f.key).trim();
-    return (f.required && !t) || (!!t && f.min !== undefined && f.type === 'text' && t.length < f.min);
-  }).map((f) => f.label));
 
-  protected async save() {
-    const ed = this.editing();
-    if (!ed || !AREA.body || this.missing().length) return;
-    const body = AREA.body(this.vals(), !ed.id) as Record<string, unknown>;
-    await this.write(ed, async () => {
-      if (ed.id) await this.api.guarded(PATH, ed, () => this.api.patch(PATH, ed.id, body, ver(ed)), { hasOne: true });
-      else await this.api.create(PATH, body);
-      this.editing.set(null);
-      return ed.id ? 'Changes saved.' : 'The hotline was added.';
+  /** On publishes a verified contact; off asks why first (withdrawing needs a reason). */
+  protected flip(c: CoordinationContact, box: HTMLInputElement) {
+    if (box.checked) { void this.show(c); return; }
+    box.checked = true; // stays on until the reason is given and the withdrawal is saved
+    this.reason.set('');
+    this.askingWhy.set(c.id);
+  }
+
+  private async show(c: CoordinationContact) {
+    await this.write(async () => {
+      await this.api.publish(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version });
+      return c.state.data.name + ' is shown in the app.';
     });
   }
 
-  protected async setShown(h: ContentItem, shown: boolean) {
-    await this.write(h, async () => {
-      await this.api.guarded(PATH, h, () => this.api.patch(PATH, h.id, { shown }, ver(h)), { hasOne: true });
-      return shown ? h['name'] + ' is shown in the app.' : h['name'] + ' is hidden from the app.';
+  protected async hide(c: CoordinationContact) {
+    const reason = this.reason().trim();
+    if (!reason) return;
+    await this.write(async () => {
+      await this.api.suppress(c.id, 'withdraw', { client_uuid: crypto.randomUUID(), expected_version: c.version, reason });
+      this.askingWhy.set('');
+      return c.state.data.name + ' is hidden from the app.';
     });
   }
 
-  /** Swaps the server `sort` of two neighbours (two guarded PATCHes); equal values are spread out first. */
-  protected async move(i: number, dir: -1 | 1) {
-    const list = this.items(), a = list[i], b = list[i + dir];
-    if (!a || !b) return;
-    let sa = num(a['sort']), sb = num(b['sort']);
-    if (sa === sb) { sa = dir < 0 ? sb : sb + 1; sb = dir < 0 ? sb + 1 : sb; if (sa > 1000 || sb > 1000) return; }
-    else [sa, sb] = [sb, sa];
-    await this.write(a, async () => {
-      await this.api.guarded(PATH, a, () => this.api.patch(PATH, a.id, { sort: sa }, ver(a)), { hasOne: true });
-      await this.api.guarded(PATH, b, () => this.api.patch(PATH, b.id, { sort: sb }, ver(b)), { hasOne: true });
-      return a['name'] + ' moved ' + (dir < 0 ? 'up.' : 'down.');
-    });
-  }
-
-  protected async remove(h: ContentItem) {
-    await this.write(h, async () => {
-      await this.api.guarded(PATH, h, () => this.api.remove(PATH, h.id, ver(h)), { hasOne: true });
-      this.removing.set(null);
-      this.editing.set(null);
-      return 'The hotline was removed.';
-    });
-  }
-
-  private async write(_seen: ContentItem, run: () => Promise<string>) {
+  private async write(run: () => Promise<string>) {
     if (this.busy()) return;
     this.busy.set(true);
-    this.clear();
+    this.notice.set(''); this.problem.set(''); this.conflict.set('');
     try {
       const done = await run();
       await this.load();
       this.notice.set(done);
     } catch (e) {
-      this.removing.set(null);
-      if (e instanceof StaleError || isConflict(e)) {
-        this.editing.set(null);
+      if (isConflict(e)) {
+        this.askingWhy.set('');
         await this.load();
-        const gone = e instanceof StaleError && !e.fresh;
-        this.conflict.set(gone ? 'Someone else removed this hotline while you had it open.' : 'Someone else changed this hotline while you had it open. It has been reloaded with their changes; check it and make your change again.');
-      } else if (e instanceof ApiError && e.status === 403) {
-        this.problem.set('Your access does not allow this here. ' + describeError(e));
+        this.conflict.set('Someone else changed this contact while you had it open. It has been reloaded; check it and try again.');
       } else {
-        // A form's field names come from its labels (VALIDATION_FAILED names the field).
-        this.problem.set(describeError(e, { name: 'Name', office: 'Office', number: 'Number', kind: 'Kind', source: 'Source of the number', shown: 'Shown in the app', sort: 'Order' }));
+        await this.load();
+        this.problem.set(describeError(e, { reason: 'Why it is hidden' }));
       }
     } finally {
       this.busy.set(false);
     }
   }
-
-  private clear() {
-    this.notice.set('');
-    this.problem.set('');
-    this.conflict.set('');
-  }
 }
-
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 100);
-const ver = (x: ContentItem) => (typeof x.version === 'number' ? x.version : undefined);

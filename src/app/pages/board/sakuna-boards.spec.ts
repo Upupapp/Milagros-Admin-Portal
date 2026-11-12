@@ -70,23 +70,45 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.hrefs()).toContain('/sakuna/centre-readiness');
   });
 
-  it('Hotlines: the switch hides a hotline with its version, and the phone is the app\'s Emergency contacts screen', async () => {
-    const row = { id: 'h1', name: 'TEST hotline', office: 'Synthetic office', number: '911', kind: 'emergency', source: 'synthetic', shown: true, sort: 0, updated_at: iso(0), version: 4 };
-    let shown = true;
+  it('Hotlines (owner ruling c): the board is the public coordination contacts; Shown in app publishes and withdraws, and the phone is the app\'s Emergency contacts', async () => {
+    const now = Date.now();
+    const data = (name: string) => ({ name, organization: 'Synthetic MDRRMO', group: 'Responder', office_id: 'o1', barangay_ids: [], event_ids: [], centre_ids: [], phone: '0917 000 0000', website: null, visibility: 'public', public_location: null, private_location: '', public_source_label: 'Synthetic source', source_evidence: 'x', source_checked_at: iso(now - HOUR), source_expires_at: iso(now + 24 * HOUR), fallback: 'Call 911', private_note: '' });
+    const contact = (id: string, name: string, verified: boolean, published: boolean, version: number) => ({ id, version, created_at: iso(now), updated_at: iso(now), verification_current: verified, publication_current: published, server_time: iso(now),
+      state: { data: data(name), content_revision: 1, verification: null, publication: null, revoked_at: null, revoked_reason: null, availability: { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null } } });
+    const live = contact('c1', 'TEST live desk', true, true, 3), ready = contact('c2', 'TEST verified desk', true, false, 5), raw = contact('c3', 'TEST new desk', false, false, 1);
+    const internal = { ...contact('c4', 'TEST internal desk', true, true, 1) }; internal.state = { ...internal.state, data: { ...internal.state.data, visibility: 'internal' } };
     const t = await open('/sakuna/hotlines', (c) => {
-      if (c.path === '/staff/hotlines' && c.method === 'GET') return { status: 200, body: { items: [{ ...row, shown }], next_cursor: null } };
-      if (c.path === '/staff/hotlines/h1' && c.method === 'PATCH') { shown = (c.body as { shown: boolean }).shown; return { status: 200, body: { ...row, shown, version: 5 } }; }
-      // FE-02: the app reads the public coordination contacts (connected_public_directory.dart), not /staff/hotlines.
-      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, items: [{ id: 'c1', name: 'TEST responder desk', organization: 'Synthetic MDRRMO', group: 'Responder', availability: '24 hours' }] } };
+      if (c.path === '/staff/coordination-context') return { status: 200, body: { person_id: 'p', super_admin: true, scope: null, actions: ['Edit coordination contacts', 'Publish coordination contacts', 'Verify coordination contacts'], centre_authority: 'unavailable', server_time: iso(now) } };
+      if (c.path === '/staff/coordination-contacts' && c.method === 'GET') return { status: 200, body: { items: [live, ready, raw, internal], next_cursor: null, server_time: iso(now) } };
+      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [{ id: 'c1', version: 3, content_revision: 1, name: 'TEST live desk', organization: 'Synthetic MDRRMO', group: 'Responder', jurisdiction: [], phone: '0917 000 0000', website: null, public_location: null, public_source_label: 'Synthetic source', verification_statement: 'Channel verification recorded by authorized staff', checked_at: iso(now - HOUR), verification_expires_at: iso(now + 24 * HOUR), fallback: 'Call 911', availability: 'reported_available', availability_checked_at: iso(now - HOUR), availability_expires_at: iso(now + HOUR), server_time: iso(now), valid_until: iso(now + 30_000), dial_requires_fresh_detail: true }] } };
+      if (c.method === 'POST' && /\/staff\/coordination-contacts\/c[12]\/(publish|withdraw)$/.test(c.path)) return { status: 200, body: { entity_id: 'x', version: 9, content_revision: 1, command_uuid: 'u', recorded_at: iso(now) } };
       return undefined;
     });
-    await t.settle(() => (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST responder desk') && !!t.body.querySelector('input[role=switch]'));
+    await t.settle(() => t.text().includes('TEST verified desk') && (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST live desk'));
+    expect(t.text()).toContain('1 contact is live in the app.');
+    expect(t.text()).not.toContain('TEST internal desk');
     const phone = t.body.querySelector('.phone')!.textContent!;
-    for (const words of ['Emergency contacts', 'Public contacts', 'Life in danger? Call 911', 'Search office or service', 'Synthetic MDRRMO', 'Responders', 'View verified contact']) expect(phone).toContain(words);
-    expect(phone).not.toContain('TEST hotline');
-    const sw = t.body.querySelector<HTMLInputElement>('input[role=switch]')!;
-    sw.checked = false; sw.dispatchEvent(new Event('change'));
-    await t.settle(() => t.text().includes('is hidden from the app'));
-    expect(api.calls.find((c) => c.method === 'PATCH')!.body).toEqual({ shown: false, expected_version: 4 });
+    for (const words of ['Emergency contacts', 'Public contacts', 'Life in danger? Call 911', 'Search office or service', 'Responders', 'Reported available', 'View verified contact']) expect(phone).toContain(words);
+    expect(phone).not.toContain('TEST verified desk');
+    // Not verified: no switch, a link to verify it on the contact page.
+    expect(t.hrefs()).toContain('/sakuna/hotlines/verify/c3');
+    const card = (name: string) => [...t.body.querySelectorAll('.hcard')].find((x) => x.textContent!.includes(name))!;
+    expect(card('TEST new desk').querySelector('input[role=switch]')).toBeNull();
+    // Verified, not shown: switching on publishes it.
+    const on = card('TEST verified desk').querySelector<HTMLInputElement>('input[role=switch]')!;
+    on.checked = true; on.dispatchEvent(new Event('change'));
+    await t.settle(() => api.calls.some((c) => c.path === '/staff/coordination-contacts/c2/publish'));
+    expect(api.calls.find((c) => c.path === '/staff/coordination-contacts/c2/publish')!.body).toMatchObject({ expected_version: 5 });
+    // Live: switching off asks why, then withdraws with the reason.
+    await t.settle(() => !!card('TEST live desk').querySelector('input[role=switch]') && !t.text().includes('Checking current'));
+    const off = card('TEST live desk').querySelector<HTMLInputElement>('input[role=switch]')!;
+    off.checked = false; off.dispatchEvent(new Event('change'));
+    await t.settle(() => !!t.body.querySelector('form.why input'));
+    const why = t.body.querySelector<HTMLInputElement>('form.why input')!;
+    why.value = 'Number moved to a new desk.'; why.dispatchEvent(new Event('input'));
+    await t.settle(() => !t.body.querySelector<HTMLButtonElement>('form.why button[type=submit]')!.disabled);
+    t.body.querySelector('form.why')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await t.settle(() => api.calls.some((c) => c.path === '/staff/coordination-contacts/c1/withdraw'));
+    expect(api.calls.find((c) => c.path === '/staff/coordination-contacts/c1/withdraw')!.body).toMatchObject({ expected_version: 3, reason: 'Number moved to a new desk.' });
   });
 });

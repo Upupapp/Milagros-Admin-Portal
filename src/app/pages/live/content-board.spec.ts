@@ -22,7 +22,7 @@ describe('A4 content pages from the server (API mode)', () => {
 
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter([{path:'_test/legacy-advisories',data:{area:'advisories'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},...routes]), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([{path:'_test/legacy-advisories',data:{area:'advisories'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},{path:'_test/legacy-hotlines',data:{tab:'sakuna',sub:'hotlines',area:'hotlines'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},...routes]), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -201,9 +201,11 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('guards hotline edits by version (v1.1.3)', async () => {
-    const { settle, text, click, type, find } = await open('sa', '/sakuna/hotlines');
-    // FE-01: Hotlines is a board of cards; each card has its own Edit (there is no list row to open first).
-    await settle(() => text().includes('Emergency') && !!find('Edit'));
+    // FE-02 (owner ruling (c)): /sakuna/hotlines now manages the coordination contacts the app shows; the legacy
+    // /staff/hotlines list keeps its content-board editor and its version guard, tested here on a test route.
+    const { settle, text, click, type, find } = await open('sa', '/_test/legacy-hotlines');
+    await settle(() => !!find('Emergency'));
+    click('Emergency');
     click('Edit');
     type('Number', '112');
     fc.touch('hotlines', 'h1', { number: '911 / 117' });
