@@ -58,11 +58,11 @@ const CONTACT = '/sakuna/hotlines/verify/';
         @for (c of items(); track c.id; let i = $index, first = $first, last = $last) {
           <article class="hcard" [class.off]="!isLive(c)">
             <div class="move">
-              @if (canEdit()) {
+              @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || first" (click)="move(i, -1)" [attr.aria-label]="'Move ' + c.state.data.name + ' up'"><app-icon name="down" [size]="14" class="up" /></button>
               }
               <span class="pos">{{ i + (national() ? 2 : 1) }}</span>
-              @if (canEdit()) {
+              @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || last" (click)="move(i, 1)" [attr.aria-label]="'Move ' + c.state.data.name + ' down'"><app-icon name="down" [size]="14" /></button>
               }
             </div>
@@ -98,7 +98,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
           </article>
         }
         @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
-        <p class="bnote">Internal contacts never show in the app; they are in the Coordination directory. The app lists the public contacts in this order.@if (canEdit() && items().length > 1) { Use the arrows to reorder. }</p>
+        <p class="bnote">Internal contacts never show in the app; they are in the Coordination directory. The app lists the public contacts in this order.@if (canMove() && items().length > 1) { Use the arrows to reorder. }</p>
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
@@ -208,6 +208,8 @@ export class SakunaHotlinesBoard {
   protected readonly canOpenContact = computed(() => canOpenSub(this.access.current(), 'sakuna', 'coordination-directory'));
   protected readonly canEdit = computed(() => this.can('Edit coordination contacts'));
   protected readonly canAdd = computed(() => this.canEdit() && this.canOpenContact());
+  /** Reordering renumbers the whole public list, so it needs all of it on this page (no further page of contacts). */
+  protected readonly canMove = computed(() => this.canEdit() && !this.more());
   protected readonly canPublish = computed(() => this.can('Publish coordination contacts'));
   protected contactLink(id: string) {
     return CONTACT + encodeURIComponent(id);
@@ -314,7 +316,7 @@ export class SakunaHotlinesBoard {
       [list[i], list[i + dir]] = [b, a];
       writes = list.map((c, k) => ({ c, order: k + 1 })).filter((w) => w.c.state.order !== w.order);
     }
-    await this.write(async () => {
+    await this.write('The list changed while you were moving it. It has been reloaded; try again.', async () => {
       for (const w of writes) await this.api.order(w.c.id, { client_uuid: crypto.randomUUID(), expected_version: w.c.version, order: w.order });
       return a.state.data.name + ' moved ' + (dir < 0 ? 'up.' : 'down.');
     });
@@ -345,7 +347,9 @@ export class SakunaHotlinesBoard {
     });
   }
 
-  private async write(run: () => Promise<string>) {
+  private async write(conflictText: string | (() => Promise<string>), maybeRun?: () => Promise<string>) {
+    const run = typeof conflictText === 'function' ? conflictText : maybeRun!;
+    const changed = typeof conflictText === 'string' ? conflictText : 'Someone else changed this contact while you had it open. It has been reloaded; check it and try again.';
     if (this.busy()) return;
     this.busy.set(true);
     this.notice.set(''); this.problem.set(''); this.conflict.set('');
@@ -357,7 +361,7 @@ export class SakunaHotlinesBoard {
       if (isConflict(e)) {
         this.askingWhy.set('');
         await this.load();
-        this.conflict.set('Someone else changed this contact while you had it open. It has been reloaded; check it and try again.');
+        this.conflict.set(changed);
       } else {
         await this.load();
         this.problem.set(describeError(e, { reason: 'Why it is hidden', order: 'Order' }));
