@@ -5,7 +5,7 @@ import { routes } from '../app.routes';
 import { fakeBackend } from '../../testing/fake-api';
 import { STAFF_ME } from '../../testing/staff-me.fixtures';
 import { until } from '../../testing/until';
-import { AccessService, can, canOpenSub, personFromServer, tabsFromSidebar } from './access';
+import { AccessService, can, canManageChats, canOpenSub, canReadChat, canReplyChat, personFromServer, tabsFromSidebar } from './access';
 import { API_CONFIG } from './api-config';
 import { ApiError } from './api-client';
 import { API_SESSION_KEY } from './session';
@@ -28,6 +28,21 @@ describe('access from the server (API mode)', () => {
   afterEach(() => {
     api.restore();
     sessionStorage.clear();
+  });
+
+  it('reads chat access from the /staff/me grants tree: View reads, a working action answers (FE-12, BE-10)', () => {
+    const me = structuredClone(STAFF_ME.mswdo2);
+    me.person.tabs['tulong'].items['Medical AICS'] = ['View'];
+    const p = personFromServer(me);
+    expect(canReplyChat(p, 'tulong', 'Burial AICS')).toBe(true);
+    expect(canReadChat(p, 'tulong', 'Medical AICS')).toBe(true);
+    expect(canReplyChat(p, 'tulong', 'Medical AICS')).toBe(false);
+    expect(canManageChats(p)).toBe(true);
+    // A grant on a queue the sidebar does not list opens no chat.
+    const off = structuredClone(STAFF_ME.mswdo2);
+    off.sidebar = off.sidebar.filter((t) => t.key !== 'tulong');
+    expect(canReadChat(personFromServer(off), 'tulong', 'Burial AICS')).toBe(false);
+    expect(canManageChats(personFromServer(structuredClone(STAFF_ME.viewer)))).toBe(false);
   });
 
   it('maps /staff/me into the person the UI reads, keeping only what the sidebar lists', () => {

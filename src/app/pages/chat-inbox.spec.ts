@@ -1,0 +1,128 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { routes } from '../app.routes';
+import { AccessService, Person } from '../core/access';
+import { API_CONFIG } from '../core/api-config';
+import { ApiClient } from '../core/api-client';
+import { StaffChatRow } from '../core/chat';
+import { until } from '../../testing/until';
+import { ChatInbox } from './chat-inbox';
+
+const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+async function local(who: string, url = '/chats') {
+  TestBed.resetTestingModule();
+  localStorage.clear();
+  sessionStorage.clear();
+  TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+  const harness = await RouterTestingHarness.create();
+  const access = TestBed.inject(AccessService);
+  access.signIn(who);
+  await harness.navigateByUrl(url);
+  const body = document.body;
+  const tick = () => harness.detectChanges();
+  const rows = () => Array.from(body.querySelectorAll<HTMLAnchorElement>('main a.row'));
+  const refs = () => rows().map((a) => /(DOK|TUL)-\d+/.exec(text(a))![0]);
+  const chip = (label: string) => Array.from(body.querySelectorAll<HTMLButtonElement>('main button.filter')).find((b) => text(b).startsWith(label))!;
+  return { harness, body, tick, rows, refs, chip, access, router: TestBed.inject(Router) };
+}
+
+describe('the request chat inbox (sample-data build)', () => {
+  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+
+  it('lists every chat the Super Admin can open, newest first, with unread counts and the closed one marked', async () => {
+    const t = await local('sa');
+    await until(() => t.rows().length === 6, t.tick);
+    expect(t.refs()).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1188', 'DOK-1192', 'TUL-0231', 'TUL-0198']);
+    const first = text(t.rows()[0]);
+    for (const part of ['Sample Resident 08', 'TUL-0236', 'Brgy. Tawad', 'Burial AICS', 'Municipal Social Welfare and Development Office', 'Salamat po. How many days before it is released?']) expect(first).toContain(part);
+    expect(text(t.rows()[0].querySelector('.badge'))).toBe('1');
+    expect(text(t.rows()[1])).toContain('Sent a photo');
+    expect(text(t.rows()[5].querySelector('.pill'))).toBe('Closed');
+    expect(text(t.chip('Unread'))).toBe('Unread (4)');
+    // The top bar's chat entry carries the same count.
+    await until(() => text(t.body.querySelector('header a[href="/chats"]')) === '4', t.tick);
+  });
+
+  it('filters to unread chats, and opens a row on the request\'s Chat tab', async () => {
+    const t = await local('sa');
+    await until(() => t.rows().length === 6, t.tick);
+    t.chip('Unread').click();
+    await until(() => t.rows().length === 3, t.tick);
+    expect(t.refs()).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1188']);
+    t.chip('All').click();
+    await until(() => t.rows().length === 6, t.tick);
+    expect(t.rows()[0].getAttribute('href')).toBe('/requests/tulong/TUL-0236?panel=chat');
+    await t.harness.navigateByUrl(t.rows()[0].getAttribute('href')!);
+    await until(() => !!t.body.querySelector('main [role=log]'), t.tick);
+    expect(t.body.querySelector('main [role=tab][aria-selected=true]')!.textContent).toContain('Chat');
+  });
+
+  it('lists only the chats of requests the person can open: their barangays and items', async () => {
+    const mswdo = await local('mswdo2');
+    // Tawad and Bacolod; Medical and Burial AICS, and Indigency (View only). Not TUL-0231 (Poblacion East), not DOK-1188 (Barangay Clearance).
+    await until(() => mswdo.rows().length === 4, mswdo.tick);
+    expect(mswdo.refs()).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1192', 'TUL-0198']);
+    // MSWDO Staff 2 works Burial and Medical AICS, so they set up the MSWDO's chat tools.
+    expect(mswdo.body.querySelector('main a[href="/chats/settings"]')).not.toBeNull();
+    const viewer = await local('viewer');
+    await until(() => viewer.rows().length === 6, viewer.tick);
+    expect(viewer.body.querySelector('main a[href="/chats/settings"]')).toBeNull();
+
+    const tawad = await local('tawad1');
+    await until(() => tawad.rows().length === 1, tawad.tick);
+    expect(tawad.refs()).toEqual(['DOK-1192']);
+    // The top-bar barangay filter narrows the list too.
+    const sa = await local('sa');
+    await until(() => sa.rows().length === 6, sa.tick);
+    sa.access.scopeFilter.set('Bacolod');
+    await until(() => sa.rows().length === 3, sa.tick);
+    expect(sa.refs()).toEqual(['TUL-0241', 'DOK-1188', 'TUL-0198']);
+  });
+
+  it('is not open to someone with no request queue, and the top bar shows them no chat entry', async () => {
+    const t = await local('editor1', '/balita/balita-posts');
+    t.tick();
+    expect(t.body.querySelector('header a[href="/chats"]')).toBeNull();
+    await t.harness.navigateByUrl('/chats');
+    expect(t.router.url).toBe('/no-access');
+    await t.harness.navigateByUrl('/chats/settings');
+    expect(t.router.url).toBe('/no-access');
+  });
+});
+
+describe('the request chat inbox against the API', () => {
+  const person: Person = { id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', superAdmin: false, scope: ['Tawad'], tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process'] } } } };
+  const row = (ref: string, unread: number): StaffChatRow => ({
+    request_id: 'id-' + ref, reference: ref, type_name: 'Burial AICS', kind: 'tulong', status: 'Under Verification', office_name: 'Municipal Social Welfare and Development Office',
+    barangay: 'Tawad', applicant_label: 'Synthetic Resident ' + ref.slice(-2), unread_count: unread, state: { open: true, closes_at: null, closed_reason: null },
+    last_message: { from: 'resident', body_preview: 'Message about ' + ref, has_photo: false, at: '2026-11-12T01:00:00Z' },
+  });
+
+  it('asks the server for all or unread chats and shows what it sends', async () => {
+    const get = vi.fn(async (_p: string, o: { query: { filter: string } }) => (o.query.filter === 'unread' ? { items: [row('AR-2026-0011', 2)], unread_total: 2 } : { items: [row('AR-2026-0011', 2), row('AR-2026-0012', 0)], unread_total: 2 }));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
+        { provide: AccessService, useValue: { mode: 'api', current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
+        { provide: ApiClient, useValue: { enabled: true, get } },
+      ],
+    });
+    const f = TestBed.createComponent(ChatInbox);
+    const el = f.nativeElement as HTMLElement;
+    const tick = () => f.detectChanges();
+    await until(() => el.querySelectorAll('a.row').length === 2, tick);
+    expect(get).toHaveBeenCalledWith('/staff/request-chats', { query: { filter: 'all', kind: undefined, office: undefined } });
+    expect(text(el)).toContain('Live data');
+    expect(el.querySelector('a.row')!.getAttribute('href')).toBe('/requests/tulong/AR-2026-0011?panel=chat');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button.filter')).find((b) => text(b).startsWith('Unread'))!.click();
+    await until(() => el.querySelectorAll('a.row').length === 1, tick);
+    expect(get).toHaveBeenLastCalledWith('/staff/request-chats', { query: { filter: 'unread', kind: undefined, office: undefined } });
+    expect(text(el)).toContain('Unread (2)');
+  });
+});

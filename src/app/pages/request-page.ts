@@ -1,9 +1,9 @@
 import { DOKYU_ACTIVE_ITEMS } from '../core/dokyu-scope';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can, canOpenSub } from '../core/access';
+import { AccessService, can, canOpenSub, canReadChat } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { fmtDate } from '../core/dates';
 import { PageData } from '../core/page-data';
@@ -16,15 +16,16 @@ import { Icon, toneOf } from '../core/ui';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
 import { NotHere } from './not-here';
 import { RequestFiles } from './live/request-files';
+import { RequestChat } from './request-chat';
 
-type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
+type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
 type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'reverse' | 'appeal' | 'grant' | 'deny' };
 
 /** One request, on its own page: what was asked, what was attached, payment, history, and the next step. */
 @Component({
   selector: 'app-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, RequestFiles],
+  imports: [RouterLink, Icon, NotHere, RequestFiles, RequestChat],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -99,6 +100,9 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
                 </dl>
                 <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
               }
+            }
+            @case ('chat') {
+              <app-request-chat [requestId]="r.id" [kind]="r.tab" [item]="r.item" />
             }
             @case ('history') {
               <ol class="hist">
@@ -207,7 +211,10 @@ export class RequestPage {
   private readonly data = inject(PageData);
   private readonly requests = inject(RequestStore);
   private readonly services = inject(ServiceStore);
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', id: '' } });
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', id: '' } });
+  /** `?panel=chat` (a chat inbox row) opens the request on its Chat tab. */
+  private readonly askedPanel = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('panel') ?? '')), { initialValue: '' });
   protected readonly stages = REQUEST_STAGES;
   protected readonly panel = signal<Panel>('details');
   protected readonly ask = signal<Ask>(null);
@@ -242,8 +249,18 @@ export class RequestPage {
     if (r?.payment.required) list.push({ key: 'payment', label: 'Payment' });
     if (r?.appeal) list.push({ key: 'appeal', label: 'Appeal' });
     list.push({ key: 'history', label: 'History (' + (r?.history.length ?? 0) + ')' });
+    // FE-12: the conversation with the resident, for anyone who can open this request.
+    if (r && canReadChat(this.access.current(), r.tab, r.item)) list.push({ key: 'chat', label: 'Chat' });
     return list;
   });
+  constructor() {
+    effect(() => {
+      const asked = this.askedPanel();
+      this.params();
+      untracked(() => this.panel.set(asked === 'chat' ? 'chat' : 'details'));
+    });
+  }
+
   protected readonly reasons = computed(() => this.services.byKey(this.rec()?.serviceKey ?? '')?.rejectionReasons ?? DEFAULT_REJECTION_REASONS);
 
   protected canDo(action: string) {

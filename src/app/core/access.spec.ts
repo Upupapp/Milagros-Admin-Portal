@@ -1,4 +1,4 @@
-import { PEOPLE, Person, can, canOpenSub, canRecordPayment, canOpenTab, itemsOf, toggleAction, visibleBarangays } from './access';
+import { CHAT_REPLY_ACTIONS, PEOPLE, Person, can, canManageChats, canOpenChats, canOpenSub, canReadChat, canRecordPayment, canOpenTab, canReplyChat, itemsOf, toggleAction, visibleBarangays } from './access';
 import { TABS, tabByKey } from './nav';
 
 const by = (id: string) => PEOPLE.find((p) => p.id === id)!;
@@ -78,6 +78,37 @@ describe('access model', () => {
     // A fee whose level is not known is not offered to a Barangay Treasurer (the server would answer WRONG_LEVEL for a municipal one).
     expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { barangay: 'Tawad' })).toBe(false);
     expect(canRecordPayment(as('barangay-treasurer', ['Tawad']), { handledBy: 'municipal', barangay: 'Tawad' })).toBe(false);
+  });
+
+  describe('request chat (FE-12)', () => {
+    it('adds no grantable action: the chat follows the request, and its working actions answer it (BE-10)', () => {
+      for (const key of ['dokyu', 'tulong']) expect(tabByKey(key)!.actions).toEqual(['View', 'Process', 'Approve', 'Release']);
+      expect([...CHAT_REPLY_ACTIONS]).toEqual(['Process', 'Approve', 'Release']);
+    });
+
+    it('reads a chat with View on the request, replies with a working action on its item', () => {
+      const mswdo = by('mswdo2');
+      expect(canOpenChats(mswdo)).toBe(true);
+      expect(canReplyChat(mswdo, 'tulong', 'Burial AICS')).toBe(true);
+      // Indigency: View only, so the chat is read only.
+      expect(canReadChat(mswdo, 'dokyu', 'Indigency')).toBe(true);
+      expect(canReplyChat(mswdo, 'dokyu', 'Indigency')).toBe(false);
+      expect(canReadChat(mswdo, 'tulong', 'Food AICS')).toBe(false);
+      const viewer = by('viewer');
+      expect(canReadChat(viewer, 'tulong', 'Burial AICS')).toBe(true);
+      expect(canReplyChat(viewer, 'tulong', 'Burial AICS')).toBe(false);
+      expect(canOpenChats(by('editor1'))).toBe(false);
+      // A Barangay Secretary answers the barangay documents (Process, Release), not a municipal service seen from the barangay.
+      expect(canReplyChat(by('tawad1'), 'dokyu', 'Barangay Clearance')).toBe(true);
+      expect(canReplyChat(by('tawad1'), 'dokyu', 'Barangay Clearance', true)).toBe(false);
+    });
+
+    it('offers chat settings to people who work some item; the Super Admin always', () => {
+      for (const id of ['sa', 'mswdo2', 'tawad1']) expect(canManageChats(by(id)), id).toBe(true);
+      for (const id of ['viewer', 'editor1']) expect(canManageChats(by(id)), id).toBe(false);
+      const viewOnly: Person = { ...by('mswdo2'), tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } } };
+      expect(canManageChats(viewOnly)).toBe(false);
+    });
   });
 });
 

@@ -39,6 +39,13 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
 - Offices with nothing of their own in the app yet (for example the Agricultural and Biosystems Engineer) get
   the least: they can read Balita.
 
+## Request chat (FE-12)
+
+Request chat adds no action to any role. A role that works a Dokyu or Tulong item (Process, Approve or Release) answers
+the residents' chats on that item's requests; a role with View only reads them; a barangay role reads, but does not
+answer, the chat of a service the municipal office handles. A role changes an office's quick replies and automatic reply
+when it works a service that office handles itself. See `docs/ACCESS_MODEL.md`.
+
 ## Rules
 
 - Giving a role **replaces** the person's access, so it needs both Grant and Revoke, and a second click.

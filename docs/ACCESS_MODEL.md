@@ -75,6 +75,28 @@ so by default only the Super Admin has it; anyone else needs it given under Perm
 `roles.ts` and `docs/ROLES.md` do not match this exactly; see PENDING.md item 13. Which office gets what is an
 owner and LGU decision.
 
+## Request chat (FE-12, owner decisions of 12 November 2026)
+
+Each Dokyu request and Tulong application has one chat with its resident. It adds **no grantable action**: the chat
+follows the request, as the backend decides it (BE-10, `src/modules/request-chat/offices.ts` in Milagros-Backend).
+The portal shows it with the helpers in `core/access.ts` (`canOpenChats`, `canReadChat`, `canReplyChat`,
+`canManageChats`, `CHAT_REPLY_ACTIONS`).
+
+- **Read:** whoever can open the request reads its chat: its queue (Request queue or Applications), View on its item,
+  its barangay in scope. The Chat tab is on the request's own page; the inbox (`/chats`, the chat icon beside the work
+  queue bell) lists only those requests.
+- **Reply:** a working action on the item: Process, Approve or Release. View alone reads without a message box, as View
+  alone shows no action buttons anywhere. Barangay staff read, but do not answer, the chat of a service the municipal
+  office handles (the request's own "wrong level" rule). In API builds the server's `can_reply` decides what is shown,
+  and it refuses a reply with `403 MISSING_ACTION` or `WRONG_LEVEL`.
+- **The office's read marker** moves only for someone who can reply; the resident sees it as "Read".
+- **Chat settings** (`/chats/settings`): an office's quick replies (at most 30) and its after-hours automatic reply are
+  read with View on one of the office's items and changed with a working action on a service the office handles itself
+  (every service of an office that handles none at the municipal level, such as the Barangay Hall). In API builds the
+  list of offices comes from the server (`GET /staff/chat-quick-replies`, `offices[].can_edit`).
+- Staff are shown to the resident by their role label, never their name. The office hours behind the automatic reply
+  are a sample until someone saves the hours the LGU confirmed.
+
 ## Rules added by the sweep of 3 October 2026
 
 - **Changing access needs Grant or Revoke** on Permissions: giving needs Grant, taking away needs Revoke.

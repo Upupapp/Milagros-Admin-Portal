@@ -1,9 +1,9 @@
 import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
-import { AccessService, can, canOpenSub, canRecordPayment } from '../../core/access';
+import { ActivatedRoute, RouterLink, convertToParamMap } from '@angular/router';
+import { map, of } from 'rxjs';
+import { AccessService, can, canOpenSub, canReadChat, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { humanDates, manilaDate } from '../../core/residents-api';
@@ -13,8 +13,9 @@ import { REQUEST_STAGES, stageOf } from '../../core/workflow';
 import { NotHere } from '../not-here';
 import { RequestFiles } from './request-files';
 import { ConfirmDialog } from './live-bits';
+import { RequestChat } from '../request-chat';
 
-type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history';
+type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
 /** The form a chosen step needs, from the server's step and the request's state. */
 type Form = 'plain' | 'reject' | 'flag' | 'release' | 'appeal' | 'grant' | 'deny';
 const TICKABLE = new Set(['Submitted', 'Pending Review', 'Under Verification', 'Under Review', 'Resubmitted']);
@@ -58,7 +59,7 @@ export function requestError(e: unknown): string {
 @Component({
   selector: 'app-live-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, RequestFiles, ConfirmDialog],
+  imports: [RouterLink, Icon, NotHere, RequestFiles, ConfirmDialog, RequestChat],
   template: `
     @if (uncertain()) {
       <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
@@ -167,6 +168,9 @@ export function requestError(e: unknown): string {
                 </dl>
                 <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
               }
+            }
+            @case ('chat') {
+              <app-request-chat [requestId]="d.id" [kind]="d.kind" [item]="d.item" />
             }
             @case ('history') {
               <ol class="hist">
@@ -283,6 +287,8 @@ export class LiveRequestPage {
   private readonly api = inject(ServicesApi);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   readonly tabKey = toSignal(this.route.paramMap.pipe(map((p) => p.get('tab') ?? 'dokyu')), { initialValue: 'dokyu' });
+  /** `?panel=chat` (a chat inbox row) opens the request on its Chat tab. */
+  private readonly askedPanel = toSignal((this.route.queryParamMap ?? of(convertToParamMap({}))).pipe(map((q) => q.get('panel') ?? '')), { initialValue: '' });
   protected readonly r = signal<RequestDetail | null>(null);
   protected readonly error = signal('');
   protected readonly missing = signal('');
@@ -330,7 +336,7 @@ export class LiveRequestPage {
         this.generation++;
         this.busy.set(false);
         this.uncertain.set(false);this.uncertainRead.set(false);
-        this.text.set('');this.guidance.set('');this.code.set('');this.releasedTo.set('');this.requirement.set('');this.idType.set('');this.last4.set('');this.last4Trimmed.set(false);this.idChecked.set(false);this.amount.set('');this.panel.set('details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
+        this.text.set('');this.guidance.set('');this.code.set('');this.releasedTo.set('');this.requirement.set('');this.idType.set('');this.last4.set('');this.last4Trimmed.set(false);this.idChecked.set(false);this.amount.set('');this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
         this.r.set(null);
         this.notice.set('');
         this.problem.set('');
@@ -374,6 +380,8 @@ export class LiveRequestPage {
     if (d?.payment.required) out.push({ key: 'payment', label: 'Payment' });
     if (d?.appeal) out.push({ key: 'appeal', label: 'Appeal' });
     out.push({ key: 'history', label: 'History' });
+    // FE-12: the conversation with the resident, for anyone who can open this request.
+    if (d && canReadChat(this.access.current(), d.kind, d.item)) out.push({ key: 'chat', label: 'Chat' });
     return out;
   });
   protected readonly mineClaim = computed(() => {

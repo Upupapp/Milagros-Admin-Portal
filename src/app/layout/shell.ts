@@ -1,8 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
-import { AccessService, canOpenSub } from '../core/access';
+import { AccessService, canOpenChats, canOpenSub } from '../core/access';
+import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
@@ -96,6 +97,12 @@ import { describeError } from '../core/api-client';
           @if (canSeeQueue()) {
             <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() === null ? 'My work queue' : waiting() + ' records in my work queue that I can act on'" [title]="waiting() === null ? 'My work queue' : waiting() + ' you can act on'">
               <app-icon name="bell" />@if (waiting()) { <span>{{ waiting() }}</span> }
+            </a>
+          }
+          @if (canSeeChats()) {
+            <!-- FE-12: request chats, beside the work queue bell as in the app; the count is unread resident messages. -->
+            <a class="bell" routerLink="/chats" [attr.aria-label]="chatUnread() ? chatUnread() + ' unread messages in request chats' : 'Request chats'" [title]="chatUnread() ? chatUnread() + ' unread in request chats' : 'Request chats'">
+              <app-icon name="chat" />@if (chatUnread()) { <span>{{ chatUnread() }}</span> }
             </a>
           }
           @if (access.signedIn()?.superAdmin) {
@@ -223,6 +230,7 @@ export class Shell {
   private readonly place = computed(() => {
     const [a, b] = this.segments();
     if (a === 'requests' && (b === 'dokyu' || b === 'tulong')) return [b, b === 'dokyu' ? 'request-queue' : 'applications'];
+    if (a === 'chats') return ['chats', b ?? 'inbox'];
     if (a === 'services' && b) {
       const [tab, cat, queue] = b.startsWith('tulong') ? ['tulong', 'programs', 'applications'] : ['dokyu', 'services-catalogue', 'request-queue'];
       // Counter staff without the catalogue reach a walk-in form from the queue: it belongs there.
@@ -283,6 +291,7 @@ export class Shell {
   protected readonly crumb = computed(() => {
     const t = tabByKey(this.activeTab());
     if (this.activeTab() === 'search') return { cluster: 'Portal', tab: 'Search', sub: '' };
+    if (this.activeTab() === 'chats') return { cluster: 'Services', tab: 'Request chats', sub: this.activeSub() === 'settings' ? 'Chat settings' : '' };
     if (this.activeTab() === 'no-access') return { cluster: 'Portal', tab: 'No access', sub: '' };
     if (this.activeTab() === 'not-found') return { cluster: 'Portal', tab: 'Not found', sub: '' };
     const overview = this.segments()[1] === 'overview' && isOverviewTab(this.activeTab()) ? 'Overview' : '';
@@ -312,6 +321,49 @@ export class Shell {
   protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   // API-mode queue membership is server-owned; local sample counts are never a server badge.
   protected readonly waiting = computed(() => this.access.mode === 'api' ? null : (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
+
+  /** FE-12: the chat inbox is for people who can open a request queue. */
+  protected readonly canSeeChats = computed(() => canOpenChats(this.access.current()));
+  private readonly injector = inject(Injector);
+  /** API builds: the server's unread total, asked for on navigation (at most every 15 s) and every minute. */
+  private readonly serverUnread = signal(0);
+  /** The sample build's chat store, loaded with the chat code (not part of the first download). */
+  private readonly sampleChats = signal<ChatSample | null>(null);
+  /** Unread resident messages: the sample store's count in the sample build (read only), the server's otherwise. */
+  protected readonly chatUnread = computed(() => {
+    if (!this.canSeeChats()) return 0;
+    if (this.access.mode === 'api') return this.serverUnread();
+    return this.sampleChats()?.list('all').unread_total ?? 0;
+  });
+  private chatsAsked = 0;
+  private gone = false;
+  private readonly chatTimer = this.access.mode === 'api' && typeof window !== 'undefined' ? setInterval(() => void this.askUnread(true), 60_000) : null;
+
+  constructor() {
+    // A shell torn down before the chat code arrives (sign-out, a test) takes nothing from it.
+    if (this.access.mode === 'local') void import('../core/chat-sample').then((m) => { if (!this.gone) this.sampleChats.set(this.injector.get(m.ChatSample)); }).catch(() => {});
+    effect(() => {
+      this.url();
+      this.access.current();
+      untracked(() => void this.askUnread(false));
+    });
+    inject(DestroyRef).onDestroy(() => { this.gone = true; if (this.chatTimer) clearInterval(this.chatTimer); });
+  }
+
+  private async askUnread(force: boolean) {
+    if (this.access.mode !== 'api' || !this.access.signedIn() || !this.canSeeChats()) return;
+    if (!force && Date.now() - this.chatsAsked < 15_000) return;
+    this.chatsAsked = Date.now();
+    try {
+      const { RequestChats } = await import('../core/chat-api');
+      if (this.gone) return;
+      const r = await this.injector.get(RequestChats).list('unread');
+      if (this.gone) return;
+      this.serverUnread.set(r.unread_total ?? 0);
+    } catch {
+      // No count is shown rather than a wrong one.
+    }
+  }
 
   protected readonly searchSvc = inject(SearchService);
   protected readonly typed = signal('');

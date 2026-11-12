@@ -1,6 +1,6 @@
-import { inject } from '@angular/core';
+import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
-import { AccessService, canOpenSub } from './access';
+import { AccessService, canManageChats, canOpenChats, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
 import { SAKUNA_GROUPS, visibleTabs } from './sakuna-groups';
 
@@ -84,4 +84,21 @@ export const centresEntryGuard: CanActivateFn = () => {
   const first = group ? visibleTabs(group, me, access.mode === 'local' ? 'local' : 'api')[0] : undefined;
   if (first && first.path !== '/sakuna/evacuation-centres') return router.parseUrl(first.path);
   return router.createUrlTree(['/no-access']);
+};
+
+/** Request chats (FE-12): the inbox opens for anyone who can open the Dokyu request queue or the Tulong applications. */
+export const chatsGuard: CanActivateFn = () => {
+  const access = inject(AccessService);
+  return canOpenChats(access.current()) ? true : inject(Router).createUrlTree(['/no-access']);
+};
+
+/** Chat settings: for people who work at least one Dokyu or Tulong item (the sample build checks the office rule itself). */
+export const chatSettingsGuard: CanActivateFn = async () => {
+  const access = inject(AccessService);
+  const injector = inject(Injector);
+  const router = inject(Router);
+  const me = access.current();
+  // The sample store comes with the chat code, so it is not part of the first download.
+  const ok = access.mode === 'api' ? canManageChats(me) : injector.get((await import('./chat-sample')).ChatSample).offices(me).length > 0;
+  return ok ? true : router.createUrlTree(['/no-access']);
 };

@@ -67,8 +67,8 @@ describe('the portal shell', () => {
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
     const rows = Array.from(body.querySelectorAll('main tbody tr')).map((r) => r.textContent!.replace(/\s+/g, ' ').trim());
-    // Tawad and Bacolod only, and only Medical or Burial AICS.
-    expect(rows).toHaveLength(3);
+    // Tawad and Bacolod only, and only Medical or Burial AICS (TUL-0236, TUL-0225, TUL-0241 and the released TUL-0198).
+    expect(rows).toHaveLength(4);
     expect(rows.every((r) => /Tawad|Bacolod/.test(r) && /Medical AICS|Burial AICS/.test(r))).toBe(true);
     expect(body.querySelector('.notice')!.textContent).toContain('Tawad, Bacolod');
   });

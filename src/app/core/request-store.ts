@@ -6,7 +6,8 @@ import { todayIso } from './service-def';
 import { WorkflowStore } from './workflow';
 
 export interface RequirementState { label: string; received: boolean; flag: string }
-export interface HistoryEntry { status: string; actor: string; remarks: string; at: string }
+/** `iso` is when it happened, for rules counted in days (a request chat closes 30 days after its request closed). Sample rows have none. */
+export interface HistoryEntry { status: string; actor: string; remarks: string; at: string; iso?: string }
 
 /** One Dokyu request or Tulong application, in the shape of the app's ServiceRequest. */
 /**
@@ -120,7 +121,7 @@ export class RequestStore {
     const n = this.all().filter((r) => r.id.startsWith(prefix)).length + 1;
     const rec: RequestRecord = {
       ...input, id: prefix + String(n).padStart(4, '0'), source: 'Barangay Encoder', adminRemarks: '', guidance: '', claimedBy: '', filedAt: now(), filedIso: todayIso(),
-      history: [{ status: 'Submitted', actor, remarks: 'Filed at the counter for a walk-in resident.', at: now() }],
+      history: [{ status: 'Submitted', actor, remarks: 'Filed at the counter for a walk-in resident.', at: now(), iso: new Date().toISOString() }],
     };
     this.put(rec);
     this.flow.note(actor, 'filed ' + rec.id + ' ' + rec.item + ' for ' + rec.resident + '.');
@@ -131,7 +132,7 @@ export class RequestStore {
   change(rec: RequestRecord, patch: Partial<RequestRecord>, move?: { to: string; actor: string; remarks: string }) {
     const next: RequestRecord = { ...rec, ...patch };
     if (move) {
-      next.history = [...next.history, { status: move.to, actor: move.actor, remarks: move.remarks, at: now() }];
+      next.history = [...next.history, { status: move.to, actor: move.actor, remarks: move.remarks, at: now(), iso: new Date().toISOString() }];
       if (move.to === 'Rejected') next.rejectedIso = todayIso();
       this.flow.move(this.key(rec), move.to, move.actor, 'moved ' + rec.id + ' ' + rec.item + ' to ' + move.to + '.');
     }

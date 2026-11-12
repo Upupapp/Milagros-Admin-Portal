@@ -59,6 +59,48 @@ export function can(p: Person, tabKey: string, item: string, action: string): bo
 }
 
 /**
+ * Request chat (FE-12; the server's rule is BE-10's `request-chat/offices.ts`). A request's chat belongs to the request,
+ * so no new grantable action is added: whoever can open the request (its queue, View on its item, its barangay) reads
+ * the chat, and whoever works the item (one of its working actions) answers it. View alone reads without replying, as
+ * View alone shows no action buttons anywhere. Barangay staff read, but do not answer, the chat of a service the
+ * municipal office handles (the same "wrong level" rule as the request's steps). In API builds the server decides and
+ * says so (`can_reply`); these helpers only decide what is shown.
+ */
+export const CHAT_REPLY_ACTIONS = ['Process', 'Approve', 'Release'] as const;
+export const CHAT_TABS: Record<'dokyu' | 'tulong', string> = { dokyu: 'request-queue', tulong: 'applications' };
+
+/** The chat inbox opens for anyone who can open the Dokyu request queue or the Tulong applications. */
+export function canOpenChats(p: Person): boolean {
+  return (Object.entries(CHAT_TABS) as [string, string][]).some(([tab, sub]) => canOpenSub(p, tab, sub));
+}
+
+/** Reads a request's chat: its queue, and View on its item. Barangay scope is the request's own (the list and the server). */
+export function canReadChat(p: Person, kind: string, item: string): boolean {
+  const sub = CHAT_TABS[kind as 'dokyu' | 'tulong'];
+  return !!sub && canOpenSub(p, kind, sub) && can(p, kind, item, 'View');
+}
+
+/** Holds a working action (Process, Approve or Release) on the item. */
+export function worksItem(p: Person, kind: string, item: string): boolean {
+  return CHAT_REPLY_ACTIONS.some((a) => can(p, kind, item, a));
+}
+
+/** Answers a request's chat: reads it and works its item, at the right level (`wrongLevel`: a barangay role on a municipal service). */
+export function canReplyChat(p: Person, kind: string, item: string, wrongLevel = false): boolean {
+  return canReadChat(p, kind, item) && !wrongLevel && worksItem(p, kind, item);
+}
+
+/**
+ * Might change some office's quick replies and automatic reply: works at least one Dokyu or Tulong item. Which offices
+ * exactly is the server's answer (`GET /staff/chat-quick-replies`, `offices[].can_edit`): a working action on a service
+ * the office handles itself.
+ */
+export function canManageChats(p: Person): boolean {
+  if (p.superAdmin) return true;
+  return (['dokyu', 'tulong'] as const).some((k) => Object.keys(p.tabs[k]?.items ?? {}).some((item) => worksItem(p, k, item)));
+}
+
+/**
  * The cashier roles (backend `modules/payments/cashier.ts`, v1.1.6, COA): only the Treasurer's offices take money at
  * the counter and issue its receipt. A person counts by the role last applied to them (`roleKey`); per-person grants
  * cannot add this, and adjusting a Treasurer's tabs does not remove it.

@@ -1,7 +1,7 @@
 import {inject} from '@angular/core';
 import {API_CONFIG} from './core/api-config';
 import { Routes } from '@angular/router';
-import { anySubGuard, apiMode, authGuard, centresEntryGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, subGuard } from './core/guards';
+import { anySubGuard, apiMode, authGuard, centresEntryGuard, chatSettingsGuard, chatsGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, subGuard } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { Shell } from './layout/shell';
@@ -98,6 +98,9 @@ export const routes: Routes = [
       { path: 'residents/household-vulnerability', pathMatch: 'full', canMatch:[localMode],canActivate: [subGuard], data: { tab: 'residents', sub: 'household-vulnerability', view: 'registry' }, title: 'Household support · Milagros Admin', loadComponent: () => import('./pages/vulnerability').then(m => m.VulnerabilityPage) },
       { path: '', pathMatch: 'full', canActivate: [homeRedirect], component: NoAccess },
       { path: 'search', title: 'Search · Milagros Admin', loadComponent: () => import('./pages/search').then((m) => m.Search) },
+      // FE-12: request chats. One page for both builds; the data comes from the server or the sample store (core/chat-api.ts).
+      { path: 'chats', pathMatch: 'full', canActivate: [chatsGuard], title: 'Request chats · Milagros Admin', loadComponent: () => import('./pages/chat-inbox').then((m) => m.ChatInbox) },
+      { path: 'chats/settings', canActivate: [chatsGuard, chatSettingsGuard], title: 'Chat settings · Milagros Admin', loadComponent: () => import('./pages/chat-settings').then((m) => m.ChatSettingsPage) },
       { path: 'not-found', component: NotFound, title: 'Not found · Milagros Admin' },
       { path: 'no-access', component: NoAccess, title: 'No access · Milagros Admin' },
       // Residents from the server (API mode, A2). In local mode these do not match and the sample pages below answer.
