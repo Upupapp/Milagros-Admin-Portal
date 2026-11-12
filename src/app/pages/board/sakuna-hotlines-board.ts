@@ -39,7 +39,6 @@ const CONTACT = '/sakuna/hotlines/verify/';
       <section class="list" aria-labelledby="hl-h" [attr.aria-busy]="loading()">
         <div class="bhead">
           <h2 id="hl-h" class="bnote">The public contacts residents see in the app's Emergency contacts. A contact shows once it is verified and published.</h2>
-          @if (canAdd()) { <a class="btn small" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="14" />Add contact</a> }
         </div>
         @if (national(); as n) {
           <!-- FE-03 (owner): the protected national 911 (GET /hotlines) is a fixed first line. Staff cannot hide,
@@ -241,7 +240,10 @@ export class SakunaHotlinesBoard {
 
   protected readonly desc = computed(() => {
     const n = this.publicList().length;
-    const live = this.publicLoading() ? '' : n === 0 ? ' No contact is live in the app right now.' : ' ' + (n === 1 ? '1 contact is' : n + ' contacts are') + ' live in the app.';
+    const plus = !!this.national();
+    const live = this.publicLoading() ? ''
+      : n === 0 ? (plus ? ' Besides 911, no contact is live in the app right now.' : ' No contact is live in the app right now.')
+      : ' ' + (n === 1 ? '1 contact is' : n + ' contacts are') + ' live in the app' + (plus ? ', plus 911.' : '.');
     return 'The emergency contacts residents see in the app, from the same list staff use to coordinate.' + live;
   });
 

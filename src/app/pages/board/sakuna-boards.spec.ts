@@ -87,7 +87,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       return undefined;
     });
     await t.settle(() => t.text().includes('TEST verified desk') && (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST live desk'));
-    expect(t.text()).toContain('1 contact is live in the app.');
+    await t.settle(() => t.text().includes('1 contact is live in the app, plus 911.'));
     // FE-03: the protected national 911 is a fixed first line, with no switch, edit or arrows.
     await t.settle(() => !!t.body.querySelector('.hcard.fixed'));
     const fixed = t.body.querySelector('.hcard.fixed')!;
