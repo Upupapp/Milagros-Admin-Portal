@@ -212,7 +212,7 @@ describe('FE-13 confirmation dialog, sample build', () => {
     expect(t.now().requirements[1]).toMatchObject({ label: 'Valid ID', flag: 'The photo of your Valid ID is cut off at the bottom.', received: false });
     expect(t.now().history.at(-1)).toMatchObject({ status: 'Under Review', remarks: 'Valid ID: The photo of your Valid ID is cut off at the bottom.' });
     // The flagged requirement has no Flag button; the other one still does.
-    expect(t.q('.req button').map((b) => b.getAttribute('aria-label'))).toEqual(['Flag Certificate of Enrollment']);
+    expect(t.q('.req button').map((b) => b.getAttribute('aria-label')).filter((l) => l!.startsWith('Flag'))).toEqual(['Flag Certificate of Enrollment']);
   });
 
   it('keeps Tab inside the dialog', async () => {
@@ -322,8 +322,9 @@ describe('FE-13 confirmation dialog, API build', () => {
 
   it('sends the flagged requirement and reason, opened from that requirement', async () => {
     const t = live();
-    await until(() => !!t.button('Requirements'), t.tick);
-    t.press('Requirements');
+    // FE-15: the tab shows how many requirements were received.
+    await until(() => !!t.button('Requirements 2/2'), t.tick);
+    t.press('Requirements 2/2');
     const flag = Array.from(t.el.querySelectorAll<HTMLButtonElement>('.req button')).find((b) => b.getAttribute('aria-label') === 'Flag Medical certificate')!;
     flag.click();
     t.tick();

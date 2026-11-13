@@ -5,7 +5,8 @@ import { pageFor } from './pages';
 import { todayIso } from './service-def';
 import { WorkflowStore } from './workflow';
 
-export interface RequirementState { label: string; received: boolean; flag: string }
+/** `replaced`: the resident sent a new file after it was flagged (it then counts as received again). */
+export interface RequirementState { label: string; received: boolean; flag: string; replaced?: boolean }
 /** `iso` is when it happened, for rules counted in days (a request chat closes 30 days after its request closed). Sample rows have none. */
 export interface HistoryEntry { status: string; actor: string; remarks: string; at: string; iso?: string }
 

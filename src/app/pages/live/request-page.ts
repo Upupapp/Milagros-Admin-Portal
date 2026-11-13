@@ -1,7 +1,7 @@
 import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { map, of } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadChat, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -9,9 +9,9 @@ import { tabByKey } from '../../core/nav';
 import { humanDates, manilaDate } from '../../core/residents-api';
 import { RELEASE_ID_TYPES, REQUEST_COPY, RequestDetail, ServicesApi, Step, Transition, isConflict, requestTone } from '../../core/services-api';
 import { Icon } from '../../core/ui';
-import { REQUEST_STAGES, stageOf } from '../../core/workflow';
 import { NotHere } from '../not-here';
-import { RequestFiles } from './request-files';
+import { RequestHead, stepDone } from '../request-head';
+import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from '../request-requirements';
 import { ConfirmDialog } from './live-bits';
 import { RequestChat } from '../request-chat';
 import { ActionDialog, DecisionValues, FieldErrors, decisionErrors } from '../action-dialog';
@@ -36,6 +36,15 @@ export function requestChanges(a: RequestDetail | null, b: RequestDetail | null)
   if (a.paid !== b.paid) out.push({ key: 'paid', text: b.paid ? 'Payment recorded' : 'Payment no longer recorded' });
   if (a.open_flags !== b.open_flags) out.push({ key: 'flags', text: b.open_flags + ' open requirement flag' + (b.open_flags === 1 ? '' : 's') });
   if (!out.length && a.version !== b.version) out.push({ key: 'other', text: 'Details or history' });
+  return out;
+}
+
+/** Requirements whose flag the resident resolved by sending a new file (the request's own flaggedRequirements). */
+export function resolvedFlags(d: RequestDetail): Set<string> {
+  const list = (d.request as { flaggedRequirements?: unknown } | undefined)?.flaggedRequirements;
+  const out = new Set<string>();
+  if (!Array.isArray(list)) return out;
+  for (const f of list as { requirementLabel?: unknown; resolvedAt?: unknown }[]) if (typeof f?.requirementLabel === 'string' && f.resolvedAt) out.add(f.requirementLabel);
   return out;
 }
 
@@ -64,7 +73,7 @@ export function requestError(e: unknown): string {
 @Component({
   selector: 'app-live-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, RequestFiles, ConfirmDialog, RequestChat, ActionDialog],
+  imports: [Icon, NotHere, ConfirmDialog, RequestChat, ActionDialog, RequestHead, RequestRequirements],
   template: `
     @if (uncertain()) {
       <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
@@ -80,19 +89,10 @@ export function requestError(e: unknown): string {
       @else { <p class="note" role="status" aria-live="polite">Loading the request…</p> }
     } @else {
       @let d = r()!;
-      <a class="back" [routerLink]="queueUrl()"><app-icon name="back" [size]="16" />{{ queueLabel() }}</a>
-      <section class="banner rise">
-        <span class="chip"><app-icon [name]="tabIcon()" [size]="24" /></span>
-        <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
-          <h1>{{ d.type_name }}</h1>
-          <p>{{ d.reference_no }} · {{ d.applicant_name }} · Brgy. {{ d.barangay }} · filed {{ d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter' }} on {{ date(d.submitted_at) }}</p>
-        </div>
-        <span [class]="'pill tone-' + tone(d.status)">{{ d.status }}</span>@if (changedKeys().has('status')) { <span class="pill tone-gold">Updated</span> }
-        @if (svc.isOff(d)) { <span class="pill tone-slate">Service switched off</span> }
-      </section>
+      <app-request-head [back]="queueUrl()" [backLabel]="queueLabel()" [icon]="tabIcon()" [title]="d.type_name" [reference]="d.reference_no" [resident]="d.applicant_name" [barangay]="d.barangay"
+        [filed]="(d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter') + ' on ' + date(d.submitted_at)" [status]="d.status" [tone]="tone(d.status)" [switchedOff]="svc.isOff(d)" [updated]="changedKeys().has('status')" [notice]="notice()" />
       @if (svc.isOff(d)) { <p class="svc-off" role="note" style="padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate)">This service is switched off: it is no longer in the app and takes no new requests. This request carries on as usual.</p> }
 
-      @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
       @if (conflict()) {
         <div class="note warn" role="alert">{{ conflict() }}
@@ -100,15 +100,10 @@ export function requestError(e: unknown): string {
         </div>
       }
 
-      <ol class="miles" aria-label="Progress">
-        @for (m of stages; track m; let i = $index) { <li [class.done]="i <= stage()" [class.now]="i === stage()"><span>{{ i + 1 }}</span>{{ m }}</li> }
-        @if (stage() < 0) { <li class="off"><span>!</span>{{ d.status }}</li> }
-      </ol>
-
-      <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
-        <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)">
-          <div class="tabs" role="tablist">
-            @for (p of panels(); track p.key) { <button type="button" role="tab" [attr.aria-selected]="panel() === p.key" [class.on]="panel() === p.key" (click)="panel.set(p.key)">{{ p.label }}</button> }
+      <div class="body">
+        <section class="card stack main">
+          <div class="tabs" role="tablist" [attr.aria-label]="d.kind === 'tulong' ? 'Application' : 'Request'">
+            @for (p of panels(); track p.key) { <button type="button" role="tab" [attr.aria-selected]="panel() === p.key" [class.on]="panel() === p.key" (click)="panel.set(p.key)">{{ p.label }} @if (p.count) { <span class="count">{{ p.count }}</span> }</button> }
           </div>
           @switch (panel()) {
             @case ('details') {
@@ -128,16 +123,8 @@ export function requestError(e: unknown): string {
               }
             }
             @case ('requirements') {
-              @for (q of d.requirements; track q.label) {
-                <div class="req">
-                  <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag || busy()" (change)="tick(q.label, $any($event.target).checked)" /><span>{{ q.label }}{{ q.mandatory ? '' : ' (optional)' }}</span></label>
-                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag.reason }}</span> } @else { <span class="req-end"><span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span>@if (flagStep()) { <button type="button" class="btn small" [attr.aria-label]="'Flag ' + q.label" [disabled]="busy() || uncertain()" (click)="openDecision(flagStep()!, q.label)">Flag</button> }</span> }
-                  <app-request-files [fileIds]="q.file_ids" [requirement]="q.label" />
-                </div>
-              }
-              @if (!d.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
-              @else if (hasFiles()) { <p class="muted">Open each file the resident uploaded before you tick it as received. Files open only when you ask, through a link that lasts a few minutes.</p> }
-              @if (d.requirements.length && !canTick()) { <p class="muted">{{ CLOSED.has(d.status) || !TICKABLE.has(d.status) ? 'Requirements are ticked while the request is being checked.' : 'Your access does not include ticking requirements here.' }}</p> }
+              <app-request-requirements [rows]="reqRows()" [canTick]="canTick()" [canFlag]="!!flagStep()" [busy]="busy() || uncertain()" [note]="tickNote()" fallbackFocus="n-h"
+                (tick)="tick($event.label, $event.received)" (flag)="openDecision(flagStep()!, $event)" />
             }
             @case ('payment') {
               <dl class="facts">
@@ -187,7 +174,7 @@ export function requestError(e: unknown): string {
           }
         </section>
 
-        <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="n-h" aria-live="polite">
+        <section class="card stack next" aria-labelledby="n-h" aria-live="polite">
           <h2 id="n-h" tabindex="-1">Next step</h2>
           @if (d.can_work && !CLOSED.has(d.status)) {
             <div class="claim">
@@ -251,23 +238,12 @@ export function requestError(e: unknown): string {
       <app-action-dialog [kind]="dc.kind" [ctx]="dc.ctx" [resident]="dc.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [busy]="busy()" [error]="decisionError()" [fieldErrors]="decisionFields()" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="closeDecision()" />
     }
   `,
+  styleUrl: '../request-page.css',
   styles: [`
     .upd-list { list-style: none; margin: var(--s-1) 0 0; padding: 0; display: grid; gap: var(--s-0); }
-    .miles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .miles li { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
-    .miles span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
-    .miles .done { color: var(--ink); } .miles .done span { background: var(--brand); color: var(--white); } .miles .now { border-color: var(--brand); background: var(--brand-50); font-weight: 500; } .miles .off { border-color: var(--gold-600); color: var(--gold-800); }
-    .tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); border-bottom: 1px solid var(--line); padding-bottom: var(--s-2); }
-    .tabs button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 0; background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tabs button:hover { background: var(--brand-wash); color: var(--ink); } .tabs button.on { background: var(--brand); color: var(--white); font-weight: 500; }
-    .req { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--slate-50); } .req label { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); cursor: pointer; }
-    input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }
-    .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); } .hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .hist b { font-weight: 500; } .hist li span:nth-child(2) { flex: 1 1 200px; }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }
+    .note { background: var(--brand-50); color: var(--brand-700); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .btn.step { display: inline-flex; align-items: center; gap: var(--s-1); } .btn.step.off { background: var(--slate-50); color: var(--muted); border-color: var(--line); cursor: not-allowed; opacity: 1; }
-    .claim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding-bottom: var(--s-2); border-bottom: 1px solid var(--slate-50); }
-    .req-end { display: flex; align-items: center; gap: var(--s-2); }
-    .field textarea.remarks { min-height: calc(var(--ctl) * 3); }
-    #n-h:focus { outline: none; }
     .how { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .how legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); } .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
   `],
 })
@@ -310,8 +286,6 @@ export class LiveRequestPage {
   protected readonly amount = signal('');
   protected readonly method = signal<'Onsite' | 'GCash' | 'Maya'>('Onsite');
   protected readonly methods = ['Onsite', 'GCash', 'Maya'] as const;
-  protected readonly stages = REQUEST_STAGES;
-  protected readonly TICKABLE = TICKABLE;
   protected readonly CLOSED = CLOSED;
 
   constructor() {
@@ -364,10 +338,9 @@ export class LiveRequestPage {
   protected readonly queueUrl = computed(() => (this.tabKey() === 'tulong' ? '/tulong/applications' : '/dokyu/request-queue'));
   protected readonly queueLabel = computed(() => (this.tabKey() === 'tulong' ? 'Applications' : 'Request queue'));
   protected readonly tabIcon = computed(() => tabByKey(this.tabKey())?.icon ?? 'doc');
-  protected readonly stage = computed(() => stageOf(this.r()?.status ?? ''));
   protected readonly panels = computed(() => {
     const d = this.r();
-    const out: { key: Panel; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements' }];
+    const out: { key: Panel; label: string; count?: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements', count: d?.requirements.length ? receivedCount(d.requirements) : '' }];
     if (d?.payment.required) out.push({ key: 'payment', label: 'Payment' });
     if (d?.appeal) out.push({ key: 'appeal', label: 'Appeal' });
     out.push({ key: 'history', label: 'History' });
@@ -379,8 +352,20 @@ export class LiveRequestPage {
     const d = this.r();
     return !!d?.claimed_by_name && d.claimed_by_name === this.access.current()?.name;
   });
-  /** The resident uploaded at least one file (app filings; counter filings have none). */
-  protected readonly hasFiles = computed(() => !!this.r()?.requirements.some((q) => (q.file_ids ?? []).length > 0));
+  /** The requirements list's rows. A requirement whose flag was resolved (the resident sent a new file) reads Replaced. */
+  protected readonly reqRows = computed<ReqRow[]>(() => {
+    const d = this.r();
+    if (!d) return [];
+    const replaced = resolvedFlags(d);
+    return d.requirements.map((q) => ({ label: q.label, optional: !q.mandatory, received: q.received, state: reqState(q.received, !!q.flag, replaced.has(q.label)), reason: q.flag?.reason ?? '', fileIds: q.file_ids ?? [] }));
+  });
+  /** Under the list: how ticking works while it applies, otherwise why it does not. */
+  protected readonly tickNote = computed(() => {
+    const d = this.r();
+    if (!d?.requirements.length) return '';
+    if (this.canTick()) return TICK_NOTE;
+    return CLOSED.has(d.status) || !TICKABLE.has(d.status) ? 'Requirements are ticked while the request is being checked.' : 'Your access does not include ticking requirements here.';
+  });
   /** Ticking needs Process on the item, which the server reports as a working "Flag a requirement" step. */
   protected readonly canTick = computed(() => {
     const d = this.r();
@@ -452,14 +437,7 @@ export class LiveRequestPage {
         break;
       default: if (t) body.remarks = t;
     }
-    await this.write(() => this.api.transition(d.id, body, current), s.label + ' done. ' + this.after(s.to), false, true);
-  }
-
-  private after(to: string): string {
-    if (to === 'Mark to Release') return 'A claim code was sent to the resident; they show it at pickup.';
-    if (to === 'Released') return 'The resident was told it was released.';
-    if (to === 'Rejected') return 'The resident was told why.';
-    return 'The resident sees the new status in the app.';
+    await this.write(() => this.api.transition(d.id, body, current), stepDone(s.label, s.to), false, true);
   }
 
   protected tick(label: string, received: boolean) {
@@ -596,7 +574,7 @@ export class LiveRequestPage {
     this.decisionError.set('');
     this.decisionFields.set({});
     const current = this.currentContext();
-    const res = await this.write(() => this.api.transition(d.id, body, current), s.label + ' done. ' + this.after(s.to), true, true);
+    const res = await this.write(() => this.api.transition(d.id, body, current), stepDone(s.label, s.to), true, true);
     if (!res || !current() || this.decision() !== c) return;
     if (res.ok) return this.closeDecision();
     // Lost session, an unknown outcome, or a step that is gone: the page says why, as before.

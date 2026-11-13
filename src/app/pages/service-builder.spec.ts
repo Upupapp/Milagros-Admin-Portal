@@ -171,7 +171,7 @@ describe('adding a Tulong program from its form document', () => {
     expect(t.q('.miles li').map((l) => text(l).replace(/^\d ?/, ''))).toEqual(['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released']);
     expect(text(t.q('.banner')[0])).toContain('filed at the counter');
     t.click(t.button('Start verification'));
-    expect(text(t.q('.banner .pill')[0])).toBe('Under Verification');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Under Verification');
     // Approve waits until every requirement is in.
     expect(t.button('Approve').disabled).toBe(true);
     // Flag the missing one: the request waits under review for the resident.
@@ -179,14 +179,14 @@ describe('adding a Tulong program from its form document', () => {
     t.pick(t.q('[role=dialog] select')[0], 'Copy of grades');
     t.type(t.q('[role=dialog] textarea')[0], 'Please bring the copy of grades for last semester.');
     t.confirm();
-    expect(text(t.q('.banner .pill')[0])).toBe('Under Review');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Under Review');
     expect(text(t.q('.req')[1])).toContain('Flagged: Please bring the copy of grades');
     t.click(t.button('Resident resubmitted'));
     t.click(t.button('Start verification'));
     t.click(t.button('Approve'));
     t.confirm();
     t.click(t.button('Mark to release')); // no payment for Tulong
-    expect(text(t.q('.banner .pill')[0])).toBe('Mark to Release');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Mark to Release');
     // Release is not in this person's access.
     expect(t.button('Release').disabled).toBe(true);
     expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('does not include: Release');
@@ -195,7 +195,7 @@ describe('adding a Tulong program from its form document', () => {
     t.harness.detectChanges();
     t.click(t.button('Release'));
     t.click(t.button('Mark as released'));
-    expect(text(t.q('.banner .pill')[0])).toBe('Released');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Released');
     expect(t.requests.all()[0].history.map((h) => h.status)).toEqual(['Submitted', 'Under Verification', 'Under Review', 'Resubmitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released']);
 
     // It is in the queue with the other applications, and on the service's own page.
@@ -325,14 +325,14 @@ describe('adding a Dokyu service with a fee', () => {
     t.click(t.button('Record a payment'));
     t.click(t.button('Record ₱350'));
     t.click(t.button('Mark to release'));
-    expect(text(t.q('.banner .pill')[0])).toBe('Mark to Release');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Mark to Release');
 
     // Reversing needs a reason, puts the request back to Approved, and keeps the transaction as Refunded.
     t.click(t.button('Reverse the payment'));
     expect(side('Reverse the payment').disabled).toBe(true);
     t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'Recorded on the wrong request.');
     t.click(side('Reverse the payment'));
-    expect(text(t.q('.banner .pill')[0])).toBe('Approved');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Approved');
     expect(text(t.q('.facts')[0])).toContain('Not yet paid');
     expect(side('Mark to release').disabled).toBe(true);
     await t.go('/payments/transactions');
@@ -381,7 +381,7 @@ describe('a request from the app', () => {
     t.type(t.q('[role=dialog] textarea')[1], ''); // with no guidance, the resident reads the standard line
     t.confirm();
     expect(t.q('[role=dialog]')).toHaveLength(0);
-    expect(text(t.q('.banner .pill')[0])).toBe('Rejected');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Rejected');
     expect(text(t.q('.note.warn')[0])).toContain('What they can do: Submit a new');
     // A rejection can be appealed once.
     expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Record an appeal');

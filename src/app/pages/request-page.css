@@ -1,0 +1,22 @@
+/* FE-15: a request's own page, in both builds (pages/request-page.ts and pages/live/request-page.ts). */
+.body { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-start; }
+.body > .main { flex: 999 1 460px; min-width: 0; gap: var(--s-3); }
+.body > .next { flex: 1 1 340px; gap: var(--s-3); }
+.tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); border-bottom: 1px solid var(--line); padding-bottom: var(--s-2); }
+.tabs button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 0; background: transparent; color: var(--slate); font-size: var(--fs-md); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-2); }
+.tabs button:hover { background: var(--brand-wash); color: var(--ink); }
+.tabs button.on { background: var(--brand); color: var(--white); font-weight: 500; }
+.tabs .count { min-height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); display: inline-flex; align-items: center; }
+.tabs button.on .count { background: var(--on-brand-soft); color: var(--white); }
+.hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+.hist b { font-weight: 500; }
+.hist li span:nth-child(2) { flex: 1 1 200px; }
+.note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; }
+.note.warn, .note.bad { background: var(--rose-50); color: var(--rose); }
+.note.ok { background: var(--green-50); color: var(--green); }
+.next .btn { justify-content: center; }
+.next .btn.primary { min-height: var(--ctl-lg); font-weight: 500; }
+.claim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding-bottom: var(--s-2); border-bottom: 1px solid var(--slate-50); }
+.field textarea.remarks { min-height: calc(var(--ctl) * 3); }
+#n-h:focus { outline: none; }

@@ -8,8 +8,9 @@ import { ContentImages } from './content-image';
  *
  * - `GET /files/:id` gives the name, type and size (backend `FileDto`). It reads no file bytes.
  * - `GET /files/:id/url` gives a short-lived signed link (FILES_URL_TTL_S, default 300 s). A link is asked for only
- *   when a person opens the file, is used once, and is never cached or stored: the next open asks for a new one. A link
- *   that has already expired when it is used (403 URL_EXPIRED) is asked for again, once.
+ *   when a person opens the file (or a request's Requirements tab shows a small image's thumbnail), is used once,
+ *   and is never cached or stored: the next open asks for a new one. A link that has already expired when it is used
+ *   (403 URL_EXPIRED) is asked for again, once.
  * - The bytes are fetched without credentials and without the HTTP cache, and are held in memory only (an object URL
  *   that the caller revokes). Nothing here logs a link or a file's contents.
  * - Known limit (L1): when the signed-link fetch fails (404, 503), Chrome itself writes "Failed to load resource" with

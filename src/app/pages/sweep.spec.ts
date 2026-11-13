@@ -301,11 +301,13 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
     t.click(t.button('Start verification'));
     expect(t.button('Approve').disabled).toBe(true); // two documents were never handed over
 
-    t.click(t.button('Requirements (3)'));
+    t.click(t.button('Requirements 1/3'));
     t.click(t.q('.req input')[1]); t.click(t.q('.req input')[2]);
     t.click(t.button('Approve'));
     t.confirm();
-    expect(t.q<HTMLInputElement>('.req input').every((i) => i.disabled)).toBe(true);
+    // FE-15: after the approval the list shows each state with no checkbox left to press.
+    expect(t.q('.req input')).toHaveLength(0);
+    expect(t.q('.req .mark').map((m) => m.getAttribute('aria-label'))).toEqual(['Received', 'Received', 'Received']);
     expect(t.button('Reject').disabled).toBe(false);
   });
 

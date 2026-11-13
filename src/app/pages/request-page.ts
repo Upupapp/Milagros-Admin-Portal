@@ -1,7 +1,7 @@
 import { DOKYU_ACTIVE_ITEMS } from '../core/dokyu-scope';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadChat } from '../core/access';
 import { tabByKey } from '../core/nav';
@@ -13,12 +13,15 @@ import { roleByKey } from '../core/roles';
 import { DEFAULT_REJECTION_REASONS, todayIso } from '../core/service-def';
 import { DecisionContext, DecisionKind } from '../core/action-remarks';
 import { ServiceStore } from '../core/service-store';
-import { Icon, toneOf } from '../core/ui';
-import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
+import { toneOf } from '../core/ui';
+import { nextSteps } from '../core/workflow';
 import { NotHere } from './not-here';
-import { RequestFiles } from './live/request-files';
+import { RequestHead, stepDone } from './request-head';
+import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from './request-requirements';
 import { RequestChat } from './request-chat';
 import { ActionDialog, DecisionValues } from './action-dialog';
+
+const TICKABLE = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Under Review'];
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
 type Ask = null | { kind: 'release' | 'pay' | 'fee' | 'reverse' | 'appeal' };
@@ -29,30 +32,17 @@ type Decision = null | { kind: DecisionKind; preselect: string };
 @Component({
   selector: 'app-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, RequestFiles, RequestChat, ActionDialog],
+  imports: [NotHere, RequestChat, ActionDialog, RequestHead, RequestRequirements],
   template: `
     @if (rec(); as r) {
-      <section class="banner rise">
-        <span class="chip"><app-icon [name]="tab()!.icon" [size]="24" /></span>
-        <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
-          <h1>{{ r.item }}</h1>
-          <p>{{ r.id }} · {{ r.resident }} · Brgy. {{ r.barangay }} · filed {{ r.source === 'Mobile App' ? 'in the mobile app' : 'at the counter' }}</p>
-        </div>
-        <span class="pill" [class]="'pill tone-' + tone(status())">{{ status() }}</span>
-        @if (offService()) { <span class="pill tone-slate">Service switched off</span> }
-        <a class="btn" [routerLink]="['/', r.tab, slug()]">Back to the queue</a>
-      </section>
+      <app-request-head [back]="'/' + r.tab + '/' + slug()" [backLabel]="r.tab === 'tulong' ? 'Applications' : 'Request queue'" [icon]="tab()!.icon" [title]="r.item" [reference]="r.id" [resident]="r.resident" [barangay]="r.barangay"
+        [filed]="(r.source === 'Mobile App' ? 'in the mobile app' : 'at the counter') + (r.filedIso ? ' on ' + date(r.filedIso) : '')" [status]="status()" [tone]="tone(status())" [switchedOff]="offService()" [notice]="notice()" />
       @if (offService()) { <p class="svc-off" role="note" style="padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate)">This service is switched off: it is no longer in the app and takes no new requests. This request carries on as usual.</p> }
 
-      <ol class="miles" aria-label="Progress">
-        @for (m of stages; track m; let i = $index) { <li [class.done]="i <= stage()" [class.now]="i === stage()"><span>{{ i + 1 }}</span>{{ m }}</li> }
-        @if (stage() < 0) { <li class="off"><span>!</span>{{ status() }}</li> }
-      </ol>
-
-      <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
-        <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)">
-          <div class="tabs" role="tablist">
-            @for (p of panels(); track p.key) { <button type="button" role="tab" [attr.aria-selected]="panel() === p.key" [class.on]="panel() === p.key" (click)="panel.set(p.key)">{{ p.label }}</button> }
+      <div class="body">
+        <section class="card stack main">
+          <div class="tabs" role="tablist" [attr.aria-label]="r.tab === 'tulong' ? 'Application' : 'Request'">
+            @for (p of panels(); track p.key) { <button type="button" role="tab" [attr.aria-selected]="panel() === p.key" [class.on]="panel() === p.key" (click)="panel.set(p.key)">{{ p.label }} @if (p.count) { <span class="count">{{ p.count }}</span> }</button> }
           </div>
 
           @switch (panel()) {
@@ -69,14 +59,8 @@ type Decision = null | { kind: DecisionKind; preselect: string };
               @if (r.claimedBy) { <div class="note ok">Released to {{ r.claimedBy }}.</div> }
             }
             @case ('requirements') {
-              @for (q of r.requirements; track q.label; let i = $index) {
-                <div class="req">
-                  <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag" (change)="toggleReceived(i)" /><span>{{ q.label }}</span></label>
-                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag }}</span> } @else { <span class="req-end"><span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span>@if (flagStep()) { <button type="button" class="btn small" [attr.aria-label]="'Flag ' + q.label" (click)="openDecision('flag', q.label)">Flag</button> }</span> }
-                </div>
-                <app-request-files [requirement]="q.label" />
-              }
-              @if (!r.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
+              <app-request-requirements [rows]="reqRows()" [canTick]="canTick()" [canFlag]="!!flagStep()" [note]="tickNote()" fallbackFocus="n-h"
+                (tick)="setReceived($event.label, $event.received)" (flag)="openDecision('flag', $event)" />
             }
             @case ('payment') {
               <dl class="facts">
@@ -118,7 +102,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
           }
         </section>
 
-        <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="n-h" aria-live="polite">
+        <section class="card stack next" aria-labelledby="n-h" aria-live="polite">
           <h2 id="n-h" tabindex="-1">Next step</h2>
           @if (ask(); as a) {
             @switch (a.kind) {
@@ -167,21 +151,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
       <app-not-here what="request" why="It may be outside your barangays or items, or the reference may be wrong." />
     }
   `,
-  styles: [`
-    .miles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .miles li { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
-    .miles span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
-    .miles .done { color: var(--ink); } .miles .done span { background: var(--brand); color: var(--white); } .miles .now { border-color: var(--brand); background: var(--brand-50); font-weight: 500; } .miles .off { border-color: var(--gold-600); color: var(--gold-800); }
-    .tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); border-bottom: 1px solid var(--line); padding-bottom: var(--s-2); }
-    .tabs button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 0; background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tabs button:hover { background: var(--brand-wash); color: var(--ink); } .tabs button.on { background: var(--brand); color: var(--white); font-weight: 500; }
-    .req { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--slate-50); } .req label { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); cursor: pointer; }
-    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
-    .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); } .hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .hist b { font-weight: 500; } .hist li span:nth-child(2) { flex: 1 1 200px; }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--rose-50); color: var(--rose); }
-    .req-end { display: flex; align-items: center; gap: var(--s-2); }
-    .field textarea.remarks { min-height: calc(var(--ctl) * 3); }
-    #n-h:focus { outline: none; }
-  `],
+  styleUrl: './request-page.css',
 })
 export class RequestPage {
   private readonly access = inject(AccessService);
@@ -194,7 +164,6 @@ export class RequestPage {
   private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', id: '' } });
   /** `?panel=chat` (a chat inbox row) opens the request on its Chat tab. */
   private readonly askedPanel = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('panel') ?? '')), { initialValue: '' });
-  protected readonly stages = REQUEST_STAGES;
   protected readonly panel = signal<Panel>('details');
   protected readonly ask = signal<Ask>(null);
   protected readonly reason = signal('');
@@ -218,14 +187,13 @@ export class RequestPage {
   });
 
   protected readonly status = computed(() => (this.rec() ? this.requests.statusOf(this.rec()!) : ''));
-  protected readonly stage = computed(() => stageOf(this.status()));
   protected readonly done = computed(() => !nextSteps('dokyu', this.status()).length);
   protected readonly panels = computed(() => {
     const r = this.rec();
-    const list: { key: Panel; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements (' + (r?.requirements.length ?? 0) + ')' }];
+    const list: { key: Panel; label: string; count?: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements', count: r?.requirements.length ? receivedCount(r.requirements) : '' }];
     if (r?.payment.required) list.push({ key: 'payment', label: 'Payment' });
     if (r?.appeal) list.push({ key: 'appeal', label: 'Appeal' });
-    list.push({ key: 'history', label: 'History (' + (r?.history.length ?? 0) + ')' });
+    list.push({ key: 'history', label: 'History' });
     // FE-12: the conversation with the resident, for anyone who can open this request.
     if (r && canReadChat(this.access.current(), r.tab, r.item)) list.push({ key: 'chat', label: 'Chat' });
     return list;
@@ -234,7 +202,7 @@ export class RequestPage {
     effect(() => {
       const asked = this.askedPanel();
       this.params();
-      untracked(() => this.panel.set(asked === 'chat' ? 'chat' : 'details'));
+      untracked(() => { this.panel.set(asked === 'chat' ? 'chat' : 'details'); this.notice.set(''); });
     });
   }
 
@@ -265,7 +233,8 @@ export class RequestPage {
   protected decide(v: DecisionValues) {
     const d = this.decision();
     const r = this.rec();
-    if (!d || !r || !this.stepFor(d.kind)) return this.decision.set(null);
+    const step = d ? this.stepFor(d.kind) : null;
+    if (!d || !r || !step) return this.decision.set(null);
     const actor = this.actor();
     switch (d.kind) {
       case 'approve':
@@ -288,6 +257,7 @@ export class RequestPage {
         this.requests.decideAppeal(r, d.kind === 'grant', v.text, actor);
         break;
     }
+    this.notice.set(stepDone(step.label, step.to));
     this.decision.set(null);
   }
 
@@ -340,8 +310,10 @@ export class RequestPage {
     if (s.to === 'Under Review') return this.openDecision('flag');
     if (s.to === 'Approved') return this.openDecision('approve');
     if (s.to === 'Released') { this.claimant.set(r.resident); return this.ask.set({ kind: 'release' }); }
-    const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true } : q)) } : {};
+    // The resident's corrected papers count as received again, and read Replaced (as in the app's own flow).
+    const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true, replaced: true } : q)) } : {};
     this.requests.change(r, patch, { to: s.to, actor: this.actor(), remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '' });
+    this.notice.set(stepDone(s.label, s.to));
   }
 
   protected readonly appealDays = APPEAL_DAYS;
@@ -352,6 +324,7 @@ export class RequestPage {
   protected fileAppeal() {
     if (!this.steps().some((x) => x.label === 'Record an appeal' && x.allowed)) return;
     this.requests.fileAppeal(this.rec()!, this.reason(), this.actor());
+    this.notice.set(stepDone('Record an appeal', 'Under Review'));
     this.ask.set(null);
     this.panel.set('appeal');
   }
@@ -363,7 +336,7 @@ export class RequestPage {
   /** The ways this service takes payment; a request from the app's own catalogue takes all three. */
   protected readonly methods = computed(() => { const m = this.services.byKey(this.rec()?.serviceKey ?? '')?.payment.methods; return m?.length ? m : ['Onsite', 'GCash', 'Maya']; });
   /** Requirements are ticked while the request is being checked, not after the approval they gated. */
-  protected readonly canTick = computed(() => this.canDo('Process') && ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Under Review'].includes(this.status()));
+  protected readonly canTick = computed(() => this.canDo('Process') && TICKABLE.includes(this.status()));
   protected openPay() {
     this.method.set(this.methods()[0]);
     this.ask.set({ kind: 'pay' });
@@ -373,32 +346,51 @@ export class RequestPage {
   protected setFee() {
     if (!this.canDo('Process') || !this.feeOk()) return;
     this.requests.setFee(this.rec()!, Number(this.amount()), this.actor());
+    this.notice.set('Fee set. The resident sees it in the app.');
     this.ask.set(null);
   }
 
   protected reverse() {
     if (!this.canDo('Approve') || this.reason().trim().length < 10) return;
     this.requests.reversePayment(this.rec()!, this.reason().trim(), this.actor());
+    this.notice.set('Payment reversed. The transaction stays in Payments, marked Refunded.');
     this.ask.set(null);
   }
 
   protected pay() {
     if (!this.canDo('Process') || this.needsFee() || this.rec()!.payment.reference || this.done() || !this.methods().includes(this.method())) return;
     this.requests.recordPayment(this.rec()!, this.method(), this.actor());
+    this.notice.set(this.method() === 'Onsite' ? 'Payment recorded at the counter. The resident\'s receipt was issued.' : 'Test payment recorded. A receipt was issued.');
     this.ask.set(null);
   }
 
   protected release() {
     if (!this.steps().some((x) => x.to === 'Released' && x.allowed) || !this.claimant().trim()) return;
     this.requests.change(this.rec()!, { claimedBy: this.claimant().trim() }, { to: 'Released', actor: this.actor(), remarks: 'Released to ' + this.claimant().trim() + '.' });
+    this.notice.set(stepDone('Release', 'Released'));
     this.ask.set(null);
   }
 
-  protected toggleReceived(i: number) {
-    if (!this.canTick() || this.rec()!.requirements[i]?.flag) return;
-    const r = this.rec()!;
-    this.requests.change(r, { requirements: r.requirements.map((q, j) => (j === i ? { ...q, received: !q.received, flag: '' } : q)) });
+  /** Ticks or unticks one requirement as received (never a flagged one: the resident sends a new file first). */
+  protected setReceived(label: string, received: boolean) {
+    const r = this.rec();
+    const i = r ? r.requirements.findIndex((q) => q.label === label) : -1;
+    if (!r || i < 0 || !this.canTick() || r.requirements[i].flag) return;
+    this.requests.change(r, { requirements: r.requirements.map((q, j) => (j === i ? { ...q, received } : q)) });
   }
+
+  /** The requirements list's rows: state, and the staff reason on a flagged one. */
+  protected readonly reqRows = computed<ReqRow[]>(() => (this.rec()?.requirements ?? []).map((q) => ({ label: q.label, optional: false, received: q.received, state: reqState(q.received, !!q.flag, !!q.replaced), reason: q.flag, fileIds: [] })));
+  /** Under the list: how ticking works while it applies, otherwise why it does not. */
+  protected readonly tickNote = computed(() => {
+    if (!this.rec()?.requirements.length) return '';
+    if (this.canTick()) return TICK_NOTE;
+    return TICKABLE.includes(this.status()) ? 'Your access does not include ticking requirements here.' : 'Requirements are ticked while the request is being checked.';
+  });
+
+  /** The result of the last action on this page, shown beside the progress. */
+  protected readonly notice = signal('');
+  protected date = fmtDate;
 
   protected tone = toneOf;
 }

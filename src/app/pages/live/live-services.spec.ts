@@ -136,9 +136,9 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => text().includes('DR-2026-0002'));
     expect((find('Approve') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('Tick every mandatory requirement as received first.');
-    click('Requirements');
+    click(/^Requirements/);
     for (const label of ['One (1) valid government-issued ID', 'Proof of residency']) {
-      const box = Array.from(body.querySelectorAll<HTMLInputElement>('.req input[type=checkbox]')).find((b) => b.parentElement!.textContent!.includes(label))!;
+      const box = Array.from(body.querySelectorAll<HTMLInputElement>('.req input[type=checkbox]')).find((b) => b.closest('.req')!.textContent!.includes(label))!;
       box.click();
       await settle(() => calls('/staff/requests/req-tawad/requirements', 'POST').some((c) => (c.body as { requirement: string }).requirement === label) && !box.disabled);
     }
@@ -337,9 +337,10 @@ describe('services from the server (API mode, A3)', () => {
     expect((find('Start verification') as HTMLButtonElement).disabled).toBe(true);
     expect((find('Reject') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('your access does not include: Start verification, Reject.'); // every locked step
-    (find('Requirements') as HTMLElement).click();
-    await settle(() => !!body.querySelector('.req input'));
-    expect(Array.from(body.querySelectorAll<HTMLInputElement>('.req input')).every((b) => b.disabled)).toBe(true);
+    (find(/^Requirements/) as HTMLElement).click();
+    // FE-15: View alone shows each requirement's state, with no checkbox to press.
+    await settle(() => !!body.querySelector('.req .mark'));
+    expect(body.querySelectorAll('.req input').length).toBe(0);
     await router.navigateByUrl('/services/dokyu_barangay_clearance');
     await settle(() => text().includes('What residents see'));
     expect(buttons()).not.toContain('Pause new requests');
