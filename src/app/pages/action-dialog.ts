@@ -230,7 +230,12 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
 
   private problem(f: DecisionField): string {
     const c = this.copy();
-    if (f === 'requirement') return this.kind() === 'flag' && !this.requirement() ? 'Choose the requirement that has a problem.' : '';
+    if (f === 'requirement') {
+      if (this.kind() !== 'flag') return '';
+      if (!this.requirement()) return 'Choose the requirement that has a problem.';
+      // The list can change under an open dialog (another person flagged it): never send a choice that is now closed.
+      return this.requirements().some((q) => q.label === this.requirement() && q.flagged) ? 'This requirement is already flagged. Choose another one.' : '';
+    }
     if (f === 'guidance') return c.guidance ? remarkProblem(this.guidance(), { min: 0, max: c.guidance.max }) : '';
     return remarkProblem(this.text(), c.text);
   }

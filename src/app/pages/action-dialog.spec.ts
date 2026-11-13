@@ -371,3 +371,26 @@ describe('FE-13 confirmation dialog, API build', () => {
     expect(t.services.transition).toHaveBeenCalledWith('tul-9', { to: 'Rejected', version: 7, reason: 'We checked your appeal again. The decision stands because the certificate is still unsigned.' }, expect.any(Function));
   });
 });
+
+describe('FE-13 flag dialog when the list changes under it', () => {
+  it('will not send a requirement someone else flagged while the dialog was open', async () => {
+    const { ActionDialog } = await import('./action-dialog');
+    const f = TestBed.createComponent(ActionDialog);
+    const sent: unknown[] = [];
+    f.componentRef.setInput('kind', 'flag');
+    f.componentRef.setInput('ctx', { noun: 'application', program: 'Medical Assistance (AICS)', reference: 'AR-2026-0001', days: 30, requirement: '' });
+    f.componentRef.setInput('requirements', [{ label: 'Valid ID', flagged: false }, { label: 'Medical certificate', flagged: false }]);
+    f.componentRef.setInput('preselect', 'Medical certificate');
+    f.componentInstance.confirm.subscribe((v) => sent.push(v));
+    f.detectChanges();
+    // Another staff member flags it; the page reloads the list into the open dialog.
+    f.componentRef.setInput('requirements', [{ label: 'Valid ID', flagged: false }, { label: 'Medical certificate', flagged: true }]);
+    f.detectChanges();
+    const go = Array.from(f.nativeElement.querySelectorAll('button')).find((b) => text(b as Element) === 'Flag requirement') as HTMLButtonElement;
+    go.click();
+    f.detectChanges();
+    expect(sent).toEqual([]);
+    expect(text(f.nativeElement)).toContain('This requirement is already flagged. Choose another one.');
+    f.destroy();
+  });
+});
