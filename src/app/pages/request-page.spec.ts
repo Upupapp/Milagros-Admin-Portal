@@ -64,7 +64,7 @@ describe('FE-15 request page, sample build', () => {
     expect(text(t.one('.said[role=status]'))).toBe('');
 
     t.press(t.button('Start verification')!);
-    expect(text(t.one('.said[role=status]'))).toBe('Start verification done. The resident sees the new status in the app.');
+    expect(text(t.one('.said[role=status]'))).toBe('Under Verification. The resident sees it in the app.');
     expect(text(t.one('.miles [aria-current=step]'))).toBe('2 Under Verification');
     expect(t.q('.miles li').map((l) => l.classList.contains('done'))).toEqual([true, false, false, false, false]);
     expect(text(t.q('.miles li')[0])).toBe('Done: Submitted');
@@ -169,6 +169,6 @@ describe('FE-15 request page, sample build', () => {
     t.press(t.button('Resident resubmitted')!);
     t.press(t.tab('Requirements')!);
     expect(t.q('.req .pill.state').map(text)).toEqual(['Received', 'Replaced']);
-    expect(text(t.one('.said[role=status]'))).toBe('Resident resubmitted done. The resident sees the new status in the app.');
+    expect(text(t.one('.said[role=status]'))).toBe('Resubmitted. The resident sees it in the app.');
   });
 });

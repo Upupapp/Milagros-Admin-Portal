@@ -112,7 +112,7 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => calls('/staff/requests/req-sub').length >= 2);
     click('Start verification');
     click('Start verification', 'button.btn.primary');
-    await settle(() => text().includes('Start verification done.'));
+    await settle(() => text().includes('Under Verification. The resident sees it in the app.'));
     expect(calls('/staff/requests/req-sub/transition', 'POST')[1].body).toEqual({ to: 'Under Verification', version: 2 });
     expect(text()).toContain('Under Verification');
   });
@@ -145,7 +145,7 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => !(find('Approve') as HTMLButtonElement).disabled);
     click('Approve');
     click('Approve', '[role=dialog] button.go'); // FE-13: confirmed in a dialog, with the suggested remark
-    await settle(() => text().includes('Approve done.'));
+    await settle(() => text().includes('Approved. The resident sees it in the app.'));
     expect(calls('/staff/requests/req-tawad/transition', 'POST')[0].body).toEqual({ to: 'Approved', version: 3, remarks: 'Your request for Barangay Clearance is approved. We will tell you in the app when it is ready to claim.' });
     expect((find('Mark to release') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('Record the payment first.');
@@ -190,14 +190,14 @@ describe('services from the server (API mode, A3)', () => {
     expect(submit().disabled).toBe(true);
     type(field('Why the resident says'), 'The income certificate for 2026 was attached on paper.');
     submit().click();
-    await settle(() => text().includes('Record an appeal done.'));
+    await settle(() => text().includes('Under Review. The resident sees it in the app.'));
     expect(calls('/staff/requests/req-rej/transition', 'POST')[0].body).toEqual({ to: 'Under Review', version: 1, grounds: 'The income certificate for 2026 was attached on paper.' });
     click('Appeal');
     expect(text()).toContain('Waiting for a decision');
     click('Grant the appeal');
     type(body.querySelector<HTMLTextAreaElement>('[role=dialog] textarea'), 'The 2026 certificate checks out.');
     click('Grant the appeal', '[role=dialog] button.go');
-    await settle(() => text().includes('Grant the appeal done.'));
+    await settle(() => text().includes('Under Verification. The resident sees it in the app.'));
     expect(calls('/staff/requests/req-rej/transition', 'POST')[1].body).toEqual({ to: 'Under Verification', version: 2, reason: 'The 2026 certificate checks out.' });
     click('Appeal');
     expect(text()).toContain('Granted by Super Admin');

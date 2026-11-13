@@ -302,7 +302,7 @@ describe('FE-13 confirmation dialog, API build', () => {
     t.tick();
     expect(t.dialog()).not.toBeNull();
     t.done('Approved');
-    await until(() => !t.dialog() && t.el.textContent!.includes('Approve done.'), t.tick);
+    await until(() => !t.dialog() && t.el.textContent!.includes('Approved. The resident sees it in the app.'), t.tick);
   });
 
   it('sends a rejection with the reason and guidance exactly as edited, and leaves an erased guidance out', async () => {

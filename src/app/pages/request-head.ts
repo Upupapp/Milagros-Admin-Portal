@@ -3,16 +3,16 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
 import { REQUEST_STAGES, stageOf } from '../core/workflow';
 
-/** What the resident is told after a step, said after "<step> done." (the request page's confirmation line). */
+/** What the resident is told after a step, said after the new status (the request page's confirmation line). */
 export function afterStep(to: string): string {
   if (to === 'Mark to Release') return 'A claim code was sent to the resident; they show it at pickup.';
   if (to === 'Released') return 'The resident was told it was released.';
   if (to === 'Rejected') return 'The resident was told why.';
-  return 'The resident sees the new status in the app.';
+  return 'The resident sees it in the app.';
 }
 
-/** "Approve done. The resident sees the new status in the app." */
-export const stepDone = (label: string, to: string) => label + ' done. ' + afterStep(to);
+/** "Approved. The resident sees it in the app.": the new status first, as the owner's design reads. */
+export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to);
 
 /**
  * FE-15: the top of a request's own page, in both builds: the link back to its list, the compact green band (service,

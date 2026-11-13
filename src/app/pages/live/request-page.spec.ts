@@ -121,7 +121,7 @@ describe('FE-15 request page, API build', () => {
 
     t.press(t.button('Approve')!);
     t.press(t.button('Approve', t.el.querySelector('app-action-dialog')!)!);
-    await until(() => t.norm(said) === 'Approve done. The resident sees the new status in the app.', t.tick);
+    await until(() => t.norm(said) === 'Approved. The resident sees it in the app.', t.tick);
     expect(t.norm(t.el.querySelector('.miles [aria-current=step]'))).toBe('3 Approved');
     expect([...t.el.querySelectorAll('.miles li')].map((s) => s.classList.contains('done'))).toEqual([true, true, false, false, false]);
     expect(t.norm(t.el.querySelector('.band .pill.state'))).toBe('Approved');
@@ -300,7 +300,7 @@ describe('FE-15 request page, API build', () => {
     box.dispatchEvent(new Event('input'));
     t.tick();
     t.el.querySelector<HTMLButtonElement>('[role=dialog] button.go')!.click();
-    await until(() => t.el.textContent!.includes('Approve done.') && !t.el.querySelector('[role=dialog]'), t.tick);
+    await until(() => t.el.textContent!.includes('Approved. The resident sees it in the app.') && !t.el.querySelector('[role=dialog]'), t.tick);
     expect(t.services.transition).toHaveBeenCalledWith('request-files', { to: 'Approved', version: 3 }, expect.any(Function));
   });
 });
