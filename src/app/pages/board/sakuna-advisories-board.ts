@@ -77,7 +77,7 @@ const BASE = '/sakuna/advisories-and-alerts';
               @if (delivered(); as n) {
                 <div class="meter"><div class="mrow"><span>Notification delivered</span><b>{{ fmt(n.count) }} · {{ n.pct }}%</b></div><span class="mbar" aria-hidden="true"><i class="dk" [style.width.%]="n.pct"></i></span></div>
               } @else {
-                <p class="bempty">Delivery is not confirmed. {{ d.provider.state === 'unavailable' ? 'The message provider is not connected, so nothing here proves a phone got it.' : 'The provider has not reported any delivery for this advisory yet.' }}</p>
+                <p class="bempty">Delivery is not confirmed. {{ d.provider.state === 'unavailable' ? 'The message provider is not connected.' : 'The provider has not reported any delivery for this advisory yet.' }}</p>
               }
               @if (d.audience.communities.length) {
                 <h3 class="bsub">By barangay</h3>

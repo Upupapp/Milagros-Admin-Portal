@@ -77,7 +77,7 @@
           @if(model.phase()==='reserve'){<p class="notice">Reservation keeps these people recorded at the source. Destination reserved counts change when the reservation is recorded.</p>}
           @else if(model.phase()==='cancel'){<p class="notice">Cancellation releases this reserved destination. It records no physical departure or return.</p>}
           @else {
-            <h3>{{physicalText()}}</h3><p>Review the exact people and places. Identity or a QR check alone does not record physical movement.</p>
+            <h3>{{physicalText()}}</h3><p>Review the exact people and places.</p>
             <button type="button" [disabled]="!localAction()||!model.canSave()" (click)="save()">Save this physical-stage draft</button>
             @if(model.draft()&&!model.draftMatchesReview()){<p class="notice">The saved draft differs from the current reviewed records. Save the reviewed selection again before attesting.</p>}
             <label for="transfer-observation">Manual observation source</label><textarea id="transfer-observation" rows="3" maxlength="2000" [ngModel]="manualSource()" (ngModelChange)="source($event)" [disabled]="!model.canAttest()"></textarea>
@@ -93,7 +93,7 @@
         </section>
       }
 
-      <section class="card"><h2>Current reconciled counts</h2><p>People and distinct families are separate counts. Reservations are shown separately from recorded presence.</p>
+      <section class="card"><h2>Current reconciled counts</h2>
         @for(counter of current.counters;track counter.centre_id){<article class="counter"><h3>{{centreName(counter.centre_id)}}</h3><p>Present {{counter.counts.present}} people / {{counter.counts.present_families}} families · Reserved {{counter.counts.reserved}} people / {{counter.counts.reserved_families}} families</p></article>}
         @for(read of current.counter_reads;track read.centre_id){@if(read.status==='unavailable'){@for(reason of read.reasons;track $index){<p class="notice">{{reason.detail}}</p>}}}
       </section>

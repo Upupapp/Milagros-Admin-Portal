@@ -146,10 +146,6 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
 .banner p { font-size: var(--fs-md); line-height: 1.5; color: var(--brand-100); max-width: 560px; }
 .banner .chip { width: var(--ctl-lg); height: var(--ctl-lg); background: var(--on-brand-soft); color: var(--white); }
 .banner .pill.on-brand { background: var(--on-brand-soft); color: var(--white); font-weight: 400; }
-.subtabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.subtabs a { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); display: flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); background: var(--white); color: var(--slate); border: 1px solid #e2e8f0; transition: background-color .15s ease, border-color .15s ease; }
-.subtabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); color: var(--ink); }
-.subtabs a.active { background: var(--brand); color: var(--white); border-color: var(--brand); font-weight: 500; box-shadow: var(--shadow-brand); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: var(--s-3); }
 .stat { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-3); border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
 /* A figure's icon is decoration, not a status: brand green in the app's soft disc. */

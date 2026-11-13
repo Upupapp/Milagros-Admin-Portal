@@ -45,8 +45,10 @@ describe('the portal shell', () => {
     expect(router.url).toBe('/dashboard/my-work-queue');
     await go('/tulong/applications');
     harness.detectChanges();
-    const pills = Array.from(body.querySelectorAll('.subtabs a')).map((a) => a.textContent!.trim());
-    expect(pills).toEqual(['Applications', 'Windows & eligibility']);
+    // FE-17: the sub functions are listed in the sidebar only; the page has no row of sub-pills repeating them.
+    const subs = Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim());
+    expect(subs).toEqual(['Applications', 'Windows & eligibility']);
+    expect(body.querySelector('main .subtabs')).toBeNull();
   });
 
   it('blocks a typed address the person was not given', async () => {

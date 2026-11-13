@@ -227,14 +227,15 @@ describe('connected planning privacy and pure comparison', () => {
     await c.compare();
     expect(c.detail()).toBeNull();
     expect(c.sources()).toEqual([]);
-    expect(c.notice()).toContain('this does not mean there are no records');
+    expect(c.notice()).toContain('Private data cleared.');
+    expect(c.notice()).not.toContain('does not mean there are no records');
   });
   it('explicit withheld list is not an empty-record claim', async () => {
     const c = (await create()).componentInstance;
     api.sources.mockResolvedValue({ private_fields: 'withheld', items: null, next_cursor: null });
     await c.readSources();
     expect(c.sources()).toEqual([]);
-    expect(c.notice()).toContain('does not mean no sources exist');
+    expect(c.notice()).toBe('Private planning fields withheld.');
   });
   it('enforces31 selected members independently of larger server bound', async () => {
     const c = (await create()).componentInstance;

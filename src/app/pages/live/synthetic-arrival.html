@@ -4,7 +4,7 @@
     <h1>Sample arrival</h1>
     <p class="banner"><strong>Sample arrival — no real evacuation movement</strong></p>
     <p>
-      This rehearsal uses a separate set of sample families, sources and counts. Real admission is not available. Finding a family in the registry is not an arrival, and a planning fit is not permission to record one. Transfer, checkout, correction and mobile updates are turned off.
+      This rehearsal uses a separate set of sample families, sources and counts. Real admission is not available. Transfer, checkout, correction and mobile updates are turned off.
     </p>
   </header>
   @if (!model.target.commandsReleased) {
@@ -116,7 +116,7 @@
         <h2>A01 · Arrival for selected members</h2>
         <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
-          Missing support details mean unknown, not none. Last checked {{ when(f.server_time) }}; this is a snapshot, not a guarantee that it is still current.
+          Last checked {{ when(f.server_time) }}.
         </p>
         <fieldset
           [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')"
@@ -266,9 +266,6 @@
           </button>
         }
         <h3>Recorded events</h3>
-        <p>
-          Only recorded sample arrivals change presence and counts. A draft, confirmation, planning fit or unknown result is not a check-in.
-        </p>
         <details>
           <summary>Technical details: recorded stays</summary>
           <pre>{{ json(f.aggregate.state.stays) }}</pre>
@@ -278,7 +275,7 @@
           <pre>{{ json(f.events) }}</pre>
         </details>
         <p>
-          Reported/proposed configuration remains separate and unqualified. A wrong person or room needs an authorized correction, which is not available here. Counts are never repaired, returned, checked out or transferred automatically.
+          A wrong person or room needs an authorized correction, which is not available here. Counts are never repaired, returned, checked out or transferred automatically.
         </p>
       </section>
     }
@@ -329,7 +326,6 @@
             Current confirmation
             {{ known.current.confirmation_current ? 'Current as of this read' : 'Not current' }};
             source {{ known.current.source_current ? 'Current as of this read' : 'Unavailable' }}.
-            This read is not fresh observation, authority or execution approval.
           </p>
         }
       </section>

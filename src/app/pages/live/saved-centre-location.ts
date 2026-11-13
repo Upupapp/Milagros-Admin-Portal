@@ -13,7 +13,7 @@ export interface SavedCentreLocation {
 <section class="card stack" aria-label="Saved centre location">
  <h2>Saved location · {{centre().name}}</h2>
  <p>{{centre().address || 'Address unavailable'}}</p>
- <p>Administrator-supplied location · unconfirmed. A point does not confirm safety, open admissions, available space or a safe route.</p>
+ <p>Administrator-supplied location · unconfirmed.</p>
  @if(validPoint()) {
   <p>Latitude {{centre().latitude}} · longitude {{centre().longitude}}</p>
   @if(plottable()) {

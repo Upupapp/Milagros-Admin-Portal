@@ -174,7 +174,7 @@ export class ConnectedArrival {
       this.fault.set(store.fault);
       if (!c.actions.includes('View arrival private')) {
         this.notice.set(
-          'Private arrival details withheld. This is not proof no families or outcomes exist.',
+          'Private arrival details withheld.',
         );
         return;
       }

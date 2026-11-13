@@ -4,7 +4,7 @@ import {QrReader} from '../core/qr-reader';
 @Component({selector:'app-family-record-capture',template:`
  <section class="card stack" aria-labelledby="family-capture-title">
   <h2 id="family-capture-title">Read a family record QR</h2>
-  <p>Ask the citizen to show their family record reference. This identifies a record only. Verify each person and confirm normal admission separately.</p>
+  <p>Ask the citizen to show their family record reference. Verify each person and confirm normal admission separately.</p>
   <video #preview muted playsinline [hidden]="!active()" aria-label="Family record camera preview"></video>
   <div class="actions"><button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="start()">Start camera</button>
   <button type="button" class="btn" [disabled]="!active()&&!working()" (click)="stop()">Stop camera</button></div>

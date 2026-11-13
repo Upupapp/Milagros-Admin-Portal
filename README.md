@@ -76,6 +76,9 @@ Node 24 (`.nvmrc`).
 - `pages/service-builder.ts` adds a Dokyu service or Tulong program from its form document (`docs/service-builder/`).
 - Custom pages: `dashboard`, `admin-users`, `access-editor`, `duplicates`, `id-template`, `broadcasts`.
 - `layout/shell.ts` is the sidebar and top bar.
+- Sakuna FAQ (FE-17, `/sakuna/faq`, `pages/sakuna-faq.ts`): how staff read Sakuna figures and records. The text is
+  `core/sakuna-faq.ts`. It opens for anyone with a Sakuna page and adds no sub function. It is not Support › Help & FAQ,
+  which residents see in the app.
 - Request chat (FE-12): the Chat tab on each request (`pages/request-chat.ts`), the inbox (`pages/chat-inbox.ts`, `/chats`,
   the chat icon in the top bar) and Chat settings (`pages/chat-settings.ts`). `core/chat-api.ts` calls the server in
   API builds and `core/chat-sample.ts` answers in the sample-data build. Who reads and replies: `docs/ACCESS_MODEL.md`.
@@ -84,7 +87,7 @@ Node 24 (`.nvmrc`).
   `<app-sample-notice>` (`pages/sample-notice.ts`) in an API build.
 
 **Try the access model:** sign in as any demo staff member (API mode) or sample account (local mode), or sign in as the Super Admin and use "View the portal as" in the top bar. The
-sidebar, the sub function pills, the table rows and the buttons all change to what that person was given.
+sidebar, its sub functions, the table rows and the buttons all change to what that person was given.
 Edit a person under Access control › Permissions and switch to them to see the result.
 
 ## Deploying

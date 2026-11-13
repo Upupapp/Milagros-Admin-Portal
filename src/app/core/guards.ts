@@ -2,7 +2,7 @@ import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AccessService, canManageChats, canOpenChats, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
-import { SAKUNA_GROUPS, visibleTabs } from './sakuna-groups';
+import { SAKUNA_GROUPS, canOpenSakunaFaq, visibleTabs } from './sakuna-groups';
 
 /** The portal needs a signed-in person. In API mode a saved session is checked with the server first. */
 export const authGuard: CanActivateFn = async () => {
@@ -84,6 +84,13 @@ export const centresEntryGuard: CanActivateFn = () => {
   const first = group ? visibleTabs(group, me, access.mode === 'local' ? 'local' : 'api')[0] : undefined;
   if (first && first.path !== '/sakuna/evacuation-centres') return router.parseUrl(first.path);
   return router.createUrlTree(['/no-access']);
+};
+
+/** FE-17: the staff Sakuna FAQ opens for anyone who can open any Sakuna page (the sidebar lists it for the same people). */
+export const sakunaFaqGuard: CanActivateFn = () => {
+  const access = inject(AccessService);
+  const subs = access.tabs().find((t) => t.key === 'sakuna')?.subs ?? [];
+  return canOpenSakunaFaq(access.current(), access.mode === 'local' ? 'local' : 'api', subs) ? true : inject(Router).createUrlTree(['/no-access']);
 };
 
 /** Request chats (FE-12): the inbox opens for anyone who can open the Dokyu request queue or the Tulong applications. */

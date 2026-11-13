@@ -143,8 +143,8 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     await harness.navigateByUrl('/sakuna/command-and-response/queue');
     harness.detectChanges();
     const side = () => Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim());
-    // Q-55: "Overview" first, then the same groups (display only).
-    expect(side()).toEqual(['Overview', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive']);
+    // Q-55: "Overview" first, then the same groups (display only); FE-17: the staff FAQ last.
+    expect(side()).toEqual(['Overview', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive', 'FAQ']);
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Incident reports');
     // FE-06: the Command queue is a board, so the group's tabs are its own chips under the banner and the shell's row is hidden.
     const chips = () => Array.from(body.querySelectorAll('main app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim());

@@ -117,6 +117,16 @@ export function sakunaEntries(p: Person, mode: Mode, subs: { label: string; slug
   return out;
 }
 
+/**
+ * FE-17: the staff Sakuna FAQ (`/sakuna/faq`) opens for anyone who can open any Sakuna page, and is listed last among
+ * their Sakuna entries. It is display only: it adds no sub function, so nothing is granted for it (core/nav.ts is the
+ * permission list and stays as it is).
+ */
+export const SAKUNA_FAQ_ENTRY: SidebarEntry = { key: 'faq', label: 'FAQ', path: '/sakuna/faq' };
+export function canOpenSakunaFaq(p: Person, mode: Mode, subs: { label: string; slug: string }[]): boolean {
+  return sakunaEntries(p, mode, subs).length > 0;
+}
+
 /** The group a Sakuna URL belongs to, by its tabs' and tools' matches. */
 export function groupOfUrl(url: string): Group | null {
   const path = url.split('?')[0].split('#')[0];

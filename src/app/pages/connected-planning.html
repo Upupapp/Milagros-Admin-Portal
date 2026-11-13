@@ -4,7 +4,7 @@
     <h1>Centre and family planning dependencies</h1>
     <p class="banner"><strong>Sample planning only — no real operations</strong></p>
     <p>
-      New sample sources are for comparison only. They give no real LGU qualification, live occupancy, saved placement, reservation, confirmation or action. Each comparison shows one moment in time and is not a guarantee. Private planning data is not saved in this browser.
+      New sample sources are for comparison only. They give no real LGU qualification, live occupancy, saved placement, reservation, confirmation or action. Private planning data is not saved in this browser.
     </p>
     <div class="actions"><a routerLink="/">Back to portal</a></div>
   </header>
@@ -78,7 +78,7 @@
       <h2>Private planning details withheld or not read</h2>
       <p>
         Member identities, needs, mappings, source/receiver details, comparisons and history are
-        unavailable or cleared. This does not mean there are no records.
+        unavailable or cleared.
       </p>
     </section>
   }
@@ -89,7 +89,7 @@
           <h2>Capacity and room-source readiness</h2>
           <p class="banner">Sample planning only — no real operations</p>
           <p>
-            Source {{ d.source.label }} · {{ d.source.id }} v{{ d.source.version }}. Counts are sample people, never families or beds. Unknown is not 0; room and shared limits both apply.
+            Source {{ d.source.label }} · {{ d.source.id }} v{{ d.source.version }}. Room and shared limits both apply.
           </p>
           @for (c of d.source.centres; track c.centre_id) {
             <article>
@@ -275,7 +275,7 @@
           {{
             stale()
               ? 'Inputs changed — historical only; explicitly compare again.'
-              : 'As-of result only; not a current validity lease. Recompare explicitly before relying on changes or time.'
+              : 'Recompare explicitly before relying on changes or time.'
           }}
         </p>
         <ul>

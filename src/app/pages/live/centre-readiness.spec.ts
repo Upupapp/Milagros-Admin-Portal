@@ -35,7 +35,7 @@ describe('normal centre readiness boundaries',()=>{
   it('accepts arrival-only current support without turning approval into admission or another operation',async()=>{
     const d=view();d.applicability={available:true,reasons:[],source_authority:'approved_current',physical_execution:'arrival_only'};api.get.mockResolvedValue(d);await mount();
     expect(page.detail()?.applicability.physical_execution).toBe('arrival_only');
-    expect(readinessExecutionCopy('arrival_only')).toContain('separately recheck access');expect(readinessExecutionCopy('arrival_only')).toContain('approval alone grants no admission');expect(readinessExecutionCopy('arrival_only')).toContain('Transfers and checkout remain unavailable');
+    expect(readinessExecutionCopy('arrival_only')).toContain('separately recheck access');expect(readinessExecutionCopy('arrival_only')).not.toContain('approval alone grants no admission');expect(readinessExecutionCopy('arrival_only')).toContain('Transfers and checkout remain unavailable');
     const unavailable=view();api.get.mockResolvedValue(unavailable);await page.open(id);expect(page.detail()?.applicability.physical_execution).toBe('unavailable');expect(readinessExecutionCopy('unavailable')).toContain('Arrival authority is unavailable');expect(api.save).not.toHaveBeenCalled();expect(api.decide).not.toHaveBeenCalled();
   });
   it('does not apply an unknown physical operation value to a current view or clear an uncertain receipt marker',async()=>{

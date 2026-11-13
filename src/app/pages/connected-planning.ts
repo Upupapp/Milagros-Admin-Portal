@@ -117,7 +117,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.sourceId = '';
       this.notice.set(
         e instanceof ApiError
-          ? 'Planning unavailable: ' + describeError(e) + ' Private data cleared; this does not mean there are no records.'
+          ? 'Planning unavailable: ' + describeError(e) + ' Private data cleared.'
           : 'Planning unavailable. Private data cleared; no comparison was saved or queued.',
       );
     } finally {
@@ -167,7 +167,7 @@ export class ConnectedPlanning implements OnDestroy {
       if (n !== this.epoch) return;
       if (p.private_fields === 'withheld') {
         this.sources.set([]);
-        this.notice.set('Private planning fields withheld. This does not mean no sources exist.');
+        this.notice.set('Private planning fields withheld.');
         return;
       }
       this.sources.update((v) => (more ? [...v, ...(p.items ?? [])] : (p.items ?? [])));

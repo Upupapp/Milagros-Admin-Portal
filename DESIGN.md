@@ -282,7 +282,7 @@ Status tones are for status and nothing else. Labels come from the app's `app_st
 
 ## Layout
 
-The layout is a two-column shell: a white sidebar on the left (248 to 280px) and a main column on the right. The main column has a white top bar (breadcrumbs, the scope pill, search, notifications, the account) and below it a content stack with 16px/20px padding and 12px gaps. Each page follows the same order: banner, sub-function pills, a row of figures, a toolbar, then content (`docs/STYLE.md`, "A page is"). Cards are 16px inside and 12px apart. Stat tiles fill an auto-fit grid with a 165px minimum. Detail pages use auto-fit grids with a 220px minimum.
+The layout is a two-column shell: a white sidebar on the left (248 to 280px) and a main column on the right. The main column has a white top bar (breadcrumbs, the scope pill, search, notifications, the account) and below it a content stack with 16px/20px padding and 12px gaps. Each page follows the same order: banner, a row of figures, a toolbar, then content (`docs/STYLE.md`, "A page is"). Cards are 16px inside and 12px apart. Stat tiles fill an auto-fit grid with a 165px minimum. Detail pages use auto-fit grids with a 220px minimum.
 
 On narrow screens the sidebar collapses behind a Menu pill and opens full-width. The top bar reflows (the scope pill moves to the end of the row) and the content gutter drops to 12px. On coarse pointers, control heights grow by one step (36 to 44px for standard controls) so targets stay finger-sized.
 
@@ -324,7 +324,7 @@ Pill-shaped and calm, with seal green kept for the one action that matters.
 - **Plain variant:** no dot (for example "Live data" on the banner, white on 14% white).
 
 ### Sub-function pills and filter chips
-- **Sub-function pills** (under the banner): white pills, 32px tall, slate 13px label. Hover adds the green wash. Active is solid seal green with a white label and the Brand shadow.
+- **Sakuna group tabs and board view chips** (under the banner; there is no row of sub-function pills, FE-17): white pills, 32px tall, slate 13px label. Hover adds the green wash. Active is solid seal green with a white label and the Brand shadow.
 - **Filter chips** (above a list, one on at a time): the same pill. Active is a soft fill (`brand-50`, seal-green border, `brand-700` label), so a filter never looks like the page's main tab.
 - **Record tabs** on detail pages follow the sub-function pattern at full 36px control height.
 

@@ -87,7 +87,7 @@ async function render(page: typeof DokyuOverview | typeof TulongOverview, reply:
 describe('DB-22 Dokyu overview', () => {
   it('shows the six KPIs from the queue, pickup and fees blocks, in working days', async () => {
     const { tile, get, text, el } = await render(DokyuOverview, DOKYU);
-    // UX-01, UX-02, UX-09: no codes, no export status line, and no 'Open a section' row (the sub-pills do that).
+    // UX-01, UX-02, UX-09: no codes, no export status line, and no 'Open a section' row (the sidebar does that).
     expect(text).not.toMatch(/Q-d|programme|Export permission/i);
     // GF-03: the board's three section cards.
     expect(text).toContain('Open a section Requests 18 Open across 3 stages Open Requests Document services 2 88% within their published time · 0 services miss their published time');

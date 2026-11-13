@@ -53,7 +53,7 @@ const SECTION_ICON: Record<string, string> = {
         emptyText="No incident reports in this range.">
         <span head class="hx"><app-legend [items]="trendLegend()" /><button type="button" class="linkish" [attr.aria-expanded]="trendTable()" (click)="trendTable.set(!trendTable())">{{ trendTable() ? 'Hide the table' : 'View as table' }}</button></span>
         <app-stacked-columns name="Incident reports per day" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" />
-        <p class="muted">{{ trendLine() }}@if (trendPaired()) { Command and older-app reports are drawn as separate layers; the number over each day is the two together. }</p>
+        <p class="muted">{{ trendLine() }}</p>
       </app-overview-block>
 
       <app-overview-block heading="Incident pipeline" span="one" subject="Incident figures" [state]="pipeState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
@@ -93,7 +93,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (rows()[2].show) {
       <app-overview-block heading="Evacuation centres" subject="Evacuation centre figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()" [wide]="true"
-        caption="Approved centres in your access, fullest first · not filtered by incident type" emptyText="No centre has people checked in." [chips]="['Sample']"
+        caption="Approved centres in your access, fullest first" emptyText="No centre has people checked in." [chips]="['Sample']"
         [footnote]="centreFoot">
         @if (centreHead().length) { <p class="sumrow">@for (x of centreHead(); track x) { <span>{{ x }}</span> }</p> }
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards">
@@ -111,16 +111,16 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (rows()[3].show) {
       <app-overview-block heading="Evacuee flows" span="two" subject="Evacuee flow figures" [state]="flowState()" [source]="flows()" [error]="cen.error()" (retry)="cen.retry()"
-        caption="People, by when each movement was recorded · not filtered by incident type" emptyText="No arrivals or check-outs in this range.">
+        caption="People, by when each movement was recorded" emptyText="No arrivals or check-outs in this range.">
         @if (flowTotals(); as t) { <span head class="hx"><app-legend [items]="flowLegend" /><b class="net" [class.up]="t.net > 0" [class.down]="t.net < 0">Net {{ signed(t.net) }}</b></span> }
         @if (flowTotals(); as t) {
           <app-diverging-columns name="Evacuee movements per day" [columns]="flowCols()" [upLayers]="flowUp" [downLayers]="flowDown" />
-          <p class="muted">Arrivals and transfers in sit above the line, check-outs and transfers out below; the label is the day's net change. Net {{ signed(t.net) }} in this range: {{ t.arrived }} arrived, {{ t.tin }} transferred in, {{ t.out }} checked out, {{ t.tout }} transferred out.</p>
+          <p class="muted">Net {{ signed(t.net) }} in this range: {{ t.arrived }} arrived, {{ t.tin }} transferred in, {{ t.out }} checked out, {{ t.tout }} transferred out.</p>
         }
       </app-overview-block>
 
       <app-overview-block heading="Advisories" span="one" subject="Advisory figures" [state]="advState()" [source]="advManaged() ?? advLegacy()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
-        caption="States as stored · not filtered by barangay or incident type" emptyText="No advisories in effect.">
+        caption="States as stored" emptyText="No advisories in effect.">
         @if (am(); as a) {
           <p class="big"><b>{{ a.in_effect_now }}</b> in effect now@if (al(); as o) {, plus {{ o.in_effect_now }} from the older app counted separately}</p>
           <ul class="levels">@for (l of levelRows(); track l.key) { <li [class]="'lv ' + l.tone"><b>{{ l.value }}</b><span>{{ l.label }}</span></li> }</ul>
@@ -133,8 +133,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (rows()[4].show) {
       <app-overview-block heading="Response times" span="two" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
-        caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times"
-        footnote="Each row has its own scale. Older-app cases adopted into command are left out. The steps are a breakdown; they don't add up to the times above.">
+        caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times">
         <span head><app-legend [items]="timeLegend" /></span>
         <dl class="kv stats">
           <div><dt>Report to dispatch, median</dt><dd>{{ dispatchTile() }}</dd></div>
@@ -145,7 +144,7 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
-        caption="Releases, low stock and relief requests waiting for review · not filtered by incident type"
+        caption="Releases, low stock and relief requests waiting for review"
         emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
         <dl class="kv stats">
           @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }

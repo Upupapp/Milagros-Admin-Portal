@@ -47,7 +47,7 @@ const STATE = (s: string) => (s === 'In_review' ? 'In review' : s);
             <app-bar-list caption="By audience (managed advisories)" unit="advisories" [rows]="audienceRows()" [note]="managedNote()" />
             <app-trend-columns caption="Advisories published" [bucket]="trend().bucket" [points]="trend().points" [note]="noneNote()" />
           </div>
-          <p class="muted">{{ rangeText() }}@if (notices() !== null) { · {{ notices() }} inbox notices addressed by older advisories (addressed, not confirmed delivered) }</p>
+          <p class="muted">{{ rangeText() }}@if (notices() !== null) { · {{ notices() }} inbox notices addressed by older advisories }</p>
           <p class="muted">Not recorded, so not shown: scheduled publication, advisory category, and confirmed delivery.</p>
         </details>
         <div class="wrap" style="gap: var(--s-4)">

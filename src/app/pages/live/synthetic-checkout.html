@@ -6,7 +6,6 @@
     <p>
       Permanent checkout of selected people from one recorded source room. No transfer, receiving
       placement, arrival elsewhere, return, correction or citizen self-checkout is recorded.
-      Admission warnings are separate from the sample exit policy.
     </p>
   </header>
   <section class="card" aria-labelledby="resume-boundary-title">
@@ -180,10 +179,6 @@
               ><span>reserved people</span>
             </div>
           </div>
-          <p>
-            One member leaving does not remove the
-            family count while another remains in this centre.
-          </p>
           @for (room of s.counter.rooms; track room.room_id) {
             <p class="identity">
               {{ roomLabel(room.room_id) }}: {{ room.present }} people /
@@ -424,8 +419,7 @@
     <section class="card">
       <h2>Private current family withheld</h2>
       <p>
-        Explicitly read current actual access and choose an available family. Denied, offline or
-        missing private data does not mean the centre is empty or that nothing was recorded.
+        Explicitly read current actual access and choose an available family.
       </p>
     </section>
   }

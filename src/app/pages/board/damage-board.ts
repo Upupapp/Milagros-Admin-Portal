@@ -201,9 +201,9 @@ export class DamageBoard {
   });
   protected readonly desc = computed(() => {
     const n = new Set(this.rows().map((r) => r.barangay_id)).size, all = this.context()?.barangays.length;
-    if (!this.rows().length) return 'Barangay damage and needs reports for each disaster event, reviewed by the municipality. Preliminary figures are always kept apart from validated ones.';
+    if (!this.rows().length) return 'Barangay damage and needs reports for each disaster event, reviewed by the municipality.';
     return n + ' of ' + (all ?? n) + ' barangays have reported damage and ' + this.waiting().length + ' report' + (this.waiting().length === 1 ? ' waits' : 's wait') +
-      ' for municipal review. Preliminary figures are always kept apart from validated ones.';
+      ' for municipal review.';
   });
 
   constructor() {

@@ -7,8 +7,7 @@
     </p>
     <p>
       This private record holds a practice review. Real LGU policy, professional qualification,
-      safety approval and the authority to admit people are not part of it. Reported capacity is a
-      claim; usable capacity, occupancy and reservations are not available.
+      safety approval and the authority to admit people are not part of it.
     </p>
     <p>
       Opening a case checks it against the current records: the first time a change is found, it is
@@ -99,8 +98,7 @@
       <h2>Private review details withheld</h2>
       <p>
         Policy, designations, qualification, case comparison, original decisions, history, receipts
-        and forms are unavailable or cleared. This does not mean the history is empty or the policy
-        is missing.
+        and forms are unavailable or cleared.
       </p>
     </section>
   }
@@ -136,7 +134,7 @@
         <button (click)="more('cases')" [disabled]="busy()">Load more cases</button>
       }
       @if (!cases().length) {
-        <p>No cases on this first page. No administrative decision is assumed.</p>
+        <p>No cases on this first page.</p>
       }
       @if (current(); as r) {
         <dl>
@@ -201,15 +199,6 @@
                 ? 'Current details captured; they are checked again on submission and decision'
                 : 'Unavailable; decision blocked'
             }}.
-          </p>
-          <p>
-            Saved proposal inputs and original files are administrative evidence only. A file,
-            timestamp, claimed assessor or uploaded document does not prove qualification,
-            authenticity or safety.
-          </p>
-          <p>
-            This review does not open a centre, admit people, reserve capacity, place members, or
-            change stock or the mobile app.
           </p>
         </section>
       }
@@ -439,8 +428,8 @@
         <section class="card">
           <h2>History and recovery</h2>
           <p>
-            History follows your current privacy access and every centre the case covered. A past
-            event is not the current status. Open a case separately to see where it stands now.
+            History follows your current privacy access and every centre the case covered. Open a case
+            separately to see where it stands now.
           </p>
           <button (click)="history()" [disabled]="busy() || !can('View review history')">
             Load history
@@ -460,7 +449,6 @@
           @if (eventCursor()) {
             <button (click)="more('history')" [disabled]="busy()">Load more history</button>
           }
-          <p>If no events are shown, that does not mean none exist. Load the history to see them.</p>
         </section>
       }
     }
@@ -470,7 +458,7 @@
         <p>
           The full source, qualification, designation and original file details are below. The
           inputs that were submitted or decided do not change; the current details may be
-          unavailable. A file on its own is not a qualification.
+          unavailable.
         </p>
         @if (current(); as c) {
           <details>

@@ -58,7 +58,8 @@ Buttons, pills and avatars are fully round, as in the mobile app.
 ## Layout rules
 
 - Cards are 16px inside, 12px apart.
-- A page is: banner, sub-function pills, four figures, toolbar, content, each 12px apart.
+- A page is: banner, four figures, toolbar, content, each 12px apart. The sidebar lists the section's pages; the page does not repeat
+  them as a row of pills.
 - Colours are the tokens at the top of `src/styles.css`; do not add new ones. They are the mobile app's palette
   (`lib/theme/app_colors.dart`, `soft_widget.dart`): seal green for actions, links and the current tab; gold only
   as an accent; the app's processing blue only as the "blue" status tone, never as a brand colour. (The live request
@@ -80,8 +81,13 @@ Buttons, pills and avatars are fully round, as in the mobile app.
    trail above its H1; a back link that navigates ("‹ Applications") is a control and stays. Do not add text that explains
    how the system works inside, the access model, refresh timing, time zones or where data comes from for testers. Keep
    sample-data notices, errors, empty states, status lines, field hints and rules staff must follow before acting.
+   Sakuna reading notes ("Unknown is not zero", "A reservation is not an arrival", "Empty is not an all-clear" …) are not
+   put on the screens either (owner, 13 Nov 2026, FE-17): they are answers in the staff Sakuna FAQ (`/sakuna/faq`, content
+   in `core/sakuna-faq.ts`). Add a new one there, not as a note on the page.
 6. **Name once.** A page shows its name once, in its H1. A list card under it does not repeat it visibly (keep the H2 as
-   `sr-only` for screen readers). The Dashboard has no sub-pill row; its pages are listed under it in the sidebar.
+   `sr-only` for screen readers). No page has a row of sub-function pills (FE-17: the sidebar lists them). Rows that are
+   not the sidebar's entries stay: Sakuna's group tabs (pages the sidebar shows as one group entry), a board's view chips,
+   a record's own tabs and filters.
 
 ## Shared pieces
 

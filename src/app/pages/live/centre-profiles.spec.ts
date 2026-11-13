@@ -23,7 +23,8 @@ describe('S05-A1 connected centre screens',()=>{
   const {page,fixture}=await setup();fixture.detectChanges();expect(fixture.nativeElement.querySelectorAll('select option[value="unavailable"]').length).toBe(9);
   expect(page.draft()).not.toHaveProperty('reported_services');page.attested.set(true);page.setService('water','available');page.setService('generator','unavailable');fixture.detectChanges();
   expect(page.draft().reported_services).toEqual({...unknownReportedServices(),water:'available',generator:'unavailable'});expect(page.dirty()).toBe(true);expect(page.attested()).toBe(false);
-  expect(fixture.nativeElement.textContent).toContain('not independently verified or certified');
+  // FE-17: the 'staff-reported, not independently verified' note is a Sakuna FAQ answer now (#centre-profile).
+  expect(fixture.nativeElement.textContent).toContain('Reported facilities and service gaps');expect(fixture.nativeElement.textContent).not.toContain('not independently verified or certified');
  });
  it('does not claim service availability without the explicit sharing check timestamp',async()=>{
   const {page}=await setup(),facts={...unknownReportedServices(),water:'available' as const},p={reported_services:facts,server_time:'2026-11-04T05:00:00Z'} as any;

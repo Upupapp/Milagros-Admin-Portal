@@ -141,10 +141,10 @@ describe('DB-33 Payments overview', () => {
   it('always shows "Test payments only" and only the stored states and methods', async () => {
     const { el, text } = await render(PaymentsOverview, PAYMENTS);
     expect(text).not.toMatch(/Q-d|Export permission/i);
-    // UX-27: the bar sits straight under the banner, before the sub-pills.
-    const bar = el.querySelector('[role="note"]')!, pills = el.querySelector('nav.subtabs');
+    // UX-27: the bar sits straight under the banner (FE-17: there is no row of sub-pills after it).
+    const bar = el.querySelector('[role="note"]')!;
     expect(el.querySelector('.banner')!.nextElementSibling).toBe(bar);
-    if (pills) expect(bar.compareDocumentPosition(pills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(el.querySelector('nav.subtabs')).toBeNull();
     expect(words(el.querySelector('[role="note"]')!)).toBe('Test payments only. Live payments are not switched on, so every figure here comes from test payments.');
     expect(text).not.toMatch(/bank transfer|deposit|treasury confirm|confirmed by treasury|Confirm with/i);
   });

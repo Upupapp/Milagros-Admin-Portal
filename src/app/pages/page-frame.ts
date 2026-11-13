@@ -1,14 +1,12 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../core/access';
 import { Tab } from '../core/nav';
-import { isOverviewTab } from '../core/overview';
 import { Icon } from '../core/ui';
 
 export interface BannerFigure { value: string; label: string; tone?: 'danger' | 'warning' | 'info' }
 
-/** The top of every sub function page: banner, sub function pills, four figures. */
+/** The top of every sub function page: banner and four figures. */
 @Component({
   selector: 'app-page-frame',
   imports: [RouterLink, Icon, NgTemplateOutlet],
@@ -66,19 +64,8 @@ export interface BannerFigure { value: string; label: string; tone?: 'danger' | 
     }
 
     <ng-content select="[afterBanner]" />
-    <!-- Sakuna's sections are the shell's group tabs (Sakuna v2), so its pages do not repeat a row of sub-pills.
-         FE-16 (owner): nor does the Dashboard; its pages are listed under it in the sidebar. -->
-    @if (tab().key !== 'sakuna' && tab().key !== 'dashboard' && !board()) {
-    <nav class="subtabs" [attr.aria-label]="tab().label + ' sub functions'">
-      <!-- Q-55: "Overview" first on the sections that have one (display only; core/nav.ts is unchanged). -->
-      @if (overview()) {
-        <a [routerLink]="['/', tab().key, 'overview']" [class.active]="active() === 'overview'" [attr.aria-current]="active() === 'overview' ? 'page' : null">Overview</a>
-      }
-      @for (s of subs(); track s.slug) {
-        <a [routerLink]="['/', tab().key, s.slug]" [class.active]="s.slug === active()" [attr.aria-current]="s.slug === active() ? 'page' : null">{{ s.label }}</a>
-      }
-    </nav>
-    }
+    <!-- FE-16/FE-17 (owner): no row of sub-function pills. It repeated the sidebar, which lists every page of the
+         section the person can open (Sakuna's grouped pages keep the shell's group tabs). -->
     @if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
       <nav class="wrap" aria-label="Operational access review"><a class="btn" [routerLink]="active() === 'roles' ? '/access/roles/disaster' : active() === 'permissions' ? '/access/permissions/operational' : '/access/audit-log/operational'">Operational scope review screens</a></nav>
     }
@@ -114,7 +101,6 @@ export interface BannerFigure { value: string; label: string; tone?: 'danger' | 
   host: { '[class.ov]': 'actionExpanded() !== null' },
 })
 export class PageFrame {
-  private readonly access = inject(AccessService);
   readonly tab = input.required<Tab>();
   readonly active = input.required<string>();
   readonly title = input.required<string>();
@@ -139,8 +125,4 @@ export class PageFrame {
   readonly figures = input<BannerFigure[]>([]);
   /** Board banner icon, when it is not the tab's. */
   readonly icon = input('');
-  /** API builds: the five sections with an Overview list it first among the sub-pills (Q-55). */
-  protected readonly overview = computed(() => this.access.mode === 'api' && isOverviewTab(this.tab().key) && this.subs().length > 0);
-  /** Only the sub functions this person was given. */
-  protected readonly subs = computed(() => this.tab().subs.filter((s) => canOpenSub(this.access.current(), this.tab().key, s.slug)));
 }

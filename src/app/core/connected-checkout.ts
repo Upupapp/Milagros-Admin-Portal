@@ -227,7 +227,7 @@ export class ConnectedCheckout {
       this.fault.set(store.fault);
       if (!c.actions.includes('View checkout private')) {
         this.notice.set(
-          'Private checkout details withheld. This is not proof no families or outcomes exist.',
+          'Private checkout details withheld.',
         );
         return;
       }

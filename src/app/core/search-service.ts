@@ -9,6 +9,8 @@ import { PageData } from './page-data';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
 import { Entry, Hit, ResultType, didYouMean, index, search } from './search';
+import { canOpenSakunaFaq } from './sakuna-groups';
+import { FAQ_ITEMS } from './sakuna-faq';
 
 const RECENT_KEY = 'searches.v2';
 export const TYPE_LABEL: Record<ResultType, string> = { page: 'Pages', action: 'Things to do', record: 'Records', service: 'Services and programs', person: 'People', barangay: 'Barangays' };
@@ -83,6 +85,12 @@ export class SearchService {
           }
         }
       }
+    }
+
+    // FE-17: the staff Sakuna FAQ, for anyone who can open a Sakuna page (the sidebar's rule); its questions are searchable.
+    const sakuna = this.access.tabs().find((t) => t.key === 'sakuna');
+    if (sakuna && canOpenSakunaFaq(me, this.access.mode === 'local' ? 'local' : 'api', sakuna.subs)) {
+      out.push({ type: 'page', title: 'Sakuna FAQ', subtitle: 'Services › Sakuna', text: FAQ_ITEMS.map(({ item }) => item.q).join(' '), icon: 'help', link: ['/sakuna/faq'] });
     }
 
     if (canOpenSub(me, 'access', 'admin-users')) {

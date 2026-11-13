@@ -7,7 +7,7 @@ import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
-import { Mode, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
+import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
@@ -246,8 +246,10 @@ export class Shell {
       tabs: this.access.tabs().filter((t) => t.cluster === label).map((t) => {
         const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug));
         // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
+        const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
+        // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).
         const own = t.key === 'sakuna'
-          ? sakunaEntries(me, this.mode, t.subs)
+          ? (sakuna.length ? [...sakuna, SAKUNA_FAQ_ENTRY] : [])
           : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
         // Q-55 (display only): API builds list "Overview" first in the five sections, and the header opens it.
         const links = this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)

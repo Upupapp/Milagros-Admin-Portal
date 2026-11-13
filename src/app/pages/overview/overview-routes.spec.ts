@@ -62,10 +62,11 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(header(body, 'Tulong')?.getAttribute('href')).toBe('/tulong/overview');
     expect(header(body, 'Sakuna')?.getAttribute('href')).toBe('/sakuna/overview');
     expect(header(body, 'Dashboard')?.getAttribute('href')).toBe('/dashboard/overview');
-    // The page's sub-pills carry the same "Overview" first; it is not active off the overview.
-    const pills = Array.from(body.querySelectorAll('main .subtabs a')).map((a) => [a.textContent!.trim(), a.classList.contains('active')]);
-    expect(pills[0]).toEqual(['Overview', false]);
-    expect(pills[1]).toEqual(['Applications', true]);
+    // The sidebar marks the open entry, not the Overview (FE-17: the page has no row of sub-pills repeating it).
+    const active = Array.from(body.querySelectorAll('nav.side ul a')).map((a) => [a.textContent!.trim(), a.classList.contains('active')]);
+    expect(active[0]).toEqual(['Overview', false]);
+    expect(active[1]).toEqual(['Applications', true]);
+    expect(body.querySelector('main .subtabs')).toBeNull();
   });
 
   it('a scoped person reaches the overviews of the sections they hold, and nothing else (no new grant)', async () => {
