@@ -98,7 +98,7 @@ const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
 ];
 
 /** One field's problem as a short clause: zod's defaults reworded; a server's own (friendlier) sentence kept. */
-function plainProblem(message: string): string {
+export function plainProblem(message: string): string {
   const m = message.trim().replace(/\.+$/, '');
   for (const [re, say] of PLAIN) {
     const hit = m.match(re);

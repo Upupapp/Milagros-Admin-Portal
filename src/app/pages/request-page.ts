@@ -11,21 +11,25 @@ import { pageFor } from '../core/pages';
 import { QUEUE_SLUG, RequestRecord, RequestStore, APPEAL_DAYS, appealDeadline } from '../core/request-store';
 import { roleByKey } from '../core/roles';
 import { DEFAULT_REJECTION_REASONS, todayIso } from '../core/service-def';
+import { DecisionContext, DecisionKind } from '../core/action-remarks';
 import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
 import { NotHere } from './not-here';
 import { RequestFiles } from './live/request-files';
 import { RequestChat } from './request-chat';
+import { ActionDialog, DecisionValues } from './action-dialog';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
-type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'reverse' | 'appeal' | 'grant' | 'deny' };
+type Ask = null | { kind: 'release' | 'pay' | 'fee' | 'reverse' | 'appeal' };
+/** FE-13: a decision waiting for its confirmation dialog, and the requirement a Flag was opened from. */
+type Decision = null | { kind: DecisionKind; preselect: string };
 
 /** One request, on its own page: what was asked, what was attached, payment, history, and the next step. */
 @Component({
   selector: 'app-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, RequestFiles, RequestChat],
+  imports: [RouterLink, Icon, NotHere, RequestFiles, RequestChat, ActionDialog],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -68,7 +72,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
               @for (q of r.requirements; track q.label; let i = $index) {
                 <div class="req">
                   <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag" (change)="toggleReceived(i)" /><span>{{ q.label }}</span></label>
-                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag }}</span> } @else { <span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span> }
+                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag }}</span> } @else { <span class="req-end"><span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span>@if (flagStep()) { <button type="button" class="btn small" [attr.aria-label]="'Flag ' + q.label" (click)="openDecision('flag', q.label)">Flag</button> }</span> }
                 </div>
                 <app-request-files [requirement]="q.label" />
               }
@@ -115,44 +119,13 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
         </section>
 
         <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="n-h" aria-live="polite">
-          <h2 id="n-h">Next step</h2>
+          <h2 id="n-h" tabindex="-1">Next step</h2>
           @if (ask(); as a) {
             @switch (a.kind) {
               @case ('appeal') {
-                <label class="field">Why the resident says the rejection was wrong<textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+                <label class="field">Why the resident says the rejection was wrong<textarea class="remarks" rows="4" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
                 <span class="muted">Use the resident's own words. The request waits as Under Review until someone else decides.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="fileAppeal()">Record the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
-              }
-              @case ('grant') {
-                <label class="field">Why the appeal is granted<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label>
-                <span class="muted">The request goes back to Under Verification.</span>
-                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="decideAppeal(true)">Grant the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
-              }
-              @case ('deny') {
-                <label class="field">Why the appeal is denied. The resident reads this.<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label>
-                <span class="muted">The rejection becomes final. There is no second appeal.</span>
-                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="decideAppeal(false)">Deny the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
-              }
-              @case ('reject') {
-                <label class="field">Reason the resident will read
-                  <select (change)="reason.set($any($event.target).value)">
-                    <option value="">Choose a reason, or write one below</option>
-                    @for (x of reasons(); track x) { <option [value]="x">{{ x.slice(0, 70) }}…</option> }
-                  </select>
-                  <textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
-                </label>
-                <label class="field">What they can do next
-                  <textarea rows="2" [value]="guidance()" (input)="guidance.set($any($event.target).value)" [placeholder]="'Submit a new ' + r.item + ' application.'"></textarea>
-                </label>
-                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="reject()">Reject the request</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
-                <span class="muted">A rejection cannot be undone. The resident may apply again.</span>
-              }
-              @case ('flag') {
-                <label class="field">Which requirement has a problem?
-                  <select (change)="flagIndex.set(+$any($event.target).value)">@for (q of r.requirements; track $index; let i = $index) { <option [value]="i" [selected]="i === flagIndex()" [disabled]="!!q.flag">{{ q.label }}{{ q.flag ? ' (already flagged)' : '' }}</option> }</select>
-                </label>
-                <label class="field">What is wrong with it<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The photo is unclear or cropped."></textarea></label>
-                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 5 || !r.requirements.length" (click)="flag()">Ask the resident to fix it</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('pay') {
                 <label class="field">How was it paid?
@@ -166,7 +139,7 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!feeOk()" (click)="setFee()">Set the fee</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('reverse') {
-                <label class="field">Why is the payment being reversed?<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+                <label class="field">Why is the payment being reversed?<textarea class="remarks" rows="4" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
                 <span class="muted">The transaction stays in Payments, marked Refunded. The request waits for payment again.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="reverse()">Reverse the payment</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
@@ -187,6 +160,9 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
           }
         </section>
       </div>
+      @if (decision(); as dc) {
+        <app-action-dialog [kind]="dc.kind" [ctx]="decisionCtx()" [resident]="r.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [extra]="dc.kind === 'reject' ? serviceReasons() : []" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="decision.set(null)" />
+      }
     } @else {
       <app-not-here what="request" why="It may be outside your barangays or items, or the reference may be wrong." />
     }
@@ -202,6 +178,9 @@ type Ask = null | { kind: 'reject' | 'flag' | 'release' | 'pay' | 'fee' | 'rever
     input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); } .hist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .hist b { font-weight: 500; } .hist li span:nth-child(2) { flex: 1 1 200px; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--rose-50); color: var(--rose); }
+    .req-end { display: flex; align-items: center; gap: var(--s-2); }
+    .field textarea.remarks { min-height: calc(var(--ctl) * 3); }
+    #n-h:focus { outline: none; }
   `],
 })
 export class RequestPage {
@@ -219,10 +198,8 @@ export class RequestPage {
   protected readonly panel = signal<Panel>('details');
   protected readonly ask = signal<Ask>(null);
   protected readonly reason = signal('');
-  protected readonly guidance = signal('');
   protected readonly method = signal('Onsite');
   protected readonly claimant = signal('');
-  protected readonly flagIndex = signal(0);
 
   protected readonly tab = computed(() => tabByKey(this.params().tab));
   protected readonly slug = computed(() => QUEUE_SLUG[this.params().tab as 'dokyu' | 'tulong'] ?? '');
@@ -261,7 +238,58 @@ export class RequestPage {
     });
   }
 
-  protected readonly reasons = computed(() => this.services.byKey(this.rec()?.serviceKey ?? '')?.rejectionReasons ?? DEFAULT_REJECTION_REASONS);
+  /** The sample service's own rejection reasons (Service builder), offered after the standard suggestions. */
+  protected readonly serviceReasons = computed(() => (this.services.byKey(this.rec()?.serviceKey ?? '')?.rejectionReasons ?? DEFAULT_REJECTION_REASONS).map((text, i) => ({ name: 'Service reason ' + (i + 1), text })));
+
+  /** FE-13: Approve, Reject, Flag a requirement and the appeal decisions are confirmed in a dialog first. */
+  protected readonly decision = signal<Decision>(null);
+  protected readonly decisionCtx = computed<DecisionContext>(() => {
+    const r = this.rec();
+    return { program: r?.item ?? '', reference: r?.id ?? '', noun: r?.tab === 'tulong' ? 'application' : 'request', days: APPEAL_DAYS };
+  });
+  protected readonly flaggable = computed(() => (this.rec()?.requirements ?? []).map((q) => ({ label: q.label, flagged: !!q.flag })));
+  /** The "Flag a requirement" step when this person can take it now: the Requirements tab offers it per requirement. */
+  protected readonly flagStep = computed(() => this.steps().find((s) => s.to === 'Under Review' && s.label === 'Flag a requirement' && s.allowed && !s.blocked) ?? null);
+  /** The step a decision runs, while it can still be taken. */
+  private stepFor(kind: DecisionKind) {
+    const label = { approve: 'Approve', reject: 'Reject', flag: 'Flag a requirement', grant: 'Grant the appeal', deny: 'Deny the appeal' }[kind];
+    return this.steps().find((s) => s.label === label && s.allowed && !s.blocked) ?? null;
+  }
+  protected openDecision(kind: DecisionKind, preselect = '') {
+    if (!this.stepFor(kind)) return;
+    this.ask.set(null);
+    this.decision.set({ kind, preselect });
+  }
+
+  /** Runs the confirmed decision with the text as the staff member left it (an approval's remarks may be empty). */
+  protected decide(v: DecisionValues) {
+    const d = this.decision();
+    const r = this.rec();
+    if (!d || !r || !this.stepFor(d.kind)) return this.decision.set(null);
+    const actor = this.actor();
+    switch (d.kind) {
+      case 'approve':
+        this.requests.change(r, {}, { to: 'Approved', actor, remarks: v.text });
+        break;
+      case 'reject':
+        if (v.text.length < 10) return;
+        this.requests.change(r, { adminRemarks: v.text, guidance: v.guidance || 'Submit a new ' + r.item + ' application.' }, { to: 'Rejected', actor, remarks: v.text });
+        break;
+      case 'flag': {
+        const i = r.requirements.findIndex((q) => q.label === v.requirement);
+        if (i < 0 || r.requirements[i].flag || v.text.length < 5) return;
+        this.requests.change(r, { requirements: r.requirements.map((q, j) => (j === i ? { ...q, received: false, flag: v.text } : q)) }, { to: 'Under Review', actor, remarks: v.requirement + ': ' + v.text });
+        this.panel.set('requirements');
+        break;
+      }
+      case 'grant':
+      case 'deny':
+        if (v.text.length < 10) return;
+        this.requests.decideAppeal(r, d.kind === 'grant', v.text, actor);
+        break;
+    }
+    this.decision.set(null);
+  }
 
   protected canDo(action: string) {
     const r = this.rec();
@@ -305,12 +333,12 @@ export class RequestPage {
     const r = this.rec()!;
     if (!this.steps().some((x) => x.label === s.label && x.allowed && !x.blocked)) return;
     this.reason.set('');
-    this.guidance.set('');
     if (s.label === 'Record an appeal') return this.ask.set({ kind: 'appeal' });
-    if (s.label === 'Grant the appeal') return this.ask.set({ kind: 'grant' });
-    if (s.label === 'Deny the appeal') return this.ask.set({ kind: 'deny' });
-    if (s.to === 'Rejected') return this.ask.set({ kind: 'reject' });
-    if (s.to === 'Under Review') { this.flagIndex.set(Math.max(0, r.requirements.findIndex((q) => !q.flag))); return this.ask.set({ kind: 'flag' }); }
+    if (s.label === 'Grant the appeal') return this.openDecision('grant');
+    if (s.label === 'Deny the appeal') return this.openDecision('deny');
+    if (s.to === 'Rejected') return this.openDecision('reject');
+    if (s.to === 'Under Review') return this.openDecision('flag');
+    if (s.to === 'Approved') return this.openDecision('approve');
     if (s.to === 'Released') { this.claimant.set(r.resident); return this.ask.set({ kind: 'release' }); }
     const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true } : q)) } : {};
     this.requests.change(r, patch, { to: s.to, actor: this.actor(), remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '' });
@@ -326,29 +354,6 @@ export class RequestPage {
     this.requests.fileAppeal(this.rec()!, this.reason(), this.actor());
     this.ask.set(null);
     this.panel.set('appeal');
-  }
-
-  protected decideAppeal(grant: boolean) {
-    if (!this.steps().some((x) => x.label === (grant ? 'Grant the appeal' : 'Deny the appeal') && x.allowed && !x.blocked)) return;
-    this.requests.decideAppeal(this.rec()!, grant, this.reason(), this.actor());
-    this.ask.set(null);
-  }
-
-  protected reject() {
-    if (!this.steps().some((x) => x.to === 'Rejected' && x.allowed) || this.reason().trim().length < 10) return;
-    const r = this.rec()!;
-    const guidance = this.guidance().trim() || 'Submit a new ' + r.item + ' application.';
-    this.requests.change(r, { adminRemarks: this.reason().trim(), guidance }, { to: 'Rejected', actor: this.actor(), remarks: this.reason().trim() });
-    this.ask.set(null);
-  }
-
-  protected flag() {
-    if (!this.steps().some((x) => x.to === 'Under Review' && x.allowed && !x.blocked) || this.reason().trim().length < 5 || this.rec()!.requirements[this.flagIndex()]?.flag) return;
-    const r = this.rec()!;
-    const label = r.requirements[this.flagIndex()]?.label ?? '';
-    this.requests.change(r, { requirements: r.requirements.map((q, i) => (i === this.flagIndex() ? { ...q, received: false, flag: this.reason().trim() } : q)) }, { to: 'Under Review', actor: this.actor(), remarks: label + ': ' + this.reason().trim() });
-    this.ask.set(null);
-    this.panel.set('requirements');
   }
 
   /** True while a fee the office assesses per request has no amount yet. */

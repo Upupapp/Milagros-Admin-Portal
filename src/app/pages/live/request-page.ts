@@ -14,10 +14,15 @@ import { NotHere } from '../not-here';
 import { RequestFiles } from './request-files';
 import { ConfirmDialog } from './live-bits';
 import { RequestChat } from '../request-chat';
+import { ActionDialog, DecisionValues, FieldErrors, decisionErrors } from '../action-dialog';
+import { DecisionContext, DecisionKind } from '../../core/action-remarks';
+import { APPEAL_DAYS } from '../../core/request-store';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
 /** The form a chosen step needs, from the server's step and the request's state. */
-type Form = 'plain' | 'reject' | 'flag' | 'release' | 'appeal' | 'grant' | 'deny';
+type Form = 'plain' | 'release' | 'appeal';
+/** FE-13: a decision waiting for its confirmation dialog: the server's step, and the requirement a Flag was opened from. */
+type Decision = { kind: DecisionKind; step: Step; preselect: string; ctx: DecisionContext; resident: string };
 const TICKABLE = new Set(['Submitted', 'Pending Review', 'Under Verification', 'Under Review', 'Resubmitted']);
 const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed']);
 
@@ -59,7 +64,7 @@ export function requestError(e: unknown): string {
 @Component({
   selector: 'app-live-request-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, RequestFiles, ConfirmDialog, RequestChat],
+  imports: [RouterLink, Icon, NotHere, RequestFiles, ConfirmDialog, RequestChat, ActionDialog],
   template: `
     @if (uncertain()) {
       <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
@@ -126,7 +131,7 @@ export function requestError(e: unknown): string {
               @for (q of d.requirements; track q.label) {
                 <div class="req">
                   <label><input type="checkbox" [checked]="q.received" [disabled]="!canTick() || !!q.flag || busy()" (change)="tick(q.label, $any($event.target).checked)" /><span>{{ q.label }}{{ q.mandatory ? '' : ' (optional)' }}</span></label>
-                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag.reason }}</span> } @else { <span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span> }
+                  @if (q.flag) { <span class="pill tone-gold">Flagged: {{ q.flag.reason }}</span> } @else { <span class="req-end"><span class="muted">{{ q.received ? 'Received' : 'Not received' }}</span>@if (flagStep()) { <button type="button" class="btn small" [attr.aria-label]="'Flag ' + q.label" [disabled]="busy() || uncertain()" (click)="openDecision(flagStep()!, q.label)">Flag</button> }</span> }
                   <app-request-files [fileIds]="q.file_ids" [requirement]="q.label" />
                 </div>
               }
@@ -183,7 +188,7 @@ export function requestError(e: unknown): string {
         </section>
 
         <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="n-h" aria-live="polite">
-          <h2 id="n-h">Next step</h2>
+          <h2 id="n-h" tabindex="-1">Next step</h2>
           @if (d.can_work && !CLOSED.has(d.status)) {
             <div class="claim">
               @if (d.claimed_by_name) {
@@ -198,27 +203,8 @@ export function requestError(e: unknown): string {
           @if (step(); as s) {
             @switch (form()) {
               @case ('appeal') {
-                <label class="field">Why the resident says the rejection was wrong<textarea rows="3" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+                <label class="field">Why the resident says the rejection was wrong<textarea class="remarks" rows="4" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
                 <span class="muted">Use the resident's own words (at least 10 characters). The request waits as Under Review until someone else decides.</span>
-              }
-              @case ('grant') {
-                <label class="field">Why the appeal is granted<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
-                <span class="muted">At least 10 characters. The request goes back to Under Verification.</span>
-              }
-              @case ('deny') {
-                <label class="field">Why the appeal is denied. The resident reads this.<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
-                <span class="muted">At least 10 characters. The rejection becomes final. There is no second appeal.</span>
-              }
-              @case ('reject') {
-                <label class="field">Reason the resident will read<textarea rows="3" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
-                <label class="field">What they can do next<textarea rows="2" [value]="guidance()" (input)="guidance.set($any($event.target).value)" [placeholder]="'Submit a new ' + d.type_name + ' application.'"></textarea></label>
-                <span class="muted">At least 10 characters. A rejection can be appealed within 30 days.</span>
-              }
-              @case ('flag') {
-                <label class="field">Which requirement has a problem?
-                  <select (change)="requirement.set($any($event.target).value)">@for (q of d.requirements; track q.label) { <option [value]="q.label" [selected]="q.label === requirement()" [disabled]="!!q.flag">{{ q.label }}{{ q.flag ? ' (already flagged)' : '' }}</option> }</select>
-                </label>
-                <label class="field">What is wrong with it<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The photo is unclear or cropped."></textarea></label>
               }
               @case ('release') {
                 <label class="field">Released to<input type="text" [value]="releasedTo()" (input)="releasedTo.set($any($event.target).value)" placeholder="Full name of the person picking it up" /></label>
@@ -236,7 +222,7 @@ export function requestError(e: unknown): string {
                 </fieldset>
               }
               @default {
-                <label class="field">Remarks (optional)<textarea rows="2" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
+                <label class="field">Remarks (optional)<textarea class="remarks" rows="4" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
               }
             }
             <div class="wrap" style="gap: var(--s-2)">
@@ -261,6 +247,9 @@ export function requestError(e: unknown): string {
         </section>
       </div>
     }
+    @if (decision(); as dc) {
+      <app-action-dialog [kind]="dc.kind" [ctx]="dc.ctx" [resident]="dc.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [busy]="busy()" [error]="decisionError()" [fieldErrors]="decisionFields()" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="closeDecision()" />
+    }
   `,
   styles: [`
     .upd-list { list-style: none; margin: var(--s-1) 0 0; padding: 0; display: grid; gap: var(--s-0); }
@@ -276,6 +265,9 @@ export function requestError(e: unknown): string {
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .btn.step { display: inline-flex; align-items: center; gap: var(--s-1); } .btn.step.off { background: var(--slate-50); color: var(--muted); border-color: var(--line); cursor: not-allowed; opacity: 1; }
     .claim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding-bottom: var(--s-2); border-bottom: 1px solid var(--slate-50); }
+    .req-end { display: flex; align-items: center; gap: var(--s-2); }
+    .field textarea.remarks { min-height: calc(var(--ctl) * 3); }
+    #n-h:focus { outline: none; }
     .how { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .how legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); } .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
   `],
 })
@@ -309,8 +301,6 @@ export class LiveRequestPage {
   protected readonly panel = signal<Panel>('details');
   protected readonly step = signal<Step | null>(null);
   protected readonly text = signal('');
-  protected readonly guidance = signal('');
-  protected readonly requirement = signal('');
   protected readonly releasedTo = signal('');
   protected readonly code = signal('');
   protected readonly idChecked = signal(false);
@@ -336,11 +326,12 @@ export class LiveRequestPage {
         this.generation++;
         this.busy.set(false);
         this.uncertain.set(false);this.uncertainRead.set(false);
-        this.text.set('');this.guidance.set('');this.code.set('');this.releasedTo.set('');this.requirement.set('');this.idType.set('');this.last4.set('');this.last4Trimmed.set(false);this.idChecked.set(false);this.amount.set('');this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
+        this.text.set('');this.code.set('');this.releasedTo.set('');this.idType.set('');this.last4.set('');this.last4Trimmed.set(false);this.idChecked.set(false);this.amount.set('');this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
         this.r.set(null);
         this.notice.set('');
         this.problem.set('');
         this.step.set(null);
+        this.closeDecision();
         void this.load();
       });
     });
@@ -417,10 +408,6 @@ export class LiveRequestPage {
     const d = this.r();
     if (!s || !d) return 'plain';
     if (d.status === 'Rejected' && s.to === 'Under Review') return 'appeal';
-    if (d.appeal?.state === 'open' && s.to === 'Under Verification') return 'grant';
-    if (d.appeal?.state === 'open' && s.to === 'Rejected') return 'deny';
-    if (s.to === 'Rejected') return 'reject';
-    if (s.to === 'Under Review') return 'flag';
     if (s.to === 'Released') return 'release';
     return 'plain';
   });
@@ -428,8 +415,7 @@ export class LiveRequestPage {
   protected readonly ready = computed(() => {
     const t = this.text().trim().length;
     switch (this.form()) {
-      case 'appeal': case 'grant': case 'deny': case 'reject': return t >= 10;
-      case 'flag': return !!this.requirement() && t >= 5;
+      case 'appeal': return t >= 10;
       case 'release': return this.releasedTo().trim().length >= 3 && (this.idChecked() ? !!this.idType() && /^\d{4}$/.test(this.last4().trim()) : this.code().replace(/[^a-z0-9]/gi, '').length >= 8);
       default: return true;
     }
@@ -437,17 +423,16 @@ export class LiveRequestPage {
 
   protected choose(s: Step) {
     if(this.busy()||this.uncertain()||!s.allowed||s.blocked)return;
+    if (this.decisionOf(s)) return this.openDecision(s);
     this.notice.set('');
     this.problem.set('');
     this.text.set('');
-    this.guidance.set('');
     this.code.set('');
     this.idChecked.set(false);
     this.idType.set('');
     this.last4.set('');
     this.last4Trimmed.set(false);
     this.releasedTo.set(this.r()?.applicant_name ?? '');
-    this.requirement.set(this.r()?.requirements.find((q) => !q.flag)?.label ?? '');
     this.step.set(s);
   }
 
@@ -460,9 +445,6 @@ export class LiveRequestPage {
     const body: Transition = { to: s.to, version: d.version };
     switch (this.form()) {
       case 'appeal': body.grounds = t; break;
-      case 'grant': case 'deny': body.reason = t; break;
-      case 'reject': body.reason = t; if (this.guidance().trim()) body.guidance = this.guidance().trim(); break;
-      case 'flag': body.requirement = this.requirement(); body.reason = t; break;
       case 'release':
         body.released_to = this.releasedTo().trim();
         // v1.1.3: the ID type and only its last 4 digits (the server stores nothing more).
@@ -510,8 +492,8 @@ export class LiveRequestPage {
   protected readonly changedKeys = signal(new Set<string>());
 
   /** Runs a write; on success shows its reply, on a conflict reloads and says so, otherwise explains the error. */
-  private async write(run: () => Promise<RequestDetail>, done: string, keepStep = false, transition = false) {
-    if(this.busy()||this.uncertain()||!this.r())return;
+  private async write(run: () => Promise<RequestDetail>, done: string, keepStep = false, transition = false): Promise<{ ok: true } | { ok: false; error: unknown } | null> {
+    if(this.busy()||this.uncertain()||!this.r())return null;
     const current=this.currentContext(),sequence=++this.readSequence;
     this.busy.set(true);
     this.notice.set('');
@@ -522,22 +504,23 @@ export class LiveRequestPage {
     const before = this.r();
     try {
       const d = await run();
-      if(!current()||sequence!==this.readSequence)return;
+      if(!current()||sequence!==this.readSequence)return null;
       this.r.set(d);
       if (!keepStep) this.step.set(null);
       this.notice.set(done);
+      return { ok: true };
     } catch (e) {
-      if(!current()||sequence!==this.readSequence)return;
+      if(!current()||sequence!==this.readSequence)return null;
       // E2E2-03: a refused action (not the cashier, wrong level, a missing action) keeps the request on screen and says why.
       // Only a lost session, or the record itself falling out of the person's access, clears the page.
-      if(e instanceof ApiError&&(e.status===401||(e.status===403&&RECORD_LOST.has(e.code)))){this.r.set(null);this.step.set(null);this.missing.set(requestError(e));return;}
-      if(e instanceof ApiError&&e.status===403){if(e.code==='CASHIER_ROLE_REQUIRED')this.cashierRefused.set(true);this.step.set(null);this.problem.set(requestError(e));return;}
-      if(transition&&(!(e instanceof ApiError)||e.status===0||e.status>=500)){this.uncertain.set(true);this.uncertainRead.set(false);this.step.set(null);this.problem.set('The transition outcome is unknown. No automatic retry was sent. Read the current request and review its history.');return;}
+      if(e instanceof ApiError&&(e.status===401||(e.status===403&&RECORD_LOST.has(e.code)))){this.r.set(null);this.step.set(null);this.missing.set(requestError(e));return { ok: false, error: e };}
+      if(e instanceof ApiError&&e.status===403){if(e.code==='CASHIER_ROLE_REQUIRED')this.cashierRefused.set(true);this.step.set(null);this.problem.set(requestError(e));return { ok: false, error: e };}
+      if(transition&&(!(e instanceof ApiError)||e.status===0||e.status>=500)){this.uncertain.set(true);this.uncertainRead.set(false);this.step.set(null);this.problem.set('The transition outcome is unknown. No automatic retry was sent. Read the current request and review its history.');return { ok: false, error: e };}
       if (isConflict(e)) {
         // v1.1.5: 409 VERSION_CONFLICT (details.legacy_code STALE until 1.2.0). Reload and show what moved, in yellow.
         this.step.set(null);
         await this.load();
-        if(!current())return;
+        if(!current())return null;
         const diff = requestChanges(before, this.r());
         this.changed.set(diff.map((x) => x.text));
         this.changedKeys.set(new Set(diff.map((x) => x.key)));
@@ -550,9 +533,78 @@ export class LiveRequestPage {
           await this.load();
         }
       }
+      return { ok: false, error: e };
     } finally {
       if(current())this.busy.set(false);
     }
+  }
+
+  /** FE-13: Approve, Reject, Flag a requirement and the appeal decisions are confirmed in a dialog first. */
+  protected readonly decision = signal<Decision | null>(null);
+  protected readonly decisionError = signal('');
+  protected readonly decisionFields = signal<FieldErrors>({});
+  protected readonly flaggable = computed(() => (this.r()?.requirements ?? []).map((q) => ({ label: q.label, flagged: !!q.flag })));
+  /** The server's "Flag a requirement" step when this person can take it now: the Requirements tab offers it per requirement. */
+  protected readonly flagStep = computed(() => this.r()?.steps.find((s) => this.decisionOf(s) === 'flag' && s.allowed && !s.blocked) ?? null);
+
+  /** Which decision a server step is, or null for a step without one (verification, release, recording an appeal). */
+  protected decisionOf(s: Step): DecisionKind | null {
+    const d = this.r();
+    if (!d) return null;
+    if (d.appeal?.state === 'open') return s.to === 'Under Verification' ? 'grant' : s.to === 'Rejected' ? 'deny' : null;
+    if (s.to === 'Approved') return 'approve';
+    if (s.to === 'Rejected') return 'reject';
+    if (s.to === 'Under Review' && d.status !== 'Rejected') return 'flag';
+    return null;
+  }
+  /** The step as the request now offers it, while this person can still take it. */
+  private offered(step: Step): Step | null {
+    return this.r()?.steps.find((x) => x.to === step.to && x.label === step.label && x.allowed && !x.blocked) ?? null;
+  }
+  protected openDecision(s: Step, preselect = '') {
+    const d = this.r();
+    const kind = this.decisionOf(s);
+    if (!d || !kind || this.busy() || this.uncertain() || !this.offered(s)) return;
+    this.notice.set('');
+    this.problem.set('');
+    this.step.set(null);
+    this.decisionError.set('');
+    this.decisionFields.set({});
+    this.decision.set({ kind, step: s, preselect, ctx: { program: d.type_name, reference: d.reference_no, noun: d.kind === 'tulong' ? 'application' : 'request', days: APPEAL_DAYS }, resident: d.applicant_name });
+  }
+  protected closeDecision() {
+    if (this.busy() && this.decision()) return;
+    this.decision.set(null);
+    this.decisionError.set('');
+    this.decisionFields.set({});
+  }
+
+  /** Sends the confirmed decision with the text as the staff member left it; the dialog stays open on an error it can show. */
+  protected async decide(v: DecisionValues) {
+    const c = this.decision();
+    const d = this.r();
+    if (!c || !d || this.busy() || this.uncertain()) return;
+    const s = this.offered(c.step);
+    if (!s || !can(this.access.current(), d.kind, d.item, s.action)) return this.closeDecision();
+    const body: Transition = { to: s.to, version: d.version };
+    switch (c.kind) {
+      case 'approve': if (v.text) body.remarks = v.text; break;
+      case 'reject': body.reason = v.text; if (v.guidance) body.guidance = v.guidance; break;
+      case 'flag': body.requirement = v.requirement; body.reason = v.text; break;
+      default: body.reason = v.text;
+    }
+    this.decisionError.set('');
+    this.decisionFields.set({});
+    const current = this.currentContext();
+    const res = await this.write(() => this.api.transition(d.id, body, current), s.label + ' done. ' + this.after(s.to), true, true);
+    if (!res || !current() || this.decision() !== c) return;
+    if (res.ok) return this.closeDecision();
+    // Lost session, an unknown outcome, or a step that is gone: the page says why, as before.
+    if (!this.r() || this.uncertain() || !this.offered(c.step)) return this.closeDecision();
+    const said = decisionErrors(res.error, c.kind, requestError);
+    this.problem.set('');
+    this.decisionError.set(said.message);
+    this.decisionFields.set(said.fields);
   }
 
   /** Every step this person cannot take (or, with no steps shown, the actions the server says they lack). */

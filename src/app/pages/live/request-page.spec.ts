@@ -74,9 +74,15 @@ describe('live request page attachments (P2-TUL-02)', () => {
     await until(() => !!button('Approve'), tick);
     button('Approve')!.click();
     tick();
-    await until(() => [...el.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Approve').length === 1 && !!button('Cancel'), tick);
-    button('Approve')!.click();
-    await until(() => el.textContent!.includes('Approve done.'), tick);
+    // FE-13: the approval waits for its confirmation dialog; clearing the suggested remark sends none.
+    await until(() => !!el.querySelector('[role=dialog]'), tick);
+    expect(services.transition).not.toHaveBeenCalled();
+    const box = el.querySelector<HTMLTextAreaElement>('[role=dialog] textarea')!;
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    tick();
+    el.querySelector<HTMLButtonElement>('[role=dialog] button.go')!.click();
+    await until(() => el.textContent!.includes('Approve done.') && !el.querySelector('[role=dialog]'), tick);
     expect(services.transition).toHaveBeenCalledWith('request-files', { to: 'Approved', version: 3 }, expect.any(Function));
   });
 });

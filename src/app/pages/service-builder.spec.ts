@@ -54,7 +54,9 @@ async function start(as = 'sa') {
   const next = () => click(q('.nav .btn.primary')[0]);
   const pick = (el: Element, value: string) => { (el as HTMLSelectElement).value = value; el.dispatchEvent(new Event('change')); harness.detectChanges(); };
   const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
-  return { harness, q, settle, click, type, go, next, pick, button, access, router: TestBed.inject(Router), store: TestBed.inject(ServiceStore), requests: TestBed.inject(RequestStore) };
+  // FE-13: Approve, Reject and Flag a requirement are confirmed in a dialog.
+  const confirm = () => click(q('[role=dialog] button.go')[0]);
+  return { harness, q, settle, click, type, go, next, pick, button, confirm, access, router: TestBed.inject(Router), store: TestBed.inject(ServiceStore), requests: TestBed.inject(RequestStore) };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -174,14 +176,15 @@ describe('adding a Tulong program from its form document', () => {
     expect(t.button('Approve').disabled).toBe(true);
     // Flag the missing one: the request waits under review for the resident.
     t.click(t.button('Flag a requirement'));
-    t.pick(t.q('[aria-labelledby="n-h"] select')[0], '1');
-    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'Please bring the copy of grades for last semester.');
-    t.click(t.button('Ask the resident to fix it'));
+    t.pick(t.q('[role=dialog] select')[0], 'Copy of grades');
+    t.type(t.q('[role=dialog] textarea')[0], 'Please bring the copy of grades for last semester.');
+    t.confirm();
     expect(text(t.q('.banner .pill')[0])).toBe('Under Review');
     expect(text(t.q('.req')[1])).toContain('Flagged: Please bring the copy of grades');
     t.click(t.button('Resident resubmitted'));
     t.click(t.button('Start verification'));
     t.click(t.button('Approve'));
+    t.confirm();
     t.click(t.button('Mark to release')); // no payment for Tulong
     expect(text(t.q('.banner .pill')[0])).toBe('Mark to Release');
     // Release is not in this person's access.
@@ -267,6 +270,7 @@ describe('adding a Dokyu service with a fee', () => {
     expect(t.router.url).toBe('/requests/dokyu/WALKIN-DOK-0001');
     t.click(t.button('Start verification'));
     t.click(t.button('Approve'));
+    t.confirm();
     expect(t.button('Mark to release').disabled).toBe(true);
     expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Record the payment first.');
     t.click(t.button('Payment'));
@@ -306,6 +310,7 @@ describe('adding a Dokyu service with a fee', () => {
     await t.settle();
     t.click(t.button('Start verification'));
     t.click(t.button('Approve'));
+    t.confirm();
     expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Set the fee and record the payment first.');
 
     t.click(t.button('Payment'));
@@ -367,10 +372,15 @@ describe('a request from the app', () => {
     expect(crumb).toContain('Request queue');
 
     // Rejecting needs a reason the resident will read, as in the app.
+    // FE-13: the suggested reason has a [placeholder] to complete, so it cannot be sent as it is.
     t.click(t.button('Reject'));
-    expect(t.button('Reject the request').disabled).toBe(true);
-    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The ID submitted does not match the registered name.');
-    t.click(t.button('Reject the request'));
+    t.confirm();
+    expect(t.q('[role=dialog]')).toHaveLength(1);
+    expect(text(t.q('[role=dialog] .ferr')[0])).toContain('square brackets');
+    t.type(t.q('[role=dialog] textarea')[0], 'The ID submitted does not match the registered name.');
+    t.type(t.q('[role=dialog] textarea')[1], ''); // with no guidance, the resident reads the standard line
+    t.confirm();
+    expect(t.q('[role=dialog]')).toHaveLength(0);
     expect(text(t.q('.banner .pill')[0])).toBe('Rejected');
     expect(text(t.q('.note.warn')[0])).toContain('What they can do: Submit a new');
     // A rejection can be appealed once.

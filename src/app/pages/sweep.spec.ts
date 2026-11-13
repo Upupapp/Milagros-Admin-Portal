@@ -39,7 +39,9 @@ async function start(as = 'sa', keep = false) {
   const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };
   const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
   const row = (name: string) => q('tbody tr').find((r) => text(r).includes(name))!;
-  return { harness, q, click, type, pick, go, settle, button, row, access, router, residents: TestBed.inject(ResidentStore), requests: TestBed.inject(RequestStore), services: TestBed.inject(ServiceStore), data: TestBed.inject(PageData) };
+  // FE-13: Approve, Reject, Flag a requirement and the appeal decisions are confirmed in a dialog.
+  const confirm = () => click(q('[role=dialog] button.go')[0]);
+  return { harness, q, click, type, pick, go, settle, button, row, confirm, access, router, residents: TestBed.inject(ResidentStore), requests: TestBed.inject(RequestStore), services: TestBed.inject(ServiceStore), data: TestBed.inject(PageData) };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 const rows = (t: Awaited<ReturnType<typeof start>>, tab: string, sub: string) => t.data.rows(tab, sub).map((r) => r.cells.map(String));
@@ -292,8 +294,8 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
     await t.go('/requests/dokyu/' + rec.id);
     t.click(t.button('Start verification'));
     t.click(t.button('Flag a requirement'));
-    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The ID is expired.');
-    t.click(t.button('Ask the resident to fix it'));
+    t.type(t.q('[role=dialog] textarea')[0], 'The ID is expired.');
+    t.confirm();
     t.click(t.button('Resident resubmitted'));
     expect(t.requests.find('dokyu', rec.id)!.requirements.map((q) => q.received)).toEqual([true, false, false]);
     t.click(t.button('Start verification'));
@@ -302,6 +304,7 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
     t.click(t.button('Requirements (3)'));
     t.click(t.q('.req input')[1]); t.click(t.q('.req input')[2]);
     t.click(t.button('Approve'));
+    t.confirm();
     expect(t.q<HTMLInputElement>('.req input').every((i) => i.disabled)).toBe(true);
     expect(t.button('Reject').disabled).toBe(false);
   });
@@ -411,8 +414,8 @@ describe('appeal against a rejection (owner ruling)', () => {
     expect(rows(t, 'tulong', 'applications').find((r) => r[1] === rec.id)![5]).toBe('Under Review');
     expect(t.button('Record an appeal')).toBeUndefined();
     t.click(t.button('Grant the appeal'));
-    t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The new copy shows the current term.');
-    t.click(t.q<HTMLButtonElement>('[aria-labelledby="n-h"] button').find((b) => text(b) === 'Grant the appeal')!);
+    t.type(t.q('[role=dialog] textarea')[0], 'The new copy shows the current term.');
+    t.confirm();
     expect(text(t.q('.banner .pill')[0])).toBe('Under Verification');
     expect(t.requests.find('tulong', rec.id)!.appeal).toMatchObject({ state: 'Granted', decidedBy: 'Super Admin', rejectedBy: 'MSWDO Staff 2' });
     expect(t.button('Approve')).toBeTruthy();

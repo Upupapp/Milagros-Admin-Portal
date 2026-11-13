@@ -90,6 +90,7 @@ Use these instead of writing a new one.
 | Filter chips above a list | `FILTER_CSS` from `core/ui.ts`, class `filter` |
 | Month names and dates | `core/dates.ts` |
 | Anything saved in the browser | `load` and `save` from `core/persist.ts` |
+| Confirming a request decision (Approve, Reject, Flag a requirement, an appeal decision) with remarks the resident reads | `<app-action-dialog>` (`pages/action-dialog.ts`); its wording, limits and suggested remarks are in `core/action-remarks.ts` |
 | An action's error far from its button | `data-reveal` on the message, and `revealAlert(host, injector)` from `pages/reveal-alert.ts` in the action handler: it scrolls to the message and focuses it |
 
 A change to styles is checked against screenshots taken before it (`docs/REFACTOR-2026-10-03.md` says how).

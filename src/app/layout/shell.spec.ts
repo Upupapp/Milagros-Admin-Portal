@@ -112,6 +112,9 @@ describe('working a request', () => {
     press('Start verification');
     expect(body.querySelector('main .banner .pill')!.textContent).toContain('Under Verification');
     press('Approve');
+    // FE-13: an approval is confirmed in a dialog first.
+    body.querySelector<HTMLButtonElement>('[role=dialog] button.go')!.click();
+    harness.detectChanges();
     press('Mark to release');
     // Release is not in their access.
     const release = buttons().find((b) => b.textContent!.trim() === 'Release')!;
