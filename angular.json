@@ -63,7 +63,8 @@
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.api.ts"
                 }
-              ]
+              ],
+              "outputHashing": "all"
             },
             "consolidated": {
               "optimization": true,
@@ -74,7 +75,8 @@
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.consolidated.ts"
                 }
-              ]
+              ],
+              "outputHashing": "all"
             },
             "staging": {
               "optimization": true,
@@ -85,7 +87,8 @@
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.staging.ts"
                 }
-              ]
+              ],
+              "outputHashing": "all"
             }
           },
           "defaultConfiguration": "consolidated"

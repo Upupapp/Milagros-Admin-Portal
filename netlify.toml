@@ -22,19 +22,49 @@
   status = 200
   force = true
 
+# A page file from an earlier deploy no longer exists: answer 404, never index.html, so the browser reports a load
+# failure (the portal then reloads once, core/stale-build.ts) instead of silently failing to open the page.
+[[redirects]]
+  from = "/chunk-*"
+  to = "/404.html"
+  status = 404
+[[redirects]]
+  from = "/main-*"
+  to = "/404.html"
+  status = 404
+[[redirects]]
+  from = "/polyfills-*"
+  to = "/404.html"
+  status = 404
+[[redirects]]
+  from = "/styles-*"
+  to = "/404.html"
+  status = 404
+
 # Single-page app: every address is served by index.html.
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
 
-# Angular's output files are content-hashed, so they can be cached for good. HTML must always be fresh.
+# Only content-hashed output files (their names change with every build: outputHashing "all") are cached for good.
+# Fixed names (original-viewer.js, pdf.worker.min.mjs, a main.js from an unhashed build) must be checked each time,
+# or a browser keeps an old main.js that points at page files the new deploy no longer has: they get Netlify's default
+# (max-age=0, must-revalidate). No catch-all rule here, because Netlify combines the values of overlapping rules.
 [[headers]]
-  for = "/*.js"
+  for = "/chunk-*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 [[headers]]
-  for = "/*.css"
+  for = "/main-*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/polyfills-*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/styles-*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 [[headers]]

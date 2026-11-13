@@ -1,11 +1,13 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withNavigationErrorHandler } from '@angular/router';
 
 import { routes } from './app.routes';
+import { handleStaleBuild } from './core/stale-build';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes)
+    // A tab still on a previous deploy cannot load the new page files: load the address afresh once.
+    provideRouter(routes, withNavigationErrorHandler(handleStaleBuild))
   ]
 };
