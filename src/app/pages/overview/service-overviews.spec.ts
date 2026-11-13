@@ -118,7 +118,8 @@ describe('DB-22 Dokyu overview', () => {
     const t = block('How each document service is doing');
     expect(t).toContain('Sample clearance 10 2 working days 3 working days 88% within Within 1');
     expect(t).toContain('Sample cedula 8 Too few cases to measure Not entered Not measured 1');
-    expect(t).toContain("Working days, Monday to Friday. Holidays aren't stored, so they count as working days.");
+    expect(t).toContain('Working days, Monday to Friday.');
+    expect(t).not.toContain("Holidays aren't stored");
   });
 
   it('with no published time anywhere, "Within published time" is not recorded, never a 0%', async () => {

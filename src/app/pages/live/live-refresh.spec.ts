@@ -78,12 +78,12 @@ describe('auto-refresh setting and backoff', () => {
 });
 
 describe('live updates strip', () => {
-  it('shows the badge and Mark as seen only when something is new, and says when it last checked', () => {
+  it('shows the badge and Mark as seen only when something is new, and says nothing about timing until an update fails', () => {
     TestBed.configureTestingModule({ imports: [LiveUpdates] });
     const f = TestBed.createComponent(LiveUpdates);
     f.componentRef.setInput('checkedAt', '2026-11-09T01:05:00Z'); f.detectChanges();
     const el = f.nativeElement as HTMLElement;
-    expect(el.textContent).toContain('Updates by itself every 30 seconds · last checked 9:05 AM');
+    expect(el.textContent!.trim()).toBe('');
     expect(el.querySelector('button')).toBeNull();
     f.componentRef.setInput('fresh', '2 new incidents since you looked'); f.detectChanges();
     expect(el.querySelector('[role=status] .pill')?.textContent).toContain('2 new incidents since you looked');

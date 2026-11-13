@@ -38,7 +38,6 @@ type View = 'members' | 'residence' | 'families';
             @for (m of r.household.members; track m.name) {
               <div class="line"><span><b>{{ m.name }}</b><small>{{ m.relationship }} · {{ m.age }} yrs · {{ m.sex }}{{ m.age < 18 ? ' · minor' : '' }}</small></span><span class="muted">{{ m.hasAccount ? 'Has an app account' : 'No app account' }}</span></div>
             }
-            <p class="muted" style="line-height: 1.5">Members are added by the head of family in the app. Children, seniors and dependents can be listed without an account. Tulong programs use this list to check who is eligible.</p>
           </section>
         }
         @case ('residence') {

@@ -33,7 +33,7 @@ import { requestError } from './request-page';
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>New walk-in request: {{ def.name }}</h1>
-          <p>For a resident at the counter. It joins the queue like a request from the app.</p>
+          <p>For a resident at the counter.</p>
         </div>
       </section>
       @if (!canFile()) {

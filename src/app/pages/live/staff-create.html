@@ -1,4 +1,4 @@
-<header class="banner"><p>Access control / Admin users</p><h1>Create staff account</h1><p>Create an account with no permissions, then assign access separately if authorized.</p></header>
+<header class="banner"><h1>Create staff account</h1><p>Create an account with no permissions, then assign access separately if authorized.</p></header>
 <nav class="wrap"><a class="btn" routerLink="/access/admin-users">Back to admin users</a></nav>
 @if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()||writing()){<p role="status" aria-busy="true">{{writing()?'Submitting once and reading current account…':'Reading current server records…'}}</p>}
 @if(!canRead()||authorityLost()){<section class="card"><h2>Actual authorized staff identity required</h2><p>Admin users View is required. Creation is disabled while viewing as another person.</p></section>}@else{

@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import { DOKYU_PUBLISH_RULE, dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
+import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { tabByKey } from '../../core/nav';
 import { CatalogItem, ServiceRow, ServicesApi, isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
@@ -71,7 +71,6 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
           </table></div>
           <p class="bnote">{{ inApp().length }} of {{ inAppTotal() }} in the app@if (counting()) { · most open first }</p>
         }
-        @if (!isAdmin() && items().length) { <p class="bnote">Only the Super Admin can add a Dokyu service, copy one or switch one back on. {{ publishRule }}</p> }
       </section>
       <aside class="bcard bpanel rise d3" aria-label="Selected service">
         @if (picked(); as s) {
@@ -120,7 +119,6 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
         <app-pager [total]="switchedOffRows().length" [size]="5" [(page)]="offAt" label="Pages of switched-off services" />
       </section>
     }
-    <p class="bnote">From the server's catalogue; residents see the published version in the app. Open requests are in your barangays and services.</p>
     @if (ask(); as m) {
       <app-confirm-dialog [title]="moves[m].title" [confirmLabel]="moves[m].label" [busy]="busy()" (confirm)="run(m)" (cancel)="ask.set(null)"><p>{{ moves[m].body }}</p></app-confirm-dialog>
     }
@@ -149,7 +147,6 @@ export class DokyuCatalogueBoard {
   protected readonly tab = tabByKey('dokyu')!;
   protected readonly statuses = STATUSES;
   protected readonly moves = MOVES;
-  protected readonly publishRule = DOKYU_PUBLISH_RULE;
   protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
   protected readonly items = signal<Row[]>([]);
   private readonly catalogue = signal<Public[]>([]);

@@ -65,7 +65,7 @@ interface FileState {
     } @else {
       <div class="sum">
         <span class="got"><span class="bar" aria-hidden="true"><span [style.width.%]="share()"></span></span>{{ summary() }}</span>
-        <span class="muted how"><app-icon name="lock" [size]="14" />{{ sample ? copy.sample : 'Files open through a link that lasts a few minutes' }}</span>
+        @if (sample) { <span class="muted how">{{ copy.sample }}</span> }
       </div>
       <ul class="list" aria-label="Requirements">
         @for (q of rows(); track q.label; let i = $index) {

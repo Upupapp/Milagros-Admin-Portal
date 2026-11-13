@@ -38,7 +38,7 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
   selector: 'app-live-work-queue', imports: [PageFrame, RouterLink, LiveUpdates],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [live]="true"
-      desc="Current work for your assigned access. Open a record to check its latest state before acting." />
+      desc="Records waiting for an action from you, oldest first." />
     <section class="card stack" aria-labelledby="work-heading" [attr.aria-busy]="loading()">
       <div class="wrap heading"><h2 id="work-heading">Waiting for action</h2>
         <button type="button" class="btn" (click)="refresh()" [disabled]="loading() || !allowed()">Refresh queue</button>
@@ -52,7 +52,7 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
         <p class="note bad" role="alert">{{ error() }}</p>
         <p>No saved queue is shown. Use Refresh queue to try again.</p>
       } @else if (result(); as queue) {
-        <p class="muted" role="status">{{ queue.total }} waiting · {{ queue.items.length }} shown · oldest first. New work appears by itself while this page is open.</p>
+        <p class="muted" role="status">{{ queue.total }} waiting</p>
         @if (!queue.items.length) {
           <p>Nothing is waiting on an action available to you.</p>
         } @else {
@@ -62,7 +62,7 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
                 <div class="stack details"><strong>{{ item.title }}</strong>@if (isNew(item)) { <span class="pill tone-gold">New on your list</span> }<span>{{ item.ref }}</span>
                   @if (item.who) { <span>{{ item.who }}</span> }
                   <span class="muted">{{ item.barangay || 'No barangay supplied' }} · {{ item.status }}</span>
-                  <span class="muted">Next action: {{ item.action }}. Availability is checked again when you open the record.</span>
+                  <span class="muted">Next action: {{ item.action }}</span>
                 </div>
                 @if (destination(item); as target) {
                   <a class="btn small" [routerLink]="target.commands" [queryParams]="target.query ?? null">{{ target.exact ? 'Open record' : 'Open section' }}<span class="sr-only">: {{ item.ref }}</span></a>
@@ -75,7 +75,6 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
           @if (queue.total > queue.items.length) { <p>Showing the oldest {{ queue.items.length }} records. Complete or review these first, then refresh for the remaining work.</p> }
         }
       }
-      <p class="muted">This queue does not approve, assign or change a record. Each destination checks your current permissions.</p>
     </section>
   `,
   styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.work-list{list-style:none;padding:0;margin:0}.work-item{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:var(--s-3) 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.details{gap:var(--s-1);flex:1 1 240px;min-width:0}.details .pill{align-self:flex-start}p,span,strong{overflow-wrap:anywhere}`],

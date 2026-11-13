@@ -5,7 +5,7 @@
  }@else if(!canManage()){
   <p>Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalogue action, on your own account (not while viewing as someone else).</p>
  }@else{
-  <p>Set up the records that stock batches and relief requests point to. Use sample names until the LGU confirms its real warehouses and stock. A record says nothing about stock on hand, eligibility or approval.</p>
+  <p>Set up the records that stock batches and relief requests point to. Use sample names until the LGU confirms its real warehouses and stock.</p>
   @if(error()){<p id="ref-error" class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
   @if(busy()||writing()){<p role="status" aria-live="polite">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
   @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn" (click)="load()">Try again</button>}

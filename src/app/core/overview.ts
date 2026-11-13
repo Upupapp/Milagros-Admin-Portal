@@ -263,7 +263,6 @@ export function kpi<T>(key: string, label: string, src: Source<T> | null | undef
 // ---------------------------------------------------------------- template-built summary (Q-51, §1.7)
 
 export const FIXED_SUMMARY = 'Figures from stored records, limited to your access.';
-export const FOOTER_NOTE = 'Times are Asia/Manila. Figures come from stored records under your access; anything not recorded says so.';
 
 /** One templated sentence: shown only when every block it uses is ok (a real zero counts). */
 export function sentence(uses: BlockState[], build: () => string | null): string | null {
@@ -322,17 +321,9 @@ export function queryOf(f: OverviewFilters, section: OverviewSection): Record<st
   return { from: f.from, to: f.to, barangay: f.barangay || null, [SECTION_KEY[section]]: f.section || null };
 }
 
-// ---------------------------------------------------------------- "Figures as of" (§1.3)
+// ---------------------------------------------------------------- clock times
 
 const clock = (iso: string) => new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Manila' }).format(new Date(iso)).replace(/\s?([ap])\.?m\.?/i, (_, x: string) => ' ' + x.toUpperCase() + 'M');
-/** "Figures as of 2:41 PM today." from the oldest `generated_at` of the blocks shown; "" before any reply. */
-export function asOfText(generated: (string | null | undefined)[], now = new Date()): string {
-  const times = generated.filter((g): g is string => !!g && Number.isFinite(Date.parse(g))).sort();
-  if (!times.length) return '';
-  const t = times[0];
-  const day = manilaToday(new Date(t)) === manilaToday(now) ? 'today' : 'on ' + rangeText(manilaToday(new Date(t)), manilaToday(new Date(t)));
-  return 'Figures as of ' + clock(t) + ' ' + day + '.';
-}
 export const clockTime = clock;
 
 // ---------------------------------------------------------------- export (Q-50; who may: Q-56)

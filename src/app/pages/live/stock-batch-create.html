@@ -1,4 +1,4 @@
-<header class="hero"><p>Sakuna / Relief &amp; logistics</p><h1>Create inventory batch</h1><p>Add empty batch metadata for an existing warehouse and item. Record physical stock separately.</p></header>
+<header class="hero"><h1>Create inventory batch</h1><p>Add empty batch metadata for an existing warehouse and item. Record physical stock separately.</p></header>
 <nav class="wrap"><a class="btn" routerLink="/sakuna/relief-and-logistics/inventory">Stock inventory</a></nav>
 @if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()||writing()){<p role="status" aria-busy="true">{{writing()?'Creating once and reading current metadata…':'Reading current records…'}}</p>}
 @if(!canView()||authorityLost()){<section class="card"><h2>Actual authorized stock identity required</h2><p>Current Relief View and reference scope are required. Creation is disabled while viewing as another person.</p></section>}@else{

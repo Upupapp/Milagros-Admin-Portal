@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Person } from './access';
 import {
-  asOfText, barangayChoices, deniedTile, medianDays, medianWorkingDays, pesoWhole, rowRuns, rowBlock, seriesLine, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
+  barangayChoices, deniedTile, medianDays, medianWorkingDays, pesoWhole, rowRuns, rowBlock, seriesLine, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
   plural, presetOf, presetRange, queryOf, rangeProblem, rangeText, sentence, stateOf, summaryOf, toWeeks,
 } from './overview';
 
@@ -64,10 +64,6 @@ describe('dates (§1.2)', () => {
   });
   it('sums days into Monday weeks for the phone', () => {
     expect(toWeeks([{ start: '2026-11-08', count: 1 }, { start: '2026-11-09', count: 2 }, { start: '2026-11-10', count: 3 }])).toEqual([{ start: '2026-11-02', count: 1 }, { start: '2026-11-09', count: 5 }]);
-  });
-  it('"Figures as of" uses the oldest reply time and says today', () => {
-    expect(asOfText(['2026-11-10T06:41:00.000Z', '2026-11-10T06:40:00.000Z'], new Date('2026-11-10T07:00:00.000Z'))).toBe('Figures as of 2:40 PM today.');
-    expect(asOfText([null, undefined])).toBe('');
   });
 });
 

@@ -23,13 +23,12 @@ const x = (candidates: UrgentCandidate[], over: Partial<DashboardExtras> = {}, s
   ({ incidents: { unvalidated: 4, oldest_unvalidated: null, newest_unvalidated: null }, requests: measured, urgent: { rule: 'r', state, sources: { ...sources }, candidates }, ...over });
 
 describe('DB-41 urgent-task ranking and words (Q-47)', () => {
-  it('safety first: headline, oldest detail, why, main and second action, up next', () => {
+  it('safety first: headline, oldest detail, main and second action, up next', () => {
     const v = urgentView(x([sos, item({ category: 'pickup', id: 'r2', ref: 'SAMPLE-DOK-2' }), item({ id: 'r3', ref: 'SAMPLE-DOK-3' })]), desk, { now: NOW });
     expect(v.state).toBe('task');
     expect(v.tag).toBe('Safety');
     expect(v.headline).toBe('4 incident reports are waiting for validation');
     expect(v.detail).toBe('Oldest: IR-2026-0001 · SOS: Sample report (test only) · Tawad · 42 min ago');
-    expect(v.why).toBe('Why first: safety reports come before all other work.');
     expect(v.main).toEqual({ label: 'Open command queue', commands: ['/sakuna/command-and-response/queue'] });
     expect(v.second?.commands).toEqual(['/sakuna/command-and-response/incident', 'c1']);
     // UX-12: each Up next item links to its record.
@@ -38,15 +37,12 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
       { text: 'Oldest open: Barangay Clearance · SAMPLE-DOK-3 · Tawad', link: { label: 'SAMPLE-DOK-3', commands: ['/requests', 'dokyu', 'r3'], query: undefined } },
     ]);
   });
-  it('overdue, pickup and oldest each say why in plain words, with the not-measured clause when no time is published', () => {
+  it('overdue, pickup and oldest each have their headline, detail and action (FE-16: no "Why first" line)', () => {
     expect(urgentView(x([item({ category: 'overdue' })]), desk).headline).toBe('2 requests are past their published processing time');
     // QA2-09: singular "its".
     expect(urgentView(x([item({ category: 'overdue' })], { requests: { dokyu: { ...measured.dokyu, overdue: { count: 1, reason: null, oldest: null } } } }), desk).headline).toBe('1 request is past its published processing time');
-    expect(urgentView(x([item({ category: 'overdue' })]), desk).why).toBe('Why first: no safety report is waiting, and these are past their published processing time.');
     const p = urgentView(x([item({ category: 'pickup' })]), desk);
     expect([p.headline, p.detail, p.main?.label]).toEqual(['3 documents are marked to release', 'Longest waiting 2 days', 'Open Release & pickup']);
-    expect(p.why).toBe('Why first: no safety report or overdue work is waiting.');
-    expect(urgentView(x([item({ category: 'pickup' })], { requests: notMeasured }), desk).why).toBe("Why first: no safety report is waiting; overdue work isn't measured until published processing times are entered.");
     // QA2-09 (v0.7): the overdue detail is in working days with the published time.
     expect(urgentView(x([item({ category: 'overdue', working_days_waiting: 6, target_working_days: 3 })]), desk).detail).toBe('Oldest: SAMPLE-DOK-1 · Barangay Clearance · 6 working days (published: 3 working days)');
     // The safety detail names the report type (incident_type).
@@ -54,7 +50,6 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     const o = urgentView(x([item({})], { requests: notMeasured }), desk);
     // QA2-10: it is the oldest open request of the queue pages, which the work queue's own order may not put first.
     expect([o.headline, o.detail, o.main?.label]).toEqual(['The oldest open request', 'Barangay Clearance · SAMPLE-DOK-1 · waiting 2 days', 'Open record']);
-    expect(o.why).toBe("Why first: no safety report or pickup is waiting; overdue work isn't measured until published processing times are entered.");
   });
   it('a Dokyu-only person ranks only what their own sources return: no incident task appears', () => {
     const clerk = person({ dokyu: { subs: ['request-queue'], items: {} } });
@@ -165,7 +160,7 @@ describe('DB-42 the Merged dashboard', () => {
     expect(kpis[3]).toContain('Mark to Release');
     expect(kpis[3]).toContain('Dokyu 5');
     expect(text).not.toMatch(/18%|57,538|census/);
-    expect(text).toContain('Each card counts its own category; categories may overlap.');
+    expect(text).not.toContain('Each card counts its own category');
   });
   it('lists Needs action above the charts, offers only granted quick actions, and keeps the full totals', async () => {
     const { el, text } = await render();

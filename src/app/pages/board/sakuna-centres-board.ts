@@ -81,7 +81,7 @@ interface Card {
         </article>
       }
     </div>
-    <p class="bnote">The hatched part of each bar is places held for families on their way. Select a centre to see its profile and location. Times are Asia/Manila.</p>
+    <p class="bnote">The hatched part of each bar is places held for families on their way.</p>
   `,
   styles: BOARD_STYLES + SAKUNA_BOARD_STYLES + `
     .meter { flex: 0 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--on-brand-soft); border: 1px solid var(--on-brand-line); color: var(--white); }

@@ -227,7 +227,7 @@ export class LiveIncidentRegister {
     const r = this.result()?.range;
     if (!r) return '';
     const span = r.from && r.to ? manilaDate(r.from) + ' to ' + manilaDate(r.to) : r.from ? 'from ' + manilaDate(r.from) : r.to ? 'up to ' + manilaDate(r.to) : 'all dates';
-    return 'Reports received ' + span + (r.defaulted ? ' (the last 90 days; choose dates to see older reports)' : '') + ', Manila time.';
+    return 'Reports received ' + span + (r.defaulted ? ' (the last 90 days; choose dates to see older reports)' : '') + '.';
   });
   /** One line per store that is not fully readable, so a missing store never looks like "no reports". */
   readonly sourceNotes = computed(() => {

@@ -22,7 +22,7 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
   template: `
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="tg-h">
       <h2 id="tg-h">Published processing time</h2>
-      <p class="muted">The Dokyu and Tulong overviews measure this {{ kind() === 'tulong' ? 'program' : 'service' }} against it. Working days, Monday to Friday; holidays aren't stored. Leave it blank for none.</p>
+      <p class="muted">Working days, Monday to Friday. Leave it blank for none.</p>
       @if (pd(); as p) {
         <div class="wrap row">
           <label class="field">Processing time (working days)<input type="number" min="0" max="365" step="1" inputmode="numeric" [value]="days()" (input)="days.set($any($event.target).value)" /></label>
@@ -34,7 +34,7 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
 
       @if (kind() === 'tulong') {
         <h2 id="bd-h">Budget</h2>
-        <p class="muted">Optional. Shown on the Tulong overview as the budget, the cash released in its period and what remains. Set-aside amounts aren't stored.</p>
+        <p class="muted">Optional. Shown on the Tulong overview as the budget, the cash released in its period and what remains.</p>
         @if (budgets(); as list) {
           @if (!list.length) { <p>No budget entered for this program.</p> }
           <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}@if (b.note) { · Note: {{ b.note }} } <button type="button" class="btn small danger" [disabled]="busy()" (click)="toRemove.set(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>

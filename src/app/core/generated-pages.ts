@@ -13,7 +13,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Joined", key: "joined", type: "muted" }, { head: "Requests", key: "req", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Perlita Quiambao', 'Matanglad', 'Mar 2024', 4, 'Verified'], ['Nicanor Sarmiento', 'Tawad', 'Sep 2026', 0, 'Unverified'], ['Anacleto Dimaculangan', 'Bacolod', 'Apr 2024', 1, 'Rejected'], ['Sample Resident 04', 'Poblacion East', 'Jan 2025', 3, 'Verified'], ['Sample Resident 05', 'Jamorawon', 'Feb 2025', 2, 'Verified'], ['Sample Resident 06', 'Bangad', 'Sep 2026', 0, 'Unverified'], ['Sample Resident 07', 'Jamorawon', 'Jun 2025', 5, 'Verified'], ['Sample Resident 08', 'Tawad', 'Aug 2026', 1, 'Verified'], ['Sample Resident 09', 'Bacolod', 'Jul 2025', 2, 'Verified'], ['Sample Resident 14', 'Poblacion West', 'Feb 2023', 1, 'Verified'], ['Sample Resident 15', 'Bacolod', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 16', 'Poblacion East', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 17', 'Jamorawon', 'Oct 2026', 0, 'Unverified'], ['Sample Resident 18', 'Matanglad', 'Oct 2026', 0, 'Unverified']],
-    side: { title: "By status", items: [['Verified', '10,103', 97], ['Unverified', '256', 3], ['Rejected', '6', 1]], note: "A barangay-scoped admin sees only residents of their barangays." },
+    side: { title: "By status", items: [['Verified', '10,103', 97], ['Unverified', '256', 3], ['Rejected', '6', 1]] },
     note: "", action: "Export list", rowAction: "Open",
   },
   {
@@ -44,7 +44,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "ID type", key: "type", type: "bold" }, { head: "Agency", key: "agency", type: "text" }, { head: "Added by residents", key: "count", type: "bar" }, { head: "Shown as", key: "status", type: "pill" }],
     hasPct: true,
     rows: [['PhilSys', 'PSA', '1,480', 'Not verified', 100], ['PhilHealth', 'PhilHealth', '960', 'Not verified', 65], ["Voter's", 'COMELEC', '720', 'Not verified', 49], ["Driver's License", 'LTO', '510', 'Not verified', 34], ['Senior Citizen', 'OSCA', '450', 'Not verified', 30], ['TIN', 'BIR', '380', 'Not verified', 26], ['SSS', 'SSS', '340', 'Not verified', 23], ['Pag-IBIG', 'HDMF', '300', 'Not verified', 20], ['UMID', 'SSS / GSIS', '260', 'Not verified', 18], ['Postal', 'PHLPost', '220', 'Not verified', 15], ['PRC', 'PRC', '180', 'Not verified', 12], ['Passport', 'DFA', '140', 'Not verified', 9], ['PWD', 'LGU', '110', 'Not verified', 7], ['NBI Clearance', 'NBI', '90', 'Not verified', 6]],
-    note: "Counts are samples. The cards in the app carry a DEMO mark and no seals or security features.", action: "", rowAction: "Open",
+    note: "", action: "", rowAction: "Open",
   },
   {
     tab: "id", sub: "QR scan log",
@@ -54,7 +54,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "ID number", key: "no", type: "text" }, { head: "Checked at", key: "where", type: "text" }, { head: "Time", key: "when", type: "muted" }, { head: "Result", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Perlita Quiambao', 'MM-RES-2024-9002', 'MSWDO counter', '10:41', 'Valid'], ['Sample Resident 04', 'MM-RES-2025-0117', 'Brgy. Poblacion East hall', '10:12', 'Valid'], ['Sample Resident 08', 'MM-RES-2025-0412', 'Civil Registrar', '09:50', 'Suspended'], ['Sample Resident 07', 'MM-RES-2025-0388', 'Brgy. Jamorawon hall', '09:22', 'Valid'], ['Sample Resident 14', 'MM-RES-2023-0041', "Treasurer's Office", '08:47', 'Expired'], ['Sample Resident 05', 'MM-RES-2025-0241', 'Brgy. Jamorawon hall', '08:15', 'Valid']],
-    note: "In this demo the QR reads as plain text marked not valid. A live system would check a signed code against the municipal record.", action: "", rowAction: "Open",
+    note: "", action: "", rowAction: "Open",
   },
   {
     tab: "dokyu", sub: "Services catalogue",
@@ -144,7 +144,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Centre", key: "centre", type: "bold" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Capacity", key: "cap", type: "text" }, { head: "Occupied", key: "occ", type: "bar" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
     rows: [['Tawad covered court', 'Tawad', 150, '40%', 'Open', 40], ['Milagros Municipal Covered Court', 'Bacolod', 400, '25%', 'Open', 25], ['San Carlos covered court', 'San Carlos', 200, '0%', 'Standby', 0], ['Calumpang multipurpose hall', 'Calumpang', 120, '0%', 'Standby', 0], ['Capaculan barangay hall', 'Capaculan', 80, '100%', 'Full', 100]],
-    note: "Sample list. The official list from MDRRMO is still needed.", action: "Add a centre", rowAction: "Update",
+    note: "Sample list.", action: "Add a centre", rowAction: "Update",
   },
   {
     tab: "sakuna", sub: "Advisories & alerts",
@@ -154,19 +154,19 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Advisory", key: "title", type: "bold" }, { head: "Sent to", key: "aud", type: "text" }, { head: "When", key: "when", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Sample: heavy rainfall warning', 'Whole LGU', 'Draft', 'Draft'], ['Sample: coastal barangays, strong waves', 'Magsalangi, Tawad, Bara', '12 Sep 2026', 'Sent'], ['Sample: class suspension', 'Whole LGU', '3 Sep 2026', 'Sent'], ['Sample: flood watch', 'Tawad, Calumpang', '21 Aug 2026', 'Sent']],
-    side: { title: "Before sending", items: [['Who can send', 'MDRRMO and Super Admin'], ['Audience', 'Whole LGU or barangays'], ['Mutable by residents', 'No']], note: "Every advisory is written to the audit log with its sender." },
+    side: { title: "Before sending", items: [['Who can send', 'MDRRMO and Super Admin'], ['Audience', 'Whole LGU or barangays'], ['Mutable by residents', 'No']] },
     note: "", action: "New advisory", rowAction: "Open",
     form: [{ key: "body", label: "Message residents will read", type: "textarea" }],
   },
   {
     tab: "pay", sub: "Payment methods",
-    desc: "The ways a resident can pay for a request in the app. In the demo no payment provider is called.",
+    desc: "The ways a resident can pay for a request in the app.",
     stats: [['Methods offered', '3', 'card', 'blue'], ['Online', '2', 'send', 'green'], ['At the counter', '1', 'building', 'gold'], ['Payment provider', 'None yet', 'alert', 'slate']],
     title: "Methods", hint: "",
     cols: [{ head: "Method", key: "method", type: "bold" }, { head: "How it works", key: "how", type: "text" }, { head: "Share of payments", key: "share", type: "bar" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
     rows: [['GCash', 'Resident pays in the GCash app', '58%', 'Active', 58], ['Maya', 'Resident pays in the Maya app', '24%', 'Active', 24], ['Onsite', 'Resident pays at the office counter', '18%', 'Active', 18]],
-    note: "Connecting GCash or Maya needs a merchant account, which only the LGU can open.", action: "", rowAction: "Edit",
+    note: "", action: "", rowAction: "Edit",
   },
   {
     tab: "pay", sub: "Reconciliation",
@@ -206,7 +206,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Screen", key: "n", type: "bold" }, { head: "First line", key: "a", type: "text" }, { head: "Second line, in blue", key: "b", type: "text" }, { head: "Photo", key: "photo", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['1', 'One Town. One Heart.', 'One Milagros.', 'Poblacion boulevard aerial', 'Live'], ['2', 'Serbisyo sa isang tap.', 'Pwede na sa Milagros.', 'Municipal Government Center', 'Live'], ['3', 'Urupod kita mabangon.', 'Together, we rise.', 'Magsalangi coast at sunset', 'Live']],
-    note: "On small phones the text under the headline is cut off. This is a known open item in the app.", action: "", rowAction: "Edit",
+    note: "", action: "", rowAction: "Edit",
   },
   {
     tab: "content", sub: "App text & labels",
@@ -226,7 +226,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Template", key: "name", type: "bold" }, { head: "Sent when", key: "when", type: "text" }, { head: "Message", key: "msg", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Verification approved', 'A resident is verified', 'You are now a verified resident of Milagros.', 'Active'], ['Verification rejected', 'A verification is rejected', 'We could not verify your account. See the reason.', 'Active'], ['Request received', 'A request is submitted', 'We received your request.', 'Active'], ['Requirements needed', 'Status is Under Review', 'Please attach the missing document.', 'Active'], ['Mark to Release', 'Status is Mark to Release', 'Your document is ready for pickup.', 'Active'], ['Event reminder', 'An Interested event is near', 'Your event is coming up.', 'Active']],
-    note: "Six of the twelve are shown. Wording is sample text.", action: "", rowAction: "Edit",
+    note: "Wording is sample text.", action: "", rowAction: "Edit",
   },
   {
     tab: "notif", sub: "Delivery log",
@@ -236,7 +236,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Message", key: "msg", type: "bold" }, { head: "Audience", key: "aud", type: "text" }, { head: "Sent", key: "when", type: "muted" }, { head: "Delivered", key: "del", type: "bar" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
     rows: [['Fiesta Bazaar is now open', 'Whole LGU', 'Today 08:00', '98%', 'Delivered', 98], ['Coastal Cleanup this Saturday', 'Magsalangi, Tawad', 'Yesterday', '96%', 'Delivered', 96], ['Mark to Release', '11 residents', 'Yesterday', '100%', 'Delivered', 100], ['Palit Basura schedule', 'Whole LGU', '1 Oct', '97%', 'Delivered', 97], ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow 07:00', 'Not sent yet', 'Scheduled', 0]],
-    note: "For now, notifications are samples only. Phone alerts need a messaging service, which is not set up yet.", action: "", rowAction: "Open",
+    note: "Notifications here are samples.", action: "", rowAction: "Open",
   },
   {
     tab: "dir", sub: "Office hours",
@@ -257,7 +257,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Hall", key: "hall", type: "bold" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Population 2020", key: "pop", type: "bar" }, { head: "Portal staff", key: "staff", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: true,
     rows: BRGY.map(([n, p]) => ['Barangay ' + n + ' hall', n, p.toLocaleString('en-PH'), p > 3000 ? 2 : 1, 'In the app', Math.round(p / 50.33)]),
-    note: "The LGU publishes no per-barangay phone numbers, so the app shows the LGU main line for each hall. Staff counts are samples.", action: "", rowAction: "Edit",
+    note: "Staff counts are samples.", action: "", rowAction: "Edit",
   },
   {
     tab: "support", sub: "Help & FAQ",
@@ -277,7 +277,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Request", key: "type", type: "text" }, { head: "Received", key: "when", type: "muted" }, { head: "Handled by", key: "by", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Sample Resident 16', 'Delete my account and data', '2 days ago', 'Unassigned', 'Pending Review'], ['Sample Resident 17', 'Copy of my data', '1 week ago', 'Super Admin', 'Released'], ['Sample Resident 18', 'Correct my birthday', '2 weeks ago', 'MCR Staff 1', 'Released'], ['Sample Resident 14', 'Delete my account and data', '3 weeks ago', 'Super Admin', 'Released']],
-    note: "The LGU needs a Data Protection Officer to own these requests. None is named yet.", action: "", rowAction: "Open",
+    note: "", action: "", rowAction: "Open",
   },
   {
     tab: "access", sub: "Roles",
@@ -287,7 +287,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Role", key: "role", type: "bold" }, { head: "Default scope", key: "scope", type: "text" }, { head: "What it opens", key: "opens", type: "muted" }, { head: "Tabs", key: "tabs", type: "bar" }, { head: "People", key: "people", type: "text" }],
     hasPct: true,
     rows: [['Super Admin', 'Whole LGU', 'Everything', '14 of 14', 1, 100], ['Office staff (MSWDO, MCR, MDRRMO, MHO, Treasurer)', 'Whole LGU or barangays', 'Their office’s services and the residents they serve', '2 to 3 of 14', 9, 21], ['Barangay staff', 'Own barangay', 'Residents, barangay Dokyu services, incident reports', '3 of 14', 36, 21], ['Content editor', 'Whole LGU', 'Balita & Events, App content', '2 of 14', 2, 14], ['View-only', 'Whole LGU', 'Every tab except Access control, view only', '13 of 14', 1, 93]],
-    note: "Access is always granted tab by tab. A role only pre-fills the choices.", action: "New role", rowAction: "Edit",
+    note: "", action: "New role", rowAction: "Edit",
   },
   {
     tab: "access", sub: "Scopes",
@@ -297,7 +297,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Barangay", key: "barangay", type: "bold" }, { head: "Population 2020", key: "pop", type: "bar" }, { head: "Scoped staff", key: "staff", type: "text" }, { head: "Coverage", key: "status", type: "pill" }],
     hasPct: true,
     rows: BRGY.map(([n, p]) => [n, p.toLocaleString('en-PH'), p > 3000 ? 2 : 1, 'Active', Math.round(p / 50.33)]),
-    side: { title: "LGU-wide tabs", items: [['App content', 'Whole LGU only'], ['Balita & Events', 'Whole LGU only'], ['Directory', 'Whole LGU only'], ['Access control', 'Whole LGU only'], ['System settings', 'Whole LGU only']], note: "These tabs hold no barangay data, so a barangay scope does not narrow them." },
+    side: { title: "LGU-wide tabs", items: [['App content', 'Whole LGU only'], ['Balita & Events', 'Whole LGU only'], ['Directory', 'Whole LGU only'], ['Access control', 'Whole LGU only'], ['System settings', 'Whole LGU only']] },
     note: "", action: "", rowAction: "Open",
   },
   {
@@ -318,7 +318,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Label", key: "status", type: "pill" }, { head: "Meaning", key: "meaning", type: "text" }, { head: "Who sets it", key: "who", type: "muted" }],
     hasPct: false,
     rows: [['Draft', 'Started by the resident, not sent', 'Resident'], ['Submitted', 'Sent and waiting to be opened', 'App'], ['Pending Review', 'Waiting for staff to look at it', 'App'], ['Under Verification', 'Being checked by staff', 'Staff'], ['Assigned', 'Given to a staff member', 'Staff'], ['Processing', 'Being prepared', 'Staff'], ['Waiting Requirements', 'Resident must add something', 'Staff'], ['Under Review', 'A requirement was flagged; the resident must fix it', 'Staff'], ['Resubmitted', 'Resident sent the fix', 'App'], ['Approved', 'Accepted by the office', 'Staff'], ['Rejected', 'Not accepted, with a reason and what to do next', 'Staff'], ['Mark to Release', 'Ready to be picked up or released', 'Staff'], ['Released', 'Handed to the resident', 'Staff'], ['Completed', 'Closed with nothing left to do', 'App'], ['Cancelled', 'Withdrawn by the resident', 'Resident'], ['Archived', 'Kept for the record only', 'App'], ['Verified', 'Account status: a verified resident', 'Staff'], ['Unverified', 'Account status: not yet verified', 'App']],
-    note: "New labels cannot be invented here; the app checks this list.", action: "", rowAction: "",
+    note: "", action: "", rowAction: "",
   },
   {
     tab: "settings", sub: "Data retention",
@@ -328,7 +328,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Record", key: "rec", type: "bold" }, { head: "Holds", key: "holds", type: "muted" }, { head: "Kept for", key: "keep", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Resident profiles', 'Name, address, birthday, contact', 'Not decided', 'To be set'], ['Verification documents', 'ID photos and selfies', 'Not decided', 'To be set'], ['Document requests', 'Requests and attachments', 'Not decided', 'To be set'], ['Assistance applications', 'Applications and supporting papers', 'Not decided', 'To be set'], ['Incident reports', 'Reports and locations', 'Not decided', 'To be set'], ['Payments', 'Transactions and receipts', 'Not decided', 'To be set'], ['Audit log', 'Who changed what', 'Not decided', 'To be set']],
-    note: "I have not suggested periods. The LGU and its Data Protection Officer must determine them.", action: "", rowAction: "Set",
+    note: "", action: "", rowAction: "Set",
   },
   {
     tab: "dash", sub: "My work queue",
@@ -348,7 +348,6 @@ export const GENERATED_PAGES: PageConfig[] = [
     cols: [{ head: "Report", key: "name", type: "bold" }, { head: "Covers", key: "covers", type: "text" }, { head: "Period", key: "period", type: "muted" }, { head: "Format", key: "fmt", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
     rows: [['Residents by barangay', 'Sign-ups and verifications', 'Monthly', 'CSV', 'Scheduled'], ['Dokyu requests', 'Requests by service and status', 'Monthly', 'CSV', 'Scheduled'], ['Tulong applications', 'Applications by program', 'Monthly', 'CSV', 'Draft'], ['Incident reports', 'Reports by type and barangay', 'Monthly', 'CSV', 'Draft'], ['Payments', 'Collections by method', 'Monthly', 'CSV', 'Draft'], ['Admin activity', 'Audit log summary', 'Monthly', 'CSV', 'Draft']],
-    side: { title: "Exports respect access", items: [['Barangay staff', 'Own barangay only'], ['Office staff', 'Their services only'], ['Super Admin', 'Everything']], note: "A report never includes data its reader cannot open in the portal." },
     note: "", action: "New report", rowAction: "Download",
   },
 ];

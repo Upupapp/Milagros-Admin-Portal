@@ -7,7 +7,7 @@ import { pageFor } from '../../core/pages';
 import { ServiceRow, ServicesApi } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { DOKYU_PUBLISH_RULE, dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
+import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { LIST_STYLES, ListState } from './live-bits';
 
 /** What the catalogue calls each server status (residents see Open or Closed in the app). */
@@ -58,7 +58,6 @@ export const SERVICE_STATUS: Record<string, [string, string]> = {
         </div>
       }
       @if (kind() === 'dokyu') {
-        @if (!isAdmin() && items().length) { <p class="muted">Only the Super Admin can add a Dokyu service, copy one or switch one back on. {{ publishRule }}</p> }
       } @else if (!canAdd() && items().length) { <p class="muted">Adding a {{ kind() === 'tulong' ? 'program' : 'service' }} needs the Approve action on something in {{ tab().label }}.</p> }
     </section>
     @if (kind() === 'dokyu' && off().length) {
@@ -100,7 +99,6 @@ export class LiveServicesCatalogue {
   protected readonly desc = computed(() => pageFor(this.kind(), this.sub())?.desc ?? 'What residents can request in the app.');
   protected readonly statuses = this.kind() === 'dokyu' ? ['All', 'Open', 'Paused', 'Draft', 'Switched off'] : ['All', 'Open', 'Paused', 'Draft', 'Archived'];
   protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
-  protected readonly publishRule = DOKYU_PUBLISH_RULE;
   protected readonly status = signal('All');
   protected readonly q = signal('');
   protected readonly items = signal<ServiceRow[]>([]);

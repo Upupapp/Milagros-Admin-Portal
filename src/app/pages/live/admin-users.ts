@@ -49,7 +49,7 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <div class="split">
       <section class="card" aria-labelledby="au-h">
-        <div class="head"><h2 id="au-h">Admin users</h2><span class="muted">{{ items().length }}{{ next() ? '+' : '' }} {{ items().length === 1 ? 'person' : 'people' }}</span></div>
+        <div class="head"><h2 id="au-h" class="sr-only">Admin users</h2><span class="muted">{{ items().length }}{{ next() ? '+' : '' }} {{ items().length === 1 ? 'person' : 'people' }}</span></div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="admin users" empty="No admin users yet." (retry)="load()" />
         @if (items().length) {
           <div class="tablewrap"><table>

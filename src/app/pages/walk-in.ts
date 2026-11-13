@@ -24,7 +24,7 @@ import { Icon } from '../core/ui';
         <span class="chip"><app-icon [name]="tab()!.icon" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>New walk-in request: {{ d.name }}</h1>
-          <p>For a resident at the counter. It joins the queue like a request from the app.</p>
+          <p>For a resident at the counter.</p>
         </div>
         <a class="btn" [routerLink]="['/services', d.key]">Cancel</a>
       </section>

@@ -135,10 +135,10 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(fa.db['privacy'][0].status).toBe('Under Verification');
   });
 
-  it('shows barangays read-only with the note', async () => {
+  it('shows barangays read-only, without the reference-data note (FE-16)', async () => {
     const { body, settle, text } = await open('sa', '/settings/barangays');
     await settle(() => text().includes('Tawad'));
-    expect(text()).toContain('fixed reference data');
+    expect(text()).not.toContain('fixed reference data');
     expect(Array.from(body.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Edit')).toBe(false);
   });
 });

@@ -76,6 +76,12 @@ Buttons, pills and avatars are fully round, as in the mobile app.
    Tables show 10 rows a page.
 3. **Steppers for tasks with several parts**, one part per step, with Back and Next and a summary at the end.
 4. **Do not clutter.** One purpose per page; secondary detail goes in a side panel or its own page.
+5. **No breadcrumbs, no dev notes** (owner, 13 Nov 2026, FE-16). The top bar has no breadcrumb trail and a page has no
+   trail above its H1; a back link that navigates ("‹ Applications") is a control and stays. Do not add text that explains
+   how the system works inside, the access model, refresh timing, time zones or where data comes from for testers. Keep
+   sample-data notices, errors, empty states, status lines, field hints and rules staff must follow before acting.
+6. **Name once.** A page shows its name once, in its H1. A list card under it does not repeat it visibly (keep the H2 as
+   `sr-only` for screen readers). The Dashboard has no sub-pill row; its pages are listed under it in the sidebar.
 
 ## Shared pieces
 

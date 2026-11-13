@@ -66,8 +66,9 @@ export interface BannerFigure { value: string; label: string; tone?: 'danger' | 
     }
 
     <ng-content select="[afterBanner]" />
-    <!-- Sakuna's sections are the shell's group tabs (Sakuna v2), so its pages do not repeat a row of sub-pills. -->
-    @if (tab().key !== 'sakuna' && !board()) {
+    <!-- Sakuna's sections are the shell's group tabs (Sakuna v2), so its pages do not repeat a row of sub-pills.
+         FE-16 (owner): nor does the Dashboard; its pages are listed under it in the sidebar. -->
+    @if (tab().key !== 'sakuna' && tab().key !== 'dashboard' && !board()) {
     <nav class="subtabs" [attr.aria-label]="tab().label + ' sub functions'">
       <!-- Q-55: "Overview" first on the sections that have one (display only; core/nav.ts is unchanged). -->
       @if (overview()) {

@@ -67,8 +67,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
         : [],
     links: [{ label: 'Send an advisory', path: '/sakuna/advisories-and-alerts' }, { label: 'Evacuation centres', path: '/sakuna/evacuation-centres' }],
     first: (g) => 'Reported in the app, ' + g('when'),
-    note: 'The resident sees each status change in the app. For anything life-threatening they are told to call 911.',
-  },
+      },
   'sakuna/evacuation-centres': {
     id: 'centre', noun: 'Evacuation centre', icon: 'home',
     title: (g) => g('centre'), subtitle: (g) => 'Brgy. ' + g('barangay') + ' · room for ' + g('cap') + ' people · ' + g('occ') + ' occupied',
@@ -82,7 +81,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     },
     links: [{ label: 'Incident reports', path: '/sakuna/incident-reports' }],
     first: () => 'Listed as an evacuation centre',
-    note: 'Sample list. The official list from MDRRMO is still needed.',
+    note: 'Sample list.',
   },
   'sakuna/advisories-and-alerts': {
     id: 'title', noun: 'Advisory', icon: 'megaphone',
@@ -92,7 +91,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     steps: (s) => s === 'Draft' ? [{ label: 'Send it now', to: 'Sent', action: 'Publish', also: { when: 'Just now' }, ask: { label: 'Type SEND to confirm', min: 4, placeholder: 'SEND' }, says: () => 'Sent to residents' }] : [],
     links: [{ label: 'Delivery log', path: '/notifications/delivery-log' }],
     first: () => 'Written as a draft',
-    note: 'Every advisory is written to the audit log with its sender. A sent advisory cannot be taken back.',
+    note: 'A sent advisory cannot be taken back.',
   },
   'payments/transactions': {
     id: 'ref', noun: 'Payment', icon: 'peso',
@@ -106,7 +105,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
         : [],
     links: [{ label: 'Reconciliation', path: '/payments/reconciliation' }],
     first: () => 'Payment started by the resident',
-    note: "Sample fees. Nothing is charged or refunded for real: the LGU has no payment provider set up yet. Only Dokyu requests are paid for.",
+    note: "Sample fees. Only Dokyu requests are paid for.",
   },
   'payments/reconciliation': {
     id: 'day', noun: 'Reconciliation', icon: 'check',
@@ -141,7 +140,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
         : [],
     resident: (g) => g('name'), request: (g) => ['tulong', refOf(g('program'))],
     first: () => 'Application approved',
-    note: 'Residents never pay for Tulong. Amounts are set by each program and are not shown in this demo.',
+    note: 'Residents never pay for Tulong. Amounts are set by each program and are not shown in this sample.',
   },
   'notifications/delivery-log': {
     id: 'msg', noun: 'Delivery', icon: 'send',
@@ -150,7 +149,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     steps: () => [],
     links: [{ label: 'Broadcasts', path: '/notifications/broadcasts' }, { label: 'Templates', path: '/notifications/templates' }],
     first: (g) => (g('status') === 'Scheduled' ? 'Scheduled for ' : 'Sent ') + g('when'),
-    note: 'For now, notifications are samples only. Phone alerts need a messaging service, which is not set up yet.',
+    note: 'Notifications here are samples.',
   },
   'support/problem-reports': {
     id: 'name', noun: 'Problem report', icon: 'help',
@@ -179,7 +178,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     resident: (g) => g('name'),
     links: [{ label: 'Data retention', path: '/settings/data-retention' }],
     first: (g) => 'Requested by the resident, ' + g('when'),
-    note: 'Requests under the Data Privacy Act of 2012 (RA 10173). The LGU needs a Data Protection Officer to own these; none is named yet.',
+    note: 'Requests under the Data Privacy Act of 2012 (RA 10173).',
   },
 };
 

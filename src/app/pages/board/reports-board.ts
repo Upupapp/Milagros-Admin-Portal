@@ -58,7 +58,7 @@ interface Line { icon: string; tone: string; title: string; sub: string }
           } @else if (!busy()) { <p class="bempty">The server reported no missing figures.</p> }
         </section>
       </div>
-      <p class="bnote">Figures are the Sakuna analytics for the last 90 days; the totals match the Sakuna overview. Frozen reports never change after their cutoff.</p>
+      <p class="bnote">Figures cover the last 90 days.</p>
     } @else {
       <p class="bempty">This page needs Reports &amp; executive access. Ask an administrator for it.</p>
     }

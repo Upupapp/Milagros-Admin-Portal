@@ -41,7 +41,6 @@ const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila'
             <li class="arrow" aria-hidden="true"><app-icon name="chevron" [size]="16" /></li>
             <li class="st4"><span class="n">2</span><span class="fl">Released this week</span><b>{{ r.releases_in_range }}</b></li>
           </ol>
-          <p class="bnote">Approval and packing are not recorded as separate steps yet.</p>
         } @else if (!busy()) { <p class="bempty">Relief figures are not available to you.</p> }
       </section>
       <div class="bsplit">
@@ -59,7 +58,6 @@ const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila'
           } @else if (!busy()) {
             <p class="bempty">{{ !inv() ? 'Stock recording is not available yet.' : !inv()!.capabilities.view_inventory ? 'Stock levels are not in your access.' : 'No stock batches are recorded yet.' }}</p>
           }
-          <p class="bnote">How many days the stock lasts needs daily use per item, which is not recorded yet.</p>
         </section>
         <aside class="bcard bpanel rise d3" aria-labelledby="rl-h">
           <div class="bhead"><h2 id="rl-h">Below the low-stock line</h2>@if (stock(); as s) { <span class="bnote">{{ s.low_stock_lots }} of {{ s.lots }} batches</span> }</div>
@@ -75,7 +73,7 @@ const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila'
           } @else if (!busy()) { <p class="bempty">Stock figures are not available to you.</p> }
         </aside>
       </div>
-      <p class="bnote">Relief stock is test data until the LGU confirms the stock records. Low-stock lines are set per item.</p>
+      <p class="bnote">Relief stock is test data until the LGU confirms the stock records.</p>
     } @else {
       <p class="bempty">This page needs Relief &amp; logistics access. Ask an administrator for it.</p>
     }

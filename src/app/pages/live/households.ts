@@ -26,7 +26,7 @@ const LIMIT = 20;
     </div>
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="hh-h" [attr.aria-busy]="list.loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-        <h2 id="hh-h">Households</h2>
+        <h2 id="hh-h" class="sr-only">Households</h2>
         <span class="muted">{{ shown() }}</span>
       </div>
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="households" [empty]="emptyText()" (retry)="list.retry()" />
@@ -50,7 +50,6 @@ const LIMIT = 20;
         </div>
       }
       <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of households" (prev)="list.prev()" (next)="list.next()" />
-      <p class="muted">Residents keep their household details in the app. Staff with Edit on Households can correct them on the household page.</p>
     </section>
   `,
   styles: LIST_STYLES,

@@ -367,9 +367,9 @@ describe('a request from the app', () => {
     await t.settle(200);
     expect(t.router.url).toMatch(/^\/requests\/dokyu\/DOK-/);
     expect(text(t.q('.banner')[0])).toContain('filed in the mobile app');
-    const crumb = t.harness.routeNativeElement!.ownerDocument.body.querySelector('header')!.textContent!;
-    expect(crumb).toContain('Dokyu');
-    expect(crumb).toContain('Request queue');
+    const doc = t.harness.routeNativeElement!.ownerDocument.body;
+    expect(doc.querySelector('nav.side a.tab.active')!.textContent!.trim()).toBe('Dokyu');
+    expect(doc.querySelector('nav.side ul a.active')!.textContent!.trim()).toBe('Request queue');
 
     // Rejecting needs a reason the resident will read, as in the app.
     // FE-13: the suggested reason has a [placeholder] to complete, so it cannot be sent as it is.

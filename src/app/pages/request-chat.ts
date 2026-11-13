@@ -190,7 +190,7 @@ export class ChatPhotoView {
                 <span class="muted count" [class.over]="draft().length > BODY_MAX">{{ draft().trim().length }} / {{ BODY_MAX }}</span>
                 <button type="button" class="btn primary" [disabled]="!ready() || uploading()" (click)="send()"><app-icon name="send" [size]="16" />{{ uploading() ? 'Uploading…' : 'Send' }}</button>
               </div>
-              <p class="muted">The resident sees your role, not your name. A photo sent in the chat is not a submitted requirement: a requirement is replaced only through Replace on the request in the app. Do not send full ID numbers.</p>
+              <p class="muted">Do not send full ID numbers. A photo here does not replace a requirement.</p>
             </div>
           } @else {
             <p class="muted">You can read this chat. Replying needs the Process, Approve or Release action on {{ item() }}, which your access does not include, or the service is one the municipal office handles.</p>

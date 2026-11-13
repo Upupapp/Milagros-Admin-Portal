@@ -69,7 +69,7 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Incident reports',
     cols: [{ head: 'Report', key: 'title', type: 'bold' }, { head: 'Reference', key: 'ref', type: 'muted' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Where', key: 'place', type: 'text' }, { head: 'When', key: 'when', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],
     rows: [['Flooding', 'SAMPLE-INC-0007', 'Tawad', 'Near the covered court, Purok 3', 'Today, 3:58 AM', 'New'], ['Medical emergency', 'SAMPLE-INC-0005', 'Calumpang', 'Purok 2', 'Mon 21 Sep', 'Acknowledged'], ['Road accident', 'SAMPLE-INC-0002', 'Poblacion East', 'Milagros Boulevard', '10 Sep 2026', 'Closed']],
-    side: { title: 'Hotlines in the app', items: [['National emergency', '911'], ['MDRRMO Milagros', 'From the LGU page'], ['LGU main line', 'From the LGU page']], note: 'Only numbers the LGU publishes are shown to residents.' },
+    side: { title: 'Hotlines in the app', items: [['National emergency', '911'], ['MDRRMO Milagros', 'From the LGU page'], ['LGU main line', 'From the LGU page']] },
     action: 'Send advisory', queue: { id: 'ref' },
   },
   {
@@ -134,7 +134,7 @@ const MAIN_PAGES: PageConfig[] = [
   },
   {
     tab: 'directory', sub: 'Offices & heads',
-    desc: 'The offices residents can look up in the app. Names come from the LGU website; office logos and portraits appear once the LGU sends its official files.',
+    desc: 'The offices residents can look up in the app. Names come from the LGU website.',
     stats: [['Offices listed', '8', 'building', 'blue'], ['Barangay halls', '27', 'pin', 'green'], ['Office hours', 'Mon to Thu', 'clock', 'gold'], ['Open', '7 AM to 6 PM', 'calendar', 'slate']],
     cards: [
       { placeholder: 'office', tag: 'Executive', title: "Mayor's Office", lines: ['Hon. Natividad Isabel R. Magbalon', 'Municipal Mayor'] },
@@ -150,7 +150,7 @@ const MAIN_PAGES: PageConfig[] = [
   },
   {
     tab: 'directory', sub: 'Elected officials',
-    desc: 'The officials shown in the app directory. Names are taken from the LGU website; portraits appear once the LGU sends its official files.',
+    desc: 'The officials shown in the app directory. Names are taken from the LGU website.',
     stats: [['Executive', 'Mayor', 'building', 'blue'], ['Legislative', 'Vice Mayor and SB', 'users', 'gold'], ['Portraits', 'Awaiting LGU files', 'image', 'green'], ['Source', 'LGU website', 'check', 'slate']],
     cards: [
       { placeholder: 'person', tag: 'Executive', title: 'Hon. Natividad Isabel R. Magbalon', lines: ['Municipal Mayor', "Mayor's Office"] },
@@ -185,7 +185,7 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Names and colours',
     cols: [{ head: 'Setting', key: 'k', type: 'bold' }, { head: 'Value', key: 'v', type: 'text' }, { head: 'Used for', key: 'use', type: 'muted' }],
     rows: [['Launcher name', 'Milagros', 'Under the app icon'], ['Product name', 'Milagros, Masbate Mobile', 'Store listing and About'], ['Brand line', 'Munisipalidad ng Milagros, Masbate', 'Welcome screens'], ['Greeting', 'Hamos sa Milagros!', 'Home banner and posters'], ['Seal green', '#347800', 'Buttons, links, the current tab'], ['Deep green', '#245500', 'Banners and the ID card'], ['Gold', '#FF9F16', 'Highlights and accents'], ['Page', '#F4F6FA', 'Page background']],
-    note: 'The seal comes from the LGU website. Confirm with the LGU before any public release.', rowAction: 'Edit',
+    note: 'The seal comes from the LGU website.', rowAction: 'Edit',
   },
 ];
 

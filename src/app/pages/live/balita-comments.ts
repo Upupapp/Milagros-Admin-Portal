@@ -57,7 +57,7 @@ const PAGE = 20;
           }
         }
       }
-      <p class="muted">{{ canPublish() ? 'Hiding a comment needs Publish access; residents see “Hidden by the LGU”.' : 'Hiding a comment needs Publish access.' }}</p>
+      @if (canPublish()) { <p class="muted">Residents see “Hidden by the LGU” in place of a hidden comment.</p> }
       @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
     </section>
     @if (hiding(); as c) {

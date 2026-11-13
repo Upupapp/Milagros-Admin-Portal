@@ -35,7 +35,7 @@ describe('ReliefIntakesPage',()=>{
 
  it('says why nothing loads without an API connection or without the actual authorized account',async()=>{
   const local=await setup({mode:'local'});
-  expect(local.init).not.toHaveBeenCalled();expect(local.render()).toContain('Submitted-need assessment is unavailable in this environment.');
+  expect(local.init).not.toHaveBeenCalled();expect(local.render()).toContain('Submitted-need assessment is unavailable.');
   vi.restoreAllMocks();TestBed.resetTestingModule();
   for(const opts of [{who:person([])},{viewingAs:'other-person'}]){
    const x=await setup(opts);expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Use your own authorized staff account to view submitted needs.');

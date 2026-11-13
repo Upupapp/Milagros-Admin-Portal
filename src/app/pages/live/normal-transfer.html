@@ -1,11 +1,11 @@
 <div class="transfer-page">
   <header class="page-heading">
-    <div><p class="eyebrow">MILAGROS / Recorded evacuation stays</p><h1>Transfer selected family members</h1>
+    <div><h1>Transfer selected family members</h1>
       <p>Reserve a destination, record physical departure, then record receipt at the destination.</p></div>
     <nav aria-label="Transfer navigation"><a [routerLink]="['/sakuna/evacuee-monitoring/family',aggregateId()]">Back to family registry</a><a routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></nav>
   </header>
 
-  @if (!enabled) {<p class="notice" role="status">Transfer records are unavailable in this environment.</p>}
+  @if (!enabled) {<p class="notice" role="status">Transfer records are unavailable.</p>}
   @else if (!canView()) {<p class="notice" role="status">Use your own authorized staff account to view and manage transfer records.</p>}
   @else {
     @if (starting()||model.busy()) {<p role="status" aria-live="polite">Checking current transfer records…</p>}

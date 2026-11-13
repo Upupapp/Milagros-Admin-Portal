@@ -1,4 +1,4 @@
-<header class="page-head"><div><p class="eyebrow">Sakuna · Private administrator intake</p><h1>Upload evacuation-centre profiles</h1></div></header>
+<header class="page-head"><div><h1>Upload evacuation-centre profiles</h1></div></header>
 <nav class="row wrap" aria-label="Centre profiles"><a class="btn" routerLink="/sakuna/centre-profiles">Centre directory</a><a class="btn" routerLink="/sakuna/centre-profiles/profile/new">Add centre individually</a></nav>
 <p class="note warn">Uploads save administrator-reported profiles privately. They do not publish records, verify supplied coordinates, confirm safe admission or establish usable capacity. A material update withdraws any previous public sharing.</p>
 @if(busy()){<p role="status">Working…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}

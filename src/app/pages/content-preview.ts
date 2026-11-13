@@ -62,7 +62,6 @@ import { SampleNotice } from './sample-notice';
             <p class="muted" style="line-height: 1.5">An event shows in the app once it has a date. Residents who tap Interested get a reminder before it.</p>
           }
           <a class="btn" [routerLink]="['/balita', sub()]" [queryParams]="{ q: c.title }">Find it in the list to edit</a>
-          <p class="muted" style="line-height: 1.5">A drawing of the app's layout, not the app itself: fonts and spacing differ a little on a phone.</p>
         </section>
       </div>
     } @else {

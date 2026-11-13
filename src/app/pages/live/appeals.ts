@@ -63,7 +63,6 @@ const SCAN = 200;
             }</tbody>
           </table></div>
         }
-        <p class="muted">A resident whose verification was rejected fixes it in the app and sends it again; it then returns to the Verification queue.</p>
       </section>
     }
   `,

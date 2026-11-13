@@ -85,7 +85,7 @@ describe('E2E1-11 and E2E1-15 in API mode', () => {
     return { harness, body, settle: (ready: () => boolean) => until(ready, () => harness.detectChanges()), text: () => body.textContent!.replace(/\s+/g, ' ') };
   }
 
-  it('E2E1-11: Categories & tags reads the server, adds and hides categories, and says there are no separate tags', async () => {
+  it('E2E1-11: Categories & tags reads the server, adds and hides categories, and says what hiding does', async () => {
     const cats = [{ id: 'c1', key: 'health', name: 'Health', used_for: 'Clinics and health drives', status: 'Active', sort: 1, posts: 2, events: 1 }];
     const t = await open('/balita/categories-and-tags', (c) => {
       if (c.path === '/staff/categories' && c.method === 'GET') return { status: 200, body: { items: cats } };
@@ -94,7 +94,8 @@ describe('E2E1-11 and E2E1-15 in API mode', () => {
     });
     await t.settle(() => t.text().includes('Clinics and health drives'));
     expect(t.text()).not.toContain('Sample data, not live');
-    expect(t.text()).toContain('There are no separate tags.');
+    expect(t.text()).toContain('Hidden categories stay on the posts that have them but are not offered for new ones.');
+    expect(t.text()).not.toContain('There are no separate tags.');
     [...t.body.querySelectorAll<HTMLButtonElement>('main button')].find((b) => b.textContent?.trim() === 'Health')!.click(); t.harness.detectChanges();
     [...t.body.querySelectorAll<HTMLButtonElement>('main button')].find((b) => b.textContent?.trim() === 'Hide')!.click(); t.harness.detectChanges();
     [...t.body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')].find((b) => b.textContent?.trim() === 'Hide')!.click();

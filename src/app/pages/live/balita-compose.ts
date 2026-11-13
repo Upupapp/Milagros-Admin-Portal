@@ -2,7 +2,6 @@ import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inje
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { PageCrumb } from '../../core/page-crumb';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
 import { ContentImages, Fitted, ImageCropper } from '../../core/content-image';
 import { clockTime, manilaToday } from '../../core/overview';
@@ -105,7 +104,7 @@ interface Form { barangay: string; kind: string; category: string; title: string
             <label class="field">Author<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().author" (input)="set({ author: $any($event.target).value })" /></label>
           </div>
           <div class="swrow">
-            <span class="swtext"><b id="bl-cm-l">Allow comments</b><span class="muted" id="bl-cm-d">Residents can comment; staff with Publish can hide a comment.</span></span>
+            <span class="swtext"><b id="bl-cm-l">Allow comments</b><span class="muted" id="bl-cm-d">Residents can comment on the post.</span></span>
             <button type="button" role="switch" class="sw" [class.on]="f().comments" [attr.aria-checked]="f().comments" aria-labelledby="bl-cm-l" aria-describedby="bl-cm-d" [disabled]="readOnly()" (click)="set({ comments: !f().comments })"><span></span></button>
           </div>
         </section>
@@ -175,7 +174,6 @@ interface Form { barangay: string; kind: string; category: string; title: string
             <li><span [class]="'mk ' + c.mark" aria-hidden="true">{{ c.mark === 'ok' ? '✓' : c.mark === 'need' ? '!' : '–' }}</span><span class="sr-only">{{ c.mark === 'ok' ? 'Done' : c.mark === 'need' ? 'Needed' : 'Optional, not added' }}: </span><span class="ct"><b>{{ c.label }}</b><span class="muted">{{ c.detail }}</span></span></li>
           }
         </ul>
-        <p class="muted foot">A close preview of the Milagros app; spacing on a real phone may differ slightly.</p>
       </aside>
     </div>
     }
@@ -263,7 +261,6 @@ export class BalitaCompose {
   private readonly images = inject(ContentImages);
   private readonly cropper = inject(ImageCropper);
   private readonly http = inject(ApiClient);
-  private readonly crumbs = inject(PageCrumb);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly kinds = KINDS;
@@ -321,12 +318,10 @@ export class BalitaCompose {
     void this.load();
     effect(() => { this.me(); untracked(() => { if (!this.id && !this.f().author) this.set({ author: this.me().name }, true); }); });
     effect(() => { if (this.notice()) untracked(() => setTimeout(() => this.noticeEl()?.nativeElement.focus())); });
-    // The shell's last breadcrumb step: "Create post", or the saved post's title.
-    effect(() => { const x = this.post(); this.crumbs.set(this, this.id ? (x ? String(x['title'] ?? '') || 'Untitled' : '') : 'Create post'); });
     // Who a post reaches (BL-04, Write): read again whenever the audience changes.
     effect(() => { const b = this.f().barangay, w = this.canWrite(); untracked(() => void this.readAudience(b, w)); });
     const tick = setInterval(() => this.clock.set(Date.now()), 30000);
-    inject(DestroyRef).onDestroy(() => { this.leaving?.(true); this.crumbs.clear(this); clearInterval(tick); });
+    inject(DestroyRef).onDestroy(() => { this.leaving?.(true); clearInterval(tick); });
   }
 
   private blank(): Form { return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photo: null, comments: true }; }

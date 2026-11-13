@@ -49,7 +49,6 @@ export interface StaffComment {
           </li>
         }
       </ol>
-      @if (!canModerate()) { <p class="muted">Hiding a comment needs Publish on Balita posts.</p> }
     }
     @if (hiding(); as c) {
       <app-confirm-dialog title="Hide comment" confirmLabel="Hide" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="hide(c)" (cancel)="hiding.set(null)">

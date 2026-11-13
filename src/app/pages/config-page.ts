@@ -75,7 +75,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
           <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
             <section class="card stack rise d2" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="t-h">
               <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-                <h2 id="t-h">{{ p.title }}</h2>
+                <h2 id="t-h" [class.sr-only]="p.title === p.sub">{{ p.title }}</h2>
                 <span class="muted">{{ rows().length }} shown · {{ p.hint }}</span>
               </div>
               <div class="scroll-x">

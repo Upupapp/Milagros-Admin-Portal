@@ -1,5 +1,5 @@
 <section class="page stack">
-<header class="stack"><p class="eyebrow">Evacuation centres · configuration</p><h1>Centre configuration review</h1><p class="notice">Sample design exercise · data resets when the page reloads. No live data, official assessment or admission authority.</p></header>
+<header class="stack"><h1>Centre configuration review</h1><p class="notice">Sample design exercise · data resets when the page reloads. No live data, official assessment or admission authority.</p></header>
 @if(!local){<section class="card"><h2>Configuration integration unavailable</h2><p>The live version is not ready yet. Sample configuration is never shown as live data.</p></section>}
 @else if(current();as c){
 <section class="card stack"><div class="heading"><div><h2>{{c.name}}</h2><p>{{c.barangay}} · {{c.id}}</p></div><span class="status">Admission unavailable</span></div><dl class="facts"><div><dt>Configuration version</dt><dd>{{c.version}} · dependencies {{c.dependency_revision}}</dd></div><div><dt>Reported person capacity</dt><dd>{{c.reported_capacity??'Unknown'}}</dd></div><div><dt>Usable capacity / present occupancy / reservations</dt><dd>Unverified / Unknown / Unknown</dd></div><div><dt>Configuration state</dt><dd>{{c.review}} · approving policy unconfigured</dd></div></dl></section>

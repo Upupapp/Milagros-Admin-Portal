@@ -22,7 +22,6 @@ export function switchedOff(s: { status?: string | null; switched_off?: boolean 
  * `can_publish` (QA6-02, BE 1302ee2): a manager with LGU-wide scope publishes changes to an active service's fee,
  * processing time and requirements; changes to its name, office, kind or form need the Super Admin.
  */
-export const DOKYU_PUBLISH_RULE = 'Managers with LGU-wide access may publish changes to the fee, processing time and requirements of an active service. Changes to its name, office, kind or form need the Super Admin.';
 export function dokyuAdmin(me: Person | null | undefined): boolean {
   return !!me?.superAdmin;
 }

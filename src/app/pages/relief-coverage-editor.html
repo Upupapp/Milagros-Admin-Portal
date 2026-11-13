@@ -1,5 +1,5 @@
 @let c=context();
-<header class="heading"><div><p class="eyebrow">Relief · Shared assistance coverage</p><h1>Review the assistance source register</h1><p>Record evidenced history and accountable source review. This register creates no approval, stock movement or physical receipt.</p></div><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})">Refresh coverage sources</button></header>
+<header class="heading"><div><h1>Review the assistance source register</h1><p>Record evidenced history and accountable source review. This register creates no approval, stock movement or physical receipt.</p></div><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})">Refresh coverage sources</button></header>
 @if(error()){<p class="notice bad" role="alert">{{error()}}</p>}
 @if(busy()){<p role="status">Checking the current source register…</p>}
 @if(uncertain();as uuid){<section class="card stack"><h2>Coverage action result unconfirmed</h2><p>Keep this original reference. Saving is paused until its recorded result is verified.</p><code>{{uuid}}</code><button type="button" class="btn" [disabled]="busy()" (click)="action.emit({kind:'recover'})">Check original coverage result</button></section>}

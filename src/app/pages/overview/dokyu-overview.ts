@@ -21,7 +21,7 @@ import { StageStrip } from './stage-strip';
 
 const MIN_N = 5;
 const STAGE_ORDER = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Waiting Requirements', 'Under Review', 'Approved', 'Mark to Release'];
-const WORKING_DAYS = "Working days, Monday to Friday. Holidays aren't stored, so they count as working days.";
+const WORKING_DAYS = 'Working days, Monday to Friday.';
 
 /**
  * Dokyu overview (DB-22, OVERVIEW-SPEC §7.3) from `service-analytics?kind=dokyu`. Each service is measured against
@@ -263,7 +263,7 @@ export class DokyuOverview {
     if (q && within.state === 'not_recorded' && withTime > 0) Object.assign(within, { state: 'ok', say: 'None to measure', sub: 'Nothing reached Mark to Release in this range for a service with a published time · ' + servicesHave(withTime, q.services.length, 'one') });
     return within;
   });
-  protected readonly queueAside = computed(() => { const q = this.q(); return q ? formatCount(q.open) + ' open · stages from the app\'s status list' : ''; });
+  protected readonly queueAside = computed(() => { const q = this.q(); return q ? formatCount(q.open) + ' open' : ''; });
   // GF-03 (D-s1 to D-s3): the board's section cards, each only for a page the person can open.
   protected readonly sections = computed<SectionCard[]>(() => {
     const me = this.access.current(), q = this.q(), p = figuresOf(this.pickup()), out: SectionCard[] = [];

@@ -100,7 +100,6 @@ const STATUSES = ['Submitted', 'Under Verification', 'Under Review', 'Approved',
         }
       </aside>
     </div>
-    <p class="bnote">Times are Asia/Manila. The list shows the requests in your barangays and services.</p>
   `,
   styles: BOARD_STYLES + `
     .walkin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

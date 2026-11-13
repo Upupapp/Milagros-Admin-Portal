@@ -81,7 +81,7 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     // New comments: the three newest visible ones, from the server.
     expect(calls('/staff/comments')[0].search).toBe('?status=Visible&limit=3');
     expect(q('.cms li')).toHaveLength(2);
-    expect(text()).toContain('Hiding a comment needs Publish access; residents see “Hidden by the LGU”.');
+    expect(text()).toContain('Residents see “Hidden by the LGU” in place of a hidden comment.');
     expect(q('.cats li').map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Environment1']);
   });
 
@@ -141,7 +141,7 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     expect(text()).not.toContain('Export summary');
     expect(q('.rows .btn').map((b) => b.textContent!.trim().split(' ')[0])).toEqual(['Open', 'Open']);
     expect(q('.cms button')).toHaveLength(0);
-    expect(text()).toContain('Hiding a comment needs Publish access.');
+    expect(text()).not.toContain('Hiding a comment needs Publish');
   });
 
   it('a failed read says so with Try again; the figures say Could not load', async () => {

@@ -116,7 +116,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
         }
         }
         @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
-        <p class="bnote">Internal contacts never show in the app; they are in the Coordination directory. The app lists the public contacts in this order.@if (canMove() && items().length > 1) { Use the arrows to reorder. }</p>
+        <p class="bnote">The app lists the public contacts in this order.@if (canMove() && items().length > 1) { Use the arrows to reorder. }</p>
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
@@ -140,7 +140,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
           <span class="tbtn">Refresh contacts</span>
           <span>Listed availability does not confirm a connected call or dispatched help.</span>
         </app-phone-frame>
-        <p class="cap">The app's Emergency contacts screen, from the same public list as the cards here.</p>
+        <p class="cap">The app's Emergency contacts screen.</p>
       </aside>
     </div>
   `,

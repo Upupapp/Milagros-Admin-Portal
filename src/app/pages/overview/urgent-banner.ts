@@ -29,7 +29,7 @@ const NOT_MEASURED = "overdue work isn't measured until published processing tim
 export interface Link { label: string; commands: string[]; query?: Record<string, string> }
 export interface UrgentView {
   state: 'loading' | 'task' | 'all_clear' | 'partial' | 'error' | 'hidden';
-  key?: string; tag?: string; category?: UrgentCategory; headline?: string; detail?: string; why?: string; main?: Link | null; second?: Link | null;
+  key?: string; tag?: string; category?: UrgentCategory; headline?: string; detail?: string; main?: Link | null; second?: Link | null;
   next?: { text: string; link: Link | null }[]; note?: string; clear?: { body: string; balita: boolean };
 }
 
@@ -114,14 +114,8 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
   const dest = recordLink(top);
   const second: Link | null = dest ? { ...dest, label: top.category === 'oldest_open' ? 'Open record' : 'Open ' + top.ref } : null;
   if (top.category === 'oldest_open') { main = second; }
-  const why: Record<UrgentCategory, string> = {
-    safety: 'Why first: safety reports come before all other work.',
-    overdue: 'Why first: no safety report is waiting, and these are past their published processing time.',
-    pickup: measured ? 'Why first: no safety report or overdue work is waiting.' : 'Why first: no safety report is waiting; ' + NOT_MEASURED + '.',
-    oldest_open: measured ? 'Why first: no safety report, overdue work or pickup is waiting.' : 'Why first: no safety report or pickup is waiting; ' + NOT_MEASURED + '.',
-  };
   return {
-    state: 'task', key: top.kind + ':' + top.id, tag: TAG[top.category], category: top.category, headline, detail, why: why[top.category], main, second: top.category === 'oldest_open' ? null : second,
+    state: 'task', key: top.kind + ':' + top.id, tag: TAG[top.category], category: top.category, headline, detail, main, second: top.category === 'oldest_open' ? null : second,
     next: u.candidates.slice(1, 3).map((c) => ({ text: TAG[c.category] + ': ' + [c.title, c.ref, c.barangay].filter(Boolean).join(' · '), link: recordLink(c) })),
     note: unavailable || u.state === 'partial' ? partialNote : undefined,
   };
@@ -178,7 +172,6 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
               </svg>
               <div class="card-on">
                 <span class="kind"><span [class]="'kpi-ico big ' + tone()" aria-hidden="true"><app-icon [name]="icon()" [size]="20" /></span><b>{{ view().tag }}</b></span>
-                <span class="why">{{ view().why }}</span>
               </div>
             </div>
           </div>

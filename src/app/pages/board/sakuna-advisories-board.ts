@@ -123,7 +123,7 @@ const BASE = '/sakuna/advisories-and-alerts';
           </aside>
         </div>
       }
-      <p class="bnote">Times are Asia/Manila. <a [routerLink]="base + '/operations'">Open the full advisory register</a> for every advisory and its filters.</p>
+      <p class="bnote"><a [routerLink]="base + '/operations'">Open the full advisory register</a> for every advisory and its filters.</p>
     }
   `,
   styles: BOARD_STYLES + SAKUNA_BOARD_STYLES + `

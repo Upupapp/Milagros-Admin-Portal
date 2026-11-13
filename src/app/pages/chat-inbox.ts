@@ -68,7 +68,6 @@ export const INBOX_POLL_MS = 30_000;
         </ul>
         <app-pager [total]="rows()!.length" [(page)]="page" label="Pages of chats" />
       }
-      <p class="muted">Only requests you can open are listed. Residents see the office's role labels, never staff names.</p>
     </section>
   `,
   styles: `

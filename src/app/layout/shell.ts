@@ -8,7 +8,6 @@ import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { Mode, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
-import { PageCrumb } from '../core/page-crumb';
 import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
@@ -49,18 +48,13 @@ import { describeError } from '../core/api-client';
             }
           </div>
         }
-        <p class="side-note"><app-icon name="shield" /> <span>You see only the tabs, sub functions and barangays given to you in Access control.</span></p>
       </nav>
 
       <div class="main">
         <header class="top">
           <button type="button" class="menu" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="side"><app-icon [name]="menuOpen() ? 'x' : 'layout'" />Menu</button>
-          <div class="crumbs">
-            <!-- Under 1100px (Ericson, A5) only the current page shows, and the avatar without the name, so Sign out stays on line one. -->
-            <span class="up">{{ crumb().cluster }}</span><app-icon class="up" name="chevron" [size]="14" /><span [class.up]="!!crumb().sub || !!leaf()">{{ crumb().tab }}</span>
-            @if (crumb().sub) { <app-icon class="up" name="chevron" [size]="14" />@if (leaf()) { <span class="up">{{ crumb().sub }}</span> } @else { <b>{{ crumb().sub }}</b> } }
-            @if (leaf()) { <app-icon class="up" name="chevron" [size]="14" /><b class="leaf" [attr.title]="leaf()">{{ leaf() }}</b> }
-          </div>
+          <!-- FE-16 (owner, 13 Nov): no breadcrumb trail; the page names itself and the sidebar marks where it is. -->
+          <span class="grow"></span>
           <!-- A tab with no barangay data has nothing to filter, so the selector steps aside. -->
           @if (lguWide()) {
             <span class="field" style="padding-right: var(--s-3)" title="This tab applies to the whole LGU"><app-icon name="pin" [size]="16" /><span style="font-size: var(--fs-sm); font-weight: 500">Whole LGU</span></span>
@@ -172,20 +166,17 @@ import { describeError } from '../core/api-client';
     ul { list-style: none; margin: var(--s-1) 0 var(--s-2) var(--s-5); padding: 0 0 0 var(--s-3); border-left: 1px solid var(--brand-100); display: flex; flex-direction: column; gap: 1px; }
     li a { display: flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); text-decoration: none; font-size: var(--fs-sm); color: var(--muted); transition: background .15s ease, color .15s ease; }
     li a:hover { background: var(--brand-wash); color: var(--ink); } li a.active { color: var(--brand-700); font-weight: 500; background: var(--brand-wash); }
-    .side-note { margin: var(--s-3) var(--s-1) 0; padding: var(--s-3); border-radius: var(--r-lg); background: var(--brand-wash); border: 1px solid var(--brand-100); display: flex; gap: var(--s-2); font-size: var(--fs-xs); line-height: 1.55; color: var(--muted); } .side-note app-icon { color: var(--brand); }
     /* The app's pale green glow behind the top of every page. */
     .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: var(--overview-mesh); }
     /* Kim's boards: the overview pages and the Dashboard sit on the boards' layered mesh; other pages keep the glow. */
     /* Kim (demo round): every page sits on the boards' page mesh; cards stay white. */
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-5); background: var(--white); border-bottom: 1px solid var(--line); }
-    .crumbs { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); } .crumbs b { color: var(--ink); font-weight: 500; } .crumbs b.leaf { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .grow { flex: 1 1 0; min-width: 0; }
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--brand-100); background: var(--brand-50); color: var(--brand-700); }
     .field select { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 190px; cursor: pointer; text-overflow: ellipsis; }
     .viewas { border-color: #e2e8f0; background: var(--white); color: var(--ink); padding-left: var(--s-1); }
     .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
     @media (max-width: 1099px) {
-      .crumbs .up { display: none; }
-      .crumbs > b, .crumbs > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
       .me .who { display: none; }
       .viewas { position: relative; padding: 0 var(--s-1); }
       .viewas select { position: absolute; inset: 0; width: 100%; max-width: none; opacity: 0; }
@@ -200,7 +191,7 @@ import { describeError } from '../core/api-client';
     }
     /* Phones: the banner carries the page title, so the top bar keeps two rows: menu and account, then scope and search. */
     @media (max-width: 600px) {
-      .crumbs { display: none; }
+      .grow { display: none; }
       .menu { margin-right: auto; }
       .top > .field:not(.viewas) { order: 8; }
       .gsearch { order: 9; flex: 1 1 0; min-width: 0; max-width: none; }
@@ -288,17 +279,6 @@ export class Shell {
   });
 
   protected readonly lguWide = computed(() => !!tabByKey(this.activeTab())?.lguOnly);
-  protected readonly crumb = computed(() => {
-    const t = tabByKey(this.activeTab());
-    if (this.activeTab() === 'search') return { cluster: 'Portal', tab: 'Search', sub: '' };
-    if (this.activeTab() === 'chats') return { cluster: 'Services', tab: 'Request chats', sub: this.activeSub() === 'settings' ? 'Chat settings' : '' };
-    if (this.activeTab() === 'no-access') return { cluster: 'Portal', tab: 'No access', sub: '' };
-    if (this.activeTab() === 'not-found') return { cluster: 'Portal', tab: 'Not found', sub: '' };
-    const overview = this.segments()[1] === 'overview' && isOverviewTab(this.activeTab()) ? 'Overview' : '';
-    // UX-30: the Dashboard's own Overview reads "Overview › Dashboard", not "Overview › Dashboard › Overview".
-    if (this.activeTab() === 'dashboard' && this.activeSub() === 'overview') return { cluster: t?.cluster ?? 'Portal', tab: t?.label ?? 'Dashboard', sub: '' };
-    return { cluster: t?.cluster ?? 'Portal', tab: t?.label ?? 'Page', sub: t?.subs.find((s) => s.slug === this.activeSub())?.label ?? overview };
-  });
 
   /** The barangays this person may filter to: their own scope, or all 27. */
   protected readonly barangays = computed(() => {
@@ -316,8 +296,6 @@ export class Shell {
   }
 
   private readonly data = inject(PageData);
-  /** A page's own last breadcrumb step (the Balita compose page: "Create post" or the post's title). */
-  protected readonly leaf = inject(PageCrumb).leaf;
   protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   // API-mode queue membership is server-owned; local sample counts are never a server badge.
   protected readonly waiting = computed(() => this.access.mode === 'api' ? null : (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));

@@ -42,7 +42,6 @@ import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
           </div>
         }
         @if (d.review && d.steps.length) {
-          <p class="muted" style="line-height: 1.5">The review goes through the details, the ID, the face check and residency, then approves or rejects with a reason.</p>
           @if (d.blocked) { <p class="muted" style="line-height: 1.5">{{ d.blocked }}</p> } @else { <a class="btn primary" [routerLink]="d.review" style="align-self: flex-start">Start the review</a> }
           @if (d.page) { <a class="btn small" [routerLink]="d.page" style="align-self: flex-start">Open the full record</a> }
         } @else if (d.page) {

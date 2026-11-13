@@ -59,7 +59,7 @@ describe('the Chat tab on a request (sample-data build)', () => {
     expect(Array.from(t.log()!.querySelectorAll('.meta b')).map(text)).toEqual(['Read']);
     expect(text(staff[1].querySelector('.meta'))).toContain('Read');
     // The note about chat photos and requirements (owner decision 3).
-    expect(text(t.body.querySelector('main'))).toContain('A photo sent in the chat is not a submitted requirement');
+    expect(text(t.body.querySelector('main'))).toContain('Do not send full ID numbers. A photo here does not replace a requirement.');
   });
 
   it("sends a reply under the person's role label and keeps it across a reload", async () => {

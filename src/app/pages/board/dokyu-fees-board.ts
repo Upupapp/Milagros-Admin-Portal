@@ -74,7 +74,6 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
         }
       </aside>
     </div>
-    <p class="bnote">From the published catalogue, the same one the app shows residents.</p>
   `,
   styles: BOARD_STYLES + `
     .fee { color: var(--ink); font-weight: 500; }

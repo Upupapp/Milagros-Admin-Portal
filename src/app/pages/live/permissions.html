@@ -1,4 +1,4 @@
-<header class="hero"><p>Access control / Permissions</p><h1>Staff permissions</h1><p>Review a staff member’s server access, make changes, then save explicitly.</p></header>
+<header class="hero"><h1>Staff permissions</h1><p>Review a staff member’s server access, make changes, then save explicitly.</p></header>
 @if(canView()){<nav class="wrap" aria-label="Permissions pages"><a class="btn" routerLink="/access/permissions/office-access" [queryParams]="target()?{person:target()!.person_id}:{}">Office assignments</a><span class="muted">Sakuna queues show only the offices assigned to a person; a function grant alone leaves the queue empty.</span></nav>}
 @if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()||writing()){<p role="status">{{writing()?'Saving permission changes…':'Loading current access…'}}</p>}
 @if(!canView()){<section class="card"><h2>Permissions access required</h2><p>Your current account cannot open the Permissions page.</p></section>}@else{
@@ -11,7 +11,7 @@
  @if(!editable().length&&!busy()){<p>No editable staff returned in the loaded page. Protected accounts are excluded.</p>}@if(cursor()){<button class="btn" [disabled]="busy()||writing()" (click)="moreUsers()">Load more staff</button>}
  @if(dirty()&&!pending()){<p>Save or discard your edits before switching staff members.</p>}
  }
- <p>Catalogue checked {{when(c.server_time)}}. Giving access requires Grant; taking access away requires Revoke.</p>
+ <p>Giving access requires Grant; taking access away requires Revoke.</p>
  </section>
  }
  @if(pending();as p){<section class="card stack"><h2>Earlier save needs server readback</h2><p>The previous response is unresolved. This page will not repeat that save or send a replacement while it is pending.</p><p>Current matching access shows the effective state; it does not prove which administrator’s earlier request changed it.</p><button class="btn primary" [disabled]="busy()||writing()" (click)="compare()">Read current server access</button></section>}

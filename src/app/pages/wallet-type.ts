@@ -44,7 +44,6 @@ import { SampleNotice } from './sample-notice';
             <div><dt>Other details</dt><dd>{{ t.extra.length ? t.extra.join(', ').replaceAll(' *', ' (required)') : 'None' }}</dd></div>
             <div><dt>Photos</dt><dd>Front required, back optional</dd></div>
           </dl>
-          <p class="muted" style="line-height: 1.5">The app checks only that the number looks right. It cannot check it with {{ t.agency }}. One of each type per resident; adding again replaces the earlier one.</p>
         </section>
       </div>
     } @else {

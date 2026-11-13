@@ -236,13 +236,15 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     } finally { items['Balita posts'] = before; }
   });
 
-  it('the shell breadcrumb ends with "Create post", or the title of the post', async () => {
+  it('names the page once, in its own heading: "Create post", or "Edit post" (FE-16: no shell breadcrumb)', async () => {
     let o = await open('sa', '/balita/balita-posts/new');
-    await o.settle(() => !!o.body.querySelector('.crumbs b.leaf'));
-    expect(o.q('.crumbs > span, .crumbs > b').map((x) => x.textContent!.trim())).toEqual(['Communication', 'Balita & Events', 'Balita posts', 'Create post']);
+    await o.settle(() => !!o.body.querySelector('#bl-title'));
+    expect(o.body.querySelector('.crumbs')).toBeNull();
+    expect(o.q('h1').map((x) => x.textContent!.trim())).toEqual(['Create post']);
     TestBed.resetTestingModule();
     o = await open('sa', '/balita/balita-posts/p1');
-    await o.settle(() => o.body.querySelector('.crumbs b.leaf')?.textContent === 'Coastal cleanup this Saturday');
+    await o.settle(() => o.text().includes('Coastal cleanup this Saturday'));
+    expect(o.body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Balita posts');
   });
 
   it('adds one photo, cropped to 16:9 with the crop note, and removes it', async () => {

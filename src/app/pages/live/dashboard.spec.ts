@@ -20,14 +20,15 @@ function setup(get = vi.fn().mockResolvedValue(data)) {
 }
 async function settled(s: ReturnType<typeof setup>) { await Promise.resolve(); await Promise.resolve(); s.fixture.detectChanges(); }
 describe('server dashboard totals', () => {
-  it('renders actual card labels/values, scope and Philippine snapshot time with permitted section links', async () => {
+  it('renders actual card labels/values and scope with permitted section links', async () => {
     const s = setup(); await settled(s);
     expect(s.get).toHaveBeenCalledWith('/staff/dashboard', expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(s.fixture.nativeElement.querySelectorAll('dd')[0].textContent).toBe('2');
     expect(s.fixture.nativeElement.querySelectorAll('dd')[1].textContent).toBe('0');
     expect(s.fixture.nativeElement.textContent).toContain('Dashboard access scope: Tawad');
-    expect(s.fixture.nativeElement.textContent).toContain('Each section follows its own assigned access and may cover different barangays.');
-    expect(s.fixture.nativeElement.querySelector('time').getAttribute('datetime')).toBe(data.generated_at);
+    // FE-16 (owner): no access-model or "Figures as of" notes on the page.
+    expect(s.fixture.nativeElement.textContent).not.toContain('Each section follows its own assigned access');
+    expect(s.fixture.nativeElement.textContent).not.toContain('Figures as of');
     expect(s.fixture.nativeElement.querySelector('a[href="/support/problem-reports"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).not.toContain('18%');
     expect(s.fixture.nativeElement.textContent).not.toContain('Requests this week');
@@ -112,7 +113,7 @@ describe('server dashboard totals', () => {
   });
   it("re-reads quietly: keeps the totals on screen, marks what went up since the person looked, and Mark as seen clears it", async () => {
     const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;
-    expect(el.textContent).toContain("Updates by itself every 30 seconds");
+    expect(el.textContent).not.toContain("Updates by itself");
     let resolve!: (v: DashboardSnapshot) => void;
     s.get.mockImplementationOnce(() => new Promise(r => resolve = r));
     const task = s.page.poll(); s.fixture.detectChanges();

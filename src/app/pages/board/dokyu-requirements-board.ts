@@ -85,11 +85,10 @@ const PAGE = 8;
             }
             <span class="go">{{ s.fee !== 'Free' ? 'Continue to Payment' : 'Submit Request' }}<app-icon [name]="s.fee !== 'Free' ? 'arrow' : 'send'" [size]="14" /></span>
           </app-phone-frame>
-          <p class="cap">The app's request form. Services the app gives their own form questions open its step-by-step form instead, with the same Requirements step.</p>
+          <p class="cap">The app's request form.</p>
         } @else { <p class="bempty">Select a service to preview it.</p> }
       </aside>
     </div>
-    <p class="bnote">From the published catalogue, the same one the app shows residents.</p>
   `,
   styles: BOARD_STYLES + `
     .three { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(280px, 330px); gap: var(--s-4); align-items: start; }

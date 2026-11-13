@@ -34,7 +34,7 @@ interface Tile { id: string; name: string; row: DamageAssessment | null }
       <div class="bsplit">
         <div class="col">
           <section class="bcard rise d1" aria-labelledby="dw-h" [attr.aria-busy]="busy()">
-            <div class="bhead"><div><h2 id="dw-h">Where the damage is</h2><p class="bnote">Colour is families affected. Select a barangay to see its report.</p></div>
+            <div class="bhead"><div><h2 id="dw-h">Where the damage is</h2><p class="bnote">Colour is families affected.</p></div>
               @if (events().length > 1) {
                 <label class="evpick"><span class="sr-only">Disaster event</span><select [value]="eventId()" (change)="pickEvent($any($event.target).value)">@for (e of events(); track e.id) { <option [value]="e.id">{{ e.name }}</option> }</select></label>
               } @else if (event(); as e) { <span class="tag tone-slate">{{ e.name }}</span> }
@@ -107,7 +107,6 @@ interface Tile { id: string; name: string; row: DamageAssessment | null }
           }
         </aside>
       </div>
-      <p class="bnote">Only validated figures are used in situation reports. Preliminary figures are kept apart from validated ones.</p>
     } @else {
       <p class="bempty">This page needs Damage &amp; needs access. Ask an administrator for it.</p>
     }

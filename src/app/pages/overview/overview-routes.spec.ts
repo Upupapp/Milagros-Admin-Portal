@@ -28,14 +28,13 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
   const side = (body: HTMLElement) => Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim());
   const header = (body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLAnchorElement>('nav.side a.tab')).find((a) => a.textContent!.trim() === label);
 
-  it('opens all five overviews for the Super Admin, titled and crumbed "Overview"', async () => {
+  it('opens all five overviews for the Super Admin, titled "<Tab> overview" and marked Overview in the sidebar', async () => {
     const { harness, router, body } = await start('sa');
     for (const tab of ['sakuna', 'tulong', 'dokyu', 'residents', 'payments']) {
       await harness.navigateByUrl('/' + tab + '/overview');
       harness.detectChanges();
       expect(router.url, tab).toBe('/' + tab + '/overview');
       expect(body.querySelector('h1')?.textContent?.trim().toLowerCase()).toBe(tab + ' overview');
-      expect(body.querySelector('.crumbs b')?.textContent?.trim()).toBe('Overview');
       expect(side(body)[0]).toBe('Overview');
       expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Overview');
       // Export (Q-56, decided): the Super Admin sees it on all five overviews.
@@ -151,14 +150,14 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     access.scopeFilter.set('ALL');
   });
 
-  it('QA2-20 and QA2-22: unusable dates in a link are said; a section address with no page has no "Overview" crumb', async () => {
+  it('QA2-20 and QA2-22: unusable dates in a link are said; a section address with no page has no breadcrumb (FE-16: none anywhere)', async () => {
     const { harness, body } = await start('sa');
     await harness.navigateByUrl('/sakuna/overview?from=2026-02-31&to=2026-03-05');
     harness.detectChanges();
     expect(body.textContent).toContain("The dates in this link can't be used, so the page shows Last 7 days. Choose a start and an end date.");
     await harness.navigateByUrl('/dokyu');
     harness.detectChanges();
-    expect(body.querySelector('.crumbs b')).toBeNull();
+    expect(body.querySelector('.crumbs')).toBeNull();
   });
 
   it('QA3-P03: the page\u2019s own barangay choice, met again on reload or Back, never reaches the header', async () => {

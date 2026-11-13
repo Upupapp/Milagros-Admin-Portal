@@ -70,7 +70,7 @@ import { PageFrame } from './page-frame';
           </tbody>
         </table>
       </div>
-      <p class="muted">Nothing is really sent: the app has no messaging service set up yet.</p>
+      <p class="muted">Nothing is really sent from this sample.</p>
     </section>
   `,
   styles: `

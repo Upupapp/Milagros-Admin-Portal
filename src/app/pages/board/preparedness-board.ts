@@ -104,7 +104,6 @@ const BASE = '/sakuna/barangay-preparedness';
           }
         </aside>
       </div>
-      <p class="bnote">Hazards and risk levels come from the LGU's own assessment. Planning checks do not prove that resources are available.</p>
     } @else {
       <p class="bempty">This page needs Barangay preparedness access. Ask an administrator for it.</p>
     }

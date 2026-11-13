@@ -4,9 +4,8 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
-  FIXED_SUMMARY, FOOTER_NOTE, Kpi, medianDays, pesoWhole, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, asOfText, canExportOverview, clockTime, rangeProblem, rangeText,
+  FIXED_SUMMARY, Kpi, medianDays, pesoWhole, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, canExportOverview, clockTime, rangeProblem, rangeText,
 } from '../../core/overview';
-import { refreshEvery } from '../live/live-refresh';
 import { PageFrame } from '../page-frame';
 import { Icon } from '../../core/ui';
 import { Sparkline } from './charts';
@@ -46,8 +45,8 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
 
 /**
  * The shared frame of a section overview (OVERVIEW-SPEC §1, DB-01): banner with the template summary and Export, the
- * filter bar (dates, barangay, one section filter), "Figures as of", the KPI row, the "Open a section" links, the
- * blocks (projected) and the footer note. Each page brings its own controller, tiles and blocks.
+ * filter bar (dates, barangay, one section filter), the KPI row, the "Open a section" links and the
+ * blocks (projected). Each page brings its own controller, tiles and blocks.
  */
 @Component({
   selector: 'app-overview-frame',
@@ -70,7 +69,7 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
       <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" [range]="ctl().filters()" (closed)="closeExport()" />
     }
     <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
-    <!-- Kim's boards: one row of pill filters, "Figures as of" at its right. Each select keeps its name (aria-label). -->
+    <!-- Kim's boards: one row of pill filters. Each select keeps its name (aria-label). -->
     <div class="fbar">
       <form class="filters" role="search" aria-label="Filter the overview" (submit)="$event.preventDefault()">
         @if (shownPreset() === 'custom') {
@@ -96,7 +95,7 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
           </label>
         }
       </form>
-      <p class="asof"><span class="dot" aria-hidden="true"></span>{{ refreshLine() }}</p>
+      @if (refreshLine()) { <p class="asof" role="status">{{ refreshLine() }}</p> }
     </div>
     @if (customProblem()) { <p class="note bad" role="alert">{{ customProblem() }}</p> }
     @if (ctl().addressProblem() && !customProblem()) { <p class="note warn" role="status">{{ ctl().addressProblem() }}</p> }
@@ -138,7 +137,6 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
     <!-- GF-03: "Open a section" as the boards' section cards, each with its figure and mini chart, only for pages the person can open. -->
     @if (sections().length) { <app-section-cards [cards]="sections()" /> }
     <div class="blocks"><ng-content /></div>
-    <p class="muted">{{ footer }}</p>
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -152,7 +150,7 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
     .fp input { border: 0; background: transparent; color: var(--ink); font: inherit; min-height: var(--ctl-sm); }
     .fp .pl { color: var(--muted); } .fp > app-icon { color: var(--slate); flex: none; }
     .chev { position: absolute; right: var(--s-3); pointer-events: none; display: inline-flex; color: var(--slate); }
-    .asof { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); } .asof .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+    .asof { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }
     .datepill { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--white); color: var(--ink); max-width: 100%; }
     .datepill:focus-within { outline: 2px solid var(--white); outline-offset: 2px; }
     .datepill .dp { display: flex; flex-direction: column; min-width: 0; }
@@ -223,7 +221,6 @@ export class OverviewFrame {
   /** GF-03: the page's section cards (each page builds its own from its figures). */
   readonly sections = input<SectionCard[]>([]);
   protected readonly presets = PRESETS;
-  protected readonly footer = FOOTER_NOTE;
   protected readonly tab = computed(() => tabByKey(this.section())!);
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);
   protected readonly desc = computed(() => this.summary().length ? this.summary().join(' ') : FIXED_SUMMARY);
@@ -253,14 +250,11 @@ export class OverviewFrame {
   });
   /** The date pill's second line: the range and the barangay choice, as the boards print it. */
   protected readonly dateSub = computed(() => { const c = this.ctl(), f = c.filters(); return rangeText(f.from, f.to) + ' · ' + (f.barangay || c.choices().all.replace(/^All/, 'all')); });
+  /** FE-16 (owner): no "Figures as of" or timing note; only a failed automatic update is said. */
   protected readonly refreshLine = computed(() => {
-    const at = asOfText(this.generated());
-    const every = 'Updates by itself every ' + refreshEvery() + '.';
-    if (this.ctl().failing()) {
-      const t = this.generated().filter((g): g is string => !!g).sort()[0];
-      return 'Could not update automatically' + (t ? '; showing what was read at ' + clockTime(t) : '') + '. Trying again shortly.';
-    }
-    return at ? at + ' ' + every : every;
+    if (!this.ctl().failing()) return '';
+    const t = this.generated().filter((g): g is string => !!g).sort()[0];
+    return 'Could not update automatically' + (t ? '; showing what was read at ' + clockTime(t) : '') + '. Trying again shortly.';
   });
   protected preset(p: RangePreset) {
     if (p === 'custom') {

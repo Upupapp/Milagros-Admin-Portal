@@ -11,7 +11,7 @@ import {ReliefQrResult} from '../relief-qr-result';
 import {ReliefPhysicalPage} from './relief-physical';
 
 @Component({selector:'app-live-relief-qr-lookup',imports:[FormsModule,RouterLink,ReliefQrCapture,ReliefQrResult,ReliefPhysicalPage],template:`
- <header class="heading"><div><p class="eyebrow">Sakuna / Relief &amp; logistics</p><h1>QR-assisted distribution lookup</h1><p>Check a citizen's own request reference, then review the current physical records. A QR does not establish eligibility or verify the person presenting it.</p></div></header>
+ <header class="heading"><div><h1>QR-assisted distribution lookup</h1><p>Check a citizen's own request reference, then review the current physical records. A QR does not establish eligibility or verify the person presenting it.</p></div></header>
  <nav aria-label="Relief navigation"><a routerLink="/sakuna/relief-and-logistics/needs">Submitted relief needs</a> · <a routerLink="/sakuna/relief-and-logistics/program-rules">Program rules</a> · <a routerLink="/sakuna/relief-and-logistics/inventory">Stock inventory</a></nav>
  @if(!allowed()||!enabled){<p role="status">Use your own authorized relief staff account on the live system. No reference lookup is available here.</p>}
  @else{

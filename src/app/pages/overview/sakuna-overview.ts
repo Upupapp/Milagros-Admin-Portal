@@ -77,7 +77,6 @@ const SECTION_ICON: Record<string, string> = {
           </ul>
           @if (zeroCount()) { <p class="muted zeros">{{ zeroCount() }} {{ zeroCount() === 1 ? 'barangay' : 'barangays' }}: none</p> }
           <p class="hkey" aria-hidden="true">@for (b of heatKey; track b; let i = $index) { <span [class]="'k b' + i"></span>{{ b }} }</p>
-          <p class="muted">Each tile shows its count; the colour is only the band.</p>
         }
       </app-overview-block>
 

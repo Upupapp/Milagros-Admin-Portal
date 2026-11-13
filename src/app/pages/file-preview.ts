@@ -52,7 +52,6 @@ let nextId = 0;
             <span class="eyebrow" [id]="uid + '-e'">Requirement {{ it.reqIndex + 1 }} of {{ it.reqTotal }}@if (it.fileCount > 1) { · file {{ it.fileIndex + 1 }} of {{ it.fileCount }} }</span>
             <h2 [id]="uid + '-t'">{{ it.requirement }}</h2>
           </div>
-          @if (!sample()) { <span class="ttl"><app-icon name="lock" [size]="14" />Link expires in a few minutes</span> }
           <button #closer type="button" class="round" aria-label="Close" (click)="close()"><app-icon name="close" [size]="16" /></button>
         </div>
         <div class="stage">
@@ -103,7 +102,6 @@ let nextId = 0;
     .title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
     .eyebrow { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
     h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ttl { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .round { flex: none; width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
     .round:disabled { opacity: .45; cursor: default; }
     .stage { position: relative; flex: 1; min-height: min(calc(var(--ctl-xl) * 8), 60vh); display: flex; align-items: center; justify-content: center; padding: var(--s-6) var(--s-8) calc(var(--ctl-lg) + var(--s-5)); background: var(--brand-900); color: var(--white); overflow: hidden; }
@@ -120,7 +118,7 @@ let nextId = 0;
     .meta { flex: 1 1 200px; min-width: 0; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
     .btn[aria-disabled='true'] { opacity: .6; cursor: progress; }
-    @media (max-width: 560px) { .top { flex-wrap: wrap; } .title { flex-basis: calc(100% - var(--ctl) - var(--s-3)); } .ttl { order: 3; } .stage { padding: var(--s-5) var(--s-4) calc(var(--ctl-lg) + var(--s-5)); } }
+    @media (max-width: 560px) { .top { flex-wrap: wrap; } .title { flex-basis: calc(100% - var(--ctl) - var(--s-3)); } .stage { padding: var(--s-5) var(--s-4) calc(var(--ctl-lg) + var(--s-5)); } }
   `,
 })
 export class FilePreview implements AfterViewInit {

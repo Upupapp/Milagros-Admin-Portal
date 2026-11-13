@@ -360,9 +360,8 @@ describe('services from the server (API mode, A3)', () => {
     expect(calls('/catalog/dokyu_barangay_clearance').length).toBe(0); // no public-catalogue fallback any more
     expect(text()).toContain('Find a verified resident');
     expect(body.querySelector('a.back')!.getAttribute('href')).toBe('/dokyu/request-queue');
-    const crumbs = body.querySelector('.crumbs')!.textContent!;
-    expect(crumbs).toContain('Request queue');
-    expect(crumbs).not.toContain('Services catalogue');
+    // The walk-in form belongs to the queue it was opened from (the sidebar marks it, FE-16: no breadcrumb).
+    expect(body.querySelector('nav.side ul a.active')!.textContent!.trim()).toBe('Request queue');
   });
 
   it('shows the Purpose once when the form answer says the same', async () => {
@@ -418,7 +417,7 @@ describe('services from the server (API mode, A3)', () => {
   });
 
   // QA6-02 (BE 1302ee2): an LGU-wide manager publishes fee, time and requirement changes; other fields need the Super Admin.
-  it('QA6-02: Publish follows the server\'s can_publish, the help says the rule, and a refusal names the fields', async () => {
+  it('QA6-02: Publish follows the server\'s can_publish, with no access-rule note (FE-16), and a refusal names the fields', async () => {
     let canPublish = true;
     api.on((c) => {
       if (c.method === 'GET' && c.path === '/staff/services/dokyu_barangay_clearance') {
@@ -433,7 +432,7 @@ describe('services from the server (API mode, A3)', () => {
     }, true);
     let o = await open('viewer', '/services/dokyu_barangay_clearance');
     await o.settle(() => o.text().includes('What residents see'));
-    expect(o.text()).toContain('Managers with LGU-wide access may publish changes to the fee, processing time and requirements of an active service. Changes to its name, office, kind or form need the Super Admin.');
+    expect(o.text()).not.toContain('Managers with LGU-wide access may publish changes');
     expect(o.text()).not.toContain('Only the Super Admin can copy, publish');
     o.click('Publish the draft');
     o.click('Publish the draft', 'app-confirm-dialog button');

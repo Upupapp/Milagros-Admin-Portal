@@ -175,7 +175,7 @@ const MAX_PAGE = 50;
               }
             }
           }
-          @if (commentsState() !== 'denied') { <p class="muted">{{ canPublish() ? 'Hiding a comment needs Publish access; residents see “Hidden by the LGU”.' : 'Hiding a comment needs Publish access.' }}</p> }
+          @if (commentsState() !== 'denied' && canPublish()) { <p class="muted">Residents see “Hidden by the LGU” in place of a hidden comment.</p> }
           @if (cmProblem()) { <p class="note bad" role="alert">{{ cmProblem() }}</p> }
         </section>
 
@@ -194,7 +194,6 @@ const MAX_PAGE = 50;
         </section>
       </div>
     </div>
-    <p class="muted">Times are Asia/Manila. Figures come from stored records under your access.</p>
 
     @if (hiding(); as c) {
       <app-confirm-dialog title="Hide comment" confirmLabel="Hide" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="hide(c)" (cancel)="hiding.set(null)">

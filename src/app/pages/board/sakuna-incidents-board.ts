@@ -123,7 +123,6 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
               <ol class="stages three" aria-label="Status">@for (s of legacyStatuses; track s; let i = $index) {
                 <li [class.done]="i < legacyAt(x)" [class.now]="i === legacyAt(x)"><span class="dotc" aria-hidden="true"></span>{{ s }}</li>
               }</ol>
-              <p class="bnote">Older-app reports keep their own record and statuses. They are counted beside command cases, never added to them.</p>
             }
             <dl class="kvs">
               <div><dt>Reporter</dt><dd>{{ x.reporter_name || 'Not recorded' }}</dd></div>
@@ -149,7 +148,6 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
         </aside>
       </div>
     }
-    <p class="bnote">Times are Asia/Manila. The list shows the reports in your barangays.</p>
 
     <ng-template #views>
       <div class="seg" role="tablist" aria-label="Incident reports views">

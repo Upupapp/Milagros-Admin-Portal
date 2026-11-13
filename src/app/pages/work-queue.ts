@@ -12,7 +12,7 @@ import { Pager, pageOf } from './pager';
   imports: [PageFrame, RouterLink, Pager],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [stats]="stats()"
-      desc="Open records from every queue you can open, limited to your barangays and items. Finished records are left out." />
+      desc="Open records waiting in your queues. Finished records are left out." />
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="w-h">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="w-h">Waiting</h2><span class="muted">{{ rows().length }} open{{ only() === 'All' ? '' : ' in ' + only() }}</span></div>
       @if (tabs().length > 2) {
@@ -40,7 +40,6 @@ import { Pager, pageOf } from './pager';
       </div>
       <app-pager [total]="rows().length" [(page)]="page" label="Pages of records" />
       @if (!rows().length) { <p class="muted" style="padding: var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green)">Nothing is waiting on you.</p> }
-      <p class="muted">"View" means you can see the record but your access has no action to take on it.</p>
     </section>
   `,
   styles: [FILTER_CSS, `:host { display: flex; flex-direction: column; gap: var(--s-3); }`],

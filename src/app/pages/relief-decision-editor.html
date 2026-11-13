@@ -1,5 +1,5 @@
 @let c=context();
-<header class="heading"><div><p class="eyebrow">Relief · Assigned manual decision</p><h1>Review and decide a relief request</h1><p>System evaluation supplies evidence. An authorized person records the explicit decision; reservation and physical handover remain separate.</p></div><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})">Refresh decision sources</button></header>
+<header class="heading"><div><h1>Review and decide a relief request</h1><p>System evaluation supplies evidence. An authorized person records the explicit decision; reservation and physical handover remain separate.</p></div><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})">Refresh decision sources</button></header>
 @if(error()){<p class="notice bad" role="alert" data-reveal tabindex="-1">{{error()}}</p>}
 @if(busy()){<p role="status">Checking current decision authority and evidence…</p>}
 @if(uncertain();as uuid){<section class="card stack"><h2>Decision outcome unconfirmed</h2><p>Another decision is blocked. Check the original result; do not repeat an approval or decline.</p><code>{{uuid}}</code><button type="button" class="btn" [disabled]="busy()" (click)="action.emit({kind:'recover'})">Check original decision result</button></section>}

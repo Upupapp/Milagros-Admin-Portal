@@ -49,7 +49,7 @@ const PAGE = 50;
     <div class="wrap rise d2" style="gap: var(--s-3); align-items: flex-start">
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-          <h2 id="cb-h">{{ area.title }}</h2>
+          <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
           <span class="muted">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
         </div>
         @if (area.note) { <p class="muted">{{ area.note }}</p> }

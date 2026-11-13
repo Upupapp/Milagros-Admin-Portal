@@ -198,7 +198,7 @@ export const AREAS: Record<string, Area> = {
    */
   categories: {
     key: 'categories', tab: 'balita', sub: 'categories-and-tags', item: 'Categories & tags', path: '/staff/categories', title: 'Categories & tags', noun: 'category', listOnly: true,
-    note: 'Each post and event takes one category, chosen in its editor. Hidden categories stay on the posts that have them but are not offered for new ones. There are no separate tags.',
+    note: 'Hidden categories stay on the posts that have them but are not offered for new ones.',
     name: (x) => s(x['name']),
     columns: [
       { label: 'Category', keys: ['name'], value: (x) => s(x['name']) },

@@ -128,7 +128,7 @@ export function newSince(seen: ReadonlySet<string>, now: readonly string[]): str
 }
 
 /**
- * The strip under a page heading: "3 new since you looked" with Mark as seen, and when the page last checked.
+ * The strip under a page heading: "3 new since you looked" with Mark as seen, and a note when an automatic update failed.
  * Only the badge is a live region, so the clock ticking over is not read out every half minute. The region is always
  * rendered (only visually collapsed while empty) so screen readers already track it when the badge appears. Mark as
  * seen removes its own button, so focus moves to the strip rather than dropping to the page.
@@ -141,7 +141,7 @@ export function newSince(seen: ReadonlySet<string>, now: readonly string[]): str
         @if (fresh()) { <span class="pill tone-gold new-badge">{{ fresh() }}</span> }
       </span>
       @if (fresh()) { <button type="button" class="btn small" (click)="markSeen()">Mark as seen</button> }
-      <span class="muted">{{ status() }}</span>
+      @if (status()) { <span class="muted">{{ status() }}</span> }
     </div>
   `,
   styles: [`:host{display:block}.live-updates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}.live-updates:focus{outline:none}.live-updates:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.badge-slot.empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`],
@@ -163,6 +163,7 @@ export class LiveUpdates {
     const at = this.checkedAt();
     const when = at ? new Intl.DateTimeFormat('en-PH', { timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(at)) : '';
     if (this.failing()) return 'Could not update automatically' + (when ? '; showing what was read at ' + when : '') + '. Trying again shortly.';
-    return 'Updates by itself every ' + refreshEvery() + (when ? ' · last checked ' + when : '') + '.';
+    // FE-16 (owner): no timing note while updates work; only a failed update is said.
+    return '';
   });
 }

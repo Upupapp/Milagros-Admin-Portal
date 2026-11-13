@@ -86,7 +86,6 @@ const PAGE = 10;
         }
       </aside>
     </div>
-    <p class="bnote">Times are Asia/Manila. The list shows the documents in your barangays and services.</p>
   `,
   styles: BOARD_STYLES + `
     .t.sm { font-size: var(--fs-sm); font-weight: 400; }

@@ -144,7 +144,7 @@ describe('FE-15 request page, API build', () => {
     t.press(t.tabButton('Requirements')!);
     await until(() => t.el.textContent!.includes('Synthetic bill page 2.png'), t.tick);
     expect(t.norm(t.el.querySelector('.sum .got'))).toBe('2 of 4 received');
-    expect(t.norm(t.el.querySelector('.sum .how'))).toBe('Files open through a link that lasts a few minutes');
+    expect(t.el.querySelector('.sum .how')).toBeNull(); // FE-16: no link-lifetime note
     const rows = t.rows();
     expect(rows.map((r) => t.norm(r.querySelector('.pill.state')))).toEqual(['Received', 'Missing', 'Flagged', 'Replaced']);
     expect(t.norm(rows[0].querySelector('.file'))).toBe('Synthetic sample ID.jpg · JPEG image · 40 KB');
@@ -205,7 +205,7 @@ describe('FE-15 request page, API build', () => {
     expect(m.getAttribute('aria-modal')).toBe('true');
     const label = m.getAttribute('aria-labelledby')!.split(' ').map((id) => t.norm(document.getElementById(id))).join(' ');
     expect(label).toBe('Requirement 1 of 4 Valid ID');
-    expect(t.norm(m.querySelector('.ttl'))).toBe('Link expires in a few minutes');
+    expect(m.textContent).not.toContain('Link expires');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
     await until(() => !!t.modal()!.querySelector('.stage img'), t.tick);
     expect(t.files.bytes).toHaveBeenCalledTimes(3);

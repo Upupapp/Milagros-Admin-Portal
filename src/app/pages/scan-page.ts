@@ -43,7 +43,6 @@ import { SampleNotice } from './sample-notice';
         <section class="card stack" style="flex: 1 1 300px; gap: var(--s-2)">
           <h2>What the scanner read</h2>
           <pre class="payload">{{ payload() }}</pre>
-          <p class="muted" style="line-height: 1.5">In this demo the QR is plain text marked not valid. A live system would carry a signed code checked against the municipal record.</p>
         </section>
       </div>
     } @else {

@@ -13,7 +13,7 @@ import { PageFrame } from './page-frame';
     <app-page-frame [tab]="tab" active="admin-users" title="Admin users" [stats]="stats()" [action]="canInvite() ? 'Invite an admin' : ''" (act)="invite()"
       desc="Everyone who can sign in to this portal. Open a person to choose their tabs, sub functions, items, and whether they see the whole LGU or only some barangays." />
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="u-h">
-      <h2 id="u-h">Admin users</h2>
+      <h2 id="u-h" class="sr-only">Admin users</h2>
       <div class="scroll-x">
         <table style="min-width: 720px">
           <thead><tr><th>Person</th><th>Role</th><th>Scope</th><th>Tabs</th><th><span class="sr-only">Actions</span></th></tr></thead>

@@ -1,5 +1,5 @@
 @let c=context();
-<header class="heading"><div><p class="eyebrow">Relief · Stock and physical records</p><h1>Record stock and physical assistance</h1><p>Approval, stock holds, release, delivery and verified receipt are separate records.</p></div><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})">Refresh physical records</button></header>
+<header class="heading"><div><h1>Record stock and physical assistance</h1><p>Approval, stock holds, release, delivery and verified receipt are separate records.</p></div><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})">Refresh physical records</button></header>
 @if(error()){<p class="notice bad" role="alert" data-reveal tabindex="-1">{{error()}}</p>}
 @if(busy()){<p role="status">Checking current authority and physical records…</p>}
 @if(uncertain()){<section class="card stack"><h2>Physical action result unconfirmed</h2><p>Keep this reference. The action may have committed. Records below show the last confirmed check; another action is blocked until the original outcome is checked.</p><code>{{uncertain()}}</code><button type="button" class="btn" [disabled]="busy()" (click)="action.emit({kind:'recover'})">Check original physical result</button></section>}

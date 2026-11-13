@@ -1,10 +1,10 @@
-<section class="page stack"><header><p class="eyebrow">Evacuation centres · configuration</p><h1>Centre configuration</h1><p>Administrative configuration only. Official approval, usable capacity and physical admission remain unavailable.</p></header>
+<section class="page stack"><header><h1>Centre configuration</h1><p>Administrative configuration only. Official approval, usable capacity and physical admission remain unavailable.</p></header>
 @if(busy()){<p role="status">Reading or saving configuration… currentness is being checked.</p>}
 @if(!online()){<p class="notice">Offline. Reconnect and read the current configuration before saving.</p>}
 @if(errors().length){<section class="error" role="alert"><h2>Configuration could not be completed</h2><ul>@for(e of errors();track $index){<li>{{e}}</li>}</ul></section>}
 <p role="status" aria-live="polite">{{notice()}}</p>
-@if(context();as ctx){<p>Context checked {{when(ctx.server_time)}}</p><label>Managed centre<select #centreSelect [ngModel]="selected()" (ngModelChange)="pick($event,centreSelect)" [disabled]="busy()||!!pending()||invalidRef()"><option value="">Choose an assigned centre</option>@for(c of centres();track c.id){<option [value]="c.id">{{c.name}} · {{c.barangay}}</option>}</select></label>
-@if(!centres().length&&!busy()){<section class="card"><h2>No centres available in your current scope</h2><p>No private or out-of-scope centre information is inferred.</p></section>}
+@if(context();as ctx){<label>Managed centre<select #centreSelect [ngModel]="selected()" (ngModelChange)="pick($event,centreSelect)" [disabled]="busy()||!!pending()||invalidRef()"><option value="">Choose an assigned centre</option>@for(c of centres();track c.id){<option [value]="c.id">{{c.name}} · {{c.barangay}}</option>}</select></label>
+@if(!centres().length&&!busy()){<section class="card"><h2>No centres available in your current scope</h2></section>}
 @if(pending();as p){<section class="card"><h2>Original command unresolved</h2><p>{{w(p.kind)}} · centre {{centreName(p.centre_id)}}. Replacement saves are blocked.</p><button class="btn" (click)="recover()" [disabled]="busy()||!online()">Check the original receipt and current configuration</button></section>}
 @if(invalidRef()){<p class="error">Recovery reference is corrupt or unavailable. Reconcile the original intent before any replacement; saving is blocked.</p>}
 @if(chosen();as chosen){<section class="card stack"><h2>{{chosen.name}}</h2><p>{{chosen.barangay}}</p><span class="status">Approval unavailable · admission unavailable</span></section>

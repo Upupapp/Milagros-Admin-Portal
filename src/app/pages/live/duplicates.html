@@ -1,4 +1,4 @@
-<app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts using the current server record. Matching details are evidence to review, not proof of identity." />
+<app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts. Matching details are evidence to review, not proof of identity." />
 @if (!allowed() || denied()) {
   <p class="card" role="status">Your current access does not include these records. No account details are displayed.</p>
 } @else {
@@ -19,7 +19,6 @@
     <label class="field">Search pairs<input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Pair, name or resident number" [disabled]="writing()" /></label>
     @if (loading()) { <p role="status">Loading flagged pairs…</p> }
     @if (total() !== null) { <p class="muted">{{ total() }} in this list · {{ items().length }} shown</p> }
-    <p class="muted">Review opens the current record. Refresh pairs updates this list.</p>
     <ul class="pair-list">@for (p of items(); track p.id) { <li><button type="button" class="btn" [disabled]="writing()" (click)="readDetail(p.id)">Review {{ p.ref }}</button><p>{{ p.barangay }} · {{ w(p.status) }}</p></li> }</ul>
     @if (!loading() && total() === 0) { <p>No flagged pairs match this view.</p> }
     <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="10" [busy]="loading() || writing()" label="Pages of pairs" (prev)="loadList(false,true)" (next)="loadList(true)" />

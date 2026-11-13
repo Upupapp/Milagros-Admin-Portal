@@ -296,7 +296,6 @@ export const A5_AREAS: Record<string, Area> = {
   },
   barangays: {
     key: 'barangays', tab: 'settings', sub: 'barangays', item: 'Barangays', path: '/staff/settings/barangays', title: 'Barangays', noun: 'barangay', search: false,
-    note: 'The 27 barangays (PSA 2020) are fixed reference data; names and codes cannot change here.',
     name: (x) => s(x['name']),
     columns: [
       { label: 'Barangay', keys: ['name'], value: (x) => s(x['name']) + (x['alt_name'] ? ' (' + s(x['alt_name']) + ')' : '') },
@@ -311,7 +310,6 @@ export const A5_AREAS: Record<string, Area> = {
   },
   'status-labels': {
     key: 'status-labels', tab: 'settings', sub: 'status-labels', item: 'Status labels', path: '/staff/settings/status-labels', title: 'Status labels', noun: 'label', idKey: 'key', search: false,
-    note: 'New labels cannot be invented here; the app checks this list.',
     name: (x) => s(x['label']),
     columns: [
       { label: 'Label', keys: ['label'], value: (x) => s(x['label']) },

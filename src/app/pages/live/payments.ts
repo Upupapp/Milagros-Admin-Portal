@@ -32,7 +32,7 @@ const PAGE = 50;
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="tx-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-        <h2 id="tx-h">Transactions</h2>
+        <h2 id="tx-h" class="sr-only">Transactions</h2>
         <span class="muted">{{ count() ?? items().length }} {{ (count() ?? items().length) === 1 ? 'payment' : 'payments' }}@if (scope()) { in Brgy. {{ scope() }} }@if (total()) { · {{ total() }} paid on this list }</span>
       </div>
       <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="payments" [empty]="noAccess() || (status() === 'All' && method() === 'All' ? 'No payments yet. Counter and online payments show up here.' : 'No payment matches these filters.')" (retry)="load()" />

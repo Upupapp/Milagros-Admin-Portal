@@ -45,7 +45,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
     </div>
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="rq-h" [attr.aria-busy]="list.loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-        <h2 id="rq-h">{{ title() }}</h2>
+        <h2 id="rq-h" class="sr-only">{{ title() }}</h2>
         <span class="muted">{{ shown() }}</span>
       </div>
       @if (undated) { <p class="muted">{{ undated }}</p> }
