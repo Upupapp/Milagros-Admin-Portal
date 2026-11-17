@@ -1,6 +1,7 @@
 import { BARANGAYS } from '../../core/barangays';
 import type { ContentItem } from '../../core/content-api';
 import { clockTime, manilaToday } from '../../core/overview';
+import { roleByKey } from '../../core/roles';
 
 /**
  * Balita redesign (BALITA-SPEC §2, BL-10/BL-11; API-BALITA.md v0.2): the shared words, types and small helpers of the
@@ -9,6 +10,19 @@ import { clockTime, manilaToday } from '../../core/overview';
  * here.
  */
 export const KINDS = ['Abiso', 'Programa', 'Barangay'] as const;
+
+/** The source the app and the server give an LGU post with none named (Milagros-Mobile `mock_catalog.dart`). */
+export const LGU_SOURCE = 'Milagros, Masbate LGU';
+/**
+ * The source a new post starts with (QA-03 M4): the writer's office when it is one the LGU lists (roles.ts), else the
+ * LGU itself. Never a person's name: the app shows it to residents as "Source".
+ */
+export function officeSource(roleKey: string | undefined): string {
+  const r = roleKey ? roleByKey(roleKey) : undefined;
+  return r && r.listed && r.scope === 'lgu' ? r.office : LGU_SOURCE;
+}
+/** What the app shows as the post's "Source": the Official, else the Author (`balita_post_detail_screen.dart`). */
+export const sourceLine = (official: string, author: string) => official.trim() || author.trim() || LGU_SOURCE;
 export const BARANGAY_NAMES = BARANGAYS.map((b) => b.name);
 /** The barangay filter value for posts addressed to the whole LGU. */
 export const WHOLE_LGU = 'whole_lgu';

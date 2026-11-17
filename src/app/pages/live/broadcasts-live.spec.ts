@@ -194,6 +194,30 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(body.querySelector('td .pill')!.textContent!.trim()).toBe('Cancelled');
   });
 
+  it('pages the delivery log ten rows at a time, and asks for more only from the last page (QA-03 M6)', async () => {
+    const row = (i: number) => ({ id: 'd' + i, at: '2026-11-17T0' + (i % 10) + ':00:00Z', status: 'sent', transport: 'push', provider: 'mock', error: null, kind: 'broadcast', title: 'Sample notice ' + i, barangay: 'Tawad', broadcast_id: null });
+    api.on((c) => {
+      if (c.path !== '/staff/delivery-log') return undefined;
+      const limit = Number(new URLSearchParams(c.search).get('limit') ?? 100);
+      return { status: 200, body: { summary: { sent: 230 }, items: Array.from({ length: Math.min(limit, 230) }, (_, i) => row(i)) } };
+    }, true);
+    const { settle, text, click, body } = await open('/notifications/delivery-log');
+    await settle(() => text().includes('Sample notice 0'));
+    expect(body.querySelectorAll('tbody tr').length).toBe(10);
+    expect(text()).toContain('1 to 10 of 100');
+    expect(text()).not.toContain('Show more');
+    click('Next');
+    expect(text()).toContain('11 to 20 of 100');
+    expect(text()).toContain('Sample notice 10');
+    for (let i = 0; i < 8; i++) click('Next');
+    expect(text()).toContain('91 to 100 of 100');
+    click('Show more');
+    await settle(() => text().includes('of 200'));
+    expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('limit')).toBe('200');
+    click('Sent to a phone · 230');
+    await settle(() => text().includes('1 to 10 of'));
+  });
+
   it('filters the delivery log by result and by broadcast', async () => {
     const { settle, text, click } = await open('/notifications/delivery-log?broadcast=bc-old');
     await settle(() => text().includes('Water interruption'));

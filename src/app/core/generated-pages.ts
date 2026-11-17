@@ -210,12 +210,12 @@ export const GENERATED_PAGES: PageConfig[] = [
   },
   {
     tab: "content", sub: "App text & labels",
-    desc: "Wording residents read across the app. Change a label here instead of waiting for a new app version.",
+    desc: "Sample wording residents read across the app. The app does not read these labels yet.",
     stats: [['Labels', '6 shown', 'tag', 'blue'], ['Screens covered', '5', 'layout', 'green'], ['Drafts', '0', 'doc', 'slate'], ['Last change', '3 Oct 2026', 'calendar', 'gold']],
     title: "Labels", hint: "",
     cols: [{ head: "Where", key: "where", type: "bold" }, { head: "Text", key: "text", type: "text" }, { head: "Language", key: "lang", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['App name', 'Milagros', 'English', 'Live'], ['Welcome 2, second line', 'Pwede na sa Milagros.', 'Filipino', 'Live'], ['Home banner 2', 'Hamos sa Milagros!', 'Masbateño', 'Live'], ['Bottom bar', 'Home, Services, Balita, Events, Profile', 'English', 'Live'], ['Emergency strip', 'In a life-threatening emergency, call 911 or MDRRMO directly', 'English', 'Live'], ['Brand line', 'Munisipalidad ng Milagros, Masbate', 'Filipino', 'Live']],
+    rows: [['App name', 'Milagros', 'English', 'Live'], ['Welcome 2, second line', 'Pwede na sa Milagros.', 'Filipino', 'Live'], ['Home banner 2', 'Hamos sa Milagros!', 'Masbateño', 'Live'], ['Bottom bar', 'Home, Tulong, Balita, Events, Menu', 'English', 'Live'], ['Emergency strip', 'In a life-threatening emergency, call 911 or MDRRMO directly', 'English', 'Live'], ['Brand line', 'Munisipalidad ng Milagros, Masbate', 'Filipino', 'Live']],
     note: "", action: "", rowAction: "Edit",
   },
   {

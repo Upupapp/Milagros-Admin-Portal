@@ -60,6 +60,25 @@ describe('access from the server (API mode)', () => {
     expect(tabsFromSidebar(STAFF_ME.sa.sidebar)).toHaveLength(14);
   });
 
+  it('does not show App content › App text & labels in an API build, even when the server lists it (FE-21, QA-03 H3)', () => {
+    for (const id of ['sa', 'editor1', 'viewer'] as const) {
+      const me = STAFF_ME[id];
+      expect(me.sidebar.find((t) => t.key === 'app-content')!.subs.map((s) => s.slug), id).toContain('app-text-and-labels');
+      const p = personFromServer(me);
+      expect(canOpenSub(p, 'app-content', 'app-text-and-labels'), id).toBe(false);
+      expect(canOpenSub(p, 'app-content', 'home-banners'), id).toBe(true);
+      expect(p.tabs['app-content']?.subs ?? [], id).not.toContain('app-text-and-labels');
+      const tab = tabsFromSidebar(me.sidebar).find((t) => t.key === 'app-content')!;
+      expect(tab.subs.map((s) => s.label), id).toEqual(['Home banners', 'Tab pop-up posters', 'Welcome screens']);
+    }
+    // A person whose only App content grant is the hidden sub function has no App content tab at all.
+    const only = structuredClone(STAFF_ME.editor1);
+    only.person.tabs['app-content'] = { subs: ['app-text-and-labels'], items: { 'App text & labels': ['View'] } };
+    only.sidebar.find((t) => t.key === 'app-content')!.subs = [{ label: 'App text & labels', slug: 'app-text-and-labels' }];
+    expect(Object.keys(personFromServer(only).tabs)).toEqual(['balita']);
+    expect(tabsFromSidebar(only.sidebar).map((t) => t.key)).toEqual(['balita']);
+  });
+
   it('signs a staff member in with a password, loads /staff/me and keeps the session for the tab', async () => {
     const access = setup();
     expect(access.mode).toBe('api');

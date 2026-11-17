@@ -4,6 +4,8 @@ import { ContentImages } from '../../core/content-image';
 /**
  * A picture at its app ratio (16:9 banner, poster, phone), or a placeholder at the same ratio when there is no
  * picture yet or it cannot be loaded ("Image not available yet"; "No image yet" in the small list thumbnails).
+ * With `builtIn` (QA-03 L4), a slot with no uploaded picture shows the LGU photo the app itself shows there,
+ * marked "Built-in picture", so the portal and the app agree.
  */
 @Component({
   selector: 'app-content-thumb',
@@ -11,14 +13,18 @@ import { ContentImages } from '../../core/content-image';
   template: `
     @if (src()) {
       <img [src]="src()" [alt]="alt()" loading="lazy" (error)="failed()" />
+    } @else if (!fileId() && builtIn()) {
+      <img [src]="builtIn()" [alt]="alt()" title="Built-in picture: the app shows it until one is uploaded" loading="lazy" />
+      @if (big()) { <span class="tag">Built-in picture</span> }
     } @else {
       <span class="none" [attr.title]="loading() ? null : 'Image not available yet'">{{ loading() ? 'Loading…' : big() ? 'Image not available yet' : 'No image yet' }}</span>
     }
   `,
   styles: `
-    :host { display: flex; align-items: center; justify-content: center; overflow: hidden; width: 100%; border-radius: var(--r-sm); background: var(--paper); border: 1px dashed #cbd5e1; }
+    :host { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; width: 100%; border-radius: var(--r-sm); background: var(--paper); border: 1px dashed #cbd5e1; }
     :host(.big) { border-radius: var(--r-md); }
     img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tag { position: absolute; left: var(--s-1); bottom: var(--s-1); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font-size: var(--fs-xs); line-height: 1.45; }
     .none { padding: var(--s-1); text-align: center; font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
   `,
 })
@@ -28,6 +34,8 @@ export class ContentThumb {
   readonly ratio = input('16 / 9');
   readonly alt = input('');
   readonly big = input(false);
+  /** The app's own picture for this slot (a bundled LGU photo), shown when nothing was uploaded. */
+  readonly builtIn = input<string | null>(null);
   /** When a signed URL stops working (v1.1.3 `expires_at`). */
   readonly expiresAt = input<string | null>(null);
   /** The URL has expired or failed to load: the parent fetches the item again for fresh links. */

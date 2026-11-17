@@ -61,6 +61,35 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     await o.settle(() => o.router.url.startsWith('/balita/balita-posts/new-'));
   });
 
+  it('QA-03 M4: a new post\'s source is the writer\'s office or the LGU, never their name, and the preview words it as the app does', async () => {
+    const person = STAFF_ME.editor1.person;
+    const before = person.roleKey;
+    try {
+      // The MIO is not an office the LGU lists, so its staff write as the LGU.
+      let o = await open('editor1', '/balita/balita-posts/new');
+      await o.settle(() => !!o.body.querySelector('#bl-title'));
+      const author = () => o.q<HTMLInputElement>('label.field input').find((i) => i.closest('label')!.textContent!.trim().startsWith('Author'))!;
+      expect(author().value).toBe('Milagros, Masbate LGU');
+      expect(author().value).not.toContain('Content Editor');
+      const select = o.body.querySelector<HTMLSelectElement>('select[aria-label=Preview]')!;
+      select.value = 'opened';
+      select.dispatchEvent(new Event('change'));
+      o.harness.detectChanges();
+      const source = () => o.body.querySelector('app-balita-phone .src')!.textContent!.replace(/\s+/g, ' ').trim();
+      expect(source()).toContain('SourceMilagros, Masbate LGU');
+      // The Official, when given, is what the app shows.
+      o.type('label.field input[placeholder=Optional]', 'Office of the Mayor');
+      expect(source()).toContain('SourceOffice of the Mayor');
+      TestBed.inject(AccessService).signOut();
+      TestBed.resetTestingModule();
+      // A writer from an office the LGU lists starts with that office.
+      person.roleKey = 'health-staff';
+      o = await open('editor1', '/balita/balita-posts/new');
+      await o.settle(() => !!o.body.querySelector('#bl-title'));
+      expect(author().value).toBe('Municipal Health Office');
+    } finally { person.roleKey = before; }
+  });
+
   it('QA8-01: a Write-only editor without Categories & tags still picks a category', async () => {
     const tabs = STAFF_ME.editor1.person.tabs as Record<string, { subs: string[]; items: Record<string, string[]> }>;
     const before = structuredClone(tabs['balita']);

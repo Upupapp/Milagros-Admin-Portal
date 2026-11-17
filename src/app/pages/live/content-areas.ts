@@ -2,6 +2,7 @@ import { BARANGAYS } from '../../core/barangays';
 import { ContentItem } from '../../core/content-api';
 import { ImageSpec } from '../../core/content-image';
 import { manilaDate } from '../../core/residents-api';
+import { LGU_SOURCE } from './balita-data';
 
 /**
  * The A4 content pages (API mode) as data: what each list shows, what the editor asks, and which actions it offers,
@@ -90,6 +91,8 @@ export interface Area {
   fields?: Field[];
   /** Has a picture (app content): thumbnail, preview, live-vs-pending and upload. */
   image?: ImageSpec;
+  /** The picture the app shows when none was uploaded (its bundled LGU photo for that slot), or null. */
+  builtIn?: (x: ContentItem) => string | null;
   /** New ones start as drafts that need publishing (posts, events, app content, advisories). */
   drafts?: boolean;
   /** Who may add new ones (null: nobody here) and edit. */
@@ -126,9 +129,19 @@ export function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>)
 }
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const BRGY = BARANGAYS.map((b) => b.name);
-/** App tab keys as residents see them in the app. */
-export const APP_TABS: Record<string, string> = { home: 'Home', services: 'Services', balita: 'Balita', events: 'Events', dokyu: 'Dokyu', tulong: 'Tulong', profile: 'Profile' };
+/**
+ * The app's tabs that have a pop-up poster, as residents see them (Milagros-Mobile `lib/widgets/milagros_promotion.dart`):
+ * Home, Tulong, Balita and Events from the bottom bar, and Dokyu, opened from Home. The app has no Services or Profile tab.
+ */
+export const APP_TABS: Record<string, string> = { home: 'Home', tulong: 'Tulong', balita: 'Balita', events: 'Events', dokyu: 'Dokyu' };
 const tabName = (v: unknown) => APP_TABS[s(v)] ?? cap(s(v));
+/**
+ * The LGU photos the app bundles for slots with no uploaded picture (Milagros-Mobile `home_banner_carousel.dart`,
+ * `promotional_banner_dialog.dart`; credits in its `assets/images/promo/photos/PHOTO_CREDITS.md`). Banners by key
+ * (1 to 3); posters by tab (Home shows Park Naton at the top of the Mayor's welcome).
+ */
+const BUILT_IN_BANNER: Record<string, string> = { '1': 'img/banner1.jpg', '2': 'img/banner2.jpg', '3': 'img/park.jpg' };
+const BUILT_IN_POSTER: Record<string, string> = { home: 'img/park.jpg', tulong: 'img/coast.jpg', balita: 'img/hero.jpg', events: 'img/pagdangan.jpg', dokyu: 'img/facade.jpg' };
 /** Plural of a list noun: advisory → advisories, centre → centres. */
 export const plural = (noun: string) => (/[^aeiou]y$/i.test(noun) ? noun.slice(0, -1) + 'ies' : noun + 's');
 
@@ -182,13 +195,13 @@ export const AREAS: Record<string, Area> = {
       { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category' },
       { key: 'barangay', label: 'Barangay', type: 'select', options: ['', ...BRGY], blank: 'Whole LGU' },
       { key: 'official', label: 'Official', type: 'text', max: 120 },
-      { key: 'author', label: 'Author', type: 'text', max: 120 },
+      { key: 'author', label: 'Author', type: 'text', max: 120, hint: 'Residents see the Official, or else the Author, as the source. Name an office, not a person.' },
       { key: 'body', label: 'Text', type: 'textarea', required: true, min: 1, max: 10000 },
     ],
     createNeed: 'Write', editNeed: 'Write',
     editable: () => true,
     values: (x) => ({ title: x['title'], kind: x['kind'] ?? 'Abiso', category: x['category'] ?? '', barangay: x['barangay'] ?? '', official: x['official'] ?? '', author: x['author'] ?? '', body: x['body'] ?? '' }),
-    body: (v) => ({ title: s(v['title']).trim(), kind: v['kind'] || 'Abiso', category: nullIfBlank(v['category']), barangay: nullIfBlank(v['barangay']), official: s(v['official']).trim(), author: s(v['author']).trim(), body: s(v['body']).trim() }),
+    body: (v) => ({ title: s(v['title']).trim(), kind: v['kind'] || 'Abiso', category: nullIfBlank(v['category']), barangay: nullIfBlank(v['barangay']), official: s(v['official']).trim(), author: s(v['author']).trim() || (s(v['official']).trim() ? '' : LGU_SOURCE), body: s(v['body']).trim() }),
     actions: [...publishing('post'), { verb: 'delete', label: 'Delete', need: 'Write', danger: true, when: (x) => x.status !== 'Published', done: 'The post was deleted.', confirm: 'Delete this post? This cannot be undone.' }],
     empty: 'No posts yet. Write the first one.',
   },
@@ -241,6 +254,8 @@ export const AREAS: Record<string, Area> = {
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
       { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None'), lookup: 'categories' },
       { label: 'Free', keys: ['is_free'], value: (x) => (x['is_free'] ? 'Yes' : 'No') },
+      // QA-03 L8: residents who tapped Interested in the app (the server counts them on every staff read).
+      { label: 'Interested', keys: [], value: (x) => nf(x['interested']) + (Number(x['interested'] ?? 0) === 1 ? ' resident' : ' residents') },
       { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
     ],
     fields: [
@@ -263,6 +278,7 @@ export const AREAS: Record<string, Area> = {
   banners: {
     key: 'banners', drafts: true, tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
     image: { ratio: '16 / 9', purpose: 'banner', shape: 16 / 9, shapeName: 'a wide 16:9 picture', ratioLabel: '16:9', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.' },
+    builtIn: (x) => BUILT_IN_BANNER[s(x['key'])] ?? null,
     name: (x) => s(shown(x)['alt']),
     columns: [
       { label: 'Banner', keys: ['alt'], value: (x) => s(shown(x)['alt']) },
@@ -291,6 +307,7 @@ export const AREAS: Record<string, Area> = {
   posters: {
     key: 'posters', drafts: true, tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
     image: { ratio: '3 / 4', purpose: 'poster', shape: 3 / 4, shapeName: 'an upright 3:4 poster', ratioLabel: '3:4', guidance: 'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.' },
+    builtIn: (x) => BUILT_IN_POSTER[s(shown(x)['tab'] ?? x['key'])] ?? null,
     name: (x) => s(shown(x)['title']),
     columns: [
       { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
@@ -305,7 +322,7 @@ export const AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 120 },
-      { key: 'tab', label: 'App tab', type: 'select', options: ['home', 'services', 'balita', 'events', 'dokyu', 'tulong', 'profile'], optionLabel: (v) => APP_TABS[v] ?? v, required: true },
+      { key: 'tab', label: 'App tab', type: 'select', options: Object.keys(APP_TABS), optionLabel: (v) => APP_TABS[v] ?? v, required: true },
       { key: 'caption', label: 'Caption', type: 'text', max: 120 },
       { key: 'subtitle', label: 'Subtitle', type: 'textarea', max: 300 },
       { key: 'tagline', label: 'Tagline', type: 'text', max: 120 },

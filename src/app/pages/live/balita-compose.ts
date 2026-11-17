@@ -7,7 +7,7 @@ import { ContentImages, Fitted, ImageCropper } from '../../core/content-image';
 import { clockTime, manilaToday } from '../../core/overview';
 import { Icon, toneOf } from '../../core/ui';
 import { BalitaPhone, EarlierPost, PreviewMode, PreviewPost } from './balita-phone';
-import { Audience, BARANGAY_NAMES, Category, KINDS, NO_WHEN, TOO_FAR, TOO_SOON, manilaAt, manilaFields, scheduleProblem, shortDate, whenText } from './balita-data';
+import { Audience, BARANGAY_NAMES, Category, KINDS, LGU_SOURCE, NO_WHEN, TOO_FAR, TOO_SOON, manilaAt, manilaFields, officeSource, scheduleProblem, shortDate, whenText } from './balita-data';
 import { ContentThumb } from './content-thumb';
 import { ConfirmDialog } from './live-bits';
 import { PostComments } from './post-comments';
@@ -100,9 +100,10 @@ interface Form { barangay: string; kind: string; category: string; title: string
           @if (showErr() && !textOk()) { <p class="err" id="bl-text-e">Write the text residents will read.</p> }
           <p class="sr-only" aria-live="polite">{{ nearLimit() }}</p>
           <div class="two">
-            <label class="field">Official<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().official" placeholder="Municipality of Milagros" (input)="set({ official: $any($event.target).value })" /></label>
-            <label class="field">Author<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().author" (input)="set({ author: $any($event.target).value })" /></label>
+            <label class="field">Official<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().official" placeholder="Optional" aria-describedby="bl-src-h" (input)="set({ official: $any($event.target).value })" /></label>
+            <label class="field">Author<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().author" [placeholder]="lguSource" aria-describedby="bl-src-h" (input)="set({ author: $any($event.target).value })" /></label>
           </div>
+          <p class="muted" id="bl-src-h">Residents see the Official, or else the Author, as the post's source. Name an office, not a person.</p>
           <div class="swrow">
             <span class="swtext"><b id="bl-cm-l">Allow comments</b><span class="muted" id="bl-cm-d">Residents can comment on the post.</span></span>
             <button type="button" role="switch" class="sw" [class.on]="f().comments" [attr.aria-checked]="f().comments" aria-labelledby="bl-cm-l" aria-describedby="bl-cm-d" [disabled]="readOnly()" (click)="set({ comments: !f().comments })"><span></span></button>
@@ -268,6 +269,7 @@ export class BalitaCompose {
   protected readonly titleMax = TITLE_MAX;
   protected readonly textMax = TEXT_MAX;
   protected readonly nameMax = NAME_MAX;
+  protected readonly lguSource = LGU_SOURCE;
 
   private readonly id = this.route.snapshot.paramMap.get('id');
   private readonly me = computed(() => this.access.current());
@@ -316,7 +318,8 @@ export class BalitaCompose {
     const carried = (this.router.getCurrentNavigation()?.extras.state as { notice?: string } | undefined)?.notice;
     if (carried) this.notice.set(carried);
     void this.load();
-    effect(() => { this.me(); untracked(() => { if (!this.id && !this.f().author) this.set({ author: this.me().name }, true); }); });
+    // QA-03 M4: a new post's source is the writer's office (or the LGU), never their own name.
+    effect(() => { this.me(); untracked(() => { if (!this.id && !this.f().author) this.set({ author: officeSource(this.me().roleKey) }, true); }); });
     effect(() => { if (this.notice()) untracked(() => setTimeout(() => this.noticeEl()?.nativeElement.focus())); });
     // Who a post reaches (BL-04, Write): read again whenever the audience changes.
     effect(() => { const b = this.f().barangay, w = this.canWrite(); untracked(() => void this.readAudience(b, w)); });
@@ -533,7 +536,7 @@ export class BalitaCompose {
     const f = this.f();
     return {
       title: f.title.trim(), body: f.body.trim(), kind: f.kind, category: f.category || null, barangay: f.barangay || null,
-      official: f.official.trim(), author: f.author.trim(), media: f.photo ? [{ file_id: f.photo }] : [],
+      official: f.official.trim(), author: f.author.trim() || (f.official.trim() ? '' : LGU_SOURCE), media: f.photo ? [{ file_id: f.photo }] : [],
       allow_comments: f.comments,
     };
   }

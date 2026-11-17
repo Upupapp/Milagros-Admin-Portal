@@ -86,8 +86,24 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(JSON.stringify(page.items())).toBe(before);expect(JSON.stringify(page.counts())).toBe(counts);
   });
 
-  it('writes a Balita post as a draft, then publishes it (editor1)', async () => {
+  it('the Content editor (editor1) writes a draft but cannot publish it (FE-21, QA-03 L3)', async () => {
     const { settle, text, click, type, find } = await open('editor1', '/balita/balita-posts/manage');
+    await settle(() => text().includes('Coastal cleanup this Saturday'));
+    click('New post');
+    type('Title', 'Water interruption on Monday');
+    type('Text', 'From 8 AM to 5 PM in Poblacion.');
+    click('Save as draft');
+    await settle(() => text().includes('The post was saved as a draft.'));
+    // No author typed and no official: the post goes out under the LGU, never blank and never a person's name.
+    expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({ official: '', author: 'Milagros, Masbate LGU' });
+    const publish = find('Publish') as HTMLButtonElement | undefined;
+    expect(!publish || publish.disabled).toBe(true);
+    publish?.click();
+    expect(api.calls.filter((c) => c.path.endsWith('/publish')).length).toBe(0);
+  });
+
+  it('writes a Balita post as a draft, then publishes it (Super Admin)', async () => {
+    const { settle, text, click, type, find } = await open('sa', '/balita/balita-posts/manage');
     await settle(() => text().includes('Coastal cleanup this Saturday'));
     expect(text()).toContain('Live data');
     click('New post');
@@ -168,7 +184,7 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('marks a banner with unpublished changes, and discards them with the danger confirm', async () => {
-    const { settle, text, click, body } = await open('editor1', '/app-content/home-banners');
+    const { settle, text, click, body } = await open('sa', '/app-content/home-banners');
     await settle(() => text().includes('Park Naton at dusk'));
     expect(text()).toContain('Live · changes not published');
     click('Park Naton at dusk');
@@ -251,14 +267,20 @@ describe('A4 review fixes (Ericson)', () => {
     api.restore();
   });
 
-  it('shows banner thumbnails at 16:9, a placeholder where there is no picture, and live next to pending in the panel', async () => {
-    const { settle, body, click, text, find } = await open('editor1', '/app-content/home-banners');
-    await settle(() => body.querySelectorAll('td.pic img').length === 1);
+  it('shows banner thumbnails at 16:9, the app\'s built-in picture where none was uploaded, and live next to pending in the panel', async () => {
+    const { settle, body, click, text, find } = await open('sa', '/app-content/home-banners');
+    await settle(() => body.querySelectorAll('td.pic img').length === 2);
     const thumbs = Array.from(body.querySelectorAll<HTMLElement>('td.pic app-content-thumb'));
     expect(thumbs.map((t) => t.style.aspectRatio.replace(/\s/g, ''))).toEqual(['16/9', '16/9']);
-    expect(thumbs[0].textContent).toContain('No image yet'); // b1 has no picture
-    expect(thumbs[0].querySelector('[title]')!.getAttribute('title')).toBe('Image not available yet');
-    expect(body.querySelector<HTMLImageElement>('td.pic img')!.src).toBe('http://files.test/signed/f-new'); // photo.draft.url (v1.1.3)
+    // b1 (key 1) has no picture: the portal shows the LGU photo the app bundles for banner 1 (QA-03 L4), marked as such.
+    expect(thumbs[0].querySelector('img')!.getAttribute('src')).toBe('img/banner1.jpg');
+    expect(thumbs[0].querySelector('img')!.title).toContain('Built-in picture');
+    expect(thumbs[0].textContent).not.toContain('No image yet');
+    expect(thumbs[1].querySelector('img')!.src).toBe('http://files.test/signed/f-new'); // photo.draft.url (v1.1.3)
+    expect(thumbs[1].querySelector('img')!.title).toBe('');
+    click('The MILAGROS letters');
+    await settle(() => !!body.querySelector('.side .preview .tag'));
+    expect(body.querySelector('.side .preview .tag')!.textContent!.trim()).toBe('Built-in picture');
     click('Park Naton at dusk');
     await settle(() => body.querySelectorAll('.pair img').length === 2);
     expect(text()).toContain('Live in the app');
@@ -384,7 +406,7 @@ describe('A4 review fixes (Ericson)', () => {
   it('sends expected_version in the query on bodiless verbs, pages the list, and refetches an item whose signed link expired (v1.1.3)', async () => {
     for (let i = 0; i < 55; i++) fc.db['posts'].push({ id: 'pp' + i, kind: 'Abiso', title: 'Notice ' + i, body: 'x', category: null, barangay: null, status: 'Draft', updated_at: '2026-09-20T01:00:00.000Z', version: 1 });
     fc.expireLinks('2000-01-01T00:00:00.000Z');
-    const { settle, body, click, text, harness } = await open('editor1', '/balita/balita-posts/manage');
+    const { settle, body, click, text, harness } = await open('sa', '/balita/balita-posts/manage');
     await settle(() => text().includes('Show more'));
     expect(body.querySelectorAll('tbody tr').length).toBe(50);
     click('Show more');

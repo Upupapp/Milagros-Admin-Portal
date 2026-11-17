@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Icon } from '../../core/ui';
 import { ContentThumb } from './content-thumb';
+import { sourceLine } from './balita-data';
 
 /** What the phone preview shows: the post as it is being written (BALITA-SPEC §5). */
 export interface PreviewPost {
@@ -59,7 +60,7 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
                 <span class="krow"><span class="kchip">{{ p().kind }}</span><span class="time">{{ eyebrow() }}</span></span>
                 <b class="h">{{ p().title || 'Your title' }}</b>
                 @for (para of paras(); track $index) { <span class="tx">{{ para }}</span> }
-                <span class="src"><span><small>Source</small><b>{{ p().official || p().author || 'Municipality of Milagros' }}</b></span><span><small>Barangay</small><b>{{ p().barangay || 'Town-wide' }}</b></span></span>
+                <span class="src"><span><small>Source</small><b>{{ source() }}</b></span><span><small>Barangay</small><b>{{ p().barangay || 'Town-wide' }}</b></span></span>
                 <ng-container *ngTemplateOutlet="social; context: { likes: 0, comments: 0 }" />
                 @if (p().comments) { <span class="vc">View comments</span> } @else { <span class="off">Comments are turned off for this post.</span> }
               </div>
@@ -150,6 +151,8 @@ export class BalitaPhone {
     const t = p.when ? p.when : 'Just now';
     return p.kind === 'Barangay' && p.barangay ? 'Barangay · ' + p.barangay + ' · ' + t : t;
   });
+  /** The opened post's "Source", worded as the app words it. */
+  protected readonly source = computed(() => sourceLine(this.p().official, this.p().author));
   protected readonly paras = computed(() => (this.p().body || '').split(/\n+/).filter((x) => x.trim()).slice(0, 4));
   /** Today's Manila date on the lock screen: "Wednesday, 11 November". */
   protected readonly lockDate = computed(() => { const d = new Date(); const w = d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', weekday: 'long' }); return w + ', ' + d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', day: 'numeric', month: 'long' }); });

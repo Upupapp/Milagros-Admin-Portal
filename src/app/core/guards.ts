@@ -1,6 +1,6 @@
 import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
-import { AccessService, canManageChats, canOpenChats, canOpenSub } from './access';
+import { AccessService, apiHidden, canManageChats, canOpenChats, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, visibleTabs } from './sakuna-groups';
 
@@ -51,7 +51,8 @@ export const subGuard: CanActivateFn = (route) => {
   const sub = route.paramMap.get('sub') ?? (route.data['sub'] as string);
   const known = tabByKey(tab)?.subs.some((s) => s.slug === sub)
     || (access.mode === 'api' && tab === 'sakuna' && ['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(sub));
-  if (!known) return router.createUrlTree(['/not-found']);
+  // A sub function an API build does not show (API_HIDDEN_SUBS) is not there at all, for everyone.
+  if (!known || (access.mode === 'api' && apiHidden(tab, sub))) return router.createUrlTree(['/not-found']);
   if (canOpenSub(access.current(), tab, sub)) return true;
   return router.createUrlTree(['/no-access']);
 };

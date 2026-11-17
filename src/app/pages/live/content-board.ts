@@ -59,7 +59,7 @@ const PAGE = 50;
             <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
             <tbody>@for (x of items(); track x.id) {
               <tr [class.picked]="x.id === picked()?.id">
-                @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [alt]="area.name(x)" /></td> }
+                @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
                   <td [class.nowrap]="c.nowrap" [class.main]="first">
                     @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else if (c.pill) { <span [class]="'pill tone-' + c.pill(x)">{{ c.value(x) }}</span> } @else { {{ show(c, x) }} }
@@ -79,7 +79,7 @@ const PAGE = 50;
           <h2 id="ed-h">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
           @if (area.image; as im) {
             <div class="upload">
-              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="editImage()" [ratio]="im.ratio" [big]="true" alt="Picture" /></figure>
+              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="editImage()" [ratio]="im.ratio" [big]="true" alt="Picture" [builtIn]="ed.id ? builtIn(ed) : null" /></figure>
               <label class="field">Picture
                 <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="uploading() || busy()" (change)="pickFile($any($event.target))" />
               </label>
@@ -119,11 +119,11 @@ const PAGE = 50;
           @if (area.image; as im) {
             @if (changedPicture(x)) {
               <div class="pair">
-                <figure><app-content-thumb [fileId]="img(x, 'live')" [expiresAt]="exp(x, 'live')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Live in the app" /><figcaption>Live in the app</figcaption></figure>
+                <figure><app-content-thumb [fileId]="img(x, 'live')" [expiresAt]="exp(x, 'live')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Live in the app" [builtIn]="builtIn(x)" /><figcaption>Live in the app</figcaption></figure>
                 <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
               </div>
             } @else {
-              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" /></figure>
+              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></figure>
             }
           }
           <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
@@ -348,6 +348,9 @@ export class LiveContentBoard {
     return [...blank, ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') }))];
   }
 
+  protected builtIn(x: ContentItem) {
+    return this.area.builtIn?.(x) ?? null;
+  }
   protected img(x: ContentItem, copy: 'live' | 'draft' = 'draft') {
     return imageOf(x, copy);
   }

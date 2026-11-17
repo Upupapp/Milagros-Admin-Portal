@@ -6,6 +6,7 @@ import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { manilaDate } from '../../core/residents-api';
 import { PageFrame } from '../page-frame';
+import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 export type Delivery = Partial<Record<'sent' | 'failed' | 'no_device' | 'muted' | 'paused', number>>;
@@ -380,7 +381,7 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
  */
 @Component({
   selector: 'app-live-delivery-log',
-  imports: [PageFrame, ListState, RouterLink],
+  imports: [PageFrame, ListState, RouterLink, Pager],
   template: `
     <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification: sent, no phone, turned off, held or failed." [live]="true" />
     @if (broadcastId()) { <div class="notice ok" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
@@ -395,7 +396,7 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
         <div class="tablewrap"><table>
           <thead><tr><th>When</th><th>Notice</th><th>Barangay</th><th>Result</th><th>How</th></tr></thead>
           <tbody>
-            @for (r of rows(); track r.id) {
+            @for (r of shown().rows; track r.id) {
               <tr>
                 <td class="nowrap">{{ when(r.at) }}</td>
                 <td>{{ r.title }}<div class="muted small">{{ r.broadcast_id ? 'Broadcast' : kindText(r.kind) }}</div></td>
@@ -406,8 +407,8 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
             }
           </tbody>
         </table></div>
-        <p class="muted small">Newest {{ rows().length }} shown.</p>
-        @if (rows().length >= limit() && limit() < 500) { <button type="button" class="btn small" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button> }
+        <app-pager [total]="rows().length" [(page)]="page" label="Pages of deliveries" />
+        @if (shown().page === shown().pages - 1 && rows().length >= limit() && limit() < 500) { <button type="button" class="btn small" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button> }
       }
     </section>
   `,
@@ -425,6 +426,9 @@ export class LiveDeliveryLog {
   protected readonly status = signal('');
   protected readonly limit = signal(100);
   protected readonly rows = signal<DeliveryRow[]>([]);
+  /** QA-03 M6: ten rows a page (STYLE.md), so the log stays one scroll as it grows. */
+  protected readonly page = signal(0);
+  protected readonly shown = computed(() => pageOf(this.rows(), this.page()));
   protected readonly summary = signal<Record<string, number>>({});
   protected readonly total = computed(() => Object.values(this.summary()).reduce((a, n) => a + n, 0));
   protected readonly loading = signal(false);
@@ -434,6 +438,7 @@ export class LiveDeliveryLog {
     const route = inject(ActivatedRoute);
     route.queryParamMap.subscribe((q) => {
       this.broadcastId.set(q.get('broadcast'));
+      this.page.set(0);
       void this.load();
     });
     effect(() => {
@@ -459,6 +464,7 @@ export class LiveDeliveryLog {
   }
   protected setStatus(k: string) {
     this.status.set(k);
+    this.page.set(0);
     this.limit.set(100);
     void this.load();
   }

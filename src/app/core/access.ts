@@ -35,6 +35,8 @@ export interface Person {
   superAdmin: boolean;
   scope: Scope;
   tabs: Record<string, TabGrant>;
+  /** `tab/slug` of sub functions this build does not show, even to the Super Admin (API builds: {@link API_HIDDEN_SUBS}). */
+  withheld?: string[];
 }
 
 /** Any action also gives View; removing View removes everything. */
@@ -49,6 +51,7 @@ export function canOpenTab(p: Person, tabKey: string): boolean {
 }
 
 export function canOpenSub(p: Person, tabKey: string, slug: string): boolean {
+  if (p.withheld?.includes(tabKey + '/' + slug)) return false;
   if (p.superAdmin) return true;
   return p.tabs[tabKey]?.subs.includes(slug) ?? false;
 }
@@ -144,6 +147,17 @@ export function itemsOf(tab: Tab): string[] {
   return groups ? groups.flatMap((g) => g.items) : tab.subs.map((s) => s.label);
 }
 
+/**
+ * Sub functions an API build does not show, although the server may still list and grant them (FE-21, QA-03 H3; a
+ * lead decision of 17 Nov 2026, reversible). App content › App text & labels: the app never reads the texts, so an
+ * edit there would change nothing residents see. Hidden from the sidebar, search, links and typed addresses (which
+ * go to Not found) until it works end to end. The sub function stays in `nav.ts` and the roles, and the sample-data
+ * build keeps its sample page.
+ */
+export const API_HIDDEN_SUBS: Readonly<Record<string, readonly string[]>> = { 'app-content': ['app-text-and-labels'] };
+export const apiHidden = (tabKey: string, slug: string) => API_HIDDEN_SUBS[tabKey]?.includes(slug) ?? false;
+const WITHHELD = Object.entries(API_HIDDEN_SUBS).flatMap(([tab, subs]) => subs.map((s) => tab + '/' + s));
+
 /** One sidebar entry of `GET /staff/me`: a tab the server lets the person open, with the subs it allows. */
 export interface SidebarTab {
   key: string;
@@ -182,13 +196,17 @@ export function personFromServer(me: StaffMe): Person {
       tabs[key] = { subs: (g.subs ?? []).filter((s) => allowed.has(s)), items: g.items ?? {} };
     }
   }
-  return { id: p.id, name: p.name, role: p.role, roleKey: p.roleKey, superAdmin: !!p.superAdmin, scope: p.scope ?? [], tabs };
+  for (const [key, g] of Object.entries(tabs)) {
+    g.subs = g.subs.filter((s) => !apiHidden(key, s));
+    if (!g.subs.length) delete tabs[key];
+  }
+  return { id: p.id, name: p.name, role: p.role, roleKey: p.roleKey, superAdmin: !!p.superAdmin, scope: p.scope ?? [], tabs, withheld: WITHHELD };
 }
 
 /** The portal's tabs (icons, routes) for the sidebar entries the server sent, in the portal's order. */
 export function tabsFromSidebar(sidebar: SidebarTab[]): Tab[] {
-  const keys = new Set(sidebar.filter((t) => t.subs.length).map((t) => t.key));
-  return TABS.filter((t) => keys.has(t.key)).map(t=>{
+  const keys = new Set(sidebar.filter((t) => t.subs.some((s) => !apiHidden(t.key, s.slug))).map((t) => t.key));
+  return TABS.filter((t) => keys.has(t.key)).map((tab) => (API_HIDDEN_SUBS[tab.key] ? { ...tab, subs: tab.subs.filter((s) => !apiHidden(tab.key, s.slug)) } : tab)).map(t=>{
     const extra=t.key==='sakuna'?(sidebar.find(s=>s.key===t.key)?.subs.filter(s=>['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(s.slug)&&!t.subs.some(old=>old.slug===s.slug)).map(s=>({...s,label:s.label.replace(/^Synthetic /,'Sample ')}))??[]):[];
     return extra.length?{...t,subs:[...t.subs,...extra]}:t;
   });
@@ -247,7 +265,8 @@ export const PEOPLE: Person[] = [
   },
   {
     id: 'editor1', name: 'Content Editor 1', role: 'Content editor', roleKey: 'information-staff', superAdmin: false, scope: 'lgu',
-    tabs: { balita: all(t('balita')), 'app-content': all(t('app-content')) },
+    // FE-21 (QA-03 L3): the Content editor role (MIO staff) writes and edits but does not publish; the head does.
+    tabs: { balita: all(t('balita'), ['View', 'Write']), 'app-content': all(t('app-content'), ['View', 'Edit']) },
   },
   {
     id: 'viewer', name: 'Auditor', role: 'View-only auditor', roleKey: 'auditor', superAdmin: false, scope: 'lgu',
