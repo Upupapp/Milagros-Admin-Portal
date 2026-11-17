@@ -337,7 +337,7 @@ export const AREAS: Record<string, Area> = {
   },
   welcome: {
     key: 'welcome', drafts: true, tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
-    image: { ratio: '9 / 19.5', purpose: 'welcome_screen', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', ratioLabel: '9:19.5', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text away from the top and bottom, where the app puts its words.' },
+    image: { ratio: '9 / 19.5', purpose: 'welcome_screen', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', ratioLabel: '9:19.5', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text in the top half: the app covers about the bottom half with its words.' },
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
