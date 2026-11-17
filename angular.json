@@ -69,7 +69,7 @@
             "consolidated": {
               "optimization": true,
               "extractLicenses": true,
-              "sourceMap": true,
+              "sourceMap": false,
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
