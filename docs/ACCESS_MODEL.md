@@ -77,8 +77,9 @@ build never falls back to local mode.
 **Default roles.** In API builds the role list in use is the backend's (`GET /staff/roles`, from
 `src/modules/access/portal/roles.ts` in Milagros-Backend). None of its roles grants Sakuna › Command & response,
 so by default only the Super Admin has it; anyone else needs it given under Permissions. The portal's own
-`roles.ts` and `docs/ROLES.md` do not match this exactly; see PENDING.md item 13. Which office gets what is an
-owner and LGU decision.
+`roles.ts` proposes (17 Nov 2026, awaiting the owner's approval) that the MDRRMO roles hold it, with the Coordination
+directory, Centre profiles, Centre readiness and the advisory actions (`docs/ROLES.md`); the backend applies that once
+it re-vendors `roles.ts`. See PENDING.md item 13. Which office gets what is an owner and LGU decision.
 
 ## Request chat (FE-12, owner decisions of 12 November 2026)
 

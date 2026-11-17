@@ -9,8 +9,8 @@ import { pageFor } from '../core/pages';
 import { RequestStore, appealDeadline } from '../core/request-store';
 import { DUPLICATE_PAIRS, ResidentStore, ageOf, isPast, parseBirthdate } from '../core/resident-store';
 import { SearchService } from '../core/search-service';
-import { ROLES, roleByKey } from '../core/roles';
-import { TAB_ITEMS, tabByKey } from '../core/nav';
+import { ROLES, SERVER_ADVISORY_ACTIONS, SERVER_SAKUNA_SUBS, roleByKey } from '../core/roles';
+import { TAB_ITEMS, subSlug, tabByKey } from '../core/nav';
 import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 
@@ -350,22 +350,50 @@ describe('roles by office and position (G34)', () => {
       for (const [key, g] of Object.entries(r.grant)) {
         const tab = tabByKey(key)!;
         expect(tab, r.key + ' ' + key).toBeTruthy();
+        // Sakuna also has the sub functions and actions the backend registers (SERVER_SAKUNA_SUBS, SERVER_ADVISORY_ACTIONS).
+        const server = key === 'sakuna';
+        const subs = [...tab.subs, ...(server ? Object.keys(SERVER_SAKUNA_SUBS).map((label) => ({ label, slug: subSlug(label) })) : [])];
+        const known = [...tab.actions, ...(server ? [...Object.values(SERVER_SAKUNA_SUBS).flat(), ...SERVER_ADVISORY_ACTIONS] : [])];
         expect(g.subs.length, r.key + ' ' + key).toBeGreaterThan(0);
-        expect(g.subs.every((s) => tab.subs.some((x) => x.slug === s)), r.key + ' ' + key + ' subs').toBe(true);
-        const items = TAB_ITEMS[key] ? TAB_ITEMS[key].flatMap((x) => x.items) : tab.subs.map((x) => x.label);
+        expect(g.subs.every((s) => subs.some((x) => x.slug === s)), r.key + ' ' + key + ' subs').toBe(true);
+        const items = TAB_ITEMS[key] ? TAB_ITEMS[key].flatMap((x) => x.items) : subs.map((x) => x.label);
         for (const [item, actions] of Object.entries(g.items)) {
           expect(items, r.key + ' ' + key).toContain(item);
           expect(actions[0], r.key + ' ' + item).toBe('View');
-          expect(actions.every((a) => tab.actions.includes(a)), r.key + ' ' + item + ' ' + actions.join()).toBe(true);
+          expect(actions.every((a) => known.includes(a)), r.key + ' ' + item + ' ' + actions.join()).toBe(true);
+          expect(new Set(actions).size, r.key + ' ' + item + ' repeats an action').toBe(actions.length);
         }
         // Where access is per sub function, every opened sub function has View and nothing else is granted.
-        if (!TAB_ITEMS[key]) expect(Object.keys(g.items).sort()).toEqual(tab.subs.filter((x) => g.subs.includes(x.slug)).map((x) => x.label).sort());
+        if (!TAB_ITEMS[key]) expect(Object.keys(g.items).sort()).toEqual(subs.filter((x) => g.subs.includes(x.slug)).map((x) => x.label).sort());
       }
     }
     // The staff of an office never decide: no Approve, Refund or Publish.
     expect(Object.values(roleByKey('mswdo-staff')!.grant['tulong'].items).every((a) => !a.includes('Approve') && a.includes('Process'))).toBe(true);
     expect(roleByKey('mswdo')!.grant['tulong'].items['Medical AICS']).toContain('Approve');
     expect(roleByKey('punong-barangay')!.scope).toBe('barangay');
+  });
+
+  // PROPOSED (17 Nov 2026, QA-04), awaiting the owner's approval: docs/ROLES.md. Revert the commit to drop it.
+  it('gives the MDRRMO its own emergency work: the head decides and publishes, its staff prepare and process', () => {
+    const head = roleByKey('mdrrmo')!.grant['sakuna'], staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
+    const opens = ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'coordination-directory', 'centre-profiles', 'centre-readiness'];
+    expect(head.subs).toEqual(opens);
+    expect(staff.subs).toEqual(opens);
+    expect(head.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close']);
+    expect(staff.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond']);
+    expect(head.items['Advisories & alerts']).toEqual(['View', 'Respond', 'Publish', ...SERVER_ADVISORY_ACTIONS]);
+    expect(staff.items['Advisories & alerts']).toEqual(['View', 'Respond', 'Edit advisory', 'Review advisory', 'Manage advisory targeting', 'Record outreach', 'Manage advisory followup']);
+    expect(head.items['Coordination directory']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Coordination directory']]);
+    expect(staff.items['Coordination directory']).toEqual(['View', 'Edit coordination contacts', 'Verify coordination contacts', 'Report contact availability', 'View coordination private', 'View coordination audit']);
+    expect(head.items['Centre profiles']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Centre profiles']]);
+    expect(staff.items['Centre profiles']).toEqual(['View', 'Edit centre profiles', 'View centre private', 'View centre history', 'Import centre profiles']);
+    expect(head.items['Centre readiness']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Centre readiness']]);
+    expect(staff.items['Centre readiness']).toEqual(['View', 'View readiness private', 'Prepare centre readiness', 'Submit centre readiness', 'View readiness history']);
+    // The rest of the office's access, and its scope, stay as they were.
+    expect(head.items['Hotlines']).toEqual(['View', 'Respond', 'Publish']);
+    expect(staff.items['Incident reports']).toEqual(['View', 'Respond']);
+    expect(roleByKey('mdrrmo')!.scope).toBe('lgu');
+    expect(roleByKey('mdrrmo')!.grant['notifications'].items['Broadcasts']).toEqual(['View', 'Send']);
   });
 
   it('lists the roles by kind of office, opens one, and gives it to a person', async () => {

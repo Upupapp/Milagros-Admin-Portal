@@ -40,9 +40,12 @@ describe('signing in', () => {
   it('lists the sample accounts and enters as the chosen one', async () => {
     const { q, click, settle, router, access } = await start(null);
     const accounts = q('.acct').map(text);
-    expect(accounts).toHaveLength(6);
+    expect(accounts).toHaveLength(8);
     expect(accounts[1]).toContain('MSWDO Staff 2');
     expect(accounts[2]).toContain('MSWDO Head');
+    // FE-22: the two MDRRMO sample people with the proposed MDRRMO role.
+    expect(accounts[6]).toContain('MDRRMO Head');
+    expect(accounts[7]).toContain('MDRRMO Staff 1');
     expect(accounts[1]).toContain('4 of 14 tabs');
     click(q('.acct')[1]);
     await settle();

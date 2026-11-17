@@ -60,6 +60,41 @@ In the sample-data build, MSWDO Staff 2 holds View, Process and Release on the t
 sample MSWDO Head (the whole LGU) holds the head's role, Approve included. Every sample Dokyu request, payment, pickup,
 chat and work-queue row is for one of the two services.
 
+## MDRRMO: incident response and advisories (proposed 17 Nov 2026, awaiting the owner's approval)
+
+**Status: proposed 17 Nov 2026, awaiting the owner's approval.** It is one commit ("PROPOSED (owner approval pending):
+MDRRMO roles cover incident response and advisories"); reverting it drops the proposal. Why: QA-04 found that the MDRRMO
+could not see a single incident report the app files, could not compose an advisory, and could not edit the hotlines the
+app shows, although every app screen names the MDRRMO as the office that responds.
+
+The MDRRMO roles keep what they had (Incident reports, Hotlines, Evacuation centres and Advisories & alerts with View,
+Respond and Publish; Notifications › Broadcasts and Delivery log with View and Send; Dashboard › My work queue; the whole
+LGU) and add, using only the actions those sub functions already define:
+
+| Sakuna sub function | Local Disaster Risk Reduction and Management Officer (`mdrrmo`) | MDRRMO staff (`mdrrmo-staff`) |
+|---|---|---|
+| Command & response (the incident reports the app files) | View, Edit, Verify, Dispatch, Respond, Close | View, Edit, Verify, Dispatch, Respond |
+| Advisories & alerts (added to View, Respond, Publish) | Edit advisory, Review advisory, Approve advisory, Send advisory, Manage advisory targeting, Record outreach, Manage advisory followup | Edit advisory, Review advisory, Manage advisory targeting, Record outreach, Manage advisory followup (and no Publish) |
+| Coordination directory (the hotlines the app shows) | View, Edit coordination contacts, Verify coordination contacts, Publish coordination contacts, Revoke coordination contacts, Report contact availability, View coordination private, View coordination audit | View, Edit coordination contacts, Verify coordination contacts, Report contact availability, View coordination private, View coordination audit |
+| Centre profiles (the centres the app lists) | View, Edit centre profiles, Share centre profiles, View centre private, View centre history, Import centre profiles | View, Edit centre profiles, View centre private, View centre history, Import centre profiles |
+| Centre readiness (the MDRRMO approves a centre's readiness) | View, View readiness private, Prepare centre readiness, Submit centre readiness, Approve centre readiness, View readiness history | View, View readiness private, Prepare centre readiness, Submit centre readiness, View readiness history |
+
+As everywhere else, the head decides and the staff do the work up to the decision: the staff role leaves out Close,
+Publish, Approve advisory, Send advisory, Publish and Revoke coordination contacts, Share centre profiles and Approve
+centre readiness (`DECIDING` in `roles.ts`). Centre configuration, Evacuee monitoring, Relief & logistics, Damage & needs,
+Barangay preparedness and Reports & executive are not added: nothing in the code names them as the MDRRMO's own work.
+
+Command & response, the Coordination directory, Centre profiles and Centre readiness, and the advisory actions, are
+registered by the backend (`src/modules/access/section-permissions.ts` in Milagros-Backend), not by `nav.ts`.
+`roles.ts` lists them in `SERVER_SAKUNA_SUBS` and `SERVER_ADVISORY_ACTIONS` so a role can name them.
+
+**Office assignments are separate.** The command queue and the advisory registry show only records of the offices
+assigned to the person (Access control › Permissions › Office assignments; the server's `command-office-access` and
+`alert-office-access` rows). A role gives no office: after giving an MDRRMO role, an administrator assigns the MDRRMO
+office there, until the backend gives it with the role.
+
+In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LGU) hold these two roles.
+
 ## Request chat (FE-12)
 
 Request chat adds no action to any role. A role that works a Dokyu or Tulong item (Process, Approve or Release) answers
@@ -74,17 +109,16 @@ when it works a service that office handles itself. See `docs/ACCESS_MODEL.md`.
 - A test checks that every role names only tabs, sub functions, items and actions that exist
   (`sweep.spec.ts`).
 
-## Where the code differs from this page (checked 8 November 2026)
+## Where the code differs from this page (checked 8 November 2026; MDRRMO lines updated 17 November 2026)
 
-Nothing below was changed; which office gets what is for the owner and the LGU to decide (PENDING.md item 13).
+Which office gets what is for the owner and the LGU to decide (PENDING.md item 13).
 
-- **The MDRRMO does not open "all of Sakuna".** In `src/app/core/roles.ts`, and in the backend's own list
-  (`src/modules/access/portal/roles.ts` in Milagros-Backend), the MDRRMO head and staff open 4 of Sakuna's 10 sub
-  functions: Incident reports, Hotlines, Evacuation centres, Advisories & alerts. Command & response, Evacuee
-  monitoring, Relief & logistics, Damage & needs, Reports & executive and Barangay preparedness are not in it.
-- **Command & response is in no role by default in API builds.** The backend's list decides there, and its tab
-  list has only the 4 Sakuna sub functions above, so only the Super Admin has Command & response until someone is
-  given it under Access control › Permissions.
+- **The MDRRMO does not open "all of Sakuna".** With the proposal above, the MDRRMO head and staff open Incident
+  reports, Hotlines, Evacuation centres, Advisories & alerts, Command & response, the Coordination directory, Centre
+  profiles and Centre readiness. Evacuee monitoring, Relief & logistics, Damage & needs, Reports & executive, Barangay
+  preparedness and Centre configuration are not in it.
+- **Command & response in API builds.** The backend's list decides there. Until it re-vendors `roles.ts` with the
+  proposal, only the Super Admin has Command & response, unless someone is given it under Access control › Permissions.
 - In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and
   the unlisted View-only auditor get View on every Sakuna sub function, Command & response included. No role gets
   an action there.

@@ -56,6 +56,22 @@ describe('access model', () => {
     for (const item of copies) expect(can(sample, 'dokyu', item, 'Approve'), item).toBe(true);
   });
 
+  it('FE-22 (proposed MDRRMO role): the sample MDRRMO Head and MDRRMO Staff 1 hold exactly their roles, LGU-wide', () => {
+    const head = by('mdrrmo-head'), staff = by('mdrrmo1');
+    expect(head.roleKey).toBe('mdrrmo');
+    expect(staff.roleKey).toBe('mdrrmo-staff');
+    expect(head.scope).toBe('lgu');
+    expect(staff.scope).toBe('lgu');
+    expect(head.tabs).toEqual(roleByKey('mdrrmo')!.grant);
+    expect(staff.tabs).toEqual(roleByKey('mdrrmo-staff')!.grant);
+    expect(can(head, 'sakuna', 'Command & response', 'Close')).toBe(true);
+    expect(can(staff, 'sakuna', 'Command & response', 'Close')).toBe(false);
+    expect(can(staff, 'sakuna', 'Command & response', 'Dispatch')).toBe(true);
+    expect(can(head, 'sakuna', 'Advisories & alerts', 'Approve advisory')).toBe(true);
+    expect(can(staff, 'sakuna', 'Advisories & alerts', 'Approve advisory')).toBe(false);
+    expect(can(staff, 'sakuna', 'Advisories & alerts', 'Edit advisory')).toBe(true);
+  });
+
   it('limits a barangay-scoped person to their barangays, except on LGU-only tabs', () => {
     const p = by('mswdo2');
     expect(visibleBarangays(p, tabByKey('tulong'))).toEqual(['Tawad', 'Bacolod']);
