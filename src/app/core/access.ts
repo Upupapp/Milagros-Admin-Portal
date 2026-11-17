@@ -211,14 +211,27 @@ const grant = (key: string, subs: string[], items: Record<string, string[]>): Ta
 };
 const each = (names: string[], actions: string[]) => Object.fromEntries(names.map((n) => [n, actions]));
 
-/** Sample admin users, for local mode only (no backend). Names are roles, not real people. The backend seeds the same five. */
+/**
+ * Sample admin users, for local mode only (no backend). Names are roles, not real people. The backend seeds the first five;
+ * the MSWDO Head (FE-19) is local only until it does.
+ */
 export const PEOPLE: Person[] = [
   { id: 'sa', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: 'lgu', tabs: {} },
   {
     id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', roleKey: 'mswdo-staff', superAdmin: false, scope: ['Tawad', 'Bacolod'],
     tabs: {
       tulong: grant('tulong', ['Applications', 'Windows & eligibility'], each(['Medical AICS', 'Burial AICS'], ['View', 'Process', 'Approve'])),
-      dokyu: grant('dokyu', ['Request queue'], each(['Indigency'], ['View'])),
+      // Owner, 17 Nov 2026 (FE-19): MSWDO staff process the two certified copies; the head approves them.
+      dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(['Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Release'])),
+      residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
+      dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
+    },
+  },
+  {
+    id: 'mswdo-head', name: 'MSWDO Head', role: 'Municipal Social Welfare and Development Officer', roleKey: 'mswdo', superAdmin: false, scope: 'lgu',
+    tabs: {
+      tulong: all(t('tulong'), ['View', 'Process', 'Approve', 'Release']),
+      dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(['Senior Citizen ID', 'Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Approve', 'Release'])),
       residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
       dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },

@@ -63,9 +63,11 @@ describe('the request chat inbox (sample-data build)', () => {
 
   it('lists only the chats of requests the person can open: their barangays and items', async () => {
     const mswdo = await local('mswdo2');
-    // Tawad and Bacolod; Medical and Burial AICS, and Indigency (View only). Not TUL-0231 (Poblacion East), not DOK-1188 (Barangay Clearance).
-    await until(() => mswdo.rows().length === 4, mswdo.tick);
-    expect(mswdo.refs()).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1192', 'TUL-0198']);
+    // Tawad and Bacolod; Medical and Burial AICS, and the two Dokyu certified copies they process (FE-19). Not TUL-0231 (Poblacion East).
+    await until(() => mswdo.rows().length === 5, mswdo.tick);
+    expect(mswdo.refs()).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1188', 'DOK-1192', 'TUL-0198']);
+    // The Dokyu chats keep the issuing office: the Civil Registrar's.
+    expect(text(mswdo.rows()[3])).toContain('Office of the Municipal Civil Registrar');
     // MSWDO Staff 2 works Burial and Medical AICS, so they set up the MSWDO's chat tools.
     expect(mswdo.body.querySelector('main a[href="/chats/settings"]')).not.toBeNull();
     const viewer = await local('viewer');
@@ -73,8 +75,9 @@ describe('the request chat inbox (sample-data build)', () => {
     expect(viewer.body.querySelector('main a[href="/chats/settings"]')).toBeNull();
 
     const tawad = await local('tawad1');
-    await until(() => tawad.rows().length === 1, tawad.tick);
-    expect(tawad.refs()).toEqual(['DOK-1192']);
+    // Only the barangay documents, all switched off (owner, 17 Nov 2026): no sample request, so no chat.
+    await until(() => text(tawad.body.querySelector('main')).includes('No conversations yet'), tawad.tick);
+    expect(tawad.rows()).toHaveLength(0);
     // The top-bar barangay filter narrows the list too.
     const sa = await local('sa');
     await until(() => sa.rows().length === 6, sa.tick);

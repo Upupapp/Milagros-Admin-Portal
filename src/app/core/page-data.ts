@@ -163,7 +163,9 @@ export class PageData {
         const name = String(r[qc('resident')]);
         const item = String(r[qc('item')]);
         const brgy = String(r[qc('barangay')]);
-        return tab === 'dokyu' ? [name, item + ' · ' + ref, 'Brgy. ' + brgy + ' hall', 'Today', status] : [name, item + ' · ' + ref, brgy, 'Sample amount', status];
+        // A barangay document is picked up at the barangay hall; the certified copies at the Civil Registrar, which issues them.
+        const civil = (TAB_ITEMS['dokyu'] ?? []).find((g) => g.group === 'Civil registry')?.items.includes(item);
+        return tab === 'dokyu' ? [name, item + ' · ' + ref, civil ? 'Civil Registrar' : 'Brgy. ' + brgy + ' hall', 'Today', status] : [name, item + ' · ' + ref, brgy, 'Sample amount', status];
       });
     return [...extra, ...source];
   }

@@ -46,11 +46,11 @@ const MAIN_PAGES: PageConfig[] = [
   },
   {
     tab: 'dokyu', sub: 'Request queue',
-    desc: 'Every document request from the app and the counter: the Certificate of Live Birth and the Death Certificate, plus requests already filed under switched-off services. Open one to move it along; the resident sees each status change.',
+    desc: 'Every document request from the app and the counter: certified copies of the Certificate of Live Birth and the Death Certificate. Open one to move it along; the resident sees each status change.',
     stats: [['Open requests', '373', 'doc', 'blue'], ['Pending Review', '75', 'clock', 'gold'], ['Under Review', '45', 'alert', 'gold'], ['Mark to Release', '52', 'box', 'green']],
     title: 'Document requests', hint: 'Oldest first',
     cols: [{ head: 'Service', key: 'item', type: 'bold' }, { head: 'Reference', key: 'ref', type: 'muted' }, { head: 'Resident', key: 'resident', type: 'text' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Age', key: 'age', type: 'muted' }, { head: 'Status', key: 'status', type: 'pill' }],
-    rows: [['Barangay Clearance', 'DOK-1188', 'Sample Resident 09', 'Bacolod', '1 day', 'Under Review'], ['Business Permit (New)', 'DOK-1190', 'Sample Resident 05', 'Jamorawon', '5 days', 'Under Verification'], ['Live Birth copy', 'DOK-1171', 'Perlita Quiambao', 'Matanglad', '3 days', 'Mark to Release'], ['Indigency', 'DOK-1192', 'Sample Resident 08', 'Tawad', '6 hours', 'Pending Review'], ['Residency', 'DOK-1193', 'Sample Resident 07', 'Jamorawon', '4 hours', 'Pending Review'], ['Cedula', 'DOK-1185', 'Sample Resident 09', 'Bacolod', '2 days', 'Under Verification'], ['Senior Citizen ID', 'DOK-1169', 'Sample Resident 07', 'Jamorawon', '4 days', 'Mark to Release'], ['Indigency', 'DOK-1194', 'Sample Resident 09', 'Bacolod', '3 hours', 'Pending Review']],
+    rows: [['Death Certificate copy', 'DOK-1188', 'Sample Resident 09', 'Bacolod', '1 day', 'Under Review'], ['Live Birth copy', 'DOK-1190', 'Sample Resident 05', 'Jamorawon', '5 days', 'Under Verification'], ['Live Birth copy', 'DOK-1171', 'Perlita Quiambao', 'Matanglad', '3 days', 'Mark to Release'], ['Live Birth copy', 'DOK-1192', 'Sample Resident 08', 'Tawad', '6 hours', 'Pending Review'], ['Death Certificate copy', 'DOK-1193', 'Sample Resident 07', 'Jamorawon', '4 hours', 'Pending Review'], ['Live Birth copy', 'DOK-1185', 'Sample Resident 09', 'Bacolod', '2 days', 'Under Verification'], ['Death Certificate copy', 'DOK-1169', 'Sample Resident 07', 'Jamorawon', '4 days', 'Mark to Release'], ['Death Certificate copy', 'DOK-1194', 'Sample Resident 09', 'Bacolod', '3 hours', 'Pending Review']],
     action: 'Export queue', queue: { id: 'ref' },
   },
   {
@@ -78,7 +78,7 @@ const MAIN_PAGES: PageConfig[] = [
     stats: [['Collected this month', '₱18,450', 'peso', 'green'], ['Paid', '312', 'check', 'blue'], ['Pending', '14', 'clock', 'gold'], ['Refunded', '2', 'x', 'slate']],
     title: 'Transactions',
     cols: [{ head: 'Payment', key: 'ref', type: 'bold' }, { head: 'For', key: 'item', type: 'text' }, { head: 'Barangay', key: 'barangay', type: 'text' }, { head: 'Method', key: 'method', type: 'muted' }, { head: 'Amount', key: 'amount', type: 'text' }, { head: 'Status', key: 'status', type: 'pill' }],
-    rows: [['PAY-3120', 'Barangay Clearance', 'Bacolod', 'GCash', '₱50', 'Paid'], ['PAY-3119', 'Residency', 'Jamorawon', 'Maya', '₱50', 'Paid'], ['PAY-3118', 'Cedula', 'Bacolod', 'Onsite', 'Sample fee', 'Pending'], ['PAY-3115', 'Barangay Clearance', 'Tawad', 'GCash', '₱50', 'Paid'], ['PAY-3111', 'Residency', 'Jamorawon', 'GCash', '₱50', 'Refunded']],
+    rows: [['PAY-3120', 'Death Certificate copy', 'Bacolod', 'GCash', 'Sample fee', 'Paid'], ['PAY-3119', 'Death Certificate copy', 'Jamorawon', 'Maya', 'Sample fee', 'Paid'], ['PAY-3118', 'Live Birth copy', 'Bacolod', 'Onsite', '₱155', 'Pending'], ['PAY-3115', 'Live Birth copy', 'Tawad', 'GCash', '₱155', 'Paid'], ['PAY-3111', 'Death Certificate copy', 'Jamorawon', 'GCash', 'Sample fee', 'Refunded']],
     side: { title: 'By method', items: [['GCash', '58%', 58], ['Maya', '24%', 24], ['Onsite', '18%', 18]], note: "Fees are samples until the LGU confirms its Citizen's Charter." },
     action: 'Export CSV',
   },

@@ -75,7 +75,7 @@ describe('FE-15 request page, sample build', () => {
     const t = await open('sa', '/requests/dokyu/DOK-1188');
     const back = t.one<HTMLAnchorElement>('a.back')!;
     expect([text(back), back.getAttribute('href')]).toEqual(['Request queue', '/dokyu/request-queue']);
-    expect(text(t.one('h1'))).toBe('Barangay Clearance');
+    expect(text(t.one('h1'))).toBe('Death Certificate copy');
     t.press(t.tab('Payment')!);
     expect(text(t.one('.main'))).toContain('Fee');
     t.press(t.tab('Requirements')!);

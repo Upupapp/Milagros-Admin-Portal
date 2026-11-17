@@ -26,7 +26,7 @@ law, the role is called "Head, <office>" rather than given an invented title.
 app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoning, briefly:
 
 - A frontline office opens the services that are its own: the Civil Registrar the civil registry documents, the
-  MSWDO every Tulong program and the Senior Citizen ID, the Treasurer payments and the tax documents, the
+  MSWDO every Tulong program, the Senior Citizen ID and the two certified copies Dokyu offers (owner, 17 Nov 2026), the Treasurer payments and the tax documents, the
   MDRRMO all of Sakuna, the PESO the livelihood programs, the PDAO the PWD registration, the barangay its six
   barangay documents and its own residents.
 - **The head of an office decides; its staff do the work up to the decision.** A staff role is the head's role
@@ -38,6 +38,27 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
   Tourism Officer and a Data Protection Officer (RA 10173). The page marks them as not on the LGU's list.
 - Offices with nothing of their own in the app yet (for example the Agricultural and Biosystems Engineer) get
   the least: they can read Balita.
+
+## Dokyu: the MSWDO processes the two certified copies (owner, 17 November 2026, FE-19)
+
+Owner decisions of 17 November 2026:
+
+1. Dokyu offers two services only: the Certificate of Live Birth (certified copy) and the Death Certificate (certified
+   copy) (items "Live Birth copy" and "Death Certificate copy"). The other 19 stay in the catalogue, switched off, with
+   their history; the Super Admin can switch one back on. Nothing is deleted.
+2. MSWDO staff process these two requests. The issuing office stays the Office of the Municipal Civil Registrar on the
+   request, the catalogue, the chat and the resident's screens.
+
+In `roles.ts` the MSWDO roles open Dokyu › Request queue and Release & pickup with these two items added beside the
+Senior Citizen ID: the Municipal Social Welfare and Development Officer holds View, Process, Approve and Release; MSWDO
+staff hold View, Process and Release (no Approve, as in Tulong, where the head approves). The Civil Registrar roles keep
+every civil registry item, these two included. The backend's built-in roles give the same (BE-12). Because the chat
+follows the request's item, MSWDO staff answer these requests' chats and can change the Civil Registrar's quick replies,
+under the rule below.
+
+In the sample-data build, MSWDO Staff 2 holds View, Process and Release on the two items (Tawad and Bacolod), and a
+sample MSWDO Head (the whole LGU) holds the head's role, Approve included. Every sample Dokyu request, payment, pickup,
+chat and work-queue row is for one of the two services.
 
 ## Request chat (FE-12)
 

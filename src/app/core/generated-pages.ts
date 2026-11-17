@@ -93,7 +93,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Ready and released", hint: "",
     cols: [{ head: "Resident", key: "name", type: "name" }, { head: "Document", key: "doc", type: "text" }, { head: "Pickup at", key: "where", type: "text" }, { head: "Since", key: "since", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'], ['Sample Resident 07', 'Senior Citizen ID · DOK-1169', 'Municipal Hall', '2 days', 'Mark to Release'], ['Sample Resident 09', 'Barangay Clearance · DOK-1160', 'Brgy. Bacolod hall', '8 days', 'Mark to Release'], ['Sample Resident 05', 'Residency · DOK-1158', 'Brgy. Jamorawon hall', 'Today 09:30', 'Released'], ['Sample Resident 08', 'Indigency · DOK-1151', 'Brgy. Tawad hall', 'Today 08:40', 'Released']],
+    rows: [['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'], ['Sample Resident 07', 'Death Certificate copy · DOK-1169', 'Civil Registrar', '2 days', 'Mark to Release'], ['Sample Resident 09', 'Live Birth copy · DOK-1160', 'Civil Registrar', '8 days', 'Mark to Release'], ['Sample Resident 05', 'Death Certificate copy · DOK-1158', 'Civil Registrar', 'Today 09:30', 'Released'], ['Sample Resident 08', 'Live Birth copy · DOK-1151', 'Civil Registrar', 'Today 08:40', 'Released']],
     note: "", action: "", rowAction: "Release",
   },
   {
@@ -266,7 +266,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Questions", hint: "",
     cols: [{ head: "Question", key: "q", type: "bold" }, { head: "Section", key: "section", type: "text" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['How do I get verified?', 'Account', 'Published'], ['Why was my verification rejected?', 'Account', 'Published'], ['How do I request a Barangay Clearance?', 'Dokyu', 'Published'], ['Where do I pick up my document?', 'Dokyu', 'Published'], ['Who can apply for Medical AICS?', 'Tulong', 'Published'], ['What should I do in an emergency?', 'Emergency', 'Published'], ['How do I add a government ID?', 'Digital ID', 'Draft']],
+    rows: [['How do I get verified?', 'Account', 'Published'], ['Why was my verification rejected?', 'Account', 'Published'], ['How do I request a copy of a birth certificate?', 'Dokyu', 'Published'], ['Where do I pick up my document?', 'Dokyu', 'Published'], ['Who can apply for Medical AICS?', 'Tulong', 'Published'], ['What should I do in an emergency?', 'Emergency', 'Published'], ['How do I add a government ID?', 'Digital ID', 'Draft']],
     note: "", action: "Add a question", rowAction: "Edit",
   },
   {
@@ -337,7 +337,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "My queue", hint: "",
     cols: [{ head: "Item", key: "item", type: "bold" }, { head: "Tab", key: "tab", type: "text" }, { head: "Barangay", key: "barangay", type: "text" }, { head: "Waiting", key: "age", type: "muted" }, { head: "Status", key: "status", type: "pill" }],
     hasPct: false,
-    rows: [['Business Permit (New) · DOK-1190', 'Dokyu', 'Jamorawon', '5 days', 'Under Verification'], ['Medical AICS · TUL-0231', 'Tulong', 'Poblacion East', '3 days', 'Under Review'], ['Resident verification · VER-0412', 'Residents', 'Tawad', '2 days', 'Pending Review'], ['Barangay Clearance · DOK-1188', 'Dokyu', 'Bacolod', '1 day', 'Under Review'], ['Duplicate account · DUP-0019', 'Residents', 'Matanglad', '1 day', 'Pending Review'], ['Flooding report · INC-0007', 'Sakuna', 'Tawad', '4 hours', 'Submitted']],
+    rows: [['Live Birth copy · DOK-1190', 'Dokyu', 'Jamorawon', '5 days', 'Under Verification'], ['Medical AICS · TUL-0231', 'Tulong', 'Poblacion East', '3 days', 'Under Review'], ['Resident verification · VER-0412', 'Residents', 'Tawad', '2 days', 'Pending Review'], ['Death Certificate copy · DOK-1188', 'Dokyu', 'Bacolod', '1 day', 'Under Review'], ['Duplicate account · DUP-0019', 'Residents', 'Matanglad', '1 day', 'Pending Review'], ['Flooding report · INC-0007', 'Sakuna', 'Tawad', '4 hours', 'Submitted']],
     note: "", action: "", rowAction: "Open",
   },
   {

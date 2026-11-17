@@ -107,7 +107,7 @@ export class RequestStore {
     const rec: RequestRecord = {
       id: row.id, tab, item: row.item, resident: row.resident, barangay: row.barangay, source: 'Mobile App', serviceKey: '', version: 1,
       answers: [['Purpose', 'Sample purpose given by the resident']],
-      requirements: [{ label: 'One (1) valid government-issued ID', received: true, flag: '' }, { label: tab === 'dokyu' ? 'Proof of residency' : 'Barangay Certificate of Indigency', received: true, flag: '' }],
+      requirements: [{ label: 'One (1) valid government-issued ID', received: true, flag: '' }, { label: tab === 'dokyu' ? 'Details of the record being requested' : 'Barangay Certificate of Indigency', received: true, flag: '' }],
       payment: { required: paid, fee: !paid ? 'Free' : tx ? String(tx[4]) : 'Sample fee', method: txPaid ? String(tx![3]) : '', reference: txPaid ? String(tx![0]) : '' },
       history: [{ status: 'Submitted', actor: 'Citizen', remarks: 'Request submitted via mobile app.', at: 'Sample date' }, ...(row.status !== 'Submitted' ? [{ status: row.status, actor: 'Sample officer', remarks: '', at: 'Sample date' }] : [])],
       adminRemarks: '', guidance: '', claimedBy: '', filedAt: 'Sample date',

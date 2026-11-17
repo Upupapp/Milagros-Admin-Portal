@@ -1,5 +1,6 @@
 import { CHAT_REPLY_ACTIONS, PEOPLE, Person, can, canManageChats, canOpenChats, canOpenSub, canReadChat, canRecordPayment, canOpenTab, canReplyChat, itemsOf, toggleAction, visibleBarangays } from './access';
 import { TABS, tabByKey } from './nav';
+import { roleByKey } from './roles';
 
 const by = (id: string) => PEOPLE.find((p) => p.id === id)!;
 
@@ -28,8 +29,31 @@ describe('access model', () => {
     expect(can(p, 'tulong', 'Medical AICS', 'Approve')).toBe(true);
     expect(can(p, 'tulong', 'Medical AICS', 'Release')).toBe(false);
     expect(can(p, 'tulong', 'Food AICS', 'View')).toBe(false);
-    expect(can(p, 'dokyu', 'Indigency', 'View')).toBe(true);
-    expect(can(p, 'dokyu', 'Indigency', 'Process')).toBe(false);
+    // FE-19 (owner, 17 Nov 2026): MSWDO staff process the two certified copies; the head approves.
+    expect(can(p, 'dokyu', 'Live Birth copy', 'Process')).toBe(true);
+    expect(can(p, 'dokyu', 'Death Certificate copy', 'Release')).toBe(true);
+    expect(can(p, 'dokyu', 'Death Certificate copy', 'Approve')).toBe(false);
+    expect(can(p, 'dokyu', 'Indigency', 'View')).toBe(false);
+  });
+
+  it('FE-19: the MSWDO roles work the two Dokyu certified copies; the head approves, staff do not', () => {
+    const copies = ['Live Birth copy', 'Death Certificate copy'];
+    const head = roleByKey('mswdo')!.grant['dokyu'];
+    const staff = roleByKey('mswdo-staff')!.grant['dokyu'];
+    expect(Object.keys(head.items).sort()).toEqual(['Death Certificate copy', 'Live Birth copy', 'Senior Citizen ID']);
+    expect(head.subs).toEqual(['request-queue', 'release-and-pickup']);
+    for (const item of copies) {
+      expect(head.items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
+      expect(staff.items[item], item).toEqual(['View', 'Process', 'Release']);
+      // The Civil Registrar stays the issuing office and keeps them.
+      expect(roleByKey('civil-registrar')!.grant['dokyu'].items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
+    }
+    // The sample MSWDO Head holds exactly the head's role, over the whole LGU.
+    const sample = by('mswdo-head');
+    expect(sample.roleKey).toBe('mswdo');
+    expect(sample.scope).toBe('lgu');
+    expect(sample.tabs).toEqual(roleByKey('mswdo')!.grant);
+    for (const item of copies) expect(can(sample, 'dokyu', item, 'Approve'), item).toBe(true);
   });
 
   it('limits a barangay-scoped person to their barangays, except on LGU-only tabs', () => {
@@ -90,9 +114,12 @@ describe('access model', () => {
       const mswdo = by('mswdo2');
       expect(canOpenChats(mswdo)).toBe(true);
       expect(canReplyChat(mswdo, 'tulong', 'Burial AICS')).toBe(true);
-      // Indigency: View only, so the chat is read only.
-      expect(canReadChat(mswdo, 'dokyu', 'Indigency')).toBe(true);
-      expect(canReplyChat(mswdo, 'dokyu', 'Indigency')).toBe(false);
+      // FE-19: Process on the Live Birth copy, so they answer its chat; nothing on Indigency, so not even read.
+      expect(canReplyChat(mswdo, 'dokyu', 'Live Birth copy')).toBe(true);
+      expect(canReadChat(mswdo, 'dokyu', 'Indigency')).toBe(false);
+      // View only: the chat is read only.
+      expect(canReadChat(by('viewer'), 'dokyu', 'Death Certificate copy')).toBe(true);
+      expect(canReplyChat(by('viewer'), 'dokyu', 'Death Certificate copy')).toBe(false);
       expect(canReadChat(mswdo, 'tulong', 'Food AICS')).toBe(false);
       const viewer = by('viewer');
       expect(canReadChat(viewer, 'tulong', 'Burial AICS')).toBe(true);
@@ -104,7 +131,7 @@ describe('access model', () => {
     });
 
     it('offers chat settings to people who work some item; the Super Admin always', () => {
-      for (const id of ['sa', 'mswdo2', 'tawad1']) expect(canManageChats(by(id)), id).toBe(true);
+      for (const id of ['sa', 'mswdo2', 'mswdo-head', 'tawad1']) expect(canManageChats(by(id)), id).toBe(true);
       for (const id of ['viewer', 'editor1']) expect(canManageChats(by(id)), id).toBe(false);
       const viewOnly: Person = { ...by('mswdo2'), tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } } };
       expect(canManageChats(viewOnly)).toBe(false);

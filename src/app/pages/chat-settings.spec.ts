@@ -69,9 +69,9 @@ describe('chat settings (sample-data build)', () => {
   it('offers each person only the offices whose services they work at the office\'s own level', async () => {
     const mswdo = await open('mswdo2', '/chats/settings');
     await until(() => text(mswdo.body.querySelector('main')).includes('Received'), mswdo.tick);
-    // One office: shown by name, no picker.
-    expect(mswdo.body.querySelector('main select')).toBeNull();
-    expect(text(mswdo.body.querySelector('main .office'))).toBe(MSWDO);
+    // FE-19: the MSWDO's own tools, and the Civil Registrar's, whose two certified copies MSWDO staff process.
+    await until(() => !!mswdo.body.querySelector('main select'), mswdo.tick);
+    expect(Array.from(mswdo.body.querySelectorAll('main select option')).map(text).sort()).toEqual([MSWDO, 'Office of the Municipal Civil Registrar']);
     const tawad = await open('tawad1', '/chats/settings');
     await until(() => !!tawad.body.querySelector('main select'), tawad.tick);
     // The barangay documents: the Barangay Hall's, and Residency's office. Not the MSWDO's (its Indigency is worked at the barangay, but the MSWDO keeps its tools).

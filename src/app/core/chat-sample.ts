@@ -106,7 +106,7 @@ export function sampleChats(now = Date.now()): Saved {
   ];
   const d192 = [
     msg('DOK-1192', 'resident', r8, manilaAt(1, 16, 10, now), 'Good afternoon po. What purpose should I write for a scholarship?'),
-    msg('DOK-1192', 'staff', 'Brgy. Tawad Staff 1', manilaAt(1, 16, 25, now), 'Good afternoon. Write "Scholarship application" as the purpose. We will check your request tomorrow morning.'),
+    msg('DOK-1192', 'staff', 'MSWDO Staff 2', manilaAt(1, 16, 25, now), 'Good afternoon. Write "Scholarship application" as the purpose. We will check your request tomorrow morning.'),
   ];
   const d188 = [
     msg('DOK-1188', 'resident', r9, minutesAgo(250, now), 'Hi po, my request says Under Review. What do I need to fix?'),

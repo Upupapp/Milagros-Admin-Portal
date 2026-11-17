@@ -46,6 +46,11 @@ interface OfficeSpec { key: string; group: RoleGroup; office: string; head: stri
 const DECIDING = ['Approve', 'Refund', 'Publish', 'Grant', 'Revoke', 'Suspend', 'Issue', 'Close'];
 const CIVIL = roleDefaultItems('dokyu')![1].items;
 const BARANGAY_DOCS = roleDefaultItems('dokyu')![0].items;
+/**
+ * Owner, 17 Nov 2026 (FE-19): the MSWDO processes the two certified copies Dokyu offers. The Civil Registrar stays the
+ * issuing office and keeps them too; the MSWDO head approves, its staff process and release.
+ */
+const MSWDO_CIVIL = ['Live Birth copy', 'Death Certificate copy'];
 const LGC_A = 'RA 7160, Sec. 443(a): mandatory';
 const LGC_B = 'RA 7160, Sec. 443(b): optional';
 const BRGY = 'RA 7160, Sec. 387';
@@ -89,7 +94,7 @@ const OFFICES: OfficeSpec[] = [
   { key: 'agriculturist', group: 'Frontline offices', office: "Municipal Agriculture's Office", head: 'Municipal Agriculturist', basis: LGC_B,
     lines: [['balita', ['Balita posts', 'Events'], '*', ['View', 'Write']]] },
   { key: 'mswdo', group: 'Frontline offices', office: 'Municipal Social Welfare and Development Office', head: 'Municipal Social Welfare and Development Officer', basis: LGC_B, staff: 'MSWDO staff',
-    lines: [['tulong', ['Applications', 'Programs', 'Windows & eligibility', 'Payouts'], '*', ['View', 'Process', 'Approve', 'Release']], ['dokyu', ['Request queue', 'Release & pickup'], ['Senior Citizen ID'], ['View', 'Process', 'Approve', 'Release']], ['residents', ['Resident registry', 'Households'], '*', ['View']], ['dashboard', ['My work queue'], '*', ['View']]] },
+    lines: [['tulong', ['Applications', 'Programs', 'Windows & eligibility', 'Payouts'], '*', ['View', 'Process', 'Approve', 'Release']], ['dokyu', ['Request queue', 'Release & pickup'], ['Senior Citizen ID', ...MSWDO_CIVIL], ['View', 'Process', 'Approve', 'Release']], ['residents', ['Resident registry', 'Households'], '*', ['View']], ['dashboard', ['My work queue'], '*', ['View']]] },
   { key: 'health', group: 'Frontline offices', office: 'Municipal Health Office', head: 'Municipal Health Officer', basis: LGC_A, staff: 'Health Office staff',
     lines: [['sakuna', ['Incident reports'], '*', ['View', 'Respond']], ['balita', ['Balita posts'], '*', ['View', 'Write']], ['dashboard', ['My work queue'], '*', ['View']]] },
   { key: 'menro', group: 'Frontline offices', office: 'Municipal Environment and Natural Resources Office', head: 'Municipal Environment and Natural Resources Officer', basis: LGC_B,

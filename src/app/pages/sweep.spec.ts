@@ -74,27 +74,26 @@ describe('after a reload, a decision is whole (R1, S10, S21)', () => {
   it('numbers payments from what is saved, and the queue agrees with the request', async () => {
     let t = await start();
     await t.go('/requests/dokyu/DOK-1190');
-    const rec = t.requests.ensure('dokyu', { id: 'DOK-1190', item: 'Business Permit (New)', resident: 'Sample Resident 05', barangay: 'Jamorawon', status: 'Under Verification' });
+    const rec = t.requests.ensure('dokyu', { id: 'DOK-1190', item: 'Live Birth copy', resident: 'Sample Resident 05', barangay: 'Jamorawon', status: 'Under Verification' });
     t.requests.recordPayment(rec, 'Onsite', 'Super Admin');
     t.requests.change(t.requests.find('dokyu', 'DOK-1190')!, {}, { to: 'Approved', actor: 'Super Admin', remarks: '' });
     t = await start('sa', true);
     expect(rows(t, 'dokyu', 'request-queue').find((r) => r[1] === 'DOK-1190')![5]).toBe('Approved');
     expect(rows(t, 'payments', 'transactions')[0][0]).toBe('WALKIN-PAY-0001');
-    const other = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Barangay Clearance', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
+    const other = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Death Certificate copy', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
     expect(t.requests.recordPayment(other, 'Onsite', 'Super Admin').payment.reference).toBe('WALKIN-PAY-0002');
   });
 });
 
 describe('lists are limited to the person’s barangays and items (G1, G12, G16, R12)', () => {
-  it('shows Tawad staff only Tawad documents for release, and refuses the rest by address', async () => {
-    const t = await start('tawad1');
-    // Give them the pickup list; they hold Release on the Barangay group only.
-    t.access.update('tawad1', (p) => { p.tabs['dokyu'].subs.push('release-and-pickup'); return p; });
+  it('shows MSWDO Staff 2 only Tawad and Bacolod documents for release, and refuses the rest by address', async () => {
+    // FE-19: they hold Release on the two certified copies, in Tawad and Bacolod.
+    const t = await start('mswdo2');
     const seen = rows(t, 'dokyu', 'release-and-pickup');
     expect(seen.length).toBeGreaterThan(0);
-    expect(seen.every((r) => t.residents.byName(r[0])?.barangay === 'Tawad')).toBe(true);
-    expect(seen.some((r) => r[1].includes('DOK-1160'))).toBe(false); // a Bacolod document
-    await t.go('/dokyu/release-and-pickup/' + encodeURIComponent('Barangay Clearance · DOK-1160'));
+    expect(seen.every((r) => ['Tawad', 'Bacolod'].includes(t.residents.byName(r[0])?.barangay ?? ''))).toBe(true);
+    expect(seen.some((r) => r[1].includes('DOK-1171'))).toBe(false); // a Matanglad document
+    await t.go('/dokyu/release-and-pickup/' + encodeURIComponent('Live Birth copy · DOK-1171'));
     expect(text(t.q('h1')[0])).toBe('That record is not here');
   });
 
@@ -109,7 +108,7 @@ describe('lists are limited to the person’s barangays and items (G1, G12, G16,
   it('lists a document on Release & pickup as soon as it is marked for release', async () => {
     const t = await start();
     expect(rows(t, 'dokyu', 'release-and-pickup').some((r) => r[1].includes('DOK-1188'))).toBe(false);
-    const rec = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Barangay Clearance', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
+    const rec = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Death Certificate copy', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
     t.requests.change(rec, {}, { to: 'Mark to Release', actor: 'Super Admin', remarks: '' });
     expect(rows(t, 'dokyu', 'release-and-pickup').find((r) => r[1].includes('DOK-1188'))![4]).toBe('Mark to Release');
   });

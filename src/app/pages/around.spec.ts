@@ -40,8 +40,9 @@ describe('signing in', () => {
   it('lists the sample accounts and enters as the chosen one', async () => {
     const { q, click, settle, router, access } = await start(null);
     const accounts = q('.acct').map(text);
-    expect(accounts).toHaveLength(5);
+    expect(accounts).toHaveLength(6);
     expect(accounts[1]).toContain('MSWDO Staff 2');
+    expect(accounts[2]).toContain('MSWDO Head');
     expect(accounts[1]).toContain('4 of 14 tabs');
     click(q('.acct')[1]);
     await settle();
@@ -76,7 +77,7 @@ describe('global search', () => {
     const { q, go } = await start('sa');
     await go('/search?q=DOK-1188');
     const hits = q('main .hit');
-    expect(hits.some((h) => text(h).includes('Barangay Clearance') && text(h).includes('Dokyu › Request queue'))).toBe(true);
+    expect(hits.some((h) => text(h).includes('Death Certificate copy') && text(h).includes('Dokyu › Request queue'))).toBe(true);
     expect(hits.find((h) => text(h).includes('Request queue'))!.getAttribute('href')).toBe('/dokyu/request-queue?open=DOK-1188');
     await go('/search?q=fees');
     expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/fees')).toBe(true);
@@ -196,7 +197,7 @@ describe('search, in depth', () => {
     box.dispatchEvent(new Event('input'));
     harness.detectChanges();
     const options = q('#gsuggest li');
-    expect(text(options[0])).toContain('Barangay Clearance');
+    expect(text(options[0])).toContain('Death Certificate copy');
     expect(text(options.at(-1)!)).toContain('See all results');
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
