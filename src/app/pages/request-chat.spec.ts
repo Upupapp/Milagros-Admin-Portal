@@ -7,7 +7,8 @@ import { routes } from '../app.routes';
 import { AccessService, Person } from '../core/access';
 import { API_CONFIG } from '../core/api-config';
 import { ApiClient, ApiError } from '../core/api-client';
-import { ChatMessage, StaffChatThread } from '../core/chat';
+import { ChatMessage, StaffChatThread, chatDay, dayLabel } from '../core/chat';
+import { sampleChats } from '../core/chat-sample';
 import { FilesApi } from '../core/files-api';
 import { until } from '../../testing/until';
 import { RequestChat } from './request-chat';
@@ -256,4 +257,50 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
       Object.assign(URL, { createObjectURL: keep.create, revokeObjectURL: keep.revoke });
     }
   });
+});
+
+/**
+ * The sample conversations are told in Manila days: "yesterday" and "a few minutes ago" stay on their Manila day at any
+ * hour, so the day separators read the same whenever the suite runs (the Manila date turns at 16:00 UTC).
+ */
+describe('the sample chat keeps its Manila days at any hour', () => {
+  const CLOCKS = ['2026-11-17T00:00:00Z', '2026-11-17T15:59:00Z', '2026-11-17T16:00:00Z', '2026-11-17T16:01:00Z', '2026-11-17T16:30:00Z', '2026-11-17T17:39:00Z', '2026-11-17T23:59:00Z'];
+  for (const iso of CLOCKS) {
+    it('at ' + iso + ': TUL-0236 reads two days ago, Yesterday, Today, in order and never in the future', () => {
+      const now = Date.parse(iso);
+      const msgs = sampleChats(now).threads['tulong/TUL-0236'].messages;
+      const labels = [...new Set(msgs.map((m) => dayLabel(chatDay(m.at), new Date(now))))];
+      expect(labels).toHaveLength(3);
+      expect(labels.slice(1)).toEqual(['Yesterday', 'Today']);
+      const times = msgs.map((m) => Date.parse(m.at));
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      expect(Math.max(...times)).toBeLessThanOrEqual(now);
+    });
+    it('at ' + iso + ': the chats keep their newest-first order, each last message at its own time', () => {
+      // At the very millisecond of Manila midnight today has no room yet: the recent messages share that instant.
+      const now = Date.parse(iso) + (iso.endsWith('T16:00:00Z') ? 1000 : 0);
+      const last = Object.values(sampleChats(now).threads).map((t) => ({ ref: t.ref, at: Date.parse(t.messages.at(-1)!.at) }));
+      expect(last.sort((a, b) => b.at - a.at).map((x) => x.ref)).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1188', 'DOK-1192', 'TUL-0231', 'TUL-0198']);
+      expect(new Set(last.map((x) => x.at)).size).toBe(last.length);
+    });
+  }
+});
+
+describe('the Chat tab groups the sample by Manila day whatever the clock says', () => {
+  for (const iso of ['2026-11-17T15:59:00Z', '2026-11-17T16:01:00Z', '2026-11-17T23:59:00Z']) {
+    it('at ' + iso + ': Yesterday, then Today, with Read on the office\'s last message', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(iso));
+      try {
+        const t = await local('mswdo2', '/requests/tulong/TUL-0236?panel=chat');
+        const days = Array.from(t.log()!.querySelectorAll('.day')).map(text);
+        expect(days.slice(-2)).toEqual(['Yesterday', 'Today']);
+        expect(Array.from(t.log()!.querySelectorAll('.meta b')).map(text)).toEqual(['Read']);
+      } finally {
+        vi.useRealTimers();
+        localStorage.clear();
+        sessionStorage.clear();
+      }
+    });
+  }
 });

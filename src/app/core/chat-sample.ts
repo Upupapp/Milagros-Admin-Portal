@@ -64,7 +64,18 @@ function manilaAt(daysAgo: number, hh: number, mm: number, now = Date.now()): st
   const local = new Date(now + 8 * 3_600_000);
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysAgo, hh - 8, mm)).toISOString();
 }
-const minutesAgo = (n: number, now = Date.now()) => new Date(now - n * 60_000).toISOString();
+/** The oldest of the sample's "minutes ago" messages (DOK-1188), in minutes. */
+const RECENT_SPAN = 250;
+/**
+ * A message from a few minutes ago that belongs to today in Manila. The story reads "Today" at any hour: early in the
+ * Manila day (the date turns at 16:00 UTC) the recent messages are drawn closer together, in the same order, so none
+ * of them falls before Manila midnight under "Yesterday", beside the messages meant to be yesterday's.
+ */
+function minutesAgo(n: number, now = Date.now()): string {
+  const sinceMidnight = Math.max(0, now - Date.parse(manilaAt(0, 0, 0, now)));
+  const scale = Math.min(1, sinceMidnight / (RECENT_SPAN * 60_000));
+  return new Date(now - Math.round(n * 60_000 * scale)).toISOString();
+}
 
 /** A synthetic picture for a sample photo message: there is no file behind it. */
 export const SAMPLE_PHOTO = 'sample-photo';
