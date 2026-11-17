@@ -285,6 +285,15 @@ export class SakunaHotlinesBoard {
     this.publicOnly.set(false);
     void this.loadPublic(epoch);
     void this.loadNational(epoch);
+    // QA-04 L1: the staff list needs the Coordination directory; without it the board is the public list, read-only,
+    // and the refused calls are not made.
+    if (!this.canOpenContact()) {
+      this.items.set([]);
+      this.more.set(false);
+      this.publicOnly.set(true);
+      this.loading.set(false);
+      return;
+    }
     try {
       const [context, page] = await Promise.all([this.api.context(), this.api.list({ limit: 50 })]);
       if (epoch !== this.epoch) return;

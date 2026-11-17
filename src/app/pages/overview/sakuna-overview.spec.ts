@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
+import { CoordinationApi } from '../../core/coordination-api';
 import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
@@ -68,7 +69,7 @@ function words(el: Node) {
   return out.join(' ').replace(/\s+/g, ' ').trim();
 }
 
-async function render(over: Partial<Record<'incidents' | 'centres' | 'advisories' | 'summary', unknown>> = {}, me: Partial<Person> = {}) {
+async function render(over: Partial<Record<'incidents' | 'centres' | 'advisories' | 'summary', unknown>> = {}, me: Partial<Person> = {}, extra: unknown[] = []) {
   const person: Person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {}, ...me };
   const reply = (k: keyof typeof over, d: unknown) => vi.fn(() => (over[k] instanceof Error ? Promise.reject(over[k]) : Promise.resolve(over[k] ?? d)));
   const api = { incidents: reply('incidents', INCIDENTS), centres: reply('centres', CENTRES), advisories: reply('advisories', ADVISORIES), summary: reply('summary', SUMMARY) };
@@ -78,6 +79,7 @@ async function render(over: Partial<Record<'incidents' | 'centres' | 'advisories
       { provide: SakunaOverviewApi, useValue: api },
       { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL'), mode: 'api', tabs: signal([]) } },
       { provide: BarangayIds, useValue: { byName: async () => new Map([['Tawad', 'b-tawad']]) } },
+      ...(extra as never[]),
     ],
   });
   const f = TestBed.createComponent(SakunaOverview);
@@ -233,16 +235,40 @@ describe('DB-13 Sakuna overview', () => {
     expect(none.block('Relief and stock')).toContain('No relief requests are waiting for review, no releases in this range and no stock below its low-stock line.');
   });
 
-  it('counts advisories in effect by level across both stores', async () => {
+  it('QA-04 M3: counts the advisories in effect the board lists, and names the older-app ones apart', async () => {
     const { tile } = await render();
-    expect(tile('Advisories in effect')).toBe('Advisories in effect 6 2 Danger · 3 Warning · 1 Info');
+    expect(tile('Advisories in effect')).toBe('Advisories in effect 5 2 Danger · 2 Warning · 1 Info · 1 older-app not counted');
+  });
+
+  it('QA-04 M3: without the listed advisories (no advisory office) the tile never counts older-app ones as in effect', async () => {
+    const { tile } = await render({ advisories: { ...ADVISORIES, managed: denied('ALERT_OFFICE_UNASSIGNED') } });
+    expect(tile('Advisories in effect')).not.toMatch(/Advisories in effect 1\b/);
+    expect(tile('Advisories in effect')).not.toContain('older app only');
+  });
+
+  it('QA-04 L1: does not ask for the summary without a sub function it answers for', async () => {
+    const { api, block } = await render({}, { superAdmin: false, tabs: { sakuna: { subs: ['incident-reports', 'hotlines', 'advisories-and-alerts'], items: {} } } });
+    expect(api.summary).not.toHaveBeenCalled();
+    expect(api.incidents).toHaveBeenCalled();
+    expect(block('Incident trend')).not.toContain('Try again');
+  });
+
+  it('QA-04 H5: the Hotlines card counts the contacts live in the app, from the list the app reads', async () => {
+    const publicList = vi.fn().mockResolvedValue({ items: [1, 2, 3, 4, 5, 6].map((i) => ({ id: 'c' + i })), next_cursor: null, availability: 'available' });
+    const { el, f } = await render({}, { superAdmin: false, tabs: { sakuna: { subs: ['incident-reports', 'hotlines'], items: {} } } }, [{ provide: CoordinationApi, useValue: { publicList } }]);
+    await until(() => !!Array.from(el.querySelectorAll('app-section-cards a, app-section-cards li')).find((c) => /Contacts live in the app/.test(c.textContent ?? '')), () => f.detectChanges());
+    const card = words(Array.from(el.querySelectorAll('app-section-cards a, app-section-cards li')).find((c) => /Contacts live in the app/.test(c.textContent ?? ''))!);
+    expect(card).toContain('6');
+    expect(card).toContain('Contacts live in the app, plus 911');
+    expect(card).not.toContain('Sample');
+    expect(publicList).toHaveBeenCalled();
   });
 
   it('an endpoint refused with 403 makes its blocks denied, not an error and not 0', async () => {
     const { block, tile } = await render({ summary: new ApiError(403, 'NO_ACCESS', 'no') });
     expect(block('Relief and stock')).toContain('Relief figures are not in your access.');
     expect(block('Relief and stock')).not.toContain('Try again');
-    expect(tile('Advisories in effect')).toContain('6');
+    expect(tile('Advisories in effect')).toContain('5');
   });
 
   it('a failed endpoint is a block error with Try again, which re-reads only that endpoint', async () => {

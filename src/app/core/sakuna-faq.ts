@@ -345,6 +345,21 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         where: 'Command overview, Advisories & alerts',
       },
       {
+        id: 'no-office', q: 'Advisories & alerts says no advisory office is assigned to me. Is anything live?',
+        a: ['You may not be seeing it. The advisory list shows only the advisories of the offices assigned to you, so with none it lists nothing, even while advisories are reaching residents. An administrator assigns offices under Access control › Permissions › Office assignments.'],
+        where: 'Advisories & alerts, Sakuna overview',
+      },
+      {
+        id: 'older-way', q: 'Why does the summary leave out some advisories that are in effect?',
+        a: ['The figures count the advisories the advisory list shows. An advisory sent the older way is not in that list, so it is named on its own line and not added to the counts.'],
+        where: 'Advisories & alerts, Sakuna overview',
+      },
+      {
+        id: 'not-recorded', q: 'Why is there no figure for scheduled advisories, advisory categories or confirmed delivery?',
+        a: ['They are not recorded, so they are not shown.'],
+        where: 'Advisories & alerts',
+      },
+      {
         id: 'sms', q: 'The SMS text fits the length. Does it say the same as the full advisory?',
         a: ['Not on that basis. Whether it says the same needs a person\'s review. Its length or character count proves neither that, nor provider certification, nor actual reach.'],
         where: 'Advisories & alerts',

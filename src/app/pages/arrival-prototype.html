@@ -60,11 +60,11 @@
       <a
         routerLink="/prototype/arrival/arrival"
         [attr.aria-current]="view() === 'arrival' ? 'page' : null"
-        >A01 Arrival workbench</a
+        >Arrival</a
       ><a
         routerLink="/prototype/arrival/outcome"
         [attr.aria-current]="view() === 'outcome' ? 'page' : null"
-        >A02 My operation outcome</a
+        >My results</a
       >
     </nav>
     <p class="notice" role="status" aria-live="polite">
@@ -106,7 +106,7 @@
     @if (view() === 'arrival') {
       @if (m.current(); as c) {
         <section class="card">
-          <h2>A01 · Registered sample family</h2>
+          <h2>Registered sample family</h2>
           <p class="banner">Sample arrival — no real evacuation movement</p>
           <p>
             Family {{ c.family_id }} · centre {{ c.centre_id }} · {{ c.members.length }} sample members. Identity registration is not physical presence. Source
@@ -256,7 +256,7 @@
     }
     @if (view() === 'outcome') {
       <section class="card">
-        <h2>A02 · My original operation outcome</h2>
+        <h2>My original operation outcome</h2>
         <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
           You can recover or close an unfinished draft, edit, confirmation or arrival here. Only the staff name, action and reference are kept in this browser session; form entries, needs and evidence are never kept.

@@ -1,6 +1,8 @@
 import {Component,input,output} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {CommandFields,CommandLocation} from '../../core/command-api';
+import {CommandClosure,CommandFields,CommandLocation} from '../../core/command-api';
+import {typeLabel} from '../../core/incident-register-api';
+import {manilaDateTime} from '../../core/plain-words';
 import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
 @Component({selector:'app-command-fields',imports:[FormsModule],template:`<div class="formgrid"><label class="field">Incident type<select [ngModel]="value().type" (ngModelChange)="set('type',$event)">@for(type of types;track type){<option>{{type}}</option>}</select></label><label class="field">Reported urgency<select [ngModel]="value().reported_urgency" (ngModelChange)="set('reported_urgency',$event)">@for(s of severities;track s){<option>{{s}}</option>}</select></label></div><label class="field">Report title<input maxlength="140" [ngModel]="value().title" (ngModelChange)="set('title',$event)" /></label><label class="field">Reported description<textarea maxlength="2000" [ngModel]="value().description" (ngModelChange)="set('description',$event)"></textarea></label><div class="formgrid"><label class="field">Reported people (blank unknown)<input type="number" min="0" max="10000000" step="1" [ngModel]="value().people" (ngModelChange)="set('people',$event)" /></label><label class="field">Reported households (blank unknown)<input type="number" min="0" max="10000000" step="1" [ngModel]="value().households" (ngModelChange)="set('households',$event)" /></label></div><p>Households and people are separate reported counts.</p><label class="field">Location source<select [ngModel]="value().location.mode" (ngModelChange)="location('mode',$event)"><option value="manual">Manually reported / unconfirmed</option><option value="device_approximate">Reported approximate device location</option><option value="denied">Device permission denied</option><option value="unavailable">Device location unavailable</option></select></label><p>This staff form records where the location came from. Approximate device coordinates require reported accuracy/time.</p><label class="field">Reported area / location uncertainty<textarea maxlength="1000" [ngModel]="value().location.description" (ngModelChange)="location('description',$event)"></textarea></label><div class="formgrid"><label class="field">Reported latitude (blank unknown)<input type="number" min="-90" max="90" step="any" [ngModel]="value().location.lat" (ngModelChange)="location('lat',$event)" /></label><label class="field">Reported longitude (blank unknown)<input type="number" min="-180" max="180" step="any" [ngModel]="value().location.lng" (ngModelChange)="location('lng',$event)" /></label><label class="field">Reported accuracy (metres, blank unknown)<input type="number" min="0" step="any" [ngModel]="value().location.accuracy_m" (ngModelChange)="location('accuracy_m',$event)" /></label><label class="field">Reported location observed (PHT)<input type="datetime-local" step="1" [ngModel]="localTime(value().location.observed_at||'')" (ngModelChange)="location('observed_at',time($event))" /></label></div><label class="field">Reported identity reference<select [ngModel]="value().relation.kind" (ngModelChange)="relationKind($event)"><option value="none">None</option><option value="family">Reported family reference</option><option value="household">Reported household reference</option></select></label>@if(value().relation.kind!=='none'){<label class="field">Reported reference ID<input maxlength="200" [ngModel]="value().relation.reported_id" (ngModelChange)="relation('reported_id',$event)" /></label><label class="field">Reference source<input maxlength="1000" [ngModel]="value().relation.source" (ngModelChange)="relation('source',$event)" /></label>}`,styleUrls:['../vulnerability.css','../command.css']})
 export class CommandFieldsEditor{
@@ -11,3 +13,40 @@ export class CommandFieldsEditor{
  relationKind(kind:CommandFields['relation']['kind']){this.set('relation',kind==='none'?{kind,reported_id:'',source:''}:{...this.value().relation,kind});}
 }
 
+
+const URGENCY:Record<string,string>={critical:'Critical',high:'High',moderate:'Moderate',low:'Low',unknown:'Not sure'};
+const LOCATION:Record<string,string>={manual:'typed by the reporter, not confirmed',device_approximate:'approximate phone location',denied:'phone location refused',unavailable:'phone location unavailable'};
+const OUTCOME:Record<string,string>={resolved:'Resolved',referred:'Referred to another office',unable_to_complete:'Could not be completed'};
+const RELATION:Record<string,string>={family:'A family',household:'A household'};
+
+/** QA-04 M7: a report's fields as staff read them, never as stored data. */
+@Component({selector:'app-command-fields-summary',template:`<dl class="kv intake-summary">
+<div><dt>Type</dt><dd>{{type(value().type)}}</dd></div>
+<div><dt>Title</dt><dd>{{value().title||'Not recorded'}}</dd></div>
+<div><dt>Reported urgency</dt><dd>{{urgency(value().reported_urgency)}}</dd></div>
+<div><dt>What was reported</dt><dd class="said">{{value().description||'Not recorded'}}</dd></div>
+<div><dt>People / households</dt><dd>{{value().people??'Not recorded'}} / {{value().households??'Not recorded'}}</dd></div>
+<div><dt>Location</dt><dd>{{value().location.description||'Not recorded'}} ({{place(value().location.mode)}})@if(value().location.lat!==null&&value().location.lng!==null){ · {{value().location.lat}}, {{value().location.lng}}}</dd></div>
+@if(value().relation.kind!=='none'){<div><dt>Reported for</dt><dd>{{relation(value().relation.kind)}} · {{value().relation.reported_id||'no reference given'}}</dd></div>}
+<div><dt>Evidence files</dt><dd>{{value().evidence_ids.length||'None'}}</dd></div>
+</dl>`,styleUrls:['../vulnerability.css','../command.css']})
+export class CommandFieldsSummary{
+ readonly value=input.required<CommandFields>();
+ type(t:string){return typeLabel(t);} urgency(u:string){return URGENCY[u]??u;} place(m:string){return LOCATION[m]??m;} relation(k:string){return RELATION[k]??k;}
+}
+
+/** QA-04 M7: the closure proposal under review, as readable fields. */
+@Component({selector:'app-command-closure-summary',template:`<dl class="kv intake-summary">
+<div><dt>Outcome</dt><dd>{{outcome(value().outcome)}}</dd></div>
+<div><dt>What was done</dt><dd class="said">{{value().summary||'Not recorded'}}</dd></div>
+<div><dt>People helped</dt><dd>{{value().people??'Not recorded'}}</dd></div>
+@if(value().exception){<div><dt>What could not be done</dt><dd class="said">{{value().exception}}</dd></div>}
+<div><dt>Handed to another office</dt><dd>{{value().handoff_required?'Yes':'No'}}@if(!value().handoff_required&&value().no_handoff_reason){ · {{value().no_handoff_reason}}}</dd></div>
+@if(value().followup){<div><dt>Follow-up</dt><dd class="said">{{value().followup}}</dd></div>}
+<div><dt>Evidence files</dt><dd>{{value().evidence_ids.length||'None'}}</dd></div>
+<div><dt>Proposed</dt><dd>{{when(value().proposed_at)}}</dd></div>
+</dl>`,styleUrls:['../vulnerability.css','../command.css']})
+export class CommandClosureSummary{
+ readonly value=input.required<CommandClosure>();readonly when=manilaDateTime;
+ outcome(o:string){return OUTCOME[o]??o;}
+}

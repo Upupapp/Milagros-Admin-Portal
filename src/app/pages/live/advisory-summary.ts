@@ -42,13 +42,12 @@ const STATE = (s: string) => (s === 'In_review' ? 'In review' : s);
         <details>
           <summary>Show the breakdown</summary>
           <div class="grid2">
-            <app-bar-list caption="By state (as stored)" unit="advisories created in range" [rows]="stateRows()" [note]="noneNote()" />
+            <app-bar-list caption="By state" unit="advisories created in range" [rows]="stateRows()" [note]="noneNote()" />
             <app-donut caption="By level" unit="advisories" [rows]="levelSplit()" [note]="levelNote()" [fallback]="levelFallback()" />
-            <app-bar-list caption="By audience (managed advisories)" unit="advisories" [rows]="audienceRows()" [note]="managedNote()" />
+            <app-bar-list caption="By audience" unit="advisories" [rows]="audienceRows()" [note]="managedNote()" />
             <app-trend-columns caption="Advisories published" [bucket]="trend().bucket" [points]="trend().points" [note]="noneNote()" />
           </div>
-          <p class="muted">{{ rangeText() }}@if (notices() !== null) { · {{ notices() }} inbox notices addressed by older advisories }</p>
-          <p class="muted">Not recorded, so not shown: scheduled publication, advisory category, and confirmed delivery.</p>
+          <p class="muted">{{ rangeText() }}</p>
         </details>
         <div class="wrap" style="gap: var(--s-4)">
           <app-export-buttons dataset="advisory-analytics" [query]="{ from: from(), to: to() }" label="Export this summary" />
@@ -82,34 +81,33 @@ export class AdvisorySummary {
   private readonly m = computed(() => usable(this.data()?.managed));
   private readonly l = computed(() => usable(this.data()?.legacy));
 
+  /**
+   * QA-04 M3: the figures count the advisories this page and the board list (GET /staff/alert-advisories), so the
+   * summary and the lists agree. Advisories sent the older way are not in those lists; they are not counted here and
+   * one line says how many are in effect.
+   */
   readonly figures = computed<string[][]>(() => {
-    const m = this.m(), l = this.l();
-    const add = (a?: number | null, b?: number | null) => (m || l ? String((m ? a ?? 0 : 0) + (l ? b ?? 0 : 0)) : '—');
-    const mine = m && l ? '' : m || l ? ' (your access)' : ': not in your access';
+    const m = this.m();
+    const n = (v?: number | null) => (m ? String(v ?? 0) : '—');
+    const mine = m ? '' : ': not in your access';
     return [
-      ['Created in range' + mine, add(m?.created_in_range, l?.created_in_range)],
-      ['Published (as stored)' + mine, add(m?.by_state['Published'], l?.by_status['Published'])],
-      ['In effect now' + mine, add(m?.in_effect_now, l?.in_effect_now)],
-      ['Draft (as stored)' + mine, add(m?.by_state['Draft'], l?.by_status['Draft'])],
+      ['Created in range' + mine, n(m?.created_in_range)],
+      ['Published' + mine, n(m?.by_state['Published'])],
+      ['In effect now' + mine, n(m?.in_effect_now)],
+      ['Draft' + mine, n(m?.by_state['Draft'])],
     ];
   });
   readonly notes = computed(() => {
-    const a = this.data();
-    return a ? [blockNote(a.managed, 'Managed advisories'), blockNote(a.legacy, 'Older advisories')].filter(Boolean) : [];
+    const a = this.data(), l = this.l();
+    if (!a) return [];
+    const older = l && l.in_effect_now > 0 ? [(l.in_effect_now === 1 ? '1 advisory sent the older way is' : l.in_effect_now + ' advisories sent the older way are') + ' in effect and not listed here.'] : [];
+    return [blockNote(a.managed, 'Advisories'), ...older].filter(Boolean);
   });
-  readonly noneNote = computed(() => (this.m() || this.l() ? '' : 'Not in your access.'));
+  readonly noneNote = computed(() => (this.m() ? '' : 'Not in your access.'));
   readonly managedNote = computed(() => (this.m() ? '' : 'Not in your access.'));
-  readonly stateRows = computed(() => [
-    ...barRows(this.m()?.by_state, STATE),
-    ...barRows(this.l()?.by_status, (k) => k + ' (older)').map((r) => ({ ...r, key: 'legacy:' + r.key })),
-  ].sort((a, b) => b.value - a.value));
-  readonly levelRows = computed(() => {
-    const sum: Record<string, number> = {};
-    for (const src of [this.m()?.by_level, this.l()?.by_level]) for (const [k, v] of Object.entries(src ?? {})) sum[k] = (sum[k] ?? 0) + v;
-    return barRows(sum, (k) => LEVEL[k] ?? k);
-  });
-  /** The level split is drawn only when both stores were read: a store not in access would be a hidden slice. */
-  readonly levelNote = computed(() => (this.m() && this.l() ? '' : 'Not drawn: ' + (this.m() || this.l() ? 'part of the advisories is not in your access' : 'not in your access') + ', so the split would hide it.'));
+  readonly stateRows = computed(() => barRows(this.m()?.by_state, STATE).sort((a, b) => b.value - a.value));
+  readonly levelRows = computed(() => barRows(this.m()?.by_level, (k) => LEVEL[k] ?? k));
+  readonly levelNote = computed(() => (this.m() ? '' : 'Not in your access.'));
   /**
    * Levels in a fixed order, each with a fixed token colour that does not suggest the wrong severity: Info the blue,
    * Warning the gold, Danger the darkest neutral (the strongest contrast). The level names carry the meaning.
@@ -122,13 +120,9 @@ export class AdvisorySummary {
   readonly levelFallback = computed(() => (this.levelRows().map((r) => r.label + ' ' + r.value).join(' · ') || 'No advisories created in this range') + '.');
   readonly audienceRows = computed(() => barRows(this.m()?.by_audience, (k) => AUDIENCE[k] ?? k));
   readonly trend = computed(() => {
-    const a = this.m()?.published_trend, b = this.l()?.published_trend;
-    const bucket = a?.bucket ?? b?.bucket ?? 'day';
-    const map = new Map<string, number>();
-    for (const p of [...(a?.points ?? []), ...(b?.bucket === bucket ? b.points : [])]) map.set(p.start, (map.get(p.start) ?? 0) + p.count);
-    return { bucket, points: [...map.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([start, count]) => ({ start, count })) };
+    const a = this.m()?.published_trend;
+    return { bucket: a?.bucket ?? 'day', points: a?.points ?? [] };
   });
-  readonly notices = computed(() => this.l()?.notices_addressed ?? null);
   readonly rangeText = computed(() => {
     const r = this.data()?.range;
     return r ? manilaDate(r.from) + ' to ' + manilaDate(r.to) + ' (Manila): created in range by creation date, published by publication date' : '';

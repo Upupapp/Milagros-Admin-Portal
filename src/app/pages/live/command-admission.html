@@ -5,7 +5,7 @@
   <button class="btn" type="button" [disabled]="busy()||locked()" (click)="load()">Read current admission evidence</button>
   @if(context();as c){
     <p class="note" role="status"><strong>{{statusLabel()}}</strong> · checked {{time(c.checked_at)}}</p>
-    @if(c.incident_event;as event){<p>Current incident event: {{event.label}}.</p>}@else{<p>Current incident association is explicitly eventless.</p>}
+    @if(c.incident_event;as event){<p>Current incident event: {{event.label}}.</p>}@else{<p>This incident is not linked to a disaster event.</p>}
     @if(c.reason){<p class="note warn">{{w(c.reason)}}</p>}
     @if(stale()){<p class="note warn">This evidence view uses a newer saved copy of the incident. Reload the incident before another command.</p>}
     @if(c.canonical_trip;as trip){<p>This report refers to trip {{trip.reference}}. It must not create another passenger count.</p>@if(trip.incident_id){<a class="btn" [routerLink]="['/sakuna/command-and-response/response',trip.incident_id]">Open the trip</a>}}

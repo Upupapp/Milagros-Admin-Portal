@@ -181,7 +181,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     const q = new URLSearchParams(t.calls('/staff/sakuna-analytics/incidents')[0].search);
     expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     t.button('Summary')!.click(); t.harness.detectChanges();
-    await t.settle(() => t.text().includes('By status (as stored)'));
+    await t.settle(() => t.text().includes('By status'));
     expect(t.text()).toContain('New (older app)');
     analytics = () => ({ status: 200, body: { contract: 'x', range: { from: '2026-08-12', to: '2026-11-09' }, command: { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null }, legacy: blk({ total: 1, by_status: { New: 1 }, by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} }), not_available: [] } });
     t.access.scopeFilter.set('Tawad');

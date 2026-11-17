@@ -10,7 +10,8 @@ import {ApiError,describeError} from '../../core/api-client';
 import {CentreProfilesApi,CentreProfile,ManagedCentre,CentreContext,CentreReceipt,CentreHistory,PublicCentre,blankCentreProfile,centreLeaseRemaining,reportedServiceFields,normalizedReportedServices,ReportedServiceKey,ReportedServiceStatus} from '../../core/centre-profiles-api';
 import {SavedCentreLocationView} from './saved-centre-location';
 
-@Component({selector:'app-live-centre-profiles',imports:[FormsModule,RouterLink,SavedCentreLocationView,CentreSummary],templateUrl:'./centre-profiles.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
+import {PageParts} from '../page-parts';
+@Component({selector:'app-live-centre-profiles',imports:[PageParts,FormsModule,RouterLink,SavedCentreLocationView,CentreSummary],templateUrl:'./centre-profiles.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['.twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--s-3)} .twocol>:not(label){grid-column:1/-1} pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
 export class LiveCentreProfiles {
  readonly w = plainKey; readonly when = manilaDateTime;
  readonly access=inject(AccessService);private api=inject(CentreProfilesApi);private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);

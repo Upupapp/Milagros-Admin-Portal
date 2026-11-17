@@ -10,7 +10,8 @@ import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort } from './
 import { readableKeys, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
-import { ApiClient } from '../../core/api-client';
+import { ApiError } from '../../core/api-client';
+import { CoordinationApi } from '../../core/coordination-api';
 import { sakunaEntries } from '../../core/sakuna-groups';
 import { tabByKey } from '../../core/nav';
 import { OverviewBlock } from './overview-block';
@@ -214,7 +215,12 @@ export class SakunaOverview {
   readonly adv = this.ctl.reader((q, s) => this.api.advisories(q, s), {
     managed: { in_effect_now: 'number', created_in_range: 'number', by_state: 'object', 'published_trend.points': 'array' }, legacy: { in_effect_now: 'number', created_in_range: 'number' },
   });
-  readonly sum = this.ctl.reader((q, s) => this.api.summary(q, s), {
+  /**
+   * QA-04 L1: the summary answers only for someone with Damage & needs, Relief & logistics, Barangay preparedness or
+   * Reports & executive (403 NO_ACCESS otherwise), so without them it is not asked; its blocks read as not in access.
+   */
+  private readonly maySummary = computed(() => ['damage-and-needs', 'relief-and-logistics', 'barangay-preparedness', 'reports-and-executive'].some((s) => canOpenSub(this.access.current(), 'sakuna', s)));
+  readonly sum = this.ctl.reader((q, s) => (this.maySummary() ? this.api.summary(q, s) : Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'))), {
     stock: { lots: 'number', low_stock_lots: 'number', items_low: 'array' }, relief: { releases_in_range: 'number' },
   });
   private readonly phone = phoneWidth();
@@ -309,12 +315,13 @@ export class SakunaOverview {
       sub: (d) => (d.approved_capacity_people === null ? undefined : 'of ' + formatCount(d.approved_capacity_people) + ' approved places'),
       nullAs: { state: 'not_recorded', sub: 'No approved capacity is recorded for your centres' }, link: this.links().readiness });
 
-    const am = this.am(), al = this.al();
-    const lv = (k: string) => (am?.in_effect_by_level?.[k] ?? 0) + (al?.in_effect_by_level?.[k] ?? 0);
-    const advisories = combineStates([this.advMState(), this.advLState()]);
+    // QA-04 M3: the tile counts the advisories the Advisories & alerts board lists (the managed ones); older-app
+    // advisories are named apart, never added. Without the managed ones the tile says why, as the board does.
+    const am = this.am(), al = this.al(), adv = this.advCount();
+    const advisories = this.advMState();
     const inEffect: Kpi = !readable(advisories) ? { key: 'adv', label: 'Advisories in effect', state: tileState(advisories) } : {
-      key: 'adv', label: 'Advisories in effect', state: advisories === 'partial' ? 'partial' : 'ok', value: formatCount((am?.in_effect_now ?? 0) + (al?.in_effect_now ?? 0)),
-      sub: lv('danger') + ' Danger · ' + lv('warning') + ' Warning · ' + lv('info') + ' Info' + (am && al ? '' : am ? ' · older app not in your access' : ' · older app only'),
+      key: 'adv', label: 'Advisories in effect', state: advisories === 'partial' ? 'partial' : 'ok', value: formatCount(adv.now),
+      sub: adv.lv('danger') + ' Danger · ' + adv.lv('warning') + ' Warning · ' + adv.lv('info') + ' Info' + (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : ''),
       link: this.links().advisories,
     };
 
@@ -342,10 +349,16 @@ export class SakunaOverview {
     if (live(active) && activeKeys.length && !(c && cNow === null) && readableKeys(si, ...activeKeys).length === activeKeys.length) { withSpark(active, si, ...activeKeys); active.change ??= weekAgoChange(si, activeKeys, activeNow); }
     if (live(sos)) withSpark(sos, si, 'sos');
     if (live(people)) { withSpark(people, sc, 'present'); people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people); }
-    const advKeys = [am ? 'in_effect' : '', al ? 'legacy_in_effect' : ''].filter(Boolean);
-    if (live(inEffect) && advKeys.length) { withSpark(inEffect, sv, ...advKeys); inEffect.change ??= weekAgoChange(sv, advKeys, (am?.in_effect_now ?? 0) + (al?.in_effect_now ?? 0)); }
+    const advKeys = am ? ['in_effect'] : [];
+    if (live(inEffect) && advKeys.length) { withSpark(inEffect, sv, ...advKeys); inEffect.change ??= weekAgoChange(sv, advKeys, adv.now); }
     if (live(dispatch) && !dispatch.say) withSpark(dispatch, si, 'median_to_dispatch');
     return [active, sos, people, capacity, inEffect, dispatch];
+  });
+
+  /** QA-04 M3: advisories in effect as the board counts them: the managed ones only. */
+  protected readonly advCount = computed(() => {
+    const src = this.am();
+    return { now: src?.in_effect_now ?? 0, lv: (k: string) => src?.in_effect_by_level?.[k] ?? 0 };
   });
 
   // ------------------------------------------------------------ the summary (Q-51)
@@ -507,8 +520,9 @@ export class SakunaOverview {
   protected readonly rangeShort = computed(() => rangeText(this.ctl.filters().from, this.ctl.filters().to));
 
   // ------------------------------------------------------------ GF-03: section cards
-  private readonly hotlines = signal<{ total: number; shown: number; more: boolean } | null>(null);
-  private readonly apiClient = inject(ApiClient);
+  /** QA-04 H5: the contacts live in the app, from the list the app and the Hotlines page read (GET /coordination-contacts). */
+  private readonly hotlines = signal<{ live: number; more: boolean } | null>(null);
+  private readonly coordination = inject(CoordinationApi);
   protected readonly sections = computed<SectionCard[]>(() => {
     const me = this.access.current(), entries = sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', tabByKey('sakuna')!.subs);
     return entries.map((e) => ({ key: e.key, title: e.label, icon: SECTION_ICON[e.key] ?? 'alert', path: e.path, ...this.cardFigures(e.key) }));
@@ -533,7 +547,7 @@ export class SakunaOverview {
       case 'hotlines': {
         const h = this.hotlines();
         if (!h) return {};
-        return { value: (h.more ? 'At least ' : '') + formatCount(h.total), sub: h.shown === h.total ? 'All ' + formatCount(h.total) + ' numbers shown in the app' : formatCount(h.shown) + ' of ' + formatCount(h.total) + ' numbers shown in the app', mini: { kind: 'ring', share: h.total ? h.shown / h.total : 0 }, chips: ['Sample'] };
+        return { value: (h.more ? 'At least ' : '') + formatCount(h.live), sub: h.live === 1 && !h.more ? 'Contact live in the app, plus 911' : 'Contacts live in the app, plus 911' };
       }
       case 'evacuation-centres': {
         const m = figuresOf(this.managed());
@@ -543,10 +557,9 @@ export class SakunaOverview {
         return { value: formatCount(m.capacity_residual_people), sub: 'Places left · ' + plural(m.reported_open_centres, 'centre open', 'centres open'), mini: { kind: 'progress', share: used, tone: 'var(--gold)' } };
       }
       case 'advisories-and-alerts': {
-        const am = this.am(), al = this.al();
-        if (!am && !al) return this.advState() === 'denied' ? denied : {};
-        const lv = (k: string) => (am?.in_effect_by_level?.[k] ?? 0) + (al?.in_effect_by_level?.[k] ?? 0);
-        return { value: formatCount((am?.in_effect_now ?? 0) + (al?.in_effect_now ?? 0)), sub: 'In effect · ' + lv('danger') + ' danger',
+        if (!this.am()) return this.cardReason(this.advMState(), this.advManaged());
+        const { now, lv } = this.advCount();
+        return { value: formatCount(now), sub: 'In effect · ' + lv('danger') + ' danger',
           mini: { kind: 'segments', parts: [{ label: 'Danger', value: lv('danger'), tone: 'var(--rose)' }, { label: 'Warning', value: lv('warning'), tone: 'var(--gold)' }, { label: 'Info', value: lv('info'), tone: 'var(--processing)' }] } };
       }
       case 'relief-and-logistics': {
@@ -581,8 +594,8 @@ export class SakunaOverview {
       const may = canOpenSub(this.access.current(), 'sakuna', 'hotlines') && this.access.mode !== 'local';
       untracked(() => {
         if (!may) { this.hotlines.set(null); return; }
-        this.apiClient.get<{ items: { shown?: boolean }[]; next_cursor?: string | null }>('/staff/hotlines').then(
-          (r) => this.hotlines.set(Array.isArray(r?.items) ? { total: r.items.length, shown: r.items.filter((x) => !!x.shown).length, more: !!r.next_cursor } : null), () => this.hotlines.set(null));
+        this.coordination.publicList({ limit: 50 }).then(
+          (r) => this.hotlines.set(Array.isArray(r?.items) && r.availability !== 'unavailable' ? { live: r.items.length, more: !!r.next_cursor } : null), () => this.hotlines.set(null));
       });
     });
   }

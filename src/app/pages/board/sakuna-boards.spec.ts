@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
@@ -16,10 +16,10 @@ describe('FE-01 Sakuna boards (API mode)', () => {
   beforeEach(() => { sessionStorage.clear(); localStorage.clear(); api = fakeBackend(); });
   afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); });
 
-  async function open(url: string, handler: (c: Call) => { status: number; body: unknown } | undefined) {
+  async function open(url: string, handler: (c: Call) => { status: number; body: unknown } | undefined, who = 'sa') {
     api.on(handler, true);
     TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
-    await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
+    await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
@@ -50,6 +50,37 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button')).find((b) => b.textContent!.includes('Approvals'))!.click();
     await t.settle(() => t.text().includes('TEST synthetic draft'));
     expect(t.text()).not.toContain('TEST synthetic flood advisory');
+  });
+
+  it('QA-04 H2: Advisories without an advisory office says so, never that nothing is reaching residents', async () => {
+    const t = await open('/sakuna/advisories-and-alerts', (c) => {
+      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [], next_cursor: null } };
+      if (c.path === '/staff/alert-context') return { status: 200, body: { offices: [], barangays: [], provider: 'unavailable', server_time: iso(Date.now()), notice: '' } };
+      return undefined;
+    }, 'viewer');
+    await t.settle(() => t.text().includes('No advisory office is assigned to you'));
+    expect(t.text()).toContain('No advisory office is assigned to you, so no advisory is listed here.');
+    expect(t.text()).not.toContain('No advisory is reaching residents');
+    expect(t.text()).not.toContain('No advisory is in effect');
+    expect(t.text()).toContain('Office assignments');
+    expect(t.body.querySelectorAll('.bfigs .bfig').length).toBe(0);
+  });
+
+  it('QA-04 L7: the advisory composer opens only with Edit advisory, even by typed address', async () => {
+    const t = await open('/sakuna/advisories-and-alerts/compose', () => undefined, 'viewer');
+    expect(TestBed.inject(Router).url).toBe('/no-access');
+    expect(t.text()).not.toContain('Advisory office');
+  });
+
+  it('QA-04 L1: Hotlines without the Coordination directory does not call the staff contact list', async () => {
+    const now = Date.now();
+    const t = await open('/sakuna/hotlines', (c) => {
+      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [] } };
+      if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
+      return undefined;
+    }, 'viewer');
+    await t.settle(() => t.text().includes('You are seeing the contacts residents see in the app.'));
+    expect(api.calls.filter((c) => c.path === '/staff/coordination-context' || c.path === '/staff/coordination-contacts')).toEqual([]);
   });
 
   it('Evacuation centres: one card per centre profile, with the readiness count and the Places used meter', async () => {

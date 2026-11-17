@@ -47,7 +47,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
         this.profileKeys.set('not_observed');
         this.model.clear();
         this.model.notice.set(
-          'Portal access/scope changed. Private forms and outcomes cleared; explicitly read actual checkout access. Durable references preserved.',
+          'Your access or barangay filter changed, so the forms and results were cleared. Read your checkout access again to continue; saved references are kept.',
         );
       }
     });

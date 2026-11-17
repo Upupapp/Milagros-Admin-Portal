@@ -67,11 +67,11 @@
     <a
       routerLink="/sakuna/synthetic-arrival/arrival"
       [attr.aria-current]="view() === 'arrival' ? 'page' : null"
-      >A01 Arrival workbench</a
+      >Arrival</a
     ><a
       routerLink="/sakuna/synthetic-arrival/outcome"
       [attr.aria-current]="view() === 'outcome' ? 'page' : null"
-      >A02 My action results</a
+      >My results</a
     >
   </nav>
   <p class="notice" role="status" aria-live="polite">
@@ -113,7 +113,7 @@
   @if (view() === 'arrival') {
     @if (model.family(); as f) {
       <section class="card">
-        <h2>A01 · Arrival for selected members</h2>
+        <h2>Arrival for selected members</h2>
         <p class="banner">Sample arrival — no real evacuation movement</p>
         <p>
           Last checked {{ when(f.server_time) }}.
@@ -282,7 +282,7 @@
   }
   @if (view() === 'outcome') {
     <section class="card">
-      <h2>A02 · My action results</h2>
+      <h2>My action results</h2>
       <section class="card" aria-label="Known original lookup">
         <h3>Look up a result you already have</h3>
         <p>

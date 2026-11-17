@@ -1,0 +1,143 @@
+import { AfterViewInit, Component, DestroyRef, ElementRef, computed, inject, input, signal } from '@angular/core';
+
+interface Part { el: HTMLElement; label: string }
+
+/**
+ * Owner's page rules 2 and 3 (docs/STYLE.md): a page that would run past two scrolls shows its parts one at a time, as
+ * steps with Back and Next. Wrap the parts:
+ *
+ *   <app-page-parts label="Assessment steps"> <section class="card">…<h2>…</h2>…</section> … </app-page-parts>
+ *
+ * Every direct child with a heading (`h2`, a fieldset's `legend`, or a `details`' `summary`) is a step, named by that
+ * heading; children without one (notes, errors) always show. Nothing is taken out of the page: a step that is not shown
+ * is only hidden, so its fields, drafts and buttons keep working, and parts that appear or go (`@if`) are picked up as
+ * they change. When a hidden step shows an alert (`role="alert"`), the page moves to that step so it is seen.
+ * With fewer than two steps the wrapper shows everything and draws nothing. The step controls are links acting as
+ * buttons, so a locked form (a disabled fieldset) can still be read step by step.
+ */
+@Component({
+  selector: 'app-page-parts',
+  template: `
+    @if (parts().length > 1) {
+      <nav class="steps" [attr.aria-label]="label()">
+        @for (p of parts(); track p.el; let i = $index) {
+          <a href="#" role="button" [class.on]="i === at()" [attr.aria-current]="i === at() ? 'step' : null" (click)="go(i, $event)"><span class="n">{{ i + 1 }}</span>{{ p.label }}</a>
+        }
+      </nav>
+    }
+    <div class="parts"><ng-content /></div>
+    @if (parts().length > 1) {
+      <div class="pager">
+        @if (at() > 0) { <a href="#" role="button" class="btn" (click)="go(at() - 1, $event)">Back: {{ parts()[at() - 1].label }}</a> }
+        <span class="where">Step {{ at() + 1 }} of {{ parts().length }}</span>
+        @if (at() < parts().length - 1) { <a href="#" role="button" class="btn primary" (click)="go(at() + 1, $event)">Next: {{ parts()[at() + 1].label }}</a> }
+      </div>
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .parts { display: contents; }
+    .steps { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .steps a { text-decoration: none; min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--ink);
+      font: inherit; font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: var(--s-2); cursor: pointer; max-width: 100%; }
+    .steps a:hover { background: var(--brand-wash); }
+    .steps .n { min-width: var(--s-6); height: var(--s-6); border-radius: var(--r-pill); display: inline-grid; place-items: center; background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; }
+    .steps .on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; }
+    .steps .on .n { background: var(--on-brand-soft); color: var(--white); }
+    .pager a { text-decoration: none; }
+    .pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); justify-content: space-between; }
+    .where { font-size: var(--fs-xs); color: var(--muted); }
+  `,
+})
+export class PageParts implements AfterViewInit {
+  readonly label = input('Steps');
+  /** The step shown first, by the start of its heading (the page's main task); otherwise the first step. */
+  readonly open = input('');
+  private readonly host = inject(ElementRef<HTMLElement>);
+  protected readonly parts = signal<Part[]>([]);
+  /** The step shown: kept by its element, and by its heading when the element is drawn again. */
+  private readonly chosen = signal<{ el: HTMLElement | null; label: string }>({ el: null, label: '' });
+  protected readonly at = computed(() => this.indexOf(this.parts(), this.chosen()));
+  private alerts = new WeakSet<Element>();
+  private observer: MutationObserver | null = null;
+  private queued = false;
+  private picked = false;
+  private opened: HTMLElement | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.observer?.disconnect());
+  }
+
+  ngAfterViewInit() {
+    const box = this.box();
+    if (!box) return;
+    this.observer = new MutationObserver(() => this.queue());
+    this.observer.observe(box, { childList: true, subtree: true, characterData: true });
+    this.scan();
+  }
+
+  protected go(i: number, e?: Event) {
+    e?.preventDefault();
+    this.picked = true;
+    const p = this.parts()[i];
+    if (!p) return;
+    this.chosen.set({ el: p.el, label: p.label });
+    this.apply();
+    p.el.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  private box(): HTMLElement | null {
+    return (this.host.nativeElement as HTMLElement).querySelector(':scope > .parts');
+  }
+
+  private queue() {
+    if (this.queued) return;
+    this.queued = true;
+    queueMicrotask(() => { this.queued = false; this.scan(); });
+  }
+
+  private scan() {
+    const box = this.box();
+    if (!box) return;
+    const parts: Part[] = [];
+    for (const el of Array.from(box.children) as HTMLElement[]) {
+      const head = el.querySelector(':scope > h2, :scope > legend, :scope > summary, :scope > .bhead > h2');
+      const label = (head?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (label) parts.push({ el, label: label.length > 48 ? label.slice(0, 46).trimEnd() + '…' : label });
+      else el.style.removeProperty('display');
+    }
+    // The page's main step opens first once it is drawn, unless the person has already picked a step.
+    if (!this.picked && this.open()) {
+      const first = parts.find((p) => p.label.startsWith(this.open()));
+      if (first && first.el !== this.opened) { this.opened = first.el; this.chosen.set({ el: first.el, label: first.label }); }
+    }
+    // A new alert inside a step that is not shown brings that step forward.
+    const current = parts[this.indexOf(parts, this.chosen())];
+    for (const p of parts) {
+      for (const a of Array.from(p.el.querySelectorAll('[role=alert]'))) {
+        if (this.alerts.has(a) || !(a.textContent ?? '').trim()) continue;
+        this.alerts.add(a);
+        if (p !== current && parts.length > 1) this.chosen.set({ el: p.el, label: p.label });
+      }
+    }
+    const same = parts.length === this.parts().length && parts.every((p, i) => p.el === this.parts()[i].el && p.label === this.parts()[i].label);
+    if (!same) this.parts.set(parts);
+    const keep = parts[this.indexOf(parts, this.chosen())];
+    if (keep && keep.el !== this.chosen().el) this.chosen.set({ el: keep.el, label: keep.label });
+    this.apply();
+  }
+
+  private indexOf(parts: Part[], c: { el: HTMLElement | null; label: string }) {
+    const byEl = parts.findIndex((p) => p.el === c.el);
+    if (byEl >= 0) return byEl;
+    return Math.max(0, parts.findIndex((p) => p.label === c.label));
+  }
+
+  private apply() {
+    const parts = this.parts(), at = this.at();
+    parts.forEach((p, i) => {
+      if (parts.length < 2 || i === at) p.el.style.removeProperty('display');
+      else p.el.style.setProperty('display', 'none');
+    });
+  }
+}

@@ -35,7 +35,7 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
       <div class="grid2">
         <app-trend-columns caption="Reports received" [bucket]="trend().bucket" [points]="trend().points" [note]="allClosed()" />
         <app-donut caption="Where the reports came from" unit="reports" [rows]="sourceRows()" [note]="sourceNote()" [fallback]="sourceFallback()" />
-        <app-bar-list caption="By status (as stored)" unit="reports" [rows]="statusRows()" [note]="allClosed()" />
+        <app-bar-list caption="By status" unit="reports" [rows]="statusRows()" [note]="allClosed()" />
         <app-bar-list caption="By type" unit="reports" [rows]="typeRows()" [note]="allClosed()" />
         <app-bar-list caption="By barangay" unit="reports" [rows]="barangayRows()" [limit]="10" [note]="allClosed()" />
       </div>

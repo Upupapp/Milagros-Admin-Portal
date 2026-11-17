@@ -1,6 +1,6 @@
 import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
-import { AccessService, apiHidden, canManageChats, canOpenChats, canOpenSub } from './access';
+import { AccessService, apiHidden, can, canManageChats, canOpenChats, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, visibleTabs } from './sakuna-groups';
 
@@ -53,8 +53,11 @@ export const subGuard: CanActivateFn = (route) => {
     || (access.mode === 'api' && tab === 'sakuna' && ['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(sub));
   // A sub function an API build does not show (API_HIDDEN_SUBS) is not there at all, for everyone.
   if (!known || (access.mode === 'api' && apiHidden(tab, sub))) return router.createUrlTree(['/not-found']);
-  if (canOpenSub(access.current(), tab, sub)) return true;
-  return router.createUrlTree(['/no-access']);
+  if (!canOpenSub(access.current(), tab, sub)) return router.createUrlTree(['/no-access']);
+  // QA-04 L7: a page that only does one action (data.action on data.item, API builds) needs it, even by typed address.
+  const action = route.data['action'] as string | undefined, item = route.data['item'] as string | undefined;
+  if (action && item && access.mode === 'api' && !can(access.current(), tab, item, action)) return router.createUrlTree(['/no-access']);
+  return true;
 };
 
 /**

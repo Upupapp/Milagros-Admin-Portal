@@ -8,7 +8,8 @@ import {AccessService,can,canOpenSub} from '../../core/access';
 import {ApiError} from '../../core/api-client';
 import {AssessmentFields,FIELD_KEYS,LiveAssessment,PlanningRow,PreparednessApi,PreparednessBundle,PreparednessWrite,assessmentFields,preparednessError} from '../../core/preparedness-api';
 import {supportTime} from '../../core/vulnerability-api';
-@Component({selector:'app-live-preparedness',imports:[FormsModule,RouterLink],templateUrl:'./preparedness-live.html',styleUrls:['../vulnerability.css','./vulnerability-live.css']})
+import {PageParts} from '../page-parts';
+@Component({selector:'app-live-preparedness',imports:[FormsModule,RouterLink,PageParts],templateUrl:'./preparedness-live.html',styleUrls:['../vulnerability.css','./vulnerability-live.css']})
 export class LivePreparednessPage {
   /** QA9-02: server keys in plain words. */
   readonly w = plainKey;

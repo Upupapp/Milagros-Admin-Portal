@@ -19,6 +19,8 @@ import {CommandOriginal} from './command-original';
 import {CommandAdmissionPanel} from './command-admission';
 import {AdmissionCommand,AdmissionReviewState} from '../../core/command-admission-api';
 import {OfficeAssignmentHint} from './office-access';
+import {PageParts} from '../page-parts';
+import {CommandClosureSummary,CommandFieldsSummary} from './command-fields';
 import {revealAlert} from '../reveal-alert';
 import {tabByKey} from '../../core/nav';
 import {Icon} from '../../core/ui';
@@ -56,7 +58,7 @@ const resourceDraft=():CommandResourceFields=>({name:'',kind:'team',office_id:''
 const QUEUE_PAGE=25;
 const readinessDraft=():CommandReadiness=>({state:'unavailable',source:'',checked_at:'',expires_at:'',roster_checked:false,equipment_checked:false,comms_checked:false});
 const resourceFields=(r:CommandResource):CommandResourceFields=>({name:r.name,kind:r.kind,office_id:r.office_id,barangay_ids:[...r.barangay_ids],lead_person_id:r.lead_person_id,member_person_ids:[...r.member_person_ids],quantity:r.quantity,capabilities:structuredClone(r.capabilities),notes:r.notes});
-@Component({selector:'app-live-command',imports:[FormsModule,RouterLink,CommandFieldsEditor,CommandOriginal,CommandAdmissionPanel,CommandOverviewPanel,LiveUpdates,OfficeAssignmentHint,PageFrame,BoardTabs,Icon],templateUrl:'./command-live.html',styleUrls:['../vulnerability.css','../command.css','./command-live.css'],styles:[BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES]})
+@Component({selector:'app-live-command',imports:[FormsModule,RouterLink,PageParts,CommandFieldsSummary,CommandClosureSummary,CommandFieldsEditor,CommandOriginal,CommandAdmissionPanel,CommandOverviewPanel,LiveUpdates,OfficeAssignmentHint,PageFrame,BoardTabs,Icon],templateUrl:'./command-live.html',styleUrls:['../vulnerability.css','../command.css','./command-live.css'],styles:[BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES]})
 export class LiveCommandPage{
   /** QA9-02: server keys in plain words. */
   readonly w=plainKey;readonly when=manilaDateTime;

@@ -7,6 +7,7 @@ import { manilaDateTime } from '../../core/plain-words';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
+import { OfficeAssignmentHint } from '../live/office-access';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { PhoneFrame } from './phone-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
@@ -24,7 +25,7 @@ const BASE = '/sakuna/advisories-and-alerts';
  */
 @Component({
   selector: 'app-sakuna-advisories-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, PhoneFrame],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, PhoneFrame, OfficeAssignmentHint],
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc()">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
@@ -33,6 +34,7 @@ const BASE = '/sakuna/advisories-and-alerts';
     @if (!canView()) {
       <p class="bempty" role="status">Your access does not include advisories.</p>
     } @else {
+      @if (noOffice()) { <app-office-assignment-hint domain="alert" /> }
       <app-list-state [loading]="loading()" [error]="error()" [count]="list().length" what="advisories" [empty]="emptyText()" (retry)="load()" />
       @if (!loading() && !error() && !list().length && view() === 'live' && canCompose()) { <p><a class="btn small" [routerLink]="base + '/compose'">Write one</a></p> }
       @if (list().length) {
@@ -175,6 +177,12 @@ export class SakunaAdvisoriesBoard {
   protected readonly when = manilaDateTime;
 
   protected readonly rows = signal<CanonicalAlert[]>([]);
+  /**
+   * QA-04 H2: whether the person has an advisory office. Without one the server lists no advisory, so the board says
+   * that, and never that nothing is reaching residents. The Super Admin sees every office (null: not asked).
+   */
+  private readonly offices = signal<number | null>(null);
+  protected readonly noOffice = computed(() => this.offices() === 0);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly view = signal('live');
@@ -221,23 +229,24 @@ export class SakunaAdvisoriesBoard {
   protected readonly chips = computed<BoardTab[]>(() => {
     const l = this.lists(), n = (x: unknown[]) => (this.loading() ? null : x.length);
     return [
-      { label: 'Live now', value: 'live', count: n(l.live) },
+      { label: 'Live now', value: 'live', count: this.noOffice() ? null : n(l.live) },
       ...(this.canCompose() ? [{ label: 'Compose', link: BASE + '/compose' }] : []),
-      { label: 'Approvals', value: 'approvals', count: n(l.approvals) },
-      { label: 'History', value: 'history', count: n(l.history) },
+      { label: 'Approvals', value: 'approvals', count: this.noOffice() ? null : n(l.approvals) },
+      { label: 'History', value: 'history', count: this.noOffice() ? null : n(l.history) },
     ];
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
-    if (this.loading() || this.error() || !this.canView()) return [];
+    if (this.loading() || this.error() || !this.canView() || this.noOffice()) return [];
     const l = this.lists().live, c = (lv: string) => String(l.filter((a) => a.content.level === lv).length);
     return [{ value: c('danger'), label: 'Danger', tone: 'danger' }, { value: c('warning'), label: 'Warning', tone: 'warning' }, { value: c('info'), label: 'Information', tone: 'info' }];
   });
   protected readonly desc = computed(() => {
     const n = this.lists().live.length;
-    const lead = this.loading() || this.error() ? '' : n === 0 ? 'No advisory is reaching residents right now. ' : (n === 1 ? '1 advisory is' : n + ' advisories are') + ' reaching residents right now. ';
+    const lead = this.loading() || this.error() ? '' : this.noOffice() ? 'No advisory office is assigned to you, so no advisory is listed here. '
+      : n === 0 ? 'No advisory is reaching residents right now. ' : (n === 1 ? '1 advisory is' : n + ' advisories are') + ' reaching residents right now. ';
     return lead + 'Each one shows what residents get on their lock screen and in the app before anything is sent.';
   });
-  protected readonly emptyText = computed(() => (this.view() === 'approvals' ? 'Nothing is waiting for review or approval.' : this.view() === 'history' ? 'No advisory has ended, been withdrawn or been replaced yet.' : 'No advisory is in effect.'));
+  protected readonly emptyText = computed(() => this.noOffice() ? 'No advisory office is assigned to you.' : (this.view() === 'approvals' ? 'Nothing is waiting for review or approval.' : this.view() === 'history' ? 'No advisory has ended, been withdrawn or been replaced yet.' : 'No advisory is in effect.'));
 
   /** Notifications the provider confirmed delivered, out of the residents on the app; null when nothing proves it. */
   protected readonly delivered = computed(() => {
@@ -280,8 +289,12 @@ export class SakunaAdvisoriesBoard {
     const abort = (this.abort = new AbortController());
     this.rows.set([]);
     this.error.set('');
+    this.offices.set(null);
     if (!this.canView()) { this.loading.set(false); return; }
     this.loading.set(true);
+    if (!this.access.current().superAdmin) {
+      this.api.context(abort.signal).then((c) => { if (epoch === this.epoch) this.offices.set(c.offices.length); }, () => { /* unknown: the board says nothing about offices */ });
+    }
     try {
       const out: CanonicalAlert[] = [];
       let cursor: string | undefined;

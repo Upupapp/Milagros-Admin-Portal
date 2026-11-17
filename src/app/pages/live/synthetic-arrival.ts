@@ -49,7 +49,7 @@ export class LiveSyntheticArrival implements OnDestroy {
         this.armed.set(false);
         this.model.clear();
         this.model.notice.set(
-          'Access or portal scope context changed. Private data cleared; read actual access/cohort explicitly. Durable references preserved.',
+          'Your access or barangay filter changed, so the forms were cleared. Read your access again to continue; saved references are kept.',
         );
       }
     });

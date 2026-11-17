@@ -57,7 +57,10 @@ export const SAKUNA_GROUPS: Group[] = [
   },
   {
     key: 'evacuation-centres', label: 'Evacuation centres', tabs: [
-      { label: 'Centres', path: '/sakuna/evacuation-centres', subs: ['centre-profiles', 'evacuation-centres'], match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/ },
+      // QA-04 H4: in API builds the centre directory is Centre profiles; the older Evacuation centres grant opens nothing
+      // there, so it shows no link (a typed address still explains, centresEntryGuard).
+      { label: 'Centres', path: '/sakuna/evacuation-centres', subs: ['centre-profiles'], mode: 'api', match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/ },
+      { label: 'Centres', path: '/sakuna/evacuation-centres', subs: ['evacuation-centres'], mode: 'local', match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/ },
       { label: 'Map', path: '/sakuna/evacuation-centres/map', subs: ['centre-profiles'], mode: 'api', match: /^\/sakuna\/evacuation-centres\/map(\/|$)/ },
       { label: 'Map', path: '/sakuna/evacuation-centres/map', subs: ['evacuation-centres'], mode: 'local', match: /^\/sakuna\/evacuation-centres\/map(\/|$)/ },
       { label: 'Readiness', path: '/sakuna/centre-readiness', subs: ['centre-readiness'], mode: 'api', match: /^\/sakuna\/centre-readiness(\/|$)/ },

@@ -1,0 +1,67 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { until } from '../../testing/until';
+import { PageParts } from './page-parts';
+
+@Component({
+  imports: [PageParts],
+  template: `
+    <app-page-parts label="Steps" [open]="open()">
+      <p class="always">A note with no heading</p>
+      <section class="card"><h2>Report</h2><p>The report</p></section>
+      <form class="card"><h2>Validate</h2><input name="why" /></form>
+      @if (third()) { <section class="card"><h2>History</h2>@if (problem()) { <p role="alert">Could not load the history.</p> }</section> }
+    </app-page-parts>
+  `,
+})
+class Host {
+  readonly open = signal('');
+  readonly third = signal(true);
+  readonly problem = signal(false);
+}
+
+/** QA-04 M8: a long page shows its parts one at a time, keeps every field, and never hides an alert. */
+describe('PageParts', () => {
+  const setup = async (open = '') => {
+    TestBed.configureTestingModule({});
+    const f = TestBed.createComponent(Host);
+    f.componentInstance.open.set(open);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const steps = () => Array.from(el.querySelectorAll<HTMLAnchorElement>('nav.steps a')).map((a) => a.textContent!.trim());
+    const shown = () => Array.from(el.querySelectorAll<HTMLElement>('.card')).filter((c) => c.style.display !== 'none').map((c) => c.querySelector('h2')!.textContent);
+    await until(() => steps().length > 0, () => f.detectChanges());
+    return { f, el, steps, shown };
+  };
+
+  it('names a step after each heading, shows one at a time with Back and Next, and keeps hidden fields in the page', async () => {
+    const { f, el, steps, shown } = await setup();
+    expect(steps()).toEqual(['1Report', '2Validate', '3History']);
+    expect(shown()).toEqual(['Report']);
+    expect((el.querySelector('.always') as HTMLElement).style.display).toBe('');
+    expect(el.querySelector('input[name=why]')).not.toBeNull();
+    const next = Array.from(el.querySelectorAll<HTMLAnchorElement>('.pager a')).find((a) => a.textContent!.startsWith('Next'))!;
+    expect(next.textContent!.trim()).toBe('Next: Validate');
+    next.click();
+    f.detectChanges();
+    expect(shown()).toEqual(['Validate']);
+    expect(el.querySelector('.pager')!.textContent).toContain('Back: Report');
+    expect(el.querySelector('.pager')!.textContent).toContain('Step 2 of 3');
+  });
+
+  it('opens on the page\'s main step, and an alert in a hidden step brings it forward', async () => {
+    const { f, shown } = await setup('Validate');
+    await until(() => shown()[0] === 'Validate', () => f.detectChanges());
+    f.componentInstance.problem.set(true);
+    f.detectChanges();
+    await until(() => shown()[0] === 'History', () => f.detectChanges());
+  });
+
+  it('follows a step that goes away', async () => {
+    const { f, el, steps } = await setup();
+    f.componentInstance.third.set(false);
+    f.detectChanges();
+    await until(() => steps().length === 2, () => f.detectChanges());
+    expect(el.querySelector('nav.steps')).not.toBeNull();
+  });
+});

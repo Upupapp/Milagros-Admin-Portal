@@ -209,9 +209,28 @@ describe('Sakuna v2 §3 Advisories summary', () => {
     f.detectChanges();
     await until(() => !!f.componentInstance.data(), () => f.detectChanges());
     const t = words(f.nativeElement);
-    expect(t).toContain('0 Created in range (your access)');
-    expect(t).toContain('Managed advisories are not shown: no advisory office is assigned to you');
-    expect(t).toContain('Not recorded, so not shown: scheduled publication, advisory category, and confirmed delivery.');
+    expect(t).toContain('— Created in range: not in your access');
+    expect(t).toContain('Advisories are not shown: no advisory office is assigned to you');
+    expect(t).not.toContain('scheduled publication');
+  });
+
+  it('QA-04 M3: counts the advisories the lists show, and only names the older-way ones in effect', async () => {
+    const data: AdvisoryAnalytics = {
+      contract: 'sakuna-analytics-advisories-v1', range: { from: '2026-08-12', to: '2026-11-09' },
+      managed: ok({ created_in_range: 2, by_state: { Published: 1, Draft: 1 }, by_level: { info: 0, warning: 1, danger: 0 }, by_audience: { municipality_public: 1 }, in_effect_now: 1, expired_published: 0, published_trend: { bucket: 'day', points: [] } }),
+      legacy: ok({ created_in_range: 1, by_status: { Published: 1 }, by_level: { info: 1, warning: 0, danger: 0 }, in_effect_now: 1, notices_addressed: 2, published_trend: { bucket: 'day', points: [] } }),
+      not_available: [],
+    };
+    stubs({ advisories: vi.fn().mockResolvedValue(data) });
+    const f = TestBed.createComponent(AdvisorySummary);
+    f.detectChanges();
+    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    const t = words(f.nativeElement);
+    expect(t).toContain('2 Created in range');
+    expect(t).toContain('1 Published');
+    expect(t).toContain('1 In effect now');
+    expect(t).toContain('1 advisory sent the older way is in effect and not listed here.');
+    expect(t).not.toContain('(older)');
   });
 });
 
@@ -219,7 +238,7 @@ describe('Sakuna v2 §3 Advisories by level: colours that do not suggest the wro
   it('gives Info the blue, Warning the gold and Danger the darkest neutral, whatever their counts', async () => {
     const data: AdvisoryAnalytics = {
       contract: 'sakuna-analytics-advisories-v1', range: { from: '2026-08-13', to: '2026-11-10' },
-      managed: ok({ created_in_range: 2, by_state: { Published: 2 }, by_level: { info: 0, warning: 1, danger: 1 }, by_audience: { municipality_public: 2 }, in_effect_now: 2, expired_published: 0, published_trend: { bucket: 'day', points: [] } }),
+      managed: ok({ created_in_range: 5, by_state: { Published: 5 }, by_level: { info: 1, warning: 1, danger: 3 }, by_audience: { municipality_public: 5 }, in_effect_now: 2, expired_published: 0, published_trend: { bucket: 'day', points: [] } }),
       legacy: ok({ created_in_range: 3, by_status: { Draft: 3 }, by_level: { info: 1, warning: 0, danger: 2 }, in_effect_now: 0, notices_addressed: 0, published_trend: { bucket: 'day', points: [] } }),
       not_available: [],
     };

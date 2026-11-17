@@ -98,6 +98,7 @@ Use these instead of writing a new one.
 | A record's own page: tabs, fact list, notes, fields, tick rows, a read-only stepper | `host: { class: 'detail' }` on the component; the rules are in `src/styles.css` under `.detail` |
 | A record the person cannot open | `<app-not-here what="resident" />` (`pages/not-here.ts`) |
 | A page that still shows sample data in an API build | `<app-sample-notice />`, optionally with `detail="…"` (`pages/sample-notice.ts`); shown in API builds only |
+| A page (or a long form) that would run past two scrolls | `<app-page-parts label="…" [open]="…">` around its cards or fieldsets (`pages/page-parts.ts`): each one with a heading becomes a step with Back and Next; hidden steps keep their fields, and an alert brings its step forward |
 | More rows than one scroll | `<app-pager [total]="rows().length" [(page)]="page" />` and `pageOf(rows, page)` (`pages/pager.ts`) |
 | Filter chips above a list | `FILTER_CSS` from `core/ui.ts`, class `filter` |
 | Month names and dates | `core/dates.ts` |

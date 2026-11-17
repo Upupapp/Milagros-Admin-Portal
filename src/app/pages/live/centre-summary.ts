@@ -76,7 +76,7 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
               }
               <app-bar-list caption="Capacity left, approved centres" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No centre has approved readiness." />
             </div>
-            <app-donut caption="Centre profiles by reported status (as stored)" unit="centres" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
+            <app-donut caption="Centre profiles by reported status" unit="centres" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
             <app-trend-columns caption="People arriving" [bucket]="flowBucket()" [points]="arrivals()" [note]="flowsNote()" />
           </div>
           <p class="muted">{{ rangeText() }}@if (departed() !== null) { · {{ departed() }} people checked out or transferred out in this range }</p>
