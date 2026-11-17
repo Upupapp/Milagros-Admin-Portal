@@ -65,7 +65,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(query('/staff/requests').get('status')).toBe('open');
     expect(text()).not.toContain('DR-2026-0003'); // rejected is not open
     expect(text()).not.toContain('TA-2026-0001'); // tulong lives in Applications
-    click('Rejected');
+    click(/^Rejected\d*$/); // FE-18: the pill carries its count
     await settle(() => query('/staff/requests').get('status') === 'Rejected' && text().includes('DR-2026-0003'));
     click('Claimed by me');
     await settle(() => query('/staff/requests').get('mine') === 'true');

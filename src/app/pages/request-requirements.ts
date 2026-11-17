@@ -34,6 +34,22 @@ export const receivedCount = (rows: { received: boolean }[]) => rows.filter((q) 
 
 /** Under the list while requirements can be ticked. */
 export const TICK_NOTE = 'Open each file before you tick it. Requirements are ticked while the request is under verification.';
+/** The same, when some requirement is details written in Purpose rather than a file. */
+export const TICK_NOTE_DETAILS = 'Open each file, or read the details in Purpose, before you tick it. Requirements are ticked while the request is under verification.';
+
+/**
+ * What a requirement asks of the resident, by its wording (the app's rule, `requirement_document_type.dart`,
+ * `_notResidentUploadedPhrasing`): `details` is information about the record being requested, which the resident writes
+ * in Purpose; `office` is work the office does itself (an interview, a case study); anything else is a file they attach.
+ */
+export type ReqKind = 'file' | 'details' | 'office';
+export function requirementKind(label: string): ReqKind {
+  if (/details of the record being requested/i.test(label)) return 'details';
+  if (/brief interview|case study|case assessment/i.test(label)) return 'office';
+  return 'file';
+}
+/** The chip of a requirement with no file: checked by staff, or still to check. */
+const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: string }> = { received: { label: 'Checked', tone: 'green' }, missing: { label: 'To check', tone: 'slate' } };
 
 /** Images up to this size get a real thumbnail; bigger ones (and anything else) show a type icon. */
 export const THUMB_MAX_BYTES = 1024 * 1024;
@@ -81,18 +97,22 @@ interface FileState {
             </span>
             <span class="thumb">
               @if (first?.thumb; as t) { <img [src]="t" alt="" /> }
-              @else { <app-icon [name]="ids.length && kindOf(first) === 'image' ? 'image' : 'doc'" [size]="18" /> }
+              @else { <app-icon [name]="noFile(q, ids) ? (kind(q) === 'details' ? 'info' : 'users') : ids.length && kindOf(first) === 'image' ? 'image' : 'doc'" [size]="18" /> }
             </span>
             <span class="what">
               <span class="name" [attr.title]="q.label">{{ q.label }}{{ q.optional ? ' (optional)' : '' }}</span>
-              @if (!ids.length) { <span class="file">No file uploaded for this requirement.</span> }
+              @if (noFile(q, ids)) {
+                @if (kind(q) === 'details') { <span class="file">Check the record details in Purpose: @if (purpose().trim()) { <q class="said">{{ purpose().trim() }}</q> } @else { none were written. }</span> }
+                @else { <span class="file">Done by the office. There is no file to open.</span> }
+              }
+              @else if (!ids.length) { <span class="file">No file uploaded for this requirement.</span> }
               @else if (first?.meta; as m) { <span class="file"><span class="mono">{{ nameOf(m, 0) }}</span> · {{ typeOf(m) }} · {{ sizeOf(m) }}@if (ids.length > 1) { · {{ ids.length - 1 }} more {{ ids.length === 2 ? 'file' : 'files' }} }</span> }
               @else if (first?.loading) { <span class="file">Reading the file details…</span> }
               @if (problemOf(ids); as p) { <span class="problem" role="alert">{{ p.problem }}@if (p.retry) { <button type="button" class="btn small" [attr.aria-label]="'Try again: ' + q.label" (click)="again(p.id)">Try again</button> }</span> }
               @if (q.state === 'flagged') { <span class="why">Flagged: {{ q.reason }}</span> }
             </span>
             <span class="end">
-            <span [class]="'pill state tone-' + chip(q).tone">{{ chip(q).label }}</span>
+            <span [class]="'pill state tone-' + chipOf(q, ids).tone">{{ chipOf(q, ids).label }}</span>
             <span class="acts">
               @if (firstShown(ids); as id) { <button type="button" class="btn small" aria-haspopup="dialog" [attr.aria-label]="'Preview ' + q.label" (click)="preview.set(id)"><app-icon name="eye" [size]="14" />Preview</button> }
               @if (canFlag() && q.state !== 'flagged') { <button type="button" class="btn small" [attr.aria-label]="'Flag ' + q.label" [disabled]="busy()" (click)="flag.emit(q.label)">Flag</button> }
@@ -101,7 +121,7 @@ interface FileState {
           </li>
         }
       </ul>
-      @if (note()) { <p class="muted">{{ note() }}</p> }
+      @if (shownNote()) { <p class="muted">{{ shownNote() }}</p> }
     }
     @if (preview(); as id) {
       <app-file-preview [items]="items()" [start]="id" [fallbackFocus]="fallbackFocus()" (closed)="preview.set(null)" />
@@ -127,6 +147,7 @@ interface FileState {
     .name { font-size: var(--fs-md); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .file { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+    .said { color: var(--text); }
     .why { font-size: var(--fs-xs); color: var(--gold-800); overflow-wrap: anywhere; }
     .problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); color: var(--rose); }
     .end { display: contents; }
@@ -148,6 +169,8 @@ export class RequestRequirements {
   readonly busy = input(false);
   /** The line under the list (when ticking applies, how it is done; otherwise why it is not). */
   readonly note = input('');
+  /** The resident's Purpose, where they write the details of the record being requested. */
+  readonly purpose = input('');
   readonly fallbackFocus = input('');
   readonly tick = output<{ label: string; received: boolean }>();
   readonly flag = output<string>();
@@ -189,8 +212,16 @@ export class RequestRequirements {
   }
 
   protected idsOf(q: ReqRow): string[] {
-    return this.sample ? sampleFiles(q.label).map((m) => m.id) : [...new Set((q.fileIds ?? []).filter((x) => typeof x === 'string' && x))];
+    if (this.sample) return requirementKind(q.label) === 'file' ? sampleFiles(q.label).map((m) => m.id) : [];
+    return [...new Set((q.fileIds ?? []).filter((x) => typeof x === 'string' && x))];
   }
+  protected kind = (q: ReqRow) => requirementKind(q.label);
+  /** A requirement that is not a file (details in Purpose, or the office's own work) and has none attached. */
+  protected noFile = (q: ReqRow, ids: string[]) => !ids.length && requirementKind(q.label) !== 'file';
+  protected chipOf(q: ReqRow, ids: string[]) {
+    return this.noFile(q, ids) && (q.state === 'received' || q.state === 'missing') ? CHECK_CHIP[q.state] : REQ_CHIP[q.state];
+  }
+  protected readonly shownNote = computed(() => (this.note() === TICK_NOTE && this.rows().some((q) => requirementKind(q.label) === 'details') ? TICK_NOTE_DETAILS : this.note()));
   protected state(id: string | undefined): FileState | null {
     return id ? this.states()[id] ?? null : null;
   }
@@ -202,7 +233,6 @@ export class RequestRequirements {
     const id = ids.find((x) => this.states()[x]?.problem);
     return id ? { id, problem: this.states()[id].problem, retry: this.states()[id].retry } : null;
   }
-  protected chip = (q: ReqRow) => REQ_CHIP[q.state];
   protected kindOf = (st: FileState | null) => fileKind(st?.meta?.mime);
   protected nameOf = (m: FileMeta, i: number) => fileName(m, i);
   protected typeOf = (m: FileMeta) => fileType(m.mime);
@@ -215,6 +245,7 @@ export class RequestRequirements {
     const fresh: string[] = [];
     for (const q of rows) {
       if (this.sample) {
+        if (requirementKind(q.label) !== 'file') continue;
         for (const m of sampleFiles(q.label)) next[m.id] = before[m.id] ?? { meta: m, loading: false, problem: '', retry: false, thumb: null };
         continue;
       }

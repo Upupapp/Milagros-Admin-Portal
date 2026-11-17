@@ -25,6 +25,9 @@ Rules:
   not given goes to "No access".
 - Table rows are limited to the person's barangays and, for Dokyu, Tulong and Digital ID, to items they can View.
 - A person with only View sees no action buttons.
+- A list that names a request (Payments › Transactions) links it only when the person can open that request: its
+  queue, View on its item, its barangay in scope (`canOpenRequest`, the request page's own check). A cashier sees
+  every payment in scope, but the reference of a request for another office's item is plain text (FE-18).
 - On a queue, each step needs its action on that record's item: Process to start or mark ready, Approve to approve
   or reject, Release to release, Verify for residents, Respond for incident reports (`core/workflow.ts`).
   A step the person lacks is shown disabled, with the missing action named.

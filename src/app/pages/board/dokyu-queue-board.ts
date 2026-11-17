@@ -17,6 +17,8 @@ import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 const STAGES = ['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released'];
 /** The status chips under the banner: the server's open statuses, in the order a request moves. */
 const STATUSES = ['Submitted', 'Under Verification', 'Under Review', 'Approved', 'Mark to Release'];
+/** Statuses that end a request (the backend's DONE_STATUSES). */
+const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archived']);
 
 /**
  * FE-01 Dokyu › Request queue board (API builds). Banner figures and chip counts are the server's totals
@@ -57,7 +59,8 @@ const STATUSES = ['Submitted', 'Under Verification', 'Under Review', 'Approved',
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="r.id === picked()?.id" (click)="choose(r); $event.stopPropagation()"><span class="t">{{ r.type_name }}</span>
                   <span class="s">{{ r.reference_no }} · {{ payLine(r) }}@if (svc.isOff(r)) { · Service switched off }</span></button></td>
                 <td><span class="t sm">{{ r.applicant_name }}</span><span class="s">{{ r.barangay }}</span></td>
-                <td [class.late]="days(r.submitted_at) >= 3">{{ waited(r.submitted_at) }}</td>
+                @if (closed(r)) { <td>@if (closedOn(r); as c) { {{ c }} } @else { <span aria-hidden="true">—</span><span class="sr-only">Not waiting</span> }</td> }
+                @else { <td [class.late]="days(r.submitted_at) >= 3">{{ waited(r.submitted_at) }}</td> }
                 <td><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span>@if (r.open_flags) { <span class="tag tone-gold">{{ r.open_flags }} flagged</span> }</td>
               </tr>
             }</tbody>
@@ -147,11 +150,12 @@ export class DokyuQueueBoard {
   protected readonly chips = computed<BoardTab[]>(() => [
     { label: 'All open', value: 'open', count: this.counts()['open'] ?? null },
     ...STATUSES.map((s) => ({ label: s, value: s, count: this.counts()[s] ?? null })),
-    // Closed requests and any status a link brought (e.g. Waiting Requirements) stay one click away, without a count.
-    ...[...new Set([this.fromOverview.status, 'Released', 'Rejected'])].filter((s) => s && s !== 'open' && s !== 'all' && !STATUSES.includes(s))
-      .map((s) => ({ label: s, value: s })),
-    { label: 'All', value: 'all' },
+    // Closed requests and any status a link brought (e.g. Waiting Requirements) stay one click away, counted like the rest.
+    ...this.extra.map((s) => ({ label: s, value: s, count: this.counts()[s] ?? null })),
+    { label: 'All', value: 'all', count: this.counts()['all'] ?? null },
   ]);
+  /** The chips after the open statuses: the closed ones, and a status an overview link brought. */
+  private readonly extra = [...new Set([this.fromOverview.status, 'Released', 'Rejected'])].filter((s) => s && s !== 'open' && s !== 'all' && !STATUSES.includes(s));
   protected readonly figures = computed<BannerFigure[]>(() => {
     const c = this.counts(), n = (k: string) => (typeof c[k] === 'number' ? String(c[k]) : '–');
     return [
@@ -217,7 +221,7 @@ export class DokyuQueueBoard {
   }
 
   private async loadCounts() {
-    const keys = ['open', ...STATUSES];
+    const keys = ['open', ...STATUSES, ...this.extra, 'all'];
     const out: Record<string, number | null> = {};
     await Promise.all(keys.map(async (s) => {
       try {
@@ -269,11 +273,19 @@ export class DokyuQueueBoard {
     this.query() || this.mine() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? 'No request matches these filters.' : 'No open requests. New ones from the app and the counter show up here.',
   );
   protected payLine(r: RequestRow) {
-    return !r.requires_payment ? 'No fee' : r.paid ? 'Paid' : 'To pay';
+    return !r.requires_payment ? 'No fee' : r.paid ? 'Paid' : CLOSED.has(r.status) ? 'Not paid' : 'To pay';
   }
   protected stageAt(status: string) {
     const i = STAGES.indexOf(status);
     return i < 0 ? 0 : i;
+  }
+  /** A closed request is not waiting: the Waiting column shows when it closed, or a dash when the server does not say. */
+  protected closed(r: RequestRow) {
+    return CLOSED.has(r.status);
+  }
+  protected closedOn(r: RequestRow) {
+    const at = (r as RequestRow & { closed_at?: string | null }).closed_at;
+    return at ? r.status + ' ' + this.date(at) : '';
   }
   protected days(iso: string) {
     return (Date.now() - Date.parse(iso)) / 86_400_000;

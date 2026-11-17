@@ -60,12 +60,15 @@ export interface HistoryEntry {
   remarks: string | null;
   actor: string;
   by_user_id?: string | null;
+  /** BE-11: `step` for a status change, `note` for a remark that leaves the status as it was. Missing on older servers. */
+  kind?: 'step' | 'note';
 }
 
 export interface RequestDetail extends RequestRow {
   answers: { step: string; key: string; label: string; value: unknown }[];
   requirements: Requirement[];
-  payment: { required: boolean; fee: string; needs_fee: boolean; paid: boolean; method: string | null; reference: string | null };
+  /** BE-11 adds `refund_due`: the request closed undelivered after it was paid, and the money is owed back. */
+  payment: { required: boolean; fee: string; needs_fee: boolean; paid: boolean; method: string | null; reference: string | null; refund_due?: boolean; refund_payment_ids?: string[] };
   history: HistoryEntry[];
   steps: Step[];
   missing_actions: string[];
@@ -155,7 +158,12 @@ export interface ServiceDetail {
   can_copy?: boolean;
   /** A published Dokyu service taken out of the app (stored as Archived). */
   switched_off?: boolean;
+  /** QA6-03: switched back on; the app shows its fee and processing time as samples until the next publish. */
+  sample_values?: boolean;
 }
+
+/** The catalogue's mark on a fee or time the office has not confirmed (backend `SAMPLE_SUFFIX`, the app's `kSampleConfirmLine`). */
+export const SAMPLE_SUFFIX = ' · Sample: confirm with the office';
 
 export interface Payment {
   id: string;
@@ -176,6 +184,22 @@ export interface Payment {
   handled_by?: 'barangay' | 'lgu' | 'municipal' | null;
   refunds: { refund_ref: string; amount_centavos: number; reason: string; by: string; at: string }[];
   version: number;
+  /** BE-11: the paid request's status (null when it is gone). Missing on older servers. */
+  request_status?: string | null;
+  /** BE-11: paid for a request that then closed undelivered (Cancelled or Rejected), and not fully refunded yet. */
+  refund_due?: boolean;
+  /** What happened to the payment; BE-11 voids a closed request's pending payment (`expired` with a `voided` event). */
+  events?: { type: string; at: string }[];
+  /** The service's name, when the server sends it (otherwise the page looks it up in the catalogue by item). */
+  service_name?: string;
+}
+
+/** Request statuses that end a request (the backend's DONE_STATUSES): it takes no more payments. */
+export const CLOSED_REQUEST = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archived']);
+
+/** A pending payment voided because its request closed (BE-11: status `expired`, with a last event `voided`). */
+export function isVoided(p: Pick<Payment, 'status' | 'events'>): boolean {
+  return p.status === 'expired' && p.events?.at(-1)?.type === 'voided';
 }
 
 export interface WindowSpec {

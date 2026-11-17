@@ -1,11 +1,12 @@
 import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, RouterLink, convertToParamMap } from '@angular/router';
 import { map, of } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadChat, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
+import { dateTime } from '../../core/dates';
 import { humanDates, manilaDate } from '../../core/residents-api';
 import { RELEASE_ID_TYPES, REQUEST_COPY, RequestDetail, ServicesApi, Step, Transition, isConflict, requestTone } from '../../core/services-api';
 import { Icon } from '../../core/ui';
@@ -73,7 +74,7 @@ export function requestError(e: unknown): string {
 @Component({
   selector: 'app-live-request-page',
   host: { class: 'detail' },
-  imports: [Icon, NotHere, ConfirmDialog, RequestChat, ActionDialog, RequestHead, RequestRequirements],
+  imports: [Icon, NotHere, ConfirmDialog, RequestChat, ActionDialog, RequestHead, RequestRequirements, RouterLink],
   template: `
     @if (uncertain()) {
       <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
@@ -123,13 +124,13 @@ export function requestError(e: unknown): string {
               }
             }
             @case ('requirements') {
-              <app-request-requirements [rows]="reqRows()" [canTick]="canTick()" [canFlag]="!!flagStep()" [busy]="busy() || uncertain()" [note]="tickNote()" fallbackFocus="n-h"
+              <app-request-requirements [rows]="reqRows()" [canTick]="canTick()" [canFlag]="!!flagStep()" [busy]="busy() || uncertain()" [note]="tickNote()" [purpose]="d.request?.purpose ?? ''" fallbackFocus="n-h"
                 (tick)="tick($event.label, $event.received)" (flag)="openDecision(flagStep()!, $event)" />
             }
             @case ('payment') {
               <dl class="facts">
                 <div><dt>Fee</dt><dd>{{ d.payment.fee }}{{ d.payment.needs_fee ? ' · not set yet' : '' }}</dd></div>
-                <div><dt>Status</dt><dd>{{ d.payment.paid ? 'Paid · ' + (d.payment.method || '') + (d.payment.reference ? ' · ' + d.payment.reference : '') : d.payment.method === 'Onsite' ? 'Not yet paid · to be paid at the counter' + (d.payment.reference ? ' (' + d.payment.reference + ')' : '') : 'Not yet paid' }}</dd></div>
+                <div><dt>Status</dt><dd>{{ payStatus() }}</dd></div>
               </dl>
               @if (d.payment.needs_fee) {
                 @if (canSetFee()) {
@@ -149,6 +150,9 @@ export function requestError(e: unknown): string {
               } @else if (!d.payment.paid && !CLOSED.has(d.status)) {
                 <p class="muted">{{ cashierText() }}</p>
               }
+              @if (d.payment.refund_due) {
+                <p class="refund"><span class="pill tone-gold">Refund due</span> The resident paid before the request closed. The Treasurer's office refunds it.@if (canOpenTransactions()) { <a class="link" routerLink="/payments/transactions" [queryParams]="{ status: 'paid' }">Refund it in Transactions</a> }</p>
+              }
             }
             @case ('appeal') {
               @if (d.appeal; as a) {
@@ -167,7 +171,11 @@ export function requestError(e: unknown): string {
             @case ('history') {
               <ol class="hist">
                 @for (h of d.history; track $index) {
-                  <li><span [class]="'pill tone-' + tone(h.status)">{{ h.status }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ human(h.remarks) }} }</span><span class="muted">{{ date(h.at) }}</span></li>
+                  @if (h.kind === 'note') {
+                    <li class="note-row"><span class="pill plain tone-slate">Note</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ human(h.remarks) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
+                  } @else {
+                    <li><span [class]="'pill tone-' + tone(h.status)">{{ h.status }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ human(h.remarks) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
+                  }
                 }
               </ol>
             }
@@ -242,6 +250,7 @@ export function requestError(e: unknown): string {
   styles: [`
     .upd-list { list-style: none; margin: var(--s-1) 0 0; padding: 0; display: grid; gap: var(--s-0); }
     input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }
+    .refund { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
     .note { background: var(--brand-50); color: var(--brand-700); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .btn.step { display: inline-flex; align-items: center; gap: var(--s-1); } .btn.step.off { background: var(--slate-50); color: var(--muted); border-color: var(--line); cursor: not-allowed; opacity: 1; }
     .how { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .how legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); } .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
@@ -371,8 +380,30 @@ export class LiveRequestPage {
     const d = this.r();
     return !!d && d.can_work && TICKABLE.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
   });
-  /** Who takes this fee at the counter, for everyone who cannot record it (the server's cashier rule, E2E2-02). */
-  protected readonly cashierText = computed(() => (this.r()?.handled_by === 'barangay' ? 'The Barangay Treasurer, or the municipal Treasurer\'s Office, records this payment at the counter.' : 'The municipal Treasurer\'s Office records this payment at the counter.'));
+  /**
+   * How an unpaid fee gets paid, for everyone who cannot record it: the resident's GCash or Maya payment goes through in
+   * the app; a counter payment is taken by the cashier the fee belongs to (the server's cashier rule, E2E2-02).
+   */
+  protected readonly cashierText = computed(() => {
+    const d = this.r();
+    const m = d?.payment.method;
+    if (m === 'GCash' || m === 'Maya') return 'The resident chose ' + m + '. It shows as paid here once their ' + m + ' payment goes through in the app.';
+    return d?.handled_by === 'barangay' ? 'The Barangay Treasurer, or the municipal Treasurer\'s Office, records this payment at the counter.' : 'The municipal Treasurer\'s Office records this payment at the counter.';
+  });
+  /** BE-11: a refund due links to Transactions only for someone who can open it. */
+  protected readonly canOpenTransactions = computed(() => { const me = this.access.current(); return !!me && canOpenSub(me, 'payments', 'transactions'); });
+  /** The Payment tab's status line, by how the resident chose to pay; a closed request is not waiting for money. */
+  protected readonly payStatus = computed(() => {
+    const d = this.r();
+    if (!d) return '';
+    const p = d.payment;
+    if (p.refund_due) return 'Paid, then the request was ' + d.status.toLowerCase();
+    if (p.paid) return 'Paid · ' + (p.method || '') + (p.reference ? ' · ' + p.reference : '');
+    if (CLOSED.has(d.status)) return 'Not paid · the request is ' + d.status.toLowerCase();
+    if (p.method === 'GCash' || p.method === 'Maya') return 'Not yet paid · by ' + p.method + ' in the app';
+    if (p.method === 'Onsite') return 'Not yet paid · to be paid at the counter' + (p.reference ? ' (' + p.reference + ')' : '');
+    return 'Not yet paid';
+  });
   /** Setting an assessed fee is office work (Process on the item, at the request's level), not cashiering. */
   protected readonly canSetFee = computed(() => {
     const d = this.r();
@@ -615,6 +646,7 @@ export class LiveRequestPage {
   });
 
   protected date = manilaDate;
+  protected when = dateTime;
   protected human = humanDates;
   protected tone = requestTone;
   protected answer(v: unknown): string {

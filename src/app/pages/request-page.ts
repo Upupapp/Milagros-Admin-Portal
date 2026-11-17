@@ -59,7 +59,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
               @if (r.claimedBy) { <div class="note ok">Released to {{ r.claimedBy }}.</div> }
             }
             @case ('requirements') {
-              <app-request-requirements [rows]="reqRows()" [canTick]="canTick()" [canFlag]="!!flagStep()" [note]="tickNote()" fallbackFocus="n-h"
+              <app-request-requirements [rows]="reqRows()" [canTick]="canTick()" [canFlag]="!!flagStep()" [note]="tickNote()" [purpose]="purposeText()" fallbackFocus="n-h"
                 (tick)="setReceived($event.label, $event.received)" (flag)="openDecision('flag', $event)" />
             }
             @case ('payment') {
@@ -381,6 +381,8 @@ export class RequestPage {
 
   /** The requirements list's rows: state, and the staff reason on a flagged one. */
   protected readonly reqRows = computed<ReqRow[]>(() => (this.rec()?.requirements ?? []).map((q) => ({ label: q.label, optional: false, received: q.received, state: reqState(q.received, !!q.flag, !!q.replaced), reason: q.flag, fileIds: [] })));
+  /** The resident's Purpose answer, where the details of a record being requested are written. */
+  protected readonly purposeText = computed(() => String((this.rec()?.answers ?? []).find((a) => a[0] === 'Purpose')?.[1] ?? ''));
   /** Under the list: how ticking works while it applies, otherwise why it does not. */
   protected readonly tickNote = computed(() => {
     if (!this.rec()?.requirements.length) return '';

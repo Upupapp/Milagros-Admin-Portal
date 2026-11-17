@@ -5,7 +5,8 @@ import { map } from 'rxjs';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { manilaDate } from '../../core/residents-api';
-import { ServiceDefinition, ServiceDetail, ServicesApi, isConflict } from '../../core/services-api';
+import { SAMPLE_SUFFIX, ServiceDefinition, ServiceDetail, ServicesApi, isConflict } from '../../core/services-api';
+import { placeholderDate } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
@@ -71,8 +72,8 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
             <h2 id="sv-h">{{ d.draft && !d.live ? 'The draft' : 'What residents see' }}</h2>
             @if (def.description) { <p>{{ def.description }}</p> }
             <dl class="facts">
-              <div><dt>Fee</dt><dd>{{ def.fee }}</dd></div>
-              <div><dt>Processing time</dt><dd>{{ def.days }}</dd></div>
+              <div><dt>Fee</dt><dd>{{ asSample(def.fee) }}</dd></div>
+              <div><dt>Processing time</dt><dd>{{ asSample(def.days) }}</dd></div>
               <div><dt>Handled by</dt><dd>{{ def.handledBy === 'barangay' ? 'Barangay hall' : def.office }}</dd></div>
               @if (def.payment?.required) { <div><dt>Payment</dt><dd>{{ def.payment?.methods?.join(', ') }}</dd></div> }
             </dl>
@@ -100,7 +101,7 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
           }
           <h3 style="font-size: var(--fs-md); font-weight: 600">Publishing history</h3>
           <ul class="plain">
-            @for (v of d.versions; track v.version) { <li>{{ v.published_at ? 'Published ' + date(v.published_at) : 'Not published' }}{{ v.published_by ? ' by ' + v.published_by : '' }}</li> }
+            @for (v of d.versions; track v.version) { <li>{{ versionLine(v) }}</li> }
             @if (!d.versions.length) { <li class="muted">Not published yet.</li> }
           </ul>
         </section>
@@ -249,6 +250,20 @@ export class LiveServicePage {
   }
 
   protected date = manilaDate;
+  /**
+   * A switched-back-on Dokyu service (`sample_values`) shows its fee and processing time as samples until it is published
+   * again, as the app does ("₱50.00 · Sample: confirm with the office"). Text already marked is shown as it is.
+   */
+  protected asSample(text: string) {
+    const d = this.s();
+    return d?.kind === 'dokyu' && d.sample_values && text && !/sample/i.test(text) ? text + SAMPLE_SUFFIX : text;
+  }
+  /** "Published 12 Nov 2026 by …"; a version from the starting catalogue has no real date, so it reads "Seeded". */
+  protected versionLine(v: ServiceDetail['versions'][number]) {
+    if (!v.published_at) return 'Not published';
+    if (placeholderDate(v.published_at)) return v.published_by && v.published_by !== 'Seed' ? 'Published by ' + v.published_by : 'Seeded';
+    return 'Published ' + this.date(v.published_at) + (v.published_by ? ' by ' + v.published_by : '');
+  }
 }
 
 /** A failed catalogue write, with the server's list of what to fix before publishing. */

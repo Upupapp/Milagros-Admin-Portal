@@ -1,0 +1,343 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError, describeError } from '../../core/api-client';
+import { dateTime, placeholderDate } from '../../core/dates';
+import { FilesApi } from '../../core/files-api';
+import { Payment, RequestDetail, ServiceDetail, ServicesApi } from '../../core/services-api';
+import { until } from '../../../testing/until';
+import { DokyuQueueBoard } from '../board/dokyu-queue-board';
+import { RequestRequirements, ReqRow, TICK_NOTE, requirementKind } from '../request-requirements';
+import { LivePayments } from './payments';
+import { LiveRequestPage } from './request-page';
+import { LiveServicePage } from './service-page';
+
+/** FE-18: the portal findings of QA-02 (Dokyu end to end). All people and records are synthetic. */
+
+const cashier = (roleKey: string, scope: Person['scope'], dokyuItems: Record<string, string[]>): Person => ({
+  id: roleKey, name: 'Synthetic ' + roleKey, role: roleKey, roleKey, superAdmin: false, scope,
+  tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View', 'Refund'] } }, dokyu: { subs: ['request-queue'], items: dokyuItems } },
+});
+/** The municipal Treasurer as the backend's role gives it: its own Dokyu items, not the civil registry's. */
+const treasurer = cashier('treasurer', 'lgu', { Cedula: ['View', 'Process', 'Approve', 'Release'] });
+/** A Barangay Treasurer of Tawad: View on the barangay documents only. */
+const tawadTreasurer = cashier('barangay-treasurer', ['Tawad'], { 'Barangay Clearance': ['View'] });
+
+const pay = (id: string, over: Partial<Payment> = {}) => ({
+  id, ref: 'PAY-' + id, request_id: 'req-' + id, request_reference: 'DR-' + id, method: 'Onsite', provider: 'counter', amount_centavos: 15500, amount: '₱155.00',
+  status: 'pending', paid_at: null, refunded_centavos: 0, created_at: '2026-11-17T01:00:00Z', barangay: 'Tawad', item: 'Live Birth copy', handled_by: 'lgu', refunds: [], version: 1,
+  ...over,
+}) as Payment;
+const CATALOGUE = { dokyu: [{ key: 'dokyu_mcro_live_birth', kind: 'dokyu', item: 'Live Birth copy', name: 'Certificate of Live Birth (Certified Copy)', status: 'Published', requirements: [] }], tulong: [] };
+
+function transactions(person: Person, list: Payment[], api: Partial<Record<keyof ServicesApi, unknown>> = {}) {
+  const services = { payments: vi.fn().mockResolvedValue({ items: list, next_cursor: null }), catalogue: vi.fn().mockResolvedValue(CATALOGUE), markPaid: vi.fn(), refund: vi.fn(), ...api };
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } }, { provide: ServicesApi, useValue: services }],
+  });
+  const fixture = TestBed.createComponent(LivePayments);
+  const el = fixture.nativeElement as HTMLElement;
+  const tick = () => fixture.detectChanges();
+  const row = (ref: string) => [...el.querySelectorAll('tbody tr')].find((r) => r.firstElementChild?.textContent?.trim() === ref)!;
+  const button = (scope: Element | Document, text: string) => [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+  const text = () => document.body.textContent!.replace(/\s+/g, ' ');
+  return { fixture, el, tick, row, button, text, services };
+}
+
+describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed request', () => {
+  it('hides Mark paid when the request is cancelled or rejected, and says why', async () => {
+    const t = transactions(treasurer, [pay('1', { request_status: 'Cancelled' }), pay('2', { request_status: 'Rejected' }), pay('3', { request_status: 'Approved' })]);
+    await until(() => !!t.row('PAY-3'), t.tick);
+    expect(t.button(t.row('PAY-1'), 'Mark paid')).toBeUndefined();
+    expect(t.row('PAY-1').textContent).toContain('The request is cancelled, so nothing is collected.');
+    expect(t.button(t.row('PAY-2'), 'Mark paid')).toBeUndefined();
+    expect(t.button(t.row('PAY-3'), 'Mark paid')).toBeTruthy();
+  });
+
+  it('keeps the Expired label on a voided payment and says why, and marks a paid one owed back as Refund due beside Refund', async () => {
+    const voided = pay('1', { status: 'expired', request_status: 'Cancelled', events: [{ type: 'created', at: 'x' }, { type: 'voided', at: 'y' }] });
+    const owed = pay('2', { status: 'paid', paid_at: '2026-11-17T02:00:00Z', request_status: 'Rejected', refund_due: true });
+    const t = transactions(treasurer, [voided, owed, pay('3', { status: 'expired' })]);
+    await until(() => !!t.row('PAY-3'), t.tick);
+    expect(t.row('PAY-1').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
+    expect(t.row('PAY-1').textContent).toContain('Not collected: the request was cancelled.');
+    expect(t.row('PAY-3').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
+    expect(t.row('PAY-3').textContent).not.toContain('Not collected');
+    const cells = t.row('PAY-2').lastElementChild!;
+    expect(cells.textContent).toContain('Refund due');
+    expect(t.button(cells, 'Refund')).toBeTruthy();
+    t.button(cells, 'Refund')!.click(); t.tick();
+    expect(document.querySelector('[role=alertdialog]')!.textContent).toContain('The request is rejected, so the resident gets this money back.');
+  });
+
+  it('asks before Mark paid, and only the confirmation sends it', async () => {
+    const markPaid = vi.fn().mockResolvedValue(pay('3', { status: 'paid', paid_at: '2026-11-17T03:00:00Z' }));
+    const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });
+    await until(() => !!t.row('PAY-3'), t.tick);
+    t.button(t.row('PAY-3'), 'Mark paid')!.click(); t.tick();
+    expect(markPaid).not.toHaveBeenCalled();
+    const dialog = document.querySelector('[role=alertdialog]')!;
+    expect(dialog.textContent).toContain('Mark PAY-3 paid?');
+    expect(dialog.textContent).toContain('₱155.00 in cash for DR-3, Certificate of Live Birth (Certified Copy)');
+    t.button(dialog, 'Mark paid')!.dispatchEvent(new Event('click'));
+    await until(() => markPaid.mock.calls.length === 1 && t.text().includes('PAY-3 marked paid.'), t.tick);
+    expect(document.querySelector('[role=alertdialog]')).toBeNull();
+  });
+
+  it('a 409 REQUEST_CLOSED (the request closed meanwhile) is worded by its code and the list is read again', async () => {
+    const markPaid = vi.fn().mockRejectedValue(new ApiError(409, 'REQUEST_CLOSED', 'The request is Cancelled'));
+    const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });
+    await until(() => !!t.row('PAY-3'), t.tick);
+    t.button(t.row('PAY-3'), 'Mark paid')!.click(); t.tick();
+    t.button(document.querySelector('[role=alertdialog]')!, 'Mark paid')!.dispatchEvent(new Event('click'));
+    await until(() => t.text().includes(describeError(new ApiError(409, 'REQUEST_CLOSED', 'x'))), t.tick);
+    expect(t.text()).toContain('This request is closed (cancelled, rejected or released), so it takes no payment. The list has been reloaded.');
+    expect(t.text()).not.toContain('The request is Cancelled');
+    await until(() => (t.services.payments as ReturnType<typeof vi.fn>).mock.calls.length >= 2, t.tick);
+  });
+});
+
+describe('FE-18 (QA-02 LOW) Transactions names the service, not its access item', () => {
+  it('shows the catalogue name, and the item when the catalogue does not list it', async () => {
+    const t = transactions(treasurer, [pay('1'), pay('2', { item: 'Barangay Clearance' })]);
+    await until(() => !!t.row('PAY-2') && t.row('PAY-1').textContent!.includes('Certificate of Live Birth'), t.tick);
+    expect(t.row('PAY-1').textContent).not.toContain('Live Birth copy');
+    expect(t.row('PAY-2').textContent).toContain('Barangay Clearance');
+  });
+});
+
+describe('FE-18 (QA-02 MEDIUM) the Request column links only to a request the cashier can open', () => {
+  it('the municipal Treasurer gets plain text for a civil-registry request and a link for one of the office\'s own items', async () => {
+    const t = transactions(treasurer, [pay('1'), pay('2', { item: 'Cedula' })]);
+    await until(() => !!t.row('PAY-2'), t.tick);
+    expect(t.row('PAY-1').querySelector('a')).toBeNull();
+    expect(t.row('PAY-1').textContent).toContain('DR-1');
+    expect(t.row('PAY-2').querySelector('a')?.getAttribute('href')).toBe('/requests/dokyu/req-2');
+  });
+
+  it('a Barangay Treasurer gets no link for a municipal service or for another barangay', async () => {
+    const t = transactions(tawadTreasurer, [pay('1'), pay('2', { item: 'Barangay Clearance', handled_by: 'barangay' }), pay('3', { item: 'Barangay Clearance', handled_by: 'barangay', barangay: 'Bacolod' })]);
+    await until(() => !!t.row('PAY-3'), t.tick);
+    expect(t.row('PAY-1').querySelector('a')).toBeNull();
+    expect(t.row('PAY-2').querySelector('a')).not.toBeNull();
+    expect(t.row('PAY-3').querySelector('a')).toBeNull();
+  });
+});
+
+describe('FE-18 (QA-02 LOW) a requirement written in Purpose is not a missing file', () => {
+  const rows: ReqRow[] = [
+    { label: 'One (1) valid government-issued ID', optional: false, received: false, state: 'missing', reason: '', fileIds: [] },
+    { label: 'Details of the record being requested (sample: confirm with the office)', optional: false, received: false, state: 'missing', reason: '', fileIds: [] },
+  ];
+  function list(r: ReqRow[], purpose: string) {
+    TestBed.configureTestingModule({ providers: [{ provide: FilesApi, useValue: { sample: false, meta: vi.fn(), bytes: vi.fn() } }] });
+    const fixture = TestBed.createComponent(RequestRequirements);
+    fixture.componentRef.setInput('rows', r);
+    fixture.componentRef.setInput('purpose', purpose);
+    fixture.componentRef.setInput('canTick', true);
+    fixture.componentRef.setInput('note', TICK_NOTE);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, el, row: (i: number) => el.querySelectorAll('li.req')[i] as HTMLElement };
+  }
+
+  it('reads the app\'s wording the way the app does', () => {
+    expect(requirementKind('Details of the record being requested (names of husband and wife, date of marriage)')).toBe('details');
+    expect(requirementKind('Brief interview / social case study with the MSWDO')).toBe('office');
+    expect(requirementKind('One (1) valid government-issued ID')).toBe('file');
+  });
+
+  it('asks staff to check the details in Purpose, shows them, and has no Missing chip', () => {
+    const t = list(rows, 'Juan Dela Cruz (sample), born 1 Jan 2000 in Milagros');
+    const details = t.row(1);
+    expect(details.textContent).toContain('Check the record details in Purpose:');
+    expect(details.textContent).toContain('Juan Dela Cruz (sample), born 1 Jan 2000 in Milagros');
+    expect(details.textContent).not.toContain('No file uploaded');
+    expect(details.textContent).not.toContain('Missing');
+    expect(details.querySelector('.pill')?.textContent?.trim()).toBe('To check');
+    expect(details.querySelector('input[type=checkbox]')).not.toBeNull();
+    // The file requirement keeps its file wording.
+    expect(t.row(0).textContent).toContain('No file uploaded for this requirement.');
+    expect(t.el.textContent).toContain('Open each file, or read the details in Purpose, before you tick it.');
+  });
+
+  it('a ticked details requirement reads Checked; with no Purpose it says none were written', () => {
+    const t = list([{ ...rows[1], received: true, state: 'received' }], '');
+    expect(t.row(0).querySelector('.pill')?.textContent?.trim()).toBe('Checked');
+    expect(t.row(0).textContent).toContain('none were written');
+  });
+});
+
+const detail = (over: Partial<RequestDetail> = {}) => ({
+  id: 'req-1', reference_no: 'DR-2026-0001', kind: 'dokyu', service_key: 'dokyu_mcro_live_birth', item: 'Live Birth copy', type_name: 'Certificate of Live Birth (Certified Copy)',
+  applicant_name: 'Synthetic Resident', barangay: 'Tawad', status: 'Under Verification', stage: 2, submitted_at: '2026-11-17T01:00:00Z', source: 'Mobile App', handled_by: 'lgu',
+  claimed_by_user_id: null, claimed_by_name: null, open_flags: 0, requires_payment: true, paid: false, appeal_state: null, can_work: true, version: 4,
+  answers: [], history: [], missing_actions: [], wrong_level: false, appeal: null, release: null, rejection: null, requirements: [], steps: [],
+  payment: { required: true, fee: '₱155.00', needs_fee: false, paid: false, method: 'GCash', reference: null },
+  ...over,
+}) as unknown as RequestDetail;
+const registrar: Person = { id: 'mcr', name: 'Synthetic registrar', role: 'Civil Registrar staff', roleKey: 'civil-registrar-staff', superAdmin: false, scope: 'lgu', tabs: { dokyu: { subs: ['request-queue'], items: { 'Live Birth copy': ['View', 'Process', 'Approve', 'Release'] } } } };
+
+function requestPage(person: Person, request: unknown) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person) } },
+      { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ tab: 'dokyu', id: 'req-1' })) } },
+      { provide: ServicesApi, useValue: { request } },
+      { provide: FilesApi, useValue: { sample: false, meta: vi.fn(), bytes: vi.fn() } },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
+    ],
+  });
+  const fixture = TestBed.createComponent(LiveRequestPage);
+  const el = fixture.nativeElement as HTMLElement;
+  const tick = () => fixture.detectChanges();
+  const tab = (name: string) => [...el.querySelectorAll('[role=tab]')].find((b) => b.textContent!.trim().startsWith(name)) as HTMLButtonElement | undefined;
+  return { fixture, el, tick, tab, text: () => el.textContent!.replace(/\s+/g, ' ') };
+}
+
+describe('FE-18 (QA-02 LOW) the Payment tab words the resident\'s method', () => {
+  it('GCash or Maya: paid in the app, not at the counter', async () => {
+    const t = requestPage(registrar, vi.fn().mockResolvedValue(detail()));
+    await until(() => !!t.tab('Payment'), t.tick);
+    t.tab('Payment')!.click(); t.tick();
+    expect(t.text()).toContain('Not yet paid · by GCash in the app');
+    expect(t.text()).toContain('The resident chose GCash. It shows as paid here once their GCash payment goes through in the app.');
+    expect(t.text()).not.toContain('records this payment at the counter');
+  });
+  it('a request paid and then cancelled says the money is owed back, and offers no payment', async () => {
+    const owed = detail({ status: 'Cancelled', payment: { required: true, fee: '₱155.00', needs_fee: false, paid: false, method: 'Onsite', reference: null, refund_due: true, refund_payment_ids: ['pay-4'] } } as Partial<RequestDetail>);
+    const t = requestPage(registrar, vi.fn().mockResolvedValue(owed));
+    await until(() => !!t.tab('Payment'), t.tick);
+    t.tab('Payment')!.click(); t.tick();
+    expect(t.text()).toContain('Paid, then the request was cancelled');
+    expect(t.text()).toContain('Refund due The resident paid before the request closed.');
+    expect(t.text()).not.toContain('records this payment at the counter');
+    // The registrar cannot open Transactions: no link there.
+    expect(t.el.querySelector('a[href^="/payments/transactions"]')).toBeNull();
+  });
+  it('a cashier who can open Transactions gets a link to refund it there', async () => {
+    const owed = detail({ status: 'Rejected', payment: { required: true, fee: '₱155.00', needs_fee: false, paid: false, method: 'Onsite', reference: null, refund_due: true, refund_payment_ids: ['pay-4'] } } as Partial<RequestDetail>);
+    const cashierWithQueue: Person = { ...registrar, roleKey: 'treasurer', tabs: { ...registrar.tabs, payments: { subs: ['transactions'], items: { Transactions: ['View', 'Refund'] } } } };
+    const t = requestPage(cashierWithQueue, vi.fn().mockResolvedValue(owed));
+    await until(() => !!t.tab('Payment'), t.tick);
+    t.tab('Payment')!.click(); t.tick();
+    expect(t.el.querySelector('a[href^="/payments/transactions"]')?.getAttribute('href')).toBe('/payments/transactions?status=paid');
+  });
+  it('Onsite keeps the counter wording', async () => {
+    const t = requestPage(registrar, vi.fn().mockResolvedValue(detail({ payment: { required: true, fee: '₱155.00', needs_fee: false, paid: false, method: 'Onsite', reference: null } } as Partial<RequestDetail>)));
+    await until(() => !!t.tab('Payment'), t.tick);
+    t.tab('Payment')!.click(); t.tick();
+    expect(t.text()).toContain("The municipal Treasurer's Office records this payment at the counter.");
+  });
+});
+
+describe('FE-18 (QA-02 LOW) History shows the time, and notes apart from steps', () => {
+  it('each entry has its date and time; a note (kind: note) reads Note instead of repeating the status', async () => {
+    const history = [
+      { status: 'Submitted', at: '2026-11-17T01:05:00Z', remarks: null, actor: 'Synthetic Resident', kind: 'step' },
+      { status: 'Submitted', at: '2026-11-17T02:30:00Z', remarks: 'Payment PAY-2026-0001 received (GCash).', actor: 'Synthetic Resident', kind: 'note' },
+      { status: 'Under Verification', at: '2026-11-17T03:00:00Z', remarks: null, actor: 'Civil Registrar staff' },
+    ];
+    const t = requestPage(registrar, vi.fn().mockResolvedValue(detail({ history } as Partial<RequestDetail>)));
+    await until(() => !!t.tab('History'), t.tick);
+    t.tab('History')!.click(); t.tick();
+    const items = [...t.el.querySelectorAll('.hist li')];
+    expect(items).toHaveLength(3);
+    expect(items[0].textContent).toContain('17 Nov 2026, 9:05 AM');
+    expect(items[1].querySelector('.pill')?.textContent?.trim()).toBe('Note');
+    expect(items[1].textContent).toContain('17 Nov 2026, 10:30 AM');
+    expect(items[2].querySelector('.pill')?.textContent?.trim()).toBe('Under Verification');
+  });
+});
+
+describe('FE-18 core/dates.ts', () => {
+  it('dateTime writes a Manila date and time; placeholderDate spots the epoch', () => {
+    expect(dateTime('2026-11-17T07:42:00Z')).toBe('17 Nov 2026, 3:42 PM');
+    expect(dateTime('2026-11-17')).toBe('17 Nov 2026');
+    expect(dateTime('')).toBe('');
+    expect(placeholderDate(new Date(0).toISOString())).toBe(true);
+    expect(placeholderDate('2026-11-17T07:42:00Z')).toBe(false);
+  });
+});
+
+const service = (over: Partial<ServiceDetail> = {}) => ({
+  key: 'dokyu_brgy_clearance', kind: 'dokyu', item: 'Barangay Clearance', status: 'Published', published_version: 2, draft_version: null,
+  live: { key: 'dokyu_brgy_clearance', kind: 'dokyu', name: 'Barangay Clearance', group: 'Barangay', office: 'Barangay Hall', fee: '₱50.00', days: '1-2 working days', requirements: [], process: [], handledBy: 'barangay', description: '', status: 'Published' },
+  draft: null, optional_requirements: [], can_manage: false,
+  versions: [{ version: 1, published_at: new Date(0).toISOString(), published_by: 'Seed' }, { version: 2, published_at: '2026-11-16T06:00:00Z', published_by: 'Super Admin' }],
+  ...over,
+}) as unknown as ServiceDetail;
+
+function servicePage(d: ServiceDetail) {
+  const sa: Person = { id: 'sa', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: 'lgu', tabs: {} };
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: AccessService, useValue: { current: signal(sa), signedIn: signal(sa) } },
+      { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ key: d.key })) } },
+      { provide: ServicesApi, useValue: { service: vi.fn().mockResolvedValue(d), catalogue: vi.fn().mockResolvedValue({ dokyu: [], tulong: [] }), targets: vi.fn().mockResolvedValue({}) } },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
+    ],
+  });
+  const fixture = TestBed.createComponent(LiveServicePage);
+  const el = fixture.nativeElement as HTMLElement;
+  return { tick: () => fixture.detectChanges(), text: () => el.textContent!.replace(/\s+/g, ' '), el };
+}
+
+describe('FE-18 (QA-02 LOW) a service page has no 1970 date and marks a sample fee as the app does', () => {
+  it('the seeded version reads Seeded; a real publish keeps its date', async () => {
+    const t = servicePage(service());
+    await until(() => t.text().includes('Publishing history'), t.tick);
+    expect(t.text()).not.toContain('1970');
+    expect(t.text()).toContain('Seeded');
+    expect(t.text()).toContain('Published 16 Nov 2026 by Super Admin');
+  });
+  it('a service switched back on shows its fee and time as samples until it is published again', async () => {
+    const t = servicePage(service({ sample_values: true }));
+    await until(() => t.text().includes('Publishing history'), t.tick);
+    expect(t.text()).toContain('₱50.00 · Sample: confirm with the office');
+    expect(t.text()).toContain('1-2 working days · Sample: confirm with the office');
+  });
+  it('without the flag the fee is shown as it is', async () => {
+    const t = servicePage(service());
+    await until(() => t.text().includes('Publishing history'), t.tick);
+    expect(t.text()).not.toContain('Sample: confirm with the office');
+  });
+});
+
+describe('FE-18 (QA-02 LOW) the request queue: closed requests stop waiting, every pill has its count', () => {
+  const row = (id: string, status: string) => ({ ...detail({ id, reference_no: 'DR-' + id, status, submitted_at: '2026-11-01T01:00:00Z' } as Partial<RequestDetail>) });
+  it('a Released or Cancelled row shows no waiting time; Released, Rejected and All are counted like the rest', async () => {
+    const requests = vi.fn().mockImplementation((q: { status: string; limit: number }) =>
+      Promise.resolve(q.limit === 1 ? { items: [], total: q.status === 'all' ? 9 : q.status === 'Released' ? 3 : q.status === 'Rejected' ? 2 : 1, next_cursor: null }
+        : { items: [row('1', 'Released'), row('2', 'Cancelled'), row('3', 'Approved')], total: 3, next_cursor: null }));
+    const sa: Person = { id: 'sa', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: 'lgu', tabs: {} };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current: signal(sa), signedIn: signal(sa), scopeFilter: signal('ALL'), barangaysFor: () => null, tabs: signal([]) } },
+        { provide: ServicesApi, useValue: { requests, request: vi.fn().mockResolvedValue(detail()), catalogue: vi.fn().mockResolvedValue({ dokyu: [], tulong: [] }) } },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DokyuQueueBoard);
+    const el = fixture.nativeElement as HTMLElement;
+    const tick = () => fixture.detectChanges();
+    const tr = (ref: string) => [...el.querySelectorAll('tbody tr')].find((r) => r.querySelector('.rowpick .s')?.textContent?.trim().startsWith(ref + ' ')) as HTMLElement | undefined;
+    const pill = (label: string) => [...el.querySelectorAll('[aria-label="Filter by status"] button, app-board-tabs button')].find((b) => b.firstChild?.textContent?.trim() === label) as HTMLElement | undefined;
+    await until(() => !!tr('DR-3') && !!pill('Released')?.querySelector('.n'), tick);
+    expect(tr('DR-1')!.children[2].textContent!.trim()).toBe('—Not waiting');
+    expect(tr('DR-2')!.children[2].textContent!.trim()).toBe('—Not waiting');
+    expect(tr('DR-3')!.children[2].textContent).toMatch(/\d+ days/);
+    expect(tr('DR-2')!.querySelector('.rowpick .s')?.textContent).toContain('Not paid');
+    expect(tr('DR-3')!.querySelector('.rowpick .s')?.textContent).toContain('To pay');
+    expect(pill('Released')!.querySelector('.n')?.textContent).toBe('3');
+    expect(pill('Rejected')!.querySelector('.n')?.textContent).toBe('2');
+    expect(pill('All')!.querySelector('.n')?.textContent).toBe('9');
+  });
+});

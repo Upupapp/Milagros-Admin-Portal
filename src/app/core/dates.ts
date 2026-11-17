@@ -16,3 +16,24 @@ export function today(d = new Date()): string {
 export function monthIn(years: number, d = new Date()): string {
   return MONTHS[d.getMonth()] + ' ' + (d.getFullYear() + years);
 }
+
+/**
+ * An ISO timestamp as a Manila date and time, "17 Nov 2026, 3:42 PM", the same on every device. A bare date keeps its
+ * date only; anything that is not a date is returned as it is.
+ */
+export function dateTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return fmtDate(iso);
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return iso;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
+    .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return p['day'] + ' ' + MONTHS[Number(p['month']) - 1] + ' ' + p['year'] + ', ' + p['hour'] + ':' + p['minute'] + ' ' + String(p['dayPeriod']).toUpperCase();
+}
+
+/** True for a timestamp that is missing or at (or before) 1 Jan 1970: a placeholder, not a real date. */
+export function placeholderDate(iso: string | null | undefined): boolean {
+  if (!iso) return true;
+  const t = Date.parse(iso);
+  return !Number.isFinite(t) || t <= 0;
+}

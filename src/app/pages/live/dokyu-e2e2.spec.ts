@@ -216,12 +216,17 @@ describe('E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
     const markPaid = vi.fn().mockRejectedValueOnce(new ApiError(403, 'WRONG_LEVEL', "This fee is paid at the municipal Treasurer's Office"));
     const t = payments({ ...who('barangay-treasurer', ['Tawad']), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View'] } } } }, [pay('1', 'barangay', 'Barangay Clearance'), pay('4', 'barangay', 'Barangay Clearance')], markPaid);
     await until(() => !!t.row('PAY-4'), t.tick);
+    // FE-18: Mark paid asks first; the confirmation sends it.
+    const confirm = () => { t.tick(); [...document.querySelectorAll('[role=alertdialog] button')].find((b) => b.textContent?.trim() === 'Mark paid')!.dispatchEvent(new Event('click')); };
     (t.row('PAY-1').querySelector('button') as HTMLButtonElement).click();
+    expect(markPaid).not.toHaveBeenCalled();
+    confirm();
     await until(() => t.text().includes('cannot be recorded at the barangay'), t.tick);
     expect(t.row('PAY-1').querySelector('button')).toBeNull();
     expect(t.row('PAY-4').querySelector('button')).not.toBeNull();
     markPaid.mockRejectedValueOnce(new ApiError(403, 'CASHIER_ROLE_REQUIRED', 'no'));
     (t.row('PAY-4').querySelector('button') as HTMLButtonElement).click();
+    confirm();
     await until(() => t.text().includes("Only the Treasurer's office records payments"), t.tick);
     expect(t.row('PAY-4').querySelector('button')).toBeNull();
   });

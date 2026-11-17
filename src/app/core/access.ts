@@ -80,6 +80,15 @@ export function canReadChat(p: Person, kind: string, item: string): boolean {
   return !!sub && canOpenSub(p, kind, sub) && can(p, kind, item, 'View');
 }
 
+/**
+ * Opens a request's own page (`/requests/:kind/:id`, the same check its page makes): its queue, View on its item, and
+ * its barangay in the person's scope. A list that names a request (Payments › Transactions) links it only when this holds.
+ */
+export function canOpenRequest(p: Person, kind: string, item: string, barangay?: string | null): boolean {
+  if (!canReadChat(p, kind, item)) return false;
+  return p.superAdmin || !barangay || !Array.isArray(p.scope) || p.scope.includes(barangay);
+}
+
 /** Holds a working action (Process, Approve or Release) on the item. */
 export function worksItem(p: Person, kind: string, item: string): boolean {
   return CHAT_REPLY_ACTIONS.some((a) => can(p, kind, item, a));

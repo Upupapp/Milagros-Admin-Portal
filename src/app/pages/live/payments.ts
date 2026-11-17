@@ -1,12 +1,12 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
-import { AccessService, can, canRecordPayment } from '../../core/access';
+import { AccessService, can, canOpenRequest, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { manilaDate } from '../../core/residents-api';
-import { Payment, ServicesApi, isConflict, peso, requestTone } from '../../core/services-api';
+import { CLOSED_REQUEST, Payment, ServicesApi, isConflict, isVoided, peso, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, LIST_STYLES, ListState, noAccessText } from './live-bits';
 
@@ -41,17 +41,20 @@ const PAGE = 50;
           <thead><tr><th>Reference</th><th>Request</th><th>Service</th><th>Barangay</th><th>Method</th><th>Amount</th><th>Status</th><th>Date</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>@for (p of items(); track p.id) {
             <tr>
-              <td style="font-weight: 500; color: var(--ink)">{{ p.ref }}</td>
-              <td><a class="link" [routerLink]="['/requests', kindOf(p), p.request_id]">{{ p.request_reference }}</a></td>
-              <td>{{ p.item }}</td><td>{{ p.barangay }}</td><td>{{ p.method }}</td>
+              <td class="nw" style="font-weight: 500; color: var(--ink)">{{ p.ref }}</td>
+              <td class="nw">@if (canOpen(p)) { <a class="link" [routerLink]="['/requests', kindOf(p), p.request_id]">{{ p.request_reference }}</a> } @else { {{ p.request_reference }} }</td>
+              <td>{{ serviceOf(p) }}</td><td>{{ p.barangay }}</td><td>{{ p.method }}</td>
               <td>{{ p.amount }}@if (p.refunded_centavos) { <span class="muted"> · {{ cash(p.refunded_centavos) }} refunded</span> }</td>
               <td><span [class]="'pill tone-' + tone(p.status)">{{ label(p.status) }}</span></td>
-              <td>{{ date(p.paid_at || p.created_at) }}</td>
+              <td class="nw">{{ date(p.paid_at || p.created_at) }}</td>
               <td style="text-align: right; white-space: nowrap">
                 @if (p.status === 'pending' && p.provider === 'counter') {
-                  @if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="markPaid(p)">Mark paid</button> }
+                  @if (requestClosed(p)) { <span class="muted who">The request is {{ p.request_status!.toLowerCase() }}, so nothing is collected.</span> }
+                  @else if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="confirming.set(p)">Mark paid</button> }
                   @else { <span class="muted who">{{ whoRecords(p) }}</span> }
                 }
+                @if (voided(p)) { <span class="muted who">Not collected: the request was {{ (p.request_status || 'closed').toLowerCase() }}.</span> }
+                @if (p.refund_due) { <span class="pill tone-gold due" [attr.title]="'The request is ' + (p.request_status || 'closed').toLowerCase() + '. Refund the resident.'">Refund due</span> }
                 @if (p.status === 'paid' && canRefundRow(p)) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="reason.set(''); refunding.set(p)">Refund</button> }
               </td>
             </tr>
@@ -61,14 +64,21 @@ const PAGE = 50;
       }
       <p class="muted">Test payments only. Nothing is charged.</p>
     </section>
+    @if (confirming(); as p) {
+      <app-confirm-dialog [title]="'Mark ' + p.ref + ' paid?'" confirmLabel="Mark paid" [busy]="busy()" (confirm)="markPaid(p)" (cancel)="confirming.set(null)">
+        <p>{{ p.amount }} {{ p.method === 'Onsite' ? 'in cash' : 'by ' + p.method + ' at the counter' }} for {{ p.request_reference }}, {{ serviceOf(p) }}, Brgy. {{ p.barangay }}.</p>
+        <p>Mark it paid only once the money is in hand. The resident's receipt is issued straight away; only a refund undoes it.</p>
+      </app-confirm-dialog>
+    }
     @if (refunding(); as p) {
       <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
-        <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.</p>
+        @if (p.refund_due) { <p>{{ p.ref }} for {{ p.request_reference }}. The request is {{ (p.request_status || 'closed').toLowerCase() }}, so the resident gets this money back.</p> }
+        @else { <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.</p> }
         <label class="field full">Why is it refunded?<textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; }
+  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
     .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }`,
 })
 export class LivePayments {
@@ -90,6 +100,10 @@ export class LivePayments {
   protected readonly problem = signal('');
   protected readonly busy = signal(false);
   protected readonly refunding = signal<Payment | null>(null);
+  /** The payment whose Mark paid waits for its confirmation. */
+  protected readonly confirming = signal<Payment | null>(null);
+  /** Service names by catalogue item ("Live Birth copy" → "Certificate of Live Birth (Certified Copy)"). */
+  private readonly names = signal<ReadonlyMap<string, string>>(new Map());
   /** v1.1.2: the server's total for the filtered list, and the cursor of the next page. */
   protected readonly count = signal<number | null>(null);
   protected readonly next = signal<string | null>(null);
@@ -106,6 +120,8 @@ export class LivePayments {
   });
 
   constructor() {
+    // The row carries the item; the catalogue names it as residents see it. Without the catalogue the item stays.
+    Promise.resolve().then(() => this.api.catalogue()).then((c) => this.names.set(new Map([...c.dokyu, ...c.tulong].map((x) => [x.item, x.name]))), () => undefined);
     effect(() => {
       this.status();
       this.method();
@@ -161,9 +177,26 @@ export class LivePayments {
   private pendingId: string | null = null;
   private pendingAction: 'mark' | 'refund' = 'mark';
   protected markPaid(p: Payment) {
+    if (this.busy() || !this.canMark(p) || this.requestClosed(p)) return;
     this.pendingId = p.id;
     this.pendingAction = 'mark';
     void this.write(() => this.api.markPaid(p.id), p.ref + ' marked paid. The request has its receipt.');
+  }
+  /** The request this payment is for has closed (BE-11 `request_status`): it takes no payment, so Mark paid is not offered. */
+  protected requestClosed(p: Payment) {
+    return !!p.request_status && CLOSED_REQUEST.has(p.request_status);
+  }
+  /** The link to the request shows only for someone who can open that request (its queue, View on its item, its barangay). */
+  protected canOpen(p: Payment) {
+    const me = this.access.current();
+    return !!me && canOpenRequest(me, this.kindOf(p), p.item, p.barangay);
+  }
+  protected serviceOf(p: Payment) {
+    return p.service_name || this.names().get(p.item) || p.item;
+  }
+  /** A pending payment voided when its request closed (BE-11): its status stays Expired; the row says why. */
+  protected voided(p: Payment) {
+    return isVoided(p);
   }
   /**
    * Refunds need Refund on Transactions and, like Mark paid, the cashier rule at the fee's level (the server runs the
@@ -187,9 +220,11 @@ export class LivePayments {
       const saved = await run();
       this.items.update((all) => all.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)));
       this.refunding.set(null);
+      this.confirming.set(null);
       this.notice.set(done);
     } catch (e) {
       this.refunding.set(null);
+      this.confirming.set(null);
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
       if (e instanceof ApiError && e.code === 'WRONG_LEVEL') {
         if (this.pendingId) this.levelRefused.update((s) => new Set([...s, this.pendingId!]));
@@ -202,7 +237,8 @@ export class LivePayments {
         this.problem.set(this.pendingAction === 'refund' ? "Only the Treasurer's office gives refunds. Ask a cashier to refund it." : "Only the Treasurer's office records payments. Ask a cashier to record it.");
         return;
       }
-      this.problem.set(isConflict(e) ? 'Someone else changed this payment. The list has been reloaded.' : e instanceof ApiError && e.status === 409 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
+      const said = describeError(e).replace(/([^.!?])$/, '$1.');
+      this.problem.set(isConflict(e) ? 'Someone else changed this payment. The list has been reloaded.' : said + (e instanceof ApiError && e.status === 409 ? ' The list has been reloaded.' : ''));
       if (isConflict(e) || (e instanceof ApiError && e.status === 409)) await this.load();
     } finally {
       this.busy.set(false);
