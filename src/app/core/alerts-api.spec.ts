@@ -44,6 +44,9 @@ describe('S04 canonical advisory transport',()=>{
   expect(deliveryReason('FIREBASE_SMS_WRITE_REFUSED')).toContain('Firebase refused');
   expect(deliveryReason('Provider outcome uncertain; await authenticated receipt/reconciliation')).toBe('Provider outcome uncertain; await authenticated receipt/reconciliation');
   expect(skippedNote({missing_phone:2,invalid_phone:1})).toBe('Not sent: no mobile number (2), mobile number is not a PH mobile (1).');
+  // FE-31 (BE-24): a shared family phone is texted once; the others read so in the delivery log.
+  expect(deliveryReason('SHARED_PHONE')).toBe('Same number as another resident; texted once.');
+  expect(skippedNote({shared_phone:1})).toBe('Not sent: same number as another resident; texted once (1).');
   expect(skippedNote({})).toBe('');expect(skippedNote({new_reason:1})).toBe('Not sent: new reason (1).');
  });
 });

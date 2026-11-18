@@ -81,7 +81,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
             <label class="field">Checked against<input type="text" maxlength="1000" [value]="checked()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
             <label class="field">Valid until<input type="date" [min]="today()" [max]="lastDay()" [value]="until()" (input)="until.set($any($event.target).value)" /></label>
             <p class="muted small">After this date the audience no longer counts for an advisory until someone checks it again.</p>
-            @if (editing() && (editing()!.member_count ?? 0) > 0) { <p class="muted small">Advisories already approved for this audience need approving again after a change.</p> }
+            @if (editing() && (editing()!.member_count ?? 0) > 0) { <p class="muted small">Advisories approved for this audience but not yet published need approving again after a change. Published advisories stay as they were sent.</p> }
             @if (formProblem()) { <p class="muted small" role="status">{{ formProblem() }}</p> }
             <div class="wrap" style="gap: var(--s-2)">
               <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="saveForm()">{{ busy() ? 'Saving…' : editing() ? 'Save changes' : 'Create audience' }}</button>
@@ -146,12 +146,12 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     }
     @if (removing(); as m) {
       <app-confirm-dialog [title]="'Remove ' + m.display_name + '?'" confirmLabel="Remove" [danger]="true" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
-        <p>{{ m.display_name }} will no longer be in {{ selected()?.name }}. Any other audiences they are in stay as they are. You can add them again later.</p>
+        <p>{{ m.display_name }} will no longer be in {{ selected()?.name }}. Any other audiences they are in stay as they are. Advisories already published to them stay in their app until they expire or are withdrawn. You can add them again later.</p>
       </app-confirm-dialog>
     }
     @if (archiving() && selected(); as c) {
       <app-confirm-dialog [title]="(c.active ? 'Archive ' : 'Restore ') + c.name + '?'" [confirmLabel]="c.active ? 'Archive' : 'Restore'" [busy]="busy()" (confirm)="toggleArchive(c)" (cancel)="archiving.set(false)">
-        <p>{{ c.active ? 'Advisories cannot be sent to it while it is archived, and advisories already approved for it need approving again. Its residents stay listed, and you can restore it.' : 'Advisories can be sent to it again. Advisories already approved for it need approving again.' }}</p>
+        <p>{{ c.active ? 'New advisories cannot be sent to it while it is archived, and advisories approved for it but not yet published need approving again. Published advisories stay with the residents who got them. Its residents stay listed, and you can restore it.' : 'Advisories can be sent to it again. Advisories approved for it but not yet published need approving again.' }}</p>
       </app-confirm-dialog>
     }
   `,
@@ -427,7 +427,7 @@ export class AdvisoryAudiences {
   async add(r: AlertCandidate): Promise<void> {
     const c = this.selected();
     if (!c || this.busy()) return;
-    await this.member(c, r.user_id, r.membership?.version ?? 0, true, `${r.display_name} was added to ${c.name}.`);
+    await this.member(c, r.user_id, r.membership?.version ?? 0, true, `${r.display_name} was added to ${c.name}. They get the advisories published from now on.`);
   }
   async remove(m: AlertMember): Promise<void> {
     const c = this.selected();
