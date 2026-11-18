@@ -47,6 +47,9 @@ describe('S04 canonical advisory transport',()=>{
   // FE-31 (BE-24): a shared family phone is texted once; the others read so in the delivery log.
   expect(deliveryReason('SHARED_PHONE')).toBe('Same number as another resident; texted once.');
   expect(skippedNote({shared_phone:1})).toBe('Not sent: same number as another resident; texted once (1).');
+  // Owner, 19 Nov 2026: a recipient removed from every targeted audience since publication is not texted again.
+  expect(deliveryReason('LEFT_AUDIENCE')).toBe('No longer in this audience; not texted. The advisory stays in their app.');
+  expect(skippedNote({left_audience:2})).toBe('Not sent: no longer in this audience; not texted (2).');
   expect(skippedNote({})).toBe('');expect(skippedNote({new_reason:1})).toBe('Not sent: new reason (1).');
  });
 });

@@ -71,7 +71,7 @@ export class AlertsApi{
 }
 
 /** Why a send left residents out (the server's `skipped` keys, BE-17), as one sentence, or '' when none were. */
-const SKIPPED:Record<string,string>={missing_phone:'no mobile number',invalid_phone:'mobile number is not a PH mobile',missing_device:'no phone registered for push',preference_suppressed:'advisories muted',template_paused:'push template paused',already_has_attempt:'already sent for this revision',current_target_unavailable:'no longer in the audience',shared_phone:'same number as another resident; texted once'};
+const SKIPPED:Record<string,string>={missing_phone:'no mobile number',invalid_phone:'mobile number is not a PH mobile',missing_device:'no phone registered for push',preference_suppressed:'advisories muted',template_paused:'push template paused',already_has_attempt:'already sent for this revision',current_target_unavailable:'no longer in the audience',shared_phone:'same number as another resident; texted once',left_audience:'no longer in this audience; not texted'};
 export function skippedNote(skipped:Record<string,number>|null|undefined):string{const rows=Object.entries(skipped??{}).filter(([,n])=>n>0).map(([k,n])=>`${SKIPPED[k]??k.replace(/_/g,' ')} (${n})`);return rows.length?'Not sent: '+rows.join(', ')+'.':'';}
 /** A delivery attempt's `error` in plain words (BE-17 provider and daily-cap codes); other server text is shown as it is. */
 const DELIVERY_ERRORS:Record<string,string>={
@@ -83,6 +83,7 @@ const DELIVERY_ERRORS:Record<string,string>={
  SEMAPHORE_TEST_PREFIX:'Not sent: Semaphore drops texts that start with TEST. Reword the SMS text.',
  SMS_ONLY:'Not sent: this provider sends text messages only.',
  SHARED_PHONE:'Same number as another resident; texted once.',
+ LEFT_AUDIENCE:'No longer in this audience; not texted. The advisory stays in their app.',
  FIREBASE_SMS_WRITE_REFUSED:'Firebase refused the message; nothing was sent. The server\'s Firebase access needs checking.',
  'SEMAPHORE_REJECTED:sendername':'Semaphore refused the sender name; nothing was sent. The sender name must be registered with Semaphore.',
 };

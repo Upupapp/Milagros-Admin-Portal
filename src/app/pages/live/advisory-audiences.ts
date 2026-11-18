@@ -146,7 +146,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     }
     @if (removing(); as m) {
       <app-confirm-dialog [title]="'Remove ' + m.display_name + '?'" confirmLabel="Remove" [danger]="true" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
-        <p>{{ m.display_name }} will no longer be in {{ selected()?.name }}. Any other audiences they are in stay as they are. Advisories already published to them stay in their app until they expire or are withdrawn. You can add them again later.</p>
+        <p>{{ m.display_name }} will no longer be in {{ selected()?.name }}. Any other audiences they are in stay as they are. Advisories already published to them stay in their app until they expire or are withdrawn; they are not texted for those again unless they are still in another audience the advisory targets. You can add them again later.</p>
       </app-confirm-dialog>
     }
     @if (archiving() && selected(); as c) {
