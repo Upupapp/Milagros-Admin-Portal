@@ -10,9 +10,11 @@ import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 
-type Mode = 'view' | 'correct' | 'mobile' | 'transfer' | 'revoke';
+type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
 /** FE-30: the mobile number form names its one field when the server refuses it. */
 const MOBILE_LABELS: FieldLabels = { '/mobile': 'Mobile number' };
+/** FE-31: Remove number names its reason field when the server refuses it. */
+const REMOVE_LABELS: FieldLabels = { '/reason': 'Reason for removing the number' };
 type Form = Omit<ResidentPatch, 'expected_version'>;
 
 /** One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows. */
@@ -44,9 +46,12 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
           @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
           @if (mode() === 'view') {
+            @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
             <div class="wrap" style="gap: var(--s-2)">
               @if (canEdit()) { <button type="button" class="btn" (click)="start('correct')">Correct details</button> }
-              @if (canEdit()) { <button type="button" class="btn" (click)="start('mobile')">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</button> }
+              <!-- FE-31 (owner, 19 Nov 2026): a number the resident verified is theirs; staff may only remove it, with a reason. -->
+              @if (canEdit() && verifiedMobile()) { <button type="button" class="btn" (click)="start('unmobile')">Remove number</button> }
+              @else if (canEdit()) { <button type="button" class="btn" (click)="start('mobile')">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</button> }
               @if (canTransfer()) { <button type="button" class="btn" (click)="start('transfer')">Move to another barangay</button> }
               @if (canRevoke()) { <button type="button" class="btn danger" (click)="start('revoke')">Revoke verification</button> }
               @if (verification(); as v) { <a class="btn" [routerLink]="['/residents/verification', v.id]">{{ v.can_review && canVerify() ? 'Review the verification' : 'Open the verification' }}</a> }
@@ -82,7 +87,6 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             <form class="card stack" style="gap: var(--s-3)" (submit)="askMobile($event)" aria-labelledby="m-h">
               <h2 id="m-h">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</h2>
               <p class="muted">For a resident who gives their number at the hall. A number you enter shows as Entered by staff, not verified. Advisory SMS goes to it. Residents verify their own number in the app.</p>
-              @if (p.mobile && p.mobileSource === 'verified') { <p class="note warn">{{ p.name }} verified {{ p.mobile }} in the app. A new number replaces it and is not verified.</p> }
               <label class="field">Mobile number<input type="tel" name="mobile" inputmode="tel" autocomplete="off" placeholder="09XX XXX XXXX" [value]="mobile()" (input)="mobile.set($any($event.target).value)" /></label>
               @if (mobile().trim() && !newMobile()) { <p class="muted" role="status">Use a PH mobile number: 09XX XXX XXXX or +63 9XX XXX XXXX.</p> }
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
@@ -91,6 +95,20 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             @if (confirming()) {
               <app-confirm-dialog title="Save this mobile number?" confirmLabel="Save number" [busy]="busy()" (confirm)="saveMobile()" (cancel)="confirming.set(false)">
                 <p>{{ newMobile() }} becomes {{ p.name }}'s mobile number, marked Entered by staff. Advisory SMS goes to it.</p>
+              </app-confirm-dialog>
+            }
+          }
+          @case ('unmobile') {
+            <form class="card stack" style="gap: var(--s-3)" (submit)="askRemove($event)" aria-labelledby="u-h">
+              <h2 id="u-h">Remove mobile number</h2>
+              <p class="muted">{{ p.name }} verified {{ p.mobile }} in the app, so it cannot be changed here. Remove it only for a reason such as a lost or given-away SIM, or because the resident asked. They then verify a new number in the app; until then advisory SMS does not reach them.</p>
+              <label class="field">Reason for removing the number<input name="reason" autocomplete="off" placeholder="For example: SIM lost, resident asked at the hall" [value]="why()" (input)="why.set($any($event.target).value)" /></label>
+              @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+              <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn danger" [disabled]="busy() || why().trim().length < 3">Remove number</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+            </form>
+            @if (confirming()) {
+              <app-confirm-dialog title="Remove this mobile number?" confirmLabel="Remove number" [danger]="true" [busy]="busy()" (confirm)="removeMobile()" (cancel)="confirming.set(false)">
+                <p>{{ p.mobile }} is removed from {{ p.name }}'s record. The reason is kept in the audit log. The resident verifies a new number in the app.</p>
               </app-confirm-dialog>
             }
           }
@@ -165,6 +183,8 @@ export class LiveResidentPage {
   protected readonly newMobile = computed(() => phMobile(this.mobile()));
   protected readonly mobileLabel = computed(() => { const p = this.r(); return p ? mobileSourceLabel(p) : ''; });
   protected readonly mobileTone = computed(() => this.mobileLabel() === 'Entered by staff' ? 'blue' : statusTone(this.mobileLabel()));
+  /** FE-31: the number is the resident's own (verified in the app): staff get Remove number only. */
+  protected readonly verifiedMobile = computed(() => { const p = this.r(); return !!p?.mobile && p.mobileSource === 'verified'; });
   protected readonly failed = signal('');
   protected readonly saved = signal('');
   protected readonly sexes = SEX;
@@ -302,6 +322,21 @@ export class LiveResidentPage {
       return 'Saved. Mobile number ' + n + ', entered by staff.';
     }, MOBILE_LABELS);
   }
+  /** FE-31: Remove number asks first; the reason goes to the audit log. */
+  protected askRemove(e: Event) {
+    e.preventDefault();
+    if (this.why().trim().length < 3 || this.busy()) return;
+    this.failed.set('');
+    this.confirming.set(true);
+  }
+  protected async removeMobile() {
+    const reason = this.why().trim();
+    await this.run(async () => {
+      const saved = await this.api.removeMobile(this.id(), reason, this.r()!.version);
+      this.r.update((r) => ({ ...r!, ...saved, history: saved.history ?? r!.history }));
+      return 'Mobile number removed. The resident can verify a new one in the app.';
+    }, REMOVE_LABELS);
+  }
   protected async saveTransfer(e: Event) {
     e.preventDefault();
     await this.run(async () => {
@@ -330,18 +365,23 @@ export class LiveResidentPage {
     } catch (e) {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         // Someone saved first: load their version, and keep this person's own changes on top of it in the form.
-        const mine = this.mode() === 'correct' ? this.diff() : null;
+        const was = this.mode(), mine = was === 'correct' ? this.diff() : null, typed = this.mobile(), reason = this.why();
         await this.load();
         if (mine && this.r()) {
           this.start('correct');
           this.f.update((f) => ({ ...f, ...mine }));
           this.failed.set(describeError(e) + ' The form now has their changes, with yours kept. Check it and save again.');
-        } else if (this.mode() === 'mobile') {
-          const typed = this.mobile();
-          await this.load();
-          if (this.r()) { this.start('mobile'); this.mobile.set(typed); }
+        } else if (was === 'mobile' && this.r() && !this.verifiedMobile()) {
+          this.start('mobile'); this.mobile.set(typed);
           this.failed.set(describeError(e) + ' The latest details are loaded. Check the number and save again.');
+        } else if (was === 'unmobile' && this.r() && this.verifiedMobile()) {
+          this.start('unmobile'); this.why.set(reason);
+          this.failed.set(describeError(e) + ' The latest details are loaded. Check the number and remove it again.');
         } else this.failed.set(describeError(e) + ' The latest details are loaded.');
+      } else if (e instanceof ApiError && e.code === 'MOBILE_VERIFIED_BY_RESIDENT') {
+        // FE-31: the resident verified a number in the meantime; the record now offers Remove number only.
+        await this.load();
+        this.failed.set(describeError(e));
       } else this.failed.set(describeError(e, labels));
     } finally {
       this.busy.set(false);

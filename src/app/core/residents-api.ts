@@ -255,6 +255,10 @@ export class ResidentsApi {
   correct(id: string, patch: ResidentPatch) {
     return this.api.patch<ResidentDetail>('/staff/residents/' + this.id(id), patch);
   }
+  /** FE-31 (BE-24): remove the resident's mobile number with a reason; the only way to take away one they verified. */
+  removeMobile(id: string, reason: string, expected_version: number) {
+    return this.api.post<ResidentDetail>('/staff/residents/' + this.id(id) + '/mobile/remove', { reason, expected_version });
+  }
   transfer(id: string, barangay: string, reason: string) {
     return this.api.post<ResidentDetail>('/staff/residents/' + this.id(id) + '/transfer', { barangay, reason });
   }
@@ -342,7 +346,7 @@ export function ageFrom(birthdate: string | null | undefined, now = new Date()):
 /** FE-30: how a resident's mobile number reached the LGU, as the record shows it ('' when there is no number). */
 export function mobileSourceLabel(r: Pick<ResidentRow, 'mobile' | 'mobileSource'>): string {
   if (!r.mobile) return '';
-  return r.mobileSource === 'verified' ? 'Verified' : r.mobileSource === 'staff' ? 'Entered by staff' : 'Unverified';
+  return r.mobileSource === 'verified' ? 'Verified by the resident' : r.mobileSource === 'staff' ? 'Entered by staff' : 'Unverified';
 }
 
 /** FE-30: `0919 000 9077`, `+63 919 000 9077` → `09190009077`, as the server stores it; null if not a PH mobile. */

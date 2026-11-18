@@ -60,6 +60,9 @@ const COPY: Record<string, string> = {
   VALIDATION_FAILED: 'Some details need fixing.',
   PAYLOAD_TOO_LARGE: 'That is too large to send.',
   INTERNAL: 'Something went wrong on the server. Try again in a moment.',
+  // FE-31 (BE-24): a number the resident verified is theirs; staff remove it with a reason instead.
+  MOBILE_VERIFIED_BY_RESIDENT: 'The resident verified this mobile number in the app, so it cannot be changed here. Use Remove number with a reason; the resident then verifies a new one.',
+  NO_MOBILE: 'This resident has no mobile number to remove.',
   // FE-24: advisory audiences (communities and memberships).
   INVALID_TARGETING_TIME: "The audience's check must be current: Valid until after today and at most a year away. If its check ran out, edit the audience and give a new Valid until first.",
   TARGETING_CHECK_PREDATES_CHANGE: 'This changed a moment ago. Try again.',
