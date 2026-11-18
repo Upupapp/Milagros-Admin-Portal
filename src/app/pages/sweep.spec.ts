@@ -375,7 +375,7 @@ describe('roles by office and position (G34)', () => {
     expect(roleByKey('punong-barangay')!.scope).toBe('barangay');
   });
 
-  // PROPOSED (17 Nov 2026, QA-04), awaiting the owner's approval: docs/ROLES.md. Revert the commit to drop it.
+  // Proposed 17 Nov 2026 (QA-04), approved by the owner, 19 Nov 2026: docs/ROLES.md.
   it('gives the MDRRMO its own emergency work: the head decides and publishes, its staff prepare and process', () => {
     const head = roleByKey('mdrrmo')!.grant['sakuna'], staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
     const opens = ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'evacuee-monitoring', 'coordination-directory', 'centre-profiles', 'centre-readiness'];

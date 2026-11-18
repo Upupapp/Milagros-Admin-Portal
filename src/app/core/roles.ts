@@ -144,7 +144,7 @@ const OFFICES: OfficeSpec[] = [
   { key: 'hrmo', group: 'Frontline offices', office: 'Municipal Human Resource Management Office', head: 'Head, Municipal Human Resource Management Office', basis: 'Listed by the LGU',
     lines: [['access', ['Admin users', 'Roles', 'Audit log'], '*', ['View']]] },
   { key: 'mdrrmo', group: 'Frontline offices', office: 'Municipal Disaster Risk Reduction Management Office', head: 'Local Disaster Risk Reduction and Management Officer', basis: 'RA 10121', staff: 'MDRRMO staff',
-    // PROPOSED, 17 Nov 2026 (QA-04), awaiting the owner's approval: the office's own emergency work. The incident reports
+    // Proposed 17 Nov 2026 (QA-04), approved by the owner, 19 Nov 2026: the office's own emergency work. The incident reports
     // the app files (Command & response), the hotlines the app shows (Coordination directory), the centres it lists
     // (Centre profiles) and their readiness, which the MDRRMO approves, and composing and publishing advisories.
     // Owner, 18 Nov 2026 (FE-29): and printing the evacuee roster (Evacuee monitoring, read and export only).

@@ -27,7 +27,8 @@ Rules:
   "Export reports" and "View evacuee needs" on Evacuee monitoring, under the person's own account. A printed roster and the
   directory say "confidential" at the foot of every page. Printing is not recorded on the server. Owner, 18 Nov 2026
   (FE-29): the MDRRMO roles hold exactly these, with View, and no write action on evacuee records (`docs/ROLES.md`); the
-  server also needs the person to have an evacuation office (the backend gives MDRRMO holders the MDRRMO office).
+  server also needs the person to have an evacuation office (the backend gives MDRRMO holders the MDRRMO office; a
+  Super Admin can still remove it under Access control › Permissions › Office assignments, owner 19 Nov 2026).
 - **Closing a problem report (FE-26, FE-29)**: whoever holds Close on Support › Problem reports closes a new or a replied
   report, with a closing note (5 to 500 characters) the resident reads on the report. With no reply yet the note is the
   only answer they get, so the dialog says so and the server refuses a close without one (`VALIDATION_FAILED` on `note`).
@@ -85,11 +86,12 @@ people in `access.ts`, with no passwords. That is a demonstration, not security.
 build never falls back to local mode.
 
 **Default roles.** In API builds the role list in use is the backend's (`GET /staff/roles`, from
-`src/modules/access/portal/roles.ts` in Milagros-Backend). None of its roles grants Sakuna › Command & response,
-so by default only the Super Admin has it; anyone else needs it given under Permissions. The portal's own
-`roles.ts` proposes (17 Nov 2026, awaiting the owner's approval) that the MDRRMO roles hold it, with the Coordination
-directory, Centre profiles, Centre readiness and the advisory actions (`docs/ROLES.md`); the backend applies that once
-it re-vendors `roles.ts`. See PENDING.md item 13. Which office gets what is an owner and LGU decision.
+`src/modules/access/portal/roles.ts` in Milagros-Backend, vendored from this portal's `roles.ts`). Of the built-in
+roles only the two MDRRMO roles grant actions on Sakuna › Command & response (some roles get View only, see PENDING.md
+item 13); anyone else needs them given under Permissions. `roles.ts`
+gives the MDRRMO roles it (proposed 17 Nov 2026, approved by the owner, 19 Nov 2026), with the Coordination
+directory, Centre profiles, Centre readiness, the advisory actions and the Evacuee monitoring roster view and print
+(`docs/ROLES.md`); the backend vendors `roles.ts` and applies it (BE-14, BE-22). See PENDING.md item 13. Which office gets what is an owner and LGU decision.
 
 ## Request chat (FE-12, owner decisions of 12 November 2026)
 

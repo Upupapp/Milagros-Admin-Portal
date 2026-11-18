@@ -43,7 +43,7 @@ describe('signing in', () => {
     expect(accounts).toHaveLength(8);
     expect(accounts[1]).toContain('MSWDO Staff 2');
     expect(accounts[2]).toContain('MSWDO Head');
-    // FE-22: the two MDRRMO sample people with the proposed MDRRMO role.
+    // FE-22: the two MDRRMO sample people with the MDRRMO role (approved by the owner, 19 Nov 2026).
     expect(accounts[6]).toContain('MDRRMO Head');
     expect(accounts[7]).toContain('MDRRMO Staff 1');
     expect(accounts[1]).toContain('4 of 14 tabs');

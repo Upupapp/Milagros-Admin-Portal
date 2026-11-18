@@ -58,7 +58,7 @@ describe('access model', () => {
     for (const item of copies) expect(can(sample, 'dokyu', item, 'Approve'), item).toBe(true);
   });
 
-  it('FE-22 (proposed MDRRMO role): the sample MDRRMO Head and MDRRMO Staff 1 hold exactly their roles, LGU-wide', () => {
+  it('FE-22 (MDRRMO role, approved by the owner, 19 Nov 2026): the sample MDRRMO Head and MDRRMO Staff 1 hold exactly their roles, LGU-wide', () => {
     const head = by('mdrrmo-head'), staff = by('mdrrmo1');
     expect(head.roleKey).toBe('mdrrmo');
     expect(staff.roleKey).toBe('mdrrmo-staff');

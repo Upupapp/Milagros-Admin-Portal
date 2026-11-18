@@ -77,10 +77,10 @@ chat and work-queue row is for one of the two services.
 Both are in `roles.ts` (`staffKeeps`; `MSWDO_STAFF_KEEPS`), and the backend brings people who already hold these
 roles up to them once (Milagros-Backend `role-rulings.ts`).
 
-## MDRRMO: incident response and advisories (proposed 17 Nov 2026, awaiting the owner's approval)
+## MDRRMO: incident response and advisories (approved by the owner, 19 Nov 2026)
 
-**Status: proposed 17 Nov 2026, awaiting the owner's approval.** It is one commit ("PROPOSED (owner approval pending):
-MDRRMO roles cover incident response and advisories"); reverting it drops the proposal. Why: QA-04 found that the MDRRMO
+**Status: approved by the owner, 19 Nov 2026** (proposed 17 Nov 2026 in the commit "PROPOSED (owner approval pending):
+MDRRMO roles cover incident response and advisories", with the Evacuee monitoring view and print of FE-29). Why: QA-04 found that the MDRRMO
 could not see a single incident report the app files, could not compose an advisory, and could not edit the hotlines the
 app shows, although every app screen names the MDRRMO as the office that responds.
 
@@ -109,8 +109,8 @@ assistance, so they write nothing on an evacuee record. Export reports is not a 
 The scope is the person's own (the whole LGU for the sample MDRRMO people). "View evacuee needs" is an action the backend
 registers; `roles.ts` lists it in `SERVER_EVACUEE_ACTIONS`. The backend brings people who already hold an MDRRMO role up
 to it once (`role-rulings.ts`, ruling `mdrrmo_evacuee_roster`) and assigns them the MDRRMO office for Evacuee
-monitoring, the office the evacuation registry records families under; the PROPOSED status of the rest of this section
-is unchanged.
+monitoring, the office the evacuation registry records families under. The whole section, this included, is approved by
+the owner, 19 Nov 2026.
 
 Command & response, the Coordination directory, Centre profiles and Centre readiness, and the advisory actions, are
 registered by the backend (`src/modules/access/section-permissions.ts` in Milagros-Backend), not by `nav.ts`.
@@ -120,7 +120,9 @@ registered by the backend (`src/modules/access/section-permissions.ts` in Milagr
 records of the offices assigned to the person (Access control › Permissions › Office assignments; the server's
 `command-office-access`, `alert-office-access` and `evacuation-office-access` rows). The backend gives the MDRRMO office
 with an MDRRMO role (BE-14 for advisories and Command & response, BE-22 for Evacuee monitoring); anywhere else an
-administrator assigns it there.
+administrator assigns it there. That office is given automatically, not locked: a Super Admin can still remove it from a
+person under Access control › Permissions › Office assignments (owner, 19 Nov 2026), and the person then sees no records
+of that office there.
 
 In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LGU) hold these two roles.
 
