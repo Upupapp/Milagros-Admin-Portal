@@ -235,3 +235,28 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
   main a.link, main a.open { display: inline-flex; align-items: center; min-height: var(--ctl-sm); }
 }
 @media (pointer: coarse) { main td a { display: inline-flex; align-items: center; min-height: var(--ctl-sm); } }
+
+/* Printed lists (FE-27, core/print.ts): a Sakuna list on A4 portrait for when the portal cannot be reached. On screen the
+   sheet never shows; while one is printing it is the only thing printed, so the sidebar, top bar and page are left out. */
+.print-sheet { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body.printing { background: var(--white); }
+  body.printing > :not(.print-sheet) { display: none !important; }
+  body.printing > .print-sheet { display: block; color: var(--ink); font-size: var(--fs-xs); line-height: 1.35; }
+  .print-sheet .ps-head { display: flex; flex-direction: column; gap: var(--s-0); margin-bottom: var(--s-3); }
+  .print-sheet .ps-org { color: var(--muted); font-size: var(--fs-xs); }
+  .print-sheet h1 { font-size: var(--fs-xl); font-weight: 600; }
+  .print-sheet .ps-line { font-size: var(--fs-sm); color: var(--text); }
+  .print-sheet .ps-sample { font-size: var(--fs-sm); font-weight: 500; }
+  .print-sheet .ps-table { width: 100%; border-collapse: collapse; table-layout: auto; }
+  .print-sheet thead { display: table-header-group; }
+  .print-sheet tfoot { display: table-footer-group; }
+  .print-sheet tr { break-inside: avoid; }
+  .print-sheet th { text-align: left; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--ink); padding: var(--s-1) var(--s-2) var(--s-1) 0; vertical-align: bottom; }
+  .print-sheet td { border-bottom: 1px solid var(--line); padding: var(--s-1) var(--s-2) var(--s-1) 0; vertical-align: top; overflow-wrap: break-word; white-space: pre-line; }
+  .print-sheet td.ps-code { overflow-wrap: anywhere; font-size: var(--fs-2xs); }
+  .print-sheet .ps-foot { border-bottom: 0; padding-top: var(--s-2); color: var(--muted); font-size: var(--fs-2xs); }
+  .print-sheet .ps-foot.conf { color: var(--ink); font-weight: 500; }
+  .print-sheet .ps-empty { color: var(--muted); }
+}

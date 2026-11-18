@@ -5,6 +5,8 @@ import { ApiError, describeError } from '../../core/api-client';
 import { AlertBundle, AlertsApi, CanonicalAlert } from '../../core/alerts-api';
 import { manilaDateTime } from '../../core/plain-words';
 import { tabByKey } from '../../core/nav';
+import { dateTime } from '../../core/dates';
+import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
 import { OfficeAssignmentHint } from '../live/office-access';
@@ -29,6 +31,7 @@ const BASE = '/sakuna/advisories-and-alerts';
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc()">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
+      @if (canView() && !loading() && !error() && !noOffice()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
     </app-page-frame>
     <app-board-tabs label="Advisories views" [tabs]="chips()" [(selected)]="view" />
     @if (!canView()) {
@@ -344,6 +347,19 @@ export class SakunaAdvisoriesBoard {
     } finally {
       if (seq === this.detailSeq) this.detailLoading.set(false);
     }
+  }
+
+  /** FE-27: the advisories in effect now (whichever view is open), most urgent first, as an A4 list. */
+  protected print() {
+    const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
+    const live = [...this.lists().live].sort((a, b) => (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at));
+    const area = (a: CanonicalAlert) => a.content.audience === 'municipality_public' ? 'Whole municipality' : a.content.community_ids.map((id) => this.communityName(id)).join(', ') || 'No barangay chosen';
+    printSheet({
+      title: 'Advisories in effect', by: this.access.current().role, empty: 'No advisory is in effect.',
+      lines: [live.length + (live.length === 1 ? ' advisory' : ' advisories') + ' in effect'],
+      heads: ['Level', 'Advisory', 'Where', 'Issued', 'Ends', 'Getting help'],
+      rows: live.map((a) => [this.level(a), a.content.title + '\n' + a.content.body, area(a), dateTime(a.content.issued_at), dateTime(a.content.expires_at), a.content.assistance || 'Not given']),
+    });
   }
 
   protected communityName(id: string) {

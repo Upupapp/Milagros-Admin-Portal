@@ -79,6 +79,9 @@ Node 24 (`.nvmrc`).
 - Sakuna FAQ (FE-17, `/sakuna/faq`, `pages/sakuna-faq.ts`): how staff read Sakuna figures and records. The text is
   `core/sakuna-faq.ts`. It opens for anyone with a Sakuna page and adds no sub function. It is not Support › Help & FAQ,
   which residents see in the app.
+- Printed lists (FE-27, `core/print.ts`): Evacuation centres, Hotlines, the Coordination directory, Advisories & alerts and a
+  centre's evacuee roster (Evacuee family profiling) each have a Print button, so staff can work on paper when the portal
+  cannot be reached. The sheet holds the rows the page read; the FAQ's "Before a storm" says what to print.
 - Request chat (FE-12): the Chat tab on each request (`pages/request-chat.ts`), the inbox (`pages/chat-inbox.ts`, `/chats`,
   the chat icon in the top bar) and Chat settings (`pages/chat-settings.ts`). `core/chat-api.ts` calls the server in
   API builds and `core/chat-sample.ts` answers in the sample-data build. Who reads and replies: `docs/ACCESS_MODEL.md`.

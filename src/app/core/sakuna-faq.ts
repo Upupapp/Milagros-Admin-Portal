@@ -420,6 +420,19 @@ export const SAKUNA_FAQ: FaqGroup[] = [
       },
     ],
   },
+  {
+    // FE-27 (owner, 18 Nov 2026): staff keep working on paper when the portal cannot be reached.
+    id: 'storm', title: 'Before a storm', items: [
+      {
+        id: 'print-before-storm', q: 'What should I print before a storm?',
+        a: [
+          'Print the evacuation centre list, the roster of each centre you run, the hotlines and coordination contacts, and the advisories in effect, while the portal can still be reached. Each of those pages has a Print button for those who can open it. A printed list is as of the time at its foot; a printed roster is confidential, so keep it safe and destroy it when it is no longer needed.',
+          'The residents\' app keeps the hotlines, the evacuation centres, the advisories in effect and the family\'s QR on the phone, so residents can still open them without a connection.',
+        ],
+        where: 'Evacuation centres, Evacuee family profiling, Hotlines, Coordination directory, Advisories & alerts',
+      },
+    ],
+  },
 ];
 
 /** Every answer, with its group, in page order. */

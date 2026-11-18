@@ -10,6 +10,8 @@ import {plainKey, manilaDateTime} from '../../core/plain-words';
 import {CoordinationApi,CoordinationContact,CoordinationContext,CoordinationCatalogue,CoordinationAssignment,CoordinationScope,CoordinationData,CoordinationReceipt,CoordinationAudit,CoordinationHistory,CoordinationAvailability,PublicCoordinationContact,coordinationLeaseRemaining,emptyCoordinationScope,emptyCoordinationData} from '../../core/coordination-api';
 
 import {PageParts} from '../page-parts';
+import {printSheet} from '../../core/print';
+import {localPhone} from '../../core/phone';
 @Component({selector:'app-coordination-live',imports:[PageParts,FormsModule,RouterLink],templateUrl:'./coordination-live.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
 export class LiveCoordinationPage{
   /** QA9-02: tab names, sub-function names and keys in plain words. */
@@ -58,4 +60,9 @@ export class LiveCoordinationPage{
  saveAssignment(){const a=this.assignment();if(!a||this.conflict()||a.person_id!==this.person().trim())return;const body={...structuredClone(this.scope()),expected_version:a.version};void this.run(async g=>{const saved=await this.api.assign(a.person_id,body);if(g===this.generation&&a.person_id===this.person().trim()){this.assignment.set(saved);this.scope.set(structuredClone(saved.scope??emptyCoordinationScope()));this.notice.set('Directory scope saved. Existing action grants remain separately managed.');}});}
  loadAudit(more=false){const id=this.auditId().trim();if(!id)return;void this.run(async g=>{const p=await this.api.audit(id,more?this.auditNext()??undefined:undefined,this.controller?.signal);if(g===this.generation&&id===this.auditId().trim()){this.audit.set(more?[...this.audit(),...p.items]:p.items);this.auditNext.set(p.next_cursor);}});}
  json(value:unknown){return JSON.stringify(value,null,2);}
+ /** FE-27: the contacts loaded here (this search) as an A4 list. Internal contacts are not public, so the sheet is confidential. */
+ print(){const rows=this.rows().map(c=>{const d=c.state.data;return [d.name,d.organization,d.group,d.phone?localPhone(d.phone):d.website??'',d.visibility==='public'?'Public':'Internal',c.verification_current?'Verified':'Needs verification'];});
+  printSheet({title:'Emergency coordination directory',by:this.access.current().role,confidential:true,empty:'No contacts loaded for this search and access scope.',
+   lines:[(this.search().trim()?'Search: '+this.search().trim()+' · ':'')+rows.length+(rows.length===1?' contact':' contacts')+(this.next()?'. More contacts are not loaded: use Load more contacts first to print them too.':'')],
+   heads:['Contact','Office','Service','Number or website','Shown to','Verification'],rows});}
 }

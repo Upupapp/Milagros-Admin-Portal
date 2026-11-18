@@ -106,6 +106,7 @@ Use these instead of writing a new one.
 | Confirming a request decision (Approve, Reject, Flag a requirement, an appeal decision) with remarks the resident reads | `<app-action-dialog>` (`pages/action-dialog.ts`); its wording, limits and suggested remarks are in `core/action-remarks.ts` |
 | The top of a request's page: the way back to its list, the green band, the progress and the last action's result | `<app-request-head>` (`pages/request-head.ts`); `stepDone()` words the result |
 | A request's requirements: state, checkbox only when it can be ticked, file, Preview and Flag | `<app-request-requirements>` (`pages/request-requirements.ts`); Preview opens `<app-file-preview>` (`pages/file-preview.ts`), a modal with zoom, rotate and the previous and next requirement |
+| A Sakuna list staff print before a storm (A4 portrait, no sidebar or top bar, "Printed … by <role>" at the foot of every page) | `printSheet()` from `core/print.ts`, with the rows the page already read; the print styles are in `src/styles.css` under "Printed lists" (mm only for the page margin) |
 | An action's error far from its button | `data-reveal` on the message, and `revealAlert(host, injector)` from `pages/reveal-alert.ts` in the action handler: it scrolls to the message and focuses it |
 
 A change to styles is checked against screenshots taken before it (`docs/REFACTOR-2026-10-03.md` says how).

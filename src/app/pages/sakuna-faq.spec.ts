@@ -10,7 +10,7 @@ import { until } from '../../testing/until';
 /** FE-17: the staff Sakuna FAQ holds the reading notes that used to sit on the Sakuna screens. */
 describe('Sakuna FAQ content', () => {
   it('has the agreed groups, each with questions and plain answers, and unique anchors', () => {
-    expect(SAKUNA_FAQ.map((g) => g.title)).toEqual(['Reading figures', 'Incidents & response', 'Evacuation centres & evacuees', 'Relief & stock', 'Damage & needs', 'Preparedness & household support', 'Advisories', 'Hotlines & directory', 'Reports']);
+    expect(SAKUNA_FAQ.map((g) => g.title)).toEqual(['Reading figures', 'Incidents & response', 'Evacuation centres & evacuees', 'Relief & stock', 'Damage & needs', 'Preparedness & household support', 'Advisories', 'Hotlines & directory', 'Reports', 'Before a storm']);
     const ids = [...SAKUNA_FAQ.map((g) => g.id), ...FAQ_ITEMS.map(({ item }) => item.id)];
     expect(new Set(ids).size).toBe(ids.length);
     for (const { item } of FAQ_ITEMS) {

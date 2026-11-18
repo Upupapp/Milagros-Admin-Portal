@@ -7,6 +7,7 @@ import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { localPhone } from '../../core/phone';
+import { printSheet } from '../../core/print';
 import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
@@ -31,6 +32,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
   template: `
     <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone" [desc]="desc()">
       @if (canAdd()) { <a inBanner class="btn light" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="16" />Add contact</a> }
+      @if (!loading() && !error() && !publicLoading()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
     </app-page-frame>
     <app-board-tabs label="Hotlines sections" [tabs]="chips()" [selected]="'/sakuna/hotlines'" />
     @if (notice()) { <p class="notice ok" role="status">{{ notice() }}</p> }
@@ -337,6 +339,27 @@ export class SakunaHotlinesBoard {
     } finally {
       if (epoch === this.epoch) this.publicLoading.set(false);
     }
+  }
+
+  /** FE-27: the contacts on this board, in the app's order (911 first), as an A4 list. */
+  protected print() {
+    const n = this.national();
+    const rows: (string | number)[][] = n ? [[1, n.name, 'Emergency', n.number, '', 'Always shown in the app']] : [];
+    const at = rows.length + 1;
+    // The staff list with each contact's state, then any contact live in the app that the staff list did not include
+    // (a directory scope can be narrower than the public list).
+    const staff = this.publicOnly() ? [] : this.items();
+    const listed = new Set(staff.map((c) => c.id));
+    const all: (string | number)[][] = [
+      ...staff.map((c) => { const d = c.state.data; return [d.name, this.groupLabel(d.group), d.phone ? this.phone(d.phone) : d.website ?? '', d.organization, this.stateWord(c)]; }),
+      ...this.publicList().filter((p) => !listed.has(p.id)).map((p) => [p.name, this.groupLabel(p.group), p.phone ? this.phone(p.phone) : p.website ?? '', p.organization, 'Live in the app']),
+    ];
+    all.forEach((r, i) => rows.push([at + i, ...r]));
+    printSheet({
+      title: 'Hotlines', by: this.access.current().role, empty: 'No public contact yet.',
+      lines: [rows.length + (rows.length === 1 ? ' contact' : ' contacts') + (this.more() ? '. More contacts are in the Coordination directory.' : '')],
+      heads: ['#', 'Contact', 'Service', 'Number or website', 'Office', 'In the app'], rows,
+    });
   }
 
   /**

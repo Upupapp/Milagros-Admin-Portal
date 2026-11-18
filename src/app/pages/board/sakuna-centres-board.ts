@@ -5,6 +5,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RTotals } from '../../core/centre-readiness-api';
 import { tabByKey } from '../../core/nav';
+import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
@@ -23,6 +24,8 @@ interface Card {
   barangay: string;
   status: string;
   capacity: number | null;
+  /** The profile's manager and contact, as staff recorded them (blank when not recorded). */
+  contact: string;
   /** From the centre's readiness record; null when the person cannot read it or it has none. */
   counts: RTotals | null;
   services: number;
@@ -41,6 +44,7 @@ interface Card {
   template: `
     <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centres" [board]="true" [live]="true" icon="building" [desc]="desc()">
       @if (canCheckIn()) { <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="qr" [size]="16" />Check in a family</a> }
+      @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
         <div class="mtop"><span>Places used</span>@if (totals().known) { <b>{{ fmt(totals().present) }}</b><span>of {{ fmt(totals().capacity) }}</span> } @else { <b>–</b> }</div>
         <span class="mbar" aria-hidden="true"><i class="used" [style.width.%]="totals().usedPct"></i><i class="held" [style.width.%]="totals().heldPct"></i></span>
@@ -118,6 +122,8 @@ export class SakunaCentresBoard {
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly countsNote = signal('');
+  /** The people inside are still being read: printing waits for them. */
+  protected readonly counting = signal(false);
   protected readonly status = signal('');
   protected readonly sort = signal<'full' | 'name'>('full');
   private epoch = 0;
@@ -170,13 +176,16 @@ export class SakunaCentresBoard {
       const cards = rows.map((r) => this.card(r, names)).filter((c) => scope === 'ALL' || c.barangay === scope);
       this.cards.set(cards);
       this.loading.set(false);
-      if (this.canCount() && cards.length) await this.loadCounts(epoch, abort.signal);
+      if (this.canCount() && cards.length) {
+        this.counting.set(true);
+        await this.loadCounts(epoch, abort.signal);
+      }
     } catch (e) {
       if (epoch !== this.epoch || abort.signal.aborted) return;
       this.cards.set([]);
       this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include the centre profiles.' : describeError(e));
     } finally {
-      if (epoch === this.epoch) this.loading.set(false);
+      if (epoch === this.epoch) { this.loading.set(false); this.counting.set(false); }
     }
   }
 
@@ -220,7 +229,20 @@ export class SakunaCentresBoard {
   private card(r: ManagedCentre, names: Map<string, string>): Card {
     const p = r.state.profile, svc = normalizedReportedServices(p.reported_services);
     return { id: r.id, name: p.name, barangay: names.get(p.barangay_id) ?? '', status: p.reported_status, capacity: p.reported_capacity && p.reported_capacity > 0 ? p.reported_capacity : null, counts: null,
+      contact: [p.manager, p.contact].map((x) => (x ?? '').trim()).filter(Boolean).join(' · '),
       services: Object.values(svc).filter((v) => v === 'available').length, sample: r.state.sample_origin };
+  }
+
+  /** FE-27: the centres shown (this status filter and order) as an A4 list. */
+  protected print() {
+    const s = this.status();
+    printSheet({
+      title: 'Evacuation centres', by: this.access.current().role, empty: s ? 'No centre has this status.' : 'No centre profiles yet.',
+      lines: [(s ? 'Status: ' + s + ' · ' : '') + this.shown().length + (this.shown().length === 1 ? ' centre' : ' centres')],
+      heads: ['Centre', 'Barangay', 'Status', 'Capacity', 'Present now', 'Contact'],
+      rows: this.shown().map((c) => [c.name + (c.sample ? ' (sample record)' : ''), c.barangay || 'Not recorded', c.status, c.capacity ? this.fmt(c.capacity) : 'Unknown',
+        c.counts ? this.fmt(c.counts.present) + ' people, ' + this.fmt(c.counts.present_families) + (c.counts.present_families === 1 ? ' family' : ' families') : 'Not counted', c.contact || 'Not recorded']),
+    });
   }
 
   private ratio(c: Card) {

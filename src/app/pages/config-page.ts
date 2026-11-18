@@ -5,6 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { download, toCsv } from '../core/csv';
+import { printSheet } from '../core/print';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
 import { Card, Col } from '../core/page-config';
 import { PageData } from '../core/page-data';
@@ -62,6 +63,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
           }
           <span style="flex: 1"></span>
           @if (p.cols && canExport()) { <button type="button" class="btn small" (click)="exportCsv()"><app-icon name="doc" [size]="16" />Export CSV</button> }
+          @if (p.cols && p.tab === 'sakuna') { <button type="button" class="btn small" (click)="print()"><app-icon name="doc" [size]="16" />Print</button> }
           @if (canWrite() && addLabel()) { <button type="button" class="btn small primary" (click)="startAdd()">{{ addLabel() }}</button> }
         </div>
 
@@ -330,6 +332,18 @@ export class ConfigPage {
     if (allowed && this.col('barangay') >= 0) return allowed.length ? 'Showing only Brgy. ' + allowed.join(', ') + '.' : 'This barangay is outside your scope.';
     return '';
   });
+
+  /** FE-27: a Sakuna list as shown (search and status filter applied) on A4. These pages hold sample rows, and the sheet says so. */
+  protected print() {
+    const p = this.page();
+    if (!p?.cols) return;
+    const n = this.rows().length;
+    printSheet({
+      title: p.sub, by: this.access.current().role, sample: true, empty: 'No row in this list.',
+      lines: [(this.status() !== 'All' ? 'Status: ' + this.status() + ' · ' : '') + n + (n === 1 ? ' row' : ' rows')],
+      heads: p.cols.map((c) => c.head), rows: this.rows().map((r) => r.cells.slice(0, p.cols!.length)),
+    });
+  }
 
   protected exportCsv() {
     const p = this.page();

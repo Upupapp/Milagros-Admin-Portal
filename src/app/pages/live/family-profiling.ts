@@ -1,9 +1,14 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
+import { CentreProfilesApi } from '../../core/centre-profiles-api';
+import { EvacBundle, EvacuationApi } from '../../core/evacuation-api';
+import { formatFamilyRecordLocator } from '../../core/family-record-locator';
+import { printSheet } from '../../core/print';
 import { BANDS, DIFFERENCE_TEXT, EvacueeProfilingApi, GAP_TEXT, PROFILING_REASON, ProfilingCentre, ProfilingSummary } from '../../core/evacuee-profiling-api';
 import { tabByKey } from '../../core/nav';
 import { manilaDate } from '../../core/residents-api';
+import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { fileNameOf, saveBlob } from './export-buttons';
 
@@ -18,7 +23,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
  */
 @Component({
   selector: 'app-family-profiling',
-  imports: [PageFrame],
+  imports: [PageFrame, Icon],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
       desc="The LGU's family profiling form (Pre-DisasterProfile), filled with the families recorded present in a centre. Check the summary, then download." />
@@ -104,7 +109,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
             <!-- Nobody the person may see is present: no file can be made, so no tick and no button (QA follow-up). -->
             <p class="note warn" role="status">No one in your scope is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} outside your scope}. There is nothing to export.</p>
           } @else if (!canExport()) {
-            <p class="note warn" role="status">Downloading this file needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision.</p>
+            <p class="note warn" role="status">Downloading this file or printing the roster needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision.</p>
           } @else if (!s.export.allowed && !s.export.needs_partial_confirmation) {
             <p class="note warn" role="status">The file cannot be made: {{ reasonsText(s.export.reasons) }}.</p>
           } @else {
@@ -112,11 +117,15 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
               <label class="tick"><input type="checkbox" [checked]="partialOk()" (change)="partialOk.set($any($event.target).checked)" />
                 I understand the file leaves out {{ s.withheld_families || withheld().families }} {{ (s.withheld_families || withheld().families) === 1 ? 'family' : 'families' }} outside my scope, and its name will end in "-PARTIAL".</label>
             }
-            <p class="muted">The file holds personal data of the families listed. Keep it on LGU devices and share it only with those who need it. Each download is recorded.</p>
-            <button type="button" class="btn primary" style="align-self: flex-start" [disabled]="busy() || ((s.export.needs_partial_confirmation || partialAsked()) && !partialOk())" (click)="download()">{{ busy() ? 'Preparing the file…' : 'Download Excel (.xlsx)' }}</button>
+            <p class="muted">The file and the printed roster hold personal data of the families listed. Keep them on LGU devices or locked away, share them only with those who need them, and destroy a printed roster when it is no longer needed. Each download is recorded.</p>
+            <div class="wrap" style="gap: var(--s-2)">
+              <button type="button" class="btn primary" [disabled]="busy() || ((s.export.needs_partial_confirmation || partialAsked()) && !partialOk())" (click)="download()">{{ busy() ? 'Preparing the file…' : 'Download Excel (.xlsx)' }}</button>
+              <button type="button" class="btn" [disabled]="printing()" (click)="printRoster()"><app-icon name="doc" [size]="16" />{{ printing() ? 'Preparing the roster…' : 'Print roster' }}</button>
+            </div>
           }
           @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
           @if (downloadError()) { <p class="note bad" role="alert">{{ downloadError() }}</p> }
+          @if (printError()) { <p class="note bad" role="alert">{{ printError() }}</p> }
         </section>
       }
     }
@@ -137,6 +146,8 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
 export class FamilyProfiling {
   private readonly api = inject(EvacueeProfilingApi);
   private readonly access = inject(AccessService);
+  private readonly evac = inject(EvacuationApi);
+  private readonly refs = inject(CentreProfilesApi);
   readonly tab = tabByKey('sakuna')!;
   readonly bands = BANDS;
   readonly date = manilaDate;
@@ -155,6 +166,8 @@ export class FamilyProfiling {
   /** The server asked for a yes after the summary (families left scope meanwhile). */
   readonly partialAsked = signal(false);
   readonly withheld = signal({ families: 0, people: 0 });
+  readonly printing = signal(false);
+  readonly printError = signal('');
   readonly canExport = computed(() => can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Export reports'));
   /** No one in the person's scope is present (the server says PROFILING_EMPTY, or the file would hold no one). */
   readonly nothingInScope = computed(() => { const s = this.summary(); return !!s && (s.people === 0 || s.export.reasons.includes('PROFILING_EMPTY')); });
@@ -215,6 +228,56 @@ export class FamilyProfiling {
       this.summaryError.set(e instanceof ApiError && [403, 404, 409].includes(e.status) ? 'The summary cannot be shown: ' + reason(e.code) + '.' : describeError(e));
     } finally {
       if (epoch === this.sEpoch) this.loadingSummary.set(false);
+    }
+  }
+
+  /**
+   * FE-27: the families recorded present in the chosen centre (or room), as an A4 roster to keep working when the portal
+   * cannot be reached. Shown only to those who may take this roster out of the portal (the download's own rule, above). The
+   * families are the Evacuee monitoring registry's (`GET /staff/evacuation-families`, the server's office and barangay
+   * scope); a family is on the roster for the members whose recorded stay is present here. No needs or birth dates.
+   */
+  async printRoster() {
+    const id = this.centreId(), centre = this.centres().find((c) => c.centre_id === id), s = this.summary(), room = this.roomId();
+    if (!id || !centre || !s || this.printing()) return;
+    this.printing.set(true); this.printError.set('');
+    try {
+      const all: EvacBundle[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 20; page++) {
+        const p = await this.evac.list(cursor);
+        all.push(...p.items);
+        if (!p.next_cursor) break;
+        cursor = p.next_cursor;
+      }
+      const barangays = new Map((await this.refs.barangays().catch(() => ({ items: [] as { id: string; name: string }[] }))).items.map((b) => [b.id, b.name]));
+      const roomName = new Map(s.rooms.filter((r) => r.room_id).map((r) => [r.room_id as string, r.label || 'Room not named']));
+      type Stay = { member_id: string; state: string; placement: { centre_id: string; room_id: string } | null };
+      const rows: { family: string; members: string; people: number; barangay: string; room: string; ref: string }[] = [];
+      for (const f of all) {
+        const here = (f.aggregate.state.stays as Stay[]).filter((st) => st.state === 'present' && st.placement?.centre_id === id && (!room || st.placement.room_id === room));
+        if (!here.length) continue;
+        const ids = new Set(here.map((st) => st.member_id));
+        const members = f.display.members.filter((m) => ids.has(m.member_id)).sort((a, b) => Number(b.is_head) - Number(a.is_head));
+        const rooms = [...new Set(here.map((st) => roomName.get(st.placement!.room_id) ?? 'Room not named'))].join(', ');
+        rows.push({ family: f.display.family_name, members: members.map((m) => m.name + (m.is_head ? ' (head)' : '')).join('\n') || here.length + ' members, names not available', people: here.length,
+          barangay: barangays.get(f.aggregate.barangay_id) ?? 'Not recorded', room: rooms, ref: formatFamilyRecordLocator(f.aggregate.family_id) ?? f.aggregate.family_id });
+      }
+      rows.sort((a, b) => a.room.localeCompare(b.room) || a.family.localeCompare(b.family));
+      const people = rows.reduce((n, r) => n + r.people, 0);
+      const roomLabel = room ? roomName.get(room) ?? 'Room not named' : '';
+      const lines = [centre.name + ' · ' + centre.barangay + (roomLabel ? ' · ' + roomLabel : ''), rows.length + (rows.length === 1 ? ' family, ' : ' families, ') + people + (people === 1 ? ' person' : ' people') + ' recorded present'];
+      if (!room && rows.length < centre.present_families) lines.push((centre.present_families - rows.length) + ' more ' + (centre.present_families - rows.length === 1 ? 'family is' : 'families are') + ' recorded present here but could not be listed. Check the centre\'s own records.');
+      if (s.withheld_families) lines.push(s.withheld_families + (s.withheld_families === 1 ? ' family' : ' families') + ' outside your scope ' + (s.withheld_families === 1 ? 'is' : 'are') + ' not listed.');
+      printSheet({
+        title: 'Evacuee roster', by: this.access.current().role, confidential: true, empty: 'No family in your scope is recorded present here.', lines,
+        heads: ['Family', 'Members present', 'People', 'Barangay', 'Room', 'Family record reference'], codes: [5],
+        rows: rows.map((r) => [r.family, r.members, r.people, r.barangay, r.room, r.ref]),
+      });
+    } catch (e) {
+      this.printError.set('The roster could not be read, so nothing was printed. ' + describeError(e));
+    } finally {
+      this.printing.set(false);
     }
   }
 

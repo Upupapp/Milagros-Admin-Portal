@@ -21,6 +21,11 @@ Rules:
 - Search returns only pages and records the person can open.
 - The staff Sakuna FAQ (`/sakuna/faq`, FE-17) is guidance, not a sub function: it opens for, and is listed in the sidebar
   and search for, anyone who can open any Sakuna page (`canOpenSakunaFaq`), and grants nothing.
+- **Printing a Sakuna list (FE-27)** gives nothing new: the Print button sits on the page and prints only the rows that page
+  read for the person (Evacuation centres, Hotlines, the Coordination directory, Advisories & alerts). A centre's evacuee
+  roster (Evacuee family profiling) names people, so its Print roster button follows the roster download's own rule:
+  "Export reports" and "View evacuee needs" on Evacuee monitoring, under the person's own account. A printed roster and the
+  directory say "confidential" at the foot of every page. Printing is not recorded on the server.
 - A person only sees their tabs and sub functions in the sidebar; a typed address they were
   not given goes to "No access".
 - Table rows are limited to the person's barangays and, for Dokyu, Tulong and Digital ID, to items they can View.
