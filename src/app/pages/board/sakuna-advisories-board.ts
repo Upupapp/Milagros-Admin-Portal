@@ -209,6 +209,8 @@ export class SakunaAdvisoriesBoard {
   protected readonly canCompose = computed(() => this.may('Edit advisory'));
   protected readonly canPublish = computed(() => this.may('Publish'));
   protected readonly canCoverage = computed(() => this.may('View'));
+  /** FE-24: Audiences writes communities and memberships, which the server checks with Manage advisory targeting. */
+  protected readonly canAudiences = computed(() => this.may('View') && this.may('Manage advisory targeting'));
 
   protected live(a: CanonicalAlert) {
     return a.state === 'Published' && Date.parse(a.content.expires_at) > this.now() && Date.parse(a.content.issued_at) <= this.now();
@@ -234,6 +236,7 @@ export class SakunaAdvisoriesBoard {
     return [
       { label: 'Live now', value: 'live', count: this.noOffice() ? null : n(l.live) },
       ...(this.canCompose() ? [{ label: 'Compose', link: BASE + '/compose' }] : []),
+      ...(this.canAudiences() ? [{ label: 'Audiences', link: BASE + '/audiences' }] : []),
       { label: 'Approvals', value: 'approvals', count: this.noOffice() ? null : n(l.approvals) },
       { label: 'History', value: 'history', count: this.noOffice() ? null : n(l.history) },
     ];

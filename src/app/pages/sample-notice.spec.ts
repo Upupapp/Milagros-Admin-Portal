@@ -64,6 +64,11 @@ describe('the sample-data notice', () => {
     await until(() => body.textContent!.includes('Nicanor Sarmiento'), () => harness.detectChanges());
     expect(body.textContent).toContain('Live data');
     expect(notice()).toBeNull();
+    // FE-24: Advisories › Audiences reads and writes the server's communities.
+    await go('/sakuna/advisories-and-alerts/audiences');
+    expect(body.querySelector('main h1')?.textContent).toContain('Advisory audiences');
+    expect(body.textContent).toContain('Live data');
+    expect(notice()).toBeNull();
     await go('/tulong/payouts');
     expect(notice()).not.toBeNull();
   });

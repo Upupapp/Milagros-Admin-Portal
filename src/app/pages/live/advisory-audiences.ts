@@ -1,0 +1,453 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AccessService } from '../../core/access';
+import { AlertCandidate, AlertCommunity, AlertContext, AlertMember } from '../../core/alerts-api';
+import { ApiError, describeError } from '../../core/api-client';
+import { AUDIENCE_LABELS, audienceSource, canManageAudiences } from '../../core/audiences';
+import { manilaDate } from '../../core/residents-api';
+import { tabByKey } from '../../core/nav';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { Pager, pageOf } from '../pager';
+import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
+
+const BASE = '/sakuna/advisories-and-alerts';
+const DAY = 86400000;
+/** "2026-11-18" for a Manila calendar day, `days` from now. */
+const manilaDay = (ms: number) => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
+/** The end of a Manila calendar day as an instant: what "Valid until" means. */
+const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString();
+
+/**
+ * Sakuna › Advisories & alerts › Audiences (FE-24, owner 18 Nov 2026). An audience is a group of residents an advisory
+ * can go to ("Tawad creekside households"): the backend's advisory community and its memberships. Staff list them with
+ * their member counts, create one, edit its name and check, archive or restore it, and add or remove residents of its
+ * barangay. Removing asks first. Nothing is deleted: a removed resident's membership turns inactive, and an archived
+ * audience stays listed under Archived. API builds read and write the server (`AlertsApi`); the sample-data build
+ * keeps sample audiences in this browser (`SampleAudiences`).
+ */
+@Component({
+  selector: 'app-advisory-audiences',
+  imports: [PageFrame, ListState, ConfirmDialog, Pager, RouterLink, Icon],
+  template: `
+    <a class="back" [routerLink]="backLink()"><app-icon name="back" [size]="16" />{{ backLabel() }}</a>
+    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to, such as the households along a creek. Only the residents listed in a group get an advisory sent to it." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
+    @if (!canManage()) {
+      <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>
+    } @else {
+      @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+      @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+      <div class="split">
+        <section class="card" aria-labelledby="aud-h">
+          <h2 id="aud-h" class="sr-only">Audiences</h2>
+          <div class="toolbar" role="group" aria-label="Show">
+            <button type="button" class="filter" [class.on]="show() === 'active'" [attr.aria-pressed]="show() === 'active'" (click)="show.set('active'); page.set(0)">Active · {{ counts().active }}</button>
+            <button type="button" class="filter" [class.on]="show() === 'archived'" [attr.aria-pressed]="show() === 'archived'" (click)="show.set('archived'); page.set(0)">Archived · {{ counts().archived }}</button>
+          </div>
+          <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="audiences" [empty]="show() === 'active' ? 'No audiences yet. Use New audience to make one.' : 'No archived audiences.'" (retry)="load()" />
+          @if (shown().length) {
+            <div class="tablewrap"><table>
+              <thead><tr><th>Audience</th><th>Barangay</th><th class="num">Residents</th><th>Valid until</th></tr></thead>
+              <tbody>
+                @for (c of pageRows(); track c.id) {
+                  <tr [class.on]="c.id === selectedId()">
+                    <td><button type="button" class="link" [attr.aria-current]="c.id === selectedId() ? 'true' : null" (click)="select(c.id)">{{ c.name }}</button>
+                      @if (expired(c)) { <div><span class="pill tone-gold">Check ran out</span></div> }</td>
+                    <td>{{ barangayName(c.barangay_id) }}</td>
+                    <td class="num">{{ c.member_count ?? 0 }}</td>
+                    <td class="nowrap">{{ day(c.provenance.expires_at) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table></div>
+            <app-pager [total]="shown().length" [(page)]="page" label="Pages of audiences" />
+          }
+        </section>
+
+        <aside class="card side stack" aria-labelledby="side-h">
+          @if (panel() === 'form') {
+            <h2 id="side-h">{{ editing() ? 'Edit audience' : 'New audience' }}</h2>
+            <label class="field">Name<input type="text" maxlength="200" [value]="name()" (input)="name.set($any($event.target).value)" placeholder="e.g. Tawad creekside households" /></label>
+            @if (!editing()) {
+              @if ((ctx()?.offices?.length ?? 0) > 1) {
+                <label class="field">Office<select (change)="office.set($any($event.target).value)">@for (o of ctx()!.offices; track o.id) { <option [value]="o.id" [selected]="o.id === office()">{{ o.name }}</option> }</select></label>
+              }
+              <label class="field">Barangay<select (change)="barangay.set($any($event.target).value)"><option value="" [selected]="!barangay()">Choose a barangay</option>@for (b of ctx()?.barangays ?? []; track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }</select></label>
+            } @else {
+              <p class="muted small">Brgy. {{ barangayName(editing()!.barangay_id) }}. The barangay cannot change; make a new audience for another one.</p>
+            }
+            <label class="field">Checked against<input type="text" maxlength="1000" [value]="checked()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
+            <label class="field">Valid until<input type="date" [min]="today()" [max]="lastDay()" [value]="until()" (input)="until.set($any($event.target).value)" /></label>
+            <p class="muted small">After this date the audience no longer counts for an advisory until someone checks it again.</p>
+            @if (editing() && (editing()!.member_count ?? 0) > 0) { <p class="muted small">Advisories already approved for this audience need approving again after a change.</p> }
+            @if (formProblem()) { <p class="muted small" role="status">{{ formProblem() }}</p> }
+            <div class="wrap" style="gap: var(--s-2)">
+              <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="saveForm()">{{ busy() ? 'Saving…' : editing() ? 'Save changes' : 'Create audience' }}</button>
+              <button type="button" class="btn" [disabled]="busy()" (click)="closeForm()">Cancel</button>
+            </div>
+          } @else if (selected(); as c) {
+            <div class="stack" style="gap: var(--s-1)">
+              <h2 id="side-h">{{ c.name }}</h2>
+              <p class="muted small">Brgy. {{ barangayName(c.barangay_id) }} · {{ membersTotal() }} {{ membersTotal() === 1 ? 'resident' : 'residents' }} · valid until {{ day(c.provenance.expires_at) }}</p>
+              <p class="muted small">Checked against: {{ c.provenance.source }}</p>
+              @if (!c.active) { <p><span class="pill tone-slate">Archived</span> <span class="muted small">Advisories cannot be sent to it.</span></p> }
+              @else if (expired(c)) { <p class="muted small">Its check ran out. Edit it and give a new Valid until before adding residents.</p> }
+            </div>
+            <div class="wrap" style="gap: var(--s-2)">
+              <button type="button" class="btn small" [disabled]="busy()" (click)="startEdit(c)">Edit</button>
+              <button type="button" class="btn small" [disabled]="busy()" (click)="archiving.set(true)">{{ c.active ? 'Archive' : 'Restore' }}</button>
+            </div>
+
+            <h3>Residents</h3>
+            @if (membersError()) { <div class="notice bad" role="alert">{{ membersError() }} <button type="button" class="btn small" (click)="loadMembers()">Try again</button></div> }
+            @else if (membersLoading() && !members().length) { <p class="muted small" role="status">Loading residents…</p> }
+            @else if (!members().length) { <p class="muted small">No residents yet.{{ c.active ? ' Find them below.' : '' }}</p> }
+            <ul class="rows">
+              @for (m of memberRows(); track m.user_id) {
+                <li>
+                  <div class="who"><span class="t">{{ m.display_name }}</span><span class="muted small">{{ detail(m.purok, m.resident_no) }}</span>
+                    @if (!m.current) { <span class="pill tone-gold">Needs a new check</span> }</div>
+                  <button type="button" class="btn small danger" [disabled]="busy()" (click)="removing.set(m)">Remove</button>
+                </li>
+              }
+            </ul>
+            <app-pager [total]="members().length" [size]="5" [(page)]="memberPage" label="Pages of residents" />
+
+            @if (c.active && !expired(c)) {
+              <h3>Add a resident</h3>
+              <form class="find" (submit)="$event.preventDefault(); search()">
+                <label class="field">Find a resident of Brgy. {{ barangayName(c.barangay_id) }}<input type="search" maxlength="100" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Name or resident number" /></label>
+                <button type="submit" class="btn small" [disabled]="searching() || q().trim().length < 2">{{ searching() ? 'Finding…' : 'Find' }}</button>
+              </form>
+              @if (searchError()) { <p class="muted small" role="alert">{{ searchError() }}</p> }
+              @if (candidates(); as found) {
+                @if (!found.length) { <p class="muted small" role="status">No resident of Brgy. {{ barangayName(c.barangay_id) }} matches "{{ searched() }}".</p> }
+                <ul class="rows">
+                  @for (r of found.slice(0, 5); track r.user_id) {
+                    <li>
+                      <div class="who"><span class="t">{{ r.display_name }}</span><span class="muted small">{{ detail(r.purok, r.resident_no, r.account_status) }}</span>
+                        @if (r.membership?.active && r.membership!.community_id !== c.id) { <span class="muted small">In {{ r.membership!.community_name || 'another audience' }}. Adding moves them here.</span> }</div>
+                      @if (r.membership?.active && r.membership!.community_id === c.id) { <span class="muted small nowrap">In this audience</span> }
+                      @else { <button type="button" class="btn small" [disabled]="busy()" (click)="add(r)">{{ r.membership?.active ? 'Move here' : 'Add' }}</button> }
+                    </li>
+                  }
+                </ul>
+                @if (found.length > 5) { <p class="muted small">Showing 5 of {{ found.length }}{{ found.length === 20 ? ' or more' : '' }}. Type more of the name.</p> }
+              }
+            }
+          } @else {
+            <h2 id="side-h">Residents</h2>
+            <p class="muted">Choose an audience to see and change its residents.</p>
+          }
+        </aside>
+      </div>
+    }
+    @if (removing(); as m) {
+      <app-confirm-dialog [title]="'Remove ' + m.display_name + '?'" confirmLabel="Remove" [danger]="true" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
+        <p>{{ m.display_name }} will no longer get advisories sent to {{ selected()?.name }}. You can add them again later.</p>
+      </app-confirm-dialog>
+    }
+    @if (archiving() && selected(); as c) {
+      <app-confirm-dialog [title]="(c.active ? 'Archive ' : 'Restore ') + c.name + '?'" [confirmLabel]="c.active ? 'Archive' : 'Restore'" [busy]="busy()" (confirm)="toggleArchive(c)" (cancel)="archiving.set(false)">
+        <p>{{ c.active ? 'Advisories cannot be sent to it while it is archived, and advisories already approved for it need approving again. Its residents stay listed, and you can restore it.' : 'Advisories can be sent to it again. Advisories already approved for it need approving again.' }}</p>
+      </app-confirm-dialog>
+    }
+  `,
+  styles: LIST_STYLES + FIELD_STYLES + `
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
+    .toolbar { margin-bottom: var(--s-2); }
+    .side { gap: var(--s-2); } .side h2 { font-size: var(--fs-lg); font-weight: 600; } .side h3 { font-size: var(--fs-md); font-weight: 600; margin-top: var(--s-2); }
+    .notice.bad { background: var(--rose-50); color: var(--rose); }
+    .t { font-weight: 500; color: var(--ink); } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .num { text-align: right; }
+    tr.on td { background: var(--brand-50); }
+    .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .rows li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); }
+    .who { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; font-size: var(--fs-sm); } .who .pill { align-self: flex-start; }
+    .find { display: flex; align-items: flex-end; gap: var(--s-2); } .find .field { flex: 1 1 auto; }
+  `,
+})
+export class AdvisoryAudiences {
+  private readonly store = audienceSource();
+  private readonly access = inject(AccessService);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly tab = tabByKey('sakuna')!;
+  protected readonly live = this.access.mode === 'api';
+  protected readonly ctx = signal<AlertContext | null>(null);
+  protected readonly rows = signal<AlertCommunity[]>([]);
+  protected readonly loading = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+  protected readonly problem = signal('');
+  protected readonly busy = signal(false);
+  protected readonly show = signal<'active' | 'archived'>('active');
+  protected readonly page = signal(0);
+  protected readonly selectedId = signal('');
+  protected readonly panel = signal<'view' | 'form'>('view');
+  protected readonly editing = signal<AlertCommunity | null>(null);
+  protected readonly name = signal('');
+  protected readonly office = signal('');
+  protected readonly barangay = signal('');
+  protected readonly checked = signal('');
+  protected readonly until = signal('');
+  protected readonly members = signal<AlertMember[]>([]);
+  protected readonly membersTotal = signal(0);
+  protected readonly membersLoading = signal(false);
+  protected readonly membersError = signal('');
+  protected readonly memberPage = signal(0);
+  protected readonly q = signal('');
+  protected readonly searched = signal('');
+  protected readonly searching = signal(false);
+  protected readonly searchError = signal('');
+  protected readonly candidates = signal<AlertCandidate[] | null>(null);
+  protected readonly removing = signal<AlertMember | null>(null);
+  protected readonly archiving = signal(false);
+  /** Server time minus this browser's, from the context: a membership's check must not be later than the server's now. */
+  private offset = 0;
+  private epoch = 0;
+  private controller: AbortController | null = null;
+
+  protected readonly canManage = computed(() => canManageAudiences(this.access.current(), this.access.mode));
+  protected readonly counts = computed(() => ({ active: this.rows().filter((c) => c.active).length, archived: this.rows().filter((c) => !c.active).length }));
+  protected readonly shown = computed(() => this.rows().filter((c) => c.active === (this.show() === 'active')).sort((a, b) => a.name.localeCompare(b.name)));
+  protected readonly pageRows = computed(() => pageOf(this.shown(), this.page()).rows);
+  protected readonly selected = computed(() => this.rows().find((c) => c.id === this.selectedId()) ?? null);
+  protected readonly memberRows = computed(() => pageOf(this.members(), this.memberPage(), 5).rows);
+  protected readonly today = computed(() => manilaDay(this.now()));
+  protected readonly lastDay = computed(() => manilaDay(this.now() + 365 * DAY));
+  protected readonly formProblem = computed(() => {
+    if (!this.name().trim()) return 'Give the audience a name.';
+    if (!this.editing() && !this.barangay()) return 'Choose its barangay.';
+    if (!this.checked().trim()) return 'Say what you checked the list against.';
+    if (!this.until() || this.until() < this.today() || this.until() > this.lastDay()) return 'Choose a Valid until date from today to a year from now.';
+    return '';
+  });
+  /** Where the back link goes: the advisory being composed when the composer sent us here, else the advisories board. */
+  private readonly back = (() => {
+    const b = this.route.snapshot.queryParamMap.get('back') ?? '';
+    return /^compose(\/[\w-]+)?$/.test(b) ? b : '';
+  })();
+  protected readonly backLink = computed(() => (this.back ? BASE + '/' + this.back : BASE));
+  protected readonly backLabel = computed(() => (this.back ? 'Back to the advisory' : 'Advisories & alerts'));
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => { this.epoch++; this.controller?.abort(); });
+    effect(() => {
+      this.access.current();
+      untracked(() => {
+        this.epoch++;
+        this.controller?.abort();
+        this.controller = new AbortController();
+        this.rows.set([]);
+        this.selectedId.set('');
+        this.panel.set('view');
+        this.clearMembers();
+        if (this.canManage()) void this.load();
+      });
+    });
+  }
+
+  protected now() { return Date.now() + this.offset; }
+  protected day(iso: string) { return manilaDate(iso); }
+  protected expired(c: AlertCommunity) { return Date.parse(c.provenance.expires_at) <= this.now(); }
+  protected barangayName(id: string) { return this.ctx()?.barangays.find((b) => b.id === id)?.name ?? id; }
+  protected detail(...parts: (string | null)[]) { return parts.filter(Boolean).join(' · '); }
+
+  async load(): Promise<void> {
+    const epoch = this.epoch, signal = this.controller?.signal;
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      if (!this.ctx()) {
+        const ctx = await this.store.context(signal);
+        if (epoch !== this.epoch) return;
+        this.ctx.set(ctx);
+        this.offset = Date.parse(ctx.server_time) - Date.now();
+        this.office.set(ctx.offices[0]?.id ?? '');
+      }
+      const all: AlertCommunity[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 20; i++) {
+        const r = await this.store.communities(cursor, signal);
+        all.push(...r.items);
+        if (!r.next_cursor) break;
+        cursor = r.next_cursor;
+      }
+      if (epoch !== this.epoch) return;
+      this.rows.set(all);
+    } catch (e) {
+      if (epoch === this.epoch) this.error.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.loading.set(false);
+    }
+  }
+
+  protected select(id: string) {
+    this.problem.set('');
+    this.notice.set('');
+    this.panel.set('view');
+    this.editing.set(null);
+    if (id === this.selectedId()) return;
+    this.selectedId.set(id);
+    this.clearMembers();
+    void this.loadMembers();
+  }
+  private clearMembers() {
+    this.members.set([]);
+    this.membersTotal.set(0);
+    this.membersError.set('');
+    this.memberPage.set(0);
+    this.q.set('');
+    this.searched.set('');
+    this.candidates.set(null);
+    this.searchError.set('');
+  }
+
+  async loadMembers(): Promise<void> {
+    const id = this.selectedId(), epoch = this.epoch;
+    if (!id) return;
+    this.membersLoading.set(true);
+    this.membersError.set('');
+    try {
+      const all: AlertMember[] = [];
+      let cursor: string | undefined, total = 0;
+      for (let i = 0; i < 20; i++) {
+        const r = await this.store.members(id, cursor, this.controller?.signal);
+        all.push(...r.items);
+        total = r.total;
+        if (!r.next_cursor) break;
+        cursor = r.next_cursor;
+      }
+      if (epoch !== this.epoch || id !== this.selectedId()) return;
+      this.members.set(all.sort((a, b) => a.display_name.localeCompare(b.display_name)));
+      this.membersTotal.set(total);
+    } catch (e) {
+      if (epoch === this.epoch && id === this.selectedId()) this.membersError.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.membersLoading.set(false);
+    }
+  }
+
+  async search(): Promise<void> {
+    const id = this.selectedId(), q = this.q().trim(), epoch = this.epoch;
+    if (!id || q.length < 2) return;
+    this.searching.set(true);
+    this.searchError.set('');
+    try {
+      const r = await this.store.candidates(id, q, this.controller?.signal);
+      if (epoch !== this.epoch || id !== this.selectedId()) return;
+      this.candidates.set(r.items);
+      this.searched.set(q);
+    } catch (e) {
+      if (epoch === this.epoch) this.searchError.set(describeError(e, AUDIENCE_LABELS));
+    } finally {
+      if (epoch === this.epoch) this.searching.set(false);
+    }
+  }
+
+  protected startNew() {
+    this.editing.set(null);
+    this.name.set('');
+    this.barangay.set(this.ctx()?.barangays.length === 1 ? this.ctx()!.barangays[0].id : '');
+    this.checked.set('');
+    this.until.set(manilaDay(this.now() + 90 * DAY));
+    this.problem.set('');
+    this.notice.set('');
+    this.panel.set('form');
+  }
+  protected startEdit(c: AlertCommunity) {
+    this.editing.set(c);
+    this.name.set(c.name);
+    this.checked.set(c.provenance.source);
+    this.until.set(this.expired(c) ? manilaDay(this.now() + 90 * DAY) : manilaDay(Date.parse(c.provenance.expires_at)));
+    this.problem.set('');
+    this.notice.set('');
+    this.panel.set('form');
+  }
+  protected closeForm() {
+    this.panel.set('view');
+    this.editing.set(null);
+  }
+
+  /** The check behind a change: made now (by the server's clock), valid to the end of the chosen day. */
+  private provenance(source: string, expiresAt: string) {
+    return { source: source.trim(), checked_at: new Date(this.now()).toISOString(), expires_at: expiresAt };
+  }
+
+  async saveForm(): Promise<void> {
+    if (this.formProblem() || this.busy()) return;
+    const c = this.editing(), epoch = this.epoch;
+    this.busy.set(true);
+    this.problem.set('');
+    try {
+      const prov = this.provenance(this.checked(), endOfDay(this.until()));
+      const saved = c
+        ? await this.store.editCommunity(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, data: { office_id: c.office_id, barangay_id: c.barangay_id, name: this.name().trim(), provenance: prov, active: c.active } })
+        : await this.store.createCommunity({ client_uuid: crypto.randomUUID(), data: { office_id: this.office(), barangay_id: this.barangay(), name: this.name().trim(), provenance: prov, active: true } });
+      if (epoch !== this.epoch) return;
+      this.panel.set('view');
+      this.editing.set(null);
+      this.notice.set(c ? 'Saved.' : `${saved.name} was created. Add its residents below.`);
+      await this.load();
+      this.show.set(saved.active ? 'active' : 'archived');
+      this.page.set(Math.floor(this.shown().findIndex((x) => x.id === saved.id) / 10));
+      if (this.selectedId() !== saved.id) this.select(saved.id);
+      this.notice.set(c ? 'Saved.' : `${saved.name} was created. Add its residents below.`);
+    } catch (e) {
+      if (epoch === this.epoch) this.fail(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+
+  async toggleArchive(c: AlertCommunity): Promise<void> {
+    if (this.busy()) return;
+    const epoch = this.epoch;
+    this.busy.set(true);
+    this.problem.set('');
+    try {
+      const saved = await this.store.editCommunity(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, data: { office_id: c.office_id, barangay_id: c.barangay_id, name: c.name, provenance: this.provenance(c.provenance.source, c.provenance.expires_at), active: !c.active } });
+      if (epoch !== this.epoch) return;
+      this.archiving.set(false);
+      await this.load();
+      this.show.set(saved.active ? 'active' : 'archived');
+      this.notice.set(saved.active ? `${saved.name} was restored.` : `${saved.name} was archived. It is under Archived.`);
+    } catch (e) {
+      if (epoch === this.epoch) { this.archiving.set(false); this.fail(e); }
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+
+  async add(r: AlertCandidate): Promise<void> {
+    const c = this.selected();
+    if (!c || this.busy()) return;
+    await this.member(c, r.user_id, r.membership?.version ?? 0, true, `${r.display_name} was added to ${c.name}.`);
+  }
+  async remove(m: AlertMember): Promise<void> {
+    const c = this.selected();
+    if (!c || this.busy()) return;
+    await this.member(c, m.user_id, m.version, false, `${m.display_name} was removed from ${c.name}.`);
+    this.removing.set(null);
+  }
+  private async member(c: AlertCommunity, userId: string, version: number, active: boolean, done: string) {
+    const epoch = this.epoch;
+    this.busy.set(true);
+    this.problem.set('');
+    this.notice.set('');
+    try {
+      await this.store.setMembership(userId, { client_uuid: crypto.randomUUID(), expected_version: version, community_id: c.id, provenance: this.provenance(c.provenance.source, c.provenance.expires_at), active });
+      if (epoch !== this.epoch) return;
+      this.notice.set(done);
+      await Promise.all([this.load(), this.loadMembers(), this.candidates() ? this.search() : Promise.resolve()]);
+    } catch (e) {
+      if (epoch === this.epoch) this.fail(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  private fail(e: unknown) {
+    this.problem.set(describeError(e, AUDIENCE_LABELS));
+    // Someone else changed it: show what is there now.
+    if (e instanceof ApiError && e.status === 409) { void this.load(); void this.loadMembers(); }
+  }
+}

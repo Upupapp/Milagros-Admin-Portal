@@ -4,7 +4,11 @@ export interface AlertRow{id:string;version:number;created_at:string;updated_at:
 export interface AlertPage<T>{items:T[];next_cursor:string|null;}
 export interface AlertProvenance{source:string;checked_at:string;expires_at:string;}
 export interface AlertCommunityData{office_id:string;barangay_id:string;name:string;provenance:AlertProvenance;active:boolean;}
-export interface AlertCommunity extends AlertRow,AlertCommunityData{}
+export interface AlertCommunity extends AlertRow,AlertCommunityData{/** BE-16: active memberships (on the list only). */member_count?:number;}
+/** BE-16 `GET /staff/alert-communities/:id/members`: one resident in an audience, without contacts. */
+export interface AlertMember{user_id:string;membership_id:string;version:number;display_name:string;purok:string|null;resident_no:string;current:boolean;checked_at:string;expires_at:string;}
+/** BE-16 `GET /staff/alert-communities/:id/candidates`: a resident of the audience's barangay, with the one membership they hold. */
+export interface AlertCandidate{user_id:string;display_name:string;purok:string|null;resident_no:string;account_status:string;membership:{community_id:string;community_name:string|null;version:number;active:boolean}|null;}
 export interface AlertMembership extends AlertRow{user_id:string;community_id:string;provenance:AlertProvenance;active:boolean;account_fingerprint:string;}
 export interface AlertContent{office_id:string;title:string;authority:string;authority_source:string;level:'info'|'warning'|'danger';audience:'communities'|'municipality_public';community_ids:string[];body:string;protective_action:string;assistance:string;assistance_source:string;source_url:string|null;issued_at:string;expires_at:string;push_text:string;sms_text:string;}
 export interface AlertChecks{audience:true;action:true;equivalence:true;}
@@ -41,10 +45,12 @@ export class AlertsApi{
  history(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertHistory>&{withheld_scopes:boolean}>(this.root+'/'+id+'/history',{query:{cursor},signal});}
  deliveries(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertDelivery>>(this.root+'/'+id+'/deliveries',{query:{cursor},signal});}
  send(id:string,body:AlertKey&{channels:('push'|'sms')[];delivery_ids?:string[]},retry=false){return this.client.post<{advisory_version:number;deliveries:AlertDelivery[];skipped:Record<string,number>}>(this.root+'/'+id+(retry?'/retry':'/send'),body);}
- communities(cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertCommunity>>('/staff/alert-communities',{query:{cursor},signal});}
+ communities(cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertCommunity>>('/staff/alert-communities',{query:{cursor,limit:50},signal});}
  community(id:string,signal?:AbortSignal){return this.client.get<AlertCommunity>('/staff/alert-communities/'+id,{signal});}
  createCommunity(body:{client_uuid:string;data:AlertCommunityData}){return this.client.post<AlertCommunity>('/staff/alert-communities',body);}
  editCommunity(id:string,body:AlertKey&{data:AlertCommunityData}){return this.client.patch<AlertCommunity>('/staff/alert-communities/'+id,body);}
+ members(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertMember>&{total:number}>('/staff/alert-communities/'+id+'/members',{query:{cursor,limit:50},signal});}
+ candidates(id:string,q:string,signal?:AbortSignal){return this.client.get<{items:AlertCandidate[]}>('/staff/alert-communities/'+id+'/candidates',{query:{q},signal});}
  membership(userId:string,signal?:AbortSignal){return this.client.get<AlertMembership>('/staff/alert-memberships/'+userId,{signal});}
  setMembership(userId:string,body:AlertKey&{community_id:string;provenance:AlertProvenance;active:boolean}){return this.client.put<AlertMembership>('/staff/alert-memberships/'+userId,body);}
  owner(personId:string,community_id:string,signal?:AbortSignal){return this.client.get<{person_id:string;display_name:string;office_id:string;community_id:string}>('/staff/alert-followup-owners/'+encodeURIComponent(personId),{query:{community_id},signal});}
