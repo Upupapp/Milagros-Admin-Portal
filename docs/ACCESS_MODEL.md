@@ -25,7 +25,12 @@ Rules:
   read for the person (Evacuation centres, Hotlines, the Coordination directory, Advisories & alerts). A centre's evacuee
   roster (Evacuee family profiling) names people, so its Print roster button follows the roster download's own rule:
   "Export reports" and "View evacuee needs" on Evacuee monitoring, under the person's own account. A printed roster and the
-  directory say "confidential" at the foot of every page. Printing is not recorded on the server.
+  directory say "confidential" at the foot of every page. Printing is not recorded on the server. Owner, 18 Nov 2026
+  (FE-29): the MDRRMO roles hold exactly these, with View, and no write action on evacuee records (`docs/ROLES.md`); the
+  server also needs the person to have an evacuation office (the backend gives MDRRMO holders the MDRRMO office).
+- **Closing a problem report (FE-26, FE-29)**: whoever holds Close on Support › Problem reports closes a new or a replied
+  report, with a closing note (5 to 500 characters) the resident reads on the report. With no reply yet the note is the
+  only answer they get, so the dialog says so and the server refuses a close without one (`VALIDATION_FAILED` on `note`).
 - A person only sees their tabs and sub functions in the sidebar; a typed address they were
   not given goes to "No access".
 - Table rows are limited to the person's barangays and, for Dokyu, Tulong and Digital ID, to items they can View.

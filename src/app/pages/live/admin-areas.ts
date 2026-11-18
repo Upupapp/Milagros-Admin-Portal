@@ -243,9 +243,12 @@ export const A5_AREAS: Record<string, Area> = {
     createNeed: null,
     actions: [
       { verb: 'reply', label: 'Reply', need: 'Reply', primary: () => true, when: (x) => x.status !== 'Closed', done: 'Reply sent. The resident sees it in the app.', ask: [{ key: 'text', label: 'Reply to the resident', type: 'textarea', required: true, min: 10, max: 2000 }], body: (_x, v) => ({ text: s(v['text']).trim() }) },
-      // FE-26 (owner, 18 Nov 2026): the MIO, head and staff, closes a report it handled (the Super Admin too). The server
-      // closes only a replied report, so the button shows only then, and only to someone who holds Close.
-      { verb: 'close', label: 'Close', need: 'Close', hideLocked: true, when: (x) => x.status === 'Replied', done: 'The report is closed. The resident sees your note in the app.', confirm: 'Close this report? The resident sees it as closed, with your note.', ask: [{ key: 'note', label: 'Closing note for the resident', type: 'textarea', required: true, min: 5, max: 500 }], body: (_x, v) => ({ note: s(v['note']).trim() }) },
+      // FE-26 (owner, 18 Nov 2026): the MIO, head and staff, closes a report it handled (the Super Admin too), only for
+      // someone who holds Close. FE-29 (owner, 18 Nov 2026): a new report can be closed before anyone replied (a duplicate,
+      // already fixed, spam); the closing note is then the only answer the resident reads, so the server requires it.
+      { verb: 'close', label: 'Close', need: 'Close', hideLocked: true, when: (x) => x.status === 'New' || x.status === 'Replied', done: 'The report is closed. The resident sees your note in the app.',
+        confirm: (x) => x.status === 'New' ? 'Close this report without a reply? Nobody has replied yet, so your note is the answer the resident reads in the app (for example: already fixed, or a duplicate of another report).' : 'Close this report? The resident sees it as closed, with your note.',
+        ask: [{ key: 'note', label: 'Closing note for the resident', type: 'textarea', required: true, min: 5, max: 500 }], body: (_x, v) => ({ note: s(v['note']).trim() }) },
     ],
     empty: 'No problem reports. Reports residents send from the app show up here.',
   },

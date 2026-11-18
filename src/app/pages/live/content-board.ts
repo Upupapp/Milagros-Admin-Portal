@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AccessService, can } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
 import { ContentImages, Fitted, ImageCropper, aspectProblem, imageOf, photoOf, pictureChanged, withImage } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
@@ -520,7 +520,7 @@ export class LiveContentBoard {
       const saved = await this.api.guarded(this.area.path, x, go, this.guardOpts());
       this.acting.set(null);
       return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
-    });
+    }, Object.fromEntries((a.ask ?? []).map((f) => ['/' + f.key, f.label])));
   }
 
   private async replyOnce(x: ContentItem, a: Action, values: Record<string, unknown>) {
@@ -560,7 +560,8 @@ export class LiveContentBoard {
     return { hasOne: !!this.area.hasOne, idKey: this.area.idKey, listOnly: !!this.area.listOnly };
   }
 
-  private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>) {
+  /** `labels`: the dialog's fields by the server's `details[]` path, so a VALIDATION_FAILED names the field. */
+  private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>, labels?: FieldLabels) {
     this.busy.set(true);
     this.clearMessages();
     try {
@@ -583,7 +584,7 @@ export class LiveContentBoard {
         } else this.conflict.set(`Someone else deleted this ${this.area.noun} while you had it open.`);
       } else if (e instanceof ApiError && e.status === 403) {
         this.problem.set(`Your access does not allow this here. ${describeError(e)}`);
-      } else this.problem.set(e instanceof ApiError && e.serverMessage && e.status === 409 ? e.serverMessage + '.' : describeError(e));
+      } else this.problem.set(e instanceof ApiError && e.serverMessage && e.status === 409 ? e.serverMessage + '.' : describeError(e, labels));
     } finally {
       this.busy.set(false);
     }

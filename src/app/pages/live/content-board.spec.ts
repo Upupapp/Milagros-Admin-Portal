@@ -77,7 +77,7 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(ui.body.querySelector('tbody tr')?.textContent).toContain('Replied');expect(ui.text()).toContain('New · 0');expect(ui.text()).toContain('Replied · 1');
   });
 
-  it('FE-26: Close shows only on a replied report, for someone with Close, and sends the closing note', async () => {
+  it('FE-26: Close shows only to someone with Close, and sends the closing note', async () => {
     let status='New';let note:string|null=null;
     const row=()=>({id:'support-two',ref:'PR-SYNTHETIC-2',category:'App issue',text:'Synthetic report',name:'Synthetic resident',barangay:'Tawad',status,replies:status==='New'?[]:[{text:'Synthetic reviewed reply',by:'Assigned staff'}],closing_note:note,closed_by:note?'Super Admin':null,created_at:'2026-10-30T01:00:00Z'});
     api.on(c=>{
@@ -86,11 +86,8 @@ describe('A4 content pages from the server (API mode)', () => {
       if(c.path==='/staff/problem-reports/support-two/close'&&c.method==='POST'){status='Closed';note=String((c.body as {note:string}).note);return {status:200,body:row()};}
       return undefined;
     },true);
-    // A new report: no reply yet, so no Close (the server closes only a replied report).
-    let ui=await open('sa','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-2'));ui.click('PR-SYNTHETIC-2');await ui.settle(()=>!!ui.find('Reply'));
-    expect(ui.find('Close')).toBeUndefined();
-    TestBed.inject(AccessService).signOut();TestBed.resetTestingModule();
     status='Replied';
+    let ui:Awaited<ReturnType<typeof open>>;
     // View only: Close is not shown at all (Reply stays, locked, as on every board).
     ui=await open('viewer','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-2'));ui.click('PR-SYNTHETIC-2');await ui.settle(()=>ui.text().includes('Synthetic reviewed reply'));
     expect(ui.find('Close')).toBeUndefined();expect(ui.find('Reply')?.hasAttribute('disabled')).toBe(true);
@@ -99,6 +96,32 @@ describe('A4 content pages from the server (API mode)', () => {
     ui.click('Close');ui.type('Closing note for the resident','Fixed in the latest app update.');ui.click('Close','[role=alertdialog] button');await ui.settle(()=>ui.text().includes('The report is closed.'));
     expect(calls('/staff/problem-reports/support-two/close','POST').map((c)=>c.body)).toEqual([{note:'Fixed in the latest app update.'}]);
     await ui.settle(()=>ui.text().includes('Fixed in the latest app update. (Super Admin)'));
+  });
+
+  it('FE-29: a new report can be closed before anyone replied; the dialog says the note is the answer, and a refused note names the field', async () => {
+    let status='New';let note:string|null=null;let refuse=true;
+    const row=()=>({id:'support-three',ref:'PR-SYNTHETIC-3',category:'App issue',text:'Synthetic report',name:'Synthetic resident',barangay:'Tawad',status,replies:[],closing_note:note,closed_by:note?'Super Admin':null,created_at:'2026-10-30T01:00:00Z'});
+    api.on(c=>{
+      if(c.path==='/staff/problem-reports'&&c.method==='GET')return {status:200,body:{items:[row()],counts:{New:status==='New'?1:0,Replied:0,Closed:status==='Closed'?1:0}}};
+      if(c.path==='/staff/problem-reports/support-three'&&c.method==='GET')return {status:200,body:row()};
+      if(c.path==='/staff/problem-reports/support-three/close'&&c.method==='POST'){
+        if(refuse){refuse=false;return {status:400,body:{error:{code:'VALIDATION_FAILED',message:'x',details:[{path:'/note',message:'Write a closing note (5 to 500 characters); nobody has replied, so it is the answer the resident reads'}]}}};}
+        status='Closed';note=String((c.body as {note:string}).note);return {status:200,body:row()};
+      }
+      return undefined;
+    },true);
+    // View only: no Close on a new report either.
+    let ui=await open('viewer','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-3'));ui.click('PR-SYNTHETIC-3');await ui.settle(()=>!!ui.find('Reply'));
+    expect(ui.find('Close')).toBeUndefined();
+    TestBed.inject(AccessService).signOut();TestBed.resetTestingModule();
+    ui=await open('sa','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-3'));ui.click('PR-SYNTHETIC-3');await ui.settle(()=>!!ui.find('Close'));
+    ui.click('Close');await ui.settle(()=>!!ui.body.querySelector('[role=alertdialog]'));
+    expect(ui.body.querySelector('[role=alertdialog]')!.textContent).toContain('your note is the answer the resident reads');
+    ui.type('Closing note for the resident','Duplicate of PR-SYNTHETIC-2.');ui.click('Close','[role=alertdialog] button');
+    await ui.settle(()=>ui.text().includes('Closing note for the resident: write a closing note (5 to 500 characters); nobody has replied, so it is the answer the resident reads.'));
+    ui.click('Close');ui.type('Closing note for the resident','Duplicate of PR-SYNTHETIC-2.');ui.click('Close','[role=alertdialog] button');await ui.settle(()=>ui.text().includes('The report is closed.'));
+    expect(calls('/staff/problem-reports/support-three/close','POST').map((c)=>c.body)).toEqual([{note:'Duplicate of PR-SYNTHETIC-2.'},{note:'Duplicate of PR-SYNTHETIC-2.'}]);
+    await ui.settle(()=>ui.text().includes('Duplicate of PR-SYNTHETIC-2. (Super Admin)'));
   });
 
   it('does not publish a delayed queue result after captured context changes', async () => {

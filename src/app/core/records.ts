@@ -159,7 +159,10 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
     steps: (s) => {
       const reply: RecordAction = { label: s === 'New' ? 'Reply' : 'Reply again', to: 'Replied', action: 'Reply', ask: { label: 'Your reply to the resident', min: 10 }, says: (a) => 'Replied: ' + a };
       const close: RecordAction = { label: 'Close the report', to: 'Closed', action: 'Close', says: () => 'Closed' };
-      return s === 'New' ? [reply] : s === 'Replied' ? [reply, close] : [];
+      // FE-29 (owner, 18 Nov 2026): a new report can be closed before anyone replied; the closing note is then the answer
+      // the resident reads, so it is asked for.
+      const closeNew: RecordAction = { label: 'Close without a reply', to: 'Closed', action: 'Close', ask: { label: 'Closing note: the resident reads it as the answer', min: 5, placeholder: 'Already fixed in the latest app update' }, says: (a) => 'Closed: ' + a };
+      return s === 'New' ? [reply, closeNew] : s === 'Replied' ? [reply, close] : [];
     },
     resident: (g) => g('name'),
     links: [{ label: 'Help & FAQ', path: '/support/help-and-faq' }],

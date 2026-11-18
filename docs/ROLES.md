@@ -98,17 +98,29 @@ LGU) and add, using only the actions those sub functions already define:
 
 As everywhere else, the head decides and the staff do the work up to the decision: the staff role leaves out Close,
 Publish, Approve advisory, Send advisory, Publish and Revoke coordination contacts, Share centre profiles and Approve
-centre readiness (`DECIDING` in `roles.ts`). Centre configuration, Evacuee monitoring, Relief & logistics, Damage & needs,
-Barangay preparedness and Reports & executive are not added: nothing in the code names them as the MDRRMO's own work.
+centre readiness (`DECIDING` in `roles.ts`). Centre configuration, Relief & logistics, Damage & needs, Barangay
+preparedness and Reports & executive are not added: nothing in the code names them as the MDRRMO's own work.
+
+**Evacuee roster (owner, 18 Nov 2026, FE-29): "MDRRMO may print the evacuee roster."** Both MDRRMO roles also open
+Sakuna › Evacuee monitoring with **View, View evacuee needs and Export reports** (`MDRRMO_EVACUEE_ROSTER` in
+`roles.ts`). That is what the family registry, Evacuee family profiling's roster download and its Print roster button
+need (`docs/ACCESS_MODEL.md`), and nothing more: no Register evacuees, Manage or Receive evacuation, or Record evacuee
+assistance, so they write nothing on an evacuee record. Export reports is not a deciding action, so the staff hold it too.
+The scope is the person's own (the whole LGU for the sample MDRRMO people). "View evacuee needs" is an action the backend
+registers; `roles.ts` lists it in `SERVER_EVACUEE_ACTIONS`. The backend brings people who already hold an MDRRMO role up
+to it once (`role-rulings.ts`, ruling `mdrrmo_evacuee_roster`) and assigns them the MDRRMO office for Evacuee
+monitoring, the office the evacuation registry records families under; the PROPOSED status of the rest of this section
+is unchanged.
 
 Command & response, the Coordination directory, Centre profiles and Centre readiness, and the advisory actions, are
 registered by the backend (`src/modules/access/section-permissions.ts` in Milagros-Backend), not by `nav.ts`.
 `roles.ts` lists them in `SERVER_SAKUNA_SUBS` and `SERVER_ADVISORY_ACTIONS` so a role can name them.
 
-**Office assignments are separate.** The command queue and the advisory registry show only records of the offices
-assigned to the person (Access control › Permissions › Office assignments; the server's `command-office-access` and
-`alert-office-access` rows). A role gives no office: after giving an MDRRMO role, an administrator assigns the MDRRMO
-office there, until the backend gives it with the role.
+**Office assignments are separate.** The command queue, the advisory registry and the evacuee registry show only
+records of the offices assigned to the person (Access control › Permissions › Office assignments; the server's
+`command-office-access`, `alert-office-access` and `evacuation-office-access` rows). The backend gives the MDRRMO office
+with an MDRRMO role (BE-14 for advisories and Command & response, BE-22 for Evacuee monitoring); anywhere else an
+administrator assigns it there.
 
 In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LGU) hold these two roles.
 
@@ -126,14 +138,14 @@ when it works a service that office handles itself. See `docs/ACCESS_MODEL.md`.
 - A test checks that every role names only tabs, sub functions, items and actions that exist
   (`sweep.spec.ts`).
 
-## Where the code differs from this page (checked 8 November 2026; MDRRMO lines updated 17 November 2026)
+## Where the code differs from this page (checked 8 November 2026; MDRRMO lines updated 18 November 2026)
 
 Which office gets what is for the owner and the LGU to decide (PENDING.md item 13).
 
 - **The MDRRMO does not open "all of Sakuna".** With the proposal above, the MDRRMO head and staff open Incident
   reports, Hotlines, Evacuation centres, Advisories & alerts, Command & response, the Coordination directory, Centre
-  profiles and Centre readiness. Evacuee monitoring, Relief & logistics, Damage & needs, Reports & executive, Barangay
-  preparedness and Centre configuration are not in it.
+  profiles and Centre readiness, and (owner, 18 Nov 2026) Evacuee monitoring to read and print the roster. Relief &
+  logistics, Damage & needs, Reports & executive, Barangay preparedness and Centre configuration are not in it.
 - **Command & response in API builds.** The backend's list decides there. Until it re-vendors `roles.ts` with the
   proposal, only the Super Admin has Command & response, unless someone is given it under Access control › Permissions.
 - In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and

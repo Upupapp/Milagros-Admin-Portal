@@ -9,7 +9,7 @@ import { pageFor } from '../core/pages';
 import { RequestStore, appealDeadline } from '../core/request-store';
 import { DUPLICATE_PAIRS, ResidentStore, ageOf, isPast, parseBirthdate } from '../core/resident-store';
 import { SearchService } from '../core/search-service';
-import { ROLES, SERVER_ADVISORY_ACTIONS, SERVER_SAKUNA_SUBS, roleByKey } from '../core/roles';
+import { ROLES, SERVER_ADVISORY_ACTIONS, SERVER_EVACUEE_ACTIONS, SERVER_SAKUNA_SUBS, roleByKey } from '../core/roles';
 import { TAB_ITEMS, subSlug, tabByKey } from '../core/nav';
 import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
@@ -350,10 +350,10 @@ describe('roles by office and position (G34)', () => {
       for (const [key, g] of Object.entries(r.grant)) {
         const tab = tabByKey(key)!;
         expect(tab, r.key + ' ' + key).toBeTruthy();
-        // Sakuna also has the sub functions and actions the backend registers (SERVER_SAKUNA_SUBS, SERVER_ADVISORY_ACTIONS).
+        // Sakuna also has the sub functions and actions the backend registers (SERVER_SAKUNA_SUBS, SERVER_ADVISORY_ACTIONS, SERVER_EVACUEE_ACTIONS).
         const server = key === 'sakuna';
         const subs = [...tab.subs, ...(server ? Object.keys(SERVER_SAKUNA_SUBS).map((label) => ({ label, slug: subSlug(label) })) : [])];
-        const known = [...tab.actions, ...(server ? [...Object.values(SERVER_SAKUNA_SUBS).flat(), ...SERVER_ADVISORY_ACTIONS] : [])];
+        const known = [...tab.actions, ...(server ? [...Object.values(SERVER_SAKUNA_SUBS).flat(), ...SERVER_ADVISORY_ACTIONS, ...SERVER_EVACUEE_ACTIONS] : [])];
         expect(g.subs.length, r.key + ' ' + key).toBeGreaterThan(0);
         expect(g.subs.every((s) => subs.some((x) => x.slug === s)), r.key + ' ' + key + ' subs').toBe(true);
         const items = TAB_ITEMS[key] ? TAB_ITEMS[key].flatMap((x) => x.items) : subs.map((x) => x.label);
@@ -378,7 +378,7 @@ describe('roles by office and position (G34)', () => {
   // PROPOSED (17 Nov 2026, QA-04), awaiting the owner's approval: docs/ROLES.md. Revert the commit to drop it.
   it('gives the MDRRMO its own emergency work: the head decides and publishes, its staff prepare and process', () => {
     const head = roleByKey('mdrrmo')!.grant['sakuna'], staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
-    const opens = ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'coordination-directory', 'centre-profiles', 'centre-readiness'];
+    const opens = ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'evacuee-monitoring', 'coordination-directory', 'centre-profiles', 'centre-readiness'];
     expect(head.subs).toEqual(opens);
     expect(staff.subs).toEqual(opens);
     expect(head.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close']);
@@ -391,6 +391,9 @@ describe('roles by office and position (G34)', () => {
     expect(staff.items['Centre profiles']).toEqual(['View', 'Edit centre profiles', 'View centre private', 'View centre history', 'Import centre profiles']);
     expect(head.items['Centre readiness']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Centre readiness']]);
     expect(staff.items['Centre readiness']).toEqual(['View', 'View readiness private', 'Prepare centre readiness', 'Submit centre readiness', 'View readiness history']);
+    // Owner, 18 Nov 2026 (FE-29): both open the family registry and print the evacuee roster, and write nothing there.
+    expect(head.items['Evacuee monitoring']).toEqual(['View', 'View evacuee needs', 'Export reports']);
+    expect(staff.items['Evacuee monitoring']).toEqual(['View', 'View evacuee needs', 'Export reports']);
     // The rest of the office's access, and its scope, stay as they were.
     expect(head.items['Hotlines']).toEqual(['View', 'Respond', 'Publish']);
     expect(staff.items['Incident reports']).toEqual(['View', 'Respond']);
