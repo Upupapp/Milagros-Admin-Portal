@@ -18,12 +18,16 @@ export interface CanonicalAlert extends AlertRow{advisory_id:string;office_id:st
 export interface AlertCoverage{community_id:string;current:boolean;reason:string|null;known_registered_eligible:number;unresolved_registered:number|null;missing_phone:number;missing_device:number;muted_push:number;paused_push:number;provider_delivered:number|null;outreach_confirmed:boolean;}
 export interface AlertAudience{captured_at:string;fingerprint:string;current:boolean;complete_population:'unknown';known_registered_eligible:number;unresolved_registered:number;communities:AlertCoverage[];template_paused:boolean;source:string;provider:'unavailable';}
 export interface AlertOutreach extends AlertRow{advisory_id:string;advisory_version:number;community_id:string;office_id:string;content_revision:number;community_version:number;source:string;occurred_at:string;actor_user_id:string;acting_person_id:string;recorded_at:string;applicable:boolean;}
-export interface AlertBundle{advisory:CanonicalAlert;audience:AlertAudience;approval_current:boolean;outreach:AlertOutreach[];outreach_history_complete:boolean;provider:{state:'unavailable'|'sandbox';delivery_proven:false};server_time:string;}
+export interface AlertBundle{advisory:CanonicalAlert;audience:AlertAudience;approval_current:boolean;outreach:AlertOutreach[];outreach_history_complete:boolean;provider:{state:AlertProvider;delivery_proven:false};server_time:string;}
 export interface AlertTask extends AlertRow{advisory_id:string;office_id:string;community_id:string;content_revision:number;owner_person_id:string;finding:string;action:string;due_on:string;state:'open'|'completed';completion_source:string|null;actor_user_id:string;acting_person_id:string;recorded_at:string;}
 export interface AlertHistory extends AlertRow{advisory_id:string;action:string;reason:string;actor_user_id:string;acting_person_id:string;recorded_at:string;snapshot:CanonicalAlert;}
-export interface AlertDelivery extends AlertRow{advisory_id:string;office_id:string;content_revision:number;audience_fingerprint:string;user_id:string;channel:'push'|'sms';state:'queued'|'sending'|'provider_accepted'|'provider_delivered'|'failed'|'unknown'|'cancelled';provider:'sandbox';attempt_id:string;attempt_started_at:string;attempt_number:number;idempotency_key:string;requested_by_user_id:string;acting_person_id:string;provider_ref:string|null;accepted_at:string|null;delivered_at:string|null;error:string|null;retry_eligible:boolean;last_receipt_at:string|null;}
+export interface AlertDelivery extends AlertRow{advisory_id:string;office_id:string;content_revision:number;audience_fingerprint:string;user_id:string;channel:'push'|'sms';state:'queued'|'sending'|'provider_accepted'|'provider_delivered'|'failed'|'unknown'|'cancelled';provider:'sandbox'|SmsProvider;attempt_id:string;attempt_started_at:string;attempt_number:number;idempotency_key:string;requested_by_user_id:string;acting_person_id:string;provider_ref:string|null;accepted_at:string|null;delivered_at:string|null;error:string|null;retry_eligible:boolean;last_receipt_at:string|null;}
 export interface AlertKey{client_uuid:string;expected_version:number;}
-export interface AlertContext{offices:{id:string;name:string}[];barangays:{id:string;name:string}[];provider:'unavailable'|'sandbox';server_time:string;notice:string;}
+/** BE-17: the SMS providers send the SMS channel only; push then follows publication, not the send form. */
+export type SmsProvider='semaphore'|'firebase-twilio';
+export type AlertProvider='unavailable'|'sandbox'|SmsProvider;
+export const isSmsProvider=(p:string):p is SmsProvider=>p==='semaphore'||p==='firebase-twilio';
+export interface AlertContext{offices:{id:string;name:string}[];barangays:{id:string;name:string}[];provider:AlertProvider;server_time:string;notice:string;}
 export const emptyAlertContent=():AlertContent=>({office_id:'',title:'',authority:'',authority_source:'',level:'info',audience:'communities',community_ids:[],body:'',protective_action:'',assistance:'',assistance_source:'',source_url:null,issued_at:'',expires_at:'',push_text:'',sms_text:''});
 @Injectable({providedIn:'root'})
 export class AlertsApi{
@@ -55,4 +59,25 @@ export class AlertsApi{
  setMembership(userId:string,body:AlertKey&{community_id:string;provenance:AlertProvenance;active:boolean}){return this.client.put<AlertMembership>('/staff/alert-memberships/'+userId,body);}
  owner(personId:string,community_id:string,signal?:AbortSignal){return this.client.get<{person_id:string;display_name:string;office_id:string;community_id:string}>('/staff/alert-followup-owners/'+encodeURIComponent(personId),{query:{community_id},signal});}
  target(userId:string,community_id:string,signal?:AbortSignal){return this.client.get<{user_id:string;account_id:string;display_name:string;barangay_id:string;registered:true}>('/staff/alert-target-accounts/'+encodeURIComponent(userId),{query:{community_id},signal});}
+}
+
+/** Why a send left residents out (the server's `skipped` keys, BE-17), as one sentence, or '' when none were. */
+const SKIPPED:Record<string,string>={missing_phone:'no mobile number',invalid_phone:'mobile number is not a PH mobile',missing_device:'no phone registered for push',preference_suppressed:'advisories muted',template_paused:'push template paused',already_has_attempt:'already sent for this revision',current_target_unavailable:'no longer in the audience'};
+export function skippedNote(skipped:Record<string,number>|null|undefined):string{const rows=Object.entries(skipped??{}).filter(([,n])=>n>0).map(([k,n])=>`${SKIPPED[k]??k.replace(/_/g,' ')} (${n})`);return rows.length?'Not sent: '+rows.join(', ')+'.':'';}
+/** A delivery attempt's `error` in plain words (BE-17 provider and daily-cap codes); other server text is shown as it is. */
+const DELIVERY_ERRORS:Record<string,string>={
+ SMS_DAILY_CAP_REACHED:'Daily SMS limit reached; nothing was sent. It can be retried tomorrow while the advisory is current.',
+ SMS_NO_VALID_NUMBER:'Not sent: the resident has no valid PH mobile number on their profile.',
+ SEMAPHORE_AUTH_REJECTED:'Semaphore refused the API key; nothing was sent. The server settings need checking.',
+ SEMAPHORE_RATE_LIMITED:'Semaphore asked to slow down; nothing was sent. Retry in a minute.',
+ SEMAPHORE_MESSAGE_FAILED:'Semaphore marked the message failed or refunded; it was not delivered.',
+ SEMAPHORE_TEST_PREFIX:'Not sent: Semaphore drops texts that start with TEST. Reword the SMS text.',
+ SMS_ONLY:'Not sent: this provider sends text messages only.',
+ FIREBASE_SMS_WRITE_REFUSED:'Firebase refused the message; nothing was sent. The server\'s Firebase access needs checking.',
+ 'SEMAPHORE_REJECTED:sendername':'Semaphore refused the sender name; nothing was sent. The sender name must be registered with Semaphore.',
+};
+export function deliveryReason(error:string|null):string{
+ if(!error)return 'No failure recorded';if(DELIVERY_ERRORS[error])return DELIVERY_ERRORS[error];
+ if(error.startsWith('SEMAPHORE_REJECTED')){const fields=error.split(':')[1]?.split(',').map(f=>f==='message'?'text':f).join(', ');return `Semaphore refused the message${fields?' ('+fields+')':''}; nothing was sent.`;}
+ return error;
 }

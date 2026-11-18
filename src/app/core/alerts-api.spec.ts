@@ -1,7 +1,7 @@
 import {TestBed} from '@angular/core/testing';
 import {API_CONFIG} from './api-config';
 import {ApiClient,ApiError} from './api-client';
-import {AlertsApi,emptyAlertContent} from './alerts-api';
+import {AlertsApi,deliveryReason,emptyAlertContent,skippedNote} from './alerts-api';
 function setup(){TestBed.configureTestingModule({providers:[{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}}]});return TestBed.inject(AlertsApi);}
 describe('S04 canonical advisory transport',()=>{
  it('does not replay publication after a real signed-in 401',async()=>{
@@ -34,5 +34,16 @@ describe('S04 canonical advisory transport',()=>{
   const api=setup();let url='',body:unknown;vi.stubGlobal('fetch',async(u:string,init:RequestInit)=>{url=u;if(init.body)body=JSON.parse(init.body as string);return new Response('{}');});
   await api.list({state:'Approved',office_id:'office',cursor:'page2'});expect(new URL(url).searchParams.get('cursor')).toBe('page2');expect(new URL(url).searchParams.get('state')).toBe('Approved');
   await api.create({client_uuid:'key',content:{...emptyAlertContent(),audience:'municipality_public'}});expect(body).toMatchObject({content:{audience:'municipality_public',community_ids:[],source_url:null}});
+ });
+ it('explains Semaphore, daily-cap and skip reasons in plain words (BE-17)',()=>{
+  expect(deliveryReason(null)).toBe('No failure recorded');
+  expect(deliveryReason('SMS_DAILY_CAP_REACHED')).toContain('Daily SMS limit reached');
+  expect(deliveryReason('SEMAPHORE_REJECTED:sendername')).toContain('sender name');
+  expect(deliveryReason('SEMAPHORE_REJECTED:message,number')).toBe('Semaphore refused the message (text, number); nothing was sent.');
+  expect(deliveryReason('SEMAPHORE_REJECTED')).toBe('Semaphore refused the message; nothing was sent.');
+  expect(deliveryReason('FIREBASE_SMS_WRITE_REFUSED')).toContain('Firebase refused');
+  expect(deliveryReason('Provider outcome uncertain; await authenticated receipt/reconciliation')).toBe('Provider outcome uncertain; await authenticated receipt/reconciliation');
+  expect(skippedNote({missing_phone:2,invalid_phone:1})).toBe('Not sent: no mobile number (2), mobile number is not a PH mobile (1).');
+  expect(skippedNote({})).toBe('');expect(skippedNote({new_reason:1})).toBe('Not sent: new reason (1).');
  });
 });
