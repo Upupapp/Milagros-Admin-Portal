@@ -22,7 +22,9 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
  * Sakuna › Advisories & alerts › Audiences (FE-24, owner 18 Nov 2026). An audience is a group of residents an advisory
  * can go to ("Tawad creekside households"): the backend's advisory community and its memberships. Staff list them with
  * their member counts, create one, edit its name and check, archive or restore it, and add or remove residents of its
- * barangay. Removing asks first. Nothing is deleted: a removed resident's membership turns inactive, and an archived
+ * barangay. A resident can be in several audiences (FE-28, owner 18 Nov 2026): adding or removing changes this audience
+ * only, and a found resident's other audiences show as "Also in", for information. Removing asks first. Nothing is
+ * deleted: a removed resident's membership turns inactive, and an archived
  * audience stays listed under Archived. API builds read and write the server (`AlertsApi`); the sample-data build
  * keeps sample audiences in this browser (`SampleAudiences`).
  */
@@ -31,7 +33,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
   imports: [PageFrame, ListState, ConfirmDialog, Pager, RouterLink, Icon],
   template: `
     <a class="back" [routerLink]="backLink()"><app-icon name="back" [size]="16" />{{ backLabel() }}</a>
-    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to, such as the households along a creek. Only the residents listed in a group get an advisory sent to it." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
+    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to, such as the households along a creek. Only the residents listed in a group get an advisory sent to it. A resident can be in more than one group and gets each advisory once." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
     @if (!canManage()) {
       <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>
     } @else {
@@ -126,9 +128,9 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
                   @for (r of found.slice(0, 5); track r.user_id) {
                     <li>
                       <div class="who"><span class="t">{{ r.display_name }}</span><span class="muted small">{{ detail(r.purok, r.resident_no, r.account_status) }}</span>
-                        @if (r.membership?.active && r.membership!.community_id !== c.id) { <span class="muted small">In {{ r.membership!.community_name || 'another audience' }}. Adding moves them here.</span> }</div>
-                      @if (r.membership?.active && r.membership!.community_id === c.id) { <span class="muted small nowrap">In this audience</span> }
-                      @else { <button type="button" class="btn small" [disabled]="busy()" (click)="add(r)">{{ r.membership?.active ? 'Move here' : 'Add' }}</button> }
+                        @if (alsoIn(r, c); as other) { <span class="muted small">Also in: {{ other }}</span> }</div>
+                      @if (r.membership?.active) { <span class="muted small nowrap">In this audience</span> }
+                      @else { <button type="button" class="btn small" [disabled]="busy()" (click)="add(r)">Add</button> }
                     </li>
                   }
                 </ul>
@@ -144,7 +146,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     }
     @if (removing(); as m) {
       <app-confirm-dialog [title]="'Remove ' + m.display_name + '?'" confirmLabel="Remove" [danger]="true" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
-        <p>{{ m.display_name }} will no longer get advisories sent to {{ selected()?.name }}. You can add them again later.</p>
+        <p>{{ m.display_name }} will no longer be in {{ selected()?.name }}. Any other audiences they are in stay as they are. You can add them again later.</p>
       </app-confirm-dialog>
     }
     @if (archiving() && selected(); as c) {
@@ -251,6 +253,10 @@ export class AdvisoryAudiences {
   protected expired(c: AlertCommunity) { return Date.parse(c.provenance.expires_at) <= this.now(); }
   protected barangayName(id: string) { return this.ctx()?.barangays.find((b) => b.id === id)?.name ?? id; }
   protected detail(...parts: (string | null)[]) { return parts.filter(Boolean).join(' · '); }
+  /** The resident's other active audiences, by name ("another audience" outside your scope), or '' when none. */
+  protected alsoIn(r: AlertCandidate, c: AlertCommunity) {
+    return (r.memberships ?? []).filter((m) => m.active && m.community_id !== c.id).map((m) => m.community_name || 'another audience').join(', ');
+  }
 
   async load(): Promise<void> {
     const epoch = this.epoch, signal = this.controller?.signal;
@@ -435,7 +441,7 @@ export class AdvisoryAudiences {
     this.problem.set('');
     this.notice.set('');
     try {
-      await this.store.setMembership(userId, { client_uuid: crypto.randomUUID(), expected_version: version, community_id: c.id, provenance: this.provenance(c.provenance.source, c.provenance.expires_at), active });
+      await this.store.setMember(c.id, userId, { client_uuid: crypto.randomUUID(), expected_version: version, provenance: this.provenance(c.provenance.source, c.provenance.expires_at), active });
       if (epoch !== this.epoch) return;
       this.notice.set(done);
       await Promise.all([this.load(), this.loadMembers(), this.candidates() ? this.search() : Promise.resolve()]);

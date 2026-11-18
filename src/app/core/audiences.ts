@@ -9,8 +9,10 @@ import { ResidentStore } from './resident-store';
 
 /**
  * FE-24 (owner, 18 Nov 2026): Sakuna › Advisories & alerts › Audiences. An audience is the backend's advisory
- * community (`/staff/alert-communities`) and its members are memberships (`/staff/alert-memberships/:userId`): a
- * resident belongs to one audience at a time, and removing one sets the membership inactive (nothing is deleted).
+ * community (`/staff/alert-communities`) and its members are memberships (`/staff/alert-communities/:id/members/:userId`).
+ * BE-21/FE-28 (owner, 18 Nov 2026, "Allow overlapping groups"): a resident can be in several audiences; adding or
+ * removing them changes this audience only, and an advisory to several audiences reaches each resident once. Removing
+ * one sets that membership inactive (nothing is deleted).
  * The page talks to an {@link AudienceSource}: the server's `AlertsApi` in API builds, {@link SampleAudiences} in the
  * sample-data build.
  */
@@ -21,7 +23,7 @@ export interface AudienceSource {
   editCommunity(id: string, body: AlertKey & { data: AlertCommunityData }): Promise<AlertCommunity>;
   members(id: string, cursor?: string, signal?: AbortSignal): Promise<AlertPage<AlertMember> & { total: number }>;
   candidates(id: string, q: string, signal?: AbortSignal): Promise<{ items: AlertCandidate[] }>;
-  setMembership(userId: string, body: AlertKey & { community_id: string; provenance: AlertProvenance; active: boolean }): Promise<AlertMembership>;
+  setMember(communityId: string, userId: string, body: AlertKey & { provenance: AlertProvenance; active: boolean }): Promise<AlertMembership>;
 }
 
 /** The visible labels of the audience forms, by the paths the server names in a `VALIDATION_FAILED`. */
@@ -83,8 +85,9 @@ const DAY = 86400000;
 /**
  * Audiences in the sample-data build: the three exercise communities the sample composer already offers, plus any
  * made here, and memberships of the sample residents (`ResidentStore`). Saved in this browser (`persist.ts`), with the
- * server's rules: scope by barangay, one audience per resident, members from the audience's barangay, and a check that
- * is current and at most a year long.
+ * server's rules: scope by barangay, one membership per audience and resident (a resident may be in several audiences),
+ * members from the audience's barangay, and a check that is current and at most a year long. Memberships saved here
+ * before FE-28 (one per resident) are already in this shape.
  */
 @Injectable({ providedIn: 'root' })
 export class SampleAudiences implements AudienceSource {
@@ -166,18 +169,19 @@ export class SampleAudiences implements AudienceSource {
       .filter((r) => r.barangay === c.barangay_id && !r.blocked && (r.name.toLowerCase().includes(needle) || r.id.toLowerCase().includes(needle)))
       .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 20)
       .map((r): AlertCandidate => {
-        const m = s.members.find((x) => x.user_id === r.id);
-        const home = m ? s.communities.find((x) => x.id === m.community_id) : undefined;
-        return { user_id: r.id, display_name: r.name, purok: r.purok || null, resident_no: r.id, account_status: r.status, membership: m ? { community_id: m.community_id, community_name: home && this.inScope(home.barangay_id) ? home.name : null, version: m.version, active: m.active } : null };
+        const memberships = s.members.filter((x) => x.user_id === r.id).map((m) => {
+          const home = s.communities.find((x) => x.id === m.community_id);
+          return { community_id: m.community_id, community_name: home && this.inScope(home.barangay_id) ? home.name : null, version: m.version, active: m.active };
+        });
+        return { user_id: r.id, display_name: r.name, purok: r.purok || null, resident_no: r.id, account_status: r.status, membership: memberships.find((m) => m.community_id === c.id) ?? null, memberships };
       });
     return { items };
   }
-  async setMembership(userId: string, body: AlertKey & { community_id: string; provenance: AlertProvenance; active: boolean }): Promise<AlertMembership> {
+  async setMember(communityId: string, userId: string, body: AlertKey & { provenance: AlertProvenance; active: boolean }): Promise<AlertMembership> {
     this.allowed();
-    const c = this.community(body.community_id);
+    const c = this.community(communityId);
     const s = this.state();
-    const old = s.members.find((m) => m.user_id === userId);
-    if (old) this.community(old.community_id);
+    const old = s.members.find((m) => m.community_id === c.id && m.user_id === userId);
     if ((old?.version ?? 0) !== body.expected_version) throw new ApiError(409, 'VERSION_CONFLICT', 'This resident\'s audience changed. Reload and try again.');
     if (!body.provenance.source.trim()) throw invalid('/provenance/source', 'Targeting source is required');
     this.check(body.provenance);
@@ -185,7 +189,7 @@ export class SampleAudiences implements AudienceSource {
     if (!r || (body.active && (r.blocked || r.barangay !== c.barangay_id || !c.active))) throw new ApiError(400, 'INVALID_COMMUNITY_MEMBER', "Choose an active resident account in this community's barangay.");
     const at = new Date().toISOString();
     const next: SampleMember = { id: old?.id ?? 'sample-' + body.client_uuid, user_id: userId, community_id: c.id, version: (old?.version ?? 0) + 1, active: body.active, checked_at: body.provenance.checked_at, expires_at: body.provenance.expires_at, created_at: old?.created_at ?? at, updated_at: at };
-    this.set({ ...s, members: [...s.members.filter((m) => m.user_id !== userId), next] });
+    this.set({ ...s, members: [...s.members.filter((m) => m !== old), next] });
     return { id: next.id, version: next.version, created_at: next.created_at, updated_at: next.updated_at, user_id: userId, community_id: c.id, provenance: { source: body.provenance.source, checked_at: next.checked_at, expires_at: next.expires_at }, active: next.active, account_fingerprint: '' };
   }
 }

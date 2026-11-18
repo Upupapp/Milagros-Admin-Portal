@@ -7,8 +7,14 @@ export interface AlertCommunityData{office_id:string;barangay_id:string;name:str
 export interface AlertCommunity extends AlertRow,AlertCommunityData{/** BE-16: active memberships (on the list only). */member_count?:number;}
 /** BE-16 `GET /staff/alert-communities/:id/members`: one resident in an audience, without contacts. */
 export interface AlertMember{user_id:string;membership_id:string;version:number;display_name:string;purok:string|null;resident_no:string;current:boolean;checked_at:string;expires_at:string;}
-/** BE-16 `GET /staff/alert-communities/:id/candidates`: a resident of the audience's barangay, with the one membership they hold. */
-export interface AlertCandidate{user_id:string;display_name:string;purok:string|null;resident_no:string;account_status:string;membership:{community_id:string;community_name:string|null;version:number;active:boolean}|null;}
+/** One of a resident's audience memberships as the candidate search gives it; `community_name` is null outside your scope. */
+export interface AlertCandidateMembership{community_id:string;community_name:string|null;version:number;active:boolean;}
+/**
+ * BE-16/BE-21 `GET /staff/alert-communities/:id/candidates`: a resident of the audience's barangay. A resident can be in
+ * several audiences (owner, 18 Nov 2026): `membership` is the one of THIS audience (null when never in it, so version 0)
+ * and `memberships` every one they hold, this one included.
+ */
+export interface AlertCandidate{user_id:string;display_name:string;purok:string|null;resident_no:string;account_status:string;membership:AlertCandidateMembership|null;memberships:AlertCandidateMembership[];}
 export interface AlertMembership extends AlertRow{user_id:string;community_id:string;provenance:AlertProvenance;active:boolean;account_fingerprint:string;}
 export interface AlertContent{office_id:string;title:string;authority:string;authority_source:string;level:'info'|'warning'|'danger';audience:'communities'|'municipality_public';community_ids:string[];body:string;protective_action:string;assistance:string;assistance_source:string;source_url:string|null;issued_at:string;expires_at:string;push_text:string;sms_text:string;}
 export interface AlertChecks{audience:true;action:true;equivalence:true;}
@@ -55,8 +61,9 @@ export class AlertsApi{
  editCommunity(id:string,body:AlertKey&{data:AlertCommunityData}){return this.client.patch<AlertCommunity>('/staff/alert-communities/'+id,body);}
  members(id:string,cursor?:string,signal?:AbortSignal){return this.client.get<AlertPage<AlertMember>&{total:number}>('/staff/alert-communities/'+id+'/members',{query:{cursor,limit:50},signal});}
  candidates(id:string,q:string,signal?:AbortSignal){return this.client.get<{items:AlertCandidate[]}>('/staff/alert-communities/'+id+'/candidates',{query:{q},signal});}
- membership(userId:string,signal?:AbortSignal){return this.client.get<AlertMembership>('/staff/alert-memberships/'+userId,{signal});}
- setMembership(userId:string,body:AlertKey&{community_id:string;provenance:AlertProvenance;active:boolean}){return this.client.put<AlertMembership>('/staff/alert-memberships/'+userId,body);}
+ /** BE-21: one resident's membership of one audience; their other audiences are not touched. `expected_version` is 0 for a new one. */
+ member(communityId:string,userId:string,signal?:AbortSignal){return this.client.get<AlertMembership>('/staff/alert-communities/'+communityId+'/members/'+userId,{signal});}
+ setMember(communityId:string,userId:string,body:AlertKey&{provenance:AlertProvenance;active:boolean}){return this.client.put<AlertMembership>('/staff/alert-communities/'+communityId+'/members/'+userId,body);}
  owner(personId:string,community_id:string,signal?:AbortSignal){return this.client.get<{person_id:string;display_name:string;office_id:string;community_id:string}>('/staff/alert-followup-owners/'+encodeURIComponent(personId),{query:{community_id},signal});}
  target(userId:string,community_id:string,signal?:AbortSignal){return this.client.get<{user_id:string;account_id:string;display_name:string;barangay_id:string;registered:true}>('/staff/alert-target-accounts/'+encodeURIComponent(userId),{query:{community_id},signal});}
 }
