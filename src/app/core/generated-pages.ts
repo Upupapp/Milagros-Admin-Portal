@@ -307,7 +307,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     title: "Recent activity", hint: "",
     cols: [{ head: "Who", key: "name", type: "name" }, { head: "What changed", key: "what", type: "text" }, { head: "Tab", key: "tab", type: "muted" }, { head: "When", key: "when", type: "muted" }],
     hasPct: false,
-    rows: [['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42'], ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '09:15'], ['MCR Staff 1', 'Moved DOK-1171 Live Birth copy to Mark to Release', 'Dokyu', '08:58'], ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0005 Medical emergency', 'Sakuna', '08:20'], ['Brgy. Tawad Staff 1', 'Verified 6 residents', 'Residents', 'Yesterday'], ['Super Admin', 'Invited Brgy. Bangad Staff 2', 'Access control', 'Yesterday']],
+    rows: [['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42'], ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '09:15'], ['MSWDO Staff 1', 'Moved DOK-1171 Live Birth copy to Mark to Release', 'Dokyu', '08:58'], ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0005 Medical emergency', 'Sakuna', '08:20'], ['Brgy. Tawad Staff 1', 'Verified 6 residents', 'Residents', 'Yesterday'], ['Super Admin', 'Invited Brgy. Bangad Staff 2', 'Access control', 'Yesterday']],
     note: "", action: "Export log", rowAction: "",
   },
   {

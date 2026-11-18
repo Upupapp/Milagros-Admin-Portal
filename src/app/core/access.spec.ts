@@ -29,14 +29,15 @@ describe('access model', () => {
     expect(can(p, 'tulong', 'Medical AICS', 'Approve')).toBe(true);
     expect(can(p, 'tulong', 'Medical AICS', 'Release')).toBe(false);
     expect(can(p, 'tulong', 'Food AICS', 'View')).toBe(false);
-    // FE-19 (owner, 17 Nov 2026): MSWDO staff process the two certified copies; the head approves.
+    // FE-19 (owner, 17 Nov 2026): MSWDO staff process the two certified copies. FE-26 (owner, 18 Nov 2026): for now
+    // anyone in the MSWDO approves them too (head only later, PENDING.md).
     expect(can(p, 'dokyu', 'Live Birth copy', 'Process')).toBe(true);
     expect(can(p, 'dokyu', 'Death Certificate copy', 'Release')).toBe(true);
-    expect(can(p, 'dokyu', 'Death Certificate copy', 'Approve')).toBe(false);
+    expect(can(p, 'dokyu', 'Death Certificate copy', 'Approve')).toBe(true);
     expect(can(p, 'dokyu', 'Indigency', 'View')).toBe(false);
   });
 
-  it('FE-19: the MSWDO roles work the two Dokyu certified copies; the head approves, staff do not', () => {
+  it('FE-19: the MSWDO roles work the two Dokyu certified copies; FE-26: for now head and staff approve', () => {
     const copies = ['Live Birth copy', 'Death Certificate copy'];
     const head = roleByKey('mswdo')!.grant['dokyu'];
     const staff = roleByKey('mswdo-staff')!.grant['dokyu'];
@@ -44,7 +45,8 @@ describe('access model', () => {
     expect(head.subs).toEqual(['request-queue', 'release-and-pickup']);
     for (const item of copies) {
       expect(head.items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
-      expect(staff.items[item], item).toEqual(['View', 'Process', 'Release']);
+      // FE-26 (owner, 18 Nov 2026): "anyone can approve for now, but it should be head only later" (PENDING.md).
+      expect(staff.items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
       // The Civil Registrar stays the issuing office and keeps them.
       expect(roleByKey('civil-registrar')!.grant['dokyu'].items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
     }
@@ -70,6 +72,23 @@ describe('access model', () => {
     expect(can(head, 'sakuna', 'Advisories & alerts', 'Approve advisory')).toBe(true);
     expect(can(staff, 'sakuna', 'Advisories & alerts', 'Approve advisory')).toBe(false);
     expect(can(staff, 'sakuna', 'Advisories & alerts', 'Edit advisory')).toBe(true);
+  });
+
+  it('FE-26 (owner, 18 Nov 2026): the MIO, head and staff, replies to and closes problem reports; MSWDO staff approve for now', () => {
+    for (const key of ['information', 'information-staff']) {
+      const g = roleByKey(key)!.grant['support'];
+      expect(g.subs, key).toEqual(['problem-reports', 'help-and-faq']);
+      expect(g.items['Problem reports'], key).toEqual(['View', 'Reply', 'Close']);
+      // Close is a problem-report action only: Help & FAQ keeps View and Reply.
+      expect(g.items['Help & FAQ'], key).toEqual(['View', 'Reply']);
+    }
+    // The MIO staff still do not publish.
+    expect(roleByKey('information-staff')!.grant['balita'].items['Balita posts']).toEqual(['View', 'Write']);
+    // MSWDO staff approve and reject Tulong and Dokyu; nothing else changes for them, and other offices' staff still do not.
+    const mswdo = roleByKey('mswdo-staff')!.grant;
+    for (const tab of ['tulong', 'dokyu']) for (const [item, actions] of Object.entries(mswdo[tab].items)) expect(actions, item).toEqual(['View', 'Process', 'Approve', 'Release']);
+    expect(roleByKey('civil-registrar-staff')!.grant['dokyu'].items['Live Birth copy']).toEqual(['View', 'Process', 'Release']);
+    expect(roleByKey('pdao-staff')!.grant['tulong'].items['PWD Registration']).toEqual(['View', 'Process', 'Release']);
   });
 
   it('limits a barangay-scoped person to their barangays, except on LGU-only tabs', () => {

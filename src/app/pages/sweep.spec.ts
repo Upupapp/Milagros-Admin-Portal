@@ -367,8 +367,10 @@ describe('roles by office and position (G34)', () => {
         if (!TAB_ITEMS[key]) expect(Object.keys(g.items).sort()).toEqual(subs.filter((x) => g.subs.includes(x.slug)).map((x) => x.label).sort());
       }
     }
-    // The staff of an office never decide: no Approve, Refund or Publish.
-    expect(Object.values(roleByKey('mswdo-staff')!.grant['tulong'].items).every((a) => !a.includes('Approve') && a.includes('Process'))).toBe(true);
+    // The staff of an office never decide: no Approve, Refund or Publish. FE-26 (owner, 18 Nov 2026): MSWDO staff are the
+    // one exception for now (head only later, PENDING.md); the PDAO's staff show the rule.
+    expect(Object.values(roleByKey('pdao-staff')!.grant['tulong'].items).every((a) => !a.includes('Approve') && a.includes('Process'))).toBe(true);
+    expect(Object.values(roleByKey('mswdo-staff')!.grant['tulong'].items).every((a) => a.includes('Approve') && a.includes('Process'))).toBe(true);
     expect(roleByKey('mswdo')!.grant['tulong'].items['Medical AICS']).toContain('Approve');
     expect(roleByKey('punong-barangay')!.scope).toBe('barangay');
   });

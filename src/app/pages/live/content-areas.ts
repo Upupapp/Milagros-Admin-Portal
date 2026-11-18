@@ -43,6 +43,8 @@ export interface Action {
   /** Fetched when the dialog opens; `confirm` then gets the answer (null while loading or when it failed). */
   preview?: { path: string; query: (x: ContentItem) => Record<string, string> };
   confirmWith?: (x: ContentItem, data: Record<string, unknown>) => string;
+  /** Left out, rather than shown locked, for someone without `need` (FE-26: Close on a problem report). */
+  hideLocked?: boolean;
 }
 
 export interface Column {

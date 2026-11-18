@@ -465,7 +465,7 @@ export class LiveContentBoard {
     return !!this.area.fields && !!this.area.editNeed && this.may(this.area.editNeed) && (this.area.editable?.(x) ?? true);
   }
   protected actionsFor(x: ContentItem) {
-    return this.area.actions.filter((a) => a.when(x));
+    return this.area.actions.filter((a) => a.when(x) && (!a.hideLocked || this.allowed(a)));
   }
   protected allowed(a: Action) {
     return this.may(a.need);

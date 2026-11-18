@@ -30,7 +30,8 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
   MDRRMO all of Sakuna, the PESO the livelihood programs, the PDAO the PWD registration, the barangay its six
   barangay documents and its own residents.
 - **The head of an office decides; its staff do the work up to the decision.** A staff role is the head's role
-  without Approve, Refund, Publish, Grant, Revoke, Suspend, Issue and Close.
+  without Approve, Refund, Publish, Grant, Revoke, Suspend, Issue and Close, except where an owner ruling lets the
+  staff keep one (`staffKeeps` in `roles.ts`; see "Owner rulings of 18 November 2026" below).
 - A barangay role sees only its own barangay. It keeps the barangays the person already had, and otherwise
   starts with none, to be chosen under Permissions.
 - The Municipal Administrator sees every tab and manages access. The Mayor sees every tab, view only.
@@ -51,14 +52,30 @@ Owner decisions of 17 November 2026:
 
 In `roles.ts` the MSWDO roles open Dokyu › Request queue and Release & pickup with these two items added beside the
 Senior Citizen ID: the Municipal Social Welfare and Development Officer holds View, Process, Approve and Release; MSWDO
-staff hold View, Process and Release (no Approve, as in Tulong, where the head approves). The Civil Registrar roles keep
+staff hold View, Process and Release (no Approve, as in Tulong, where the head approves). Since 18 November 2026
+MSWDO staff approve too, for now (below). The Civil Registrar roles keep
 every civil registry item, these two included. The backend's built-in roles give the same (BE-12). Because the chat
 follows the request's item, MSWDO staff answer these requests' chats and can change the Civil Registrar's quick replies,
 under the rule below.
 
-In the sample-data build, MSWDO Staff 2 holds View, Process and Release on the two items (Tawad and Bacolod), and a
+In the sample-data build, MSWDO Staff 2 holds View, Process, Approve (since 18 Nov 2026) and Release on the two items (Tawad and Bacolod), and a
 sample MSWDO Head (the whole LGU) holds the head's role, Approve included. Every sample Dokyu request, payment, pickup,
 chat and work-queue row is for one of the two services.
+
+## Owner rulings of 18 November 2026 (FE-26)
+
+1. **Problem reports: the MIO closes them.** Support › Problem reports, filed from the app's Report a Problem. The
+   Municipal Information Officer (`information`) and its staff (`information-staff`, "Content editor") hold View, Reply
+   and Close on Problem reports; Help & FAQ stays View and Reply. Closing needs a short closing note, which the
+   resident sees in the app (Help & Support › My reports) and gets as a notice; the server closes a report only after a
+   reply. The Super Admin keeps it. There is no reopen: the backend has none, and the ruling did not ask for one.
+2. **MSWDO approvals: anyone in the MSWDO, for now.** "Anyone can approve for now, but it should be head only later."
+   MSWDO staff (`mswdo-staff`) keep Approve on every Tulong item and on the Dokyu items the MSWDO works (Senior Citizen
+   ID and the two certified copies), so they can Approve and Reject as well as Flag a requirement, Mark to release and
+   Release, which they already could. Becoming head only later is open item 16 in `PENDING.md`.
+
+Both are in `roles.ts` (`staffKeeps`; `MSWDO_STAFF_KEEPS`), and the backend brings people who already hold these
+roles up to them once (Milagros-Backend `role-rulings.ts`).
 
 ## MDRRMO: incident response and advisories (proposed 17 Nov 2026, awaiting the owner's approval)
 

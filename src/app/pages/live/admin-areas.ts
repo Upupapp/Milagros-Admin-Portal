@@ -238,11 +238,14 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Screen', keys: ['screen'], value: (x) => orNot(x['screen']) },
       { label: 'App version', keys: ['app_version'], value: (x) => orNot(x['app_version']) },
       { label: 'Replies', keys: ['replies'], value: (x) => (Array.isArray(x['replies']) ? (x['replies'] as Record<string, unknown>[]).map((r) => s(r['text']) + (r['by'] ? ' (' + s(r['by']) + ')' : '')).join(' · ') : '') || 'None yet' },
+      { label: 'Closing note', keys: ['closing_note', 'closed_by'], value: (x) => (x['closing_note'] ? s(x['closing_note']) + (x['closed_by'] ? ' (' + s(x['closed_by']) + ')' : '') : x['status'] === 'Closed' ? 'None' : 'Not closed') },
     ],
     createNeed: null,
     actions: [
       { verb: 'reply', label: 'Reply', need: 'Reply', primary: () => true, when: (x) => x.status !== 'Closed', done: 'Reply sent. The resident sees it in the app.', ask: [{ key: 'text', label: 'Reply to the resident', type: 'textarea', required: true, min: 10, max: 2000 }], body: (_x, v) => ({ text: s(v['text']).trim() }) },
-      { verb: 'close', label: 'Close', need: 'Close', when: (x) => x.status !== 'Closed', done: 'The report is closed.', confirm: 'Close this report? The resident sees it as closed.' },
+      // FE-26 (owner, 18 Nov 2026): the MIO, head and staff, closes a report it handled (the Super Admin too). The server
+      // closes only a replied report, so the button shows only then, and only to someone who holds Close.
+      { verb: 'close', label: 'Close', need: 'Close', hideLocked: true, when: (x) => x.status === 'Replied', done: 'The report is closed. The resident sees your note in the app.', confirm: 'Close this report? The resident sees it as closed, with your note.', ask: [{ key: 'note', label: 'Closing note for the resident', type: 'textarea', required: true, min: 5, max: 500 }], body: (_x, v) => ({ note: s(v['note']).trim() }) },
     ],
     empty: 'No problem reports. Reports residents send from the app show up here.',
   },
