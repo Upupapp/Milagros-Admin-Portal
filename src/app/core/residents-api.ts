@@ -26,6 +26,8 @@ export interface ResidentRow {
   sex: string | null;
   civilStatus: string | null;
   mobile: string | null;
+  /** FE-30 (BE-23): `verified` (the resident proved it with a code in the app), `staff` (entered by staff), or null. */
+  mobileSource?: 'verified' | 'staff' | null;
   email: string | null;
   occupation: string | null;
   education: string | null;
@@ -337,6 +339,18 @@ export function ageFrom(birthdate: string | null | undefined, now = new Date()):
 }
 
 /** Pill tone for a resident or verification status. */
+/** FE-30: how a resident's mobile number reached the LGU, as the record shows it ('' when there is no number). */
+export function mobileSourceLabel(r: Pick<ResidentRow, 'mobile' | 'mobileSource'>): string {
+  if (!r.mobile) return '';
+  return r.mobileSource === 'verified' ? 'Verified' : r.mobileSource === 'staff' ? 'Entered by staff' : 'Unverified';
+}
+
+/** FE-30: `0919 000 9077`, `+63 919 000 9077` → `09190009077`, as the server stores it; null if not a PH mobile. */
+export function phMobile(input: string): string | null {
+  const m = /^(?:\+?63|0)?(9\d{9})$/.exec(input.replace(/[\s\-().]/g, ''));
+  return m ? '0' + m[1] : null;
+}
+
 export function statusTone(s: string): string {
   if (/^(Verified|Approved|Settled)/i.test(s)) return 'green';
   if (/^(Rejected|Revoked|Blocked)/i.test(s)) return 'rose';

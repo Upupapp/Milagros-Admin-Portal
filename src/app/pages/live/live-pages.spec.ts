@@ -110,7 +110,7 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Correct details'));
     click('Correct details');
     db.details[NICANOR].version = 7; // another staff member saved meanwhile
-    db.details[NICANOR].mobile = '09999999999';
+    db.details[NICANOR].email = 'their.change@example.com'; // FE-30: the mobile has its own form now
     const occ = body.querySelector<HTMLInputElement>('input[name=occupation]')!;
     occ.value = 'Farmer';
     occ.dispatchEvent(new Event('input'));
@@ -118,7 +118,7 @@ describe('residents from the server (API mode, A2)', () => {
     click('Save corrections');
     await settle(() => !!body.querySelector('form [role=alert]'));
     expect(text()).toContain('The form now has their changes, with yours kept.');
-    expect(body.querySelector<HTMLInputElement>('input[type=tel]')!.value).toBe('09999999999');
+    expect(body.querySelector<HTMLInputElement>('input[type=email]')!.value).toBe('their.change@example.com');
     expect(body.querySelector<HTMLInputElement>('input[name=occupation]')!.value).toBe('Farmer');
     // Saving again goes through with the new version.
     click('Save corrections');

@@ -3,19 +3,22 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
-import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, ResidentDetail, ResidentPatch, ResidentsApi, SEX, historyLabel, manilaDate, statusTone } from '../../core/residents-api';
+import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, ResidentDetail, ResidentPatch, ResidentsApi, SEX, historyLabel, manilaDate, mobileSourceLabel, phMobile, statusTone } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
+import { ConfirmDialog } from './live-bits';
 
-type Mode = 'view' | 'correct' | 'transfer' | 'revoke';
+type Mode = 'view' | 'correct' | 'mobile' | 'transfer' | 'revoke';
+/** FE-30: the mobile number form names its one field when the server refuses it. */
+const MOBILE_LABELS: FieldLabels = { '/mobile': 'Mobile number' };
 type Form = Omit<ResidentPatch, 'expected_version'>;
 
 /** One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows. */
 @Component({
   selector: 'app-live-resident-page',
-  imports: [RouterLink, NotHere, Icon],
+  imports: [RouterLink, NotHere, Icon, ConfirmDialog],
   template: `
     @if (missing()) {
       <app-not-here what="resident" [why]="missing()" to="/residents/resident-registry" label="Back to the registry" />
@@ -43,6 +46,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
           @if (mode() === 'view') {
             <div class="wrap" style="gap: var(--s-2)">
               @if (canEdit()) { <button type="button" class="btn" (click)="start('correct')">Correct details</button> }
+              @if (canEdit()) { <button type="button" class="btn" (click)="start('mobile')">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</button> }
               @if (canTransfer()) { <button type="button" class="btn" (click)="start('transfer')">Move to another barangay</button> }
               @if (canRevoke()) { <button type="button" class="btn danger" (click)="start('revoke')">Revoke verification</button> }
               @if (verification(); as v) { <a class="btn" [routerLink]="['/residents/verification', v.id]">{{ v.can_review && canVerify() ? 'Review the verification' : 'Open the verification' }}</a> }
@@ -61,7 +65,6 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
                 <label class="field">Birth date<input type="date" [value]="f().birthdate ?? ''" (input)="set('birthdate', $any($event.target).value || null)" /></label>
                 <label class="field">Sex<select (change)="set('sex', $any($event.target).value || null)"><option value="">Not given</option>@for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ o }}</option> }</select></label>
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value || null)"><option value="">Not given</option>@for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
-                <label class="field">Mobile (contact)<input type="tel" [value]="f().mobile ?? ''" (input)="set('mobile', $any($event.target).value || null)" /></label>
                 <label class="field">Email (contact)<input type="email" [value]="f().email ?? ''" (input)="set('email', $any($event.target).value || null)" /></label>
                 <label class="field">Occupation<input name="occupation" [value]="f().occupation ?? ''" (input)="set('occupation', $any($event.target).value || null)" /></label>
                 <label class="field">Education<select (change)="set('education', $any($event.target).value || null)"><option value="">Not given</option>@for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ o }}</option> }</select></label>
@@ -74,6 +77,22 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !changed()">{{ busy() ? 'Saving…' : 'Save corrections' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
             </form>
+          }
+          @case ('mobile') {
+            <form class="card stack" style="gap: var(--s-3)" (submit)="askMobile($event)" aria-labelledby="m-h">
+              <h2 id="m-h">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</h2>
+              <p class="muted">For a resident who gives their number at the hall. A number you enter shows as Entered by staff, not verified. Advisory SMS goes to it. Residents verify their own number in the app.</p>
+              @if (p.mobile && p.mobileSource === 'verified') { <p class="note warn">{{ p.name }} verified {{ p.mobile }} in the app. A new number replaces it and is not verified.</p> }
+              <label class="field">Mobile number<input type="tel" name="mobile" inputmode="tel" autocomplete="off" placeholder="09XX XXX XXXX" [value]="mobile()" (input)="mobile.set($any($event.target).value)" /></label>
+              @if (mobile().trim() && !newMobile()) { <p class="muted" role="status">Use a PH mobile number: 09XX XXX XXXX or +63 9XX XXX XXXX.</p> }
+              @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
+              <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !newMobile() || newMobile() === p.mobile">Save number</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+            </form>
+            @if (confirming()) {
+              <app-confirm-dialog title="Save this mobile number?" confirmLabel="Save number" [busy]="busy()" (confirm)="saveMobile()" (cancel)="confirming.set(false)">
+                <p>{{ newMobile() }} becomes {{ p.name }}'s mobile number, marked Entered by staff. Advisory SMS goes to it.</p>
+              </app-confirm-dialog>
+            }
           }
           @case ('transfer') {
             <form class="card stack" style="gap: var(--s-3)" (submit)="saveTransfer($event)" aria-labelledby="t-h">
@@ -104,7 +123,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             <div><dt>Birth date</dt><dd>{{ date(p.birthdate) || 'Not given' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
             <div><dt>Sex</dt><dd>{{ p.sex || 'Not given' }}</dd></div>
             <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not given' }}</dd></div>
-            <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not given' }}</dd></div>
+            <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not given' }}@if (mobileLabel(); as ml) {{{ ' ' }}<span class="pill" [class]="'pill tone-' + mobileTone()" style="margin-left: var(--s-1)">{{ ml }}</span> }</dd></div>
             <div><dt>Email</dt><dd>{{ p.email || 'Not given' }}</dd></div>
             <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not given' }}</dd></div>
             <div><dt>Education</dt><dd>{{ p.education || 'Not given' }}</dd></div>
@@ -140,6 +159,12 @@ export class LiveResidentPage {
   protected readonly to = signal('');
   protected readonly why = signal('');
   protected readonly busy = signal(false);
+  /** FE-30: the number typed in Add/Change mobile number, and whether its confirmation is open. */
+  protected readonly mobile = signal('');
+  protected readonly confirming = signal(false);
+  protected readonly newMobile = computed(() => phMobile(this.mobile()));
+  protected readonly mobileLabel = computed(() => { const p = this.r(); return p ? mobileSourceLabel(p) : ''; });
+  protected readonly mobileTone = computed(() => this.mobileLabel() === 'Entered by staff' ? 'blue' : statusTone(this.mobileLabel()));
   protected readonly failed = signal('');
   protected readonly saved = signal('');
   protected readonly sexes = SEX;
@@ -183,7 +208,7 @@ export class LiveResidentPage {
   async load() {
     const read = ++this.readSequence, id = this.id(), actor = this.access.signedIn(), person = this.access.current();
     const current = () => !this.destroyed && read === this.readSequence && id === this.id() && actor === this.access.signedIn() && person === this.access.current() && canOpenSub(person, 'residents', 'resident-registry');
-    this.r.set(null); this.verification.set(null); this.mode.set('view'); this.f.set({}); this.why.set(''); this.to.set(''); this.failed.set(''); this.saved.set('');
+    this.r.set(null); this.verification.set(null); this.mode.set('view'); this.f.set({}); this.why.set(''); this.to.set(''); this.failed.set(''); this.saved.set(''); this.mobile.set(''); this.confirming.set(false);
     this.error.set(''); this.missing.set('');
     if (!actor || !canOpenSub(person, 'residents', 'resident-registry')) { this.missing.set('Your current access does not include the resident registry.'); return; }
     try {
@@ -219,7 +244,10 @@ export class LiveResidentPage {
     this.failed.set('');
     this.why.set('');
     this.to.set('');
-    this.f.set({ birthdate: p.birthdate, sex: p.sex as Form['sex'], civilStatus: p.civilStatus, mobile: p.mobile, email: p.email, occupation: p.occupation, education: p.education, purok: p.purok, address: p.address, classes: [...p.classes] });
+    this.mobile.set(p.mobile ?? '');
+    this.confirming.set(false);
+    // FE-30: the mobile number has its own form (Add/Change mobile number), so Correct details never sends it.
+    this.f.set({ birthdate: p.birthdate, sex: p.sex as Form['sex'], civilStatus: p.civilStatus, email: p.email, occupation: p.occupation, education: p.education, purok: p.purok, address: p.address, classes: [...p.classes] });
     this.mode.set(mode);
   }
   protected cancel() {
@@ -257,6 +285,23 @@ export class LiveResidentPage {
       return 'Saved. Changed: ' + Object.keys(changes).join(', ') + '.';
     });
   }
+  /** FE-30: Save number asks first; the confirmation says the number is marked Entered by staff. */
+  protected askMobile(e: Event) {
+    e.preventDefault();
+    const n = this.newMobile();
+    if (!n || n === this.r()?.mobile || this.busy()) return;
+    this.failed.set('');
+    this.confirming.set(true);
+  }
+  protected async saveMobile() {
+    const n = this.newMobile();
+    if (!n) return;
+    await this.run(async () => {
+      const saved = await this.api.correct(this.id(), { mobile: n, expected_version: this.r()!.version });
+      this.r.update((r) => ({ ...r!, ...saved, history: saved.history ?? r!.history }));
+      return 'Saved. Mobile number ' + n + ', entered by staff.';
+    }, MOBILE_LABELS);
+  }
   protected async saveTransfer(e: Event) {
     e.preventDefault();
     await this.run(async () => {
@@ -274,7 +319,7 @@ export class LiveResidentPage {
     });
   }
 
-  private async run(work: () => Promise<string>) {
+  private async run(work: () => Promise<string>, labels?: FieldLabels) {
     if (this.busy()) return;
     this.busy.set(true);
     this.failed.set('');
@@ -291,10 +336,16 @@ export class LiveResidentPage {
           this.start('correct');
           this.f.update((f) => ({ ...f, ...mine }));
           this.failed.set(describeError(e) + ' The form now has their changes, with yours kept. Check it and save again.');
+        } else if (this.mode() === 'mobile') {
+          const typed = this.mobile();
+          await this.load();
+          if (this.r()) { this.start('mobile'); this.mobile.set(typed); }
+          this.failed.set(describeError(e) + ' The latest details are loaded. Check the number and save again.');
         } else this.failed.set(describeError(e) + ' The latest details are loaded.');
-      } else this.failed.set(describeError(e));
+      } else this.failed.set(describeError(e, labels));
     } finally {
       this.busy.set(false);
+      this.confirming.set(false);
     }
   }
   protected initialsOf = initials;
