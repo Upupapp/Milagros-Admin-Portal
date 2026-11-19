@@ -12,7 +12,10 @@ import { initials } from '../core/ui';
   template: `
     <div class="page">
       <section class="brand">
-        <!-- No original photo behind the brand panel (Paul's rule); the GPT-made hero goes here later. -->
+        <!-- The owner's hillside photo (19 Nov 2026), upscaled with Real-ESRGAN, under the brand green. Decorative: no caption, no place named. -->
+        <img class="photo" src="img/signin-hills.webp" srcset="img/signin-hills-1000.webp 1000w, img/signin-hills.webp 1800w"
+             sizes="(max-width: 760px) 100vw, 60vw" alt="" decoding="async" fetchpriority="high" />
+        <div class="tint"></div>
         <svg class="rings" viewBox="0 0 600 900" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
           <circle class="halo" cx="600" cy="0" r="420" />
           <circle class="halo" cx="600" cy="0" r="260" />
@@ -79,7 +82,7 @@ import { initials } from '../core/ui';
   styles: `
     .page { min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--overview-mesh); }
     .brand { position: relative; flex: 1 1 380px; min-height: 280px; background: var(--banner); color: var(--white); display: flex; align-items: flex-end; overflow: hidden; }
-    .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 46, 0, 0) 45%, rgba(18, 46, 0, .35) 100%); }
+    .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .tint { position: absolute; inset: 0; background: var(--banner); opacity: .8; } .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18, 46, 0, 0) 45%, rgba(18, 46, 0, .35) 100%); }
     .brand-in { position: relative; padding: var(--s-6); display: flex; flex-direction: column; gap: var(--s-2); max-width: 460px; }
     .brand-in > img { border-radius: 50%; background: var(--white); padding: var(--s-0); }
     .hello { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1.15; color: var(--gold-300); } h1 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; } .brand-in p:last-child { font-size: var(--fs-md); line-height: 1.55; color: var(--brand-100); }
