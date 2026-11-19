@@ -45,7 +45,7 @@ describe('AC 1.3 office assignment hint on the advisory library',()=>{
   TestBed.configureTestingModule({imports:[LiveAlertsPage],providers:[provideRouter([]),{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false,mode:'api'}},{provide:AlertsApi,useValue:api},hint.provider,{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'registry'}},paramMap:of(convertToParamMap({}))}}]});
   const fixture=TestBed.createComponent(LiveAlertsPage);
   const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
-  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Sample advisory':'No matching loaded advisories'),()=>fixture.detectChanges());
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Sample advisory':'No matching advisories'),()=>fixture.detectChanges());
   if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
   return {fixture,hint};
  }

@@ -1,12 +1,12 @@
 <div class="transfer-page">
-  <header class="page-heading"><div><h1>Receiving inbox</h1><p>Review transfers to your explicitly assigned receiving centres.</p></div><nav aria-label="Receiving navigation"><a routerLink="/sakuna/evacuee-monitoring/registry">Family registry</a></nav></header>
+  <header class="page-heading"><div><h1>Receiving inbox</h1><p>Review transfers to the receiving centres you’re assigned to.</p></div><nav aria-label="Receiving navigation"><a routerLink="/sakuna/evacuee-monitoring/registry">Family registry</a></nav></header>
   @if(!enabled){<p class="notice" role="status">Receiving records are unavailable.</p>}
-  @else if(!canView()){<p class="notice" role="status">Use your own authorized staff account to view receiving records.</p>}
+  @else if(!canView()){<p class="notice" role="status">Sign in with your own staff account to see receiving records.</p>}
   @else {
     @if(busy()){<p role="status">Checking current receiving records…</p>}
     @if(error()){<p class="error" role="alert">{{error()}}</p><button type="button" [disabled]="busy()" (click)="start()">Refresh receiving access</button>}
     @if(context();as context){
-      @if(!context.receiving_centres.length){<section class="card"><h2>No receiving centre assigned</h2><p>Your current account has no explicit receiving-centre assignment. Ask your coordinator to check the assignment.</p><app-office-assignment-hint domain="evacuation" /></section>}
+      @if(!context.receiving_centres.length){<section class="card"><h2>No receiving centre assigned</h2><p>You aren’t assigned to a receiving centre. Ask your coordinator.</p><app-office-assignment-hint domain="evacuation" /></section>}
       @else {
         <section class="card"><h2>Choose receiving records</h2><div class="actions"><label>Receiving centre <select [ngModel]="centre()" (ngModelChange)="selectCentre($event)" [disabled]="busy()"><option value="">Choose an assigned centre</option>@for(centre of context.receiving_centres;track centre.id){<option [value]="centre.id">{{centre.label}}</option>}</select></label><label>Transfer stage <select [ngModel]="state()" (ngModelChange)="selectState($event)" [disabled]="busy()"><option value="">Reserved and in transit</option><option value="reserved">Destination reserved</option><option value="in_transit">Awaiting destination receipt</option></select></label><button type="button" [disabled]="busy()||!centre()" (click)="load()">Refresh records</button></div></section>
         @if(page();as page){<section class="card"><h2>Transfers for the selected centre</h2><p class="hint">Last checked {{page.server_time|date:'medium'}}. Each transfer is checked again before physical receipt.</p>

@@ -30,7 +30,7 @@ describe('AC 1.3 office assignment hint on the report library',()=>{
   TestBed.configureTestingModule({imports:[LiveExecutivePage],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'library'}},queryParamMap:new BehaviorSubject(convertToParamMap({}))}},{provide:AccessService,useValue:{current:actor,signedIn:actor,viewingAs:()=>false,mode:'api'}},{provide:ExecutiveApi,useValue:api},hint.provider]});
   const fixture=TestBed.createComponent(LiveExecutivePage);
   const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
-  await until(()=>!!fixture.componentInstance.context()&&!fixture.componentInstance.busy()&&(items.length?fixture.componentInstance.reports().length>0:text().includes('No snapshots loaded for this scope')),()=>fixture.detectChanges());
+  await until(()=>!!fixture.componentInstance.context()&&!fixture.componentInstance.busy()&&(items.length?fixture.componentInstance.reports().length>0:text().includes('No saved reports for this area yet')),()=>fixture.detectChanges());
   if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
   return {fixture,hint};
  }

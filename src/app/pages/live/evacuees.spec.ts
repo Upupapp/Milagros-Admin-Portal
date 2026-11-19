@@ -67,7 +67,7 @@ describe('AC 1.3 office assignment hint on the family registry',()=>{
   TestBed.configureTestingModule({imports:[LiveEvacuees],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:new BehaviorSubject(new Map()),snapshot:{data:{view:'registry'},paramMap:new Map()}}},{provide:AccessService,useValue:{current,signedIn,viewingAs,mode:'api',scopeFilter:signal('ALL')}},{provide:EvacuationApi,useValue:api},{provide:SakunaAnalyticsApi,useValue:{centres:vi.fn().mockReturnValue(new Promise(()=>{}))}},hint.provider]});
   const fixture=TestBed.createComponent(LiveEvacuees);
   const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
-  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Synthetic canonical family':'No scoped family identities loaded'),()=>fixture.detectChanges());
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Synthetic canonical family':'No families registered in your area yet'),()=>fixture.detectChanges());
   if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
   return {fixture,hint};
  }

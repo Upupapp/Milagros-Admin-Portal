@@ -1,0 +1,36 @@
+// Staff read the live pages, so their visible text must not carry ticket codes or internal wording
+// (owner, 19 Nov 2026: "remove developer notes and internal technical wording from user-facing interfaces").
+// Checks the text between tags in src/app/pages/live/*.html; bindings, control flow and comments are skipped.
+// The practice pages (synthetic-*) are test tools and are left out.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const dir = 'src/app/pages/live';
+const pages = readdirSync(dir).filter((f) => f.endsWith('.html') && !f.startsWith('synthetic-'));
+
+/** Visible text of a template: no comments, tags, {{ bindings }} or @if/@for/@switch syntax. */
+export const visibleText = (html) => html
+  .replace(/<!--[\s\S]*?-->/g, ' ')
+  .replace(/\{\{[\s\S]*?\}\}/g, ' ')
+  .replace(/<[^>]*>/g, ' ')
+  .replace(/@(?:if|else if|for|switch|case|default|empty|else)\b[^{]*\{/g, ' ')
+  .replace(/[{}]/g, ' ');
+
+const CODES = /\b(?:OE0\d|S0\d-[A-Z]+|(?:Q|BE|FE|MB|QA|INV)-\d+)\b/g;
+const WORDS = /\b(?:canonical|scoped|actor|allowlist|projection|denominator|noncommit|Test-stage)\b/gi;
+
+test('live pages show no ticket codes', () => {
+  const found = pages.flatMap((f) => [...visibleText(readFileSync(join(dir, f), 'utf8')).matchAll(CODES)].map((m) => `${f}: ${m[0]}`));
+  assert.deepEqual(found, []);
+});
+
+test('live pages show no internal wording', () => {
+  const found = pages.flatMap((f) => [...visibleText(readFileSync(join(dir, f), 'utf8')).matchAll(WORDS)].map((m) => `${f}: ${m[0]}`));
+  assert.deepEqual(found, []);
+});
+
+test('the sidebar names the practice tools plainly', () => {
+  assert.doesNotMatch(readFileSync('src/app/layout/shell.ts', 'utf8'), /Test-stage/);
+});

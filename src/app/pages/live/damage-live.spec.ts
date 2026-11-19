@@ -45,7 +45,7 @@ describe('AC 1.3 office assignment hint on the assessment registry',()=>{
   TestBed.configureTestingModule({imports:[LiveDamagePage],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'registry'}},paramMap:new BehaviorSubject(convertToParamMap({}))}},{provide:AccessService,useValue:{current:actor,signedIn:()=>person,viewingAs:()=>false,mode:'api'}},{provide:DamageApi,useValue:api},hint.provider]});
   const fixture=TestBed.createComponent(LiveDamagePage);
   const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
-  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&(items.length?fixture.componentInstance.rows().length>0:text().includes('No authorized records loaded for this event')),()=>fixture.detectChanges());
+  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&(items.length?fixture.componentInstance.rows().length>0:text().includes('No assessments for this disaster yet')),()=>fixture.detectChanges());
   if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
   return {fixture,hint};
  }

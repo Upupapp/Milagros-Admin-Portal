@@ -128,7 +128,7 @@ import { describeError } from '../core/api-client';
             </nav>
             }
             @if (row.tools.length) {
-              <p class="tools"><span>Test-stage tools:</span>
+              <p class="tools"><span>Practice tools:</span>
                 @for (t of row.tools; track t.path) { <a [routerLink]="t.path" [class.active]="t === row.current">{{ t.label }}</a> }
               </p>
             }

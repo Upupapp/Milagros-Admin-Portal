@@ -160,7 +160,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     harness.detectChanges();
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Evacuation centres');
     expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Centres');
-    expect(body.querySelector('main .tools span')?.textContent).toBe('Test-stage tools:');
+    expect(body.querySelector('main .tools span')?.textContent).toBe('Practice tools:');
     expect(Array.from(body.querySelectorAll('main .tools a')).map((x) => x.textContent!.trim())).toEqual(['Sample arrival', 'Sample checkout', 'Evacuation planning']);
     // A page that already had the row of all Sakuna sub-pills no longer repeats it.
     await harness.navigateByUrl('/sakuna/hotlines');

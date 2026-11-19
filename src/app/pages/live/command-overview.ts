@@ -41,9 +41,9 @@ export class CommandOverviewPanel {
  readonly kinds=['team','vehicle','equipment'];readonly time=formatPHT;
  readonly reasonText=commandOverviewReason;
  reasonList(reasons:string[]){return reasons.map(commandOverviewReason).join(' ');}
- readonly labels={available:'Complete scoped read',partial:'Partial read',denied:'Access required',unavailable:'Unavailable'};
+ readonly labels={available:'Up to date',partial:'Partly available',denied:'Access required',unavailable:'Unavailable'};
  value(v:number|string|null|undefined){return v===null||v===undefined?'Unavailable':String(v);}
  state(s:Source<unknown>|null){return s?this.labels[s.status]:'Unavailable';}
- scope(s:Source<unknown>|null){const k=s?.scope?.kind;return k?SCOPE_WORDS[k]??k.replaceAll('_',' ').replace(/\bcanonical /,''):'Source scope unavailable';}
+ scope(s:Source<unknown>|null){const k=s?.scope?.kind;return k?SCOPE_WORDS[k]??k.replaceAll('_',' ').replace(/\bcanonical /,''):'Area not known';}
  reasons(s:Source<unknown>|null){return s?.reasons.map(commandOverviewReason)??['This source summary is unavailable. Refresh or review the source page.'];}
 }

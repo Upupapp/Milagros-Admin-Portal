@@ -307,7 +307,7 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Barangay', keys: ['name'], value: (x) => s(x['name']) + (x['alt_name'] ? ' (' + s(x['alt_name']) + ')' : '') },
       { label: 'Population (2020)', keys: ['population_2020'], value: (x) => Number(x['population_2020'] ?? 0).toLocaleString('en-PH'), nowrap: true },
       { label: 'Residents in the app', keys: ['residents'], value: (x) => s(x['residents'] ?? 0), nowrap: true },
-      { label: 'Staff scoped here', keys: ['scoped_staff'], value: (x) => s(x['scoped_staff'] ?? 0), nowrap: true },
+      { label: 'Staff working here', keys: ['scoped_staff'], value: (x) => s(x['scoped_staff'] ?? 0), nowrap: true },
     ],
     facts: [{ label: 'Code', keys: ['code'], value: (x) => s(x['code']) }],
     createNeed: null,

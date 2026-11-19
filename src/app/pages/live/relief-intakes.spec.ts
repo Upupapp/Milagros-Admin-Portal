@@ -38,7 +38,7 @@ describe('ReliefIntakesPage',()=>{
   expect(local.init).not.toHaveBeenCalled();expect(local.render()).toContain('Submitted-need assessment is unavailable.');
   vi.restoreAllMocks();TestBed.resetTestingModule();
   for(const opts of [{who:person([])},{viewingAs:'other-person'}]){
-   const x=await setup(opts);expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Use your own authorized staff account to view submitted needs.');
+   const x=await setup(opts);expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Sign in with your own staff account to see submitted needs.');
    vi.restoreAllMocks();TestBed.resetTestingModule();
   }
  });

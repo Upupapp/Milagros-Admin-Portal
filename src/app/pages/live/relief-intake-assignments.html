@@ -17,15 +17,15 @@
  }
  @if (model.control(); as control) {
   <section class="card stack"><div class="summary"><div><h2>{{control.target.label}}</h2><p>{{control.target.active?'Active account':'Account turned off'}}</p></div><p class="muted">Current as of {{control.server_time | date:'medium'}}</p></div>
-   <p class="notice">This assignment allows intake review within its scope. The staff member still needs Relief View / Approve relief permissions and geographic access. Giving this assignment does not approve a request or change stock.</p>
+   <p class="notice">This lets the staff member review submitted needs for the chosen programmes. They still need the Relief permissions and access to the barangays. It doesn’t approve any request or change stock.</p>
    <h3>Recorded assignments</h3>
    @for (record of control.assignments;track record.id) {<article class="entry"><h3>{{scopeLabel(record.scope)}}</h3><p>{{record.active?'Active':'Revoked'}}</p><p class="muted">Recorded {{record.recorded_at | date:'medium'}}</p></article>} @empty {<p>No relief review assignments recorded.</p>}
-   <label class="field">Review scope<select [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose a scope</option><option value="overall">Overall Tulong intake</option>@for (program of model.programs();track program.key) {<option [value]="'program:'+program.key">{{program.label}}</option>}</select></label>
+   <label class="field">What they review<select [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose what they review</option><option value="overall">Overall Tulong intake</option>@for (program of model.programs();track program.key) {<option [value]="'program:'+program.key">{{program.label}}</option>}</select></label>
    @if (model.record(); as record) {<p>Selected assignment is {{record.active?'active':'revoked'}}.</p>}
    @if (!control.target.active) {<p class="notice warning">This account is turned off. An existing assignment can be revoked; activation is unavailable.</p>}
    @for(reason of control.capabilities.grant.reasons;track $index){<p class="muted">Activation: {{reason.detail}}</p>}
    @for(reason of control.capabilities.revoke.reasons;track $index){<p class="muted">Revocation: {{reason.detail}}</p>}
-   <label class="choice"><input type="checkbox" [checked]="reviewed()" (change)="reviewed.set(checked($event))" [disabled]="model.locked()||!model.selectedScope()"><span>I reviewed the target account and selected scope. Other assignments and relief permissions stay as recorded.</span></label>
+   <label class="choice"><input type="checkbox" [checked]="reviewed()" (change)="reviewed.set(checked($event))" [disabled]="model.locked()||!model.selectedScope()"><span>I checked the staff account and what they’ll review. Their other assignments and relief permissions don’t change.</span></label>
    <div class="filters"><button class="btn primary" type="button" [disabled]="!reviewed()||!may('Grant')||!model.canActivate()" (click)="change(true)">Activate assignment</button><button class="btn danger" type="button" [disabled]="!reviewed()||!may('Revoke')||!model.canRevoke()" (click)="change(false)">Revoke assignment</button></div>
   </section>
  }

@@ -7,8 +7,8 @@
     <section class="card stack" aria-label="Uncertain action recovery">
       <h2>Review an earlier action</h2><p>A "{{ w(p.action) }}" action may have been sent for this pair. It is not retried automatically.</p>
       <button class="btn" type="button" [disabled]="reading() || writing()" (click)="readPending()">Read current record</button>
-      @if (changedAfterPending()) { <p>A different current revision is available. It does not prove this action caused the change.</p><button class="btn" type="button" (click)="acknowledgeCurrent()">Acknowledge current state</button> }
-      @else { <p>No later revision has been confirmed. Further decisions remain disabled. Ask an administrator to investigate if this persists.</p> }
+      @if (changedAfterPending()) { <p>Someone changed this record since you opened it. That doesn’t mean your action caused it.</p><button class="btn" type="button" (click)="acknowledgeCurrent()">Acknowledge current state</button> }
+      @else { <p>The latest version couldn’t be confirmed, so decisions are paused. If this keeps happening, ask an administrator.</p> }
     </section>
   }
   @if (notice()) { <p class="note" role="status">{{ notice() }}</p> }
