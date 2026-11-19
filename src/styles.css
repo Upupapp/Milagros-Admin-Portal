@@ -224,6 +224,18 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
 /* Kim's boards (fidelity pass): the tinted icon tile of a key figure, in the board's tone map. The tile is decorative
    (aria-hidden); the figure's label always says what it is. */
 .kpi-ico { flex: none; width: 34px; height: 34px; border-radius: var(--r-tile); display: inline-flex; align-items: center; justify-content: center; }
+/* Key-figure cards in their icon's tone, made to stand out on the tinted page (owner, 19 Nov 2026): a white card with
+   a tone wash at the top, a tone line along the top edge, a lifted shadow, and the icon on a solid tone tile. On every
+   dashboard: the main dashboard, the section overviews, the Balita figures and the sample-data dashboard. Only the
+   existing tone colours are used. */
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-brand-soft) { --kpi-tone: var(--brand); --kpi-wash: var(--brand-50); }
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-gold) { --kpi-tone: var(--gold); --kpi-wash: var(--gold-50); }
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-green) { --kpi-tone: var(--green); --kpi-wash: var(--green-50); }
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-rose) { --kpi-tone: var(--rose); --kpi-wash: var(--rose-50); }
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-blue) { --kpi-tone: var(--processing); --kpi-wash: var(--processing-50); }
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-slate) { --kpi-tone: var(--slate); --kpi-wash: var(--slate-50); }
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip)[class*="tone-"]) { background: linear-gradient(180deg, var(--kpi-wash) 0%, var(--white) 62%); border-color: var(--line); box-shadow: inset 0 3px 0 var(--kpi-tone), var(--shadow); }
+:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi) :is(.kpi-ico, .chip)[class*="tone-"] { background: var(--kpi-tone); color: var(--white); }
 /* Overview tables as on the boards: a quiet header row and hairline rows. */
 :is(app-overview-frame, app-live-dashboard) .card { box-shadow: none; }
 :is(app-overview-frame, app-live-dashboard) th { font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
