@@ -4,7 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { Disaster, DisasterItem, DisastersApi, PinnedDisasters } from '../../core/disasters-api';
+import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day } from './disasters';
 
 // Sakuna step 2 (Kim, 19 Nov 2026): the Disasters dashboard and one disaster's Overview. Sample data only.
@@ -16,8 +16,13 @@ const disaster = (over: Partial<Disaster> = {}): Disaster => ({
   id: 'd1', version: 1, client_uuid: 'c1', name: 'Sample typhoon', started_on: '2026-09-24', ended_on: null, source: 'Sample bulletin',
   hazard: 'typhoon', level: 'signal_3', state: 'active', created_at: '2026-09-24T00:00:00Z', updated_at: '2026-09-24T00:00:00Z', ...over,
 });
-const item = (d: Disaster, families: number | null = 120): DisasterItem => ({
-  disaster: d,
+const due = (ms: number) => new Date(Date.now() + ms).toISOString();
+const sitrep = (over: Partial<DisasterSitrep> = {}): DisasterSitrep => ({
+  tier: 'highest', every_hours: 1, count: 2, last_at: '2026-09-24T03:00:00Z', next_due_at: due(35 * 60_000), overdue: false,
+  reports: [{ id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z' }, { id: 'r1', number: 1, created_at: '2026-09-24T02:00:00Z' }], ...over,
+});
+const item = (d: Disaster, families: number | null = 120, sr: DisasterSitrep | null = sitrep()): DisasterItem => ({
+  disaster: d, sitrep: sr,
   figures: {
     incidents: { total: 3, open: 2, by_barangay: [{ barangay: 'Bangad', total: 2, open: 2 }, { barangay: 'Bara', total: 1, open: 0 }] },
     damage: { assessments: 4, validated: 2, families, people: 410, houses_total: 5, houses_partial: 9, by_barangay: [{ barangay: 'Jamorawon', families: 80, people: 300 }, { barangay: 'Bangad', families: 40, people: 110 }] },
@@ -31,6 +36,8 @@ async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; 
     list: vi.fn().mockResolvedValue({ items: opts.list ?? [] }),
     get: vi.fn().mockResolvedValue(opts.one ?? item(disaster())),
     create: vi.fn().mockResolvedValue(disaster({ id: 'new-one' })),
+    schedule: vi.fn().mockResolvedValue({ highest_hours: 1, middle_hours: 6, monitoring_hours: 12, version: 0, levels: { highest: ['signal_3', 'signal_4', 'signal_5'], middle: ['signal_1', 'signal_2'], monitoring: ['none'] } }),
+    setSchedule: vi.fn().mockImplementation(async (b: { highest_hours: number; middle_hours: number; monitoring_hours: number }) => ({ ...b, version: 1, levels: { highest: [], middle: [], monitoring: [] } })),
     update: vi.fn().mockImplementation(async (_id: string, b: { level?: string; state?: string }) => disaster({ version: 2, ...(b as Partial<Disaster>), ended_on: b.state === 'completed' ? '2026-09-25' : null })),
   };
   const pinned = { items: signal<Disaster[]>([]), set: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined) };
@@ -109,5 +116,41 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.text()).toContain('Damage figures need Damage & needs access.');
     expect(s.text()).toContain('Incident figures need Incident reports access.');
     expect(s.el().querySelector('#dz-level-edit')).toBeNull();
+  });
+
+  it('says when the next SitRep of each open disaster is due, and when it is overdue', async () => {
+    const list = [item(disaster()), item(disaster({ id: 'd2', name: 'Sample flood', state: 'monitoring', level: 'none' }), 30, sitrep({ tier: 'monitoring', every_hours: 12, next_due_at: due(-20 * 60_000), overdue: true }))];
+    const { el } = await setup({ list });
+    const lines = Array.from(el().querySelectorAll('.dcard .due')).map((p) => p.textContent!.replace(/\s+/g, ' ').trim());
+    expect(lines[0]).toMatch(/^Next SitRep in 3[45] min, at .+ · every 1 hour$/);
+    expect(lines[1]).toMatch(/^SitRep overdue, due 2[01] min ago · every 12 hours$/);
+    expect(el().querySelectorAll('.dcard .due.late').length).toBe(1);
+  });
+
+  it('lets the MDRRMO head or Super Admin change the SitRep schedule; others read it', async () => {
+    const s = await setup({ list: [item(disaster())] });
+    const hours = s.el().querySelector<HTMLInputElement>('#dz-h-highest')!;
+    expect(hours.value).toBe('1'); expect(hours.disabled).toBe(false);
+    hours.value = '2'; hours.dispatchEvent(new Event('input'));
+    s.el().querySelector<HTMLFormElement>('form.sched')!.dispatchEvent(new Event('submit'));
+    await new Promise((r) => setTimeout(r));
+    expect(s.api.setSchedule).toHaveBeenCalledWith({ expected_version: 0, highest_hours: 2, middle_hours: 6, monitoring_hours: 12 });
+    TestBed.resetTestingModule();
+    const reader = await setup({ who: person({ 'Reports & executive': ['View'] }), list: [item(disaster())] });
+    expect(reader.el().querySelector<HTMLInputElement>('#dz-h-highest')!.disabled).toBe(true);
+    expect(reader.text()).toContain('The MDRRMO head and the Super Admin set these.');
+    expect(reader.text()).not.toContain('Save schedule');
+  });
+
+  it('shows the SitReps on a disaster and opens the situation report for it from the last one', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }) });
+    expect(s.text()).toContain('Every 1 hour at Signal no. 3');
+    expect(s.text()).toMatch(/SitRep 3 is due in 3[45] min/);
+    expect(Array.from(s.el().querySelectorAll('.timeline a')).map((a) => a.textContent!.trim())).toEqual(['SitRep 2', 'SitRep 1']);
+    const go = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Generate SitRep')!;
+    expect(go.getAttribute('href')).toBe('/sakuna/reports-and-executive/situation?event=d1&from=2026-09-24T03:00:00Z');
+    TestBed.resetTestingModule();
+    const none = await setup({ url: '/sakuna/disasters/d1', one: item(disaster(), 120, null), who: person({ 'Incident reports': ['View'] }) });
+    expect(none.text()).not.toContain('SitReps');
   });
 });

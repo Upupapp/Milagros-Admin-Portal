@@ -5,7 +5,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import {
   Disaster, DisasterItem, DisasterState, DisastersApi, HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, LEVEL_TONE, Level, PinnedDisasters,
-  STATE_LABEL, STATE_TONE, canManageDisasters, canReadDisasters,
+  STATE_LABEL, STATE_TONE, SitrepSchedule, TIER_LABEL, canGenerateSitrep, canManageDisasters, canReadDisasters, canSetSitrepSchedule, manilaShort, opensReports, untilText,
 } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -68,10 +68,28 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
                 <div><dt>Open incidents</dt><dd>{{ shown(i.figures.incidents?.open) }}</dd></div>
                 <div><dt>Damage reports</dt><dd>{{ i.figures.damage ? i.figures.damage.validated + ' of ' + i.figures.damage.assessments : '–' }}</dd></div>
               </dl>
+              @if (i.sitrep?.next_due_at; as due) {
+                <p [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? 'SitRep overdue, due ' + until(due) : 'Next SitRep ' + until(due) + ', at ' + short(due) }} · every {{ hours(i.sitrep!.every_hours) }}</p>
+              }
               <div class="bfoot"><a class="btn primary" [routerLink]="[base, i.disaster.id]">Open</a></div>
             </article>
           }
         </div>
+      }
+      @if (schedule(); as sc) {
+        <section class="bcard rise" aria-labelledby="dz-sched-h">
+          <div class="bhead"><div><h2 id="dz-sched-h">SitRep schedule</h2><p class="bnote">How often a situation report is due while a disaster is open</p></div></div>
+          <form class="sched" (submit)="$event.preventDefault(); saveSchedule()">
+            @for (t of tiers; track t) {
+              <label class="field">{{ tierLabel[t] }}
+                <span class="hrs"><input [id]="'dz-h-' + t" type="number" min="1" max="48" step="1" [disabled]="!canSetSchedule()" [value]="hoursDraft()[t]" (input)="setHours(t, $any($event.target).value)" /><span>{{ hoursDraft()[t] === 1 ? 'hour' : 'hours' }}</span></span>
+              </label>
+            }
+            @if (canSetSchedule()) { <button type="submit" class="btn primary" [disabled]="saving() || !scheduleChanged() || !scheduleValid()">Save schedule</button> }
+          </form>
+          @if (scheduleError()) { <p class="note bad" role="alert">{{ scheduleError() }}</p> }
+          @if (!canSetSchedule()) { <p class="bnote">The MDRRMO head and the Super Admin set these.</p> }
+        </section>
       }
       @if (done().length) {
         <section class="bcard rise" aria-labelledby="dz-done-h">
@@ -92,6 +110,20 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
         <app-board-tabs label="Disaster views" [tabs]="views()" selected="overview" />
         <div class="bsplit">
           <div class="col">
+            @if (it.sitrep; as sr) {
+              <section class="bcard rise d1" aria-labelledby="dz-sr-h">
+                <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Every {{ hours(sr.every_hours) }} at {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
+                  @if (canGenerate() && it.disaster.state !== 'completed') { <a class="btn primary" routerLink="/sakuna/reports-and-executive/situation" [queryParams]="{ event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">Generate SitRep</a> }</div>
+                @if (sr.next_due_at; as due) {
+                  <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' was due ' + until(due) + ', at ' + short(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
+                }
+                @if (sr.reports.length) {
+                  <ol class="timeline">@for (r of sr.reports; track r.id) {
+                    <li><a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a><span>{{ short(r.created_at) }}</span></li>
+                  }</ol>
+                } @else { <p class="bempty">No SitRep is filed for this disaster yet.</p> }
+              </section>
+            }
             <section class="bcard rise d1" aria-labelledby="dz-dmg-h">
               <div class="bhead"><div><h2 id="dz-dmg-h">Affected families by barangay</h2><p class="bnote">From validated damage assessments</p></div></div>
               @if (it.figures.damage; as d) {
@@ -164,6 +196,15 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .bpanel h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .due { margin: 0; font-size: var(--fs-xs); color: var(--gold-800); background: var(--gold-50); border-radius: var(--r-md); padding: var(--s-1) var(--s-2); }
+    .due.late { color: var(--rose); background: var(--rose-50); font-weight: 600; }
+    .due.big { font-size: var(--fs-sm); padding: var(--s-2) var(--s-3); }
+    .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .timeline li { display: flex; flex-direction: column; gap: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); font-size: var(--fs-xs); color: var(--muted); }
+    .timeline a { font-weight: 600; color: var(--ink); }
+    .sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
+    .sched .field { flex: 1 1 12rem; }
+    .hrs { display: flex; align-items: center; gap: var(--s-2); } .hrs input { max-width: 6rem; } .hrs span { font-weight: 400; color: var(--muted); }
     @media (max-width: 480px) { .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,
 })
@@ -197,6 +238,28 @@ export class Disasters {
   private epoch = 0;
 
   protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
+  protected readonly canSetSchedule = computed(() => canSetSitrepSchedule(this.access.current()));
+  protected readonly canGenerate = computed(() => canGenerateSitrep(this.access.current()));
+  protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
+  protected readonly tierLabel = TIER_LABEL;
+  protected readonly until = (iso: string) => untilText(iso);
+  protected readonly short = manilaShort;
+  protected hours(h: number | null) { return h === 1 ? '1 hour' : `${h} hours`; }
+  protected readonly schedule = signal<SitrepSchedule | null>(null);
+  protected readonly hoursDraft = signal<Record<'highest' | 'middle' | 'monitoring', number>>({ highest: 1, middle: 6, monitoring: 12 });
+  protected readonly scheduleError = signal('');
+  protected readonly scheduleChanged = computed(() => { const s = this.schedule(), d = this.hoursDraft(); return !!s && (s.highest_hours !== d.highest || s.middle_hours !== d.middle || s.monitoring_hours !== d.monitoring); });
+  protected readonly scheduleValid = computed(() => Object.values(this.hoursDraft()).every((h) => Number.isInteger(h) && h >= 1 && h <= 48));
+  protected setHours(t: 'highest' | 'middle' | 'monitoring', v: string) { this.hoursDraft.update((d) => ({ ...d, [t]: Number(v) })); }
+  private showSchedule(s: SitrepSchedule) { this.schedule.set(s); this.hoursDraft.set({ highest: s.highest_hours, middle: s.middle_hours, monitoring: s.monitoring_hours }); }
+  protected async saveSchedule() {
+    const s = this.schedule(); if (!s || !this.scheduleValid() || this.saving()) return;
+    this.saving.set(true); this.scheduleError.set('');
+    const d = this.hoursDraft();
+    try { this.showSchedule(await this.api.setSchedule({ expected_version: s.version, highest_hours: d.highest, middle_hours: d.middle, monitoring_hours: d.monitoring })); void this.load(); }
+    catch (e) { this.scheduleError.set(describeError(e)); }
+    finally { this.saving.set(false); }
+  }
   protected readonly ready = computed(() => { const d = this.draft(); return !!d.name.trim() && !!d.source.trim() && !!d.started_on && d.started_on <= this.today; });
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
@@ -254,7 +317,11 @@ export class Disasters {
     this.busy.set(true); this.error.set('');
     try {
       if (id) { const it = await this.api.get(id); if (epoch === this.epoch) this.item.set(it); }
-      else { const r = await this.api.list(); if (epoch === this.epoch) { this.items.set(r.items); this.pinned.set(r.items.map((i) => i.disaster)); } }
+      else {
+        const me = this.access.current();
+        const [r, sc] = await Promise.all([this.api.list(), opensReports(me) || canSetSitrepSchedule(me) ? this.api.schedule().catch(() => null) : Promise.resolve(null)]);
+        if (epoch === this.epoch) { this.items.set(r.items); this.pinned.set(r.items.map((i) => i.disaster)); if (sc) this.showSchedule(sc); }
+      }
     } catch (e) { if (epoch === this.epoch) { this.error.set(describeError(e)); if (id) this.item.set(null); } }
     finally { if (epoch === this.epoch) this.busy.set(false); }
   }

@@ -22,7 +22,14 @@ export interface DisasterFigures {
   } | null;
   relief: { cycles: number } | null;
 }
-export interface DisasterItem { disaster: Disaster; figures: DisasterFigures }
+/** Sakuna step 3 (Kim, 19 Nov 2026): when the disaster's next situation report is due; null without Reports & executive. */
+export type SitrepTier = 'highest' | 'middle' | 'monitoring';
+export interface DisasterSitrep {
+  tier: SitrepTier | null; every_hours: number | null; count: number; last_at: string | null; next_due_at: string | null; overdue: boolean;
+  reports: { id: string; number: number; created_at: string }[];
+}
+export interface SitrepSchedule { highest_hours: number; middle_hours: number; monitoring_hours: number; version: number; levels: Record<SitrepTier, string[]> }
+export interface DisasterItem { disaster: Disaster; figures: DisasterFigures; sitrep: DisasterSitrep | null }
 export interface NewDisaster { client_uuid: string; name: string; hazard: Hazard; level: Level; state: 'active' | 'monitoring'; started_on: string; source: string }
 
 export const HAZARDS: Hazard[] = ['typhoon', 'flood', 'storm_surge', 'earthquake', 'landslide', 'fire', 'drought', 'other'];
@@ -41,6 +48,20 @@ export const LEVEL_TONE = (l: Level) => (l === 'none' ? 'tone-slate' : l === 'si
 /** The pages whose holders may see disasters (the server's rule, `canReadDisasters`). */
 export const DISASTER_SUBS = ['reports-and-executive', 'damage-and-needs', 'command-and-response', 'incident-reports'];
 export const canReadDisasters = (p: Person) => DISASTER_SUBS.some((s) => canOpenSub(p, 'sakuna', s));
+/** Kim, 19 Nov 2026: the MDRRMO head and the Super Admin set the SitRep schedule (the server's canSetSchedule). */
+export const canSetSitrepSchedule = (p: Person) => p.superAdmin || can(p, 'sakuna', 'Reports & executive', 'Manage disasters');
+/** Who sees SitReps and may open the situation report builder. */
+export const opensReports = (p: Person) => p.superAdmin || (canOpenSub(p, 'sakuna', 'reports-and-executive') && can(p, 'sakuna', 'Reports & executive', 'View'));
+export const canGenerateSitrep = (p: Person) => p.superAdmin || (opensReports(p) && can(p, 'sakuna', 'Reports & executive', 'Generate reports'));
+/** "in 35 min", "in 2 h 10 min"; past times as "35 min ago". */
+export function untilText(iso: string, now = Date.now()): string {
+  const ms = Date.parse(iso) - now, abs = Math.abs(ms), m = Math.round(abs / 60000), h = Math.floor(m / 60), r = m % 60;
+  const span = h ? (r ? `${h} h ${r} min` : `${h} h`) : `${Math.max(m, 1)} min`;
+  return ms >= 0 ? 'in ' + span : span + ' ago';
+}
+/** "19 Nov, 2:05 PM" in Manila time. */
+export const manilaShort = (iso: string) => new Intl.DateTimeFormat('en-PH', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date(iso));
+export const TIER_LABEL: Record<SitrepTier, string> = { highest: 'Signal no. 3 to 5', middle: 'Signal no. 1 and 2', monitoring: 'No signal or monitoring' };
 /** Start, change or close a disaster: Manage disasters, or who could add a disaster event before; whole municipality. */
 export const canManageDisasters = (p: Person) =>
   p.superAdmin || ((p.scope === 'lgu') && (can(p, 'sakuna', 'Reports & executive', 'Manage disasters') || can(p, 'sakuna', 'Damage & needs', 'Consolidate assessments')));
@@ -53,6 +74,10 @@ export class DisastersApi {
   create(body: NewDisaster) { return this.api.post<Disaster>('/staff/disasters', body); }
   update(id: string, body: { expected_version: number; level?: Level; state?: DisasterState; ended_on?: string | null }) {
     return this.api.patch<Disaster>('/staff/disasters/' + encodeURIComponent(id), body);
+  }
+  schedule(signal?: AbortSignal) { return this.api.get<SitrepSchedule>('/staff/sitrep-schedule', { signal }); }
+  setSchedule(body: { expected_version: number; highest_hours: number; middle_hours: number; monitoring_hours: number }) {
+    return this.api.put<SitrepSchedule>('/staff/sitrep-schedule', body);
   }
 }
 

@@ -50,3 +50,17 @@ describe('AC 1.3 office assignment hint on the report library',()=>{
   expect(hintText(fixture)).toBe('');
  });
 });
+
+// Sakuna step 3 (Kim, 19 Nov 2026): "Generate SitRep" on a disaster opens the situation report with that disaster,
+// every office and barangay the person may use, and the period since the last SitRep.
+describe('Sakuna step 3: Generate SitRep preset',()=>{
+ it('chooses the disaster, every office and barangay, and the period since the last SitRep',async()=>{
+  const actor=signal(structuredClone(person));
+  const ctx:ExecutiveContext={...context,offices:[...context.offices,{id:'office2',name:'Second sample office'}],barangays:[...context.barangays,{id:'barangay2',name:'Second sample barangay'}],events:[{id:'older',name:'Older sample event',started_on:'2026-09-01'},...context.events]};
+  const query=convertToParamMap({event:'event',from:'2026-10-15T00:00:00Z'});
+  TestBed.configureTestingModule({imports:[LiveExecutivePage],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'situation'},queryParamMap:query},queryParamMap:new BehaviorSubject(query)}},{provide:AccessService,useValue:{current:actor,signedIn:actor,viewingAs:()=>false}},{provide:ExecutiveApi,useValue:{context:async()=>ctx,get:async()=>report(),list:async()=>({items:[],next_cursor:null})}}]});
+  const fixture=TestBed.createComponent(LiveExecutivePage);const page=fixture.componentInstance;fixture.detectChanges();
+  await until(()=>!page.busy()&&!!page.params().event_id,()=>fixture.detectChanges());
+  expect(page.params()).toMatchObject({kind:'situation',event_id:'event',office_ids:['office','office2'],barangay_ids:['barangay','barangay2'],from:'2026-10-15T00:00:00.000Z'});
+ });
+});
