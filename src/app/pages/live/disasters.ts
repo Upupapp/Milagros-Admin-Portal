@@ -1,0 +1,293 @@
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { describeError } from '../../core/api-client';
+import {
+  Disaster, DisasterItem, DisasterState, DisastersApi, HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, LEVEL_TONE, Level, PinnedDisasters,
+  STATE_LABEL, STATE_TONE, canManageDisasters, canReadDisasters,
+} from '../../core/disasters-api';
+import { tabByKey } from '../../core/nav';
+import { Icon } from '../../core/ui';
+import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { ListState } from './live-bits';
+
+const BASE = '/sakuna/disasters';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-09-24" → "24 Sep 2026". */
+export const day = (iso: string | null) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`; };
+const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-PH'));
+const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * Sakuna step 2 (Kim, 19 Nov 2026; Sakuna restructure Option A, mockups A1 and A2):
+ * - `/sakuna/disasters`: every disaster. Active and monitoring ones as cards with their figures, completed ones in a
+ *   table. Staff who may manage disasters start one here.
+ * - `/sakuna/disasters/:id`: one disaster's Overview: its figures, where the damage and incidents are, and its signal
+ *   level and state. The other tabs open today's pages for evacuation, relief, damage, incidents and reports.
+ * Figures are the server's, counted only for the pages and barangays the person can see.
+ */
+@Component({
+  selector: 'app-disasters',
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
+  template: `
+    @if (!id()) {
+      <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc()">
+        @if (canManage()) { <button inBanner type="button" class="btn light" (click)="openForm()" [attr.aria-expanded]="formOpen()" aria-controls="dz-form"><app-icon name="plus" [size]="16" />Start a disaster record</button> }
+      </app-page-frame>
+      @if (formOpen()) {
+        <form id="dz-form" class="bcard form rise" (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
+          <div class="bhead"><h2 id="dz-form-h">Start a disaster record</h2></div>
+          <div class="fgrid">
+            <label class="field wide">Name<input id="dz-name" type="text" maxlength="200" required [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" /></label>
+            <label class="field">Kind<select id="dz-hazard" (change)="set('hazard', $any($event.target).value)">@for (h of hazards; track h) { <option [value]="h" [selected]="h === draft().hazard">{{ hazardLabel[h] }}</option> }</select></label>
+            <label class="field">Signal level<select id="dz-level" (change)="set('level', $any($event.target).value)">@for (l of levels; track l) { <option [value]="l" [selected]="l === draft().level">{{ levelLabel[l] }}</option> }</select></label>
+            <label class="field">Started on<input id="dz-start" type="date" required [max]="today" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" /></label>
+            <fieldset class="field states"><legend>State</legend>
+              <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
+              <label class="check"><input type="radio" name="dz-state" value="monitoring" [checked]="draft().state === 'monitoring'" (change)="set('state', 'monitoring')" />Monitoring</label>
+            </fieldset>
+            <label class="field wide">Source<input id="dz-source" type="text" maxlength="1000" required [value]="draft().source" (input)="set('source', $any($event.target).value)" placeholder="For example, PAGASA Tropical Cyclone Bulletin no. 5" /></label>
+          </div>
+          @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
+          <div class="bfoot"><button type="button" class="btn" (click)="formOpen.set(false)">Cancel</button><button type="submit" class="btn primary" [disabled]="saving() || !ready()">Start disaster record</button></div>
+        </form>
+      }
+      <app-list-state [loading]="busy()" [error]="error()" [count]="items().length" what="disasters" empty="No disasters are recorded yet." (retry)="load()" />
+      @if (current().length) {
+        <div class="cards" role="list" aria-label="Active and monitoring disasters">
+          @for (i of current(); track i.disaster.id) {
+            <article class="bcard dcard rise" role="listitem">
+              <div class="row"><h2><a [routerLink]="[base, i.disaster.id]">{{ i.disaster.name }}</a></h2>
+                <span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span><span [class]="'tag ' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span></div>
+              <p class="bnote">{{ hazardLabel[i.disaster.hazard] }} · started {{ day(i.disaster.started_on) }}</p>
+              <dl class="mini">
+                <div><dt>Families affected</dt><dd>{{ shown(i.figures.damage?.families) }}</dd></div>
+                <div><dt>People affected</dt><dd>{{ shown(i.figures.damage?.people) }}</dd></div>
+                <div><dt>Open incidents</dt><dd>{{ shown(i.figures.incidents?.open) }}</dd></div>
+                <div><dt>Damage reports</dt><dd>{{ i.figures.damage ? i.figures.damage.validated + ' of ' + i.figures.damage.assessments : '–' }}</dd></div>
+              </dl>
+              <div class="bfoot"><a class="btn primary" [routerLink]="[base, i.disaster.id]">Open</a></div>
+            </article>
+          }
+        </div>
+      }
+      @if (done().length) {
+        <section class="bcard rise" aria-labelledby="dz-done-h">
+          <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2><span class="bnote">{{ done().length }}</span></div>
+          <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table>
+            <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th><th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+            <tbody>@for (i of done(); track i.disaster.id) {
+              <tr><td>{{ i.disaster.name }}</td><td>{{ day(i.disaster.started_on) }} to {{ day(i.disaster.ended_on) }}</td>
+                <td class="num">{{ shown(i.figures.damage?.families) }}</td><td class="num">{{ shown(i.figures.incidents?.total) }}</td>
+                <td><a [routerLink]="[base, i.disaster.id]">Open</a></td></tr>
+            }</tbody>
+          </table></div>
+        </section>
+      }
+    } @else {
+      @if (item(); as it) {
+        <app-page-frame [tab]="tab" active="disasters" [title]="it.disaster.name" [board]="true" [live]="true" icon="alert" [figures]="figures()" [desc]="desc()" />
+        <app-board-tabs label="Disaster views" [tabs]="views()" selected="overview" />
+        <div class="bsplit">
+          <div class="col">
+            <section class="bcard rise d1" aria-labelledby="dz-dmg-h">
+              <div class="bhead"><div><h2 id="dz-dmg-h">Affected families by barangay</h2><p class="bnote">From validated damage assessments</p></div></div>
+              @if (it.figures.damage; as d) {
+                @if (d.by_barangay.length) {
+                  <ul class="bars">@for (b of d.by_barangay; track b.barangay) {
+                    <li><span class="bn">{{ b.barangay }}</span><span class="track" aria-hidden="true"><i [style.width.%]="share(b.families)"></i></span><span class="bv">{{ shown(b.families) }}</span></li>
+                  }</ul>
+                } @else { <p class="bempty">No validated damage assessments for this disaster yet.</p> }
+              } @else { <p class="bempty">Damage figures need Damage &amp; needs access.</p> }
+            </section>
+            <section class="bcard rise d2" aria-labelledby="dz-inc-h">
+              <div class="bhead"><div><h2 id="dz-inc-h">Incidents linked to this disaster</h2><p class="bnote">By barangay; open ones are not closed yet</p></div></div>
+              @if (it.figures.incidents; as inc) {
+                @if (inc.by_barangay.length) {
+                  <ul class="rows">@for (b of inc.by_barangay; track b.barangay) {
+                    <li><span class="bn">{{ b.barangay }}</span><span class="bv">{{ b.open }} open · {{ b.total }} in all</span></li>
+                  }</ul>
+                } @else { <p class="bempty">No incident reports are linked to this disaster yet.</p> }
+              } @else { <p class="bempty">Incident figures need Incident reports access.</p> }
+            </section>
+          </div>
+          <aside class="bcard bpanel rise d3" aria-labelledby="dz-state-h">
+            <h2 id="dz-state-h">Signal level and state</h2>
+            <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag ' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
+            <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}} · source: {{ it.disaster.source }}</p>
+            @if (canManage()) {
+              <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
+              <div class="acts">
+                @if (it.disaster.state !== 'active') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'active' })">Mark as active</button> }
+                @if (it.disaster.state !== 'monitoring') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'monitoring' })">Mark as monitoring</button> }
+                @if (it.disaster.state !== 'completed') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'completed' })">Mark as completed</button> }
+              </div>
+              @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
+            }
+            <h2 class="sub">People in evacuation centres</h2>
+            <p class="bnote">People in centres are counted for the whole municipality, not per disaster.</p>
+            @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centres</a> }
+          </aside>
+        </div>
+      } @else {
+        <app-page-frame [tab]="tab" active="disasters" title="Disaster" [board]="true" [live]="true" icon="alert" desc="" />
+        <app-list-state [loading]="busy()" [error]="error()" [count]="0" what="disaster" empty="This disaster can’t be found." (retry)="load()" />
+      }
+    }
+  `,
+  styles: BOARD_STYLES + `
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--s-3); }
+    .dcard { display: flex; flex-direction: column; gap: var(--s-2); }
+    .dcard .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .dcard h2 { font-size: var(--fs-lg); margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .dcard h2 a { color: var(--ink); text-decoration: none; } .dcard h2 a:hover { text-decoration: underline; }
+    .mini { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
+    .mini div { background: var(--paper); border-radius: var(--r-md); padding: var(--s-2); min-width: 0; }
+    .mini dt { font-size: var(--fs-2xs); color: var(--muted); } .mini dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .form .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--s-3); }
+    .form .wide { grid-column: 1 / -1; }
+    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); min-width: 0; }
+    .field input:not([type=radio]), .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }
+    .check { display: inline-flex; align-items: center; gap: var(--s-1); font-weight: 400; }
+    .states legend { margin-bottom: var(--s-1); padding: 0; }
+    .states { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); align-items: center; }
+    .col { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+    .bars, .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .bars li { display: grid; grid-template-columns: minmax(0, 8rem) 1fr auto; gap: var(--s-2); align-items: center; font-size: var(--fs-sm); }
+    .track { height: 10px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
+    .track i { display: block; height: 100%; background: var(--brand); border-radius: var(--r-pill); }
+    .bn { overflow-wrap: anywhere; } .bv { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
+    .rows li { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+    .tags { display: flex; gap: var(--s-1); flex-wrap: wrap; margin: 0; }
+    .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .bpanel h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    @media (max-width: 480px) { .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  `,
+})
+export class Disasters {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(DisastersApi);
+  private readonly pinned = inject(PinnedDisasters);
+  private readonly router = inject(Router);
+  protected readonly tab = tabByKey('sakuna')!;
+  protected readonly base = BASE;
+  protected readonly day = day;
+  protected readonly shown = shown;
+  protected readonly today = manilaToday();
+  protected readonly hazards = HAZARDS;
+  protected readonly levels = LEVELS;
+  protected readonly hazardLabel = HAZARD_LABEL;
+  protected readonly levelLabel = LEVEL_LABEL;
+  protected readonly stateLabel = STATE_LABEL;
+  protected readonly stateTone = STATE_TONE;
+  protected readonly levelTone = LEVEL_TONE;
+
+  protected readonly id = signal<string | null>(null);
+  protected readonly items = signal<DisasterItem[]>([]);
+  protected readonly item = signal<DisasterItem | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly saving = signal(false);
+  protected readonly formOpen = signal(false);
+  protected readonly formError = signal('');
+  protected readonly draft = signal({ client_uuid: '', name: '', hazard: 'typhoon' as Hazard, level: 'none' as Level, state: 'active' as 'active' | 'monitoring', started_on: manilaToday(), source: '' });
+  private epoch = 0;
+
+  protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
+  protected readonly ready = computed(() => { const d = this.draft(); return !!d.name.trim() && !!d.source.trim() && !!d.started_on && d.started_on <= this.today; });
+  protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
+  protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
+  protected readonly done = computed(() => this.items().filter((i) => i.disaster.state === 'completed'));
+  protected opens(slug: string) { return canOpenSub(this.access.current(), 'sakuna', slug); }
+
+  protected readonly dashDesc = computed(() => {
+    const a = this.current().filter((i) => i.disaster.state === 'active').length, m = this.current().length - a;
+    return a || m ? `${a} active, ${m} monitoring. Open a disaster to see its figures.` : 'No disaster is active now.';
+  });
+  private total(pick: (i: DisasterItem) => number | null | undefined) {
+    const v = this.current().map(pick).filter((x): x is number => typeof x === 'number');
+    return v.length ? v.reduce((a, b) => a + b, 0).toLocaleString('en-PH') : '–';
+  }
+  protected readonly dashFigures = computed<BannerFigure[]>(() => [
+    { value: String(this.activeCount()), label: this.activeCount() === 1 ? 'active disaster' : 'active disasters', tone: 'danger' },
+    { value: this.total((i) => i.figures.damage?.families), label: 'families affected' },
+    { value: this.total((i) => i.figures.incidents?.open), label: 'open incidents' },
+  ]);
+  protected readonly desc = computed(() => {
+    const d = this.item()?.disaster; if (!d) return '';
+    return `${HAZARD_LABEL[d.hazard]} · ${LEVEL_LABEL[d.level]} · ${STATE_LABEL[d.state]} · started ${day(d.started_on)}${d.ended_on ? ', ended ' + day(d.ended_on) : ''}`;
+  });
+  protected readonly figures = computed<BannerFigure[]>(() => {
+    const f = this.item()?.figures; if (!f) return [];
+    return [
+      { value: shown(f.damage?.families), label: 'families affected' },
+      { value: shown(f.damage?.people), label: 'people affected' },
+      { value: f.incidents ? `${f.incidents.open}` : '–', label: 'open incidents' },
+      { value: f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : '–', label: 'damage reports validated' },
+    ];
+  });
+  protected readonly views = computed<BoardTab[]>(() => {
+    const id = this.id() ?? '';
+    const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }];
+    if (this.opens('evacuee-monitoring')) v.push({ label: 'Evacuation', link: '/sakuna/evacuee-monitoring' });
+    if (this.opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
+    if (this.opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
+    if (this.opens('incident-reports') || this.opens('command-and-response')) v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: this.item()?.figures.incidents?.total ?? null });
+    if (this.opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
+    return v;
+  });
+  protected share(v: number | null) {
+    const max = Math.max(1, ...(this.item()?.figures.damage?.by_barangay ?? []).map((b) => b.families ?? 0));
+    return Math.round(((v ?? 0) / max) * 100);
+  }
+
+  constructor() {
+    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.id.set(p.get('id')); void this.load(); });
+  }
+
+  async load() {
+    const epoch = ++this.epoch; const id = this.id();
+    if (!canReadDisasters(this.access.current())) { this.error.set('This page needs access to Reports & executive, Damage & needs or Incident reports.'); return; }
+    this.busy.set(true); this.error.set('');
+    try {
+      if (id) { const it = await this.api.get(id); if (epoch === this.epoch) this.item.set(it); }
+      else { const r = await this.api.list(); if (epoch === this.epoch) { this.items.set(r.items); this.pinned.set(r.items.map((i) => i.disaster)); } }
+    } catch (e) { if (epoch === this.epoch) { this.error.set(describeError(e)); if (id) this.item.set(null); } }
+    finally { if (epoch === this.epoch) this.busy.set(false); }
+  }
+
+  protected openForm() {
+    this.formError.set('');
+    if (!this.formOpen()) this.draft.update((d) => ({ ...d, client_uuid: crypto.randomUUID() }));
+    this.formOpen.set(!this.formOpen());
+  }
+  protected set<K extends 'name' | 'hazard' | 'level' | 'state' | 'started_on' | 'source'>(k: K, v: string) {
+    this.draft.update((d) => ({ ...d, [k]: v }));
+  }
+  protected async create() {
+    if (!this.ready() || this.saving()) return;
+    this.saving.set(true); this.formError.set('');
+    const d = this.draft();
+    try {
+      const saved = await this.api.create({ client_uuid: d.client_uuid, name: d.name.trim(), hazard: d.hazard, level: d.level, state: d.state, started_on: d.started_on, source: d.source.trim() });
+      this.formOpen.set(false);
+      this.draft.set({ client_uuid: '', name: '', hazard: 'typhoon', level: 'none', state: 'active', started_on: manilaToday(), source: '' });
+      void this.pinned.refresh(true);
+      await this.router.navigate([BASE, saved.id]);
+    } catch (e) { this.formError.set(describeError(e)); }
+    finally { this.saving.set(false); }
+  }
+  protected async change(body: { level?: Level; state?: DisasterState }) {
+    const it = this.item(); if (!it || this.saving()) return;
+    this.saving.set(true); this.formError.set('');
+    try {
+      const saved: Disaster = await this.api.update(it.disaster.id, { expected_version: it.disaster.version, ...body });
+      this.item.set({ ...it, disaster: saved });
+      void this.pinned.refresh(true);
+    } catch (e) { this.formError.set(describeError(e)); void this.load(); }
+    finally { this.saving.set(false); }
+  }
+}

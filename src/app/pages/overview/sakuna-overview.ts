@@ -12,6 +12,7 @@ import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { ApiError } from '../../core/api-client';
 import { CoordinationApi } from '../../core/coordination-api';
+import { PinnedDisasters } from '../../core/disasters-api';
 import { sakunaEntries } from '../../core/sakuna-groups';
 import { tabByKey } from '../../core/nav';
 import { OverviewBlock } from './overview-block';
@@ -523,6 +524,7 @@ export class SakunaOverview {
   /** QA-04 H5: the contacts live in the app, from the list the app and the Hotlines page read (GET /coordination-contacts). */
   private readonly hotlines = signal<{ live: number; more: boolean } | null>(null);
   private readonly coordination = inject(CoordinationApi);
+  private readonly pinnedDisasters = inject(PinnedDisasters);
   protected readonly sections = computed<SectionCard[]>(() => {
     const me = this.access.current(), entries = sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', tabByKey('sakuna')!.subs);
     return entries.map((e) => ({ key: e.key, title: e.label, icon: SECTION_ICON[e.key] ?? 'alert', path: e.path, ...this.cardFigures(e.key) }));
@@ -539,6 +541,11 @@ export class SakunaOverview {
   private cardFigures(key: string): Partial<SectionCard> {
     const denied = { say: 'Not in your access' };
     switch (key) {
+      case 'disasters': {
+        // Sakuna step 2: the disasters pinned in the sidebar (active and monitoring), from GET /staff/disasters.
+        const all = this.pinnedDisasters.items(), active = all.filter((d) => d.state === 'active').length, watching = all.length - active;
+        return { value: formatCount(active), sub: (active === 1 ? 'Active disaster' : 'Active disasters') + (watching ? ' · ' + watching + ' monitoring' : '') };
+      }
       case 'incident-reports': {
         if (!readable(this.incState())) return this.incState() === 'denied' ? denied : {};
         const a = this.kpis()[0], cols = this.trendCols().slice(-7), totals = cols.map((x) => x.parts.reduce((k, v) => k + v, 0)), n = totals.reduce((m, v) => m + v, 0);

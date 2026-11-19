@@ -7,6 +7,7 @@ import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
+import { PinnedDisasters } from '../core/disasters-api';
 import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { PageData } from '../core/page-data';
 import { Hit } from '../core/search';
@@ -40,7 +41,7 @@ import { describeError } from '../core/api-client';
                 @if (t.key === activeTab()) {
                   <ul>
                     @for (s of t.links; track s.key) {
-                      <li><a [routerLink]="s.path" [class.active]="s.key === activeEntry()" [attr.aria-current]="s.key === activeEntry() ? 'page' : null">{{ s.label }}</a></li>
+                      <li [class.pin]="!!s.pin"><a [routerLink]="s.path" [class.active]="s.key === activeEntry()" [attr.aria-current]="s.key === activeEntry() ? 'page' : null">@if (s.pin) { <span [class]="'pdot ' + s.pin" aria-hidden="true"></span> }{{ s.label }}@if (s.pin) { <span class="sr-only">, {{ s.pin === 'active' ? 'active' : 'monitoring' }}</span> }</a></li>
                     }
                   </ul>
                 }
@@ -165,6 +166,8 @@ import { describeError } from '../core/api-client';
     .tab.active { background: var(--brand-50); color: var(--brand-700); font-weight: 500; } .tab.active app-icon { background: var(--brand); color: var(--white); box-shadow: var(--shadow-brand); }
     ul { list-style: none; margin: var(--s-1) 0 var(--s-2) var(--s-5); padding: 0 0 0 var(--s-3); border-left: 1px solid var(--brand-100); display: flex; flex-direction: column; gap: 1px; }
     li a { display: flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); text-decoration: none; font-size: var(--fs-sm); color: var(--muted); transition: background .15s ease, color .15s ease; }
+    li.pin a { gap: var(--s-2); padding-left: var(--s-5); font-size: var(--fs-xs); }
+    .pdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rose); } .pdot.monitoring { background: var(--gold); }
     li a:hover { background: var(--brand-wash); color: var(--ink); } li a.active { color: var(--brand-700); font-weight: 500; background: var(--brand-wash); }
     /* The app's pale green glow behind the top of every page. */
     .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: var(--overview-mesh); }
@@ -209,6 +212,8 @@ import { describeError } from '../core/api-client';
 })
 export class Shell {
   protected readonly access = inject(AccessService);
+  /** Sakuna step 2: active and monitoring disasters, pinned under Disasters in the sidebar. */
+  protected readonly pinnedDisasters = inject(PinnedDisasters);
   private readonly router = inject(Router);
   private readonly shut = signal<Record<string, boolean>>({});
   protected readonly menuOpen = signal(false);
@@ -248,8 +253,10 @@ export class Shell {
         // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
         const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
         // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).
-        const own = t.key === 'sakuna'
-          ? (sakuna.length ? [...sakuna, SAKUNA_FAQ_ENTRY] : [])
+        const pins = this.pinnedDisasters.items().map((d) => ({ key: 'disaster:' + d.id, label: d.name, path: '/sakuna/disasters/' + d.id, pin: d.state }));
+        const withPins = sakuna.flatMap((e) => (e.key === 'disasters' ? [e, ...pins] : [e]));
+        const own: { key: string; label: string; path: string; pin?: string }[] = t.key === 'sakuna'
+          ? (withPins.length ? [...withPins, SAKUNA_FAQ_ENTRY] : [])
           : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
         // Q-55 (display only): API builds list "Overview" first in the five sections, and the header opens it.
         const links = this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)
@@ -261,7 +268,12 @@ export class Shell {
 
   private readonly mode: Mode = this.access.mode === 'local' ? 'local' : 'api';
   /** The sidebar entry to highlight: a Sakuna group (any of its member pages), or the sub function elsewhere. */
-  protected readonly activeEntry = computed(() => (this.activeTab() === 'sakuna' ? groupOfUrl(this.url())?.key ?? this.activeSub() : this.activeSub()));
+  protected readonly activeEntry = computed(() => {
+    if (this.activeTab() !== 'sakuna') return this.activeSub();
+    const pinned = /^\/sakuna\/disasters\/([^/?#]+)/.exec(this.url())?.[1];
+    if (pinned && this.pinnedDisasters.items().some((d) => d.id === pinned)) return 'disaster:' + pinned;
+    return groupOfUrl(this.url())?.key ?? this.activeSub();
+  });
   /** FE-01: the open route is a board (`data.board`), which shows the group's tabs as its own chips. */
   protected readonly boardPage = computed(() => {
     this.url();
@@ -320,6 +332,7 @@ export class Shell {
   private readonly chatTimer = this.access.mode === 'api' && typeof window !== 'undefined' ? setInterval(() => void this.askUnread(true), 60_000) : null;
 
   constructor() {
+    effect(() => { this.access.current(); untracked(() => void this.pinnedDisasters.refresh()); });
     // A shell torn down before the chat code arrives (sign-out, a test) takes nothing from it.
     if (this.access.mode === 'local') void import('../core/chat-sample').then((m) => { if (!this.gone) this.sampleChats.set(this.injector.get(m.ChatSample)); }).catch(() => {});
     effect(() => {

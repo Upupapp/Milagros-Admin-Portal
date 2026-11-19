@@ -90,7 +90,7 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     harness.detectChanges();
     expect(body.querySelector('form[role="search"] .fixed')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Barangay: Tawad');
     // GF-03: "Open a section" is the board's section cards, one per page the person can open.
-    expect(Array.from(body.querySelectorAll('.card-s .t')).map((a) => a.textContent!.trim())).toEqual(['Incident reports']);
+    expect(Array.from(body.querySelectorAll('.card-s .t')).map((a) => a.textContent!.trim())).toEqual(['Disasters', 'Incident reports']);
   });
 
   it('keeps the filters in the address; the analytics are asked for the same range', async () => {

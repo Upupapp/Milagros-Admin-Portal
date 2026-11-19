@@ -1,6 +1,7 @@
 import {inject} from '@angular/core';
 import {API_CONFIG} from './core/api-config';
 import { Routes } from '@angular/router';
+import { DISASTER_SUBS } from './core/disasters-api';
 import { anySubGuard, apiMode, authGuard, centresEntryGuard, chatSettingsGuard, chatsGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, sakunaFaqGuard, subGuard } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
@@ -140,6 +141,9 @@ export const routes: Routes = [
       // Sakuna v2 §2: one register of app, staff and older-app reports; a Command & response holder opens it too (each store is still filtered by the server).
       // FE-17: the staff Sakuna FAQ, in both builds (static guidance, no data; not the residents' Help & FAQ).
       { path: 'sakuna/faq', pathMatch: 'full', canActivate: [sakunaFaqGuard], data: { tab: 'sakuna', sub: 'faq' }, title: 'Sakuna FAQ · Milagros Admin', loadComponent: () => import('./pages/sakuna-faq').then((m) => m.SakunaFaqPage) },
+      // Sakuna step 2 (Kim, 19 Nov 2026): every disaster, and one disaster's Overview.
+      { path: 'sakuna/disasters', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true }, title: 'Disasters · Milagros Admin', loadComponent: () => import('./pages/live/disasters').then((m) => m.Disasters) },
+      { path: 'sakuna/disasters/:id', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true }, title: 'Disaster · Milagros Admin', loadComponent: () => import('./pages/live/disasters').then((m) => m.Disasters) },
       { path: 'sakuna/incident-reports', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'incident-reports', subs: ['incident-reports', 'command-and-response'], board: true }, title: 'Incident reports · Milagros Admin', loadComponent: () => import('./pages/board/sakuna-incidents-board').then((m) => m.SakunaIncidentsBoard) },
       { path: 'sakuna/incident-reports/:id', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'sakuna', sub: 'incident-reports' }, title: 'Incident report · Milagros Admin', loadComponent: () => import('./pages/live/incident-legacy').then((m) => m.LiveIncidentLegacy) },
       // Sakuna v2 §5: Evacuee family profiling sits under Evacuation centres; it reads Evacuee monitoring data, so that sub gates it.

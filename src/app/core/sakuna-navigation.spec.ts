@@ -31,14 +31,14 @@ const ROLES: Record<string, Person> = {
 };
 
 describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
-  it('shows each role the entries the audit lists, 18 items becoming 8 for the Super Admin', () => {
-    expect(labels(ROLES['sa'])).toEqual(['Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive']);
-    expect(labels(ROLES['desk'])).toEqual(['Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness']);
+  it('shows each role the entries the audit lists, 18 items becoming 9 for the Super Admin, Disasters first (Sakuna step 2)', () => {
+    expect(labels(ROLES['sa'])).toEqual(['Disasters', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive']);
+    expect(labels(ROLES['desk'])).toEqual(['Disasters', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness']);
     // QA-04 H4: the older Evacuation centres grant opens nothing in API builds, so it shows no entry.
-    expect(labels(ROLES['head'])).toEqual(['Incident reports', 'Hotlines', 'Advisories & alerts']);
-    expect(labels(ROLES['viewer'])).toEqual(['Incident reports', 'Hotlines', 'Advisories & alerts']);
+    expect(labels(ROLES['head'])).toEqual(['Disasters', 'Incident reports', 'Hotlines', 'Advisories & alerts']);
+    expect(labels(ROLES['viewer'])).toEqual(['Disasters', 'Incident reports', 'Hotlines', 'Advisories & alerts']);
     expect(labels(ROLES['viewer'], 'local', tabByKey('sakuna')!.subs)).toEqual(['Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts']);
-    expect(labels(ROLES['tawad1'])).toEqual(['Incident reports']);
+    expect(labels(ROLES['tawad1'])).toEqual(['Disasters', 'Incident reports']);
     expect(labels(ROLES['mswdo'])).toEqual(['Evacuation centres', 'Relief & logistics']);
     expect(labels(ROLES['centreManager'])).toEqual(['Evacuation centres']);
   });
@@ -147,7 +147,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     harness.detectChanges();
     const side = () => Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim());
     // Q-55: "Overview" first, then the same groups (display only); FE-17: the staff FAQ last.
-    expect(side()).toEqual(['Overview', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive', 'FAQ']);
+    expect(side()).toEqual(['Overview', 'Disasters', 'Incident reports', 'Hotlines', 'Evacuation centres', 'Advisories & alerts', 'Barangay preparedness', 'Relief & logistics', 'Damage & needs', 'Reports & executive', 'FAQ']);
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Incident reports');
     // FE-06: the Command queue is a board, so the group's tabs are its own chips under the banner and the shell's row is hidden.
     const chips = () => Array.from(body.querySelectorAll('main app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim());

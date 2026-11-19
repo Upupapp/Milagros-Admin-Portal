@@ -38,6 +38,9 @@ const cr = '/sakuna/command-and-response';
 const re = (s: string) => new RegExp('^' + s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(/|$)');
 
 export const SAKUNA_GROUPS: Group[] = [
+  // Sakuna step 2 (Kim, 19 Nov 2026; Option A): disasters first. Its page opens for any of the four pages whose
+  // holders may see disasters (core/disasters-api.ts DISASTER_SUBS); active ones are pinned under it (layout/shell.ts).
+  { key: 'disasters', label: 'Disasters', tabs: [{ label: 'Disasters', path: '/sakuna/disasters', subs: ['reports-and-executive', 'damage-and-needs', 'command-and-response', 'incident-reports'], mode: 'api', match: /^\/sakuna\/disasters(\/|$)/ }] },
   {
     key: 'incident-reports', label: 'Incident reports', tabs: [
       // App and staff reports, older-app reports and every incident's own page.
