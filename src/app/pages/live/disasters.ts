@@ -13,11 +13,21 @@ import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
 
-const BASE = '/sakuna/disasters';
+export const BASE = '/sakuna/disasters';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "2026-09-24" → "24 Sep 2026". */
 export const day = (iso: string | null) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`; };
-const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-PH'));
+/** A disaster's tabs: its Overview and Centre teams, then today's pages the person can open (Sakuna steps 2 and 4). */
+export function disasterViews(id: string, opens: (slug: string) => boolean, incidents: number | null = null): BoardTab[] {
+  const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }, { label: 'Centre teams', link: BASE + '/' + id + '/teams', value: 'teams' }];
+  if (opens('evacuee-monitoring')) v.push({ label: 'Evacuation', link: '/sakuna/evacuee-monitoring' });
+  if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
+  if (opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
+  if (opens('incident-reports') || opens('command-and-response')) v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: incidents });
+  if (opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
+  return v;
+}
+export const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-PH'));
 const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
 
 /**
@@ -292,16 +302,7 @@ export class Disasters {
       { value: f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : '–', label: 'damage reports validated' },
     ];
   });
-  protected readonly views = computed<BoardTab[]>(() => {
-    const id = this.id() ?? '';
-    const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }];
-    if (this.opens('evacuee-monitoring')) v.push({ label: 'Evacuation', link: '/sakuna/evacuee-monitoring' });
-    if (this.opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
-    if (this.opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
-    if (this.opens('incident-reports') || this.opens('command-and-response')) v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: this.item()?.figures.incidents?.total ?? null });
-    if (this.opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
-    return v;
-  });
+  protected readonly views = computed<BoardTab[]>(() => disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null));
   protected share(v: number | null) {
     const max = Math.max(1, ...(this.item()?.figures.damage?.by_barangay ?? []).map((b) => b.families ?? 0));
     return Math.round(((v ?? 0) / max) * 100);

@@ -1,0 +1,217 @@
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { describeError } from '../../core/api-client';
+import { CentreTeams, DisastersApi, MAX_TEAM, TeamChange, TeamMember, manilaShort } from '../../core/disasters-api';
+import { tabByKey } from '../../core/nav';
+import { Icon } from '../../core/ui';
+import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { disasterViews } from './disasters';
+import { fileNameOf, saveBlob } from './export-buttons';
+import { ListState } from './live-bits';
+
+type Row = CentreTeams['centres'][number];
+const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
+
+/**
+ * Sakuna step 4 (Kim, 19 Nov 2026; Sakuna restructure Option A, mockup A5): a disaster's evacuation centre teams
+ * (`/sakuna/disasters/:id/teams`). Each centre gets a team fresh for this disaster: one team leader and up to four
+ * members, chosen from the staff accounts (barangay volunteers may come later). An officer is on one centre at a time.
+ * Every change is kept in the team's history. The personnel report lists every centre with its leader and members.
+ * Staff who manage disasters assign; everyone who can open the page reads and exports.
+ */
+@Component({
+  selector: 'app-centre-teams',
+  imports: [PageFrame, BoardTabs, Icon, ListState],
+  template: `
+    <app-page-frame [tab]="tab" active="disasters" title="Centre teams" [board]="true" [live]="true" icon="users" [figures]="figures()" [desc]="desc()">
+      @if (data()) { <button inBanner type="button" class="btn light" [disabled]="exporting()" (click)="exportReport()"><app-icon name="download" [size]="16" />Export personnel report</button> }
+    </app-page-frame>
+    <app-board-tabs label="Disaster views" [tabs]="views()" selected="teams" />
+    @if (note()) { <p class="note" role="status">{{ note() }}</p> }
+    <app-list-state [loading]="busy()" [error]="error()" [count]="data()?.centres?.length ?? 0" what="centres" empty="No evacuation centres in your barangays." (retry)="load()" />
+    @if (data(); as d) {
+      @if (d.centres.length) {
+        <div class="bsplit">
+          <section class="bcard rise d1" aria-labelledby="ct-list-h">
+            <div class="bhead"><h2 id="ct-list-h">Centres</h2><span class="bnote">{{ withTeam() }} of {{ d.centres.length }} have a team</span></div>
+            <ul class="clist">@for (c of d.centres; track c.centre.id) {
+              <li><button type="button" [class.on]="c.centre.id === pickedId()" [attr.aria-pressed]="c.centre.id === pickedId()" (click)="pick(c.centre.id)">
+                <span class="cn">{{ c.centre.name }}</span>
+                <span class="cs">{{ c.centre.barangay }} · {{ c.centre.status }}</span>
+                <span [class]="'tag ' + tone(c)">{{ summary(c) }}</span>
+              </button></li>
+            }</ul>
+          </section>
+          <aside class="bcard bpanel rise d2" aria-labelledby="ct-team-h">
+            @if (picked(); as c) {
+              <div class="bhead"><div><h2 id="ct-team-h">{{ c.centre.name }}</h2><p class="bnote">{{ c.centre.barangay }} · one team leader and up to {{ max - 1 }} members</p></div></div>
+              @if (d.can_assign) {
+                <form class="slots" (submit)="$event.preventDefault(); save()">
+                  @for (s of slots; track s) {
+                    <label [class]="'slot' + (s === 0 ? ' lead' : '')"><span class="role">{{ s === 0 ? 'Team leader' : 'Member ' + s }}</span>
+                      <select [id]="'ct-slot-' + s" (change)="setSlot(s, $any($event.target).value)">
+                        <option value="" [selected]="!draft()[s]">{{ s === 0 ? 'Choose the team leader' : 'No one' }}</option>
+                        @for (p of d.staff; track p.person_id) {
+                          <option [value]="p.person_id" [selected]="draft()[s] === p.person_id" [disabled]="!!elsewhere()[p.person_id] || (draft().includes(p.person_id) && draft()[s] !== p.person_id)">{{ p.name }}{{ p.title ? ' · ' + p.title : '' }}{{ elsewhere()[p.person_id] ? ' (at ' + elsewhere()[p.person_id] + ')' : '' }}</option>
+                        }
+                      </select>
+                    </label>
+                  }
+                  @if (problem()) { <p class="hint" role="status">{{ problem() }}</p> }
+                  @if (saveError()) { <p class="note bad" role="alert">{{ saveError() }}</p> }
+                  <div class="bfoot"><button type="submit" class="btn primary" [disabled]="saving() || !changed() || blocked()">Save team</button></div>
+                </form>
+              } @else {
+                @if (c.team?.members?.length) {
+                  <ul class="members">@for (m of c.team!.members; track m.person_id) {
+                    <li [class.lead]="m.role === 'leader'"><span class="role">{{ m.role === 'leader' ? 'Team leader' : 'Member' }}</span><span>{{ m.name }}@if (m.title) { <span class="t"> · {{ m.title }}</span> }</span></li>
+                  }</ul>
+                } @else { <p class="bempty">No team yet for this centre.</p> }
+                @if (d.disaster.state === 'completed') { <p class="bnote">This disaster is completed, so its teams can no longer change.</p> }
+                @else { <p class="bnote">Staff who manage disasters assign the teams.</p> }
+              }
+              <h3 class="sub">History</h3>
+              @if (history().length) {
+                <ul class="hist">@for (h of history(); track h.id) {
+                  <li><span class="when">{{ short(h.recorded_at) }}</span><span>{{ h.by }}: {{ describe(h) }}</span></li>
+                }</ul>
+              } @else { <p class="bnote">No changes yet.</p> }
+            } @else { <p class="bempty">Choose a centre to see its team.</p> }
+          </aside>
+        </div>
+      }
+    }
+  `,
+  styles: BOARD_STYLES + `
+    .clist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .clist button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--white); border-radius: var(--r-md); padding: var(--s-2) var(--s-3);
+      display: grid; grid-template-columns: 1fr auto; gap: var(--s-0) var(--s-2); font: inherit; color: var(--ink); cursor: pointer; }
+    .clist button.on { border-color: var(--brand); background: var(--brand-wash); }
+    .clist .cn { font-weight: 600; overflow-wrap: anywhere; } .clist .cs { grid-column: 1; font-size: var(--fs-xs); color: var(--muted); }
+    .clist .tag { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+    .slots { display: flex; flex-direction: column; gap: var(--s-2); }
+    .slot { display: grid; grid-template-columns: 7rem 1fr; gap: var(--s-2); align-items: center; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2); }
+    .slot.lead { border-color: var(--brand-300); background: var(--brand-50); }
+    .slot .role, .members .role { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); } .slot.lead .role, .members .lead .role { color: var(--brand-700); }
+    .slot select { min-height: var(--ctl); padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); font: inherit; color: var(--ink); min-width: 0; width: 100%; }
+    .members, .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .members li { display: grid; grid-template-columns: 7rem 1fr; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
+    .members .lead { border-color: var(--brand-300); background: var(--brand-50); } .members .t { color: var(--muted); }
+    .hist li { display: grid; grid-template-columns: 7.5rem 1fr; gap: var(--s-2); font-size: var(--fs-xs); color: var(--text); } .hist .when { color: var(--muted); }
+    .hint { margin: 0; font-size: var(--fs-xs); color: var(--muted); background: var(--slate-50); border-radius: var(--r-md); padding: var(--s-1) var(--s-2); }
+    h3.sub { margin: var(--s-3) 0 0; font-size: var(--fs-md); }
+    @media (max-width: 480px) { .slot, .members li { grid-template-columns: 1fr; } }
+  `,
+})
+export class CentreTeamsPage {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(DisastersApi);
+  protected readonly tab = tabByKey('sakuna')!;
+  protected readonly max = MAX_TEAM;
+  protected readonly slots = Array.from({ length: MAX_TEAM }, (_, i) => i);
+  protected readonly short = manilaShort;
+  protected readonly id = signal('');
+  protected readonly data = signal<CentreTeams | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly pickedId = signal('');
+  protected readonly draft = signal<string[]>(empty());
+  protected readonly history = signal<TeamChange[]>([]);
+  protected readonly saving = signal(false);
+  protected readonly saveError = signal('');
+  protected readonly exporting = signal(false);
+  protected readonly note = signal('');
+  private epoch = 0;
+
+  protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
+  protected readonly desc = computed(() => (this.data() ? this.data()!.disaster.name + ' · a team for each evacuation centre, fresh for this disaster' : ''));
+  protected readonly picked = computed(() => this.data()?.centres.find((c) => c.centre.id === this.pickedId()) ?? null);
+  protected readonly withTeam = computed(() => (this.data()?.centres ?? []).filter((c) => c.team?.members.length).length);
+  protected readonly figures = computed<BannerFigure[]>(() => {
+    const cs = this.data()?.centres ?? [];
+    const leaderless = cs.filter((c) => c.team?.members.length && !c.team.members.some((m) => m.role === 'leader')).length;
+    return [
+      { value: `${this.withTeam()} of ${cs.length}`, label: 'centres with a team' },
+      { value: String(cs.reduce((n, c) => n + (c.team?.members.length ?? 0), 0)), label: 'officers assigned' },
+      { value: String(cs.filter((c) => !c.team?.members.length).length + leaderless), label: 'centres without a team leader', ...(cs.length - this.withTeam() ? { tone: 'warning' as const } : {}) },
+    ];
+  });
+  /** Officers already on another centre's team for this disaster: person → that centre's name. */
+  protected readonly elsewhere = computed<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    for (const c of this.data()?.centres ?? []) if (c.centre.id !== this.pickedId()) for (const m of c.team?.members ?? []) out[m.person_id] = c.centre.name;
+    return out;
+  });
+  private readonly current = computed(() => { const t = this.picked()?.team; const d = empty(); if (!t) return d; const lead = t.members.find((m) => m.role === 'leader'); const rest = t.members.filter((m) => m.role !== 'leader'); d[0] = lead?.person_id ?? ''; rest.forEach((m, i) => (d[i + 1] = m.person_id)); return d; });
+  protected readonly changed = computed(() => JSON.stringify(this.draft()) !== JSON.stringify(this.current()));
+  protected readonly problem = computed(() => {
+    const d = this.draft(), any = d.some(Boolean);
+    if (!any) return this.picked()?.team?.members.length ? 'Saving with no one removes this centre’s team.' : 'Choose the team leader first.';
+    if (!d[0]) return 'Choose a team leader. Every team needs one.';
+    return '';
+  });
+
+  /** Saving is refused without a leader, or with no one when there is no team to remove. */
+  protected readonly blocked = computed(() => { const d = this.draft(); return d.some(Boolean) ? !d[0] : !this.picked()?.team?.members.length; });
+
+  constructor() {
+    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.id.set(p.get('id') ?? ''); void this.load(); });
+  }
+
+  protected tone(c: Row) { return !c.team?.members.length ? 'tone-slate' : c.team.members.some((m) => m.role === 'leader') ? 'tone-green' : 'tone-gold'; }
+  protected summary(c: Row) {
+    const n = c.team?.members.length ?? 0;
+    return !n ? 'No team yet' : `Team ${n} of ${MAX_TEAM}` + (c.team!.members.some((m) => m.role === 'leader') ? '' : ' · no leader');
+  }
+  protected describe(h: TeamChange) {
+    const names = (ms: TeamMember[]) => ms.map((m) => (m.role === 'leader' ? m.name + ' (leader)' : m.name)).join(', ');
+    if (!h.after.length) return 'removed the team (' + names(h.before) + ')';
+    return (h.before.length ? 'changed the team to ' : 'set the team: ') + names(h.after);
+  }
+
+  async load() {
+    const epoch = ++this.epoch; if (!this.id()) return;
+    this.busy.set(true); this.error.set('');
+    try {
+      const d = await this.api.teams(this.id());
+      if (epoch !== this.epoch) return;
+      this.data.set(d);
+      if (!d.centres.some((c) => c.centre.id === this.pickedId())) this.pickedId.set(d.centres[0]?.centre.id ?? '');
+      this.draft.set(this.current());
+      void this.loadHistory();
+    } catch (e) { if (epoch === this.epoch) this.error.set(describeError(e)); }
+    finally { if (epoch === this.epoch) this.busy.set(false); }
+  }
+  private async loadHistory() {
+    const centre = this.pickedId(); if (!centre) { this.history.set([]); return; }
+    try { const r = await this.api.teamHistory(this.id(), centre); if (centre === this.pickedId()) this.history.set(r.items); } catch { this.history.set([]); }
+  }
+  protected pick(id: string) { this.pickedId.set(id); this.saveError.set(''); this.draft.set(this.current()); void this.loadHistory(); }
+  protected setSlot(i: number, v: string) { this.draft.update((d) => d.map((x, j) => (j === i ? v : x))); }
+  protected async save() {
+    const c = this.picked(); if (!c || this.saving() || this.blocked()) return;
+    this.saving.set(true); this.saveError.set('');
+    const d = this.draft();
+    const members = d.map((p, i) => ({ person_id: p, role: i === 0 ? 'leader' as const : 'member' as const })).filter((m) => m.person_id);
+    try {
+      await this.api.setTeam(this.id(), c.centre.id, { expected_version: c.team?.version ?? 0, members });
+      this.note.set('Team saved for ' + c.centre.name + '.');
+      await this.load();
+    } catch (e) { this.saveError.set(describeError(e)); }
+    finally { this.saving.set(false); }
+  }
+  protected async exportReport() {
+    if (this.exporting()) return;
+    this.exporting.set(true); this.note.set('');
+    try {
+      const r = await this.api.exportTeams(this.id());
+      const name = fileNameOf(r.headers, 'centre-teams.csv');
+      saveBlob(r.blob, name);
+      this.note.set('Downloaded ' + name + '.');
+    } catch (e) { this.note.set(describeError(e)); }
+    finally { this.exporting.set(false); }
+  }
+}

@@ -30,6 +30,16 @@ export interface DisasterSitrep {
 }
 export interface SitrepSchedule { highest_hours: number; middle_hours: number; monitoring_hours: number; version: number; levels: Record<SitrepTier, string[]> }
 export interface DisasterItem { disaster: Disaster; figures: DisasterFigures; sitrep: DisasterSitrep | null }
+/** Sakuna step 4 (Kim, 19 Nov 2026): a centre's team for one disaster; staff accounts for now, one leader and up to 4 members. */
+export interface TeamMember { kind: 'staff'; person_id: string; role: 'leader' | 'member'; name: string; title: string }
+export interface CentreTeam { id: string; version: number; members: TeamMember[]; updated_at: string }
+export interface CentreTeams {
+  disaster: { id: string; name: string; state: DisasterState }; can_assign: boolean;
+  centres: { centre: { id: string; name: string; barangay: string; status: string }; team: CentreTeam | null }[];
+  staff: { person_id: string; name: string; title: string }[];
+}
+export interface TeamChange { id: string; recorded_at: string; by: string; before: TeamMember[]; after: TeamMember[] }
+export const MAX_TEAM = 5;
 export interface NewDisaster { client_uuid: string; name: string; hazard: Hazard; level: Level; state: 'active' | 'monitoring'; started_on: string; source: string }
 
 export const HAZARDS: Hazard[] = ['typhoon', 'flood', 'storm_surge', 'earthquake', 'landslide', 'fire', 'drought', 'other'];
@@ -75,6 +85,14 @@ export class DisastersApi {
   update(id: string, body: { expected_version: number; level?: Level; state?: DisasterState; ended_on?: string | null }) {
     return this.api.patch<Disaster>('/staff/disasters/' + encodeURIComponent(id), body);
   }
+  teams(id: string, signal?: AbortSignal) { return this.api.get<CentreTeams>('/staff/disasters/' + encodeURIComponent(id) + '/teams', { signal }); }
+  setTeam(id: string, centre: string, body: { expected_version: number; members: { person_id: string; role: 'leader' | 'member' }[] }) {
+    return this.api.put<CentreTeam>('/staff/disasters/' + encodeURIComponent(id) + '/teams/' + encodeURIComponent(centre), body);
+  }
+  teamHistory(id: string, centre: string, signal?: AbortSignal) {
+    return this.api.get<{ items: TeamChange[] }>('/staff/disasters/' + encodeURIComponent(id) + '/teams/' + encodeURIComponent(centre) + '/history', { signal });
+  }
+  exportTeams(id: string) { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/teams/export'); }
   schedule(signal?: AbortSignal) { return this.api.get<SitrepSchedule>('/staff/sitrep-schedule', { signal }); }
   setSchedule(body: { expected_version: number; highest_hours: number; middle_hours: number; monitoring_hours: number }) {
     return this.api.put<SitrepSchedule>('/staff/sitrep-schedule', body);
