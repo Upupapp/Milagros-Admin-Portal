@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
-import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, ResidentDetail, ResidentPatch, ResidentsApi, SEX, historyLabel, manilaDate, mobileSourceLabel, phMobile, statusTone } from '../../core/residents-api';
+import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, REGISTRY_NUMBERS, ResidentDetail, ResidentPatch, ResidentsApi, SEX, historyLabel, manilaDate, mobileSourceLabel, phMobile, registryNo, statusTone } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
@@ -15,6 +15,11 @@ type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
 const MOBILE_LABELS: FieldLabels = { '/mobile': 'Mobile number' };
 /** FE-31: Remove number names its reason field when the server refuses it. */
 const REMOVE_LABELS: FieldLabels = { '/reason': 'Reason for removing the number' };
+/** Correct details names a refused registry number by its label. */
+const CORRECT_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 'FishR number' };
+/** How a sent key reads in "Saved. Changed: …"; the record keeps the registry numbers in camelCase. */
+const SAVED_WORDS: Record<string, string> = { classes: 'sectors', rsbsa_no: 'RSBSA number', fishr_no: 'FishR number' };
+const RECORD_KEY: Record<string, string> = { rsbsa_no: 'rsbsaNo', fishr_no: 'fishrNo' };
 type Form = Omit<ResidentPatch, 'expected_version'>;
 
 /** One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows. */
@@ -78,6 +83,10 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
               <label class="field">Address<input [value]="f().address ?? ''" (input)="set('address', $any($event.target).value || null)" /></label>
               <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
                 <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="(f().classes ?? []).includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }</div>
+                <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
+                @if (shownNumbers().length) {
+                  <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="n.key" maxlength="40" autocomplete="off" [value]="f()[n.key] ?? ''" (input)="set(n.key, $any($event.target).value)" /></label> }</div>
+                }
               </fieldset>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !changed()">{{ busy() ? 'Saving…' : 'Save corrections' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
@@ -148,6 +157,8 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             <div><dt>Address</dt><dd>{{ p.address || 'Not given' }}</dd></div>
             <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not given' }}</dd></div>
             <div><dt>Sectors</dt><dd>{{ p.classes.length ? p.classes.join(', ') : 'None' }}</dd></div>
+            @if (p.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ p.rsbsaNo }}</dd></div> }
+            @if (p.fishrNo) { <div><dt>FishR number</dt><dd>{{ p.fishrNo }}</dd></div> }
             <div><dt>Profile complete</dt><dd>{{ p.completeness }}%</dd></div>
             @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ p.emergency!.relationship }}) {{ p.emergency!.phone }}</dd></div> }
           </dl>
@@ -191,6 +202,8 @@ export class LiveResidentPage {
   protected readonly civil = CIVIL_STATUS;
   protected readonly education = EDUCATION;
   protected readonly classes = CLASSES;
+  /** The registry number fields whose sector is ticked in Correct details. */
+  protected readonly shownNumbers = computed(() => REGISTRY_NUMBERS.filter((n) => (this.f().classes ?? []).includes(n.sector)));
   protected readonly barangays = BARANGAYS.map((b) => b.name);
 
   private readonly me = computed(() => this.access.current());
@@ -267,7 +280,7 @@ export class LiveResidentPage {
     this.mobile.set(p.mobile ?? '');
     this.confirming.set(false);
     // FE-30: the mobile number has its own form (Add/Change mobile number), so Correct details never sends it.
-    this.f.set({ birthdate: p.birthdate, sex: p.sex as Form['sex'], civilStatus: p.civilStatus, email: p.email, occupation: p.occupation, education: p.education, purok: p.purok, address: p.address, classes: [...p.classes] });
+    this.f.set({ birthdate: p.birthdate, sex: p.sex as Form['sex'], civilStatus: p.civilStatus, email: p.email, occupation: p.occupation, education: p.education, purok: p.purok, address: p.address, classes: [...p.classes], rsbsa_no: p.rsbsaNo ?? null, fishr_no: p.fishrNo ?? null });
     this.mode.set(mode);
   }
   protected cancel() {
@@ -283,12 +296,17 @@ export class LiveResidentPage {
       return { ...f, classes: has ? f.classes!.filter((x) => x !== c) : [...(f.classes ?? []), c] };
     });
   }
-  /** Only the fields that changed are sent. */
+  /**
+   * Only the fields that changed are sent. A registry number goes out trimmed, empty as null, and as null once its
+   * sector is unticked (a person who is no longer a Farmer keeps no RSBSA number).
+   */
   private diff(): Form {
     const p = this.r()!;
     const out: Form = {};
-    for (const [k, v] of Object.entries(this.f()) as [keyof Form, unknown][]) {
-      const before = (p as unknown as Record<string, unknown>)[k];
+    const form = { ...this.f() };
+    for (const n of REGISTRY_NUMBERS) form[n.key] = registryNo(form[n.key], (form.classes ?? []).includes(n.sector));
+    for (const [k, v] of Object.entries(form) as [keyof Form, unknown][]) {
+      const before = (p as unknown as Record<string, unknown>)[RECORD_KEY[k] ?? k];
       if (JSON.stringify(before ?? null) !== JSON.stringify(v ?? null)) (out as Record<string, unknown>)[k] = v;
     }
     return out;
@@ -302,8 +320,8 @@ export class LiveResidentPage {
       // v1.1.1: the reply is the record with its history, so nothing is read again.
       const saved = await this.api.correct(this.id(), { ...changes, expected_version: this.r()!.version });
       this.r.update((r) => ({ ...r!, ...saved, history: saved.history ?? r!.history }));
-      return 'Saved. Changed: ' + Object.keys(changes).join(', ') + '.';
-    });
+      return 'Saved. Changed: ' + Object.keys(changes).map((k) => SAVED_WORDS[k] ?? k).join(', ') + '.';
+    }, CORRECT_LABELS);
   }
   /** FE-30: Save number asks first; the confirmation says the number is marked Entered by staff. */
   protected askMobile(e: Event) {

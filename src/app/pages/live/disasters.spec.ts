@@ -19,7 +19,7 @@ const disaster = (over: Partial<Disaster> = {}): Disaster => ({
 const due = (ms: number) => new Date(Date.now() + ms).toISOString();
 const sitrep = (over: Partial<DisasterSitrep> = {}): DisasterSitrep => ({
   tier: 'highest', every_hours: 1, count: 2, last_at: '2026-09-24T03:00:00Z', next_due_at: due(35 * 60_000), overdue: false,
-  reports: [{ id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z' }, { id: 'r1', number: 1, created_at: '2026-09-24T02:00:00Z' }], ...over,
+  reports: [{ id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z', kind: 'sitrep' }, { id: 'r1', number: 1, created_at: '2026-09-24T02:00:00Z', kind: 'report' }], ...over,
 });
 const item = (d: Disaster, families: number | null = 120, sr: DisasterSitrep | null = sitrep()): DisasterItem => ({
   disaster: d, sitrep: sr,
@@ -36,6 +36,7 @@ async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; 
     list: vi.fn().mockResolvedValue({ items: opts.list ?? [] }),
     get: vi.fn().mockResolvedValue(opts.one ?? item(disaster())),
     create: vi.fn().mockResolvedValue(disaster({ id: 'new-one' })),
+    createSitrep: vi.fn().mockResolvedValue({ id: 'new-sitrep' }),
     schedule: vi.fn().mockResolvedValue({ highest_hours: 1, middle_hours: 6, monitoring_hours: 12, version: 0, levels: { highest: ['signal_3', 'signal_4', 'signal_5'], middle: ['signal_1', 'signal_2'], monitoring: ['none'] } }),
     setSchedule: vi.fn().mockImplementation(async (b: { highest_hours: number; middle_hours: number; monitoring_hours: number }) => ({ ...b, version: 1, levels: { highest: [], middle: [], monitoring: [] } })),
     update: vi.fn().mockImplementation(async (_id: string, b: { level?: string; state?: string }) => disaster({ version: 2, ...(b as Partial<Disaster>), ended_on: b.state === 'completed' ? '2026-09-25' : null })),
@@ -142,13 +143,21 @@ describe('Sakuna step 2: Disasters', () => {
     expect(reader.text()).not.toContain('Save schedule');
   });
 
-  it('shows the SitReps on a disaster and opens the situation report for it from the last one', async () => {
+  it('shows the SitReps on a disaster, generates one in a click, and still links the full situation report', async () => {
     const s = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }) });
     expect(s.text()).toContain('Every 1 hour at Signal no. 3');
     expect(s.text()).toMatch(/SitRep 3 is due in 3[45] min/);
-    expect(Array.from(s.el().querySelectorAll('.timeline a')).map((a) => a.textContent!.trim())).toEqual(['SitRep 2', 'SitRep 1']);
-    const go = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Generate SitRep')!;
-    expect(go.getAttribute('href')).toBe('/sakuna/reports-and-executive/situation?event=d1&from=2026-09-24T03:00:00Z');
+    const links = Array.from(s.el().querySelectorAll('.timeline a'));
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['SitRep 2', 'SitRep 1']);
+    expect(links[0]!.getAttribute('href')).toBe('/sakuna/disasters/d1/sitreps/r2');
+    expect(links[1]!.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?snapshot=r1');
+    const builder = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'build a situation report')!;
+    expect(builder.getAttribute('href')).toBe('/sakuna/reports-and-executive/situation?event=d1&from=2026-09-24T03:00:00Z');
+    const router = TestBed.inject(Router); const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Generate SitRep')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(s.api.createSitrep).toHaveBeenCalledWith('d1', expect.any(String));
+    expect(go).toHaveBeenCalledWith(['/sakuna/disasters', 'd1', 'sitreps', 'new-sitrep']);
     TestBed.resetTestingModule();
     const none = await setup({ url: '/sakuna/disasters/d1', one: item(disaster(), 120, null), who: person({ 'Incident reports': ['View'] }) });
     expect(none.text()).not.toContain('SitReps');

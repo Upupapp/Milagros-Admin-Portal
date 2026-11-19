@@ -409,4 +409,94 @@ describe('residents from the server (API mode, A2)', () => {
     expect(text()).not.toContain('Add a member');
     expect(text()).toContain('correcting them needs Edit on Households');
   });
+
+  // Sakuna step 5 (Kim, 19 Nov 2026): Farmer and Fisherfolk sectors, with optional RSBSA and FishR numbers.
+  const field = (body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLLabelElement>('label')).find((l) => l.textContent!.trim().startsWith(label))?.querySelector('input') ?? null;
+  const tick = (body: HTMLElement, label: string) => {
+    const box = Array.from(body.querySelectorAll<HTMLLabelElement>('label.tick')).find((l) => l.textContent!.trim() === label)!.querySelector('input')!;
+    box.click();
+  };
+  const type = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+
+  it('ticks Farmer on a resident and sends the RSBSA number; FishR shows only for Fisherfolk; unticking clears the number', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    await settle(() => text().includes('Correct details'));
+    click('Correct details');
+    const labels = Array.from(body.querySelectorAll('label.tick')).map((l) => l.textContent!.trim());
+    expect(labels.slice(-3)).toEqual(['4Ps Beneficiary', 'Farmer', 'Fisherfolk']);
+    expect(field(body, 'RSBSA number')).toBeNull();
+    expect(field(body, 'FishR number')).toBeNull();
+    tick(body, 'Farmer');
+    harness.detectChanges();
+    expect(text()).toContain('RSBSA number (optional)');
+    expect(field(body, 'FishR number')).toBeNull();
+    type(field(body, 'RSBSA number')!, '  05-41-12-001  ');
+    harness.detectChanges();
+    click('Save corrections');
+    await settle(() => text().includes('Saved. Changed: sectors, RSBSA number.'));
+    const patch = calls('/staff/residents/' + NICANOR).find((c) => c.method === 'PATCH')!;
+    expect(patch.body).toEqual({ classes: ['Farmer'], rsbsa_no: '05-41-12-001', expected_version: 1 });
+    const fact = (dt: string) => Array.from(body.querySelectorAll('dl.facts dt')).find((x) => x.textContent!.trim() === dt)?.nextElementSibling?.textContent!.trim();
+    await settle(() => fact('RSBSA number') === '05-41-12-001');
+    expect(fact('Sectors')).toBe('Farmer');
+    expect(fact('FishR number')).toBeUndefined();
+
+    // An empty FishR number is not sent; unticking Farmer sends the RSBSA number as null.
+    click('Correct details');
+    expect(field(body, 'RSBSA number')!.value).toBe('05-41-12-001');
+    tick(body, 'Fisherfolk');
+    harness.detectChanges();
+    expect(text()).toContain('FishR number (optional)');
+    tick(body, 'Farmer');
+    harness.detectChanges();
+    expect(field(body, 'RSBSA number')).toBeNull();
+    click('Save corrections');
+    await settle(() => text().includes('Saved. Changed: sectors, RSBSA number.') && calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH').length === 2);
+    expect(calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH')[1].body).toEqual({ classes: ['Fisherfolk'], rsbsa_no: null, expected_version: 2 });
+  });
+
+  it('adds and edits a household member with the Farmer and Fisherfolk sectors and their numbers', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
+    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Edit')!.click();
+    harness.detectChanges();
+    const form = () => body.querySelector<HTMLElement>('form.mform')!;
+    expect(Array.from(form().querySelectorAll('label.tick')).map((l) => l.textContent!.trim())).toContain('Fisherfolk');
+    expect(field(form(), 'FishR number')).toBeNull();
+    tick(form(), 'Fisherfolk');
+    harness.detectChanges();
+    type(field(form(), 'FishR number')!, 'FR-0001');
+    harness.detectChanges();
+    click('Save the member');
+    await settle(() => text().includes('Anselmo Quiambao saved.'));
+    const patch = api.calls.find((c) => c.method === 'PATCH' && c.path.includes('/members/'))!;
+    expect(patch.body).toEqual({ is_fisherfolk: true, fishr_no: 'FR-0001', expected_version: 1 });
+    expect(db.household.families[0].members[0].classes).toEqual(['Fisherfolk']);
+
+    // Editing again shows the saved sector and number; nothing changed sends only the version.
+    const again = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    Array.from(again.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Edit')!.click();
+    harness.detectChanges();
+    expect(field(form(), 'FishR number')!.value).toBe('FR-0001');
+
+    click('Cancel');
+    click('Add a member');
+    type(Array.from(form().querySelectorAll('label')).find((l) => l.textContent!.startsWith('Full name'))!.querySelector('input')!, 'Lito Quiambao');
+    const rel = Array.from(form().querySelectorAll('label')).find((l) => l.textContent!.startsWith('Relationship'))!.querySelector('select')!;
+    rel.value = 'Sibling';
+    rel.dispatchEvent(new Event('change'));
+    form().querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    tick(form(), 'Farmer');
+    harness.detectChanges();
+    expect(text()).toContain('RSBSA number (optional)');
+    click('Add the member');
+    await settle(() => text().includes('Member added.'));
+    const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
+    expect(post.body).toEqual({ relationship_to_head: 'Sibling', full_name: 'Lito Quiambao', registration_channel: 'walk_in', is_farmer: true, expected_version: 2 });
+  });
 });

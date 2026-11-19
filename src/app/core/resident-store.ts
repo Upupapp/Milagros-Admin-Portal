@@ -34,6 +34,9 @@ export interface ResidentRecord {
   occupation: string;
   education: string;
   classes: string[];
+  /** Sakuna step 5 (Kim, 19 Nov 2026): optional RSBSA (Farmer, DA) and FishR (Fisherfolk, BFAR) numbers; '' when none. Samples carry none. */
+  rsbsaNo: string;
+  fishrNo: string;
   joined: string;
   requests: number;
   completeness: number;
@@ -62,7 +65,7 @@ export interface ResidentRecord {
 
 export interface Scan { n: number; name: string; number: string; where: string; when: string; result: string }
 
-type Edits = Partial<Pick<ResidentRecord, 'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'occupation' | 'education' | 'purok' | 'classes'>>;
+type Edits = Partial<Pick<ResidentRecord, 'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'occupation' | 'education' | 'purok' | 'classes' | 'rsbsaNo' | 'fishrNo'>>;
 /** `settled` records how a duplicate pair was decided; it is the decision itself, not something read off a reason. */
 interface Patch { settled?: 'same' | 'different'; edits?: Edits; rejection?: ResidentRecord['rejection']; card?: Partial<CardState>; history?: Happening[]; idType?: string }
 interface Seed {
@@ -75,7 +78,8 @@ export const OPTIONS = {
   sex: ['Male', 'Female'],
   civilStatus: ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'],
   education: ['No Formal Education', 'Elementary', 'High School', 'Senior High School', 'Vocational', 'College', 'Post Graduate'],
-  classes: ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', 'Registered Voter', '4Ps Beneficiary'],
+  // Farmer and Fisherfolk: Sakuna step 5 (Kim, 19 Nov 2026), the backend's residents/options.ts order.
+  classes: ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', 'Registered Voter', '4Ps Beneficiary', 'Farmer', 'Fisherfolk'],
   relationship: ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Sibling', 'Grandchild', 'Other Relative'],
   ownership: ['Owned', 'Renting', 'Rent-Free with Consent', 'Informal Settler'],
   housing: ['Concrete', 'Semi-Concrete', 'Wood', 'Mixed / Light Materials'],
@@ -83,6 +87,8 @@ export const OPTIONS = {
   toilet: ['Water-Sealed (Own Use)', 'Water-Sealed (Shared)', 'Open Pit'],
   electricity: ['Grid-Connected (Meralco/Coop)', 'Solar', 'Shared / Informal Connection'],
 };
+/** A sample farmer or fisherman is in that sector, as the app's profile would record it. */
+const livelihood = (occupation: string): string[] => (occupation === 'Farmer' ? ['Farmer'] : occupation === 'Fisherman' ? ['Fisherfolk'] : []);
 const OCCUPATIONS = ['Fisherman', 'Farmer', 'Teacher', 'Tricycle Driver', 'Sari-Sari Store Vendor', 'Construction Worker', 'Student', 'Barangay Health Worker'];
 
 /** Reasons a verifier can give. The first is the app's own; the rest are the portal's sample list. */
@@ -270,6 +276,7 @@ export class ResidentStore {
     const members = Math.max(1, s.members ?? 1 + (hash(n, 7) % 5));
     const last = n0.split(' ').slice(-1)[0];
     const verified = status === 'Verified';
+    const occupation = patch.edits?.occupation ?? known?.occupation ?? pick(OCCUPATIONS, n0, 10);
 
     const issued: CardState | null = verified
       ? { number: id, issued: s.joined ?? 'Sample date', until: s.until ?? 'Dec ' + (new Date().getFullYear() + 3), status: (s.cardStatus as CardState['status']) ?? 'Active', reason: s.cardStatus === 'Suspended' ? 'Reported as shown by someone other than the holder.' : '', ...patch.card }
@@ -285,8 +292,9 @@ export class ResidentStore {
       id, name: n, barangay, purok, address: purok + ', Barangay ' + barangay + ', Milagros, Masbate',
       birthdate, age, sex, civilStatus: patch.edits?.civilStatus ?? known?.civilStatus ?? pick(OPTIONS.civilStatus.slice(0, 3), n0, 8),
       mobile: patch.edits?.mobile ?? s.dupMobile ?? '09XX XXX ' + String(1000 + (hash(n, 9) % 9000)), email: patch.edits?.email ?? n0.toLowerCase().replace(/[^a-z0-9]+/g, '.') + (s.dup ? '.2' : '') + '@example.com',
-      occupation: patch.edits?.occupation ?? known?.occupation ?? pick(OCCUPATIONS, n0, 10), education: patch.edits?.education ?? known?.education ?? pick(OPTIONS.education.slice(1), n0, 11),
-      classes: patch.edits?.classes ?? [...(age >= 60 ? ['Senior Citizen'] : []), ...(age >= 18 && hash(n, 12) % 2 ? ['Registered Voter'] : []), ...(hash(n, 13) % 7 === 0 ? ['4Ps Beneficiary'] : [])],
+      occupation, education: patch.edits?.education ?? known?.education ?? pick(OPTIONS.education.slice(1), n0, 11),
+      classes: patch.edits?.classes ?? [...(age >= 60 ? ['Senior Citizen'] : []), ...(age >= 18 && hash(n, 12) % 2 ? ['Registered Voter'] : []), ...(hash(n, 13) % 7 === 0 ? ['4Ps Beneficiary'] : []), ...livelihood(occupation)],
+      rsbsaNo: patch.edits?.rsbsaNo ?? '', fishrNo: patch.edits?.fishrNo ?? '',
       joined: s.joined ?? 'Oct 2026', requests: s.requests ?? 0, completeness: verified ? 90 + (hash(n, 14) % 11) : 35 + (hash(n, 14) % 45),
       status, queue, waiting: s.waiting ?? '', idShown: { type: patch.idType ?? s.idType ?? pick(['PhilSys', "Driver's License", 'UMID'], n, 15), uploaded: s.joined ?? 'Oct 2026' },
       checks: CHECKS[n] ?? [true, true, true], rejection: status === 'Verified' ? null : rejection,
@@ -366,7 +374,7 @@ export class ResidentStore {
     const changed = Object.keys(edits).filter((k) => String((edits as Record<string, unknown>)[k]) !== String((r as unknown as Record<string, unknown>)[k]));
     if (!changed.length) return;
     const only = Object.fromEntries(changed.map((k) => [k, (edits as Record<string, unknown>)[k]])) as Edits;
-    const words: Record<string, string> = { barangay: 'barangay (moved from ' + r.barangay + ' to ' + (edits.barangay ?? '') + ')', birthdate: 'birth date', civilStatus: 'civil status', mobile: 'mobile number', email: 'email address', purok: 'sitio / purok', education: 'educational attainment', classes: 'classifications' };
+    const words: Record<string, string> = { barangay: 'barangay (moved from ' + r.barangay + ' to ' + (edits.barangay ?? '') + ')', birthdate: 'birth date', civilStatus: 'civil status', mobile: 'mobile number', email: 'email address', purok: 'sitio / purok', education: 'educational attainment', classes: 'classifications', rsbsaNo: 'RSBSA number', fishrNo: 'FishR number' };
     this.patch(r.name, (p) => ({ ...p, edits: { ...p.edits, ...only } }), { what: 'Details corrected: ' + changed.map((k) => words[k] ?? k).join(', '), by, at: now() });
     this.flow.note(by, 'corrected the details of ' + r.name + '.');
   }

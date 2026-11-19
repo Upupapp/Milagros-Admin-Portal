@@ -32,6 +32,9 @@ export interface ResidentRow {
   occupation: string | null;
   education: string | null;
   classes: string[];
+  /** Sakuna step 5 (Kim, 19 Nov 2026): the Farmer's RSBSA number (DA) and the Fisherfolk's FishR number (BFAR); absent on older replies. */
+  rsbsaNo?: string | null;
+  fishrNo?: string | null;
   joined: string;
   completeness: number;
   /** Portal status: Verified, Unverified or Rejected. */
@@ -74,13 +77,34 @@ export interface ResidentPatch {
   purok?: string | null;
   address?: string | null;
   classes?: string[];
+  /** Sakuna step 5: optional registry numbers, up to 40 characters; null clears them. */
+  rsbsa_no?: string | null;
+  fishr_no?: string | null;
   expected_version: number;
 }
 
 export const SEX = ['Male', 'Female'];
 export const CIVIL_STATUS = ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'];
 export const EDUCATION = ['No Formal Education', 'Elementary', 'High School', 'Senior High School', 'Vocational', 'College', 'Post Graduate'];
-export const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', 'Registered Voter', '4Ps Beneficiary'];
+/** The server's sector list (residents/options.ts CLASSES), in its order. Farmer and Fisherfolk: Sakuna step 5 (Kim, 19 Nov 2026). */
+export const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', 'Registered Voter', '4Ps Beneficiary', 'Farmer', 'Fisherfolk'];
+export type MemberFlag = 'is_senior_citizen' | 'is_pwd' | 'is_solo_parent' | 'is_voter' | 'is_four_ps_beneficiary' | 'is_farmer' | 'is_fisherfolk';
+/** Each sector's flag on a household member write (the mobile Individual flags, snake_case). */
+export const CLASS_FLAGS: Readonly<Record<string, MemberFlag>> = {
+  'Senior Citizen': 'is_senior_citizen', 'Person with Disability (PWD)': 'is_pwd', 'Solo Parent': 'is_solo_parent', 'Registered Voter': 'is_voter',
+  '4Ps Beneficiary': 'is_four_ps_beneficiary', Farmer: 'is_farmer', Fisherfolk: 'is_fisherfolk',
+};
+/** The optional registry number each livelihood sector carries; its field shows only while that sector is ticked. */
+export const REGISTRY_NUMBERS = [
+  { sector: 'Farmer', key: 'rsbsa_no', label: 'RSBSA number' },
+  { sector: 'Fisherfolk', key: 'fishr_no', label: 'FishR number' },
+] as const;
+export type RegistryKey = (typeof REGISTRY_NUMBERS)[number]['key'];
+/** A registry number as sent: trimmed, empty → null, and null while its sector is not ticked. */
+export function registryNo(value: string | null | undefined, sectorTicked: boolean): string | null {
+  const v = (value ?? '').trim();
+  return sectorTicked && v ? v : null;
+}
 
 export interface Submission {
   id: string;
@@ -157,6 +181,11 @@ export interface HouseholdMember {
   civil_status?: string | null;
   educational_attainment?: string | null;
   linked_account_id: string | null;
+  /** The member's sectors, by the labels in {@link CLASSES}. */
+  classes?: string[];
+  /** Sakuna step 5: optional RSBSA (Farmer) and FishR (Fisherfolk) numbers. */
+  rsbsa_no?: string | null;
+  fishr_no?: string | null;
   /** v0.7: how a staff-entered person registered; null = not recorded (and for members with their own account). */
   registration_channel?: 'walk_in' | 'outreach' | null;
   /** v1.1.1: send it back as `expected_version` on a member write. */
@@ -180,6 +209,17 @@ export interface MemberWrite {
   birthdate?: string | null;
   civil_status?: string | null;
   occupation?: string | null;
+  /** Sector flags (only the ones that changed on an edit). */
+  is_senior_citizen?: boolean;
+  is_pwd?: boolean;
+  is_solo_parent?: boolean;
+  is_voter?: boolean;
+  is_four_ps_beneficiary?: boolean;
+  is_farmer?: boolean;
+  is_fisherfolk?: boolean;
+  /** Sakuna step 5: optional registry numbers, up to 40 characters; null clears them. */
+  rsbsa_no?: string | null;
+  fishr_no?: string | null;
   /** Q-53 (a person without an account): how they registered with staff. Older records read "Not recorded"; staff may correct it. */
   registration_channel?: 'walk_in' | 'outreach';
   /** Account id or resident number; null unlinks (edit only). */
@@ -362,6 +402,10 @@ export function statusTone(s: string): string {
   return 'slate';
 }
 
+/** Raw keys whose plain words would read wrong ("rsbsa no", "is farmer"). */
+const KEY_WORDS: Readonly<Record<string, string>> = {
+  rsbsa_no: 'RSBSA number', fishr_no: 'FishR number', is_farmer: 'Farmer', is_fisherfolk: 'Fisherfolk',
+};
 /**
  * Readable history line. v1.1.1 writes household changes with raw keys in `what`
  * ("family_member.added changed", "household.monthly_income changed"); those are turned into words here.
@@ -369,7 +413,7 @@ export function statusTone(s: string): string {
 export function historyLabel(h: { what?: string; field?: unknown; old?: unknown; new?: unknown; [k: string]: unknown }): string {
   const field = typeof h.field === 'string' ? h.field : '';
   const name = (v: unknown) => (v && typeof v === 'object' && typeof (v as { full_name?: unknown }).full_name === 'string' ? (v as { full_name: string }).full_name : '');
-  const words = (k: string) => k.replace(/_/g, ' ');
+  const words = (k: string) => KEY_WORDS[k] ?? k.replace(/_/g, ' ');
   if (field === 'family_member.added') return name(h.new) ? `${name(h.new)} added to the household` : 'Household member added';
   if (field === 'family_member.removed') return name(h.old) ? `${name(h.old)} removed from the household` : 'Household member removed';
   if (field === 'family_member.updated') {

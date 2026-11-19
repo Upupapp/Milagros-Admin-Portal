@@ -79,6 +79,28 @@ describe('a resident', () => {
     expect(t.button('Correct details').disabled).toBe(true);
     expect(text(t.q('section.card')[0])).toContain('does not include: Edit');
   });
+
+  it('records the Farmer and Fisherfolk sectors, with an RSBSA number only while Farmer is ticked (Sakuna step 5)', async () => {
+    const t = await start();
+    // A sample fisherman is in the Fisherfolk sector, as the app records it.
+    expect(t.residents.byName('Nicanor Sarmiento')!.classes).toContain('Fisherfolk');
+    await t.go('/residents/resident/MM-RES-2024-9002');
+    t.click(t.button('Correct details'));
+    const ticks = t.q<HTMLLabelElement>('label.tick');
+    expect(ticks.map(text).slice(-3)).toEqual(['4Ps Beneficiary', 'Farmer', 'Fisherfolk']);
+    const field = (label: string) => t.q<HTMLLabelElement>('label.field').find((l) => text(l).startsWith(label))?.querySelector('input') ?? null;
+    expect(field('RSBSA number')).toBeNull();
+    t.click(ticks.find((l) => text(l) === 'Farmer')!.querySelector('input')!);
+    expect(field('FishR number')).toBeNull();
+    t.type(field('RSBSA number (optional)')!, ' 05-41-12-001 ');
+    t.click(t.button('Save the correction'));
+    const facts = text(t.q('.facts')[0]);
+    expect(facts).toContain('Farmer');
+    expect(facts).toContain('RSBSA number05-41-12-001');
+    expect(facts).not.toContain('FishR number');
+    t.click(t.button('History'));
+    expect(text(t.q('.line')[0])).toContain('Details corrected: classifications, RSBSA number');
+  });
 });
 
 describe('verifying a resident', () => {

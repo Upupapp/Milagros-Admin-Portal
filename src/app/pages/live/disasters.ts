@@ -5,7 +5,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import {
   Disaster, DisasterItem, DisasterState, DisastersApi, HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, LEVEL_TONE, Level, PinnedDisasters,
-  STATE_LABEL, STATE_TONE, SitrepSchedule, TIER_LABEL, canGenerateSitrep, canManageDisasters, canReadDisasters, canSetSitrepSchedule, manilaShort, opensReports, untilText,
+  STATE_LABEL, STATE_TONE, SitrepSchedule, TIER_LABEL, canGenerateSitrep, canMakeSitrep, canManageDisasters, canReadDisasters, canSetSitrepSchedule, manilaShort, opensReports, untilText,
 } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -19,7 +19,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const day = (iso: string | null) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`; };
 /** A disaster's tabs: its Overview and Centre teams, then today's pages the person can open (Sakuna steps 2 and 4). */
 export function disasterViews(id: string, opens: (slug: string) => boolean, incidents: number | null = null): BoardTab[] {
-  const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }, { label: 'Centre teams', link: BASE + '/' + id + '/teams', value: 'teams' }];
+  const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }];
+  if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: BASE + '/' + id + '/affected', value: 'affected' });
+  v.push({ label: 'Centre teams', link: BASE + '/' + id + '/teams', value: 'teams' });
   if (opens('evacuee-monitoring')) v.push({ label: 'Evacuation', link: '/sakuna/evacuee-monitoring' });
   if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
   if (opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
@@ -123,15 +125,17 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
             @if (it.sitrep; as sr) {
               <section class="bcard rise d1" aria-labelledby="dz-sr-h">
                 <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Every {{ hours(sr.every_hours) }} at {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
-                  @if (canGenerate() && it.disaster.state !== 'completed') { <a class="btn primary" routerLink="/sakuna/reports-and-executive/situation" [queryParams]="{ event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">Generate SitRep</a> }</div>
+                  @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">Generate SitRep</button> }</div>
                 @if (sr.next_due_at; as due) {
                   <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' was due ' + until(due) + ', at ' + short(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
                 }
                 @if (sr.reports.length) {
                   <ol class="timeline">@for (r of sr.reports; track r.id) {
-                    <li><a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a><span>{{ short(r.created_at) }}</span></li>
+                    <li>@if (r.kind === 'sitrep') { <a [routerLink]="[base, it.disaster.id, 'sitreps', r.id]">SitRep {{ r.number }}</a> } @else { <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a> }<span>{{ short(r.created_at) }}</span></li>
                   }</ol>
                 } @else { <p class="bempty">No SitRep is filed for this disaster yet.</p> }
+                @if (sitrepError()) { <p class="note bad" role="alert">{{ sitrepError() }}</p> }
+                @if (canGenerate() && it.disaster.state !== 'completed') { <p class="bnote">A SitRep saves this disaster’s own figures now. For a fuller report, <a routerLink="/sakuna/reports-and-executive/situation" [queryParams]="{ event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">build a situation report</a>.</p> }
               </section>
             }
             <section class="bcard rise d1" aria-labelledby="dz-dmg-h">
@@ -250,6 +254,16 @@ export class Disasters {
   protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
   protected readonly canSetSchedule = computed(() => canSetSitrepSchedule(this.access.current()));
   protected readonly canGenerate = computed(() => canGenerateSitrep(this.access.current()));
+  /** Sakuna step 5b: generate the disaster's own SitRep in one click (the server's canGenerateSitrep). */
+  protected readonly canMake = computed(() => canMakeSitrep(this.access.current()));
+  protected readonly sitrepError = signal('');
+  protected async makeSitrep() {
+    const it = this.item(); if (!it || this.saving()) return;
+    this.saving.set(true); this.sitrepError.set('');
+    try { const s = await this.api.createSitrep(it.disaster.id, crypto.randomUUID()); await this.router.navigate([BASE, it.disaster.id, 'sitreps', s.id]); }
+    catch (e) { this.sitrepError.set(describeError(e)); }
+    finally { this.saving.set(false); }
+  }
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;
   protected readonly until = (iso: string) => untilText(iso);

@@ -26,7 +26,7 @@ export interface DisasterFigures {
 export type SitrepTier = 'highest' | 'middle' | 'monitoring';
 export interface DisasterSitrep {
   tier: SitrepTier | null; every_hours: number | null; count: number; last_at: string | null; next_due_at: string | null; overdue: boolean;
-  reports: { id: string; number: number; created_at: string }[];
+  reports: { id: string; number: number; created_at: string; kind: 'sitrep' | 'report' }[];
 }
 export interface SitrepSchedule { highest_hours: number; middle_hours: number; monitoring_hours: number; version: number; levels: Record<SitrepTier, string[]> }
 export interface DisasterItem { disaster: Disaster; figures: DisasterFigures; sitrep: DisasterSitrep | null }
@@ -40,6 +40,34 @@ export interface CentreTeams {
 }
 export interface TeamChange { id: string; recorded_at: string; by: string; before: TeamMember[]; after: TeamMember[] }
 export const MAX_TEAM = 5;
+
+/** Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected (the families named in its validated damage assessments). */
+export const SECTORS = ['seniors', 'pwd', 'solo_parents', 'four_ps', 'farmers', 'fisherfolk'] as const;
+export type Sector = (typeof SECTORS)[number];
+export const SECTOR_LABEL: Record<Sector, string> = { seniors: 'Senior citizens', pwd: 'PWD', solo_parents: 'Solo parents', four_ps: '4Ps', farmers: 'Farmers', fisherfolk: 'Fisherfolk' };
+/** A sector count, or "<5" for 1 to 4 (so nobody can be picked out). */
+export type SectorCell = number | '<5';
+export interface Affected {
+  coverage: { assessments_validated: number; families_named: number; people_named: number; families_reported: number | null; people_reported: number | null };
+  by_barangay: ({ barangay: string; families: number; people: number } & Record<Sector, SectorCell>)[];
+  totals: { families: number; people: number } & Record<Sector, SectorCell>;
+  farmers_fisherfolk: { name: string; barangay: string; farmer: boolean; fisherfolk: boolean; rsbsa_no: string | null; fishr_no: string | null }[] | null;
+}
+/** A disaster's own SitRep: its figures frozen at a cut-off. */
+export interface DisasterSitrepSnapshot {
+  id: string; event_id: string; number: number; by_name: string; from_at: string; cutoff_at: string;
+  content: {
+    disaster: { name: string; hazard: Hazard; level: Level; state: DisasterState; started_on: string; ended_on: string | null };
+    every_hours: number | null;
+    incidents: { total: number; open: number } | null;
+    damage: { assessments: number; validated: number; families: number | null; people: number | null; houses_total: number | null; houses_partial: number | null } | null;
+    affected: { families: number; people: number; sectors: Record<string, SectorCell | null> } | null;
+    teams: { centres: number; with_team: number; without_leader: number; officers: number };
+    relief: { cycles: number } | null;
+  };
+}
+/** Generate a disaster SitRep: the server's canGenerateSitrep. */
+export const canMakeSitrep = (p: Person) => p.superAdmin || (p.scope === 'lgu' && (can(p, 'sakuna', 'Reports & executive', 'Generate reports') || can(p, 'sakuna', 'Reports & executive', 'Manage disasters')));
 export interface NewDisaster { client_uuid: string; name: string; hazard: Hazard; level: Level; state: 'active' | 'monitoring'; started_on: string; source: string }
 
 export const HAZARDS: Hazard[] = ['typhoon', 'flood', 'storm_surge', 'earthquake', 'landslide', 'fire', 'drought', 'other'];
@@ -92,6 +120,11 @@ export class DisastersApi {
   teamHistory(id: string, centre: string, signal?: AbortSignal) {
     return this.api.get<{ items: TeamChange[] }>('/staff/disasters/' + encodeURIComponent(id) + '/teams/' + encodeURIComponent(centre) + '/history', { signal });
   }
+  affected(id: string, signal?: AbortSignal) { return this.api.get<Affected>('/staff/disasters/' + encodeURIComponent(id) + '/affected', { signal }); }
+  exportAffected(id: string, part: 'sectors' | 'farmers') { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/affected/export', { query: { part } }); }
+  createSitrep(id: string, client_uuid: string) { return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', { client_uuid }); }
+  sitrep(id: string, signal?: AbortSignal) { return this.api.get<DisasterSitrepSnapshot>('/staff/disaster-sitreps/' + encodeURIComponent(id), { signal }); }
+  exportSitrep(id: string) { return this.api.download('/staff/disaster-sitreps/' + encodeURIComponent(id) + '/export'); }
   exportTeams(id: string) { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/teams/export'); }
   schedule(signal?: AbortSignal) { return this.api.get<SitrepSchedule>('/staff/sitrep-schedule', { signal }); }
   setSchedule(body: { expected_version: number; highest_hours: number; middle_hours: number; monitoring_hours: number }) {

@@ -3,8 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
-import { CIVIL_STATUS, HOUSEHOLD_OPTIONS, HouseholdDetail, HouseholdMember, MemberWrite, RELATIONSHIPS, ResidentDetail, ResidentsApi, SEX, ageFrom, manilaDate } from '../../core/residents-api';
+import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { CIVIL_STATUS, CLASSES, CLASS_FLAGS, HOUSEHOLD_OPTIONS, HouseholdDetail, HouseholdMember, MemberWrite, REGISTRY_NUMBERS, RELATIONSHIPS, ResidentDetail, ResidentsApi, SEX, ageFrom, manilaDate, registryNo } from '../../core/residents-api';
 import { ConfirmDialog } from './live-bits';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
@@ -119,6 +119,13 @@ const INFO: [string, string][] = [
                       }
                     }
                   </div>
+                  <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
+                    <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="mf().classes.includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }</div>
+                    <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
+                    @if (shownNumbers().length) {
+                      <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
+                    }
+                  </fieldset>
                   <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
                 </form>
               } @else {
@@ -174,6 +181,7 @@ export class LiveHouseholdPage {
   protected readonly relationships = RELATIONSHIPS;
   protected readonly sexes = SEX;
   protected readonly civil = CIVIL_STATUS;
+  protected readonly classes = CLASSES;
 
   protected cancel() {
     this.editing.set('');
@@ -215,11 +223,30 @@ export class LiveHouseholdPage {
   }
   protected editMember(m: HouseholdMember) {
     this.member.set(m);
-    this.mf.set({ ...blankMember(), full_name: m.full_name, relationship_to_head: m.relationship_to_head, sex: m.sex ?? '', birthdate: m.birthdate ?? '', civil_status: m.civil_status ?? '', occupation: m.occupation ?? '', channel: m.registration_channel ?? '' });
+    this.mf.set({ ...blankMember(), classes: [...(m.classes ?? [])], rsbsa_no: m.rsbsa_no ?? '', fishr_no: m.fishr_no ?? '', full_name: m.full_name, relationship_to_head: m.relationship_to_head, sex: m.sex ?? '', birthdate: m.birthdate ?? '', civil_status: m.civil_status ?? '', occupation: m.occupation ?? '', channel: m.registration_channel ?? '' });
     this.start('member');
   }
   protected setM<K extends keyof MemberForm>(k: K, v: MemberForm[K]) {
     this.mf.update((f) => ({ ...f, [k]: v }));
+  }
+  protected toggleClass(c: string) {
+    this.mf.update((f) => ({ ...f, classes: f.classes.includes(c) ? f.classes.filter((x) => x !== c) : [...f.classes, c] }));
+  }
+  /** The registry number fields whose sector is ticked in the member form. */
+  protected readonly shownNumbers = computed(() => REGISTRY_NUMBERS.filter((n) => this.mf().classes.includes(n.sector)));
+  /** Sector flags and registry numbers for a member write: all ticked ones on an add, only the changed ones on an edit. */
+  private sectorFields(f: MemberForm, was: HouseholdMember | null): MemberWrite {
+    const out: MemberWrite = {};
+    const before = was?.classes ?? [];
+    for (const c of CLASSES) {
+      const on = f.classes.includes(c);
+      if (was ? on !== before.includes(c) : on) out[CLASS_FLAGS[c]] = on;
+    }
+    for (const n of REGISTRY_NUMBERS) {
+      const v = registryNo(f[n.key], f.classes.includes(n.sector));
+      if (was ? v !== (was[n.key] ?? null) : v !== null) out[n.key] = v;
+    }
+    return out;
   }
   protected memberReady() {
     const f = this.mf();
@@ -239,6 +266,7 @@ export class LiveHouseholdPage {
       if (f.birthdate) body.birthdate = f.birthdate;
       if (f.civil_status) body.civil_status = f.civil_status;
       if (f.occupation.trim()) body.occupation = f.occupation.trim();
+      Object.assign(body, this.sectorFields(f, null));
       void this.write(() => this.api.addMember(d.id, body), 'Member added.', 'household');
       return;
     }
@@ -249,6 +277,7 @@ export class LiveHouseholdPage {
     if (orNull(f.birthdate) !== (m.birthdate ?? null)) body.birthdate = orNull(f.birthdate);
     if (orNull(f.civil_status) !== (m.civil_status ?? null)) body.civil_status = orNull(f.civil_status);
     if (orNull(f.occupation) !== (m.occupation ?? null)) body.occupation = orNull(f.occupation);
+    Object.assign(body, this.sectorFields(f, m));
     if (f.unlink) body.linked_account_id = null;
     else if (f.link.trim()) body.linked_account_id = f.link.trim();
     // A staff-entered person's channel may be corrected; the server audits it.
@@ -365,8 +394,12 @@ interface MemberForm {
   occupation: string;
   link: string;
   unlink: boolean;
+  /** Sector labels ticked (CLASSES), and the optional registry numbers kept while Farmer or Fisherfolk is ticked. */
+  classes: string[];
+  rsbsa_no: string;
+  fishr_no: string;
 }
-const blankMember = (): MemberForm => ({ full_name: '', relationship_to_head: '', sex: '', birthdate: '', civil_status: '', occupation: '', link: '', unlink: false, channel: '' });
+const blankMember = (): MemberForm => ({ full_name: '', relationship_to_head: '', sex: '', birthdate: '', civil_status: '', occupation: '', link: '', unlink: false, channel: '', classes: [], rsbsa_no: '', fishr_no: '' });
 
 const HOUSEHOLD_COPY: Record<string, string> = {
   MEMBER_EXISTS: 'That person is already listed in this family (same name and birth date).',
@@ -380,5 +413,7 @@ const HOUSEHOLD_COPY: Record<string, string> = {
 export function householdError(e: unknown): string {
   if (e instanceof ApiError && HOUSEHOLD_COPY[e.code]) return HOUSEHOLD_COPY[e.code];
   if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
-  return describeError(e);
+  return describeError(e, MEMBER_LABELS);
 }
+/** A refused registry number is named by its label. */
+const MEMBER_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 'FishR number' };

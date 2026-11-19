@@ -1,0 +1,81 @@
+import { TestBed } from '@angular/core/testing';
+import { Type, signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { Affected, DisasterSitrepSnapshot, DisastersApi } from '../../core/disasters-api';
+import { DisasterAffectedPage } from './disaster-affected';
+import { DisasterSitrepPage } from './disaster-sitrep';
+
+// Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected, by sector, and one of its own SitReps. Sample data only.
+const person: Person = { id: 'p', name: 'Sample staff', role: 'Test', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['damage-and-needs', 'reports-and-executive'], items: { 'Damage & needs': ['View'], 'Reports & executive': ['View'] } } } };
+const affected = (names = true): Affected => ({
+  coverage: { assessments_validated: 2, families_named: 3, people_named: 11, families_reported: 7, people_reported: 30 },
+  by_barangay: [{ barangay: 'Bangad', families: 3, people: 11, seniors: '<5', pwd: 0, solo_parents: 0, four_ps: 6, farmers: '<5', fisherfolk: 0 }],
+  totals: { families: 3, people: 11, seniors: '<5', pwd: 0, solo_parents: 0, four_ps: 6, farmers: '<5', fisherfolk: 0 },
+  farmers_fisherfolk: names ? [{ name: 'Sample Farmer', barangay: 'Bangad', farmer: true, fisherfolk: false, rsbsa_no: 'SAMPLE-1', fishr_no: null }] : null,
+});
+const sitrep: DisasterSitrepSnapshot = {
+  id: 's1', event_id: 'd1', number: 4, by_name: 'MDRRMO Head', from_at: '2026-09-24T02:00:00Z', cutoff_at: '2026-09-24T03:00:00Z',
+  content: {
+    disaster: { name: 'Sample typhoon', hazard: 'typhoon', level: 'signal_3', state: 'active', started_on: '2026-09-24', ended_on: null }, every_hours: 1,
+    incidents: { total: 3, open: 2 }, damage: null, affected: null, teams: { centres: 7, with_team: 2, without_leader: 5, officers: 5 }, relief: null,
+  },
+};
+
+async function open<T>(url: string, page: Type<T>, data: { affected?: Affected }) {
+  const api = {
+    affected: vi.fn().mockResolvedValue(data.affected ?? affected()), sitrep: vi.fn().mockResolvedValue(sitrep),
+    exportAffected: vi.fn().mockResolvedValue({ blob: new Blob(['x']), headers: new Headers({ 'content-disposition': 'attachment; filename="affected-by-sector-sample.csv"' }) }),
+    exportSitrep: vi.fn().mockResolvedValue({ blob: new Blob(['x']), headers: new Headers() }),
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([{ path: 'sakuna/disasters/:id/affected', component: DisasterAffectedPage }, { path: 'sakuna/disasters/:id/sitreps/:sitrep', component: DisasterSitrepPage }]),
+      { provide: AccessService, useValue: { current: signal(person), signedIn: signal({ id: 'p' }), viewingAs: signal(null), scopeFilter: signal(null), mode: 'api' } },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+      { provide: DisastersApi, useValue: api },
+    ],
+  });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url, page);
+  await new Promise((r) => setTimeout(r));
+  const el = () => { harness.fixture.detectChanges(); return harness.routeNativeElement as HTMLElement; };
+  return { api, el, text: () => el().textContent?.replace(/\s+/g, ' ') ?? '' };
+}
+
+describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the sector table with "<5" for small counts, the coverage, and the named farmers', async () => {
+    const s = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, {});
+    expect(s.text()).toContain('Counts cover the 3 families named in 2 validated damage assessments, of 7 families reported.');
+    const head = Array.from(s.el().querySelectorAll('thead th')).slice(0, 9).map((t) => t.textContent!.trim());
+    expect(head).toEqual(['Barangay', 'Families', 'People', 'Senior citizens', 'PWD', 'Solo parents', '4Ps', 'Farmers', 'Fisherfolk']);
+    expect(s.el().querySelector('tbody tr')!.textContent).toContain('<5');
+    expect(s.text()).toContain('Sample Farmer'); expect(s.text()).toContain('SAMPLE-1');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x'); vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.includes('Export sector report'))!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(s.api.exportAffected).toHaveBeenCalledWith('d1', 'sectors');
+    expect(s.text()).toContain('Downloaded affected-by-sector-sample.csv.');
+  });
+
+  it('keeps names away from staff who may not see them', async () => {
+    const s = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, { affected: affected(false) });
+    expect(s.text()).not.toContain('Sample Farmer');
+    expect(s.text()).toContain('Names are shown to municipal staff who consolidate damage assessments or manage disasters.');
+    expect(Array.from(s.el().querySelectorAll('button')).some((b) => b.textContent?.includes('Export names'))).toBe(false);
+  });
+
+  it('shows a saved SitRep with its frozen figures and says what was not available', async () => {
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, {});
+    expect(s.api.sitrep).toHaveBeenCalledWith('s1');
+    expect(s.text()).toContain('SitRep 4');
+    expect(s.text()).toContain('generated by MDRRMO Head');
+    expect(s.text()).toContain('2 of 7');
+    expect(s.text()).toContain('Not available: the person who generated it does not open Damage & needs.');
+  });
+});

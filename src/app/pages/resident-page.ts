@@ -63,6 +63,13 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 <legend class="muted" style="padding-bottom: var(--s-1)">Classifications</legend>
                 @for (c of options.classes; track c) { <label class="tick"><input type="checkbox" [checked]="draft().classes.includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }
               </fieldset>
+              <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
+              @if (draft().classes.includes('Farmer') || draft().classes.includes('Fisherfolk')) {
+                <div class="grid">
+                  @if (draft().classes.includes('Farmer')) { <label class="field">RSBSA number (optional)<input type="text" name="rsbsaNo" maxlength="40" autocomplete="off" [value]="draft().rsbsaNo" (input)="set('rsbsaNo', $any($event.target).value)" /></label> }
+                  @if (draft().classes.includes('Fisherfolk')) { <label class="field">FishR number (optional)<input type="text" name="fishrNo" maxlength="40" autocomplete="off" [value]="draft().fishrNo" (input)="set('fishrNo', $any($event.target).value)" /></label> }
+                </div>
+              }
               @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" (click)="save()">Save the correction</button><button type="button" class="btn" (click)="editing.set(false)">Cancel</button></div>
             } @else {
@@ -75,6 +82,8 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 <div><dt>Occupation</dt><dd>{{ r.occupation }}</dd></div>
                 <div><dt>Educational attainment</dt><dd>{{ r.education }}</dd></div>
                 <div><dt>Classifications</dt><dd>{{ r.classes.length ? r.classes.join(', ') : 'None selected' }}</dd></div>
+                @if (r.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ r.rsbsaNo }}</dd></div> }
+                @if (r.fishrNo) { <div><dt>FishR number</dt><dd>{{ r.fishrNo }}</dd></div> }
                 <div><dt>Emergency contact</dt><dd>{{ r.emergency.name }} · {{ r.emergency.relationship }} · {{ r.emergency.phone }}</dd></div>
               </dl>
               @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
@@ -212,7 +221,7 @@ export class ResidentPage {
   protected readonly why = signal('');
   /** Moving a resident out of a barangay takes them out of its staff's view, so it is for whole-LGU people. */
   protected readonly canMove = computed(() => this.canEdit() && visibleBarangays(this.access.current(), tabByKey('residents')) === null);
-  protected readonly draft = signal({ barangay: '', birthdate: '', sex: '', civilStatus: '', mobile: '', email: '', purok: '', occupation: '', education: '', classes: [] as string[] });
+  protected readonly draft = signal({ barangay: '', birthdate: '', sex: '', civilStatus: '', mobile: '', email: '', purok: '', occupation: '', education: '', classes: [] as string[], rsbsaNo: '', fishrNo: '' });
 
   protected readonly rec = computed(() => this.store.forResidents().find((r) => r.id === this.id()) ?? null);
   protected readonly canEdit = computed(() => can(this.access.current(), 'residents', 'Resident registry', 'Edit'));
@@ -261,12 +270,12 @@ export class ResidentPage {
   protected startEdit() {
     if (!this.canEdit()) return;
     const r = this.rec()!;
-    this.draft.set({ barangay: r.barangay, birthdate: r.birthdate, sex: r.sex, civilStatus: r.civilStatus, mobile: r.mobile, email: r.email, purok: r.purok, occupation: r.occupation, education: r.education, classes: [...r.classes] });
+    this.draft.set({ barangay: r.barangay, birthdate: r.birthdate, sex: r.sex, civilStatus: r.civilStatus, mobile: r.mobile, email: r.email, purok: r.purok, occupation: r.occupation, education: r.education, classes: [...r.classes], rsbsaNo: r.rsbsaNo, fishrNo: r.fishrNo });
     this.error.set('');
     this.saved.set('');
     this.editing.set(true);
   }
-  protected set(key: 'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'purok' | 'occupation' | 'education', value: string) {
+  protected set(key: 'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'purok' | 'occupation' | 'education' | 'rsbsaNo' | 'fishrNo', value: string) {
     this.draft.update((d) => ({ ...d, [key]: value }));
   }
   protected toggleClass(c: string) {
@@ -285,7 +294,10 @@ export class ResidentPage {
     if (!d.purok.trim()) return this.error.set('Please enter your Sitio / Purok.');
     if (!d.occupation.trim()) return this.error.set('Please enter your occupation.');
     if (d.barangay !== this.rec()!.barangay && (!this.canMove() || !this.barangays.includes(d.barangay))) return this.error.set('Only someone who sees the whole LGU can move a resident to another barangay.');
-    this.store.edit(this.rec()!, { ...d, birthdate: d.birthdate.trim(), mobile: d.mobile.trim(), purok: d.purok.trim(), occupation: d.occupation.trim(), email: d.email.trim() }, this.access.actor());
+    // A registry number is kept only while its sector is ticked.
+    const rsbsaNo = d.classes.includes('Farmer') ? d.rsbsaNo.trim() : '';
+    const fishrNo = d.classes.includes('Fisherfolk') ? d.fishrNo.trim() : '';
+    this.store.edit(this.rec()!, { ...d, birthdate: d.birthdate.trim(), mobile: d.mobile.trim(), purok: d.purok.trim(), occupation: d.occupation.trim(), email: d.email.trim(), rsbsaNo, fishrNo }, this.access.actor());
     this.editing.set(false);
     this.saved.set('Saved. The correction is in the History tab.');
   }

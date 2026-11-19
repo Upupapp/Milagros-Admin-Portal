@@ -1,10 +1,16 @@
 import { can, personFromServer, StaffMe } from '../app/core/access';
+import { CLASSES, CLASS_FLAGS } from '../app/core/residents-api';
 import type { Call } from './fake-api';
 import { envelope, fakeBackend } from './fake-api';
 import { STAFF_ME } from './staff-me.fixtures';
 import { DUPLICATES, HOUSEHOLD, HOUSEHOLDS, QUEUE, RESIDENT_DETAILS, RESIDENTS, VERIFICATION_NICANOR } from './residents.fixtures';
 
 type Reply = { status: number; body?: unknown };
+
+/** A member's sectors after a write: each `is_*` flag sent turns its sector on or off (the server's CLASS_OF). */
+function classesOf(before: string[], body: Record<string, unknown>): string[] {
+  return CLASSES.filter((c) => (typeof body[CLASS_FLAGS[c]] === 'boolean' ? body[CLASS_FLAGS[c]] === true : before.includes(c)));
+}
 
 /**
  * Adds the A2 staff routes (residents, verification, households, duplicates) to a {@link fakeBackend}, from the
@@ -71,6 +77,8 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
         const { expected_version, ...change } = c.body as Record<string, unknown>;
         if (expected_version !== d.version) return conflict;
         if ('name' in change) return envelope(422, 'NAME_LOCKED');
+        // Sakuna step 5: the registry numbers go in snake_case and read back in camelCase.
+        for (const [snake, camel] of [['rsbsa_no', 'rsbsaNo'], ['fishr_no', 'fishrNo']] as const) if (snake in change) { change[camel] = change[snake]; delete change[snake]; }
         Object.assign(d, change, { version: d.version + 1 });
         const row = db.residents.find((r) => r.id === d.id);
         if (row) Object.assign(row, change, { version: d.version });
@@ -141,7 +149,7 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
         if (b['linked_account_id'] === h.head!.resident_no || b['linked_account_id'] === h.head!.account_id) return envelope(409, 'HEAD_CANNOT_BE_MEMBER', 'The head is not a member');
         const name = String(b['full_name'] ?? '');
         if (fam.members.some((x) => x.full_name === name)) return envelope(409, 'MEMBER_EXISTS', name + ' is already listed');
-        fam.members.push({ id: 'm-' + (fam.members.length + 1), full_name: name, relationship_to_head: String(b['relationship_to_head']), sex: (b['sex'] as string) ?? null, birthdate: (b['birthdate'] as string) ?? null, age: null, civil_status: null, occupation: (b['occupation'] as string) ?? null, educational_attainment: null, classes: [], linked_account_id: null, version: 1 } as (typeof fam.members)[number]);
+        fam.members.push({ id: 'm-' + (fam.members.length + 1), full_name: name, relationship_to_head: String(b['relationship_to_head']), sex: (b['sex'] as string) ?? null, birthdate: (b['birthdate'] as string) ?? null, age: null, civil_status: null, occupation: (b['occupation'] as string) ?? null, educational_attainment: null, classes: classesOf([], b), rsbsa_no: (b['rsbsa_no'] as string) ?? null, fishr_no: (b['fishr_no'] as string) ?? null, linked_account_id: null, version: 1 } as (typeof fam.members)[number]);
         h.version += 1;
         h.counts.residents += 1;
         return { status: 201, body: h };
@@ -154,8 +162,10 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
         fam.members = fam.members.filter((x) => x !== mem);
         h.counts.residents -= 1;
       } else {
-        const { expected_version: _v, ...change } = b;
-        Object.assign(mem, change, { version: mem.version + 1 });
+        const { expected_version: _v, ...flagsAndFields } = b;
+        // Like the server: sector flags change the member's `classes`; the flags themselves are not echoed.
+        const change = Object.fromEntries(Object.entries(flagsAndFields).filter(([k]) => !k.startsWith('is_')));
+        Object.assign(mem, change, { classes: classesOf((mem as { classes?: string[] }).classes ?? [], b), version: mem.version + 1 });
       }
       h.version += 1;
       return { status: 200, body: h };
