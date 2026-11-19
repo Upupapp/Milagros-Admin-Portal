@@ -158,17 +158,12 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
           <ng-container *ngTemplateOutlet="deco" />
           <div class="grid">
             <div class="lead">
-              <div class="wrap top"><h2 id="urgent-h" class="now"><span [class]="'dot ' + tone()" aria-hidden="true"></span>Most urgent now</h2><span class="tag">{{ view().tag }}</span></div>
+              <h2 id="urgent-h" class="now"><span [class]="'dot ' + tone()" aria-hidden="true"></span>Most urgent now<span class="sep" aria-hidden="true">·</span><span class="kind-tag">{{ view().tag }}</span></h2>
               <p class="head">{{ view().headline }}</p>
               <p class="detail">{{ view().detail }}</p>
               @if (view().note) { <p class="why">{{ view().note }}</p> }
-              <p class="wrap acts">
-                @if (view().main; as m) { <a class="btn cta" [routerLink]="m.commands" [queryParams]="m.query ?? null">{{ m.label }}<app-icon name="arrow" [size]="18" /></a> }
-                @if (view().second; as s) { <a class="btn ghost" [routerLink]="s.commands" [queryParams]="s.query ?? null">{{ s.label }}</a> }
-              </p>
-              @if (view().next?.length) {
-                <div class="next"><h3>Up next</h3><ul>@for (n of view().next!; track n.text) { <li>@if (n.link; as l) { <a [routerLink]="l.commands" [queryParams]="l.query ?? null">{{ n.text }}</a> } @else { <span>{{ n.text }}</span> }</li> }</ul></div>
-              }
+              <!-- One action only (owner, 19 Nov 2026: fewer words on the banner). The record and "Up next" are in the work queue below. -->
+              @if (view().main ?? view().second; as m) { <p class="acts"><a class="btn cta" [routerLink]="m.commands" [queryParams]="m.query ?? null">{{ m.label }}<app-icon name="arrow" [size]="18" /></a></p> }
             </div>
             <div class="poster-spot" (mouseenter)="paused.set(true)" (mouseleave)="paused.set(false)" (focusin)="paused.set(true)" (focusout)="paused.set(false)">
               <div class="poster" role="group" aria-roledescription="slideshow" [attr.aria-label]="'Home banners in the app, ' + (current() + 1) + ' of ' + slides.length">
@@ -198,14 +193,13 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     .task { min-height: 20.5rem; justify-content: center; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: center; gap: var(--s-6) var(--s-7); }
     .lead { display: flex; flex-direction: column; gap: var(--s-3); max-width: 35rem; min-width: 0; }
-    .urgent .now { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) calc(var(--s-2) + var(--s-0)) var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
+    .urgent .now { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) calc(var(--s-2) + var(--s-0)) var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
     .dot { width: 8px; height: 8px; border-radius: 50%; } .dot.tone-rose { background: var(--rose); } .dot.tone-gold { background: var(--gold); } .dot.tone-green { background: var(--green); } .dot.tone-brand-soft { background: var(--brand); }
-    .urgent .tag { background: none; font-size: var(--fs-sm); color: var(--brand-100); }
+    .now .sep { color: var(--muted); } .now .kind-tag { font-weight: 500; color: var(--muted); }
     .urgent .head { color: var(--white); font-size: var(--fs-4xl); font-weight: 600; letter-spacing: -1.2px; line-height: 1.04; overflow-wrap: anywhere; }
     .urgent .detail { font-size: var(--fs-md); color: var(--brand-100); max-width: 31rem; }
     .btn.cta { min-height: var(--ctl-lg); padding: 0 var(--s-5); border-color: var(--white); background: var(--white); color: var(--brand-700); font-weight: 600; box-shadow: var(--shadow-lift); }
     .btn.cta:hover { background: var(--brand-wash); }
-    .task .btn.ghost { min-height: var(--ctl-lg); background: var(--on-brand-chip); border-color: var(--on-brand-edge); }
     .poster-spot { justify-self: stretch; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-2); }
     .poster { position: relative; display: block; width: 100%; max-width: 30rem; aspect-ratio: 2 / 1; padding: var(--s-2); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow-card-on-brand); transform: rotate(-2deg); transition: transform .2s ease; }
     .poster:hover, .poster:focus-within { transform: rotate(0deg); }
@@ -223,13 +217,9 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     .dots button:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
     @media (prefers-reduced-motion: reduce) { .slide, .poster, .dots button { transition: none; } }
     .urgent h2 { font-size: var(--fs-lg); font-weight: 600; } .urgent p { color: var(--brand-100); font-size: var(--fs-md); }
-    .top { gap: var(--s-2); align-items: center; } .tag { background: var(--on-brand-soft); color: var(--white); }
     .hamos { color: var(--gold-300); font-size: var(--fs-2xl); }
     .why { font-size: var(--fs-sm); }
     .acts { gap: var(--s-2); align-items: center; } .acts span { font-size: var(--fs-sm); }
-    .btn.ghost { background: transparent; border-color: var(--on-brand-line); color: var(--white); } .btn.ghost:hover { background: var(--on-brand-soft); }
-    .next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) calc(var(--s-1) + var(--s-0)); } .next h3 { font-size: var(--fs-xs); font-weight: 400; color: var(--brand-100); }
-    .next ul { display: contents; list-style: none; } .next li { display: flex; } .next a, .next li > span { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 calc(var(--s-2) + var(--s-0)); border-radius: var(--r-pill); background: var(--on-brand-chip); color: var(--white); font-size: var(--fs-xs); text-decoration: none; overflow-wrap: anywhere; } .next a:hover { background: var(--on-brand-soft); text-decoration: underline; }
     @media (max-width: 480px) { .urgent { padding: var(--s-4); } .task { min-height: 0; } .urgent .head { font-size: var(--fs-3xl); letter-spacing: -.7px; } .acts .btn { flex: 1 1 100%; justify-content: center; } .poster { transform: none; } .copy { width: 60%; padding: var(--s-3); } .urgent .copy .b { display: none; } }
   `,
 })
