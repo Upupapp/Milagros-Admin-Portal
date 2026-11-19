@@ -83,7 +83,7 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" aside="In range">
-        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="150" />
+        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="180" />
         @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
         <h3 class="cap">By source</h3>
         @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {

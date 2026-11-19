@@ -67,7 +67,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
           @if (openWork().length) {
             <!-- GF-04 (M-2): the board's donut. Dokyu requests, verifications and Tulong applications are three separate queues (no record is in two), so their total is honest. -->
             <section class="card stack ow span-one" aria-labelledby="ow-h"><h2 id="ow-h">Open work by section</h2>
-              <app-donut-chart name="Open work by section" unit="open items" [parts]="openWork()" /></section>
+              <app-donut-chart name="Open work by section" unit="open items" [parts]="openWork()" [size]="180" /></section>
           }
         </ng-template>
         <!-- Q-63 interim: the old per-section totals, folded at the bottom (UX-11). -->

@@ -236,6 +236,11 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
 :is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-slate) { --kpi-tone: var(--slate); --kpi-wash: var(--slate-50); }
 :is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip)[class*="tone-"]) { background: linear-gradient(180deg, var(--kpi-wash) 0%, var(--white) 62%); border-color: var(--line); box-shadow: inset 0 3px 0 var(--kpi-tone), var(--shadow); }
 :is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi) :is(.kpi-ico, .chip)[class*="tone-"] { background: var(--kpi-tone); color: var(--white); }
+/* A donut card stretched to its row's height keeps its content in the middle, not at the top with a gap below
+   (owner, 19 Nov 2026: "too much space at the bottom"). The main dashboard's "Open work by section" and every
+   overview block that draws a donut. */
+app-live-dashboard .ow > app-donut-chart { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+app-overview-block .body:has(> app-donut-chart) { flex: 1; justify-content: center; }
 /* Overview tables as on the boards: a quiet header row and hairline rows. */
 :is(app-overview-frame, app-live-dashboard) .card { box-shadow: none; }
 :is(app-overview-frame, app-live-dashboard) th { font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
