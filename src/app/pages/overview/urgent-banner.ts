@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { plural } from '../../core/overview';
@@ -24,6 +24,15 @@ export interface DashboardExtras {
 }
 
 const TAG: Record<UrgentCategory, string> = { safety: 'Safety', overdue: 'Overdue', pickup: 'Ready for pickup', oldest_open: 'Oldest open' };
+/**
+ * The app's three Home banners, in its order, with its own words (Milagros-Mobile `home_feature_carousel.dart`, art from
+ * `assets/images/milagros/banners/<id>-designer-v2.webp`). The app's button opens the matching portal page here.
+ */
+const APP_BANNERS = [
+  { id: 'tulong', src: 'img/app-banners/tulong.webp', title: 'An serbisyo sa tawo, direcho.', body: 'Request municipal services and help.', action: 'Explore Tulong', tab: 'tulong', sub: 'programs', link: '/tulong/programs' },
+  { id: 'christmas', src: 'img/app-banners/christmas.webp', title: 'Maligayang Pasko!', body: 'Warm wishes to every Milagros family.', action: 'Community events', tab: 'balita', sub: 'events', link: '/balita/events' },
+  { id: 'disaster', src: 'img/app-banners/disaster.webp', title: 'Handa, ligtas, sama-sama.', body: 'Keep emergency contacts within reach.', action: 'View hotlines', tab: 'sakuna', sub: 'hotlines', link: '/sakuna/hotlines' },
+] as const;
 const NOT_MEASURED = "overdue work isn't measured until published processing times are entered";
 
 export interface Link { label: string; commands: string[]; query?: Record<string, string> }
@@ -130,7 +139,7 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
   imports: [RouterLink, Icon, NgTemplateOutlet],
   template: `
     <p class="sr-only" aria-live="polite">{{ announced() }}</p>
-    <ng-template #deco><svg class="deco" aria-hidden="true" viewBox="0 0 1000 300" preserveAspectRatio="xMaxYMid slice"><circle class="ring" cx="940" cy="0" r="300" /><circle class="ring" cx="940" cy="0" r="190" /><path class="wave" d="M0 270 C 170 236, 320 300, 500 262 S 780 250, 1000 278 L 1000 300 L 0 300 Z" /></svg></ng-template>
+    <ng-template #deco><img class="bg" src="img/signin-hills-1000.webp" srcset="img/signin-hills-1000.webp 1000w, img/signin-hills.webp 1800w" sizes="100vw" alt="" decoding="async" /><div class="bg-tint"></div><svg class="deco" aria-hidden="true" viewBox="0 0 1000 300" preserveAspectRatio="xMaxYMid slice"><circle class="ring" cx="940" cy="0" r="300" /><circle class="ring" cx="940" cy="0" r="190" /><path class="wave" d="M0 270 C 170 236, 320 300, 500 262 S 780 250, 1000 278 L 1000 300 L 0 300 Z" /></svg></ng-template>
     @switch (view().state) {
       @case ('loading') { <section class="urgent" aria-label="Most urgent now"><p role="status">Working out the most urgent task…</p></section> }
       @case ('error') { <section class="urgent" aria-label="Most urgent now"><p>Couldn't work out the most urgent task.</p></section> }
@@ -161,18 +170,20 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
                 <div class="next"><h3>Up next</h3><ul>@for (n of view().next!; track n.text) { <li>@if (n.link; as l) { <a [routerLink]="l.commands" [queryParams]="l.query ?? null">{{ n.text }}</a> } @else { <span>{{ n.text }}</span> }</li> }</ul></div>
               }
             </div>
-            <div class="scene">
-              <svg class="land" aria-hidden="true" viewBox="0 0 520 260" preserveAspectRatio="xMidYMax slice">
-                <circle class="sun-glow" cx="380" cy="78" r="64" /><circle class="sun" cx="380" cy="78" r="38" />
-                <path class="hill-1" d="M0 150 C 70 112, 130 104, 200 132 S 330 96, 400 120 S 480 104, 520 116 L 520 260 L 0 260 Z" />
-                <path class="hill-2" d="M0 176 C 80 140, 150 150, 230 168 S 360 128, 440 150 S 500 150, 520 156 L 520 260 L 0 260 Z" />
-                <path class="hill-3" d="M0 204 C 90 188, 180 198, 260 192 S 420 182, 520 196 L 520 260 L 0 260 Z" />
-                <path class="river" d="M0 226 C 50 218, 90 232, 140 226 S 230 218, 280 226 S 380 234, 430 226 S 500 220, 520 226" />
-                <g class="houses"><rect x="248" y="150" width="14" height="12" rx="2" /><path d="M246 151 L255 143 L264 151 Z" /><rect x="272" y="155" width="12" height="10" rx="2" /><path d="M270 156 L278 149 L286 156 Z" /><rect x="292" y="152" width="13" height="11" rx="2" /><path d="M290 153 L298.5 146 L307 153 Z" /></g>
-              </svg>
-              <div class="card-on">
-                <span class="kind"><span [class]="'kpi-ico big ' + tone()" aria-hidden="true"><app-icon [name]="icon()" [size]="20" /></span><b>{{ view().tag }}</b></span>
+            <div class="poster-spot" (mouseenter)="paused.set(true)" (mouseleave)="paused.set(false)" (focusin)="paused.set(true)" (focusout)="paused.set(false)">
+              <div class="poster" role="group" aria-roledescription="slideshow" [attr.aria-label]="'Home banners in the app, ' + (current() + 1) + ' of ' + slides.length">
+                @for (sl of slides; track sl.id; let i = $index) {
+                  <div class="slide" [class.on]="i === current()" [attr.aria-hidden]="i !== current()" [attr.inert]="i === current() ? null : ''">
+                    <img [src]="sl.src" alt="" decoding="async" />
+                    <div class="copy">
+                      <p class="t">{{ sl.title }}</p>
+                      <p class="b">{{ sl.body }}</p>
+                      @if (canOpenSub(me(), sl.tab, sl.sub)) { <a class="act" [routerLink]="sl.link">{{ sl.action }}<app-icon name="arrow" [size]="16" /></a> }
+                    </div>
+                  </div>
+                }
               </div>
+              <div class="dots">@for (sl of slides; track sl.id; let i = $index) { <button type="button" [class.on]="i === current()" [attr.aria-label]="'Show ' + sl.title + ' banner, ' + (i + 1) + ' of ' + slides.length" [attr.aria-pressed]="i === current()" (click)="current.set(i)"></button> }</div>
             </div>
           </div>
         </section>
@@ -181,7 +192,8 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
   `,
   styles: `
     .urgent { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-6) var(--s-7); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); }
-    .urgent > :not(.deco) { position: relative; }
+    .urgent > :not(.deco):not(.bg):not(.bg-tint) { position: relative; }
+    .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; pointer-events: none; } .bg-tint { position: absolute; inset: 0; background: var(--banner); opacity: .8; pointer-events: none; }
     .deco { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .deco .ring { fill: var(--white); opacity: .06; } .deco .wave { fill: var(--brand-900); opacity: .28; }
     .task { min-height: 20.5rem; justify-content: center; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: center; gap: var(--s-6) var(--s-7); }
@@ -194,14 +206,22 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     .btn.cta { min-height: var(--ctl-lg); padding: 0 var(--s-5); border-color: var(--white); background: var(--white); color: var(--brand-700); font-weight: 600; box-shadow: var(--shadow-lift); }
     .btn.cta:hover { background: var(--brand-wash); }
     .task .btn.ghost { min-height: var(--ctl-lg); background: var(--on-brand-chip); border-color: var(--on-brand-edge); }
-    .scene { position: relative; justify-self: stretch; min-height: 12.5rem; border-radius: var(--r-lg); overflow: hidden; background: var(--brand-veil); }
-    .land { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .sun-glow { fill: var(--gold-300); opacity: .16; } .sun { fill: var(--gold); } .hill-1 { fill: var(--brand-300); opacity: .38; } .hill-2 { fill: var(--brand-600); } .hill-3 { fill: var(--brand-800); }
-    .river { fill: none; stroke: var(--brand-200); stroke-width: 2; opacity: .5; stroke-linecap: round; } .houses { fill: var(--white); opacity: .9; }
-    .card-on { position: absolute; left: calc(var(--s-4) + var(--s-0)); right: calc(var(--s-4) + var(--s-0)); bottom: calc(var(--s-4) + var(--s-0)); max-width: 20rem; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-card-on-brand); }
-    .kind { display: flex; align-items: center; gap: var(--s-3); } .kind b { font-size: var(--fs-lg); font-weight: 600; }
-    .kpi-ico.big { width: 44px; height: 44px; border-radius: var(--r-md); }
-    .card-on .why { font-size: var(--fs-xs); color: var(--muted); border-top: 1px solid var(--slate-50); padding-top: var(--s-2); }
+    .poster-spot { justify-self: stretch; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-2); }
+    .poster { position: relative; display: block; width: 100%; max-width: 30rem; aspect-ratio: 2 / 1; padding: var(--s-2); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow-card-on-brand); transform: rotate(-2deg); transition: transform .2s ease; }
+    .poster:hover, .poster:focus-within { transform: rotate(0deg); }
+    .slide { position: absolute; inset: var(--s-2); border-radius: var(--r-md); overflow: hidden; opacity: 0; transition: opacity .6s ease; background: var(--brand-700); }
+    .slide.on { opacity: 1; }
+    .slide img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+    .copy { position: relative; width: 52%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: var(--s-1); padding: var(--s-4); }
+    .urgent .copy .t { color: var(--white); font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; }
+    .urgent .copy .b { color: var(--brand-100); font-size: var(--fs-sm); line-height: 1.35; }
+    .act { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); background: var(--white); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
+    .act:hover { background: var(--brand-wash); }
+    .dots { display: flex; gap: var(--s-2); }
+    .dots button { width: var(--s-2); height: var(--s-2); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--on-brand-line); cursor: pointer; transition: width .2s ease; }
+    .dots button.on { width: var(--s-5); background: var(--white); }
+    .dots button:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { .slide, .poster, .dots button { transition: none; } }
     .urgent h2 { font-size: var(--fs-lg); font-weight: 600; } .urgent p { color: var(--brand-100); font-size: var(--fs-md); }
     .top { gap: var(--s-2); align-items: center; } .tag { background: var(--on-brand-soft); color: var(--white); }
     .hamos { color: var(--gold-300); font-size: var(--fs-2xl); }
@@ -210,22 +230,33 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
     .btn.ghost { background: transparent; border-color: var(--on-brand-line); color: var(--white); } .btn.ghost:hover { background: var(--on-brand-soft); }
     .next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) calc(var(--s-1) + var(--s-0)); } .next h3 { font-size: var(--fs-xs); font-weight: 400; color: var(--brand-100); }
     .next ul { display: contents; list-style: none; } .next li { display: flex; } .next a, .next li > span { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 calc(var(--s-2) + var(--s-0)); border-radius: var(--r-pill); background: var(--on-brand-chip); color: var(--white); font-size: var(--fs-xs); text-decoration: none; overflow-wrap: anywhere; } .next a:hover { background: var(--on-brand-soft); text-decoration: underline; }
-    @media (max-width: 480px) { .urgent { padding: var(--s-4); } .task { min-height: 0; } .urgent .head { font-size: var(--fs-3xl); letter-spacing: -.7px; } .acts .btn { flex: 1 1 100%; justify-content: center; } .scene { min-height: 11rem; } }
+    @media (max-width: 480px) { .urgent { padding: var(--s-4); } .task { min-height: 0; } .urgent .head { font-size: var(--fs-3xl); letter-spacing: -.7px; } .acts .btn { flex: 1 1 100%; justify-content: center; } .poster { transform: none; } .copy { width: 60%; padding: var(--s-3); } .urgent .copy .b { display: none; } }
   `,
 })
 export class UrgentBanner {
   private readonly access = inject(AccessService);
   /** The board's tone per task kind: rose for safety, gold for overdue, green for pickup, brand for the open queue. */
   protected readonly tone = computed(() => ({ safety: 'tone-rose', overdue: 'tone-gold', pickup: 'tone-green', oldest_open: 'tone-brand-soft' } as const)[this.view().category ?? 'oldest_open']);
-  protected readonly icon = computed(() => ({ safety: 'alert', overdue: 'clock', pickup: 'box', oldest_open: 'doc' } as const)[this.view().category ?? 'oldest_open']);
   readonly data = input<DashboardExtras | null>(null);
   readonly loading = input(false);
   readonly error = input(false);
   readonly view = computed(() => urgentView(this.data(), this.access.current(), { loading: this.loading(), error: this.error() }));
+  /** The app's Home banners, as residents see them (Milagros-Mobile `home_feature_carousel.dart`), as a slideshow. */
+  protected readonly slides = APP_BANNERS;
+  readonly current = signal(0);
+  readonly paused = signal(false);
+  protected readonly me = computed(() => this.access.current());
+  protected readonly canOpenSub = canOpenSub;
   /** Said once per top task: a re-read with the same task says nothing new. */
   readonly announced = signal('');
   private lastKey = '';
   constructor() {
+    // The slideshow moves on every 5 s, except while the pointer or focus is on it or the person prefers less motion.
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!still && typeof setInterval === 'function') {
+      const timer = setInterval(() => { if (!this.paused()) this.current.update((i) => (i + 1) % APP_BANNERS.length); }, 5000);
+      inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    }
     effect(() => {
       const v = this.view();
       const key = v.state === 'task' ? v.key! : v.state;
