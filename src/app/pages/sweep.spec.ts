@@ -9,7 +9,7 @@ import { pageFor } from '../core/pages';
 import { RequestStore, appealDeadline } from '../core/request-store';
 import { DUPLICATE_PAIRS, ResidentStore, ageOf, isPast, parseBirthdate } from '../core/resident-store';
 import { SearchService } from '../core/search-service';
-import { ROLES, SERVER_ADVISORY_ACTIONS, SERVER_EVACUEE_ACTIONS, SERVER_SAKUNA_SUBS, roleByKey } from '../core/roles';
+import { ROLES, SERVER_ADVISORY_ACTIONS, SERVER_DISASTER_ACTIONS, SERVER_EVACUEE_ACTIONS, SERVER_SAKUNA_SUBS, roleByKey } from '../core/roles';
 import { TAB_ITEMS, subSlug, tabByKey } from '../core/nav';
 import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
@@ -353,7 +353,7 @@ describe('roles by office and position (G34)', () => {
         // Sakuna also has the sub functions and actions the backend registers (SERVER_SAKUNA_SUBS, SERVER_ADVISORY_ACTIONS, SERVER_EVACUEE_ACTIONS).
         const server = key === 'sakuna';
         const subs = [...tab.subs, ...(server ? Object.keys(SERVER_SAKUNA_SUBS).map((label) => ({ label, slug: subSlug(label) })) : [])];
-        const known = [...tab.actions, ...(server ? [...Object.values(SERVER_SAKUNA_SUBS).flat(), ...SERVER_ADVISORY_ACTIONS, ...SERVER_EVACUEE_ACTIONS] : [])];
+        const known = [...tab.actions, ...(server ? [...Object.values(SERVER_SAKUNA_SUBS).flat(), ...SERVER_ADVISORY_ACTIONS, ...SERVER_EVACUEE_ACTIONS, ...SERVER_DISASTER_ACTIONS] : [])];
         expect(g.subs.length, r.key + ' ' + key).toBeGreaterThan(0);
         expect(g.subs.every((s) => subs.some((x) => x.slug === s)), r.key + ' ' + key + ' subs').toBe(true);
         const items = TAB_ITEMS[key] ? TAB_ITEMS[key].flatMap((x) => x.items) : subs.map((x) => x.label);
@@ -379,8 +379,11 @@ describe('roles by office and position (G34)', () => {
   it('gives the MDRRMO its own emergency work: the head decides and publishes, its staff prepare and process', () => {
     const head = roleByKey('mdrrmo')!.grant['sakuna'], staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
     const opens = ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'evacuee-monitoring', 'coordination-directory', 'centre-profiles', 'centre-readiness'];
-    expect(head.subs).toEqual(opens);
+    // Owner, 19 Nov 2026 (Sakuna step 2): the head also reads Reports & executive, to manage disasters; the staff do not.
+    expect(head.subs).toEqual([...opens.slice(0, 6), 'reports-and-executive', ...opens.slice(6)]);
     expect(staff.subs).toEqual(opens);
+    expect(head.items['Reports & executive']).toEqual(['View', 'Manage disasters']);
+    expect(staff.items['Reports & executive']).toBeUndefined();
     expect(head.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close']);
     expect(staff.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond']);
     expect(head.items['Advisories & alerts']).toEqual(['View', 'Respond', 'Publish', ...SERVER_ADVISORY_ACTIONS]);

@@ -106,6 +106,10 @@ Sakuna › Evacuee monitoring with **View, View evacuee needs and Export reports
 `roles.ts`). That is what the family registry, Evacuee family profiling's roster download and its Print roster button
 need (`docs/ACCESS_MODEL.md`), and nothing more: no Register evacuees, Manage or Receive evacuation, or Record evacuee
 assistance, so they write nothing on an evacuee record. Export reports is not a deciding action, so the staff hold it too.
+
+**Disasters (owner, 19 Nov 2026, Sakuna restructure step 2):** the MDRRMO head starts, changes and closes disasters
+(**Manage disasters**, an action the backend registers on Reports & executive), so the head alone also opens Sakuna ›
+Reports & executive with **View and Manage disasters** (`headLines` in `roles.ts`). The staff role gets neither.
 The scope is the person's own (the whole LGU for the sample MDRRMO people). "View evacuee needs" is an action the backend
 registers; `roles.ts` lists it in `SERVER_EVACUEE_ACTIONS`. The backend brings people who already hold an MDRRMO role up
 to it once (`role-rulings.ts`, ruling `mdrrmo_evacuee_roster`) and assigns them the MDRRMO office for Evacuee
