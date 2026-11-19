@@ -241,6 +241,8 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
    overview block that draws a donut. */
 app-live-dashboard .ow > app-donut-chart { flex: 1; display: flex; flex-direction: column; justify-content: center; }
 app-overview-block .body:has(> app-donut-chart) { flex: 1; justify-content: center; }
+/* A section card's mini column chart with no columns yet (every day zero) shows no light panel, not an empty white box. */
+app-section-cards .card-s .mini.mini:has(app-mini-columns):not(:has(rect)) { background: transparent; box-shadow: none; }
 /* Overview tables as on the boards: a quiet header row and hairline rows. */
 :is(app-overview-frame, app-live-dashboard) .card { box-shadow: none; }
 :is(app-overview-frame, app-live-dashboard) th { font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
