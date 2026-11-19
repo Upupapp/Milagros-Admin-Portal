@@ -19,8 +19,13 @@ export type ImageCopy = 'live' | 'draft';
 export interface ImageSpec {
   /** CSS aspect-ratio. */
   ratio: string;
-  /** Upload purpose on the server (v1.1.3 adds `welcome_screen`). */
-  purpose: 'banner' | 'poster' | 'welcome_screen';
+  /** Upload purpose on the server (v1.1.3 adds `welcome_screen`; event pictures are Balita media, `post_media`). */
+  purpose: 'banner' | 'poster' | 'welcome_screen' | 'post_media';
+  /**
+   * Where the picture's file id sits on the record and in the write body. App content keeps it on each copy as
+   * `photo_file_id` (the default); an event has one flat `image_file_id` and no live or draft copies.
+   */
+  field?: string;
   /** Size and shape advice shown in the editor. */
   guidance: string;
   /** Width / height the picture should have, for the "looks off" hint. */
@@ -97,7 +102,7 @@ export interface Photo {
 }
 
 /** The picture on one copy of a record; the pending picture falls back to the live one when there is no draft. */
-export function photoOf(x: ContentItem | null | undefined, copy: ImageCopy = 'draft'): Photo | null {
+export function photoOf(x: ContentItem | null | undefined, copy: ImageCopy = 'draft', field = IMAGE_FIELD): Photo | null {
   if (!x) return null;
   const which: ImageCopy = copy === 'live' || !x['draft'] ? 'live' : 'draft';
   const photo = x['photo'] as Record<string, Record<string, unknown> | null> | null | undefined;
@@ -108,13 +113,15 @@ export function photoOf(x: ContentItem | null | undefined, copy: ImageCopy = 'dr
     const fileId = typeof p['file_id'] === 'string' ? (p['file_id'] as string) : null;
     return url || fileId ? { fileId, url, expiresAt: typeof p['expires_at'] === 'string' ? (p['expires_at'] as string) : null } : null;
   }
-  const v = readImage((x[which] as Record<string, unknown> | null | undefined)?.[IMAGE_FIELD]);
+  // A record with live/draft copies keeps the id on the copy; a flat record (an event) keeps it on itself.
+  const held = x[which] as Record<string, unknown> | null | undefined;
+  const v = readImage(held && typeof held === 'object' ? held[field] : x[field]);
   return v ? (isImageUrl(v) ? { fileId: null, url: v, expiresAt: null } : { fileId: v, url: null, expiresAt: null }) : null;
 }
 
 /** What a thumbnail shows: the ready URL, else the file id to sign. */
-export function imageOf(x: ContentItem | null | undefined, copy: ImageCopy = 'draft'): string | null {
-  const p = photoOf(x, copy);
+export function imageOf(x: ContentItem | null | undefined, copy: ImageCopy = 'draft', field = IMAGE_FIELD): string | null {
+  const p = photoOf(x, copy, field);
   return p ? (p.url ?? p.fileId) : null;
 }
 
@@ -143,8 +150,8 @@ export function pictureChanged(x: ContentItem | null | undefined): boolean {
 }
 
 /** Puts a picture id into a write body. */
-export function withImage(body: Record<string, unknown>, fileId: string | null | undefined): Record<string, unknown> {
-  return fileId === undefined ? body : { ...body, [IMAGE_FIELD]: fileId };
+export function withImage(body: Record<string, unknown>, fileId: string | null | undefined, field = IMAGE_FIELD): Record<string, unknown> {
+  return fileId === undefined ? body : { ...body, [field]: fileId };
 }
 
 export interface Upload {

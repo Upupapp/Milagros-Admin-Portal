@@ -31,6 +31,9 @@ const MAX_PAGE = 50;
  * is the server's (API-BALITA.md v0.2): the summary for the cards and the category panel, the filtered and paged list
  * with its counts for the Posts card, and the three newest visible comments.
  */
+/** Every day the same: a flat line says nothing, so the tile says "No change" instead. */
+export const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === d[0]);
+
 @Component({
   selector: 'app-balita-posts',
   imports: [RouterLink, NgTemplateOutlet, Icon, ContentThumb, ConfirmDialog, Sparkline, BalitaExport],
@@ -94,8 +97,12 @@ const MAX_PAGE = 50;
           <b class="fval">{{ k.value.toLocaleString('en-PH') }}</b><span class="fsub">{{ k.sub }}</span>
           @if (k.chg; as c) {
             <span class="fchg">
-              <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.n.toLocaleString('en-PH') }}</span><span class="sr-only">{{ c.words }}</span></span>
-              <app-sparkline [values]="k.daily" [tone]="c.tone" />
+              @if (c.n === 0 && flatDays(k.daily)) {
+                <span class="chg none">No change</span>
+              } @else {
+                <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.n.toLocaleString('en-PH') }}</span><span class="sr-only">{{ c.words }}</span></span>
+                <app-sparkline [values]="k.daily" [tone]="c.tone" />
+              }
             </span>
           }
         }
@@ -290,6 +297,7 @@ const MAX_PAGE = 50;
   `,
 })
 export class BalitaPosts {
+  protected readonly flatDays = flatDays;
   private readonly access = inject(AccessService);
   private readonly api = inject(ContentApi);
   private readonly route = inject(ActivatedRoute);

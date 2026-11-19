@@ -48,6 +48,9 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
  * filter bar (dates, barangay, one section filter), the KPI row, the "Open a section" links and the
  * blocks (projected). Each page brings its own controller, tiles and blocks.
  */
+/** The change badge says "no change" (or there is none). */
+const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=';
+
 @Component({
   selector: 'app-overview-frame',
   imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport, Icon, Sparkline, SectionCards],
@@ -114,10 +117,10 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
     }
     @if (foldedKpis()) { <p class="muted">{{ foldedKpis() }}</p> }
     <ng-template #tile let-k>
-      <span class="lab">@if (look(k); as o) { <span [class]="'kpi-ico ' + o.tone" aria-hidden="true"><app-icon [name]="o.icon" [size]="17" /></span> }<span class="name">{{ k.label }}</span>@for (c of k.chips ?? []; track c) { <span class="pill plain tone-slate">{{ c }}</span> }@if (k.state === 'partial') { <span class="pill tone-gold">Partial data</span> }</span>
+      <span class="lab">@if (look(k); as o) { <span [class]="'kpi-ico ' + o.tone" aria-hidden="true"><app-icon [name]="o.icon" [size]="17" /></span> }<span class="name">{{ k.label }}</span>@if (k.state === 'partial') { <span class="pill tone-gold">Partial data</span> }</span>
       @switch (k.state) {
-        @case ('ok') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
-        @case ('partial') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
+        @case ('ok') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val" [class.words]="inWords(k)">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
+        @case ('partial') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val" [class.words]="inWords(k)">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
         @case ('loading') { <span class="say">Loading…</span> }
         @case ('denied') { <span class="say">{{ k.say || 'Not in your access' }}</span> }
         @case ('unavailable') { <span class="say">Not available</span> }
@@ -125,11 +128,16 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
         @case ('not_recorded') { <span class="say">Not recorded</span> }
       }
       @if (k.sub && k.state !== 'error') { <span class="sub">{{ k.sub }}</span> }
+      @if (k.chips?.length) { <span class="chips">@for (c of k.chips; track c) { <span class="pill plain tone-slate">{{ c }}</span> }</span> }
       <!-- GF-02: the boards' footer: the change at the left in its good-or-bad colour, the sparkline slot at the right. -->
       @if (k.state === 'ok' || k.state === 'partial') {
         <span class="foot">
-          @if (badge(k); as c) { <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> } @else { <span></span> }
-          <app-sparkline [points]="k.spark ?? []" [tone]="badge(k)?.fill ?? 'var(--brand)'" [label]="sparkLabel(k)" />
+          @if (flat(k)) {
+            <span class="chg">No change</span>
+          } @else {
+            @if (badge(k); as c) { <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> } @else { <span></span> }
+            <app-sparkline [points]="k.spark ?? []" [tone]="badge(k)?.fill ?? 'var(--brand)'" [label]="sparkLabel(k)" />
+          }
         </span>
       }
     </ng-template>
@@ -166,6 +174,8 @@ export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
     .lab { font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: var(--s-2) calc(var(--s-2) + var(--s-0)); min-height: calc(var(--s-7) + var(--s-0)); line-height: 1.3; flex-wrap: wrap; } .lab .pill { margin-left: auto; flex: none; } .lab .name { flex: 1 1 5rem; min-width: 0; overflow-wrap: break-word; }
     .val { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.7px; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .unit { margin-left: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+    .val.words { font-size: var(--fs-xl); letter-spacing: -.4px; line-height: 1.25; overflow-wrap: normal; }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .say { font-size: var(--fs-sm); color: var(--text); }
     .sub { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; line-height: 1.4; }
     .foot { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 26px; }
@@ -183,6 +193,17 @@ export class OverviewFrame {
    * words say the direction, so nothing rests on the colour.
    */
   /** QA5-09: "Open requests, day by day: 0 on 5 Nov to 2 on 11 Nov, highest 2; 3 days with no figure". */
+  /** A figure written in words ("Same day", "Under 1 hour"), not a count or an amount. */
+  protected inWords(k: Kpi): boolean {
+    return /[a-z]{3}/i.test(String(k.value ?? ''));
+  }
+
+  /** Nothing moved: no change against the earlier range and the same value every day. */
+  protected flat(k: Kpi): boolean {
+    const p = (k.spark ?? []).filter((v): v is number => typeof v === 'number');
+    return badge0(this.badge(k)) && p.length > 1 && p.every((v) => v === p[0]);
+  }
+
   protected sparkLabel(k: Kpi): string {
     const p = k.spark ?? [], d = k.sparkDates ?? [];
     const known = p.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v !== null);

@@ -26,6 +26,8 @@ import { ContentImages } from '../../core/content-image';
     img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .tag { position: absolute; left: var(--s-1); bottom: var(--s-1); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font-size: var(--fs-xs); line-height: 1.45; }
     .none { padding: var(--s-1); text-align: center; font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
+    /* A list thumbnail is 96 px wide: the words stay on one line instead of showing only "image" (event pictures are optional). */
+    :host(:not(.big)) .none { padding: 0 var(--s-1); font-size: var(--fs-3xs); white-space: nowrap; }
   `,
 })
 export class ContentThumb {

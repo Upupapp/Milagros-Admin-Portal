@@ -242,6 +242,17 @@ export const AREAS: Record<string, Area> = {
   },
   events: {
     key: 'events', drafts: true, tab: 'balita', sub: 'events', item: 'Events', path: '/staff/events', title: 'Events', noun: 'event', search: true,
+    // Kim, 19 Nov 2026: staff can add a picture to an event. The server stores it as `image_file_id` (a Balita media
+    // upload, `post_media`), and the app shows it on the event card once the event is published. It stays optional.
+    image: {
+      ratio: '16 / 9',
+      purpose: 'post_media',
+      field: 'image_file_id',
+      shape: 16 / 9,
+      shapeName: 'a wide 16:9 picture',
+      ratioLabel: '16:9',
+      guidance: 'Optional. JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px. Residents see it on the event once it is published.',
+    },
     statuses: ['All', 'Draft', 'Published', 'Archived'],
     name: (x) => s(x['title']),
     columns: [

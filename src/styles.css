@@ -65,7 +65,10 @@ table, .stat b, .kpi b { font-variant-numeric: tabular-nums; }
 .draw { stroke-dasharray: 900; animation: draw 1.4s ease .2s both; }
 .orbit { transform-origin: center; transform-box: fill-box; animation: spin 60s linear infinite; }
 .lift { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
-.lift:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--brand-100); }
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--brand-100); }
+}
+.lift:active { transform: translateY(0) scale(.98); transition-duration: .1s; }
 .zoom { overflow: hidden; } .zoom img { transition: transform .5s ease; } .zoom:hover img { transform: scale(1.05); }
 @media (prefers-reduced-motion: reduce) {
   .rise, .grow, .draw, .orbit { animation: none; }

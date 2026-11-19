@@ -71,6 +71,17 @@ describe('content image adapter', () => {
     expect(cropBox(0, 10, 1)).toBeNull();
   });
 
+  it('reads and writes an event picture on its flat image_file_id (Kim, 19 Nov 2026)', () => {
+    const ev = AREAS['events'].image!;
+    expect(ev).toEqual(expect.objectContaining({ purpose: 'post_media', field: 'image_file_id', shape: 16 / 9 }));
+    const x = { id: 'e1', title: 'Fiesta', image_file_id: 'f7' };
+    expect(imageOf(x, 'draft', ev.field)).toBe('f7');
+    expect(imageOf(x, 'live', ev.field)).toBe('f7');
+    expect(imageOf({ id: 'e2', image_file_id: null }, 'draft', ev.field)).toBeNull();
+    expect(withImage({ title: 'Fiesta' }, 'f8', ev.field)).toEqual({ title: 'Fiesta', image_file_id: 'f8' });
+    expect(withImage({ title: 'Fiesta' }, undefined, ev.field)).toEqual({ title: 'Fiesta' });
+  });
+
   it('words a 422 IMAGE_ASPECT_RATIO from its details', () => {
     const spec = { ratio: '3 / 4', purpose: 'poster' as const, guidance: '', shape: 3 / 4, shapeName: 'an upright 3:4 poster', ratioLabel: '3:4' };
     expect(aspectProblem({ expected: '3:4', actual_ratio: 0.5, width: 600, height: 1200 }, spec)).toBe('The server did not take this picture: it must be 3:4 (an upright 3:4 poster), and this one is 1:2.00 (600 × 1200 px). Crop it to 3:4 and upload it again.');

@@ -232,7 +232,7 @@ export class LiveContentBoard {
   protected readonly uploadError = signal('');
   /** A picture chosen in the editor (undefined: unchanged). */
   private readonly newImage = signal<string | null | undefined>(undefined);
-  protected readonly editImage = computed(() => (this.newImage() !== undefined ? this.newImage()! : imageOf(this.editing())));
+  protected readonly editImage = computed(() => (this.newImage() !== undefined ? this.newImage()! : imageOf(this.editing(), 'draft', this.area.image?.field)));
   protected readonly isTall = computed(() => !!this.area.image && this.area.image.shape < 1);
   protected readonly thumbWidth = computed(() => (!this.area.image ? null : this.area.image.shape >= 1 ? '96px' : this.area.image.shape > 0.6 ? '60px' : '44px'));
   protected readonly filtered = computed(() => this.status() !== 'All' || !!this.q().trim());
@@ -352,10 +352,10 @@ export class LiveContentBoard {
     return this.area.builtIn?.(x) ?? null;
   }
   protected img(x: ContentItem, copy: 'live' | 'draft' = 'draft') {
-    return imageOf(x, copy);
+    return imageOf(x, copy, this.area.image?.field);
   }
   protected exp(x: ContentItem, copy: 'live' | 'draft' = 'draft') {
-    return photoOf(x, copy)?.expiresAt ?? null;
+    return photoOf(x, copy, this.area.image?.field)?.expiresAt ?? null;
   }
   private readonly refetching = new Set<string>();
   /** A signed picture link expired or failed: fetch the item again for fresh links (once per item at a time). */
@@ -500,7 +500,7 @@ export class LiveContentBoard {
     const ed = this.editing();
     if (!ed || !this.area.body) return;
     const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
-    const body = this.area.image ? withImage(raw, this.newImage()) : raw;
+    const body = this.area.image ? withImage(raw, this.newImage(), this.area.image.field) : raw;
     await this.write(ed, async () => {
       const edit = () => (this.area.editMethod === 'put' ? this.api.put(this.area.path, ed.id, body, this.versionOf(ed)) : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed)));
       const saved = ed.id ? await this.api.guarded(this.area.path, ed, edit, this.guardOpts()) : await this.api.create(this.area.path, body);
