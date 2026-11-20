@@ -57,6 +57,7 @@ export const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) =>
     </section>
     @if (exporting()) { <app-balita-export id="bl-export" class="xpanel" (closed)="closeExport()" /> }
     </div>
+    @if (done()) { <p class="note ok" role="status" tabindex="-1" #doneEl>{{ done() }}</p> }
 
     <div class="frow">
       <label class="psel"><app-icon name="pin" [size]="15" /><span class="sr-only">Barangay</span>
@@ -279,7 +280,7 @@ export const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) =>
     .cats li:first-child { border-top: 0; } .cats b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
     .dots { display: inline-flex; gap: var(--s-1); } .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--slate-50); } .dots span.on { background: var(--brand); }
     .say { font-size: var(--fs-sm); color: var(--text); } .say .link { margin-left: var(--s-1); }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .btn.small { align-self: flex-start; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field textarea { width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; resize: vertical; }
@@ -346,7 +347,12 @@ export class BalitaPosts {
 
   private readonly refresher = new AutoRefresh(() => this.read(true));
 
+  /** What a publish or a schedule on the post page did; it comes back here with that notice. */
+  protected readonly done = signal((this.router.getCurrentNavigation()?.extras.state as { notice?: string } | undefined)?.notice ?? '');
+  private readonly doneEl = viewChild<ElementRef<HTMLElement>>('doneEl');
+
   constructor() {
+    if (this.done()) setTimeout(() => this.doneEl()?.nativeElement.focus());
     effect(() => { this.me(); untracked(() => void this.read(false)); });
     const sub = this.route.queryParamMap.subscribe((m) => {
       const next = this.fromQuery(m), cur = this.f();

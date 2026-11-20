@@ -128,6 +128,9 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     o.click('Publish now', 'app-confirm-dialog button');
     await o.settle(() => api.calls.some((c) => /\/staff\/posts\/new-\d+\/publish$/.test(c.path)));
     expect(api.calls.find((c) => /\/publish$/.test(c.path))!.search).toContain('expected_version=1');
+    // Kim, 20 Nov 2026: a publish goes back to the Balita posts list, with the notice there.
+    await o.settle(() => o.router.url === '/balita/balita-posts' && o.text().includes('The post is published. Residents see it in the app now.'));
+    expect(o.body.querySelector('#bl-title')).toBeNull();
   });
 
   it('not ready: Publish now stays focusable, says what is missing and moves focus to the title', async () => {
@@ -225,8 +228,9 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     const sc = api.calls.find((c) => /\/schedule$/.test(c.path))!;
     expect(sc.method).toBe('POST');
     expect(sc.body).toEqual({ at: day(2) + 'T08:00:00+08:00', expected_version: 1 });
-    await o.settle(() => o.router.url.startsWith('/balita/balita-posts/new-') && o.text().includes('The post is scheduled for ' + when + '.'));
-    await o.settle(() => o.text().includes('Draft · scheduled for ' + when));
+    // A confirmed schedule goes back to the Balita posts list, with the notice there.
+    await o.settle(() => o.router.url === '/balita/balita-posts' && o.text().includes('The post is scheduled for ' + when + '.'));
+    expect(o.body.querySelector('#bl-title')).toBeNull();
   });
 
   it('turning the schedule off on a scheduled draft and saving cancels it; a refused time is explained', async () => {
@@ -286,7 +290,35 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     expect(o.text()).toContain('cropped to 16:9 in the app');
     expect(o.text()).toContain('This picture was 1200 × 900 px (wide).');
     o.click('Remove');
-    expect(o.text()).toContain('Add photo');
+    expect(o.text()).toContain('Add photos');
+  });
+
+  it('adds several photos at once, makes another one first, and saves them in that order', async () => {
+    const o = await open('sa', '/balita/balita-posts/new');
+    await o.settle(() => !!o.body.querySelector('#bl-title'));
+    o.type('#bl-title', 'Sample fiesta photos (test only)');
+    o.type('#bl-text', 'SAMPLE TEXT.');
+    const input = o.body.querySelector<HTMLInputElement>('input[type=file]')!;
+    expect(input.multiple).toBe(true);
+    Object.defineProperty(input, 'files', { value: [new File(['a'], 'parade.png', { type: 'image/png' }), new File(['b'], 'plaza.png', { type: 'image/png' }), new File(['c'], 'notes.txt', { type: 'text/plain' })] });
+    input.dispatchEvent(new Event('change'));
+    await o.settle(() => o.text().includes('plaza.png') && o.text().includes('notes.txt: Use a JPG, PNG or WebP picture.'));
+    expect(o.text()).toContain('2 of 10 photos');
+    expect(o.text()).toContain('2 pictures were trimmed');
+    expect(o.text()).toContain('2 photos · shown as a grid, the first one large');
+    expect(o.text()).toContain('with 2 photos');
+    // The preview phone shows them side by side, as the app does.
+    expect(o.q('.pgrid.two .pt')).toHaveLength(2);
+    expect(o.q('.pmore')).toHaveLength(0);
+    const ids = o.q('.fname b').map((x) => x.textContent!.trim());
+    expect(ids).toEqual(['parade.png', 'plaza.png']);
+    o.click('Make first');
+    expect(o.q('.fname b').map((x) => x.textContent!.trim())).toEqual(['plaza.png', 'parade.png']);
+    o.click('Save as draft');
+    await o.settle(() => calls('/staff/posts', 'POST').length === 1);
+    const media = (calls('/staff/posts', 'POST')[0].body as { media: { file_id: string }[] }).media;
+    expect(media).toHaveLength(2);
+    expect(media.map((m) => m.file_id)).toEqual([fc.files[1].id, fc.files[0].id]);
   });
 
   it('leaving with unsaved changes asks; Stay keeps the page, Leave goes', async () => {

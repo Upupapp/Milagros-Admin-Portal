@@ -8,6 +8,8 @@ import { sourceLine } from './balita-data';
 export interface PreviewPost {
   kind: string; title: string; body: string; official: string; author: string; barangay: string;
   category: string; photo: string | null; comments: boolean; when: string;
+  /** Every photo, in order (file ids); with more than one the app shows them as a grid. */
+  gallery?: string[];
 }
 export interface EarlierPost { id: string; kind: string; category: string; title: string; body: string; photo: string | null; date: string; likes?: number | null; comments?: number | null }
 export type PreviewMode = 'feed' | 'opened' | 'notification';
@@ -21,6 +23,15 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
   selector: 'app-balita-phone',
   imports: [Icon, ContentThumb, NgTemplateOutlet],
   template: `
+    <ng-template #grid>
+      <!-- Several photos, as the app lays them out (like a Facebook post): two side by side, or one large photo with up
+           to three on the right and "+N" on the last. -->
+      <span class="pgrid" [class.two]="gallery().length === 2" [style.grid-template-rows]="'repeat(' + gridRows() + ', 1fr)'">
+        @for (id of gallery().slice(0, 4); track id; let i = $index) {
+          <span class="pt" [class.lead]="i === 0 && gallery().length > 2"><app-content-thumb [fileId]="id" ratio="auto" />@if (i === 3 && gallery().length > 4) { <span class="pmore">+{{ gallery().length - 4 }}</span> }</span>
+        }
+      </span>
+    </ng-template>
     <div class="stage" aria-hidden="true">
       <div class="phone"><div class="screen" [class.lock]="mode() === 'notification'">
         <span class="island"></span>
@@ -34,7 +45,8 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
               <div class="chips"><span class="on">Lahat</span><span>Abiso</span><span class="pin"><app-icon name="pin" [size]="12" />My barangay<app-icon name="down" [size]="12" /></span><span>Programa</span>@for (c of chips(); track c) { <span>{{ c }}</span> }</div>
               <span class="mark">Your post · preview</span>
               <article class="card mine">
-                @if (p().photo; as ph) { <span class="pic"><app-content-thumb [fileId]="ph" /></span> }
+                @if (gallery().length > 1) { <ng-container *ngTemplateOutlet="grid" /> }
+                @else if (p().photo; as ph) { <span class="pic"><app-content-thumb [fileId]="ph" /></span> }
                 <span class="eye"><b>{{ p().kind }}</b> · {{ eyebrow() }}</span>
                 <b class="tt">{{ p().title || 'Your title' }}</b>
                 @if (p().body) { <span class="tx">{{ clip(p().body, 180) }}</span> }
@@ -55,7 +67,7 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
           }
           @case ('opened') {
             <div class="app opened">
-              <div class="hero">@if (p().photo; as ph) { <app-content-thumb [fileId]="ph" /> } @else { <span class="noimg"><app-icon name="image" [size]="22" /></span> }<span class="backc"><app-icon name="chevron" [size]="14" /></span></div>
+              <div class="hero" [class.gal]="gallery().length > 1">@if (gallery().length > 1) { <ng-container *ngTemplateOutlet="grid" /> } @else if (p().photo; as ph) { <app-content-thumb [fileId]="ph" /> } @else { <span class="noimg"><app-icon name="image" [size]="22" /></span> }<span class="backc"><app-icon name="chevron" [size]="14" /></span></div>
               <div class="pad">
                 <span class="krow"><span class="kchip">{{ p().kind }}</span><span class="time">{{ eyebrow() }}</span></span>
                 <b class="h">{{ p().title || 'Your title' }}</b>
@@ -109,7 +121,13 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
     .mark { align-self: flex-start; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-3xs); font-weight: 600; }
     .card { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow-sm); }
     .card.mine { box-shadow: var(--shadow); outline: 2px solid var(--gold-300); outline-offset: 3px; }
-    .pic { display: block; border-radius: var(--r-md); overflow: hidden; aspect-ratio: 16 / 9; } .pic app-content-thumb { width: 100%; height: 100%; }
+    .pic { position: relative; display: block; border-radius: var(--r-md); overflow: hidden; aspect-ratio: 16 / 9; }
+    .pgrid { display: grid; gap: var(--s-0); grid-template-columns: 2fr 1fr; aspect-ratio: 1; border-radius: var(--r-md); overflow: hidden; background: var(--white); }
+    .pgrid.two { grid-template-columns: 1fr 1fr; aspect-ratio: 2 / 1; }
+    .pt { position: relative; display: block; min-height: 0; overflow: hidden; } .pt.lead { grid-row: 1 / -1; }
+    .pt app-content-thumb { width: 100%; height: 100%; border: 0; border-radius: 0; }
+    .pmore { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, .55); color: var(--white); font-size: var(--fs-xl); font-weight: 600; }
+    .hero.gal { aspect-ratio: auto; } .hero.gal .pgrid { border-radius: 0; } .pic app-content-thumb { width: 100%; height: 100%; }
     .eye { color: var(--muted); } .eye b { color: var(--brand); font-weight: 600; }
     .tt { font-size: var(--fs-md); color: var(--ink); line-height: 1.3; overflow-wrap: anywhere; }
     .tx { color: var(--text); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
@@ -141,6 +159,10 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
   `,
 })
 export class BalitaPhone {
+  /** The photos of the post being written; one or none shows as a single picture. */
+  protected readonly gallery = computed(() => this.p().gallery ?? []);
+  /** Rows on the right of the large photo (up to three). */
+  protected readonly gridRows = computed(() => (this.gallery().length === 2 ? 1 : Math.min(this.gallery().length - 1, 3)));
   readonly mode = input<PreviewMode>('feed');
   readonly p = input.required<PreviewPost>();
   readonly earlier = input<EarlierPost[]>([]);

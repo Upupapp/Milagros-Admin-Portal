@@ -14,6 +14,10 @@ import { PostComments } from './post-comments';
 
 const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
 const TITLE_MAX = 200, TEXT_MAX = 10000, NAME_MAX = 120;
+/** "2.4 MB", or "85 KB" under 1 MB (never "0.0 MB"). */
+const sizeText = (bytes: number) => (bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB');
+/** Photos in one post: the server's limit (POST /staff/posts `media`, max 10). */
+const PHOTO_MAX = 10;
 type Ask = 'publish' | 'schedule' | 'live' | 'archive' | 'delete' | 'leave' | null;
 /** What a write did: the saved post and the notice to show. */
 interface Done { x: ContentItem; say: string }
@@ -21,7 +25,7 @@ interface Done { x: ContentItem; say: string }
 class Refused extends Error {
   constructor(readonly saved: ContentItem, readonly date: string, readonly time: string, message: string) { super(message); }
 }
-interface Form { barangay: string; kind: string; category: string; title: string; body: string; official: string; author: string; photo: string | null; comments: boolean }
+interface Form { barangay: string; kind: string; category: string; title: string; body: string; official: string; author: string; photos: string[]; comments: boolean }
 
 /**
  * Create and edit a Balita post (BALITA-SPEC §4, BL-20 to BL-22 and BL-26; Kim's approved mockups 5 to 8): the form
@@ -60,17 +64,22 @@ interface Form { barangay: string; kind: string; category: string; title: string
         </section>
 
         <section class="card" aria-labelledby="c-ph">
-          <h2 id="c-ph">Photo</h2>
-          <p class="muted">One photo shown above the post. Use only photos the LGU has approved for the app.</p>
-          @if (f().photo; as ph) {
+          <h2 id="c-ph">Photos</h2>
+          <p class="muted">Up to {{ photoMax }} photos. With more than one, the app shows them as a grid with the first photo large; residents tap a photo to see them all full screen. Use only photos the LGU has approved for the app.</p>
+          @for (ph of f().photos; track ph; let i = $index) {
             <div class="file"><span class="fthumb" aria-hidden="true"><app-content-thumb [fileId]="ph" ratio="16 / 9" /></span>
-              <span class="fname"><b>{{ fileName() || 'Photo attached' }}</b><span class="muted">{{ fileSize() ? fileSize() + ' · ' : '' }}cropped to 16:9 in the app</span></span>
-              @if (!readOnly()) { <button type="button" class="btn small rm" (click)="removePhoto()">Remove</button> }</div>
-          } @else if (readOnly()) { <p class="say">No photo.</p> }
-          @else {
-            <label class="btn addph"><app-icon name="image" [size]="16" />Add photo<input class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" [disabled]="uploading()" (change)="pick($any($event.target))" /></label>
+              <span class="fname"><b>{{ meta()[ph]?.name || 'Photo ' + (i + 1) }}</b><span class="muted">{{ i === 0 ? 'First photo · ' : '' }}{{ meta()[ph]?.size ? meta()[ph]!.size + ' · ' : '' }}cropped to 16:9 in the app</span></span>
+              @if (!readOnly()) {
+                @if (i > 0) { <button type="button" class="btn small" [attr.aria-label]="'Make photo ' + (i + 1) + ' the first photo'" (click)="makeFirst(i)">Make first</button> }
+                <button type="button" class="btn small rm" [attr.aria-label]="'Remove photo ' + (i + 1)" (click)="removePhoto(i)">Remove</button>
+              }</div>
           }
-          @if (uploading()) { <p class="muted" role="status">Uploading…</p> }
+          @if (readOnly() && !f().photos.length) { <p class="say">No photo.</p> }
+          @if (!readOnly() && f().photos.length < photoMax) {
+            <label class="btn addph"><app-icon name="image" [size]="16" />{{ f().photos.length ? 'Add more photos' : 'Add photos' }}<input class="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" [disabled]="uploading()" (change)="pick($any($event.target))" /></label>
+          }
+          @if (!readOnly() && f().photos.length) { <p class="hint">{{ f().photos.length }} of {{ photoMax }} photos</p> }
+          @if (uploading()) { <p class="muted" role="status">{{ upCount() || 'Uploading…' }}</p> }
           @if (cropNote()) { <p class="note warn" role="status">{{ cropNote() }}</p> }
           @if (photoError()) { <p class="note bad" role="alert">{{ photoError() }}</p> }
         </section>
@@ -301,8 +310,10 @@ export class BalitaCompose {
   protected readonly uploading = signal(false);
   protected readonly cropNote = signal('');
   protected readonly photoError = signal('');
-  protected readonly fileName = signal('');
-  protected readonly fileSize = signal('');
+  /** The name and size of photos picked on this page (a saved post only has their ids). */
+  protected readonly meta = signal<Record<string, { name: string; size: string }>>({});
+  protected readonly upCount = signal('');
+  protected readonly photoMax = PHOTO_MAX;
   private readonly cats = signal<Category[]>([]);
   protected readonly catState = signal<'loading' | 'ok' | 'error'>('loading');
   private readonly live = signal<ContentItem[]>([]);
@@ -327,10 +338,10 @@ export class BalitaCompose {
     inject(DestroyRef).onDestroy(() => { this.leaving?.(true); clearInterval(tick); });
   }
 
-  private blank(): Form { return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photo: null, comments: true }; }
+  private blank(): Form { return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photos: [], comments: true }; }
   private formOf(x: ContentItem): Form {
-    const m = Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null;
-    return { barangay: String(x['barangay'] ?? ''), kind: String(x['kind'] ?? 'Abiso'), category: String(x['category'] ?? ''), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), official: String(x['official'] ?? ''), author: String(x['author'] ?? ''), photo: m, comments: x['allow_comments'] !== false };
+    const m = Array.isArray(x['media']) ? (x['media'] as { file_id: string }[]).map((p) => String(p.file_id)) : [];
+    return { barangay: String(x['barangay'] ?? ''), kind: String(x['kind'] ?? 'Abiso'), category: String(x['category'] ?? ''), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), official: String(x['official'] ?? ''), author: String(x['author'] ?? ''), photos: m, comments: x['allow_comments'] !== false };
   }
 
   private async load() {
@@ -366,8 +377,6 @@ export class BalitaCompose {
     this.sched.set(!!sa);
     if (sa) { const m = manilaFields(sa); this.sDate.set(m.date); this.sTime.set(m.time); }
     this.tried.set(false);
-    this.fileName.set('');
-    this.fileSize.set('');
   }
 
   // ------------------------------------------------------------ state
@@ -439,7 +448,7 @@ export class BalitaCompose {
   // ------------------------------------------------------------ preview
   protected readonly preview = computed<PreviewPost>(() => {
     const f = this.f();
-    return { kind: f.kind, title: f.title.trim(), body: f.body.trim(), official: f.official.trim(), author: f.author.trim(), barangay: f.barangay, category: this.catName(f.category), photo: f.photo, comments: f.comments, when: '' };
+    return { kind: f.kind, title: f.title.trim(), body: f.body.trim(), official: f.official.trim(), author: f.author.trim(), barangay: f.barangay, category: this.catName(f.category), photo: f.photos[0] ?? null, gallery: f.photos, comments: f.comments, when: '' };
   });
   /**
    * The two newest live posts the chosen audience would see, as the app's "Earlier" (spec §5.2, QA8-02): Whole LGU
@@ -450,7 +459,7 @@ export class BalitaCompose {
     .map((x) => ({ id: x.id, kind: String(x['kind'] ?? ''), category: this.catName(String(x['category'] ?? '')), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null, date: shortDate(String(x['published_at'] ?? '')) })));
   protected readonly summary = computed(() => {
     const p = this.preview();
-    return 'Preview: ' + p.kind + ' post "' + (p.title || 'no title yet') + '", ' + (p.barangay ? 'for ' + p.barangay : 'Whole LGU') + ', ' + (p.photo ? 'with a photo' : 'no photo') + ', comments ' + (p.comments ? 'on' : 'off') + ', ' + (this.sched() && this.at() && !this.schedErr() ? 'goes out on ' + this.when(this.at()) : 'goes out now') + '.';
+    return 'Preview: ' + p.kind + ' post "' + (p.title || 'no title yet') + '", ' + (p.barangay ? 'for ' + p.barangay : 'Whole LGU') + ', ' + ((p.gallery?.length ?? 0) > 1 ? 'with ' + p.gallery!.length + ' photos' : p.photo ? 'with a photo' : 'no photo') + ', comments ' + (p.comments ? 'on' : 'off') + ', ' + (this.sched() && this.at() && !this.schedErr() ? 'goes out on ' + this.when(this.at()) : 'goes out now') + '.';
   });
   /** "Before you publish" (spec §4.7), with the audience counts of BL-04 when they can be read. */
   protected readonly checklist = computed(() => {
@@ -459,7 +468,7 @@ export class BalitaCompose {
       { label: 'Title', mark: this.titleOk() ? 'ok' : 'need', detail: this.titleOk() ? f.title.length + ' of 200 characters' : 'At least 3 characters' },
       { label: 'Text', mark: this.textOk() ? 'ok' : 'need', detail: this.textOk() ? f.body.length.toLocaleString('en-PH') + ' characters' : 'Write what residents need to know' },
       { label: 'Category', mark: cat ? 'ok' : 'opt', detail: cat ? cat + ' · residents can filter by it' : 'Optional, helps residents find it' },
-      { label: 'Photo', mark: f.photo ? 'ok' : 'opt', detail: f.photo ? 'Shown above the post' : 'Optional · posts with a photo stand out in the feed' },
+      { label: 'Photos', mark: f.photos.length ? 'ok' : 'opt', detail: f.photos.length > 1 ? f.photos.length + ' photos · shown as a grid, the first one large' : f.photos.length ? 'Shown above the post' : 'Optional · posts with a photo stand out in the feed' },
       { label: 'Who sees it', mark: 'ok', detail: this.whoDetail() },
       { label: 'Comments', mark: 'ok', detail: f.comments ? 'Residents can comment' : 'Turned off for this post' },
     ];
@@ -506,37 +515,53 @@ export class BalitaCompose {
   }
   protected seePreview(e: Event) { e.preventDefault(); document.getElementById('bl-prev')?.scrollIntoView({ behavior: 'smooth' }); }
 
+  /** Adds the picked pictures in order, up to the post's limit; a picture that fails is named and the rest still go in. */
   protected async pick(input: HTMLInputElement) {
-    const file = input.files?.[0];
+    const picked = Array.from(input.files ?? []);
     input.value = '';
-    if (!file) return;
+    if (!picked.length) return;
     this.cropNote.set(''); this.photoError.set('');
-    if (file.size > 10 * 1024 * 1024) return this.photoError.set('That picture is over 10 MB. Choose a smaller one.');
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return this.photoError.set('Use a JPG, PNG or WebP picture.');
+    const room = PHOTO_MAX - this.f().photos.length;
+    const files = picked.slice(0, Math.max(room, 0));
+    const problems: string[] = [];
+    const left = picked.length - files.length;
+    if (left) problems.push('A post holds up to ' + PHOTO_MAX + ' photos, so ' + (left === 1 ? '1 picture was' : left + ' pictures were') + ' left out.');
+    const trimmed: string[] = [];
     this.uploading.set(true);
     try {
-      let fitted: Fitted;
-      try { fitted = await this.cropper.fit(file, 16 / 9); } catch { this.photoError.set('This picture could not be read. Use a JPG, PNG or WebP picture.'); return; }
-      const up = await this.images.upload(fitted.file, 'post_media');
-      this.set({ photo: up.id });
-      this.fileName.set(file.name);
-      this.fileSize.set((fitted.file.size / (1024 * 1024)).toFixed(1) + ' MB');
-      if (fitted.cropped) {
-        const [w, h] = fitted.cropped.from, r = w / h;
-        this.cropNote.set(`This picture was ${w} × ${h} px (${Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall'}). The app shows a wide 16:9 picture, so ${r > 16 / 9 ? 'the sides were' : 'the top and bottom were'} trimmed. Check the preview.`);
+      for (const [i, file] of files.entries()) {
+        this.upCount.set(files.length > 1 ? 'Uploading ' + (i + 1) + ' of ' + files.length + '…' : '');
+        const named = (say: string) => problems.push(files.length > 1 ? file.name + ': ' + say : say);
+        if (file.size > 10 * 1024 * 1024) { named('That picture is over 10 MB. Choose a smaller one.'); continue; }
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { named('Use a JPG, PNG or WebP picture.'); continue; }
+        let fitted: Fitted;
+        try { fitted = await this.cropper.fit(file, 16 / 9); } catch { named('This picture could not be read. Use a JPG, PNG or WebP picture.'); continue; }
+        try {
+          const up = await this.images.upload(fitted.file, 'post_media');
+          this.set({ photos: [...this.f().photos, up.id] });
+          this.meta.update((m) => ({ ...m, [up.id]: { name: file.name, size: sizeText(fitted.file.size) } }));
+          if (fitted.cropped) {
+            const [w, h] = fitted.cropped.from, r = w / h;
+            trimmed.push(`This picture was ${w} × ${h} px (${Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall'}). The app shows a wide 16:9 picture, so ${r > 16 / 9 ? 'the sides were' : 'the top and bottom were'} trimmed. Check the preview.`);
+          }
+        } catch (e) {
+          named(e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is over 10 MB. Choose a smaller one.' : describeError(e));
+        }
       }
-    } catch (e) {
-      this.photoError.set(e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is over 10 MB. Choose a smaller one.' : describeError(e));
-    } finally { this.uploading.set(false); }
+    } finally { this.uploading.set(false); this.upCount.set(''); }
+    if (trimmed.length) this.cropNote.set(files.length === 1 ? trimmed[0]! : (trimmed.length === 1 ? '1 picture was' : trimmed.length + ' pictures were') + " trimmed to the app's wide 16:9 shape. Check the preview.");
+    if (problems.length) this.photoError.set(problems.join(' '));
   }
-  protected removePhoto() { this.set({ photo: null }); this.fileName.set(''); this.fileSize.set(''); this.cropNote.set(''); }
+  protected removePhoto(i: number) { this.set({ photos: this.f().photos.filter((_, j) => j !== i) }); this.cropNote.set(''); this.photoError.set(''); }
+  /** The first photo leads the post in the feed. */
+  protected makeFirst(i: number) { const ps = [...this.f().photos]; const [p] = ps.splice(i, 1); this.set({ photos: [p!, ...ps] }); }
 
   // ------------------------------------------------------------ writes
   private body(): Record<string, unknown> {
     const f = this.f();
     return {
       title: f.title.trim(), body: f.body.trim(), kind: f.kind, category: f.category || null, barangay: f.barangay || null,
-      official: f.official.trim(), author: f.author.trim() || (f.official.trim() ? '' : LGU_SOURCE), media: f.photo ? [{ file_id: f.photo }] : [],
+      official: f.official.trim(), author: f.author.trim() || (f.official.trim() ? '' : LGU_SOURCE), media: f.photos.map((file_id) => ({ file_id })),
       allow_comments: f.comments,
     };
   }
@@ -546,7 +571,8 @@ export class BalitaCompose {
     if (!x) return this.api.create('/staff/posts', this.body());
     return this.api.guarded('/staff/posts', x, () => this.api.patch('/staff/posts', x.id, this.body(), x.version));
   }
-  private async run(kind: 'draft' | 'other', job: () => Promise<Done>) {
+  /** `leave`: a publish or a schedule goes back to the posts list with the notice (Kim, 20 Nov 2026). */
+  private async run(kind: 'draft' | 'other', job: () => Promise<Done>, leave = false) {
     this.busy.set(true); this.pending.set(kind); this.problem.set(''); this.conflict.set(''); this.notice.set('');
     const wasNew = !this.post();
     try {
@@ -554,7 +580,8 @@ export class BalitaCompose {
       this.ask.set(null);
       this.adopt(saved);
       this.notice.set(done);
-      if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', saved.id], { replaceUrl: true, state: { notice: done } }); }
+      if (leave) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts'], { replaceUrl: true, state: { notice: done } }); }
+      else if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', saved.id], { replaceUrl: true, state: { notice: done } }); }
     } catch (e) {
       this.ask.set(null);
       if (e instanceof Refused) {
@@ -588,7 +615,7 @@ export class BalitaCompose {
     void this.run('other', async () => {
       const d = await this.write();
       return { x: await this.api.act('/staff/posts', d.id, 'publish', undefined, d.version), say: 'The post is published. Residents see it in the app now.' };
-    });
+    }, true);
   }
   /** Saves, then sets the time (`POST /staff/posts/:id/schedule`). A refused time keeps the saved draft and says why. */
   protected schedule() {
@@ -604,7 +631,7 @@ export class BalitaCompose {
         if (!(e instanceof ApiError) || !['SCHEDULE_TOO_SOON', 'SCHEDULE_TOO_FAR', 'NOT_DRAFT'].includes(e.code)) throw e;
         throw new Refused(d, date, time, e.code === 'SCHEDULE_TOO_SOON' ? TOO_SOON : e.code === 'SCHEDULE_TOO_FAR' ? TOO_FAR : 'Only a draft can be scheduled, and this post is no longer a draft.');
       }
-    });
+    }, true);
   }
   private unschedule(d: ContentItem): Promise<ContentItem> {
     return this.http.delete<ContentItem>('/staff/posts/' + encodeURIComponent(d.id) + '/schedule', { query: { expected_version: d.version } });
