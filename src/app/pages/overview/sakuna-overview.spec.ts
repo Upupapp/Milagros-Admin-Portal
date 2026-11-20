@@ -287,6 +287,15 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Relief and stock')).not.toContain('Test stock');
   });
 
+  it('a ten-year range draws the incident trend per month (Kim, 20 Nov 2026)', async () => {
+    const monthly = { ...INCIDENTS, command: ok({ ...(INCIDENTS.command as { data: object }).data, trend: { bucket: 'month', points: [{ start: '2025-10-01', count: 4 }, { start: '2025-11-01', count: 9 }] } }) };
+    const { block } = await render({ incidents: monthly });
+    const b = block('Incident trend');
+    expect(b).toContain('Oct 2025');
+    expect(b).toContain('Nov 2025');
+    expect(b).toContain('the most in one month was 9');
+  });
+
   it('marks test data from the replies, and the stock as test stock', async () => {
     const { el, block } = await render();
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Test data');

@@ -7,7 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import {
   BAD_SHAPE, BlockState, OverviewFilters, Shape, blockProblems, OverviewSection, PRESETS, RangePreset, SECTION_KEY, Source, barangayChoices, compareWords, daysIn, deniedSource, filtersFromQuery,
-  presetRange, queryOf, rangeProblem, rangeText, stateOf,
+  MAX_RANGE_DAYS_OF, presetRange, queryOf, rangeProblem, rangeText, stateOf,
 } from '../../core/overview';
 import { AutoRefresh } from '../live/live-refresh';
 
@@ -61,7 +61,7 @@ export class OverviewController {
   readonly addressProblem = computed(() => {
     const q = this.query(), from = q['from'] ?? '', to = q['to'] ?? '';
     if (!from && !to) return '';
-    const p = from && to ? rangeProblem(from, to) : 'Choose a start and an end date.';
+    const p = from && to ? rangeProblem(from, to, MAX_RANGE_DAYS_OF[this.section]) : 'Choose a start and an end date.';
     return p ? "The dates in this link can't be used, so the page shows " + this.presetLabel() + '. ' + p : '';
   });
   /** A quiet re-read failed: the page says so and keeps the figures it had. */
@@ -126,7 +126,7 @@ export class OverviewController {
   set(patch: Partial<OverviewFilters>) {
     const f = { ...this.filters(), ...patch };
     if (patch.preset && patch.preset !== 'custom') Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>));
-    if (rangeProblem(f.from, f.to)) return;
+    if (rangeProblem(f.from, f.to, MAX_RANGE_DAYS_OF[this.section])) return;
     void this.router.navigate([], { relativeTo: this.route, queryParams: queryOf(f, this.section), queryParamsHandling: 'merge', state: { ovOwn: true } });
   }
 

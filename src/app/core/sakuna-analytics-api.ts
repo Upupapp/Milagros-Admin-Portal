@@ -6,7 +6,7 @@ import { RegisterSource, filterQuery } from './incident-register-api';
  * Sakuna v2 §3 (API-CONTRACT §2): compact analytics from the server. Every block is one data source with its own
  * permission; a block that is denied or unavailable is shown as such, never as zero. Missing values are `null`.
  */
-export interface Trend { bucket: 'day' | 'week'; points: { start: string; count: number }[] }
+export interface Trend { bucket: 'day' | 'week' | 'month'; points: { start: string; count: number }[] }
 export interface Timing { n: number; median_minutes: number | null; p90_minutes: number | null; basis: string }
 export interface AnalyticsRange { from: string; to: string; basis?: string }
 export interface NotAvailable { metric: string; reason?: string }
@@ -89,7 +89,7 @@ export interface CentreAnalytics {
     by_centre: { centre_id: string; name: string; barangay?: string; approved?: boolean; present: number | null; reserved: number | null; capacity: number | null; residual: number | null; families_present?: number | null }[];
     excluded: { centre_id: string; label: string; reasons: string[] }[];
   }>;
-  flows: RegisterSource<{ bucket: 'day' | 'week'; basis: string; points: { start: string; arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[]; totals?: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number } }>;
+  flows: RegisterSource<{ bucket: 'day' | 'week' | 'month'; basis: string; points: { start: string; arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[]; totals?: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number } }>;
   not_available: NotAvailable[];
 }
 

@@ -6,7 +6,7 @@ import {
   BlockState, Kpi, Source, changeInWords, combineStates, filtered, kpi, rowBlock, figuresOf, formatCount, plural, readable, tileState, toWeeks, blockSentence, daysIn, rowRuns, seriesLine, rangeText,
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
-import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort } from './charts';
+import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort, monthShort } from './charts';
 import { readableKeys, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
@@ -54,7 +54,7 @@ const SECTION_ICON: Record<string, string> = {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
         emptyText="No incident reports in this range.">
         <span head class="hx"><app-legend [items]="trendLegend()" /><button type="button" class="linkish" [attr.aria-expanded]="trendTable()" (click)="trendTable.set(!trendTable())">{{ trendTable() ? 'Hide the table' : 'View as table' }}</button></span>
-        <app-stacked-columns name="Incident reports per day" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" />
+        <app-stacked-columns [name]="'Incident reports per ' + trend().bucket" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" />
         <p class="muted">{{ trendLine() }}</p>
       </app-overview-block>
 
@@ -440,7 +440,7 @@ export class SakunaOverview {
   protected readonly trendLegend = computed<LegendItem[]>(() => this.trendLayers().map((l) => ({ label: l.name, tone: l.tone })));
   protected readonly trendCols = computed<Column[]>(() => {
     const t = this.trend(), b = new Map(t.b.map((p) => [p.start, p.count]));
-    return t.a.map((p) => ({ label: dayShort(p.start), parts: this.trendPaired() ? [p.count, b.get(p.start) ?? 0] : [p.count] }));
+    return t.a.map((p) => ({ label: t.bucket === 'month' ? monthShort(p.start) : dayShort(p.start), parts: this.trendPaired() ? [p.count, b.get(p.start) ?? 0] : [p.count] }));
   });
   /** S-2: the command phases in order; Closed is the end of the line. */
   protected readonly phaseSteps = computed(() => {
@@ -551,7 +551,7 @@ export class SakunaOverview {
       case 'incident-reports': {
         if (!readable(this.incState())) return this.incState() === 'denied' ? denied : {};
         const a = this.kpis()[0], cols = this.trendCols().slice(-7), totals = cols.map((x) => x.parts.reduce((k, v) => k + v, 0)), n = totals.reduce((m, v) => m + v, 0);
-        return { value: a.value ?? '', say: a.value ? '' : a.say || 'Not available', sub: 'Active · ' + plural(n, 'report', 'reports') + ' in the last ' + cols.length + (this.trend().bucket === 'week' ? ' weeks' : ' days'), mini: { kind: 'columns', values: totals } };
+        return { value: a.value ?? '', say: a.value ? '' : a.say || 'Not available', sub: 'Active · ' + plural(n, 'report', 'reports') + ' in the last ' + cols.length + (' ' + this.trend().bucket + 's'), mini: { kind: 'columns', values: totals } };
       }
       case 'hotlines': {
         const h = this.hotlines();

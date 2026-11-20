@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
-  FIXED_SUMMARY, Kpi, medianDays, pesoWhole, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, canExportOverview, clockTime, rangeProblem, rangeText,
+  FIXED_SUMMARY, Kpi, medianDays, pesoWhole, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, canExportOverview, clockTime, rangeProblem, rangeText, MAX_RANGE_DAYS_OF,
 } from '../../core/overview';
 import { PageFrame } from '../page-frame';
 import { Icon } from '../../core/ui';
@@ -261,7 +261,7 @@ export class OverviewFrame {
   protected readonly to = signal('');
   protected readonly customPicked = signal(false);
   protected readonly shownPreset = computed<RangePreset>(() => (this.customPicked() ? 'custom' : this.ctl().filters().preset));
-  protected readonly customProblem = computed(() => (this.shownPreset() === 'custom' && this.customPicked() ? rangeProblem(this.from(), this.to()) : ''));
+  protected readonly customProblem = computed(() => (this.shownPreset() === 'custom' && this.customPicked() ? rangeProblem(this.from(), this.to(), MAX_RANGE_DAYS_OF[this.section()]) : ''));
 
   protected readonly filtersLine = computed(() => {
     const c = this.ctl(), f = c.filters(), s = this.sectionFilter();
@@ -287,11 +287,11 @@ export class OverviewFrame {
     this.customPicked.set(false);
     this.ctl().set({ preset: p });
   }
-  /** A typed custom date: the range is applied as soon as it is valid (at most 366 days). */
+  /** A typed custom date: the range is applied as soon as it is valid (at most 366 days; Sakuna 3660). */
   protected edit(end: 'from' | 'to', value: string) {
     if (!this.customPicked()) { this.from.set(this.ctl().filters().from); this.to.set(this.ctl().filters().to); this.customPicked.set(true); }
     (end === 'from' ? this.from : this.to).set(value);
-    if (rangeProblem(this.from(), this.to())) return;
+    if (rangeProblem(this.from(), this.to(), MAX_RANGE_DAYS_OF[this.section()])) return;
     this.ctl().set({ preset: 'custom', from: this.from(), to: this.to() });
   }
   protected toggleExport() {

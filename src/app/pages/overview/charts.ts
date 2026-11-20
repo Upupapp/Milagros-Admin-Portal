@@ -26,6 +26,8 @@ export function hostWidth(fallback: number): Signal<number> {
 
 const fmt = (n: number) => n.toLocaleString('en-PH');
 /** "4 Nov" and "4": the board's day labels (dates are Manila calendar days already). */
+/** "Nov 2026": the label of a monthly bucket. */
+export const monthShort = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const dayShort = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const dayNumber = (d: string) => String(Number(d.slice(8, 10)));
 

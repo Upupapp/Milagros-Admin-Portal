@@ -46,6 +46,8 @@ export const PRESETS: { key: RangePreset; label: string; days: number }[] = [
 ];
 export const DEFAULT_PRESET: Record<OverviewSection, RangePreset> = { sakuna: '7', dokyu: '7', payments: '7', tulong: '30', residents: '30' };
 export const MAX_RANGE_DAYS = 366;
+/** Longest custom range per overview. Sakuna takes ten years (Kim, 20 Nov 2026: historical disasters); its server allows 3660 days. */
+export const MAX_RANGE_DAYS_OF: Record<OverviewSection, number> = { sakuna: 3660, dokyu: MAX_RANGE_DAYS, payments: MAX_RANGE_DAYS, tulong: MAX_RANGE_DAYS, residents: MAX_RANGE_DAYS };
 
 const DAY = 86_400_000;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,10 +73,10 @@ export function presetOf(from: string, to: string, now = new Date()): RangePrese
 }
 
 /** Why a custom range can't be used, or '' when it can. */
-export function rangeProblem(from: string, to: string): string {
+export function rangeProblem(from: string, to: string, maxDays = MAX_RANGE_DAYS): string {
   if (!realDate(from) || !realDate(to)) return 'Choose a start and an end date.';
   if (from > to) return 'Choose a start date on or before the end date.';
-  if (daysIn(from, to) > MAX_RANGE_DAYS) return 'Choose 366 days or fewer.';
+  if (daysIn(from, to) > maxDays) return maxDays === MAX_RANGE_DAYS ? 'Choose 366 days or fewer.' : `Choose ${maxDays.toLocaleString('en-PH')} days (about ${Math.round(maxDays / 366)} years) or fewer.`;
   return '';
 }
 
@@ -308,7 +310,7 @@ export function filtersFromQuery(q: Record<string, string | undefined>, o: { sec
   const now = o.now ?? new Date();
   let from = q['from'] ?? '', to = q['to'] ?? '';
   let preset: RangePreset;
-  if (from && to && !rangeProblem(from, to)) preset = presetOf(from, to, now);
+  if (from && to && !rangeProblem(from, to, MAX_RANGE_DAYS_OF[o.section])) preset = presetOf(from, to, now);
   else { preset = DEFAULT_PRESET[o.section]; ({ from, to } = presetRange(preset as Exclude<RangePreset, 'custom'>, now)); }
   const pick = q['barangay'] !== undefined ? q['barangay'] : o.header === 'ALL' ? '' : o.header;
   const barangay = pick && o.barangays.includes(pick) ? pick : o.barangays.length === 1 ? o.barangays[0] : '';
@@ -459,11 +461,11 @@ export function medianWorkingDays(n: number | null | undefined): string {
   return n.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (n === 1 ? ' working day' : ' working days');
 }
 /** "{n} reports in this range; the most in one day was {top}, on {date}." from a series (UX-23). */
-export function seriesLine(points: { start: string; count: number }[], noun: [string, string], bucket: 'day' | 'week', tail = 'in this range'): string {
+export function seriesLine(points: { start: string; count: number }[], noun: [string, string], bucket: 'day' | 'week' | 'month', tail = 'in this range'): string {
   const n = points.reduce((t, p) => t + p.count, 0);
   if (!n) return '';
   const top = points.reduce((m, p) => (p.count > m.count ? p : m), points[0]);
-  const when = bucket === 'day' ? 'the most in one day was ' + num(top.count) + ', on ' + rangeText(top.start, top.start) : 'the most in one week was ' + num(top.count);
+  const when = bucket === 'day' ? 'the most in one day was ' + num(top.count) + ', on ' + rangeText(top.start, top.start) : 'the most in one ' + bucket + ' was ' + num(top.count);
   return plural(n, noun[0], noun[1]) + ' ' + tail + '; ' + when + '.';
 }
 

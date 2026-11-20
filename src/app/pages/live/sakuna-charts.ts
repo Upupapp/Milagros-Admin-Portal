@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { manilaDate } from '../../core/residents-api';
+import { monthShort } from '../overview/charts';
 
 /**
  * Sakuna v2 §3: the two small chart pieces the analytics use. One series each, in the portal's brand green, with the
@@ -86,7 +87,7 @@ export class BarList {
         </svg>
         <div class="axis muted"><span>{{ label(pairs()[0].start) }}</span><span>highest {{ top() }}</span><span>{{ label(pairs()[pairs().length - 1].start) }}</span></div>
         @if (table()) { <details><summary class="muted">Show as a table</summary>
-          <table><thead><tr><th>{{ bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>{{ names()[0] }}</th><th>{{ names()[1] }}</th></tr></thead>
+          <table><thead><tr><th>{{ bucket() === 'month' ? 'Month' : bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>{{ names()[0] }}</th><th>{{ names()[1] }}</th></tr></thead>
             <tbody>@for (p of pairs(); track p.start) { <tr><td>{{ label(p.start) }}</td><td>{{ p.a }}</td><td>{{ p.b }}</td></tr> }</tbody></table>
         </details> }
       } @else {
@@ -101,7 +102,7 @@ export class BarList {
         </svg>
         <div class="axis muted"><span>{{ label(points()[0].start) }}</span><span>highest {{ top() }}</span><span>{{ label(points()[points().length - 1].start) }}</span></div>
         <details><summary class="muted">Show as a table</summary>
-          <table><thead><tr><th>{{ bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>Count</th></tr></thead>
+          <table><thead><tr><th>{{ bucket() === 'month' ? 'Month' : bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>Count</th></tr></thead>
             <tbody>@for (p of points(); track p.start) { <tr><td>{{ label(p.start) }}</td><td>{{ p.count }}</td></tr> }</tbody></table>
         </details>
       }
@@ -126,7 +127,7 @@ export class BarList {
 export class TrendColumns {
   protected readonly Math = Math;
   readonly caption = input.required<string>();
-  readonly bucket = input<'day' | 'week'>('day');
+  readonly bucket = input<'day' | 'week' | 'month'>('day');
   readonly points = input<{ start: string; count: number }[]>([]);
   readonly note = input('');
   /** A second series on the same buckets and scale (Dokyu vs Tulong, command vs older app); drawn beside, never added. */
@@ -155,7 +156,7 @@ export class TrendColumns {
     return ((this.height - 4) * v) / Math.max(1, this.top());
   }
   protected label(d: string) {
-    return manilaDate(d);
+    return this.bucket() === 'month' ? monthShort(d) : manilaDate(d);
   }
 }
 

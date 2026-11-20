@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Person } from './access';
 import {
   barangayChoices, deniedTile, medianDays, medianWorkingDays, pesoWhole, rowRuns, rowBlock, seriesLine, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
-  plural, presetOf, presetRange, queryOf, rangeProblem, rangeText, sentence, stateOf, summaryOf, toWeeks,
+  MAX_RANGE_DAYS_OF, plural, presetOf, presetRange, queryOf, rangeProblem, rangeText, sentence, stateOf, summaryOf, toWeeks,
 } from './overview';
 
 /** Dashboard redesign D0 (OVERVIEW-SPEC §1, §2): the helpers every overview shares. Nothing missing becomes a 0. */
@@ -62,6 +62,13 @@ describe('dates (§1.2)', () => {
     expect(rangeProblem('2026-02-31', '2026-03-02')).toBe('Choose a start and an end date.');
     expect(rangeProblem('2025-11-10', '2026-11-10')).toBe('');
   });
+  it('Sakuna takes ten years (Kim, 20 Nov 2026); the other overviews keep 366 days', () => {
+    expect(MAX_RANGE_DAYS_OF.sakuna).toBe(3660);
+    expect(MAX_RANGE_DAYS_OF.tulong).toBe(366);
+    expect(rangeProblem('2016-11-25', '2026-11-20', MAX_RANGE_DAYS_OF.sakuna)).toBe('');
+    expect(rangeProblem('2015-01-01', '2026-11-20', MAX_RANGE_DAYS_OF.sakuna)).toBe('Choose 3,660 days (about 10 years) or fewer.');
+    expect(seriesLine([{ start: '2026-10-01', count: 2 }, { start: '2026-11-01', count: 5 }], ['report', 'reports'], 'month')).toBe('7 reports in this range; the most in one month was 5.');
+  });
   it('sums days into Monday weeks for the phone', () => {
     expect(toWeeks([{ start: '2026-11-08', count: 1 }, { start: '2026-11-09', count: 2 }, { start: '2026-11-10', count: 3 }])).toEqual([{ start: '2026-11-02', count: 1 }, { start: '2026-11-09', count: 5 }]);
   });
@@ -74,6 +81,10 @@ describe('filters in the web address (§1.2)', () => {
     expect(filtersFromQuery({}, { ...opts, section: 'tulong', header: 'Tawad' })).toMatchObject({ preset: '30', barangay: 'Tawad' });
     expect(filtersFromQuery({ barangay: 'Bara', type: 'meteor' }, { ...opts, sectionValues: ['sos'] })).toMatchObject({ barangay: '', section: '' });
     expect(filtersFromQuery({ from: '2026-11-01', to: '2026-11-03', barangay: 'Tawad', type: 'sos' }, { ...opts, sectionValues: ['sos'] })).toEqual({ preset: 'custom', from: '2026-11-01', to: '2026-11-03', barangay: 'Tawad', section: 'sos' });
+  });
+  it('a ten-year link works on Sakuna and falls back elsewhere', () => {
+    expect(filtersFromQuery({ from: '2016-11-25', to: '2026-11-10' }, opts)).toMatchObject({ preset: 'custom', from: '2016-11-25', to: '2026-11-10' });
+    expect(filtersFromQuery({ from: '2016-11-25', to: '2026-11-10' }, { ...opts, section: 'tulong' })).toMatchObject({ preset: '30' });
   });
   it('a person with one barangay always has it', () => {
     expect(filtersFromQuery({}, { ...opts, barangays: ['Tawad'] }).barangay).toBe('Tawad');
