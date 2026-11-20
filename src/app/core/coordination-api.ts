@@ -13,6 +13,9 @@ export interface CoordinationScope{lgu:boolean;office_ids:string[];barangay_ids:
 export interface CoordinationAssignment{person_id:string;version:number;scope:CoordinationScope|null;}
 export interface CoordinationContext{person_id:string;super_admin:boolean;scope:CoordinationScope|null;actions:string[];centre_authority:'unavailable';server_time:string;}
 export interface CoordinationPage<T>{items:T[];next_cursor:string|null;}
+/** FE-40: the server lists and writes contacts only inside an explicit directory scope a Super Admin assigns (DIRECTORY_OBJECT_SCOPE); without one the person sees no contact. */
+export const noDirectoryScope=(c:CoordinationContext|null)=>!!c&&!c.super_admin&&(!c.scope||(!c.scope.lgu&&!c.scope.office_ids.length&&!c.scope.barangay_ids.length&&!c.scope.event_ids.length&&!c.scope.centre_ids.length));
+export const NO_DIRECTORY_SCOPE='You have no directory scope yet, so no contact is listed here and you cannot add one. A Super Admin assigns it under Access control › Permissions.';
 export interface CoordinationQuery{limit?:number;cursor?:string;search?:string;group?:CoordinationGroup;}
 export interface CoordinationHistory{id:string;version:number;created_at:string;updated_at:string;contact_id:string;action:string;actor_user_id:string|null;recorded_at:string;reason:string|null;snapshot:CoordinationContact;}
 export interface CoordinationAudit{id:string;at:string;actor_user_id:string|null;acting_person_id:string|null;action:string;revision:unknown;}

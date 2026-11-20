@@ -111,6 +111,15 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.text()).toContain('Completed');
   });
 
+  it('FE-40: a new signal level reads the disaster again, so the SitRep line follows it without a reload', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1', one: item(disaster({ level: 'signal_2' }), 120, sitrep({ tier: 'middle', every_hours: 6, next_due_at: due(6 * 3_600_000) })) });
+    expect(s.text()).toContain('Every 6 hours at Signal no. 2');
+    s.api.get.mockResolvedValue(item(disaster({ version: 2, level: 'signal_3' }), 120, sitrep({ every_hours: 1, next_due_at: due(3_600_000) })));
+    const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!; select.value = 'signal_3'; select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(s.text()).toContain('Every 1 hour at Signal no. 3'));
+    expect(s.text()).not.toContain('Every 6 hours');
+  });
+
   it('opens the Incidents tab on the reports linked to this disaster (Sakuna step 6)', async () => {
     const s = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Reports & executive': ['View'], 'Incident reports': ['View'] }) });
     const tab = Array.from(s.el().querySelectorAll<HTMLAnchorElement>('.btabs a')).find((a) => a.textContent?.includes('Incidents'))!;

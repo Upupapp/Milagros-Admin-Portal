@@ -381,6 +381,9 @@ export class Disasters {
       const saved: Disaster = await this.api.update(it.disaster.id, { expected_version: it.disaster.version, ...body });
       this.item.set({ ...it, disaster: saved });
       void this.pinned.refresh(true);
+      // FE-40: the signal level and state set how often a SitRep is due, so read the disaster again; keeping the old
+      // SitRep line showed "Every 6 hours at Signal no. 3" until the page was reloaded.
+      try { const fresh = await this.api.get(saved.id); if (this.item()?.disaster.id === saved.id && fresh.disaster.version >= saved.version) this.item.set(fresh); } catch { /* the saved disaster stays shown */ }
     } catch (e) { this.formError.set(describeError(e)); void this.load(); }
     finally { this.saving.set(false); }
   }

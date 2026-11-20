@@ -180,4 +180,25 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.body.querySelector('.list input[role=switch], .list button.arrow')).toBeNull();
     expect(t.hrefs().filter((h) => h!.startsWith('/sakuna/hotlines/verify/'))).toEqual([]);
   });
+
+  it('FE-40: directory actions but no directory scope (as the MDRRMO roles have) sees the live list read-only, never "No public contact yet", and no Add contact', async () => {
+    const now = Date.now();
+    const pub = (id: string, name: string) => ({ id, version: 1, content_revision: 1, name, organization: 'Synthetic MDRRMO', group: 'MDRRMO', jurisdiction: [], phone: '+639171234567', website: null, public_location: null,
+      public_source_label: 'Synthetic source', verification_statement: 'x', checked_at: iso(now - HOUR), verification_expires_at: iso(now + HOUR), fallback: 'Call 911',
+      availability: 'unknown', availability_checked_at: null, availability_expires_at: null, server_time: iso(now), valid_until: iso(now + 30_000), dial_requires_fresh_detail: true });
+    const actions = ['View', 'Edit coordination contacts', 'Verify coordination contacts', 'Publish coordination contacts', 'View coordination private'];
+    const t = await open('/sakuna/hotlines', (c) => {
+      if (c.path === '/staff/coordination-context') return { status: 200, body: { person_id: 'mdrrmo-head', super_admin: false, scope: null, actions, centre_authority: 'unavailable', server_time: iso(now) } };
+      if (c.path === '/staff/coordination-contacts') return { status: 200, body: { items: [], next_cursor: null } };
+      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [pub('p1', 'TEST MDRRMO desk')] } };
+      if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
+      return undefined;
+    });
+    await t.settle(() => [...t.body.querySelectorAll('.list .hcard')].some((x) => x.textContent!.includes('TEST MDRRMO desk')));
+    const list = t.body.querySelector('.list')!.textContent!.replace(/\s+/g, ' ');
+    expect(list).toContain('need a directory scope, which a Super Admin assigns under Access control › Permissions');
+    expect(list).not.toContain('No public contact yet');
+    expect(t.text()).not.toContain('Add contact');
+    expect(t.hrefs().filter((h) => h!.startsWith('/sakuna/hotlines/verify/'))).toEqual([]);
+  });
 });

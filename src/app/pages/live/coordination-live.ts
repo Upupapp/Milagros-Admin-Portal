@@ -1,4 +1,4 @@
-import {Component,DestroyRef,effect,inject,signal,untracked} from '@angular/core';
+import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
@@ -7,7 +7,7 @@ import {AccessService,canOpenSub} from '../../core/access';
 import {ApiError,describeError} from '../../core/api-client';
 import {tabByKey} from '../../core/nav';
 import {plainKey, manilaDateTime} from '../../core/plain-words';
-import {CoordinationApi,CoordinationContact,CoordinationContext,CoordinationCatalogue,CoordinationAssignment,CoordinationScope,CoordinationData,CoordinationReceipt,CoordinationAudit,CoordinationHistory,CoordinationAvailability,PublicCoordinationContact,coordinationLeaseRemaining,emptyCoordinationScope,emptyCoordinationData} from '../../core/coordination-api';
+import {CoordinationApi,CoordinationContact,CoordinationContext,CoordinationCatalogue,CoordinationAssignment,CoordinationScope,CoordinationData,CoordinationReceipt,CoordinationAudit,CoordinationHistory,CoordinationAvailability,PublicCoordinationContact,coordinationLeaseRemaining,emptyCoordinationScope,emptyCoordinationData,noDirectoryScope,NO_DIRECTORY_SCOPE} from '../../core/coordination-api';
 
 import {PageParts} from '../page-parts';
 import {printSheet} from '../../core/print';
@@ -23,6 +23,9 @@ export class LiveCoordinationPage{
  readonly context=signal<CoordinationContext|null>(null);readonly rows=signal<CoordinationContact[]>([]);readonly next=signal<string|null>(null);readonly contact=signal<CoordinationContact|null>(null);readonly latest=signal<CoordinationContact|null>(null);readonly draft=signal<CoordinationData>(emptyCoordinationData());readonly catalogue=signal<CoordinationCatalogue|null>(null);readonly assignment=signal<CoordinationAssignment|null>(null);readonly latestAssignment=signal<CoordinationAssignment|null>(null);readonly scope=signal<CoordinationScope>(emptyCoordinationScope());readonly audit=signal<CoordinationAudit[]>([]);readonly auditNext=signal<string|null>(null);readonly receipt=signal<CoordinationReceipt|null>(null);
  readonly busy=signal(false);readonly error=signal('');readonly notice=signal('');readonly conflict=signal(false);readonly search=signal('');readonly person=signal('');readonly auditId=signal('');readonly evidence=signal('');readonly checked=signal('');readonly expires=signal('');readonly attested=signal(false);readonly reason=signal('');
  readonly scopeKeys=['office_ids','barangay_ids','event_ids','centre_ids'] as const;
+ /** FE-40: a person with directory actions but no directory scope sees no contact and cannot add one (the server's DIRECTORY_OBJECT_SCOPE), so the page says why instead of "No contacts match". */
+ readonly noScope=computed(()=>noDirectoryScope(this.context()));
+ readonly noScopeNote=NO_DIRECTORY_SCOPE;
  readonly history=signal<CoordinationHistory[]>([]);readonly historyNext=signal<string|null>(null);readonly publicContact=signal<PublicCoordinationContact|null>(null);readonly publicNotice=signal('Public projection not loaded.');readonly availabilityValue=signal<CoordinationAvailability['value']>('unknown');readonly availabilityEvidence=signal('');readonly availabilityChecked=signal('');readonly availabilityExpires=signal('');private leaseTimer?:ReturnType<typeof setTimeout>;
  readonly textFields=['name','organization','office_id','private_location','public_location','phone','website','public_source_label','source_evidence','source_checked_at','source_expires_at','fallback','private_note'] as const;
  readonly arrayFields=['barangay_ids','event_ids','centre_ids'] as const;

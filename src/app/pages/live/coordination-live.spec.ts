@@ -35,3 +35,19 @@ it('clears action evidence on signed-in session identity refresh and view-as cha
  fill();signedIn.set({id:'actor',superAdmin:true});fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(page.busy()).toBe(false));cleared();
  fill();viewingAs.set(true);fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(page.busy()).toBe(false));cleared();expect(page.allowed('Verify')).toBe(false);expect(page.allowed('Publish')).toBe(false);
 });
+
+it('FE-40: directory actions without a directory scope say why the list is empty and offer no Add contact proposal',async()=>{
+ const{page,api,fixture}=await setup('directory');
+ page.context.set({actions:['View','Edit coordination contacts'],person_id:'mdrrmo-head',super_admin:false,scope:null,centre_authority:'unavailable',server_time:'2026-11-20T00:00:00Z'});
+ page.rows.set([]);fixture.detectChanges();
+ const text=(fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g,' ');
+ expect(page.noScope()).toBe(true);
+ expect(text).toContain('You have no directory scope yet');
+ expect(text).not.toContain('No contacts match this search');
+ expect(text).not.toContain('Add contact proposal');
+ page.context.set({actions:['View','Edit coordination contacts'],person_id:'mdrrmo-head',super_admin:false,scope:{lgu:true,office_ids:[],barangay_ids:[],event_ids:[],centre_ids:[]},centre_authority:'unavailable',server_time:'2026-11-20T00:00:00Z'});
+ fixture.detectChanges();
+ expect(page.noScope()).toBe(false);
+ expect((fixture.nativeElement as HTMLElement).textContent).toContain('Add contact proposal');
+ void api;
+});

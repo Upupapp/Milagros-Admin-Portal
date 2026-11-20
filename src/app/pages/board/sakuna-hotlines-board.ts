@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { CoordinationApi, CoordinationContact, CoordinationContext, CoordinationGroup, PublicCoordinationContact } from '../../core/coordination-api';
+import { CoordinationApi, CoordinationContact, CoordinationContext, CoordinationGroup, PublicCoordinationContact, noDirectoryScope } from '../../core/coordination-api';
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
@@ -59,7 +59,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
         @if (publicOnly()) {
           <!-- Without the Coordination directory sub function the staff list is refused (403). Show the same public
                list residents read instead of an error, read-only. -->
-          <p class="note" role="status">You are seeing the contacts residents see in the app. Editing, verifying and the order need access to the Coordination directory.</p>
+          <p class="note" role="status">You are seeing the contacts residents see in the app. {{ noScope() ? 'Editing, verifying and the order need a directory scope, which a Super Admin assigns under Access control › Permissions.' : 'Editing, verifying and the order need access to the Coordination directory.' }}</p>
           @if (!publicLoading() && !publicList().length) { <p class="bnote">No contact is live in the app right now.</p> }
           @for (p of publicList(); track p.id; let i = $index) {
             <article class="hcard">
@@ -221,6 +221,11 @@ export class SakunaHotlinesBoard {
   private epoch = 0;
   /** True when the staff list is refused (no Coordination directory access): the board shows the public list read-only. */
   protected readonly publicOnly = signal(false);
+  /**
+   * FE-40: Coordination directory actions but no directory scope (the MDRRMO roles until a Super Admin assigns one):
+   * the staff list comes back empty, so the board shows the public list read-only instead of "No public contact yet".
+   */
+  protected readonly noScope = computed(() => noDirectoryScope(this.context()));
 
   protected readonly chips = computed(() => groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length }));
   private can(action: string) {
@@ -229,7 +234,7 @@ export class SakunaHotlinesBoard {
   /** The contact page lives under the Coordination directory sub function (app.routes.ts, sakuna/hotlines/verify/:id). */
   protected readonly canOpenContact = computed(() => canOpenSub(this.access.current(), 'sakuna', 'coordination-directory'));
   protected readonly canEdit = computed(() => this.can('Edit coordination contacts'));
-  protected readonly canAdd = computed(() => this.canEdit() && this.canOpenContact());
+  protected readonly canAdd = computed(() => this.canEdit() && this.canOpenContact() && !this.noScope());
   /** Reordering renumbers the whole public list, so it needs all of it on this page (no further page of contacts). */
   protected readonly canMove = computed(() => this.canEdit() && !this.more());
   protected readonly canPublish = computed(() => this.can('Publish coordination contacts'));
@@ -302,6 +307,7 @@ export class SakunaHotlinesBoard {
       this.context.set(context);
       this.items.set(page.items.filter((c) => c.state.data.visibility === 'public'));
       this.more.set(!!page.next_cursor);
+      if (noDirectoryScope(context)) this.publicOnly.set(true);
     } catch (e) {
       if (epoch !== this.epoch) return;
       this.items.set([]);
