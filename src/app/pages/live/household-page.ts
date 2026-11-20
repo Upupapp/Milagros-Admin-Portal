@@ -79,7 +79,7 @@ const INFO: [string, string][] = [
               <div class="scroll-x"><table style="min-width: 520px">
                 <thead><tr><th>Name</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500">{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (!m.linked_account_id && !m.id.startsWith('head-')) { <span class="muted chan"> · {{ channelWord(m.registration_channel) }}</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <tr><td style="font-weight: 500">{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }@if (!m.linked_account_id && !m.id.startsWith('head-')) { <span class="muted chan"> · {{ channelWord(m.registration_channel) }}</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
                     <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
@@ -336,7 +336,7 @@ export class LiveHouseholdPage {
     const head = d?.head;
     if (!head || f.head_name !== head.name || f.members.some((m) => m.linked_account_id === head.account_id)) return f.members;
     const r = this.headRecord();
-    return [{ id: 'head-' + head.account_id, full_name: head.name, relationship_to_head: 'Head', sex: r?.sex ?? null, age: r?.age ?? null, birthdate: r?.birthdate ?? null, occupation: r?.occupation ?? null, linked_account_id: head.account_id }, ...f.members];
+    return [{ id: 'head-' + head.account_id, full_name: head.name, relationship_to_head: 'Head', sex: r?.sex ?? null, age: r?.age ?? null, birthdate: r?.birthdate ?? null, occupation: r?.occupation ?? null, linked_account_id: head.account_id, deceased_on: r?.deceasedOn ?? null, moved_out_on: r?.movedOutOn ?? null, moved_to: r?.movedTo ?? null }, ...f.members];
   }
   protected ageOf(m: HouseholdMember) {
     return m.age ?? ageFrom(m.birthdate);

@@ -41,6 +41,7 @@ export interface DisasterName { id: string; name: string; started_on: string }
       desc="Reports from residents (the app) and from staff (hotline, walk-in, responders), newest first. Open a report to review it and act. Nothing here replaces a call to 911." />
 
     @if (figuresIgnore() && view() === 'list') { <p class="muted" role="status">{{ figuresIgnore() }}</p> }
+    @if (aError() && view() === 'list') { <p class="muted" role="status">{{ aError() }}</p> }
     <div class="toolbar rise" role="group" aria-label="Filter reports">
       <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by source">
         @for (s of sources; track s[0]) {
@@ -378,7 +379,7 @@ export class LiveIncidentRegister {
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       this.analytics.set(null);
-      this.aError.set(e instanceof ApiError && e.code === 'OUT_OF_SCOPE' ? noAccessText(scope, 'figures') : e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : 'The summary could not be loaded. ' + describeError(e));
+      this.aError.set(e instanceof ApiError && e.code === 'OUT_OF_SCOPE' ? noAccessText(scope, 'figures') : e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : 'The figures could not be loaded. ' + describeError(e));
     } finally {
       if (epoch === this.aEpoch) this.aLoading.set(false);
     }

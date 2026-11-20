@@ -191,6 +191,13 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.text()).toContain('Reports in range (your access)');
   });
 
+  it('says in one line when the figures could not be loaded, instead of showing nothing (Kim 20 Nov 2026)', async () => {
+    analytics = () => envelope(400, 'VALIDATION_FAILED', 'Choose a range of at most 3660 days') as { status: number; body: unknown };
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001') && t.text().includes('The figures could not be loaded.'));
+    expect(t.body.querySelectorAll('p[role="status"]').length).toBeGreaterThan(0);
+  });
+
   it('pages with the server cursor, forwards and back', async () => {
     register = (c) => {
       const cur = new URLSearchParams(c.search).get('cursor');

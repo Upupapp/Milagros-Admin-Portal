@@ -28,7 +28,7 @@ async function open<T>(url: string, page: Type<T>, data: { affected?: Affected; 
   const api = {
     affected: vi.fn().mockResolvedValue(data.affected ?? affected()), sitrep: vi.fn().mockResolvedValue(data.sitrep ?? sitrep),
     exportAffected: vi.fn().mockResolvedValue({ blob: new Blob(['x']), headers: new Headers({ 'content-disposition': 'attachment; filename="affected-by-sector-sample.csv"' }) }),
-    exportSitrep: vi.fn().mockResolvedValue({ blob: new Blob(['x']), headers: new Headers() }),
+    exportSitrep: vi.fn().mockImplementation((_id: string, format: string) => Promise.resolve({ blob: new Blob(['x']), headers: new Headers({ 'content-disposition': `attachment; filename="SitRep-4-sample-typhoon-2026-09-24.${format}"` }) })),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -84,5 +84,22 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, { sitrep: { ...sitrep, content: { ...sitrep.content, evacuees_recorded: { families: 40, people: 1520 } } } });
     const card = Array.from(s.el().querySelectorAll('section.bcard')).find((c) => c.querySelector('h2')?.textContent === 'Evacuees on record (imported lists)')!;
     expect(Array.from(card.querySelectorAll('.figs > div')).map((d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent)).toEqual(['Families 40', 'People 1,520']);
+  });
+
+  it('downloads a SitRep as PDF, Excel or CSV and names the file it saved', async () => {
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, {});
+    const saved: string[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:sample');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    const buttons = () => Array.from(s.el().querySelectorAll('button')).filter((b) => b.textContent?.includes('Download'));
+    expect(buttons().map((b) => b.textContent?.trim())).toEqual(['Download PDF', 'Download Excel', 'Download CSV']);
+    for (const [i, format] of (['pdf', 'xlsx', 'csv'] as const).entries()) {
+      buttons()[i]!.click();
+      await new Promise((r) => setTimeout(r));
+      expect(s.api.exportSitrep).toHaveBeenLastCalledWith('s1', format);
+      expect(s.text()).toContain('Downloaded SitRep-4-sample-typhoon-2026-09-24.' + format + '.');
+    }
+    expect(saved).toEqual(['pdf', 'xlsx', 'csv'].map((f) => 'SitRep-4-sample-typhoon-2026-09-24.' + f));
   });
 });

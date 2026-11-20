@@ -207,6 +207,18 @@ describe('residents from the server (API mode, A2)', () => {
     expect(calls('/staff/households/' + HOUSEHOLD)).toHaveLength(1);
   });
 
+  it('marks a member recorded as deceased or moved out by a barangay update (Kim 20 Nov 2026)', async () => {
+    const [anselmo, lourdes] = db.household.families[0].members as Array<Record<string, unknown>>;
+    Object.assign(anselmo, { deceased_on: '2026-11-18', moved_out_on: null, moved_to: null });
+    Object.assign(lourdes, { deceased_on: null, moved_out_on: '2026-11-10', moved_to: 'Masbate City' });
+    const { settle, body } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => body.querySelectorAll('tbody tr').length === 3);
+    const row = (name: string) => Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes(name))!;
+    expect(row('Anselmo').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Deceased · 18 Nov 2026');
+    expect(row('Lourdes').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Moved out · 10 Nov 2026 · to Masbate City');
+    expect(row('Perlita').querySelector('.pill.tone-slate')).toBeNull();
+  });
+
   it('settles a duplicate pair with its version, then reopens it with a reason', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/duplicate-accounts');
     await settle(() => text().includes('DUP-0001'));

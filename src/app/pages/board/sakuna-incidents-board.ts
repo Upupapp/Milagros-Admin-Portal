@@ -80,6 +80,7 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
       </div>
     </section>
     @if (figuresIgnore() && view() === 'list') { <p class="bnote" role="status">{{ figuresIgnore() }}</p> }
+    @if (aError() && view() === 'list') { <p class="bnote" role="status">{{ aError() }}</p> }
 
     @if (view() === 'summary') {
       <section class="bcard" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">

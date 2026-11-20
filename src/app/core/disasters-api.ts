@@ -55,6 +55,7 @@ export interface Affected {
   totals: { families: number; people: number } & Record<Sector, SectorCell>;
   farmers_fisherfolk: { name: string; barangay: string; farmer: boolean; fisherfolk: boolean; rsbsa_no: string | null; fishr_no: string | null }[] | null;
 }
+export type SitrepFormat = 'pdf' | 'xlsx' | 'csv';
 /** A disaster's own SitRep: its figures frozen at a cut-off. */
 export interface DisasterSitrepSnapshot {
   id: string; event_id: string; number: number; by_name: string; from_at: string; cutoff_at: string;
@@ -150,7 +151,8 @@ export class DisastersApi {
   exportAffected(id: string, part: 'sectors' | 'farmers') { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/affected/export', { query: { part } }); }
   createSitrep(id: string, client_uuid: string) { return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', { client_uuid }); }
   sitrep(id: string, signal?: AbortSignal) { return this.api.get<DisasterSitrepSnapshot>('/staff/disaster-sitreps/' + encodeURIComponent(id), { signal }); }
-  exportSitrep(id: string) { return this.api.download('/staff/disaster-sitreps/' + encodeURIComponent(id) + '/export'); }
+  /** A saved SitRep as a file: the written PDF report, an Excel workbook or a CSV (SitRep exports, Kim 20 Nov 2026). */
+  exportSitrep(id: string, format: SitrepFormat = 'csv') { return this.api.download('/staff/disaster-sitreps/' + encodeURIComponent(id) + '/export', { query: { format } }); }
   exportTeams(id: string) { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/teams/export'); }
   schedule(signal?: AbortSignal) { return this.api.get<SitrepSchedule>('/staff/sitrep-schedule', { signal }); }
   setSchedule(body: { expected_version: number; highest_hours: number; middle_hours: number; monitoring_hours: number }) {

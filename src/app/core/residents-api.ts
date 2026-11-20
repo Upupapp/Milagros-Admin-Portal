@@ -194,6 +194,10 @@ export interface HouseholdMember {
   registration_channel?: 'walk_in' | 'outreach' | null;
   /** v1.1.1: send it back as `expected_version` on a member write. */
   version?: number;
+  /** Kim 20 Nov 2026: set by an approved barangay update (death, move out); absent on older replies. */
+  deceased_on?: string | null;
+  moved_out_on?: string | null;
+  moved_to?: string | null;
 }
 
 export const RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Parent', 'Sibling', 'Grandchild', 'Other Relative', 'Non-Relative'];

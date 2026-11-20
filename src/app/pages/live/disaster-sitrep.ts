@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import { DisasterSitrepSnapshot, DisastersApi, HAZARD_LABEL, LEVEL_LABEL, SECTORS, SECTOR_LABEL, STATE_LABEL, manilaShort } from '../../core/disasters-api';
+import { DisasterSitrepSnapshot, DisastersApi, HAZARD_LABEL, LEVEL_LABEL, SECTORS, SECTOR_LABEL, STATE_LABEL, SitrepFormat, manilaShort } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
@@ -24,7 +24,9 @@ const fmt = (v: number | string | null | undefined) => (v === null || v === unde
   imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="disasters" [title]="s() ? 'SitRep ' + s()!.number : 'SitRep'" [board]="true" [live]="true" icon="doc" [figures]="figures()" [desc]="desc()">
-      @if (s()) { <button inBanner type="button" class="btn light" [disabled]="exporting()" (click)="download()"><app-icon name="download" [size]="16" />Download (CSV)</button> }
+      @if (s()) { <button inBanner type="button" class="btn light" [disabled]="!!exporting()" (click)="download('pdf')"><app-icon name="download" [size]="16" />{{ exporting() === 'pdf' ? 'Preparing PDF…' : 'Download PDF' }}</button> }
+      @if (s()) { <button inBanner type="button" class="btn light" [disabled]="!!exporting()" (click)="download('xlsx')"><app-icon name="download" [size]="16" />{{ exporting() === 'xlsx' ? 'Preparing Excel…' : 'Download Excel' }}</button> }
+      @if (s()) { <button inBanner type="button" class="btn light" [disabled]="!!exporting()" (click)="download('csv')"><app-icon name="download" [size]="16" />{{ exporting() === 'csv' ? 'Preparing CSV…' : 'Download CSV' }}</button> }
     </app-page-frame>
     <app-board-tabs label="Disaster views" [tabs]="views()" selected="overview" />
     @if (note()) { <p class="note" role="status">{{ note() }}</p> }
@@ -82,7 +84,7 @@ export class DisasterSitrepPage {
   protected readonly s = signal<DisasterSitrepSnapshot | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly exporting = signal(false);
+  protected readonly exporting = signal<SitrepFormat | ''>('');
   protected readonly note = signal('');
   private epoch = 0;
 
@@ -107,11 +109,11 @@ export class DisasterSitrepPage {
     catch (e) { if (epoch === this.epoch) this.error.set(describeError(e)); }
     finally { if (epoch === this.epoch) this.busy.set(false); }
   }
-  protected async download() {
+  protected async download(format: SitrepFormat) {
     if (this.exporting()) return;
-    this.exporting.set(true); this.note.set('');
-    try { const r = await this.api.exportSitrep(this.sid()); const name = fileNameOf(r.headers, 'sitrep.csv'); saveBlob(r.blob, name); this.note.set('Downloaded ' + name + '.'); }
+    this.exporting.set(format); this.note.set('');
+    try { const r = await this.api.exportSitrep(this.sid(), format); const name = fileNameOf(r.headers, 'sitrep.' + format); saveBlob(r.blob, name); this.note.set('Downloaded ' + name + '.'); }
     catch (e) { this.note.set(describeError(e)); }
-    finally { this.exporting.set(false); }
+    finally { this.exporting.set(''); }
   }
 }
