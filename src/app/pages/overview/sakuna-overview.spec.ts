@@ -280,6 +280,13 @@ describe('DB-13 Sakuna overview', () => {
     expect(api.incidents.mock.calls.length).toBe(before);
   });
 
+  it('shows no Test data badge or Test stock chip when the server turns the labels off', async () => {
+    const clean = <T extends object>(r: T) => ({ ...r, test_data: false, test_data_reasons: [] });
+    const { el, block } = await render({ incidents: clean(INCIDENTS), centres: clean(CENTRES), advisories: clean(ADVISORIES), summary: clean(SUMMARY) });
+    expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).not.toContain('Test data');
+    expect(block('Relief and stock')).not.toContain('Test stock');
+  });
+
   it('marks test data from the replies, and the stock as test stock', async () => {
     const { el, block } = await render();
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Test data');

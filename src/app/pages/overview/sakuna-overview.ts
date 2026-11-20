@@ -147,7 +147,7 @@ const SECTION_ICON: Record<string, string> = {
 
       <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
         caption="Releases, low stock and relief requests waiting for review"
-        emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="['Test stock']" [link]="reliefLink()">
+        emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="stockChips()" [link]="reliefLink()">
         <dl class="kv stats">
           @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
           @if (stk(); as s) { <div><dt>Lots below the low-stock line</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
@@ -365,6 +365,8 @@ export class SakunaOverview {
   // ------------------------------------------------------------ the summary (Q-51)
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
   readonly summary = computed(() => serverSummary([this.inc.data(), this.cen.data(), this.adv.data()]));
+  /** "Test stock" only when the server says so (reason TEST_STOCK); a demo staging server can turn the labels off. */
+  protected readonly stockChips = computed(() => ((this.sum.data()?.test_data_reasons ?? []).includes('TEST_STOCK') ? ['Test stock'] : []));
   readonly allTest = computed(() => {
     const replies = [this.inc.data(), this.cen.data(), this.adv.data(), this.sum.data()].filter((r) => !!r);
     return replies.length > 0 && replies.every((r) => r!.test_data === true);
@@ -574,7 +576,7 @@ export class SakunaOverview {
         if (!r && !st) return this.reliefState() === 'denied' ? denied : {};
         const lows = (st?.items_low ?? []).map((i) => { const a = parseFloat(i.available ?? ''), l = parseFloat(i.line); return Number.isFinite(a) && l > 0 ? Math.min(100, (a / l) * 100) : 0; });
         return { value: r && typeof r.pending_review === 'number' ? formatCount(r.pending_review) : '', say: r && typeof r.pending_review !== 'number' ? this.pendingReview(r) : '',
-          sub: [r ? 'Requests pending' : '', st ? plural(st.low_stock_lots, 'lot low', 'lots low') : ''].filter(Boolean).join(' · '), chips: ['Test stock'],
+          sub: [r ? 'Requests pending' : '', st ? plural(st.low_stock_lots, 'lot low', 'lots low') : ''].filter(Boolean).join(' · '), chips: this.stockChips(),
           mini: lows.length ? { kind: 'columns', values: lows.slice(0, 7), highlight: 'none', tone: 'var(--rose)', max: 100 } : null };
       }
       case 'damage-and-needs': {
