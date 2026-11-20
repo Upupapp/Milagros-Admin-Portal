@@ -162,7 +162,7 @@ export class DokyuOverview {
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
       turn.change = turn.state === 'ok' && !turn.say ? changeInWords(t.median_working_days, previous(a, 'queue', tk + '.median_working_days'), { kind: 'median', unit: 'working days', words: w, n: [t.n, previous(a, 'queue', tk + '.n')] }) : null;
     }
-    const fees = kpi('fees', 'Fees collected', this.fees(), { error: e, value: (d) => d.net_centavos, format: (n) => pesoWhole(n), sub: () => 'Paid, net of refunds', chips: ['Test data'],
+    const fees = kpi('fees', 'Fees collected', this.fees(), { error: e, value: (d) => d.net_centavos, format: (n) => pesoWhole(n), sub: () => 'Paid, net of refunds', chips: (figuresOf(this.fees()) as { authority?: string } | null)?.authority === 'test_payments' ? ['Test payments'] : [],
       change: figuresOf(this.fees()) ? changeInWords(figuresOf(this.fees())!.net_centavos, previous(a, 'fees', 'net_centavos'), { kind: 'peso', words: w }) : null, link: l.payments });
     // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time moves to the Document services card.
     const waitReq = kpi('waitreq', 'Waiting requirements', this.queue(), { error: e, value: (d) => d.services.reduce((n, x) => n + x.open_with_flags, 0), sub: () => 'Residents asked for missing papers', link: l.queue?.('Waiting Requirements') ?? null });

@@ -100,7 +100,7 @@ describe('DB-22 Dokyu overview', () => {
     // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time (Q-48) is on the Document services card.
     expect(tile('Waiting requirements')).toContain('Residents asked for missing papers');
     expect(Array.from(el.querySelectorAll('.tile .lab .name')).map((n) => n.textContent)).toEqual(['Open requests', 'Released', 'Mark to Release', 'Median turnaround', 'Waiting requirements', 'Fees collected']);
-    expect(tile('Fees collected')).toBe('Fees collected ₱1,200 Paid, net of refunds Test data ↑ 20% Up 20% on the previous 7 days');
+    expect(tile('Fees collected')).toBe('Fees collected ₱1,200 Paid, net of refunds Test payments ↑ 20% Up 20% on the previous 7 days');
   });
 
   it('Q-56: follows the server’s can_export exactly when it sends one, else the portal rule (the Super Admin)', async () => {
