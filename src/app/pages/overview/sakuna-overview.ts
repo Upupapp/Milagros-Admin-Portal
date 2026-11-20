@@ -54,7 +54,7 @@ const SECTION_ICON: Record<string, string> = {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
         emptyText="No incident reports in this range.">
         <span head class="hx"><app-legend [items]="trendLegend()" /><button type="button" class="linkish" [attr.aria-expanded]="trendTable()" (click)="trendTable.set(!trendTable())">{{ trendTable() ? 'Hide the table' : 'View as table' }}</button></span>
-        <app-stacked-columns [name]="'Incident reports per ' + trend().bucket" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" />
+        <app-stacked-columns [name]="'Incident reports per ' + trend().bucket" [bucket]="headOf(trend().bucket)" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" />
         <p class="muted">{{ trendLine() }}</p>
       </app-overview-block>
 
@@ -127,8 +127,8 @@ const SECTION_ICON: Record<string, string> = {
           <p class="big"><b>{{ a.in_effect_now }}</b> in effect now@if (al(); as o) {, plus {{ o.in_effect_now }} from the older app counted separately}</p>
           <ul class="levels">@for (l of levelRows(); track l.key) { <li [class]="'lv ' + l.tone"><b>{{ l.value }}</b><span>{{ l.label }}</span></li> }</ul>
           <ul class="chips" aria-label="Created in this range, by state">@for (s of stateChips(); track s.key) { <li class="pill plain tone-slate">{{ s.label }} {{ s.value }}</li> }</ul>
-          <p class="cap">Published per day, {{ rangeShort() }}</p>
-          <app-stacked-columns name="Advisories published per day" [columns]="publishedCols()" [layers]="publishedLayer" [grid]="false" [height]="120" highlight="none" [maxBar]="22" [noun]="['advisory', 'advisories']" />
+          <p class="cap">Published per {{ publishedBucket() }}, {{ rangeShort() }}</p>
+          <app-stacked-columns [name]="'Advisories published per ' + publishedBucket()" [bucket]="headOf(publishedBucket())" [columns]="publishedCols()" [layers]="publishedLayer" [grid]="false" [height]="120" highlight="none" [maxBar]="22" [noun]="['advisory', 'advisories']" />
         } @else if (al(); as a) { <p class="line"><b>Older app:</b> {{ plural(a.in_effect_now, 'advisory', 'advisories') }} in effect, counted separately.</p> }
       </app-overview-block>
       } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
@@ -519,7 +519,10 @@ export class SakunaOverview {
     return a.expired_published > 0 && !rows.some((r) => /expired/i.test(r.key)) ? [...rows, { key: 'expired_published', label: 'Expired', value: a.expired_published }] : rows;
   });
   protected readonly publishedLayer: Layer[] = [{ name: 'Published', tone: 'var(--brand)' }];
-  protected readonly publishedCols = computed<Column[]>(() => (this.am()?.published_trend.points ?? []).map((p) => ({ label: dayNumber(p.start), parts: [p.count] })));
+  protected readonly publishedBucket = computed(() => this.am()?.published_trend.bucket ?? 'day');
+  protected readonly publishedCols = computed<Column[]>(() => (this.am()?.published_trend.points ?? []).map((p) => ({ label: this.publishedBucket() === 'month' ? monthShort(p.start) : dayNumber(p.start), parts: [p.count] })));
+  /** The table's first column for a bucket. */
+  protected headOf(b: 'day' | 'week' | 'month') { return b === 'month' ? 'Month' : b === 'week' ? 'Week from' : 'Day'; }
   protected readonly rangeShort = computed(() => rangeText(this.ctl.filters().from, this.ctl.filters().to));
 
   // ------------------------------------------------------------ GF-03: section cards

@@ -436,6 +436,8 @@ export class StackedColumns {
   /** Show the table under the chart ("View as table"); otherwise it is for screen readers only. */
   readonly table = input(false);
   readonly maxBar = input(48);
+  /** How the table's first column is headed ("Day", "Week from", "Month"). */
+  readonly bucket = input('Day');
   protected readonly totals = computed(() => this.columns().map((c) => c.parts.reduce((n, v) => n + v, 0)));
   private readonly hi = computed(() => {
     const t = this.totals(), h = this.highlight();
@@ -467,7 +469,7 @@ export class StackedColumns {
     const layers = this.layers().length > 1 ? ' (' + this.layers().map((l, j) => l.name + ' ' + fmt(this.columns().reduce((n, c) => n + (c.parts[j] ?? 0), 0))).join(', ') + ')' : '';
     return this.name() + ': ' + fmt(sum) + ' ' + (sum === 1 ? one : many) + layers + (hi >= 0 && t[hi] > 0 ? ', the most on ' + this.columns()[hi].label + ' with ' + fmt(t[hi]) : '') + '.';
   });
-  protected readonly tableHead = computed(() => (this.layers().length > 1 ? ['Day', ...this.layers().map((l) => l.name), 'Total'] : ['Day', this.layers()[0]?.name ?? 'Count']));
+  protected readonly tableHead = computed(() => (this.layers().length > 1 ? [this.bucket(), ...this.layers().map((l) => l.name), 'Total'] : [this.bucket(), this.layers()[0]?.name ?? 'Count']));
   protected readonly tableRows = computed(() => this.columns().map((c, i) => (this.layers().length > 1 ? [c.label, ...c.parts.map(fmt), fmt(this.totals()[i])] : [c.label, fmt(c.parts[0] ?? 0)])));
 }
 
