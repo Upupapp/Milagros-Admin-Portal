@@ -11,7 +11,11 @@ export interface PreviewPost {
   /** Every photo, in order (file ids); with more than one the app shows them as a grid. */
   gallery?: string[];
 }
-export interface EarlierPost { id: string; kind: string; category: string; title: string; body: string; photo: string | null; date: string; likes?: number | null; comments?: number | null }
+export interface EarlierPost {
+  id: string; kind: string; category: string; title: string; body: string; photo: string | null; date: string; likes?: number | null; comments?: number | null;
+  /** FE-41: every photo of that post, in order; with more than one the app's feed shows the grid. */
+  gallery?: string[];
+}
 export type PreviewMode = 'feed' | 'opened' | 'notification';
 
 /**
@@ -23,12 +27,12 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
   selector: 'app-balita-phone',
   imports: [Icon, ContentThumb, NgTemplateOutlet],
   template: `
-    <ng-template #grid>
+    <ng-template #grid let-g>
       <!-- Several photos, as the app lays them out (like a Facebook post): two side by side, or one large photo with up
-           to three on the right and "+N" on the last. -->
-      <span class="pgrid" [class.two]="gallery().length === 2" [style.grid-template-rows]="'repeat(' + gridRows() + ', 1fr)'">
-        @for (id of gallery().slice(0, 4); track id; let i = $index) {
-          <span class="pt" [class.lead]="i === 0 && gallery().length > 2"><app-content-thumb [fileId]="id" ratio="auto" />@if (i === 3 && gallery().length > 4) { <span class="pmore">+{{ gallery().length - 4 }}</span> }</span>
+           to three on the right and "+N" on the last. FE-41: the "Earlier" posts use it too, as the app's feed does. -->
+      <span class="pgrid" [class.two]="g.length === 2" [style.grid-template-rows]="'repeat(' + gridRows(g) + ', 1fr)'">
+        @for (id of g.slice(0, 4); track id; let i = $index) {
+          <span class="pt" [class.lead]="i === 0 && g.length > 2"><app-content-thumb [fileId]="id" ratio="auto" />@if (i === 3 && g.length > 4) { <span class="pmore">+{{ g.length - 4 }}</span> }</span>
         }
       </span>
     </ng-template>
@@ -45,7 +49,7 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
               <div class="chips"><span class="on">Lahat</span><span>Abiso</span><span class="pin"><app-icon name="pin" [size]="12" />My barangay<app-icon name="down" [size]="12" /></span><span>Programa</span>@for (c of chips(); track c) { <span>{{ c }}</span> }</div>
               <span class="mark">Your post · preview</span>
               <article class="card mine">
-                @if (gallery().length > 1) { <ng-container *ngTemplateOutlet="grid" /> }
+                @if (gallery().length > 1) { <ng-container *ngTemplateOutlet="grid; context: { $implicit: gallery() }" /> }
                 @else if (p().photo; as ph) { <span class="pic"><app-content-thumb [fileId]="ph" /></span> }
                 <span class="eye"><b>{{ p().kind }}</b> · {{ eyebrow() }}</span>
                 <b class="tt">{{ p().title || 'Your title' }}</b>
@@ -56,7 +60,8 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
                 <span class="earl">Earlier</span>
                 @for (e of earlier(); track e.id) {
                   <article class="card">
-                    @if (e.photo; as ph) { <span class="pic"><app-content-thumb [fileId]="ph" /></span> }
+                    @if ((e.gallery?.length ?? 0) > 1) { <ng-container *ngTemplateOutlet="grid; context: { $implicit: e.gallery }" /> }
+                    @else if (e.photo; as ph) { <span class="pic"><app-content-thumb [fileId]="ph" /></span> }
                     <span class="eye"><b>{{ e.kind }}</b> · {{ e.date }}</span>
                     <b class="tt">{{ e.title }}</b>
                     @if (e.body) { <span class="tx">{{ clip(e.body, 90) }}</span> }
@@ -67,7 +72,7 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
           }
           @case ('opened') {
             <div class="app opened">
-              <div class="hero" [class.gal]="gallery().length > 1">@if (gallery().length > 1) { <ng-container *ngTemplateOutlet="grid" /> } @else if (p().photo; as ph) { <app-content-thumb [fileId]="ph" /> } @else { <span class="noimg"><app-icon name="image" [size]="22" /></span> }<span class="backc"><app-icon name="chevron" [size]="14" /></span></div>
+              <div class="hero" [class.gal]="gallery().length > 1">@if (gallery().length > 1) { <ng-container *ngTemplateOutlet="grid; context: { $implicit: gallery() }" /> } @else if (p().photo; as ph) { <app-content-thumb [fileId]="ph" /> } @else { <span class="noimg"><app-icon name="image" [size]="22" /></span> }<span class="backc"><app-icon name="chevron" [size]="14" /></span></div>
               <div class="pad">
                 <span class="krow"><span class="kchip">{{ p().kind }}</span><span class="time">{{ eyebrow() }}</span></span>
                 <b class="h">{{ p().title || 'Your title' }}</b>
@@ -162,7 +167,7 @@ export class BalitaPhone {
   /** The photos of the post being written; one or none shows as a single picture. */
   protected readonly gallery = computed(() => this.p().gallery ?? []);
   /** Rows on the right of the large photo (up to three). */
-  protected readonly gridRows = computed(() => (this.gallery().length === 2 ? 1 : Math.min(this.gallery().length - 1, 3)));
+  protected gridRows(g: readonly string[]) { return g.length === 2 ? 1 : Math.min(g.length - 1, 3); }
   readonly mode = input<PreviewMode>('feed');
   readonly p = input.required<PreviewPost>();
   readonly earlier = input<EarlierPost[]>([]);

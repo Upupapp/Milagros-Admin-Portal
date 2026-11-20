@@ -114,6 +114,21 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     expect(phone()).toContain('Sample whole-LGU notice');
   });
 
+  it("FE-41: an Earlier post with several photos shows the app's grid in the preview, not only its first photo", async () => {
+    const media = ['ph1', 'ph2', 'ph3', 'ph4', 'ph5'].map((file_id) => ({ file_id, type: 'image' }));
+    fc.db['posts'].push({ id: 'p9', kind: 'Abiso', title: 'Sample five-photo notice', body: 'SAMPLE', barangay: null, category: null, media, status: 'Published', published_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', version: 1 });
+    const o = await open('sa', '/balita/balita-posts/new');
+    await o.settle(() => !!o.body.querySelector('#bl-title') && o.text().includes('Sample five-photo notice'));
+    const card = o.q('app-balita-phone article.card:not(.mine)').find((c) => c.textContent!.includes('Sample five-photo notice'))!;
+    // One large photo, three on the right, "+1" on the last: as the app's feed shows that post.
+    expect(card.querySelectorAll('.pgrid .pt')).toHaveLength(4);
+    expect(card.querySelector('.pgrid .pt.lead')).not.toBeNull();
+    expect(card.querySelector('.pmore')!.textContent!.trim()).toBe('+1');
+    // A post without several photos shows no grid.
+    const one = o.q('app-balita-phone article.card:not(.mine)').find((c) => !c.textContent!.includes('Sample five-photo notice'))!;
+    expect(one.querySelector('.pgrid')).toBeNull();
+  });
+
   it('Publish now asks first, then saves and publishes with the version', async () => {
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title'));

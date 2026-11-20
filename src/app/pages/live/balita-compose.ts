@@ -18,6 +18,8 @@ const TITLE_MAX = 200, TEXT_MAX = 10000, NAME_MAX = 120;
 const sizeText = (bytes: number) => (bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB');
 /** Photos in one post: the server's limit (POST /staff/posts `media`, max 10). */
 const PHOTO_MAX = 10;
+/** FE-41: a saved post's photos in order (videos left out, as the app leaves them out of the grid). */
+const photoIds = (x: ContentItem) => (Array.isArray(x['media']) ? (x['media'] as { file_id: string; type?: string }[]).filter((m) => m.type !== 'video').map((m) => String(m.file_id)) : []);
 type Ask = 'publish' | 'schedule' | 'live' | 'archive' | 'delete' | 'leave' | null;
 /** What a write did: the saved post and the notice to show. */
 interface Done { x: ContentItem; say: string }
@@ -456,7 +458,7 @@ export class BalitaCompose {
    */
   protected readonly earlier = computed<EarlierPost[]>(() => this.live().filter((x) => x.status === 'Published' && x.id !== this.post()?.id && (!x['barangay'] || x['barangay'] === this.f().barangay))
     .sort((a, b) => String(b['published_at'] ?? '').localeCompare(String(a['published_at'] ?? ''))).slice(0, 2)
-    .map((x) => ({ id: x.id, kind: String(x['kind'] ?? ''), category: this.catName(String(x['category'] ?? '')), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null, date: shortDate(String(x['published_at'] ?? '')) })));
+    .map((x) => ({ id: x.id, kind: String(x['kind'] ?? ''), category: this.catName(String(x['category'] ?? '')), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null, gallery: photoIds(x), date: shortDate(String(x['published_at'] ?? '')) })));
   protected readonly summary = computed(() => {
     const p = this.preview();
     return 'Preview: ' + p.kind + ' post "' + (p.title || 'no title yet') + '", ' + (p.barangay ? 'for ' + p.barangay : 'Whole LGU') + ', ' + ((p.gallery?.length ?? 0) > 1 ? 'with ' + p.gallery!.length + ' photos' : p.photo ? 'with a photo' : 'no photo') + ', comments ' + (p.comments ? 'on' : 'off') + ', ' + (this.sched() && this.at() && !this.schedErr() ? 'goes out on ' + this.when(this.at()) : 'goes out now') + '.';
