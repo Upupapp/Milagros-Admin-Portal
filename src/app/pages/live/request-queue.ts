@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import {ApiError} from '../../core/api-client';
+import { canImportTulong } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
@@ -21,7 +22,9 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
   selector: 'app-live-request-queue',
   imports: [PageFrame, RouterLink, Icon, ListState, CursorPager],
   template: `
-    <app-page-frame [tab]="tab()" [active]="sub()" [title]="title()" [desc]="desc()" [live]="true" />
+    <app-page-frame [tab]="tab()" [active]="sub()" [title]="title()" [desc]="desc()" [live]="true">
+      @if (canImport()) { <a inBanner class="btn light" routerLink="/tulong/imports">Import past records</a> }
+    </app-page-frame>
     <div class="toolbar rise">
       <label class="search">
         <span class="sr-only">Search {{ noun() }}s</span>
@@ -34,6 +37,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
         }
       </div>
       <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
+      @if (kind() === 'tulong') { <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="toggleImported()">Imported</button> }
       @if (item()) { <button type="button" class="filter on" aria-pressed="true" (click)="item.set('')">Service: {{ item() }} <span aria-hidden="true">×</span><span class="sr-only">, remove this filter</span></button> }
       @if (fileable().length) {
         <div class="walkin" role="group" aria-labelledby="wi-l">
@@ -58,7 +62,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
               @for (r of list.items(); track r.id) {
                 <tr>
                   <td><a class="link request-reference" [routerLink]="['/requests', tab().key, r.id]">{{ r.reference_no }}</a></td>
-                  <td>{{ r.applicant_name }}</td>
+                  <td>{{ r.applicant_name }}@if (r.source === 'Imported') { <span class="pill plain tone-slate" style="margin-left: var(--s-1)" title="Brought in from a file">Imported</span> }</td>
                   <td>{{ r.type_name }}@if (svc.isOff(r)) { <span class="pill plain tone-slate" style="margin-left: var(--s-1)">Service switched off</span> }</td>
                   <td>{{ r.barangay }}</td>
                   <td>{{ date(r.submitted_at) }}</td>
@@ -109,6 +113,14 @@ export class LiveRequestQueue {
   /** One service, by its catalogue item (the overview links by service key). */
   protected readonly item = signal('');
   protected readonly mine = signal(false);
+  /** Historical imports (Tulong): only past records imported from a file (`?source=Imported` from an import's summary). They are closed, so all statuses show. */
+  protected readonly imported = signal(this.kind() === 'tulong' && this.route.snapshot?.queryParamMap?.get('source') === 'Imported');
+  protected readonly canImport = computed(() => this.kind() === 'tulong' && canImportTulong(this.access.current()));
+  protected toggleImported() {
+    const on = !this.imported();
+    this.imported.set(on);
+    if (on && this.status() === 'open') this.status.set('all');
+  }
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -122,6 +134,7 @@ export class LiveRequestQueue {
       status: this.status(),
       q: this.query() || undefined,
       mine: this.mine() ? true : undefined,
+      source: this.imported() ? 'Imported' : undefined,
       item: this.item() || undefined,
       barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
       cursor,
@@ -144,6 +157,7 @@ export class LiveRequestQueue {
 
   constructor() {
     void this.svc.load();
+    if (this.imported() && this.status() === 'open') this.status.set('all');
     inject(DestroyRef).onDestroy(()=>{this.destroyed=true;clearTimeout(this.timer);});
     // A stored status the pills do not list (e.g. Waiting Requirements, from an overview) gets its own pill.
     if (!this.statuses.some((x) => x[0] === this.status())) this.statuses.splice(this.statuses.length - 1, 0, [this.status(), this.status()]);
@@ -159,6 +173,7 @@ export class LiveRequestQueue {
       this.query();
       this.status();
       this.mine();
+      this.imported();
       this.item();
       this.access.scopeFilter();
       this.access.current();
@@ -181,7 +196,7 @@ export class LiveRequestQueue {
     return (t === null ? '' : t + ' ' + this.noun() + (t === 1 ? '' : 's')) + (f === 'ALL' ? '' : ' in Brgy. ' + f);
   });
   protected readonly emptyText = computed(() =>
-    this.query() || this.mine() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? `No ${this.noun()} matches these filters.` : `No open ${this.noun()}s. New ones from the app and the counter show up here.`,
+    this.query() || this.mine() || this.imported() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? `No ${this.noun()} matches these filters.` : `No open ${this.noun()}s. New ones from the app and the counter show up here.`,
   );
   protected date = manilaDate;
   protected tone = requestTone;

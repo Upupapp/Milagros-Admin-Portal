@@ -1,5 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CommandApi } from '../../core/command-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import {
@@ -20,6 +22,10 @@ import { readOverviewQuery } from '../../core/list-filters';
 export const REGISTER_PAGE = 10;
 /** How long typing pauses before the search is sent. */
 export const SEARCH_PAUSE_MS = 350;
+/** Pages of disaster names read for the Disaster filter (50 a page). */
+export const DISASTER_PAGES = 10;
+/** A disaster the filter and the Disaster column can name. */
+export interface DisasterName { id: string; name: string; started_on: string }
 
 /**
  * Sakuna › Incident reports in API builds (Sakuna v2 §2): every report the person may see, from both stores, newest
@@ -58,6 +64,14 @@ export const SEARCH_PAUSE_MS = 350;
           @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
         </select>
       </label>
+      <label class="pick"><span class="sr-only">Disaster</span>
+        <select [value]="filters().event_id ?? ''" (change)="setDisaster($any($event.target).value)">
+          <option value="" [selected]="!filters().event_id">All reports</option>
+          <option value="none" [selected]="filters().event_id === 'none'">Not linked to a disaster</option>
+          @if (eventUnknown()) { <option [value]="filters().event_id" selected>The chosen disaster</option> }
+          @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="filters().event_id === d.id">{{ d.name }}</option> }
+        </select>
+      </label>
       <label class="pick date">From<input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
       <label class="pick date">To<input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
       <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
@@ -73,7 +87,7 @@ export const SEARCH_PAUSE_MS = 350;
     @if (view() === 'summary') {
       <section class="card stack rise" style="gap: var(--s-3)" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">
         <h2 id="ir-sum">Summary</h2>
-        @if (filters().phase || filters().legacy_status || filters().q) { <p class="muted">The status and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
+        @if (listOnly()) { <p class="muted">The status, disaster and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
         <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
         @if (analytics()) { <app-export-buttons dataset="incident-analytics" [query]="analyticsQuery()" label="Export this summary" /> }
       </section>
@@ -94,14 +108,15 @@ export const SEARCH_PAUSE_MS = 350;
           [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
       }
       @if (rows().length) {
-        <div class="scroll-x"><table style="min-width: 760px">
-          <thead><tr><th>Report</th><th>What happened</th><th>Barangay</th><th>Source</th><th>Status</th><th>Received</th><th>Evidence</th></tr></thead>
+        <div class="scroll-x"><table style="min-width: 860px">
+          <thead><tr><th>Report</th><th>What happened</th><th>Barangay</th><th>Source</th><th>Disaster</th><th>Status</th><th>Received</th><th>Evidence</th></tr></thead>
           <tbody>@for (x of rows(); track x.kind + x.id) {
             <tr>
               <td class="nowrap"><a class="link" [routerLink]="route(x)">{{ x.ref }}</a></td>
               <td><span class="title">{{ x.title || 'Untitled' }}</span><span class="muted">{{ typeLabel(x.type) }}@if (x.reporter_name) { · {{ x.reporter_name }} }</span></td>
               <td>{{ x.barangay || 'Not recorded' }}</td>
               <td><span [class]="'pill plain tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
+              <td class="disaster">{{ disasterLabel(x) }}</td>
               <td><span [class]="'pill tone-' + statusTone(x)">{{ statusLabel(x) }}</span></td>
               <td class="nowrap">{{ date(x.received_at) }}</td>
               <td>{{ x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None' }}</td>
@@ -166,13 +181,12 @@ export class LiveIncidentRegister {
     ];
   });
   /** The figures use the dates, source, type and barangay; the status and search filters apply to the list only (QA R3). */
-  readonly figuresIgnore = computed(() => {
-    const f = this.filters();
-    return f.phase || f.legacy_status || f.q ? 'The figures above count the dates, source, type and barangay only. The status and search filters narrow the list below, not the figures.' : '';
-  });
+  readonly figuresIgnore = computed(() => (this.listOnly() ? 'The figures above count the dates, source, type and barangay only. The status, disaster and search filters narrow the list below, not the figures.' : ''));
+  /** Filters the list applies but the figures and the summary do not. */
+  readonly listOnly = computed(() => { const f = this.filters(); return !!(f.phase || f.legacy_status || f.q || f.event_id); });
   readonly tab = tabByKey('sakuna')!;
   readonly pageSize = REGISTER_PAGE;
-  readonly sources: [RegisterFilters['source'], string][] = [['', 'All sources'], ['resident', 'Residents (app)'], ['staff', 'Staff'], ['legacy', 'Older app']];
+  readonly sources: [RegisterFilters['source'], string][] = [['', 'All sources'], ['resident', 'Residents (app)'], ['staff', 'Staff'], ['legacy', 'Older app'], ['imported', 'Imported']];
   readonly phases = Object.entries(PHASE_LABELS);
   readonly legacyStatuses = LEGACY_STATUSES;
   readonly types = Object.entries(INCIDENT_TYPE_LABELS);
@@ -206,8 +220,44 @@ export class LiveIncidentRegister {
 
   readonly filtered = computed(() => {
     const f = this.filters();
-    return !!(f.source || f.phase || f.legacy_status || f.type || f.from || f.to || f.q);
+    return !!(f.source || f.phase || f.legacy_status || f.type || f.from || f.to || f.q || f.event_id);
   });
+
+  /**
+   * Sakuna step 6: the disasters a report can be linked to, newest first, for the Disaster filter and column. Read
+   * from Command & response (`GET /staff/command-events`); without that access, or when the read fails, the filter
+   * keeps "All reports" and "Not linked to a disaster", and a linked report reads "Linked".
+   */
+  private readonly commandApi = inject(CommandApi);
+  readonly disasters = signal<DisasterName[]>([]);
+  private readonly disasterNames = computed(() => new Map(this.disasters().map((d) => [d.id, d.name])));
+  /** A disaster chosen (from a link) that is not among the names read. */
+  readonly eventUnknown = computed(() => { const e = this.filters().event_id; return !!e && e !== 'none' && !this.disasterNames().has(e); });
+  disasterLabel(x: Pick<RegisterItem, 'event_id'>): string {
+    return x.event_id ? this.disasterNames().get(x.event_id) ?? 'Linked' : 'Not linked';
+  }
+  setDisaster(v: string) {
+    this.set({ event_id: v || undefined });
+  }
+  private dEpoch = 0;
+  async loadDisasters() {
+    const epoch = ++this.dEpoch;
+    if (!this.access.signedIn() || !canOpenSub(this.access.current(), 'sakuna', 'command-and-response')) { this.disasters.set([]); return; }
+    const out: DisasterName[] = [];
+    try {
+      let cursor: string | undefined;
+      for (let i = 0; i < DISASTER_PAGES; i++) {
+        const page = await this.commandApi.events(cursor);
+        if (epoch !== this.dEpoch) return;
+        out.push(...page.items.map(({ id, name, started_on }) => ({ id, name, started_on })));
+        if (!page.next_cursor) break;
+        cursor = page.next_cursor;
+      }
+    } catch {
+      if (epoch !== this.dEpoch) return; // keep what was read; the others read "Linked"
+    }
+    this.disasters.set(out.sort((a, b) => b.started_on.localeCompare(a.started_on) || a.name.localeCompare(b.name)));
+  }
   readonly statusValue = computed(() => (this.filters().phase ? 'phase:' + this.filters().phase : this.filters().legacy_status ? 'legacy:' + this.filters().legacy_status : ''));
   /** Rows matched across the stores that answered completely; null when either store is denied or partial. */
   readonly matched = computed<number | null>(() => {
@@ -253,11 +303,23 @@ export class LiveIncidentRegister {
     // A work-queue or bookmark link `?open=<ref>` goes straight to that record.
     const open = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
     if (open && /^[A-Za-z0-9-]+$/.test(open)) void this.router.navigate(['/sakuna/incident-reports', open], { replaceUrl: true });
+    // Sakuna step 6: `?event=<id>` (a disaster's Incidents tab) or `?event=none` opens the list on that disaster.
+    let lastEvent: string | null = null;
+    inject(ActivatedRoute).queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
+      const e = q.get('event');
+      if (e === lastEvent) return;
+      lastEvent = e;
+      if (e && /^[A-Za-z0-9-]{1,64}$/.test(e)) this.set({ event_id: e });
+    });
+    effect(() => {
+      this.access.current(); this.access.signedIn();
+      untracked(() => void this.loadDisasters());
+    });
     effect(() => {
       this.access.current(); this.access.signedIn(); this.access.scopeFilter(); this.filters();
       untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); void this.loadAnalytics(); });
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); this.aEpoch++; this.aAbort?.abort(); if (this.searchTimer) clearTimeout(this.searchTimer); });
+    inject(DestroyRef).onDestroy(() => { this.dEpoch++; this.epoch++; this.abort?.abort(); this.aEpoch++; this.aAbort?.abort(); if (this.searchTimer) clearTimeout(this.searchTimer); });
   }
 
   /** E2E1-15: the search applies as the person types, after a short pause; Enter applies it at once. */

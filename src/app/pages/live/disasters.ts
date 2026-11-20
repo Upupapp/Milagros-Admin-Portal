@@ -7,6 +7,7 @@ import {
   Disaster, DisasterItem, DisasterState, DisastersApi, HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, LEVEL_TONE, Level, PinnedDisasters,
   STATE_LABEL, STATE_TONE, SitrepSchedule, TIER_LABEL, canGenerateSitrep, canMakeSitrep, canManageDisasters, canReadDisasters, canSetSitrepSchedule, manilaShort, opensReports, untilText,
 } from '../../core/disasters-api';
+import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
@@ -17,15 +18,18 @@ export const BASE = '/sakuna/disasters';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "2026-09-24" → "24 Sep 2026". */
 export const day = (iso: string | null) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`; };
-/** A disaster's tabs: its Overview and Centre teams, then today's pages the person can open (Sakuna steps 2 and 4). */
+/** Who sees a disaster's imported evacuee lists (the server also wants View there, for the whole municipality). */
+export const EVACUEE_LIST_SUBS = ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'];
+/** A disaster's tabs: its Overview and Centre teams, then today's pages the person can open (Sakuna steps 2 and 4). Incidents opens the reports linked to it (step 6). */
 export function disasterViews(id: string, opens: (slug: string) => boolean, incidents: number | null = null): BoardTab[] {
   const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }];
   if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: BASE + '/' + id + '/affected', value: 'affected' });
+  if (EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: BASE + '/' + id + '/evacuee-lists', value: 'evacuee-lists' });
   v.push({ label: 'Centre teams', link: BASE + '/' + id + '/teams', value: 'teams' });
   if (opens('evacuee-monitoring')) v.push({ label: 'Evacuation', link: '/sakuna/evacuee-monitoring' });
   if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
   if (opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
-  if (opens('incident-reports') || opens('command-and-response')) v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: incidents });
+  if (opens('incident-reports') || opens('command-and-response')) v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: incidents, ...(id ? { query: { event: id } } : {}) });
   if (opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
   return v;
 }
@@ -47,6 +51,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     @if (!id()) {
       <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc()">
         @if (canManage()) { <button inBanner type="button" class="btn light" (click)="openForm()" [attr.aria-expanded]="formOpen()" aria-controls="dz-form"><app-icon name="plus" [size]="16" />Start a disaster record</button> }
+        @if (canImport()) { <a inBanner class="btn light" routerLink="/sakuna/imports">Import past records</a> }
       </app-page-frame>
       @if (formOpen()) {
         <form id="dz-form" class="bcard form rise" (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
@@ -175,6 +180,10 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
             <h2 class="sub">People in evacuation centres</h2>
             <p class="bnote">People in centres are counted for the whole municipality, not per disaster.</p>
             @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centres</a> }
+            @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
+              <h2 class="sub">Evacuees on record</h2>
+              <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ shown(ev.families) }} {{ ev.families === 1 ? 'family' : 'families' }} · {{ shown(ev.people) }} {{ ev.people === 1 ? 'person' : 'people' }}</a><span class="bnote"> from imported lists</span></p>
+            } }
           </aside>
         </div>
       } @else {
@@ -209,6 +218,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .tags { display: flex; gap: var(--s-1); flex-wrap: wrap; margin: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .bpanel h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
+    .recorded { margin: 0; font-size: var(--fs-sm); } .recorded a { font-weight: 600; font-variant-numeric: tabular-nums; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .due { margin: 0; font-size: var(--fs-xs); color: var(--gold-800); background: var(--gold-50); border-radius: var(--r-md); padding: var(--s-1) var(--s-2); }
     .due.late { color: var(--rose); background: var(--rose-50); font-weight: 600; }
@@ -252,6 +262,8 @@ export class Disasters {
   private epoch = 0;
 
   protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
+  /** Historical imports: past disasters, incident reports and evacuee lists (Sakuna Import records). */
+  protected readonly canImport = computed(() => canImportSakuna(this.access.current()));
   protected readonly canSetSchedule = computed(() => canSetSitrepSchedule(this.access.current()));
   protected readonly canGenerate = computed(() => canGenerateSitrep(this.access.current()));
   /** Sakuna step 5b: generate the disaster's own SitRep in one click (the server's canGenerateSitrep). */

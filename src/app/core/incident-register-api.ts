@@ -16,7 +16,7 @@ export interface RegisterSource<T> {
   data: T | null;
 }
 
-export type RegisterChannel = 'resident_app' | 'staff_intake' | 'legacy_resident' | 'legacy_adopted';
+export type RegisterChannel = 'resident_app' | 'staff_intake' | 'legacy_resident' | 'legacy_adopted' | 'imported';
 
 export interface RegisterItem {
   kind: 'command' | 'legacy';
@@ -58,11 +58,13 @@ export interface RegisterPage {
 export interface RegisterFilters {
   from?: string;
   to?: string;
-  source?: '' | 'resident' | 'staff' | 'legacy';
+  source?: '' | 'resident' | 'staff' | 'legacy' | 'imported';
   phase?: string;
   legacy_status?: string;
   type?: string;
   barangay_id?: string;
+  /** Sakuna step 6: a disaster's id, or `none` for reports not linked to a disaster (older-app reports never are). */
+  event_id?: string;
   q?: string;
 }
 
@@ -102,7 +104,7 @@ export const typeLabel = (key: string | null | undefined) => (key ? INCIDENT_TYP
  * status labels; final wording is Q-05, so nothing new is introduced here.
  */
 export const PHASE_LABELS: Record<string, string> = {
-  received: 'Received', validated: 'Validated', dispatched: 'Dispatched', responding: 'Responding', closure_review: 'Closure review', closed: 'Closed', legacy_closed: 'Closed (older app)',
+  received: 'Received', validated: 'Validated', dispatched: 'Dispatched', responding: 'Responding', closure_review: 'Closure review', closed: 'Closed', legacy_closed: 'Closed before this system',
 };
 /** Legacy statuses keep the Incident reports page's existing words. */
 export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
@@ -115,6 +117,7 @@ export function sourceLabel(x: Pick<RegisterItem, 'source'>): string {
     case 'staff_intake': return 'Staff' + (x.source.staff_channel ? ' · ' + (staff[x.source.staff_channel] ?? x.source.staff_channel) : '');
     case 'legacy_resident': return 'Resident (older app)';
     case 'legacy_adopted': return 'Older app report, adopted';
+    case 'imported': return 'Imported';
     default: return 'Not recorded';
   }
 }

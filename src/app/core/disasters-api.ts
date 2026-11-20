@@ -21,6 +21,8 @@ export interface DisasterFigures {
     by_barangay: { barangay: string; families: number | null; people: number | null }[];
   } | null;
   relief: { cycles: number } | null;
+  /** Families and people on the evacuee lists imported for this disaster (never live centre counts); null without access. */
+  evacuees_recorded?: { families: number; people: number } | null;
 }
 /** Sakuna step 3 (Kim, 19 Nov 2026): when the disaster's next situation report is due; null without Reports & executive. */
 export type SitrepTier = 'highest' | 'middle' | 'monitoring';
@@ -64,8 +66,29 @@ export interface DisasterSitrepSnapshot {
     affected: { families: number; people: number; sectors: Record<string, SectorCell | null> } | null;
     teams: { centres: number; with_team: number; without_leader: number; officers: number };
     relief: { cycles: number } | null;
+    /** Null on SitReps saved before evacuee lists could be imported, or when the person could not read them. */
+    evacuees_recorded?: { families: number; people: number } | null;
   };
 }
+/**
+ * Sakuna history imports (Kim, 20 Nov 2026): one person on an evacuee list imported for a disaster (the Pre-Disaster
+ * Profile form). A record of who stayed where; live centre check-ins are counted separately.
+ */
+export interface EvacueeRecord {
+  id: string; import_id: string; centre: string; family_key: string; is_head: boolean; name: string;
+  last_name: string; first_name: string; middle_name: string | null; suffix: string | null; relationship: string | null;
+  birthdate: string | null; sex: 'Male' | 'Female' | null; place_of_birth: string | null; civil_status: string | null;
+  education: string | null; occupation: string | null; contact: string | null; address: string | null;
+  pregnant: boolean; lactating: boolean; pwd: boolean; solo_parent: boolean; four_ps: boolean;
+  person_link: { kind: 'individual' | 'member'; id: string } | null;
+}
+/** The whole disaster's imported lists (not narrowed by the centre or name filter). */
+export interface EvacueeTotals {
+  families: number; people: number;
+  by_centre: { centre: string; families: number; people: number }[];
+  sectors: { pwd: number; solo_parents: number; four_ps: number; pregnant: number; lactating: number; seniors: number };
+}
+export interface EvacueeRecords { items: EvacueeRecord[]; next_cursor: string | null; totals: EvacueeTotals }
 /** Generate a disaster SitRep: the server's canGenerateSitrep. */
 export const canMakeSitrep = (p: Person) => p.superAdmin || (p.scope === 'lgu' && (can(p, 'sakuna', 'Reports & executive', 'Generate reports') || can(p, 'sakuna', 'Reports & executive', 'Manage disasters')));
 export interface NewDisaster { client_uuid: string; name: string; hazard: Hazard; level: Level; state: 'active' | 'monitoring'; started_on: string; source: string }
@@ -121,6 +144,9 @@ export class DisastersApi {
     return this.api.get<{ items: TeamChange[] }>('/staff/disasters/' + encodeURIComponent(id) + '/teams/' + encodeURIComponent(centre) + '/history', { signal });
   }
   affected(id: string, signal?: AbortSignal) { return this.api.get<Affected>('/staff/disasters/' + encodeURIComponent(id) + '/affected', { signal }); }
+  evacueeRecords(id: string, q: { centre?: string; q?: string; cursor?: string | null; limit?: number } = {}) {
+    return this.api.get<EvacueeRecords>('/staff/disasters/' + encodeURIComponent(id) + '/evacuee-records', { query: { centre: q.centre, q: q.q || undefined, cursor: q.cursor ?? undefined, limit: q.limit } });
+  }
   exportAffected(id: string, part: 'sectors' | 'farmers') { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/affected/export', { query: { part } }); }
   createSitrep(id: string, client_uuid: string) { return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', { client_uuid }); }
   sitrep(id: string, signal?: AbortSignal) { return this.api.get<DisasterSitrepSnapshot>('/staff/disaster-sitreps/' + encodeURIComponent(id), { signal }); }

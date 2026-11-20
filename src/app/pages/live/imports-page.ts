@@ -1,0 +1,97 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService } from '../../core/access';
+import { dateTime } from '../../core/dates';
+import { Import, ImportKind, ImportsApi } from '../../core/imports-api';
+import { tabByKey } from '../../core/nav';
+import { RemoteList } from '../../core/remote-list';
+import { PageFrame } from '../page-frame';
+import { IMPORT_AREAS, IMPORT_KINDS, ImportArea } from './import-kinds';
+import { ImportSummary, countsText, importState } from './import-summary';
+import { ImportWizard } from './import-wizard';
+import { CursorPager, LIST_STYLES, ListState } from './live-bits';
+
+/**
+ * Historical imports (Kim, 20 Nov 2026), one page per area (`data.area`: residents, tulong, sakuna; API builds):
+ * - `…/imports`: the area's past imports, newest first, with New import;
+ * - `…/imports/new`: the import wizard (`?kind=` picks the kind on Sakuna);
+ * - `…/imports/:id`: one import's summary (rows, failed rows, undo).
+ */
+@Component({
+  selector: 'app-imports-page',
+  imports: [PageFrame, RouterLink, ListState, CursorPager, ImportWizard, ImportSummary],
+  template: `
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="title()" [desc]="area.desc" [live]="true" />
+    @if (view() !== 'list') { <p><a class="link" [routerLink]="area.base">← All imports</a></p> } @else if (backOpens()) { <p><a class="link" [routerLink]="area.back.link">← {{ area.back.label }}</a></p> }
+    @switch (view()) {
+      @case ('new') { <app-import-wizard [kinds]="area.kinds" [start]="kindParam()" /> }
+      @case ('summary') { <app-import-summary [id]="id()" (again)="again($event)" /> }
+      @default {
+        <div class="toolbar">
+          @if (area.kinds.length > 1) {
+            <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="What was imported">
+              @for (k of area.kinds; track k) { <button type="button" class="filter" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{ kinds[k].title }}</button> }
+            </div>
+          }
+          <a class="btn primary small" style="margin-left: auto" [routerLink]="[area.base, 'new']" [queryParams]="area.kinds.length > 1 ? { kind: kind() } : null">New import</a>
+        </div>
+        <section class="card stack" style="gap: var(--s-2)" aria-labelledby="im-h" [attr.aria-busy]="list.loading()">
+          <h2 id="im-h">Past imports</h2>
+          <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="imports" empty="No imports yet. Start one with New import." (retry)="list.retry()" />
+          @if (list.items().length) {
+            <div class="scroll-x"><table style="min-width: 720px">
+              <thead><tr><th>Import</th><th>File</th><th>Started</th><th>Rows</th><th>State</th></tr></thead>
+              <tbody>
+                @for (i of list.items(); track i.id) {
+                  <tr>
+                    <td><a class="link" [routerLink]="[area.base, i.id]">{{ i.ref }}</a><br /><span class="muted">{{ i.kind_label }}</span></td>
+                    <td>{{ i.filename }}</td>
+                    <td>{{ when(i.created_at) }}<br /><span class="muted">by {{ i.created_by }}</span></td>
+                    <td>{{ counts(i) }}</td>
+                    <td>{{ state(i) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table></div>
+          }
+          <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of imports" (prev)="list.prev()" (next)="list.next()" />
+        </section>
+      }
+    }
+  `,
+  styles: LIST_STYLES,
+})
+export class ImportsPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly api = inject(ImportsApi);
+  private readonly access = inject(AccessService);
+  protected readonly area = IMPORT_AREAS[this.route.snapshot.data['area'] as ImportArea['key']];
+  protected readonly tab = tabByKey(this.area.tab)!;
+  protected readonly kinds = IMPORT_KINDS;
+  protected readonly view = signal<'list' | 'new' | 'summary'>(this.route.snapshot.data['view'] ?? 'list');
+  private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
+  private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  protected readonly id = computed(() => this.params().get('id') ?? '');
+  protected readonly kindParam = computed(() => this.query().get('kind'));
+  protected readonly kind = signal<ImportKind>(this.area.kinds.includes(this.route.snapshot.queryParamMap.get('kind') as ImportKind) ? (this.route.snapshot.queryParamMap.get('kind') as ImportKind) : this.area.kinds[0]);
+  protected readonly title = computed(() => (this.view() === 'new' ? 'New import' : this.view() === 'summary' ? 'Import summary' : this.area.title));
+  protected readonly backOpens = computed(() => this.area.back.opens(this.access.current()));
+  protected readonly when = dateTime;
+  protected readonly counts = countsText;
+  protected readonly state = importState;
+
+  protected readonly list = new RemoteList<Import>(async (cursor) => {
+    const r = await this.api.list({ kind: this.kind(), cursor, limit: 20 });
+    return { items: r.items, next_cursor: r.next_cursor };
+  });
+
+  constructor() {
+    effect(() => { this.kind(); if (this.view() === 'list') untracked(() => void this.list.reload()); });
+  }
+
+  protected again(kind: string) {
+    void this.router.navigate([this.area.base, 'new'], { queryParams: this.area.kinds.length > 1 ? { kind } : {} });
+  }
+}

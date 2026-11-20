@@ -5,6 +5,7 @@ import { DISASTER_SUBS } from './core/disasters-api';
 import { anySubGuard, apiMode, authGuard, centresEntryGuard, chatSettingsGuard, chatsGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, sakunaFaqGuard, subGuard } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
+import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
@@ -106,7 +107,13 @@ export const routes: Routes = [
       { path: 'chats/settings', canActivate: [chatsGuard, chatSettingsGuard], title: 'Chat settings · Milagros Admin', loadComponent: () => import('./pages/chat-settings').then((m) => m.ChatSettingsPage) },
       { path: 'not-found', component: NotFound, title: 'Not found · Milagros Admin' },
       { path: 'no-access', component: NoAccess, title: 'No access · Milagros Admin' },
+      // Historical imports (Kim, 20 Nov 2026): each area's past imports, the import wizard and one import's summary (API builds).
+      ...(['residents', 'tulong', 'sakuna'] as const).flatMap((area) => [['', 'list'], ['/new', 'new'], ['/:id', 'summary']].map(([path, view]): Routes[number] => ({ path: area + '/imports' + path, pathMatch: 'full', canMatch: [apiMode], canActivate: [importGuard], data: { tab: area, sub: IMPORT_AREAS[area].sub, area, view }, title: IMPORT_AREAS[area].title + ' · Milagros Admin', loadComponent: () => import('./pages/live/imports-page').then((m) => m.ImportsPage) }))),
       // Residents from the server (API mode, A2). In local mode these do not match and the sample pages below answer.
+      // Sakuna step 7 (Kim, 20 Nov 2026): births, deaths and moves the barangays send for approval. The sample build has no server for them.
+      { path: 'residents/barangay-updates', pathMatch: 'full', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'barangay-updates' }, title: 'Barangay updates · Milagros Admin', loadComponent: () => import('./pages/live/barangay-updates').then((m) => m.LiveBarangayUpdates) },
+      { path: 'residents/barangay-updates/:id', pathMatch: 'full', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'barangay-updates' }, title: 'Barangay update · Milagros Admin', loadComponent: () => import('./pages/live/barangay-update-page').then((m) => m.LiveBarangayUpdatePage) },
+      { path: 'residents/barangay-updates', pathMatch: 'full', canMatch: [localMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'barangay-updates' }, title: 'Barangay updates · Milagros Admin', loadComponent: () => import('./pages/live/barangay-updates').then((m) => m.BarangayUpdatesSample) },
       { path: 'residents/resident-registry', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'resident-registry' }, title: 'Resident registry · Milagros Admin', loadComponent: () => import('./pages/live/resident-registry').then((m) => m.LiveResidentRegistry) },
       { path: 'residents/verification-queue', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'verification-queue' }, title: 'Verification queue · Milagros Admin', loadComponent: () => import('./pages/live/verification-queue').then((m) => m.LiveVerificationQueue) },
       { path: 'residents/households', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'households' }, title: 'Households · Milagros Admin', loadComponent: () => import('./pages/live/households').then((m) => m.LiveHouseholds) },
@@ -145,6 +152,8 @@ export const routes: Routes = [
       { path: 'sakuna/disasters', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true }, title: 'Disasters · Milagros Admin', loadComponent: () => import('./pages/live/disasters').then((m) => m.Disasters) },
       // Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected, by sector (Damage & needs), and one of its own SitReps.
       { path: 'sakuna/disasters/:id/affected', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'damage-and-needs', subs: ['damage-and-needs'], board: true }, title: 'Affected people · Milagros Admin', loadComponent: () => import('./pages/live/disaster-affected').then((m) => m.DisasterAffectedPage) },
+      // Sakuna history imports (Kim, 20 Nov 2026): the past evacuee lists imported for a disaster (read only).
+      { path: 'sakuna/disasters/:id/evacuee-lists', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'reports-and-executive', subs: ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'], board: true }, title: 'Evacuee lists · Milagros Admin', loadComponent: () => import('./pages/live/disaster-evacuee-lists').then((m) => m.DisasterEvacueeListsPage) },
       { path: 'sakuna/disasters/:id/sitreps/:sitrep', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true }, title: 'SitRep · Milagros Admin', loadComponent: () => import('./pages/live/disaster-sitrep').then((m) => m.DisasterSitrepPage) },
       // Sakuna step 4 (Kim, 19 Nov 2026): a disaster's evacuation centre teams; also for those who open evacuation centres.
       { path: 'sakuna/disasters/:id/teams', pathMatch: 'full', canMatch: [apiMode], canActivate: [anySubGuard], data: { tab: 'sakuna', sub: 'reports-and-executive', subs: [...DISASTER_SUBS, 'centre-profiles', 'evacuation-centres'], board: true }, title: 'Centre teams · Milagros Admin', loadComponent: () => import('./pages/live/centre-teams').then((m) => m.CentreTeamsPage) },

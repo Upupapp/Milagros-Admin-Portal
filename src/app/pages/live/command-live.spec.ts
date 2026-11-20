@@ -291,3 +291,58 @@ describe('QA follow-up: the closure review form says why it is locked',()=>{
  });
 });
 
+describe('Sakuna step 6: link a report to a disaster from its detail page',()=>{
+ const files={count:1,per_file_bytes:1,total_bytes:1,mimes:['image/jpeg']};
+ const context={person_id:'staff',offices:[{id:'office',name:'Sample office'}],barangays:[{id:'b1',name:'Tawad'}],event_ids:null,server_time:'2026-11-09T00:00:00Z',media:{citizen:files,staff:files,video:{max_seconds:1,max_pixels:1,codec:'h264',decoder:'sample'},originals:'private',malware_scan:'sample'}};
+ const location={mode:'manual',description:'Sample reported area',lat:null,lng:null,accuracy_m:null,observed_at:null};
+ const fields={type:'flood',title:'Sample flood report (test)',reported_urgency:'high',description:'Sample',people:null,households:2,location,relation:{kind:'none',reported_id:'',source:''},evidence_ids:[]};
+ const caseAt=(phase:string,event_id:string|null,version=1)=>({id:'a',version,created_at:'2026-11-09T00:00:00Z',updated_at:'2026-11-09T00:00:00Z',incident_id:'a',ref:'IR-a',owner_user_id:null,office_id:'office',barangay_id:'b1',barangay:'Tawad',event_id,intake:fields,assessment:fields,reporter:'Sample reporter',intake_source:'hotline',phase,legacy_origin:null,content_revision:1,verified_revision:1,triage:null,response_revision:0,receiving_status:'not_requested',evacuees_transported:false,closure:null,active_assignment_id:null,response_evidence_ids:[],retained_evidence_ids:[],public_updates:[]} as unknown as CommandCase);
+ const bundleOf=(c:CommandCase)=>({incident:c,evidence:[],evidence_digest:'d',dependencies:{}} as unknown as CommandBundle);
+ const events=[{id:'e-old',version:1,name:'Sample flood (test)',started_on:'2026-09-24'},{id:'e-new',version:1,name:'Sample typhoon (test)',started_on:'2026-11-01'}];
+ async function render(actions:string[],start:CommandCase){
+  localStorage.clear();
+  const current=signal<Person>({id:'staff',name:'Synthetic',role:'test',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['incident-reports','command-and-response'],items:{'Command & response':actions}}}});
+  const api={context:vi.fn().mockResolvedValue(context),events:vi.fn().mockResolvedValue({items:events,next_cursor:null}),get:vi.fn().mockResolvedValue(bundleOf(start)),
+   history:vi.fn().mockResolvedValue({items:[],next_cursor:null}),assignments:vi.fn().mockResolvedValue({items:[],next_cursor:null}),getHandoff:vi.fn().mockResolvedValue(null),
+   linkDisaster:vi.fn().mockImplementation(async(_id:string,b:{event_id:string|null;expected_version:number})=>bundleOf(caseAt(start.phase,b.event_id,b.expected_version+1)))};
+  TestBed.configureTestingModule({imports:[LiveCommandPage],providers:[provideRouter([]),{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false,mode:'api'}},{provide:CommandApi,useValue:api},{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'incident'}},paramMap:of(convertToParamMap({id:'a'}))}}]});
+  const fixture=TestBed.createComponent(LiveCommandPage);const el=fixture.nativeElement as HTMLElement;
+  await until(()=>!fixture.componentInstance.busy()&&!!el.querySelector('#cl-disaster-now'),()=>fixture.detectChanges());
+  const save=()=>Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent!.trim()==='Save disaster');
+  return {fixture,el,api,page:fixture.componentInstance,save};
+ }
+ afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
+ it('links a closed report to a disaster, keeping its phase, and says so',async()=>{
+  const {fixture,el,api,save}=await render(['View','Edit'],caseAt('closed',null));
+  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Not linked to a disaster');
+  const select=el.querySelector<HTMLSelectElement>('#cl-disaster')!;
+  expect(Array.from(select.options).map(o=>o.textContent!.trim())).toEqual(['Not linked to a disaster','Sample flood (test) · 2026-09-24','Sample typhoon (test) · 2026-11-01']);
+  // Nothing to save until a different disaster is chosen.
+  expect(save()!.disabled).toBe(true);
+  select.selectedIndex=2;select.dispatchEvent(new Event('change'));fixture.detectChanges();
+  expect(save()!.disabled).toBe(false);
+  save()!.click();
+  await until(()=>(el.textContent??'').includes('Linked to Sample typhoon (test).'),()=>fixture.detectChanges());
+  expect(api.linkDisaster).toHaveBeenCalledTimes(1);
+  expect(api.linkDisaster).toHaveBeenCalledWith('a',{client_uuid:expect.any(String),expected_version:1,event_id:'e-new'});
+  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample typhoon (test)');
+  expect(fixture.componentInstance.bundle()!.incident.phase).toBe('closed');
+ });
+ it('unlinks a report with null and says it is no longer linked',async()=>{
+  const {fixture,el,api,save}=await render(['View','Edit'],caseAt('responding','e-old'));
+  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample flood (test)');
+  const select=el.querySelector<HTMLSelectElement>('#cl-disaster')!;
+  select.selectedIndex=0;select.dispatchEvent(new Event('change'));fixture.detectChanges();
+  save()!.click();
+  await until(()=>(el.textContent??'').includes('No longer linked to a disaster.'),()=>fixture.detectChanges());
+  expect(api.linkDisaster).toHaveBeenCalledWith('a',{client_uuid:expect.any(String),expected_version:1,event_id:null});
+  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Not linked to a disaster');
+ });
+ it('shows read-only staff the disaster only, and a linked disaster missing from the list is not shown by its id',async()=>{
+  const {el}=await render(['View'],caseAt('validated','e-unlisted'));
+  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Linked to a disaster not in your list');
+  expect(el.querySelector('#cl-disaster')).toBeNull();
+  expect(Array.from(el.querySelectorAll('button')).some(b=>b.textContent!.trim()==='Save disaster')).toBe(false);
+  expect(el.textContent).not.toContain('e-unlisted');
+ });
+});

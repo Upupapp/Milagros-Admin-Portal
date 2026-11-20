@@ -35,6 +35,10 @@ export interface ResidentRow {
   /** Sakuna step 5 (Kim, 19 Nov 2026): the Farmer's RSBSA number (DA) and the Fisherfolk's FishR number (BFAR); absent on older replies. */
   rsbsaNo?: string | null;
   fishrNo?: string | null;
+  /** Sakuna step 7 (Kim, 20 Nov 2026): set by an approved barangay update (death, move out); absent on older replies. */
+  deceasedOn?: string | null;
+  movedOutOn?: string | null;
+  movedTo?: string | null;
   joined: string;
   completeness: number;
   /** Portal status: Verified, Unverified or Rejected. */

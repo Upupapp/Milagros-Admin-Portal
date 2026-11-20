@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { By } from '@angular/platform-browser';
+import { SakunaIncidentsBoard } from '../board/sakuna-incidents-board';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -288,7 +290,73 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.text()).not.toContain('narrow the list below');
     const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
     status.value = 'phase:received'; status.dispatchEvent(new Event('change'));
-    await t.settle(() => t.text().includes('The status and search filters narrow the list below, not the figures.'));
+    await t.settle(() => t.text().includes('The status, disaster and search filters narrow the list below, not the figures.'));
+  });
+
+  describe('Sakuna step 6: the Disaster filter and column', () => {
+    const OLD = 'a1a1a1a1-0000-4000-8000-000000000001', NEW = 'b2b2b2b2-0000-4000-8000-000000000002', GONE = 'c3c3c3c3-0000-4000-8000-000000000003';
+    let events: (c: Call) => { status: number; body: unknown };
+    beforeEach(() => {
+      // Two pages of disaster names; the older one comes first so the newest-first order is the page's own.
+      events = (c) => new URLSearchParams(c.search).get('cursor')
+        ? { status: 200, body: { items: [{ id: NEW, version: 1, name: 'Sample typhoon (test)', started_on: '2026-11-01' }], next_cursor: null } }
+        : { status: 200, body: { items: [{ id: OLD, version: 1, name: 'Sample flood (test)', started_on: '2026-09-24' }], next_cursor: 'p2' } };
+      api.on((c) => (c.method === 'GET' && c.path === '/staff/command-events' ? events(c) : undefined), true);
+      register = (c) => {
+        const e = new URLSearchParams(c.search).get('event_id');
+        const items = e === 'none' ? [{ ...STAFF, event_id: null }, LEGACY] : e === NEW ? [{ ...APP, event_id: NEW }] : [{ ...APP, event_id: NEW }, { ...STAFF, event_id: GONE }, LEGACY];
+        return { status: 200, body: { items, next_cursor: null, sources: { command: ok(items.length - (items.includes(LEGACY) ? 1 : 0)), legacy: e && e !== 'none' ? { ...ok(0), data: { matched: 0, excluded_by_filter: true } } : ok(1) } } };
+      };
+    });
+    const disasterSelect = (body: HTMLElement) => Array.from(body.querySelectorAll<HTMLLabelElement>('.toolbar label.pick')).find((l) => l.querySelector('span')?.textContent?.trim() === 'Disaster')!.querySelector('select')!;
+
+    it('names each report\'s disaster, filters by a disaster or by not linked, and clears', async () => {
+      const t = await open('sa', '/sakuna/incident-reports');
+      await t.settle(() => t.text().includes('Sample typhoon (test)') && t.text().includes('IR-2026-0001'));
+      // Names are read page by page (both pages here), newest first, after "All reports" and "Not linked to a disaster".
+      expect(t.calls('/staff/command-events').length).toBe(2);
+      const select = disasterSelect(t.body);
+      expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All reports', 'Not linked to a disaster', 'Sample typhoon (test)', 'Sample flood (test)']);
+      // The column: a known disaster by name, one not in the names as "Linked" (never its id), an older-app report as "Not linked".
+      expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual(['Sample typhoon (test)', 'Linked', 'Not linked']);
+      expect(t.text()).not.toContain(GONE);
+      select.value = 'none'; select.dispatchEvent(new Event('change'));
+      await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === 'none'));
+      await t.settle(() => !t.text().includes('IR-2026-0002'));
+      expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual(['Not linked', 'Not linked']);
+      // The figures do not use the disaster filter, and say so.
+      expect(t.text()).toContain('The status, disaster and search filters narrow the list below, not the figures.');
+      select.value = NEW; select.dispatchEvent(new Event('change'));
+      await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === NEW));
+      await t.settle(() => t.text().includes('IR-2026-0002') && !t.text().includes('IR-2026-0001'));
+      t.button('Clear filters')!.click();
+      await t.settle(() => t.text().includes('IR-2026-0001'));
+      expect(new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search).get('event_id')).toBeNull();
+      expect(disasterSelect(t.body).value).toBe('');
+    });
+
+    it('opens on a disaster from a `?event=` link, and its exports carry the same filter', async () => {
+      const t = await open('sa', '/sakuna/incident-reports?event=' + NEW);
+      await t.settle(() => t.text().includes('IR-2026-0002') && t.text().includes('Sample typhoon (test)'));
+      const first = new URLSearchParams(t.calls('/staff/incident-register')[0].search);
+      expect(first.get('event_id')).toBe(NEW);
+      expect(t.calls('/staff/incident-register').every((c) => new URLSearchParams(c.search).get('event_id') === NEW)).toBe(true);
+      expect(disasterSelect(t.body).value).toBe(NEW);
+      expect(t.button('Clear filters')).toBeTruthy();
+      t.harness.detectChanges();
+      const board = t.harness.fixture.debugElement.query(By.directive(SakunaIncidentsBoard)).componentInstance as SakunaIncidentsBoard;
+      expect(board.exportQuery().event_id).toBe(NEW);
+    });
+
+    it('opens on reports not linked to a disaster (`?event=none`), and still filters when the names cannot be read', async () => {
+      events = () => envelope(403, 'FORBIDDEN') as { status: number; body: unknown };
+      const t = await open('sa', '/sakuna/incident-reports?event=none');
+      await t.settle(() => t.text().includes('IR-2026-0001'));
+      expect(new URLSearchParams(t.calls('/staff/incident-register')[0].search).get('event_id')).toBe('none');
+      const select = disasterSelect(t.body);
+      expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All reports', 'Not linked to a disaster']);
+      expect(select.value).toBe('none');
+    });
   });
 
   it('follows a work-queue `?open=<ref>` link to the record, and the work queue opens the record by id', async () => {

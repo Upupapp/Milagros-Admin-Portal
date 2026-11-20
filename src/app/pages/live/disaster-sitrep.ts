@@ -50,6 +50,10 @@ const fmt = (v: number | string | null | undefined) => (v === null || v === unde
         <section class="bcard" aria-labelledby="sr-t"><h2 id="sr-t">Centre teams</h2><dl class="figs">
           <div><dt>Centres with a team</dt><dd>{{ r.content.teams.with_team }} of {{ r.content.teams.centres }}</dd></div>
           <div><dt>Without a team leader</dt><dd>{{ r.content.teams.without_leader }}</dd></div><div><dt>Officers assigned</dt><dd>{{ r.content.teams.officers }}</dd></div></dl></section>
+        @if (r.content.evacuees_recorded; as ev) {
+          <section class="bcard" aria-labelledby="sr-e"><h2 id="sr-e">Evacuees on record (imported lists)</h2><dl class="figs">
+            <div><dt>Families</dt><dd>{{ fmt(ev.families) }}</dd></div><div><dt>People</dt><dd>{{ fmt(ev.people) }}</dd></div></dl></section>
+        }
         <section class="bcard" aria-labelledby="sr-r"><h2 id="sr-r">Relief</h2><dl class="figs"><div><dt>Relief cycles</dt><dd>{{ fmt(r.content.relief?.cycles) }}</dd></div></dl></section>
       </div>
     }

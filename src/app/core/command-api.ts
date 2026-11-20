@@ -38,6 +38,8 @@ export class CommandApi{
  get(id:string,signal?:AbortSignal){return this.api.get<CommandBundle>(this.incident(id),{signal});}
  create(body:{client_uuid:string;event_id:string|null;barangay_id:string;office_id:string;reporter:string;source:'hotline'|'walk_in'|'responder'|'barangay'|'other';data:CommandFields}){return this.api.post<CommandBundle>('/staff/command-incidents',body,{retryUnauthorized:false});}
  edit(id:string,body:CommandKey&{data:CommandFields;reason:string;event_id?:string|null}){return this.api.patch<CommandBundle>(this.incident(id),body,{retryUnauthorized:false});}
+ /** Sakuna step 6: link a report to a disaster, or unlink it with null, at any phase. Phase, triage, response and closure stay. */
+ linkDisaster(id:string,body:CommandKey&{event_id:string|null;reason?:string}){return this.api.post<CommandBundle>(this.incident(id)+'/disaster',body,{retryUnauthorized:false});}
  verify(id:string,body:CommandKey&{triage:CommandTriage}){return this.api.post<CommandBundle>(this.incident(id)+'/verify',body,{retryUnauthorized:false});}
  dispatch(id:string,body:CommandKey&{resources:{resource_id:string;expected_version:number;quantity:number}[];lead_person_id:string;instructions:string;suitability_attested:true;proposed_destination:string}){return this.api.post<CommandBundle>(this.incident(id)+'/dispatch',body,{retryUnauthorized:false});}
  cancel(id:string,body:CommandKey&{reason:string;resource_versions:Record<string,number>}){return this.api.post<CommandBundle>(this.incident(id)+'/cancel',body,{retryUnauthorized:false});}

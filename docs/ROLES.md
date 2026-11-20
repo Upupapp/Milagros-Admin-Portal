@@ -116,6 +116,12 @@ to it once (`role-rulings.ts`, ruling `mdrrmo_evacuee_roster`) and assigns them 
 monitoring, the office the evacuation registry records families under. The whole section, this included, is approved by
 the owner, 19 Nov 2026.
 
+**Historical imports (Kim, 20 Nov 2026):** bringing existing records in from an Excel or CSV file is an action of its own:
+**Import residents** (Residents › Resident registry), **Import past records** (Tulong, per programme) and **Import records**
+(Sakuna: past disasters, incident reports and evacuee lists). The MSWDO head holds Import past records on every Tulong
+programme and the MDRRMO head holds Import records on Reports & executive (`headLines` in `roles.ts`); their staff do
+not. No other role has them; the Super Admin has every action, and Access control can give them to others.
+
 Command & response, the Coordination directory, Centre profiles and Centre readiness, and the advisory actions, are
 registered by the backend (`src/modules/access/section-permissions.ts` in Milagros-Backend), not by `nav.ts`.
 `roles.ts` lists them in `SERVER_SAKUNA_SUBS` and `SERVER_ADVISORY_ACTIONS` so a role can name them.

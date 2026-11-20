@@ -47,6 +47,8 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             </div>
             <span class="pill" [class]="'pill tone-' + tone()">{{ statusLabel() }}</span>
           </div>
+          @if (p.deceasedOn) { <p class="wrap"><span class="pill tone-slate">Deceased · {{ date(p.deceasedOn) }}</span></p> }
+          @else if (p.movedOutOn) { <p class="wrap"><span class="pill tone-slate">Moved out · {{ date(p.movedOutOn) }}{{ p.movedTo ? ' · to ' + p.movedTo : '' }}</span></p> }
           @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts.@if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> }</p> }
           @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }

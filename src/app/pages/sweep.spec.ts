@@ -382,7 +382,8 @@ describe('roles by office and position (G34)', () => {
     // Owner, 19 Nov 2026 (Sakuna step 2): the head also reads Reports & executive, to manage disasters; the staff do not.
     expect(head.subs).toEqual([...opens.slice(0, 6), 'reports-and-executive', ...opens.slice(6)]);
     expect(staff.subs).toEqual(opens);
-    expect(head.items['Reports & executive']).toEqual(['View', 'Manage disasters']);
+    // Historical imports (Kim, 20 Nov 2026): the head also imports past Sakuna records.
+    expect(head.items['Reports & executive']).toEqual(['View', 'Manage disasters', 'Import records']);
     expect(staff.items['Reports & executive']).toBeUndefined();
     expect(head.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close']);
     expect(staff.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond']);

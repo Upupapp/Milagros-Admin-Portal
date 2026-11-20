@@ -8,7 +8,7 @@ describe('access model', () => {
   it('has 14 tabs in 5 clusters and 61 sub functions including household support', () => {
     expect(TABS).toHaveLength(14);
     expect(new Set(TABS.map((t) => t.cluster)).size).toBe(5);
-    expect(TABS.reduce((n, t) => n + t.subs.length, 0)).toBe(61);
+    expect(TABS.reduce((n, t) => n + t.subs.length, 0)).toBe(62);
   });
 
   it('lets the Super Admin open and do everything', () => {
@@ -141,7 +141,9 @@ describe('access model', () => {
 
   describe('request chat (FE-12)', () => {
     it('adds no grantable action: the chat follows the request, and its working actions answer it (BE-10)', () => {
-      for (const key of ['dokyu', 'tulong']) expect(tabByKey(key)!.actions).toEqual(['View', 'Process', 'Approve', 'Release']);
+      expect(tabByKey('dokyu')!.actions).toEqual(['View', 'Process', 'Approve', 'Release']);
+      // Historical imports (Kim, 20 Nov 2026): Tulong's one more action brings in past records from a file; it answers no chat.
+      expect(tabByKey('tulong')!.actions).toEqual(['View', 'Process', 'Approve', 'Release', 'Import past records']);
       expect([...CHAT_REPLY_ACTIONS]).toEqual(['Process', 'Approve', 'Release']);
     });
 

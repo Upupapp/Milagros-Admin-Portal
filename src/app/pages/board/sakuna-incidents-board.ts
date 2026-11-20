@@ -60,6 +60,14 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
             </optgroup>
           </select>
         </label>
+        <label class="pick"><span>Disaster</span>
+          <select [value]="filters().event_id ?? ''" (change)="setDisaster($any($event.target).value)">
+            <option value="" [selected]="!filters().event_id">All reports</option>
+            <option value="none" [selected]="filters().event_id === 'none'">Not linked to a disaster</option>
+            @if (eventUnknown()) { <option [value]="filters().event_id" selected>The chosen disaster</option> }
+            @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="filters().event_id === d.id">{{ d.name }}</option> }
+          </select>
+        </label>
         <label class="pick"><span>From</span><input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
         <label class="pick"><span>To</span><input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
       </div>
@@ -76,7 +84,7 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
     @if (view() === 'summary') {
       <section class="bcard" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">
         <div class="bhead"><h2 id="ir-sum">Summary</h2><ng-container [ngTemplateOutlet]="views" /></div>
-        @if (filters().phase || filters().legacy_status || filters().q) { <p class="bnote">The status and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
+        @if (listOnly()) { <p class="bnote">The status, disaster and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
         <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
       </section>
     } @else {
@@ -92,16 +100,17 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
               [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
           }
           @if (rows().length) {
-            <div class="scroll-x"><table class="blist" style="min-width: 640px">
-              <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Source</th><th>Phase</th><th class="r">Waiting</th></tr></thead>
+            <div class="scroll-x"><table class="blist" style="min-width: 740px">
+              <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Source</th><th>Disaster</th><th>Phase</th><th class="r">Waiting</th></tr></thead>
               <tbody>@for (x of rows(); track x.kind + x.id) {
                 <tr [class.on]="isPicked(x)" (click)="pick(x)">
                   <td class="ic"><span [class]="'ico tone-' + sevTone(x)" aria-hidden="true"><app-icon [name]="icon(x)" [size]="16" /></span></td>
                   <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.title || 'Untitled' }}</span></button>
                     <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }}</span></td>
                   <td><span [class]="'tag tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
+                  <td class="disaster">{{ disasterLabel(x) }}</td>
                   <td><span class="bar" aria-hidden="true">@for (p of steps(x); track $index) { <i [class]="p"></i> }</span><span class="s">{{ statusLabel(x) }}</span></td>
-                  <td class="r"><span class="w">{{ waited(x.received_at) }}</span>@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
+                  <td class="r">@if (x.phase !== 'closed' && x.phase !== 'legacy_closed' && x.legacy_status !== 'Closed') { <span class="w">{{ waited(x.received_at) }}</span> }@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
                 </tr>
               }</tbody>
             </table></div>

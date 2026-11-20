@@ -1,0 +1,430 @@
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { describeError } from '../../core/api-client';
+import { download, toCsv } from '../../core/csv';
+import { fmtDate } from '../../core/dates';
+import { DisastersApi } from '../../core/disasters-api';
+import { BATCH, CheckItem, CheckOutcome, Import, ImportContext, ImportField, ImportKind, ImportMapping, ImportsApi, MAX_FILE_BYTES, ParsedFile, RowChoice, RowIn } from '../../core/imports-api';
+import { fileNameOf, saveBlob } from './export-buttons';
+import { CHECK_LABEL, CHECK_ORDER, CHECK_TONE, IMPORT_KINDS, ImportKindConfig, squash } from './import-kinds';
+import { ImportSummary } from './import-summary';
+import { FIELD_STYLES } from './live-bits';
+
+const STEPS = ['Choose the file', 'Match the columns', 'Check the rows', 'Import', 'Summary'];
+const PAGE = 50;
+/** At most this many unmatched values per column are offered for matching. */
+const MAX_VALUES = 30;
+
+/** Rows in batches of at most `size`, keeping rows with the same group value together (a household's rows). */
+export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH): RowIn[][] {
+  const groups = new Map<string, RowIn[]>();
+  for (const r of rows) {
+    const v = groupCol === null ? '' : squash(r.values[groupCol] ?? '');
+    const key = v ? 'g:' + v : 'r:' + r.row_no;
+    const g = groups.get(key);
+    if (g) g.push(r); else groups.set(key, [r]);
+  }
+  const out: RowIn[][] = [];
+  let cur: RowIn[] = [];
+  for (const g of groups.values()) {
+    if (cur.length && cur.length + g.length > size) { out.push(cur); cur = []; }
+    for (let i = 0; i < g.length; i += size) {
+      const part = g.slice(i, i + size);
+      if (cur.length + part.length > size) { out.push(cur); cur = []; }
+      cur.push(...part);
+    }
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/**
+ * Historical imports (Kim, 20 Nov 2026): the import wizard, the same for every kind. 1 Choose the file (and the
+ * disaster, for kinds that need one) → 2 Match the columns (and values that are not one of the choices) → 3 Check the
+ * rows (the server's dry run) → 4 Import (in batches) → 5 Summary. Nothing is saved before step 4.
+ */
+@Component({
+  selector: 'app-import-wizard',
+  imports: [ImportSummary],
+  template: `
+    <ol class="steps" aria-label="Import steps">
+      @for (s of steps; track s; let i = $index) { <li [class.on]="step() === i + 1" [class.done]="step() > i + 1" [attr.aria-current]="step() === i + 1 ? 'step' : null"><span class="n">{{ i + 1 }}</span>{{ s }}</li> }
+    </ol>
+
+    @switch (step()) {
+      @case (1) {
+        <section class="card stack" aria-labelledby="iw-1">
+          <h2 id="iw-1">Choose the file</h2>
+          @if (kinds().length > 1) {
+            <fieldset class="field kinds"><legend>What are you importing?</legend>
+              @for (k of kindConfigs(); track k.kind) {
+                <label class="field check"><input type="radio" name="iw-kind" [value]="k.kind" [checked]="kind() === k.kind" (change)="pickKind(k.kind)" /><span><b>{{ k.title }}</b><br /><span class="muted">{{ k.description }}</span></span></label>
+              }
+            </fieldset>
+          } @else if (cfg(); as c) { <p class="muted">{{ c.description }}</p> }
+          @if (cfg(); as c) {
+            <p class="wrap" style="gap: var(--s-2); align-items: center">
+              <button type="button" class="btn small" [disabled]="busy()" (click)="downloadTemplate()">Download the template</button>
+              <span class="muted">Excel file with the columns, two example rows and instructions. Your own file works too: you match its columns next.</span>
+            </p>
+            @if (c.needsDisaster) {
+              <label class="field">Which disaster is this list for?
+                <select id="iw-disaster" (change)="disaster.set($any($event.target).value)">
+                  <option value="" [selected]="!disaster()">Choose the disaster</option>
+                  @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="disaster() === d.id">{{ d.name }} · started {{ date(d.started_on) }}</option> }
+                </select>
+              </label>
+              @if (disasterError()) { <p class="note bad" role="alert">{{ disasterError() }}</p> }
+            }
+            <label class="field">Excel or CSV file (5 MB and 5,000 rows at most)
+              <input id="iw-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="pickFile($any($event.target).files?.[0] ?? null)" />
+            </label>
+          }
+          @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+          <div class="foot"><button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !disaster())" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
+        </section>
+      }
+      @case (2) {
+        @if (parsed(); as p) {
+          <section class="card stack" aria-labelledby="iw-2">
+            <h2 id="iw-2">Match the columns</h2>
+            <p class="muted">{{ file()?.name }}: the column names are in row {{ p.header_row }}, and {{ p.rows.length }} {{ p.rows.length === 1 ? 'row is' : 'rows are' }} under it. Choose the column of the file for each item. Items marked Required need one.</p>
+            <div class="scroll-x"><table class="preview" aria-label="First rows of the file">
+              <thead><tr>@for (c of p.columns; track $index) { <th>{{ c }}</th> }</tr></thead>
+              <tbody>@for (r of p.rows.slice(0, 3); track $index) { <tr>@for (v of r; track $index) { <td>{{ v }}</td> }</tr> }</tbody>
+            </table></div>
+            <div class="map">
+              @for (f of p.fields; track f.key) {
+                <div class="mrow">
+                  <label class="field" [for]="'iw-f-' + f.key"><span><b>{{ f.label }}</b>@if (f.required) { <span class="req"> · Required</span> }</span><span class="muted hint">{{ f.hint }}</span></label>
+                  <select [id]="'iw-f-' + f.key" (change)="setColumn(f.key, $any($event.target).value)">
+                    <option value="" [selected]="mapping()[f.key] === null || mapping()[f.key] === undefined">Not in the file</option>
+                    @for (c of p.columns; track $index) { <option [value]="$index" [selected]="mapping()[f.key] === $index">{{ c }}</option> }
+                  </select>
+                </div>
+                @if (unmatched()[f.key]; as vals) {
+                  @if (vals.length) {
+                    <div class="values" role="group" [attr.aria-label]="'Values for ' + f.label">
+                      <p class="muted">Values in the file that are not one of the choices for {{ f.label }}. Choose what each means, or leave it for the check.</p>
+                      @for (v of vals; track v) {
+                        <label class="vrow"><span>“{{ v }}”</span>
+                          <select (change)="setValue(f.key, v, $any($event.target).value)">
+                            <option value="" [selected]="!valueOf(f.key, v)">Leave as it is</option>
+                            @for (o of f.options ?? []; track o) { <option [value]="o" [selected]="valueOf(f.key, v) === o">{{ f.option_labels?.[o] ?? o }}</option> }
+                          </select>
+                        </label>
+                      }
+                    </div>
+                  }
+                }
+              }
+            </div>
+            @if (missing().length) { <p class="note warn" role="status">Choose the file's column for {{ missing().join(', ') }}.</p> }
+            @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+            <div class="foot">
+              <button type="button" class="btn" (click)="step.set(1)">Back</button>
+              <button type="button" class="btn primary" [disabled]="busy() || missing().length > 0" (click)="runCheck()">{{ busy() ? 'Checking the rows…' : 'Check the rows' }}</button>
+            </div>
+          </section>
+        }
+      }
+      @case (3) {
+        <section class="card stack" aria-labelledby="iw-3">
+          <h2 id="iw-3">Check the rows</h2>
+          <p class="muted">Nothing is saved yet. Rows already in the system are skipped when you import, and rows that need fixing are listed afterwards so you can correct them and import them again.</p>
+          <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
+            <button type="button" class="filter" [class.on]="show() === 'all'" [attr.aria-pressed]="show() === 'all'" (click)="filter('all')">All ({{ checked().length }})</button>
+            @for (o of order; track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ label[o] }} ({{ counts()[o] }})</button> }
+          </div>
+          @if (counts().possible) { <p class="note warn" role="status">{{ counts().possible }} {{ counts().possible === 1 ? 'row matches' : 'rows match' }} more than one resident. Choose the resident for each, or None of these. Rows left unchosen are saved with the name in the file and can be linked later.</p> }
+          <div class="scroll-x">
+            <table style="min-width: 640px">
+              <thead><tr><th>Row</th><th>Result</th><th>Details</th></tr></thead>
+              <tbody>
+                @for (it of pageRows(); track it.row_no) {
+                  <tr>
+                    <td>{{ it.row_no }}</td>
+                    <td><span [class]="'pill ' + tone[it.outcome]">{{ label[it.outcome] }}</span></td>
+                    <td>
+                      @for (m of it.messages; track $index) { <div>{{ m }}</div> }
+                      @if (it.outcome === 'possible') {
+                        <label class="vrow"><span class="sr-only">Resident for row {{ it.row_no }}</span>
+                          <select (change)="choose(it.row_no, $any($event.target).value)">
+                            <option value="" [selected]="!choiceKey(it.row_no)">Choose the resident</option>
+                            @for (c of it.candidates ?? []; track c.id) { <option [value]="'id:' + c.id" [selected]="choiceKey(it.row_no) === 'id:' + c.id">{{ c.name }} · {{ c.detail }}</option> }
+                            <option value="none" [selected]="choiceKey(it.row_no) === 'none'">None of these (keep the name only)</option>
+                            <option value="skip" [selected]="choiceKey(it.row_no) === 'skip'">Leave this row out</option>
+                          </select>
+                        </label>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (pages() > 1) {
+            <nav class="wrap pager" aria-label="Pages of checked rows"><span class="muted">Page {{ page() + 1 }} of {{ pages() }}</span>
+              <button type="button" class="btn small" [disabled]="page() === 0" (click)="page.set(page() - 1)">Previous</button>
+              <button type="button" class="btn small" [disabled]="page() + 1 >= pages()" (click)="page.set(page() + 1)">Next</button></nav>
+          }
+          @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+          <div class="foot">
+            <button type="button" class="btn" (click)="step.set(2)">Back to the columns</button>
+            @if (counts().error) { <button type="button" class="btn" (click)="downloadProblems()">Download rows that need fixing</button> }
+            <button type="button" class="btn" [disabled]="busy()" (click)="runCheck()">Check again</button>
+            <button type="button" class="btn primary" [disabled]="busy() || !checked().length" (click)="runImport()">Import {{ checked().length }} {{ checked().length === 1 ? 'row' : 'rows' }}</button>
+          </div>
+        </section>
+      }
+      @case (4) {
+        <section class="card stack" aria-labelledby="iw-4" aria-live="polite">
+          <h2 id="iw-4">Import</h2>
+          <p role="status">{{ progressText() }}</p>
+          <progress [max]="total()" [value]="sent()" aria-label="Rows saved"></progress>
+          @if (error()) {
+            <p class="note bad" role="alert">{{ error() }} Rows already saved are not saved twice when you try again.</p>
+            <div class="foot"><button type="button" class="btn primary" (click)="runImport()">Try again</button></div>
+          }
+        </section>
+      }
+      @case (5) {
+        @if (imp(); as i) { <app-import-summary [id]="i.id" (again)="restart()" /> }
+      }
+    }
+  `,
+  styles: FIELD_STYLES + `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .steps { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--muted); }
+    .steps li { display: inline-flex; align-items: center; gap: var(--s-1); }
+    .steps .n { display: inline-flex; align-items: center; justify-content: center; width: var(--s-6); height: var(--s-6); border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); }
+    .steps li.on { color: var(--ink); font-weight: 500; } .steps li.on .n { background: var(--brand); color: var(--white); } .steps li.done .n { background: var(--brand-50); color: var(--brand-700); }
+    .kinds { border: 0; margin: 0; padding: 0; gap: var(--s-2); }
+    .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .map { display: flex; flex-direction: column; gap: var(--s-2); }
+    .mrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 16rem); gap: var(--s-2); align-items: center; padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
+    .mrow select, .vrow select { min-height: var(--ctl); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font: inherit; padding: 0 var(--s-2); max-width: 100%; }
+    .req { color: var(--rose); font-weight: 500; } .hint { font-size: var(--fs-xs); }
+    .values { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); font-size: var(--fs-sm); }
+    .vrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .preview th, .preview td { font-size: var(--fs-xs); white-space: nowrap; }
+    td { font-size: var(--fs-sm); color: var(--slate); vertical-align: top; }
+    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .pager { justify-content: flex-end; align-items: center; gap: var(--s-2); }
+    progress { width: 100%; }
+    @media (max-width: 640px) { .mrow { grid-template-columns: 1fr; } }
+  `,
+})
+export class ImportWizard {
+  private readonly api = inject(ImportsApi);
+  private readonly disastersApi = inject(DisastersApi);
+  readonly kinds = input.required<ImportKind[]>();
+  /** The kind to start with (from the address), when it is one of `kinds`. */
+  readonly start = input<string | null>(null);
+  /** The import was finished (its summary shows). */
+  readonly finished = output<Import>();
+
+  protected readonly steps = STEPS;
+  protected readonly label = CHECK_LABEL;
+  protected readonly tone = CHECK_TONE;
+  protected readonly order = CHECK_ORDER;
+  protected readonly date = fmtDate;
+  protected readonly step = signal(1);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  private readonly picked = signal<ImportKind | null>(null);
+  protected readonly kind = computed<ImportKind | null>(() => {
+    const ks = this.kinds();
+    const p = this.picked() ?? (this.start() as ImportKind | null);
+    return p && ks.includes(p) ? p : ks.length === 1 ? ks[0] : null;
+  });
+  protected readonly kindConfigs = computed(() => this.kinds().map((k) => IMPORT_KINDS[k]));
+  protected readonly cfg = computed<ImportKindConfig | null>(() => (this.kind() ? IMPORT_KINDS[this.kind()!] : null));
+
+  protected readonly disasters = signal<{ id: string; name: string; started_on: string }[]>([]);
+  protected readonly disaster = signal('');
+  protected readonly disasterError = signal('');
+  protected readonly file = signal<File | null>(null);
+  protected readonly parsed = signal<ParsedFile | null>(null);
+  protected readonly mapping = signal<Record<string, number | null>>({});
+  private readonly values = signal<Record<string, Record<string, string>>>({});
+  protected readonly checked = signal<CheckItem[]>([]);
+  private readonly choices = signal<Record<number, RowChoice>>({});
+  protected readonly show = signal<'all' | CheckOutcome>('all');
+  protected readonly page = signal(0);
+  protected readonly imp = signal<Import | null>(null);
+  protected readonly sent = signal(0);
+  protected readonly total = signal(0);
+  private uuid = '';
+  private batchesDone = 0;
+
+  private disastersAsked = false;
+
+  constructor() {
+    // A kind that needs a disaster reads the disasters once, when it is chosen (or given by the address).
+    effect(() => { if (this.cfg()?.needsDisaster && !this.disastersAsked) untracked(() => void this.loadDisasters()); });
+  }
+
+  protected pickKind(k: ImportKind) {
+    this.picked.set(k);
+    this.error.set('');
+  }
+  private async loadDisasters() {
+    this.disastersAsked = true;
+    this.disasterError.set('');
+    try { this.disasters.set((await this.disastersApi.list()).items.map((i) => i.disaster)); } catch (e) { this.disastersAsked = false; this.disasterError.set(describeError(e)); }
+  }
+
+  protected async downloadTemplate() {
+    const k = this.kind();
+    if (!k) return;
+    this.error.set('');
+    try {
+      const r = await this.api.template(k);
+      saveBlob(r.blob, fileNameOf(r.headers, 'milagros-' + k.replace(/_/g, '-') + '-template.xlsx'));
+    } catch (e) { this.error.set(describeError(e)); }
+  }
+
+  protected pickFile(f: File | null) {
+    this.error.set('');
+    this.file.set(f);
+    if (f && f.size > MAX_FILE_BYTES) { this.error.set('This file is larger than 5 MB. Split it into smaller files.'); this.file.set(null); }
+    else if (f && !/\.(xlsx|csv)$/i.test(f.name)) { this.error.set('Choose an Excel (.xlsx) or CSV file. Save an older .xls file as .xlsx first.'); this.file.set(null); }
+  }
+
+  protected async read() {
+    const k = this.kind(), f = this.file();
+    if (!k || !f || this.busy()) return;
+    this.busy.set(true); this.error.set('');
+    try {
+      const p = await this.api.parse(k, f);
+      this.parsed.set(p);
+      this.mapping.set({ ...Object.fromEntries(p.fields.map((x) => [x.key, null])), ...p.suggested_mapping.fields });
+      this.values.set({ ...(p.suggested_mapping.values ?? {}) });
+      this.checked.set([]); this.choices.set({}); this.imp.set(null);
+      this.uuid = crypto.randomUUID(); this.batchesDone = 0; this.sent.set(0);
+      this.step.set(2);
+    } catch (e) { this.error.set(describeError(e)); } finally { this.busy.set(false); }
+  }
+
+  protected setColumn(key: string, v: string) { this.mapping.update((m) => ({ ...m, [key]: v === '' ? null : Number(v) })); }
+  protected valueOf(field: string, raw: string) { return this.values()[field]?.[raw] ?? ''; }
+  protected setValue(field: string, raw: string, option: string) {
+    this.values.update((all) => {
+      const one = { ...(all[field] ?? {}) };
+      if (option) one[raw] = option; else delete one[raw];
+      return { ...all, [field]: one };
+    });
+  }
+  protected readonly missing = computed(() => (this.parsed()?.fields ?? []).filter((f) => f.required && (this.mapping()[f.key] === null || this.mapping()[f.key] === undefined)).map((f) => f.label));
+  /** Per choice field with a column: the file's values that are not one of its options as written. */
+  protected readonly unmatched = computed(() => {
+    const p = this.parsed(), m = this.mapping(), out: Record<string, string[]> = {};
+    if (!p) return out;
+    for (const f of p.fields as ImportField[]) {
+      const col = m[f.key];
+      if (f.kind !== 'enum' || !f.options?.length || col === null || col === undefined) continue;
+      const known = new Set(f.options.map(squash));
+      const seen = new Set<string>(), vals: string[] = [];
+      for (const r of p.rows) {
+        const v = (r[col] ?? '').trim();
+        // Values the server already understands under another spelling ("Bagyo" → Typhoon) are matched for staff.
+        if (!v || known.has(squash(v)) || seen.has(v) || p.suggested_mapping.values?.[f.key]?.[v]) continue;
+        seen.add(v); vals.push(v);
+        if (vals.length >= MAX_VALUES) break;
+      }
+      out[f.key] = vals;
+    }
+    return out;
+  });
+  private currentMapping(): ImportMapping {
+    const values = Object.fromEntries(Object.entries(this.values()).filter(([, v]) => Object.keys(v).length));
+    return { fields: this.mapping(), values };
+  }
+  private context(): ImportContext | undefined { return this.cfg()?.needsDisaster ? { event_id: this.disaster() } : undefined; }
+  private rowsIn(): RowIn[] {
+    const p = this.parsed()!, ch = this.choices();
+    return p.rows.map((values, i) => { const row_no = p.row_numbers[i]; return ch[row_no] ? { row_no, values, choice: ch[row_no] } : { row_no, values }; });
+  }
+  private batches(): RowIn[][] {
+    const g = this.cfg()?.groupBy;
+    const col = g ? this.mapping()[g] : null;
+    return batchesOf(this.rowsIn(), col === undefined ? null : col);
+  }
+
+  protected async runCheck() {
+    const k = this.kind();
+    if (!k || !this.parsed() || this.busy()) return;
+    this.busy.set(true); this.error.set('');
+    try {
+      const items: CheckItem[] = [];
+      for (const b of this.batches()) items.push(...(await this.api.check(k, this.currentMapping(), b, this.context())).items);
+      items.sort((a, b) => a.row_no - b.row_no);
+      this.checked.set(items); this.show.set('all'); this.page.set(0);
+      this.step.set(3);
+    } catch (e) { this.error.set(describeError(e)); } finally { this.busy.set(false); }
+  }
+  protected readonly counts = computed(() => {
+    const c: Record<CheckOutcome, number> = { ok: 0, linked: 0, possible: 0, duplicate: 0, error: 0 };
+    for (const it of this.checked()) c[it.outcome]++;
+    return c;
+  });
+  private readonly shownRows = computed(() => (this.show() === 'all' ? this.checked() : this.checked().filter((i) => i.outcome === this.show())));
+  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.shownRows().length / PAGE)));
+  protected readonly pageRows = computed(() => this.shownRows().slice(this.page() * PAGE, (this.page() + 1) * PAGE));
+  protected filter(o: 'all' | CheckOutcome) { this.show.set(o); this.page.set(0); }
+  protected choiceKey(row: number) {
+    const c = this.choices()[row];
+    return !c ? '' : c.skip ? 'skip' : c.link_to === 'none' ? 'none' : c.link_to ? 'id:' + c.link_to : '';
+  }
+  protected choose(row: number, v: string) {
+    this.choices.update((all) => {
+      const next = { ...all };
+      if (!v) delete next[row];
+      else next[row] = v === 'skip' ? { skip: true } : v === 'none' ? { link_to: 'none' } : { link_to: v.slice(3) };
+      return next;
+    });
+  }
+  /** The rows the check says need fixing, as CSV: the file's own columns, then the row number and the reasons. */
+  protected downloadProblems() {
+    const p = this.parsed();
+    if (!p) return;
+    const bad = new Map(this.checked().filter((i) => i.outcome === 'error').map((i) => [i.row_no, i.messages.join(' ')]));
+    const rows = p.rows.flatMap((r, i) => (bad.has(p.row_numbers[i]) ? [[...p.columns.map((_, c) => r[c] ?? ''), p.row_numbers[i], bad.get(p.row_numbers[i])!]] : []));
+    download((this.file()?.name ?? 'import').replace(/\.[^.]+$/, '') + '-needs-fixing.csv', toCsv([...p.columns, 'Row in file', 'Problem'], rows));
+  }
+
+  /** Starts the import (once per file), sends the rows in batches, then finishes it. Safe to run again after a failure. */
+  protected async runImport() {
+    const k = this.kind(), p = this.parsed(), f = this.file();
+    if (!k || !p || !f) return;
+    const batches = this.batches();
+    this.total.set(p.rows.length); this.error.set(''); this.step.set(4);
+    try {
+      let imp = this.imp();
+      if (!imp) {
+        const ctx = this.context();
+        imp = await this.api.start({ client_uuid: this.uuid, kind: k, filename: f.name, columns: p.columns, mapping: this.currentMapping(), ...(ctx ? { context: ctx } : {}) });
+        this.imp.set(imp);
+      }
+      for (let i = this.batchesDone; i < batches.length; i++) {
+        const r = await this.api.saveRows(imp.id, batches[i]);
+        this.imp.set(r.import);
+        this.batchesDone = i + 1;
+        this.sent.update((n) => n + batches[i].length);
+      }
+      const done = imp.status === 'open' ? await this.api.finish(imp.id) : imp;
+      this.imp.set(done);
+      this.step.set(5);
+      this.finished.emit(done);
+    } catch (e) { this.error.set(describeError(e)); }
+  }
+  protected readonly progressText = computed(() => (this.sent() >= this.total() && !this.error() ? 'All rows sent. Finishing the import…' : 'Saving rows: ' + this.sent().toLocaleString('en-PH') + ' of ' + this.total().toLocaleString('en-PH') + '.'));
+
+  /** "Import a corrected file": back to step 1 with the same kind (and disaster). */
+  restart() {
+    this.file.set(null); this.parsed.set(null); this.checked.set([]); this.choices.set({}); this.imp.set(null); this.error.set('');
+    this.sent.set(0); this.total.set(0); this.batchesDone = 0; this.uuid = '';
+    this.step.set(1);
+  }
+}

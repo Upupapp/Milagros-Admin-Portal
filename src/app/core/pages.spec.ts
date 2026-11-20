@@ -2,7 +2,7 @@ import { TABS } from './nav';
 import { pageFor } from './pages';
 
 /** Routes with their own component instead of a PageConfig. */
-const CUSTOM = new Set(['dashboard/overview', 'access/admin-users', 'access/permissions', 'residents/household-vulnerability', 'sakuna/barangay-preparedness', 'sakuna/command-and-response', 'sakuna/evacuee-monitoring', 'sakuna/relief-and-logistics', 'sakuna/damage-and-needs', 'sakuna/reports-and-executive']);
+const CUSTOM = new Set(['dashboard/overview', 'access/admin-users', 'access/permissions', 'residents/household-vulnerability', 'residents/barangay-updates', 'sakuna/barangay-preparedness', 'sakuna/command-and-response', 'sakuna/evacuee-monitoring', 'sakuna/relief-and-logistics', 'sakuna/damage-and-needs', 'sakuna/reports-and-executive']);
 
 describe('page content', () => {
   it('has a page for every sub function', () => {

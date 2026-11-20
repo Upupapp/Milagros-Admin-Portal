@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError } from './api-client';
 import type { Page } from './residents-api';
 import type { ServiceDefinition } from './service-def';
+import type { ImportedInfo } from './imports-api';
 
 export type { ServiceDefinition };
 
@@ -33,6 +34,8 @@ export interface RequestRow {
   appeal_state: string | null;
   can_work: boolean;
   version: number;
+  /** Historical imports: what the file said, for a past record imported from a file (source Imported); null or absent otherwise. */
+  imported?: ImportedInfo | null;
 }
 
 /** A next step the server says this request can take, with whether this person may take it now. */

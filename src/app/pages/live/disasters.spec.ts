@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters } from '../../core/disasters-api';
-import { Disasters, day } from './disasters';
+import { Disasters, day, disasterViews } from './disasters';
 
 // Sakuna step 2 (Kim, 19 Nov 2026): the Disasters dashboard and one disaster's Overview. Sample data only.
 const person = (items: Record<string, string[]>, extra: Partial<Person> = {}): Person => ({
@@ -109,6 +109,37 @@ describe('Sakuna step 2: Disasters', () => {
     complete.click(); await new Promise((r) => setTimeout(r));
     expect(s.api.update).toHaveBeenLastCalledWith('d1', { expected_version: 2, state: 'completed' });
     expect(s.text()).toContain('Completed');
+  });
+
+  it('opens the Incidents tab on the reports linked to this disaster (Sakuna step 6)', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Reports & executive': ['View'], 'Incident reports': ['View'] }) });
+    const tab = Array.from(s.el().querySelectorAll<HTMLAnchorElement>('.btabs a')).find((a) => a.textContent?.includes('Incidents'))!;
+    expect(tab.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
+    expect(tab.textContent).toContain('3');
+    // Without a disaster id the tab is the plain list.
+    expect(disasterViews('', () => true).find((t) => t.label === 'Incidents')).toEqual({ label: 'Incidents', link: '/sakuna/incident-reports', count: null });
+  });
+
+  it('shows the Evacuee lists tab after Affected people to those who open Evacuee monitoring, Damage & needs or Reports & executive', () => {
+    const labels = (opens: string[]) => disasterViews('d1', (s) => opens.includes(s)).map((t) => t.label);
+    expect(labels(['damage-and-needs']).slice(0, 4)).toEqual(['Overview', 'Affected people', 'Evacuee lists', 'Centre teams']);
+    for (const sub of ['evacuee-monitoring', 'reports-and-executive']) expect(labels([sub])).toContain('Evacuee lists');
+    expect(labels(['incident-reports'])).not.toContain('Evacuee lists');
+    expect(disasterViews('d1', () => true).find((t) => t.label === 'Evacuee lists')).toEqual({ label: 'Evacuee lists', link: '/sakuna/disasters/d1/evacuee-lists', value: 'evacuee-lists' });
+  });
+
+  it('shows the evacuees on record from imported lists on the Overview, linked to the lists, only when there are some', async () => {
+    const one = item(disaster()); one.figures.evacuees_recorded = { families: 12, people: 1234 };
+    const s = await setup({ url: '/sakuna/disasters/d1', one });
+    expect(s.text()).toContain('Evacuees on record');
+    expect(s.el().querySelector('.recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('12 families · 1,234 people from imported lists');
+    expect(Array.from(s.el().querySelectorAll<HTMLAnchorElement>('.recorded a'))[0].getAttribute('href')).toBe('/sakuna/disasters/d1/evacuee-lists');
+    TestBed.resetTestingModule();
+    const none = item(disaster()); none.figures.evacuees_recorded = { families: 0, people: 0 };
+    expect((await setup({ url: '/sakuna/disasters/d1', one: none })).text()).not.toContain('Evacuees on record');
+    TestBed.resetTestingModule();
+    const hidden = item(disaster()); hidden.figures.evacuees_recorded = null;
+    expect((await setup({ url: '/sakuna/disasters/d1', one: hidden })).text()).not.toContain('Evacuees on record');
   });
 
   it('says what is missing when the person cannot see damage or incidents', async () => {

@@ -14,6 +14,7 @@ import { NotHere } from '../not-here';
 import { RequestHead, stepDone } from '../request-head';
 import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from '../request-requirements';
 import { ConfirmDialog } from './live-bits';
+import { ImportedRecord } from './imported-record';
 import { RequestChat } from '../request-chat';
 import { ActionDialog, DecisionValues, FieldErrors, decisionErrors } from '../action-dialog';
 import { DecisionContext, DecisionKind } from '../../core/action-remarks';
@@ -74,7 +75,7 @@ export function requestError(e: unknown): string {
 @Component({
   selector: 'app-live-request-page',
   host: { class: 'detail' },
-  imports: [Icon, NotHere, ConfirmDialog, RequestChat, ActionDialog, RequestHead, RequestRequirements, RouterLink],
+  imports: [Icon, NotHere, ConfirmDialog, RequestChat, ActionDialog, RequestHead, RequestRequirements, RouterLink, ImportedRecord],
   template: `
     @if (uncertain()) {
       <section class="note warn" role="alert"><strong>Request transition outcome needs review.</strong>
@@ -91,7 +92,7 @@ export function requestError(e: unknown): string {
     } @else {
       @let d = r()!;
       <app-request-head [back]="queueUrl()" [backLabel]="queueLabel()" [icon]="tabIcon()" [title]="d.type_name" [reference]="d.reference_no" [resident]="d.applicant_name" [barangay]="d.barangay"
-        [filed]="(d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter') + ' on ' + date(d.submitted_at)" [status]="d.status" [tone]="tone(d.status)" [switchedOff]="svc.isOff(d)" [updated]="changedKeys().has('status')" [notice]="notice()" />
+        [filed]="(d.source === 'Imported' ? 'before the app (imported from a file)' : d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter') + ' on ' + date(d.submitted_at)" [status]="d.status" [tone]="tone(d.status)" [switchedOff]="svc.isOff(d)" [updated]="changedKeys().has('status')" [notice]="notice()" />
       @if (svc.isOff(d)) { <p class="svc-off" role="note" style="padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate)">This service is switched off: it is no longer in the app and takes no new requests. This request carries on as usual.</p> }
 
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
@@ -109,12 +110,13 @@ export function requestError(e: unknown): string {
           @switch (panel()) {
             @case ('details') {
               <dl class="facts">
-                <div><dt>Resident</dt><dd>{{ d.applicant_name }}</dd></div>
+                <div><dt>Resident</dt><dd>{{ d.applicant_name }}@if (d.imported && !d.imported.linked) { <span class="muted"> · not linked to a resident yet</span> }</dd></div>
                 <div><dt>Barangay</dt><dd>{{ d.barangay }}</dd></div>
                 @if (d.request?.purpose && !purposeInAnswers()) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
                 <div><dt>Handled by</dt><dd>{{ d.handled_by === 'barangay' ? 'Barangay hall' : d.request?.office || 'Municipal office' }}</dd></div>
                 @for (a of d.answers; track a.key) { <div><dt>{{ a.label }}</dt><dd>{{ answer(a.value) }}</dd></div> }
               </dl>
+              @if (d.imported) { <app-imported-record [d]="d" (linked)="r.set($event)" /> }
               @if (d.rejection; as j) {
                 <div class="note warn"><b>Reason given to the resident:</b> {{ j.reason }}@if (j.guidance) { <br /><b>What they can do:</b> {{ j.guidance }} }</div>
               }

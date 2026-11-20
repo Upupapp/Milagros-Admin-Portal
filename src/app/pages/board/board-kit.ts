@@ -2,7 +2,7 @@ import { Component, input, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 /** One chip of a board's tab row: a link to another view, or a filter value on this one. */
-export interface BoardTab { label: string; count?: number | string | null; link?: string; value?: string }
+export interface BoardTab { label: string; count?: number | string | null; link?: string; value?: string; /** Query parameters the link carries. */ query?: Record<string, string> }
 
 /**
  * FE-01: the row of rounded chips under a board's banner ("Reports 79", "Command queue 39" or "All 9", "Pending
@@ -16,7 +16,7 @@ export interface BoardTab { label: string; count?: number | string | null; link?
     <nav class="btabs" [attr.aria-label]="label()">
       @for (t of tabs(); track t.label) {
         @if (t.link) {
-          <a [routerLink]="t.link" [class.on]="t.value !== undefined && t.value === selected()" [attr.aria-current]="t.value !== undefined && t.value === selected() ? 'page' : null">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</a>
+          <a [routerLink]="t.link" [queryParams]="t.query ?? null" [class.on]="t.value !== undefined && t.value === selected()" [attr.aria-current]="t.value !== undefined && t.value === selected() ? 'page' : null">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</a>
         } @else {
           <button type="button" [class.on]="t.value === selected()" [attr.aria-pressed]="t.value === selected()" (click)="selected.set(t.value ?? '')">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</button>
         }
