@@ -172,4 +172,26 @@ describe('record pages', () => {
     await t.go('/payments/transactions/PAY-3120'); // not in their access at all
     expect(t.router.url).toBe('/no-access');
   });
+
+  it('FE-39: a sample payout links to its resident and request only where those pages show sample data', async () => {
+    const t = await start('mswdo-head');
+    const data = TestBed.inject(PageData);
+    const col = pageFor('tulong', 'payouts')!.cols!.findIndex((c) => c.key === 'program');
+    const ids = data.rows('tulong', 'payouts').map((r) => String(r.cells[col]));
+    const opens = () => t.q<HTMLAnchorElement>('.facts ~ a.line').map((a) => a.getAttribute('href') ?? '');
+    // Local mode: the resident and request pages read the same sample data, so the links lead somewhere.
+    let linked = 0;
+    for (const id of ids) {
+      await t.go('/tulong/payouts/' + encodeURIComponent(id));
+      linked += opens().filter((h) => h.startsWith('/residents/resident/') || h.startsWith('/requests/')).length;
+    }
+    expect(linked).toBeGreaterThan(0);
+    // API build: those pages read the server, which has none of these sample records ("That resident is not here").
+    Object.defineProperty(t.access, 'mode', { value: 'api' });
+    for (const id of ids) {
+      await t.go('/tulong/payouts/' + encodeURIComponent(id));
+      expect(t.q('.banner h1').length, id).toBe(1);
+      expect(opens().filter((h) => h.startsWith('/residents/resident/') || h.startsWith('/requests/')), id).toEqual([]);
+    }
+  });
 });

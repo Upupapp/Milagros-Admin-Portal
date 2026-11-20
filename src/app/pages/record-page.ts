@@ -123,12 +123,15 @@ export class RecordPage {
     const steps = spec.steps(status, g).map((s) => ({ ...s, allowed: can(me, tab, item, s.action) }));
 
     const related: { label: string; sub: string; path: (string | number)[]; query?: Record<string, string> }[] = [];
-    const who = spec.resident ? this.residents.forResidents().find((x) => x.name === spec.resident!(g)) : undefined;
+    // FE-39: in an API build the resident and request pages read the server, which has none of these sample records, so a
+    // sample record (a page under <app-sample-notice>) links to neither: "That resident is not here" is a dead end.
+    const sampleOnly = this.access.mode === 'api';
+    const who = spec.resident && !sampleOnly ? this.residents.forResidents().find((x) => x.name === spec.resident!(g)) : undefined;
     if (who) related.push({ label: who.name, sub: 'Resident · Brgy. ' + who.barangay + ' · ' + who.status, path: ['/residents/resident', who.id] });
     // A payment belongs to the request it paid for: a walk-in's by its reference, a sample one by the sample list.
     const paidFor = key === 'payments/transactions' ? (this.requests.all().find((x) => x.payment.reference === id)?.id ?? Object.keys(SAMPLE_PAYMENT).find((k) => SAMPLE_PAYMENT[k] === id)) : undefined;
     const req = paidFor ? (['dokyu', paidFor] as [string, string]) : spec.request?.(g);
-    if (req && canOpenSub(me, req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong'])) {
+    if (req && !sampleOnly && canOpenSub(me, req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong'])) {
       const qp = pageFor(req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong'])!;
       const ref = qp.cols!.findIndex((c) => c.key === 'ref');
       if (this.data.rows(req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong']).some((x) => String(x.cells[ref]) === req[1])) related.push({ label: req[1], sub: 'The full request, with its requirements and history', path: ['/requests', req[0], req[1]] });
