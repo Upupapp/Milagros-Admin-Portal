@@ -99,7 +99,8 @@ LGU) and add, using only the actions those sub functions already define:
 As everywhere else, the head decides and the staff do the work up to the decision: the staff role leaves out Close,
 Publish, Approve advisory, Send advisory, Publish and Revoke coordination contacts, Share centre profiles and Approve
 centre readiness (`DECIDING` in `roles.ts`). Centre configuration, Relief & logistics, Damage & needs, Barangay
-preparedness and Reports & executive are not added: nothing in the code names them as the MDRRMO's own work.
+preparedness and Reports & executive are not added: nothing in the code names them as the MDRRMO's own work. (Since then
+the head gained Reports & executive, 19 Nov 2026, and Damage & needs, 21 Nov 2026; see below.)
 
 **Evacuee roster (owner, 18 Nov 2026, FE-29): "MDRRMO may print the evacuee roster."** Both MDRRMO roles also open
 Sakuna › Evacuee monitoring with **View, View evacuee needs and Export reports** (`MDRRMO_EVACUEE_ROSTER` in
@@ -136,6 +137,31 @@ of that office there.
 
 In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LGU) hold these two roles.
 
+## Owner rulings of 21 November 2026: the MDRRMO's damage figures and hotlines
+
+1. **The MDRRMO head gets Sakuna › Damage & needs.** The Local Disaster Risk Reduction and Management Officer (`mdrrmo`)
+   opens Damage & needs with **View, Validate assessment, Consolidate assessments and Export reports**
+   (`MDRRMO_HEAD_DAMAGE` in `roles.ts`, a `headLines` line). No Edit assessment or Submit assessment: filling in an
+   assessment is field work. MDRRMO staff get none of it. Before this, the head's SitReps said damage and affected people
+   were "Not available" (in the PDF too), a disaster had no Affected people tab for the head and the disaster cards showed
+   "–" for families affected. The server also reads damage assessments only for the offices assigned to the person
+   (`damage-office-access`), and an assessment is filed under whichever office its author was assigned (the Super Admin
+   picks any), so the backend gives holders of the head role every office there: the head consolidates the
+   municipality's assessments. That is the one office assignment that is not the role's own office only; nobody else's
+   changes. A Super Admin can still narrow it under Access control › Permissions › Office assignments. Consolidate assessments also lets
+   the head see the named farmers and fisherfolk on a disaster's Affected people page, as every municipal holder of it does.
+2. **Every MDRRMO person can edit the hotlines.** "All of the mdrrmo should be able to edit the hotlines." The MDRRMO roles
+   already held the Coordination directory actions (head and staff: Edit, Verify and Report contact availability; the
+   head alone also Publish and Revoke), but the server lists and changes contacts only inside a directory scope, which
+   only a Super Admin assigned, so nobody in the MDRRMO could edit them. The backend now gives every holder of the
+   `mdrrmo` and `mdrrmo-staff` roles a whole-LGU directory scope with the role (once for those who already hold it, and
+   whenever the role is given). A scope a Super Admin already set for the person is kept as it is, never replaced.
+   Publishing and revoking a contact stay the head's. Anyone else given the Coordination directory actions still needs a
+   Super Admin to assign a scope, and the Hotlines and Coordination directory pages say so.
+
+In the sample-data build the sample MDRRMO Head holds Damage & needs too; MDRRMO Staff 1 does not. That build's Hotlines
+page has no directory scope; both MDRRMO people already edit it there (any action beyond View on Hotlines).
+
 ## Request chat (FE-12)
 
 Request chat adds no action to any role. A role that works a Dokyu or Tulong item (Process, Approve or Release) answers
@@ -156,8 +182,9 @@ Which office gets what is for the owner and the LGU to decide (PENDING.md item 1
 
 - **The MDRRMO does not open "all of Sakuna".** With the proposal above, the MDRRMO head and staff open Incident
   reports, Hotlines, Evacuation centres, Advisories & alerts, Command & response, the Coordination directory, Centre
-  profiles and Centre readiness, and (owner, 18 Nov 2026) Evacuee monitoring to read and print the roster. Relief &
-  logistics, Damage & needs, Reports & executive, Barangay preparedness and Centre configuration are not in it.
+  profiles and Centre readiness, and (owner, 18 Nov 2026) Evacuee monitoring to read and print the roster. The head also
+  opens Reports & executive (19 Nov 2026) and Damage & needs (21 Nov 2026). Relief & logistics, Barangay preparedness and
+  Centre configuration are not in it, nor Damage & needs and Reports & executive for the staff.
 - **Command & response in API builds.** The backend's list decides there. Until it re-vendors `roles.ts` with the
   proposal, only the Super Admin has Command & response, unless someone is given it under Access control › Permissions.
 - In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and

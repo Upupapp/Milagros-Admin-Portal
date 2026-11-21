@@ -181,7 +181,29 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.hrefs().filter((h) => h!.startsWith('/sakuna/hotlines/verify/'))).toEqual([]);
   });
 
-  it('FE-40: directory actions but no directory scope (as the MDRRMO roles have) sees the live list read-only, never "No public contact yet", and no Add contact', async () => {
+  it('owner, 21 Nov 2026: MDRRMO staff with the whole-LGU directory scope the backend now gives them edit and add contacts, but do not publish', async () => {
+    const now = Date.now();
+    const data = { name: 'TEST staff desk', organization: 'Synthetic MDRRMO', group: 'MDRRMO', office_id: 'o1', barangay_ids: [], event_ids: [], centre_ids: [], phone: '0917 000 0000', website: null, visibility: 'public', public_location: null, private_location: '', public_source_label: 'Synthetic source', source_evidence: 'x', source_checked_at: iso(now - HOUR), source_expires_at: iso(now + 24 * HOUR), fallback: 'Call 911', private_note: '' };
+    const contact = { id: 'c9', version: 2, created_at: iso(now), updated_at: iso(now), verification_current: true, publication_current: false, server_time: iso(now),
+      state: { data, content_revision: 1, verification: null, publication: null, revoked_at: null, revoked_reason: null, availability: { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null } } };
+    const actions = ['View', 'Edit coordination contacts', 'Verify coordination contacts', 'Report contact availability', 'View coordination private', 'View coordination audit'];
+    const t = await open('/sakuna/hotlines', (c) => {
+      if (c.path === '/staff/coordination-context') return { status: 200, body: { person_id: 'mdrrmo1', super_admin: false, scope: { lgu: true, office_ids: [], barangay_ids: [], event_ids: [], centre_ids: [] }, actions, centre_authority: 'unavailable', server_time: iso(now) } };
+      if (c.path === '/staff/coordination-contacts') return { status: 200, body: { items: [contact], next_cursor: null, server_time: iso(now) } };
+      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [] } };
+      if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
+      return undefined;
+    });
+    await t.settle(() => [...t.body.querySelectorAll('.list .hcard')].some((x) => x.textContent!.includes('TEST staff desk')));
+    expect(t.text()).toContain('Add contact');
+    expect(t.text()).not.toContain('need a directory scope');
+    expect(t.hrefs()).toContain('/sakuna/hotlines/verify/new');
+    expect(t.hrefs()).toContain('/sakuna/hotlines/verify/c9');
+    // Publishing stays the head's: no Shown in app switch for the staff.
+    expect(t.body.querySelector('.list input[role=switch]')).toBeNull();
+  });
+
+  it('FE-40: directory actions but no directory scope (as the MDRRMO roles had before 21 Nov 2026) sees the live list read-only, never "No public contact yet", and no Add contact', async () => {
     const now = Date.now();
     const pub = (id: string, name: string) => ({ id, version: 1, content_revision: 1, name, organization: 'Synthetic MDRRMO', group: 'MDRRMO', jurisdiction: [], phone: '+639171234567', website: null, public_location: null,
       public_source_label: 'Synthetic source', verification_statement: 'x', checked_at: iso(now - HOUR), verification_expires_at: iso(now + HOUR), fallback: 'Call 911',

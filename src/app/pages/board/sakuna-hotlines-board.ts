@@ -222,7 +222,8 @@ export class SakunaHotlinesBoard {
   /** True when the staff list is refused (no Coordination directory access): the board shows the public list read-only. */
   protected readonly publicOnly = signal(false);
   /**
-   * FE-40: Coordination directory actions but no directory scope (the MDRRMO roles until a Super Admin assigns one):
+   * FE-40: Coordination directory actions but no directory scope (since 21 Nov 2026 the MDRRMO roles come with one; anyone
+   * else given the actions waits for a Super Admin to assign one):
    * the staff list comes back empty, so the board shows the public list read-only instead of "No public contact yet".
    */
   protected readonly noScope = computed(() => noDirectoryScope(this.context()));

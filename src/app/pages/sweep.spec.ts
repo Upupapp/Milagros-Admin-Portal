@@ -380,8 +380,11 @@ describe('roles by office and position (G34)', () => {
     const head = roleByKey('mdrrmo')!.grant['sakuna'], staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
     const opens = ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'evacuee-monitoring', 'coordination-directory', 'centre-profiles', 'centre-readiness'];
     // Owner, 19 Nov 2026 (Sakuna step 2): the head also reads Reports & executive, to manage disasters; the staff do not.
-    expect(head.subs).toEqual([...opens.slice(0, 6), 'reports-and-executive', ...opens.slice(6)]);
+    // Owner, 21 Nov 2026: the head also opens Damage & needs; the staff do not.
+    expect(head.subs).toEqual([...opens.slice(0, 6), 'damage-and-needs', 'reports-and-executive', ...opens.slice(6)]);
     expect(staff.subs).toEqual(opens);
+    expect(head.items['Damage & needs']).toEqual(['View', 'Validate assessment', 'Consolidate assessments', 'Export reports']);
+    expect(staff.items['Damage & needs']).toBeUndefined();
     // Historical imports (Kim, 20 Nov 2026): the head also imports past Sakuna records.
     expect(head.items['Reports & executive']).toEqual(['View', 'Manage disasters', 'Import records']);
     expect(staff.items['Reports & executive']).toBeUndefined();

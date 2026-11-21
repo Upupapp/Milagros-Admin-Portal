@@ -91,7 +91,9 @@ roles only the two MDRRMO roles grant actions on Sakuna › Command & response (
 item 13); anyone else needs them given under Permissions. `roles.ts`
 gives the MDRRMO roles it (proposed 17 Nov 2026, approved by the owner, 19 Nov 2026), with the Coordination
 directory, Centre profiles, Centre readiness, the advisory actions and the Evacuee monitoring roster view and print
-(`docs/ROLES.md`); the backend vendors `roles.ts` and applies it (BE-14, BE-22). See PENDING.md item 13. Which office gets what is an owner and LGU decision.
+(`docs/ROLES.md`); the backend vendors `roles.ts` and applies it (BE-14, BE-22). Owner, 21 Nov 2026: the MDRRMO head also
+opens Damage & needs (View, Validate assessment, Consolidate assessments, Export reports), and the backend gives every
+MDRRMO role holder a whole-LGU Coordination directory scope with the role, never replacing one a Super Admin set. See PENDING.md item 13. Which office gets what is an owner and LGU decision.
 
 ## Request chat (FE-12, owner decisions of 12 November 2026)
 

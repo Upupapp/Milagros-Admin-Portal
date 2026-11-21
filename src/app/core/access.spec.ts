@@ -74,6 +74,19 @@ describe('access model', () => {
     expect(can(staff, 'sakuna', 'Advisories & alerts', 'Edit advisory')).toBe(true);
   });
 
+  it('owner, 21 Nov 2026: the MDRRMO head reads, validates, consolidates and exports damage assessments; the staff do not, and nobody in the MDRRMO edits or submits one', () => {
+    const head = by('mdrrmo-head'), staff = by('mdrrmo1');
+    expect(canOpenSub(head, 'sakuna', 'damage-and-needs')).toBe(true);
+    for (const a of ['View', 'Validate assessment', 'Consolidate assessments', 'Export reports']) expect(can(head, 'sakuna', 'Damage & needs', a), a).toBe(true);
+    for (const a of ['Edit assessment', 'Submit assessment']) expect(can(head, 'sakuna', 'Damage & needs', a), a).toBe(false);
+    expect(canOpenSub(staff, 'sakuna', 'damage-and-needs')).toBe(false);
+    expect(can(staff, 'sakuna', 'Damage & needs', 'View')).toBe(false);
+    expect(roleByKey('mdrrmo')!.grant['sakuna'].items['Damage & needs']).toEqual(['View', 'Validate assessment', 'Consolidate assessments', 'Export reports']);
+    expect(roleByKey('mdrrmo-staff')!.grant['sakuna'].items['Damage & needs']).toBeUndefined();
+    // No other role gains it.
+    for (const r of ['mayor', 'administrator', 'mswdo', 'engineer', 'health']) expect(roleByKey(r)!.grant['sakuna']?.items['Damage & needs']?.filter((a) => a !== 'View') ?? [], r).toEqual([]);
+  });
+
   it('FE-26 (owner, 18 Nov 2026): the MIO, head and staff, replies to and closes problem reports; MSWDO staff approve for now', () => {
     for (const key of ['information', 'information-staff']) {
       const g = roleByKey(key)!.grant['support'];
