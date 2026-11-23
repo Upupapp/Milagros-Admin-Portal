@@ -1,6 +1,6 @@
 import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
-import { AccessService, apiHidden, can, canManageChats, canOpenChats, canOpenSub } from './access';
+import { AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
 import { TABS, tabByKey } from './nav';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, visibleTabs } from './sakuna-groups';
 
@@ -24,6 +24,12 @@ export const guestGuard: CanActivateFn = async () => {
 export const apiMode: CanMatchFn = () => inject(AccessService).mode === 'api';
 /** Historical exercise screens are available only through an explicit local-mode build. */
 export const localMode: CanMatchFn = () => inject(AccessService).mode === 'local';
+/**
+ * A page that only has a sample version (owner, 23 Nov 2026: an API build never passes sample data off as live). In an
+ * API build its address goes to Not found, as a sub function in API_HIDDEN_SUBS does; the sample-data build opens it.
+ * Links to it are not shown in API builds (`sample-notice.spec.ts` lists these pages).
+ */
+export const sampleOnly: CanActivateFn = () => (inject(AccessService).mode === 'api' ? inject(Router).createUrlTree(['/not-found']) : true);
 
 /** DOKYU-TWO-SERVICES (Kim, answer 4): only the Super Admin may add a Dokyu service, even by typed address. */
 export const dokyuAdminGuard: CanActivateFn = () => {
@@ -51,8 +57,10 @@ export const subGuard: CanActivateFn = (route) => {
   const sub = route.paramMap.get('sub') ?? (route.data['sub'] as string);
   const known = tabByKey(tab)?.subs.some((s) => s.slug === sub)
     || (access.mode === 'api' && tab === 'sakuna' && ['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(sub));
-  // A sub function an API build does not show (API_HIDDEN_SUBS) is not there at all, for everyone.
-  if (!known || (access.mode === 'api' && apiHidden(tab, sub))) return router.createUrlTree(['/not-found']);
+  // A sub function an API build does not show (API_HIDDEN_SUBS) is not there at all, for everyone; nor is the sub
+  // function's own page when only that page is hidden (API_HIDDEN_PAGES: the route is `:tab/:sub`).
+  const ownPage = route.paramMap.has('sub') && !route.paramMap.has('id');
+  if (!known || (access.mode === 'api' && (apiHidden(tab, sub) || (ownPage && apiHiddenPage(tab, sub))))) return router.createUrlTree(['/not-found']);
   if (!canOpenSub(access.current(), tab, sub)) return router.createUrlTree(['/no-access']);
   // QA-04 L7: a page that only does one action (data.action on data.item, API builds) needs it, even by typed address.
   const action = route.data['action'] as string | undefined, item = route.data['item'] as string | undefined;

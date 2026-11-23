@@ -264,8 +264,11 @@ describe('access from the server (API mode)', () => {
     expect(router.url).toBe('/dashboard/my-work-queue');
     const body = harness.routeNativeElement!.ownerDocument.body;
     expect(Array.from(body.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim())).toEqual(['Dashboard', 'Residents', 'Dokyu', 'Tulong']);
-    await harness.navigateByUrl('/tulong/payouts');
+    await harness.navigateByUrl('/tulong/programs');
     expect(router.url).toBe('/no-access');
+    // Owner, 23 Nov 2026: Payouts has no server page yet, so an API build does not have it at all (API_HIDDEN_SUBS).
+    await harness.navigateByUrl('/tulong/payouts');
+    expect(router.url).toBe('/not-found');
     await harness.navigateByUrl('/access/permissions');
     expect(router.url).toBe('/no-access');
   });

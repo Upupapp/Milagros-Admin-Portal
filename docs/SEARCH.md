@@ -9,8 +9,8 @@ suggests as you type.
 | Kind | What |
 |---|---|
 | Pages | Every sub function, with its tab, cluster and description |
-| Things to do | Each page's main action, such as "Invite an admin" or "New event" |
-| Records | Every row and card on every page, including session edits and extra form fields |
+| Things to do | Each page's main action, such as "Invite an admin" or "New event" (sample-data build only) |
+| Records | Every row and card on every page, including session edits and extra form fields (sample-data build only) |
 | Services and programs | The Dokyu services, Tulong programs and ID types the person can view |
 | People | Admin users, if the person can open Access control |
 | Barangays | The person's barangays; choosing one filters the whole portal to it |
@@ -29,4 +29,8 @@ suggests as you type.
 
 Ctrl+K or Cmd+K focuses the search box. Arrow keys move through suggestions. Recent searches are kept in the browser.
 
-Search runs in the browser over sample data. With a backend, the same access rules must be applied on the server.
+Search runs in the browser. In the sample-data build it covers everything above. An API build never passes sample
+data off as live (owner, 23 Nov 2026), so it indexes only what is live: pages (not the ones an API build hides,
+`API_HIDDEN_SUBS` and `API_HIDDEN_PAGES` in `core/access.ts`), the services and programs a grant names, the server's admin
+users and the barangays. It has no records and no "Things to do" (their names come from the sample pages), and the
+results page shows no sample notice. Searching the server's records needs a server search, which does not exist yet.

@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { AccessService, can, canOpenSub } from './access';
+import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
 import { BARANGAYS } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
 import { idTypeByShort } from './id-types';
@@ -29,19 +29,26 @@ export class SearchService {
   private readonly recents = signal<Record<string, string[]>>(loadRecent());
   readonly recent = computed(() => this.recents()[this.access.current().id] ?? []);
 
-  /** Every findable thing, for this person only. Rebuilt when their access or the data changes. */
+  /**
+   * Every findable thing, for this person only. Rebuilt when their access or the data changes. An API build indexes only
+   * what is live (owner, 23 Nov 2026: sample data is never passed off as live): pages, the services and programs a grant
+   * names, the server's admin users and the barangays. The portal's sample rows, cards and page actions are the
+   * sample-data build's only; the server has no search across records yet.
+   */
   private readonly entries = computed<Entry[]>(() => {
     const me = this.access.current();
+    const api = this.access.mode === 'api';
     const out: Entry[] = [];
     const firstOpen = (t: Tab) => t.subs.find((s) => canOpenSub(me, t.key, s.slug));
 
     for (const t of TABS) {
       for (const s of t.subs) {
-        if (!canOpenSub(me, t.key, s.slug)) continue;
+        if (!canOpenSub(me, t.key, s.slug) || (api && apiHiddenPage(t.key, s.slug))) continue;
         const p = pageFor(t.key, s.slug);
         const where = t.cluster + ' › ' + t.label;
         const link = ['/', t.key, s.slug];
         out.push({ type: 'page', title: s.label, subtitle: where, text: [t.label, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '), icon: t.icon, link });
+        if (api) continue;
 
         const writes = me.superAdmin || Object.values(me.tabs[t.key]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
         const action = EXTRA_ACTIONS[t.key + '/' + s.slug] ?? p?.action;
@@ -79,6 +86,8 @@ export class SearchService {
             if (!can(me, t.key, item, 'View')) continue;
             // The Resident ID is a list of its own; a wallet ID type has its own page.
             const idType = t.key === 'digital-id' ? idTypeByShort(item) : undefined;
+            // An ID type's own page is a sample page, which an API build does not show.
+            if (api && idType) continue;
             const to = idType ? { link: ['/digital-id/wallet', idType.key] } : item === 'Milagros Resident ID' ? { link: ['/digital-id/resident-ids'] } : { link: ['/', t.key, home.slug], params: { q: item } };
             if (item === 'Milagros Resident ID' && !canOpenSub(me, 'digital-id', 'resident-ids')) continue;
             out.push({ type: 'service', title: item, subtitle: t.label + ' · ' + g.group, text: t.label + ' ' + g.group, icon: t.icon, ...to });

@@ -192,7 +192,7 @@ export class LiveDashboard {
       tile('Waiting for verification', [c('residents', 'pending_verification')], (cs) => oldest(cs[0]), this.link('residents', 'verification-queue'), 'Open verification queue'),
       tile('Open requests', [c('dokyu', 'open')], (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '), this.link('dokyu', 'request-queue'), 'Open request queue'),
       tile('Open applications', [c('tulong', 'open')], (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '), this.link('tulong', 'applications'), 'Open applications'),
-      tile('Mark to Release', [dm, tm], () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '), dm ? this.link('dokyu', 'release-and-pickup') : this.link('tulong', 'payouts'), dm ? 'Open Release & pickup' : 'Open Payouts'),
+      tile('Mark to Release', [dm, tm], () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '), dm ? this.link('dokyu', 'release-and-pickup') : this.link('tulong', 'payouts') ?? this.link('tulong', 'applications'), dm ? 'Open Release & pickup' : this.link('tulong', 'payouts') ? 'Open Payouts' : 'Open applications'),
       tile('Active incidents', [cmd, leg], () => ['Now', cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' from the older app' : ''].filter(Boolean).join(' · '), this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'), 'Open incident reports'),
     ].filter((k): k is NonNullable<typeof k> => !!k);
   });

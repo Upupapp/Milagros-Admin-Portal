@@ -193,13 +193,31 @@ export function itemsOf(tab: Tab): string[] {
 /**
  * Sub functions an API build does not show, although the server may still list and grant them (FE-21, QA-03 H3; a
  * lead decision of 17 Nov 2026, reversible). App content › App text & labels: the app never reads the texts, so an
- * edit there would change nothing residents see. Hidden from the sidebar, search, links and typed addresses (which
- * go to Not found) until it works end to end. The sub function stays in `nav.ts` and the roles, and the sample-data
- * build keeps its sample page.
+ * edit there would change nothing residents see. Owner, 23 Nov 2026: an API build never passes sample data off as
+ * live, so the sub functions with no server page yet are not shown either (their page was the generic sample list):
+ * Dashboard › Reports & exports, Digital ID › Government ID wallet, QR scan log and ID card templates, Tulong ›
+ * Payouts, Payments › Payment methods and Reconciliation, and Access control › Scopes. Hidden from the sidebar,
+ * search, links and typed addresses (which go to Not found) until each works end to end. The sub functions stay in
+ * `nav.ts` and the roles, and the sample-data build keeps its sample pages.
  */
-export const API_HIDDEN_SUBS: Readonly<Record<string, readonly string[]>> = { 'app-content': ['app-text-and-labels'] };
+export const API_HIDDEN_SUBS: Readonly<Record<string, readonly string[]>> = {
+  dashboard: ['reports-and-exports'],
+  'digital-id': ['government-id-wallet', 'qr-scan-log', 'id-card-templates'],
+  tulong: ['payouts'],
+  payments: ['payment-methods', 'reconciliation'],
+  'app-content': ['app-text-and-labels'],
+  access: ['scopes'],
+};
 export const apiHidden = (tabKey: string, slug: string) => API_HIDDEN_SUBS[tabKey]?.includes(slug) ?? false;
 const WITHHELD = Object.entries(API_HIDDEN_SUBS).flatMap(([tab, subs]) => subs.map((s) => tab + '/' + s));
+/**
+ * Sub functions whose own page an API build does not show, while the grant still opens live pages under it (owner,
+ * 23 Nov 2026). Access control › Audit log: its list is the portal's sample admin activity, but the same grant opens
+ * the live contact history of the Coordination directory (`/access/audit-log/operational`), reached from that
+ * directory. Not in the sidebar or search; `/access/audit-log` itself goes to Not found.
+ */
+export const API_HIDDEN_PAGES: Readonly<Record<string, readonly string[]>> = { access: ['audit-log'] };
+export const apiHiddenPage = (tabKey: string, slug: string) => apiHidden(tabKey, slug) || (API_HIDDEN_PAGES[tabKey]?.includes(slug) ?? false);
 
 /** One sidebar entry of `GET /staff/me`: a tab the server lets the person open, with the subs it allows. */
 export interface SidebarTab {
@@ -248,8 +266,8 @@ export function personFromServer(me: StaffMe): Person {
 
 /** The portal's tabs (icons, routes) for the sidebar entries the server sent, in the portal's order. */
 export function tabsFromSidebar(sidebar: SidebarTab[]): Tab[] {
-  const keys = new Set(sidebar.filter((t) => t.subs.some((s) => !apiHidden(t.key, s.slug))).map((t) => t.key));
-  return TABS.filter((t) => keys.has(t.key)).map((tab) => (API_HIDDEN_SUBS[tab.key] ? { ...tab, subs: tab.subs.filter((s) => !apiHidden(tab.key, s.slug)) } : tab)).map(t=>{
+  const keys = new Set(sidebar.filter((t) => t.subs.some((s) => !apiHiddenPage(t.key, s.slug))).map((t) => t.key));
+  return TABS.filter((t) => keys.has(t.key)).map((tab) => (API_HIDDEN_SUBS[tab.key] || API_HIDDEN_PAGES[tab.key] ? { ...tab, subs: tab.subs.filter((s) => !apiHiddenPage(tab.key, s.slug)) } : tab)).map(t=>{
     const extra=t.key==='sakuna'?(sidebar.find(s=>s.key===t.key)?.subs.filter(s=>['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(s.slug)&&!t.subs.some(old=>old.slug===s.slug)).map(s=>({...s,label:s.label.replace(/^Synthetic /,'Sample ')}))??[]):[];
     return extra.length?{...t,subs:[...t.subs,...extra]}:t;
   });

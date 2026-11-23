@@ -58,7 +58,8 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     const { harness, body } = await start('sa');
     await harness.navigateByUrl('/tulong/applications');
     harness.detectChanges();
-    expect(side(body)).toEqual(['Overview', 'Applications', 'Programs', 'Windows & eligibility', 'Payouts']);
+    // Payouts has no server page yet, so an API build does not list it (API_HIDDEN_SUBS, owner 23 Nov 2026).
+    expect(side(body)).toEqual(['Overview', 'Applications', 'Programs', 'Windows & eligibility']);
     expect(header(body, 'Tulong')?.getAttribute('href')).toBe('/tulong/overview');
     expect(header(body, 'Sakuna')?.getAttribute('href')).toBe('/sakuna/overview');
     expect(header(body, 'Dashboard')?.getAttribute('href')).toBe('/dashboard/overview');

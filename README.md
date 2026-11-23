@@ -6,11 +6,12 @@ the mobile app (`Upupapp/Milagros-Mobile`), and decides which staff member can o
 Angular 22. There are two kinds of build:
 
 - **API builds** (`npm start`, `npm run build`: the `consolidated` configuration). Sign-in, access and most pages'
-  records come from the backend (`Upupapp/Milagros-Backend`). The pages with no server version yet still open
-  their sample version and say so with a "Sample data, not live LGU records" notice; [PENDING.md](PENDING.md)
-  item 1 lists them.
+  records come from the backend (`Upupapp/Milagros-Backend`). An API build never passes sample data off as live
+  (owner, 23 Nov 2026): the pages with no server version yet are not shown there at all (not in the sidebar, search
+  or any link; their addresses go to Not found). [PENDING.md](PENDING.md) item 1 lists them.
 - **The sample-data build** (`production` and `development` configurations, `npm run start:local`). No backend:
-  everything is sample data held in `src/app/core/` and saved in the browser. This is what the Netlify site serves.
+  everything is sample data held in `src/app/core/` and saved in the browser. The Netlify site served it until
+  19 Nov 2026; it now serves the API build (PENDING.md item 2).
 
 Barangays, office heads, office hours, and the service, program and ID names are real; the rest is sample data.
 
@@ -88,8 +89,9 @@ Node 24 (`.nvmrc`).
   Since 23 Nov 2026 a Sakuna incident report has the same chat on its Chat screen in Command & response
   (`/sakuna/command-and-response/chat/:id`, API builds only), and the inbox lists it.
 - `pages/live/` holds the API-build pages. In `app.routes.ts` each comes before its sample page with
-  `canMatch: [apiMode]`; an address with no live page falls through to the sample one, which then shows
-  `<app-sample-notice>` (`pages/sample-notice.ts`) in an API build.
+  `canMatch: [apiMode]`; an address with no live page falls through to the sample one, which an API build does not
+  open: `sampleOnly` (`core/guards.ts`) sends it to Not found, and `API_HIDDEN_SUBS` / `API_HIDDEN_PAGES`
+  (`core/access.ts`) keep it out of the sidebar, search and links.
 
 **Try the access model:** sign in as any demo staff member (API mode) or sample account (local mode), or sign in as the Super Admin and use "View the portal as" in the top bar. The
 sidebar, its sub functions, the table rows and the buttons all change to what that person was given.
@@ -98,24 +100,24 @@ Edit a person under Access control › Permissions and switch to them to see the
 ## Deploying
 
 Live at https://milagros-admin.netlify.app. The site is **not** linked to GitHub, so a push does not deploy.
-What it serves is the **sample-data build**, uploaded by hand (last on 2026-11-08, see PENDING.md item 2):
+Since 19 Nov 2026 it serves the **API build**, uploaded by hand (the deploys of 56c38d5, e426e25 and 22aad34, see
+PENDING.md item 2); until then it served the sample-data build (last on 2026-11-08):
 
 ```sh
-npx ng build --configuration production
+npm run build    # the API build; for the sample-data demo: npx ng build --configuration production
 npx netlify-cli deploy --prod --no-build --dir dist/milagros-admin-portal/browser
 ```
 
-This uploads the local build and uses no build minutes. Note that `npm run build` does **not** make that build:
-it makes the `consolidated` API build. If the repo is ever linked, Netlify would run `npm run build` on a push to
-`main`, so the site would become the API build. Netlify bills build minutes, so `netlify.toml`: runs only
+This uploads the local build and uses no build minutes. If the repo is ever linked, Netlify would run
+`npm run build` on a push to `main`, which makes the same API build. Netlify bills build minutes, so `netlify.toml`: runs only
 `npm run build`; cancels deploy previews and branch deploys; skips a build when only documentation changed
 (`scripts/netlify-ignore.mjs`, which builds whenever it is unsure); and caches the hashed files for good while
 keeping `index.html` fresh.
 
 An API build served from the site would call `/api/v1` on its own site; `netlify.toml` forwards `/api/*` to the
 staging backend (`milagros-api.staging.lguids.com.ph`), so the browser never makes a cross-origin call. Staging
-signs staff in with Firebase: only accounts created there work, not the local demo logins. The forwarding is
-configured (783267e) but not in use while the site serves the sample-data build.
+signs staff in with Firebase: only accounts created there work, not the local demo logins. The forwarding
+(783267e) is in use since the site serves the API build.
 
 There is no CI. `scripts/hooks/pre-push` is the gate.
 

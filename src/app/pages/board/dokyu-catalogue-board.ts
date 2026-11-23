@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
+import { switchedOff } from '../../core/dokyu-scope';
 import { tabByKey } from '../../core/nav';
 import { CatalogItem, ServiceRow, ServicesApi, isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
@@ -33,7 +33,8 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
  * with what residents see from the public catalogue (`GET /catalog`) and, for someone with the Request queue, each
  * service's open requests (`GET /staff/requests?status=open&item=…`, the server's total). Pausing and resuming ask
  * first and send the version read; every other change (edit, publish, switch off or back on, copy) stays on the
- * service's own page, which the panel opens. Only the Super Admin adds a Dokyu service (dokyuAdminGuard).
+ * service's own page, which the panel opens. There is no Add a service here: the service builder has no server version
+ * yet, so an API build does not show it (owner, 23 Nov 2026; PENDING.md items 1 and 10).
  */
 @Component({
   selector: 'app-dokyu-catalogue-board',
@@ -41,7 +42,6 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
   template: `
     <app-page-frame [tab]="tab" active="services-catalogue" title="Services catalogue" [board]="true" [live]="true" icon="layout" [figures]="figures()"
       desc="The documents residents can request in the app. Pausing a service stops new requests right away; requests already sent keep moving.">
-      @if (isAdmin()) { <a inBanner class="btn light" routerLink="/dokyu/add-service"><app-icon name="plus" [size]="16" />Add a service</a> }
     </app-page-frame>
     @if (groups().length > 1) { <app-board-tabs label="Filter by office group" [tabs]="groups()" [(selected)]="group" /> }
     @if (notice()) { <p class="bnote ok" role="status">{{ notice() }}</p> }
@@ -147,7 +147,6 @@ export class DokyuCatalogueBoard {
   protected readonly tab = tabByKey('dokyu')!;
   protected readonly statuses = STATUSES;
   protected readonly moves = MOVES;
-  protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
   protected readonly items = signal<Row[]>([]);
   private readonly catalogue = signal<Public[]>([]);
   protected readonly loading = signal(false);

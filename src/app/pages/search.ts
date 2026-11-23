@@ -6,20 +6,18 @@ import { AccessService } from '../core/access';
 import { Hit, ResultType, highlight } from '../core/search';
 import { SearchService, TYPE_LABEL, TYPE_ORDER } from '../core/search-service';
 import { Icon } from '../core/ui';
-import { SampleNotice } from './sample-notice';
 
 /** The full results: grouped by kind, filterable, highlighted, and only what the person can open. */
 @Component({
   selector: 'app-search',
-  imports: [RouterLink, Icon, SampleNotice],
+  imports: [RouterLink, Icon],
   template: `
-    <app-sample-notice detail="Search looks through the portal's sample records, not the server's." />
     <section class="card stack rise" style="gap: var(--s-3)">
       <h1 style="font-size: var(--fs-xl); font-weight: 600">Search</h1>
       <form class="big" role="search" (submit)="$event.preventDefault(); go(box.value)">
         <label class="sr-only" for="big">Search the portal</label>
         <app-icon name="search" />
-        <input #box id="big" type="search" [value]="q()" (input)="go(box.value)" placeholder="A name, a reference like DOK-1188, a barangay, a service, a page" autocomplete="off" />
+        <input #box id="big" type="search" [value]="q()" (input)="go(box.value)" [placeholder]="api ? 'A page, a service or program, a person, a barangay' : 'A name, a reference like DOK-1188, a barangay, a service, a page'" autocomplete="off" />
       </form>
       @if (q()) {
         <p class="muted" role="status">{{ hits().length }} {{ hits().length === 1 ? 'result' : 'results' }} for "{{ q() }}", from the {{ size() }} things you can open.</p>
@@ -32,7 +30,7 @@ import { SampleNotice } from './sample-notice';
           </div>
         }
       } @else {
-        <p class="muted">Search everything you can open: pages, records, services and programs, people and barangays. Spelling slips and Filipino or English words both work, for example "ayuda", "docs" or "clearnace".</p>
+        <p class="muted">Search everything you can open: pages, {{ api ? '' : 'records, ' }}services and programs, people and barangays. Spelling slips and Filipino or English words both work, for example "ayuda", "docs" or "clearnace".</p>
       }
     </section>
 
@@ -56,7 +54,7 @@ import { SampleNotice } from './sample-notice';
       <section class="card stack rise" style="gap: var(--s-2)">
         <h2>Nothing matches "{{ q() }}"</h2>
         @if (suggestion()) { <p style="font-size: var(--fs-md)">Did you mean <a [routerLink]="['/search']" [queryParams]="{ q: suggestion() }">{{ suggestion() }}</a>?</p> }
-        <p class="muted" style="line-height: 1.6">Search only covers the tabs, items and barangays in your access. Try fewer words, a reference number, or a barangay name.</p>
+        <p class="muted" style="line-height: 1.6">Search only covers the tabs, items and barangays in your access. Try fewer words{{ api ? '' : ', a reference number' }}, or a barangay name.</p>
       </section>
     }
 
@@ -83,6 +81,8 @@ export class Search {
   protected readonly svc = inject(SearchService);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
+  /** API builds search pages, services and programs, people and barangays; records are the sample-data build's only. */
+  protected readonly api = this.access.mode === 'api';
   protected readonly q = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((p) => (p.get('q') ?? '').trim())), { initialValue: '' });
   protected readonly only = signal<ResultType | null>(null);
   private readonly expanded = signal<Record<string, boolean>>({});

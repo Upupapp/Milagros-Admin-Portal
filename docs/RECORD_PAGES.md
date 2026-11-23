@@ -28,9 +28,10 @@ Rules:
   request, so the request page agrees.
 - A record outside the person's barangays or items does not open; a list they cannot open sends them to
   "no access". A step they lack the action for is disabled and named.
-- Where the record is about a resident or a request the person can open, the page links to it. In an API build a record page is
-  sample data (Payouts is one, under `<app-sample-notice>`), and the resident and request pages read the server, which
-  has none of those records, so there it links to neither (FE-39, 20 Nov 2026).
+- Where the record is about a resident or a request the person can open, the page links to it. These record pages are
+  sample data, so an API build does not open them (Not found, `sampleOnly` in `core/guards.ts`; owner, 23 Nov 2026: sample
+  data is never passed off as live). Before that they opened under `<app-sample-notice>` and linked to neither, since the
+  resident and request pages read the server, which has none of those records (FE-39, 20 Nov 2026).
 - The dashboard's "Needs action" list and My work queue open the record itself: a request, a resident's
   verification, or an incident.
 

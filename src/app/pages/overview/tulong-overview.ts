@@ -166,10 +166,11 @@ export class TulongOverview {
     const base: Record<string, string> = { from: f.from, to: f.to, ...(f.barangay ? { barangay: f.barangay } : {}), ...(f.section ? { service: f.section } : {}) };
     return {
       apps: canOpenSub(me, 'tulong', 'applications') ? (status?: string) => ({ path: '/tulong/applications', query: status ? { ...base, status } : base }) : null,
-      payouts: canOpenSub(me, 'tulong', 'payouts') ? { path: '/tulong/payouts' } : null,
+      // Payouts has no server page yet, so an API build hides it (API_HIDDEN_SUBS): what waits for release opens on Applications.
+      payouts: canOpenSub(me, 'tulong', 'payouts') ? { path: '/tulong/payouts' } : canOpenSub(me, 'tulong', 'applications') ? { path: '/tulong/applications', query: base } : null,
     };
   });
-  protected readonly payoutsLink = computed(() => (this.list().payouts ? { label: 'Open Payouts', path: '/tulong/payouts' } : null));
+  protected readonly payoutsLink = computed(() => { const l = this.list().payouts; return l ? { label: l.path === '/tulong/payouts' ? 'Open Payouts' : 'Open applications', ...l } : null; });
 
   /** Programmes with a budget, read only when every budget covers the whole LGU (a scoped viewer's share would mislead). */
   private readonly budgetUse = computed(() => {
@@ -349,10 +350,11 @@ export class TulongOverview {
       else Object.assign(card, { value: amount ? Math.round((released / amount) * 100) + '%' : '0%', sub: 'of ' + pesoWhole(amount) + ' used across ' + plural(u.set.length, 'program', 'programs'), mini: { kind: 'progress', share: amount ? released / amount : 0, tone: 'var(--brand)' } });
       out.push(card);
     }
-    if (canOpenSub(me, 'tulong', 'payouts')) {
+    const releases = this.list().payouts;
+    if (releases) {
       // GF-31 (T-s3): the waiting count at the end of each day, in rose as the board draws it.
       const wpts = sparkPoints(seriesOf(this.r.data()), WAITING_SERIES);
-      out.push({ mini: wpts ? { kind: 'spark', points: wpts, tone: 'var(--rose)' } : null, key: 'releases', title: 'Releases', icon: 'box', path: '/tulong/payouts', value: q ? formatCount(q.awaiting_release?.total ?? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0)) : '', say: q ? '' : denied, sub: q ? 'Approved or Mark to Release, not yet released' : '' });
+      out.push({ mini: wpts ? { kind: 'spark', points: wpts, tone: 'var(--rose)' } : null, key: 'releases', title: 'Releases', icon: 'box', path: releases.path, query: releases.query, value: q ? formatCount(q.awaiting_release?.total ?? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0)) : '', say: q ? '' : denied, sub: q ? 'Approved or Mark to Release, not yet released' : '' });
     }
     return out;
   });

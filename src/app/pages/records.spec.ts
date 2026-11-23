@@ -173,7 +173,7 @@ describe('record pages', () => {
     expect(t.router.url).toBe('/no-access');
   });
 
-  it('FE-39: a sample payout links to its resident and request only where those pages show sample data', async () => {
+  it('FE-39: a sample payout links to its resident and request in the sample-data build; an API build has no sample record pages', async () => {
     const t = await start('mswdo-head');
     const data = TestBed.inject(PageData);
     const col = pageFor('tulong', 'payouts')!.cols!.findIndex((c) => c.key === 'program');
@@ -186,12 +186,11 @@ describe('record pages', () => {
       linked += opens().filter((h) => h.startsWith('/residents/resident/') || h.startsWith('/requests/')).length;
     }
     expect(linked).toBeGreaterThan(0);
-    // API build: those pages read the server, which has none of these sample records ("That resident is not here").
+    // API build (owner, 23 Nov 2026): sample data is never passed off as live, so a sample record's page is Not found there.
     Object.defineProperty(t.access, 'mode', { value: 'api' });
     for (const id of ids) {
       await t.go('/tulong/payouts/' + encodeURIComponent(id));
-      expect(t.q('.banner h1').length, id).toBe(1);
-      expect(opens().filter((h) => h.startsWith('/residents/resident/') || h.startsWith('/requests/')), id).toEqual([]);
+      expect(t.router.url, id).toBe('/not-found');
     }
   });
 });

@@ -113,7 +113,9 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
       headline = plural(n, kind === 'dokyu' ? 'document is' : 'application is', kind === 'dokyu' ? 'documents are' : 'applications are') + ' marked to release';
       detail = 'Longest waiting ' + waitDays(top.days_waiting);
       main = kind === 'dokyu' ? (canOpenSub(me, 'dokyu', 'release-and-pickup') ? { label: 'Open Release & pickup', commands: ['/dokyu/release-and-pickup'] } : null)
-        : canOpenSub(me, 'tulong', 'payouts') ? { label: 'Open Payouts', commands: ['/tulong/payouts'] } : null;
+        : canOpenSub(me, 'tulong', 'payouts') ? { label: 'Open Payouts', commands: ['/tulong/payouts'] }
+        // An API build has no Payouts page (API_HIDDEN_SUBS): the applications marked to release open on Applications.
+        : canOpenSub(me, 'tulong', 'applications') ? { label: 'Open applications', commands: ['/tulong/applications'], query: { status: 'Mark to Release' } } : null;
       break;
     }
     default:

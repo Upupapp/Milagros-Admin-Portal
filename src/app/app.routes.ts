@@ -2,7 +2,7 @@ import {inject} from '@angular/core';
 import {API_CONFIG} from './core/api-config';
 import { Routes } from '@angular/router';
 import { DISASTER_SUBS } from './core/disasters-api';
-import { anySubGuard, apiMode, authGuard, centresEntryGuard, chatSettingsGuard, chatsGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, sakunaFaqGuard, subGuard } from './core/guards';
+import { anySubGuard, apiMode, authGuard, centresEntryGuard, chatSettingsGuard, chatsGuard, dokyuAdminGuard, guestGuard, homeRedirect, localMode, sakunaFaqGuard, sampleOnly, subGuard } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
@@ -194,28 +194,29 @@ export const routes: Routes = [
       { path: 'dashboard/my-work-queue', canMatch: [localMode], canActivate: [subGuard], data: { tab: 'dashboard', sub: 'my-work-queue' }, title: 'My work queue · Milagros Admin', loadComponent: () => import('./pages/work-queue').then((m) => m.WorkQueue) },
       { path: 'access/admin-users', canActivate: [subGuard], data: { tab: 'access', sub: 'admin-users' }, title: 'Admin users · Milagros Admin', loadComponent: () => import('./pages/admin-users').then((m) => m.AdminUsers) },
       { path: 'access/roles', canActivate: [subGuard], data: { tab: 'access', sub: 'roles' }, title: 'Roles · Milagros Admin', loadComponent: () => import('./pages/roles').then((m) => m.Roles) },
-      { path: 'access/roles/:key', canActivate: [subGuard], data: { tab: 'access', sub: 'roles' }, title: 'Role · Milagros Admin', loadComponent: () => import('./pages/role-page').then((m) => m.RolePage) },
+      { path: 'access/roles/:key', canActivate: [sampleOnly, subGuard], data: { tab: 'access', sub: 'roles' }, title: 'Role · Milagros Admin', loadComponent: () => import('./pages/role-page').then((m) => m.RolePage) },
       { path: 'access/permissions', canMatch: [apiMode], canActivate: [subGuard], data: { tab: 'access', sub: 'permissions' }, title: 'Permissions · Milagros Admin', loadComponent: () => import('./pages/live/permissions').then((m) => m.LivePermissionsPage) },
       { path: 'access/permissions/office-access', canActivate: [subGuard], data: { tab: 'access', sub: 'permissions' }, title: 'Office assignments · Milagros Admin', loadComponent: () => import('./pages/live/office-access').then((m) => m.OfficeAccessPage) },
       { path: 'access/permissions', canActivate: [subGuard], data: { tab: 'access', sub: 'permissions' }, title: 'Permissions · Milagros Admin', loadComponent: () => import('./pages/access-editor').then((m) => m.AccessEditor) },
       { path: 'residents/duplicate-accounts', canMatch: [localMode], canActivate: [subGuard], data: { tab: 'residents', sub: 'duplicate-accounts' }, title: 'Duplicate accounts · Milagros Admin', loadComponent: () => import('./pages/duplicates').then((m) => m.Duplicates) },
-      { path: 'digital-id/id-card-templates', canActivate: [subGuard], data: { tab: 'digital-id', sub: 'id-card-templates' }, title: 'ID card templates · Milagros Admin', loadComponent: () => import('./pages/id-template').then((m) => m.IdTemplate) },
+      // Pages with only a sample version (`sampleOnly`): Not found in an API build, which never passes sample data off as live (owner, 23 Nov 2026).
+      { path: 'digital-id/id-card-templates', canActivate: [sampleOnly, subGuard], data: { tab: 'digital-id', sub: 'id-card-templates' }, title: 'ID card templates · Milagros Admin', loadComponent: () => import('./pages/id-template').then((m) => m.IdTemplate) },
       { path: 'notifications/broadcasts', canActivate: [subGuard], data: { tab: 'notifications', sub: 'broadcasts' }, title: 'Broadcasts · Milagros Admin', loadComponent: () => import('./pages/broadcasts').then((m) => m.Broadcasts) },
-      { path: 'dokyu/add-service', canActivate: [subGuard, dokyuAdminGuard], data: { tab: 'dokyu', sub: 'services-catalogue' }, title: 'Add a service · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
-      { path: 'tulong/add-program', canActivate: [subGuard], data: { tab: 'tulong', sub: 'programs' }, title: 'Add a program · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
-      { path: 'residents/resident/:id/review', title: 'Verification review · Milagros Admin', loadComponent: () => import('./pages/verify-review').then((m) => m.VerifyReview) },
+      { path: 'dokyu/add-service', canActivate: [sampleOnly, subGuard, dokyuAdminGuard], data: { tab: 'dokyu', sub: 'services-catalogue' }, title: 'Add a service · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
+      { path: 'tulong/add-program', canActivate: [sampleOnly, subGuard], data: { tab: 'tulong', sub: 'programs' }, title: 'Add a program · Milagros Admin', loadComponent: () => import('./pages/service-builder').then((m) => m.ServiceBuilder) },
+      { path: 'residents/resident/:id/review', canActivate: [sampleOnly], title: 'Verification review · Milagros Admin', loadComponent: () => import('./pages/verify-review').then((m) => m.VerifyReview) },
       { path: 'residents/resident/:id', title: 'Resident · Milagros Admin', loadComponent: () => import('./pages/resident-page').then((m) => m.ResidentPage) },
       { path: 'residents/household/:id', title: 'Household · Milagros Admin', loadComponent: () => import('./pages/household-page').then((m) => m.HouseholdPage) },
-      { path: 'digital-id/issue', canActivate: [subGuard], data: { tab: 'digital-id', sub: 'resident-ids' }, title: 'Issue a Resident ID · Milagros Admin', loadComponent: () => import('./pages/id-issue').then((m) => m.IdIssue) },
-      { path: 'digital-id/card/:id', title: 'Resident ID · Milagros Admin', loadComponent: () => import('./pages/id-page').then((m) => m.IdPage) },
-      { path: 'digital-id/wallet/:key', title: 'Government ID · Milagros Admin', loadComponent: () => import('./pages/wallet-type').then((m) => m.WalletType) },
-      { path: 'digital-id/scan/:n', title: 'QR check · Milagros Admin', loadComponent: () => import('./pages/scan-page').then((m) => m.ScanPage) },
+      { path: 'digital-id/issue', canActivate: [sampleOnly, subGuard], data: { tab: 'digital-id', sub: 'resident-ids' }, title: 'Issue a Resident ID · Milagros Admin', loadComponent: () => import('./pages/id-issue').then((m) => m.IdIssue) },
+      { path: 'digital-id/card/:id', canActivate: [sampleOnly], title: 'Resident ID · Milagros Admin', loadComponent: () => import('./pages/id-page').then((m) => m.IdPage) },
+      { path: 'digital-id/wallet/:key', canActivate: [sampleOnly], title: 'Government ID · Milagros Admin', loadComponent: () => import('./pages/wallet-type').then((m) => m.WalletType) },
+      { path: 'digital-id/scan/:n', canActivate: [sampleOnly], title: 'QR check · Milagros Admin', loadComponent: () => import('./pages/scan-page').then((m) => m.ScanPage) },
       { path: 'services/:key/new-request', title: 'New walk-in request · Milagros Admin', loadComponent: () => import('./pages/walk-in').then((m) => m.WalkIn) },
       { path: 'requests/:tab/:id', title: 'Request · Milagros Admin', loadComponent: () => import('./pages/request-page').then((m) => m.RequestPage) },
       { path: 'services/:key', title: 'Service · Milagros Admin', loadComponent: () => import('./pages/service-detail').then((m) => m.ServiceDetail) },
-      { path: 'balita/:sub/:id', canActivate: [subGuard], data: { tab: 'balita' }, title: 'Preview · Milagros Admin', loadComponent: () => import('./pages/content-preview').then((m) => m.ContentPreview) },
-      { path: ':tab/:sub/:id', canActivate: [subGuard], title: 'Record · Milagros Admin', loadComponent: () => import('./pages/record-page').then((m) => m.RecordPage) },
-      { path: ':tab/:sub', canActivate: [subGuard], title: 'Milagros Admin', loadComponent: () => import('./pages/config-page').then((m) => m.ConfigPage) },
+      { path: 'balita/:sub/:id', canActivate: [sampleOnly, subGuard], data: { tab: 'balita' }, title: 'Preview · Milagros Admin', loadComponent: () => import('./pages/content-preview').then((m) => m.ContentPreview) },
+      { path: ':tab/:sub/:id', canActivate: [sampleOnly, subGuard], title: 'Record · Milagros Admin', loadComponent: () => import('./pages/record-page').then((m) => m.RecordPage) },
+      { path: ':tab/:sub', canActivate: [sampleOnly, subGuard], title: 'Milagros Admin', loadComponent: () => import('./pages/config-page').then((m) => m.ConfigPage) },
       { path: '**', component: NotFound, title: 'Not found · Milagros Admin' },
     ],
   },

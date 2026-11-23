@@ -4,7 +4,9 @@ import { AccessService } from '../core/access';
 /**
  * Says a page shows the portal's built-in sample data, not the server's records. API builds only: a
  * local-mode build is sample data throughout and every banner already says "Sample data".
- * Put it on each page that still opens its sample version in an API build (PENDING.md lists them).
+ * Owner, 23 Nov 2026: an API build never passes sample data off as live, so it does not open a page that only has
+ * sample data (`sampleOnly`, `API_HIDDEN_SUBS`; PENDING.md item 1 lists them). The notice stays on those pages as a
+ * safety net, in case one is reached by an address no guard covers.
  */
 @Component({
   selector: 'app-sample-notice',

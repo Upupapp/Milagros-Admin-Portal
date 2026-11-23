@@ -142,11 +142,11 @@ describe('FE-01 Dokyu › Services catalogue board', () => {
     expect(services.requests).not.toHaveBeenCalled();
   });
 
-  it('gives the Super Admin Add a service, and pauses only after the confirm dialog, sending the version', async () => {
+  it('gives the Super Admin no Add a service (no server version yet), and pauses only after the confirm dialog, sending the version', async () => {
     const services = api();
     const t = mount(DokyuCatalogueBoard, who([], true), [{ provide: ServicesApi, useValue: services }]);
     await until(() => t.text().includes('Pause new requests'), t.tick);
-    expect(t.hrefs()).toContain('/dokyu/add-service');
+    expect(t.hrefs()).not.toContain('/dokyu/add-service');
     [...t.el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Pause new requests')!.click(); t.tick();
     expect(services.move).not.toHaveBeenCalled();
     [...document.querySelectorAll('[role=alertdialog] button')].find((b) => b.textContent!.trim() === 'Pause new requests')!.dispatchEvent(new Event('click'));
