@@ -27,6 +27,8 @@ export interface Import {
   id: string; ref: string; kind: string; kind_label: string; filename: string; columns: string[]; status: 'open' | 'finished' | 'undone';
   mapping: ImportMapping; counts: ImportCounts; created_by: string; created_at: string; finished_at: string | null; finished_by: string | null;
   finish_note: string | null; undone_at: string | null; undone_by: string | null; undone_reason: string | null; undo_kept: { row_no: number; reason: string }[]; version: number;
+  /** What the import was for besides the file: the disaster of an evacuee list. */
+  context?: ImportContext | null;
 }
 export interface RowResult { row_no: number; outcome: RowOutcome; record_id: string | null; record_ref: string | null; message: string; replayed: boolean }
 export interface StoredRow { row_no: number; outcome: RowOutcome; record_id: string | null; record_ref: string | null; message: string; values: string[]; undone: boolean }

@@ -59,11 +59,17 @@ function mockApi() {
   };
 }
 
-async function setup(kinds: string[], api = mockApi()) {
-  const disasters = { list: vi.fn().mockResolvedValue({ items: [{ disaster: { id: 'd-1', name: 'Synthetic Typhoon', started_on: '2026-11-01' } }] }) };
+/** A synthetic MDRRMO head: imports Sakuna records and starts disasters. */
+const mdrrmo: Person = { id: 'syn-mdrrmo', name: 'Synthetic MDRRMO head', role: 'Synthetic', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['reports-and-executive', 'incident-reports'], items: { 'Reports & executive': ['View', 'Manage disasters', 'Import records'], 'Incident reports': ['View'] } } } };
+
+async function setup(kinds: string[], api = mockApi(), who: Person = me) {
+  const disasters = {
+    list: vi.fn().mockResolvedValue({ items: [{ disaster: { id: 'd-1', name: 'Synthetic Typhoon', started_on: '2026-11-01' } }] }),
+    get: vi.fn().mockResolvedValue({ disaster: { id: 'd-1', name: 'Synthetic Typhoon', started_on: '2026-11-01' } }),
+  };
   TestBed.configureTestingModule({
     imports: [ImportWizard],
-    providers: [provideRouter([]), { provide: ImportsApi, useValue: api }, { provide: DisastersApi, useValue: disasters }, { provide: AccessService, useValue: { current: signal(me), signedIn: signal(me) } }],
+    providers: [provideRouter([]), { provide: ImportsApi, useValue: api }, { provide: DisastersApi, useValue: disasters }, { provide: AccessService, useValue: { current: signal(who), signedIn: signal(who) } }],
   });
   const f: ComponentFixture<ImportWizard> = TestBed.createComponent(ImportWizard);
   f.componentRef.setInput('kinds', kinds);
@@ -211,5 +217,91 @@ describe('Import wizard (historical imports)', () => {
     const b = batchesOf(rows(['HH-1', 'HH-2', 'HH-1', '', 'HH-2', 'HH-3']), 0, 3);
     expect(b.map((x) => x.map((r) => r.row_no))).toEqual([[2, 4], [3, 6, 5], [7]]);
     expect(batchesOf(rows(Array.from({ length: 1200 }, () => '')), null).map((x) => x.length)).toEqual([500, 500, 200]);
+  });
+
+  it('says where an evacuee list goes, and offers to start or import the disaster first (owner, 23 Nov 2026)', async () => {
+    const api = mockApi();
+    const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], api, mdrrmo);
+    el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[2].dispatchEvent(new Event('change'));
+    await until(() => !!el.querySelector('#iw-disaster option[value="d-1"]'), () => f.detectChanges());
+    expect(text(el.querySelector('#iw-where')!)).toBe('The list is added to the disaster you choose, and shows on that disaster’s Evacuee lists tab. Importing it does not start a disaster record.');
+    const start = Array.from(el.querySelectorAll<HTMLAnchorElement>('a')).find((a) => a.textContent!.trim() === 'Start a disaster record')!;
+    expect(start.getAttribute('href')).toBe('/sakuna/disasters?start=1&then=evacuees');
+    // Import past disasters switches the kind (and drops a file chosen for the list), then offers the way back.
+    await pickFile(f, el);
+    button(el, 'Import past disasters')!.click();
+    f.detectChanges();
+    expect(el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[0].checked).toBe(true);
+    expect(el.querySelector('#iw-disaster')).toBeNull();
+    expect(button(el, 'Read the file')!.disabled).toBe(true);
+    api.get.mockResolvedValue({ ...finished, kind: 'disasters', kind_label: 'Past disasters' });
+    await pickFile(f, el);
+    button(el, 'Read the file')!.click();
+    await until(() => !!el.querySelector('#iw-f-barangay'), () => f.detectChanges());
+    button(el, 'Check the rows')!.click();
+    await until(() => !!el.querySelector('#iw-3'), () => f.detectChanges());
+    button(el, 'Import 3 rows')!.click();
+    await until(() => !!button(el, 'Continue with the evacuee list'), () => f.detectChanges());
+    button(el, 'Continue with the evacuee list')!.click();
+    await until(() => !!el.querySelector('#iw-disaster option[value="d-1"]'), () => f.detectChanges());
+    expect(el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[2].checked).toBe(true);
+    // Someone who can import but not start a disaster sees no Start link.
+    TestBed.resetTestingModule();
+    const importer: Person = { ...mdrrmo, tabs: { sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Import records'] } } } };
+    const other = await setup(['disasters', 'incidents', 'evacuees'], mockApi(), importer);
+    other.el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[2].dispatchEvent(new Event('change'));
+    await until(() => !!other.el.querySelector('#iw-where'), () => other.f.detectChanges());
+    expect(Array.from(other.el.querySelectorAll('a')).some((a) => a.textContent!.includes('Start a disaster record'))).toBe(false);
+    expect(button(other.el, 'Import past disasters')).toBeTruthy();
+  });
+
+  it('chooses the disaster given by the address (back from starting one)', async () => {
+    const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], mockApi(), mdrrmo);
+    f.componentRef.setInput('start', 'evacuees');
+    f.componentRef.setInput('event', 'd-1');
+    await until(() => el.querySelector<HTMLSelectElement>('#iw-disaster')?.value === 'd-1', () => f.detectChanges());
+  });
+
+  it('ends an evacuee list import with a button to the disaster’s Evacuee lists tab', async () => {
+    const api = mockApi();
+    api.get.mockResolvedValue({ ...finished, kind: 'evacuees', kind_label: 'Evacuee list', context: { event_id: 'd-1' }, counts: { created: 3, linked: 0, duplicate: 0, failed: 0, skipped: 0 } });
+    const { f, el, disasters } = await setup(['disasters', 'incidents', 'evacuees'], api, mdrrmo);
+    el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[2].dispatchEvent(new Event('change'));
+    await until(() => !!el.querySelector('#iw-disaster option[value="d-1"]'), () => f.detectChanges());
+    choose(el.querySelector<HTMLSelectElement>('#iw-disaster')!, 'd-1');
+    await pickFile(f, el);
+    button(el, 'Read the file')!.click();
+    await until(() => !!el.querySelector('#iw-f-barangay'), () => f.detectChanges());
+    button(el, 'Check the rows')!.click();
+    await until(() => !!el.querySelector('#iw-3'), () => f.detectChanges());
+    button(el, 'Import 3 rows')!.click();
+    await until(() => el.querySelector('#is-open')?.textContent?.trim() === 'Open Synthetic Typhoon › Evacuee lists', () => f.detectChanges());
+    expect(disasters.get).toHaveBeenCalledWith('d-1');
+    const open = el.querySelector<HTMLAnchorElement>('#is-open')!;
+    expect(open.getAttribute('href')).toBe('/sakuna/disasters/d-1/evacuee-lists');
+    expect(open.classList.contains('primary')).toBe(true);
+    expect(button(el, 'Import a corrected file')!.classList.contains('primary')).toBe(false);
+  });
+
+  it('opens imported incident reports on a range that includes old dates, filtered to imported ones', async () => {
+    const api = mockApi();
+    api.get.mockResolvedValue({ ...finished, kind: 'incidents', kind_label: 'Past incident reports' });
+    const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], api, mdrrmo);
+    el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[1].dispatchEvent(new Event('change'));
+    f.detectChanges();
+    await pickFile(f, el);
+    button(el, 'Read the file')!.click();
+    await until(() => !!el.querySelector('#iw-f-barangay'), () => f.detectChanges());
+    button(el, 'Check the rows')!.click();
+    await until(() => !!el.querySelector('#iw-3'), () => f.detectChanges());
+    button(el, 'Import 3 rows')!.click();
+    await until(() => !!el.querySelector('#is-open'), () => f.detectChanges());
+    const href = new URL(el.querySelector('#is-open')!.getAttribute('href')!, 'https://portal.test');
+    expect(el.querySelector('#is-open')!.textContent!.trim()).toBe('See the imported incident reports');
+    expect(href.pathname).toBe('/sakuna/incident-reports');
+    expect(href.searchParams.get('source')).toBe('imported');
+    const from = href.searchParams.get('from')!, to = href.searchParams.get('to')!;
+    expect(from <= '2022-01-01').toBe(true);
+    expect((Date.parse(to) - Date.parse(from)) / 86400_000 + 1).toBe(3660);
   });
 });

@@ -33,6 +33,8 @@ export function disasterViews(id: string, opens: (slug: string) => boolean, inci
   if (opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
   return v;
 }
+/** The start form's fields, for a VALIDATION_FAILED that names one. */
+const FORM_LABELS = { '/name': 'Name', '/hazard': 'Kind', '/level': 'Signal level', '/state': 'State', '/started_on': 'Started on' } as const;
 export const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-PH'));
 const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
 
@@ -61,11 +63,12 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
             <label class="field">Kind<select id="dz-hazard" (change)="set('hazard', $any($event.target).value)">@for (h of hazards; track h) { <option [value]="h" [selected]="h === draft().hazard">{{ hazardLabel[h] }}</option> }</select></label>
             <label class="field">Signal level<select id="dz-level" (change)="set('level', $any($event.target).value)">@for (l of levels; track l) { <option [value]="l" [selected]="l === draft().level">{{ levelLabel[l] }}</option> }</select></label>
             <label class="field">Started on<input id="dz-start" type="date" required [max]="today" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" /></label>
-            <fieldset class="field states"><legend>State</legend>
-              <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
-              <label class="check"><input type="radio" name="dz-state" value="monitoring" [checked]="draft().state === 'monitoring'" (change)="set('state', 'monitoring')" />Monitoring</label>
-            </fieldset>
-            <label class="field wide">Source<input id="dz-source" type="text" maxlength="1000" required [value]="draft().source" (input)="set('source', $any($event.target).value)" placeholder="For example, PAGASA Tropical Cyclone Bulletin no. 5" /></label>
+            <div class="field states" role="radiogroup" aria-labelledby="dz-state-l"><span id="dz-state-l">State</span>
+              <span class="opts">
+                <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
+                <label class="check"><input type="radio" name="dz-state" value="monitoring" [checked]="draft().state === 'monitoring'" (change)="set('state', 'monitoring')" />Monitoring</label>
+              </span>
+            </div>
           </div>
           @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
           <div class="bfoot"><button type="button" class="btn" (click)="formOpen.set(false)">Cancel</button><button type="submit" class="btn primary" [disabled]="saving() || !ready()">Start disaster record</button></div>
@@ -85,6 +88,9 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
                 <div><dt>Open incidents</dt><dd>{{ shown(i.figures.incidents?.open) }}</dd></div>
                 <div><dt>Damage reports</dt><dd>{{ i.figures.damage ? i.figures.damage.validated + ' of ' + i.figures.damage.assessments : '–' }}</dd></div>
               </dl>
+              @if (onLists(i); as ev) {
+                <p class="recorded"><a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
+              }
               @if (i.sitrep?.next_due_at; as due) {
                 <p [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? 'SitRep overdue, due ' + until(due) : 'Next SitRep ' + until(due) + ', at ' + short(due) }} · every {{ hours(i.sitrep!.every_hours) }}</p>
               }
@@ -112,10 +118,12 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
         <section class="bcard rise" aria-labelledby="dz-done-h">
           <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2><span class="bnote">{{ done().length }}</span></div>
           <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table><caption class="sr-only">Completed disasters</caption>
-            <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th><th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+            <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th>@if (listsShown()) { <th scope="col" class="num">Families on imported evacuee lists</th> }<th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
             <tbody>@for (i of done(); track i.disaster.id) {
               <tr><td>{{ i.disaster.name }}</td><td>{{ day(i.disaster.started_on) }} to {{ day(i.disaster.ended_on) }}</td>
-                <td class="num">{{ shown(i.figures.damage?.families) }}</td><td class="num">{{ shown(i.figures.incidents?.total) }}</td>
+                <td class="num">{{ shown(i.figures.damage?.families) }}</td>
+                @if (listsShown()) { <td class="num">@if (onLists(i); as ev) { <a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ shown(ev.families) }}</a> } @else { {{ shown(i.figures.evacuees_recorded?.families) }} }</td> }
+                <td class="num">{{ shown(i.figures.incidents?.total) }}</td>
                 <td><a [routerLink]="[base, i.disaster.id]">Open</a></td></tr>
             }</tbody>
           </table></div>
@@ -167,7 +175,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
           <aside class="bcard bpanel rise d3" aria-labelledby="dz-state-h">
             <h2 id="dz-state-h">Signal level and state</h2>
             <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag ' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
-            <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}} · source: {{ it.disaster.source }}</p>
+            <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
             @if (canManage()) {
               <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
               <div class="acts">
@@ -182,7 +190,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
             @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centres</a> }
             @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
               <h2 class="sub">Evacuees on record</h2>
-              <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ shown(ev.families) }} {{ ev.families === 1 ? 'family' : 'families' }} · {{ shown(ev.people) }} {{ ev.people === 1 ? 'person' : 'people' }}</a><span class="bnote"> from imported lists</span></p>
+              <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
             } }
           </aside>
         </div>
@@ -205,9 +213,9 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .form .wide { grid-column: 1 / -1; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); min-width: 0; }
     .field input:not([type=radio]), .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }
-    .check { display: inline-flex; align-items: center; gap: var(--s-1); font-weight: 400; }
-    .states legend { margin-bottom: var(--s-1); padding: 0; }
-    .states { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); align-items: center; }
+    .check { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 400; }
+    .check input { margin: 0; width: auto; min-height: 0; accent-color: var(--brand); }
+    .states .opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); min-height: var(--ctl); }
     .col { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
     .bars, .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .bars li { display: grid; grid-template-columns: minmax(0, 8rem) 1fr auto; gap: var(--s-2); align-items: center; font-size: var(--fs-sm); }
@@ -258,7 +266,7 @@ export class Disasters {
   protected readonly saving = signal(false);
   protected readonly formOpen = signal(false);
   protected readonly formError = signal('');
-  protected readonly draft = signal({ client_uuid: '', name: '', hazard: 'typhoon' as Hazard, level: 'none' as Level, state: 'active' as 'active' | 'monitoring', started_on: manilaToday(), source: '' });
+  protected readonly draft = signal({ client_uuid: '', name: '', hazard: 'typhoon' as Hazard, level: 'none' as Level, state: 'active' as 'active' | 'monitoring', started_on: manilaToday() });
   private epoch = 0;
 
   protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
@@ -296,7 +304,7 @@ export class Disasters {
     catch (e) { this.scheduleError.set(describeError(e)); }
     finally { this.saving.set(false); }
   }
-  protected readonly ready = computed(() => { const d = this.draft(); return !!d.name.trim() && !!d.source.trim() && !!d.started_on && d.started_on <= this.today; });
+  protected readonly ready = computed(() => { const d = this.draft(); return !!d.name.trim() && !!d.started_on && d.started_on <= this.today; });
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
   protected readonly done = computed(() => this.items().filter((i) => i.disaster.state === 'completed'));
@@ -326,16 +334,31 @@ export class Disasters {
       { value: shown(f.damage?.people), label: 'people affected' },
       { value: f.incidents ? `${f.incidents.open}` : '–', label: 'open incidents' },
       { value: f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : '–', label: 'damage reports validated' },
+      ...(f.evacuees_recorded && f.evacuees_recorded.families > 0 ? [{ value: shown(f.evacuees_recorded.families), label: 'families on imported evacuee lists' }] : []),
     ];
   });
+  /** Families and people on the evacuee lists imported for a disaster, when there are any (never live centre counts). */
+  protected onLists(i: DisasterItem) { const ev = i.figures.evacuees_recorded; return ev && (ev.families > 0 || ev.people > 0) ? ev : null; }
+  /** The completed table shows the imported-list column when the person may see those lists. */
+  protected readonly listsShown = computed(() => this.done().some((i) => !!i.figures.evacuees_recorded));
+  protected familiesText(n: number) { return shown(n) + (n === 1 ? ' family' : ' families'); }
+  protected peopleText(n: number) { return shown(n) + (n === 1 ? ' person' : ' people'); }
   protected readonly views = computed<BoardTab[]>(() => disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null));
   protected share(v: number | null) {
     const max = Math.max(1, ...(this.item()?.figures.damage?.by_barangay ?? []).map((b) => b.families ?? 0));
     return Math.round(((v ?? 0) / max) * 100);
   }
 
+  /** `?then=evacuees`: the form was opened from the evacuee list import, which it returns to after the start. */
+  private then: string | null = null;
+
   constructor() {
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.id.set(p.get('id')); void this.load(); });
+    const route = inject(ActivatedRoute);
+    route.paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.id.set(p.get('id')); void this.load(); });
+    // `?start=1` (the import's "Start a disaster record") opens the start form on the list.
+    const q = route.snapshot.queryParamMap;
+    this.then = q.get('then');
+    if (!route.snapshot.paramMap.get('id') && q.get('start') === '1' && this.canManage()) this.openForm();
   }
 
   async load() {
@@ -358,7 +381,7 @@ export class Disasters {
     if (!this.formOpen()) this.draft.update((d) => ({ ...d, client_uuid: crypto.randomUUID() }));
     this.formOpen.set(!this.formOpen());
   }
-  protected set<K extends 'name' | 'hazard' | 'level' | 'state' | 'started_on' | 'source'>(k: K, v: string) {
+  protected set<K extends 'name' | 'hazard' | 'level' | 'state' | 'started_on'>(k: K, v: string) {
     this.draft.update((d) => ({ ...d, [k]: v }));
   }
   protected async create() {
@@ -366,12 +389,14 @@ export class Disasters {
     this.saving.set(true); this.formError.set('');
     const d = this.draft();
     try {
-      const saved = await this.api.create({ client_uuid: d.client_uuid, name: d.name.trim(), hazard: d.hazard, level: d.level, state: d.state, started_on: d.started_on, source: d.source.trim() });
+      const saved = await this.api.create({ client_uuid: d.client_uuid, name: d.name.trim(), hazard: d.hazard, level: d.level, state: d.state, started_on: d.started_on });
       this.formOpen.set(false);
-      this.draft.set({ client_uuid: '', name: '', hazard: 'typhoon', level: 'none', state: 'active', started_on: manilaToday(), source: '' });
+      this.draft.set({ client_uuid: '', name: '', hazard: 'typhoon', level: 'none', state: 'active', started_on: manilaToday() });
       void this.pinned.refresh(true);
-      await this.router.navigate([BASE, saved.id]);
-    } catch (e) { this.formError.set(describeError(e)); }
+      // Started from the evacuee list import ("Start a disaster record" there): back to that import, with this disaster chosen.
+      if (this.then === 'evacuees' && this.canImport()) await this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: saved.id } });
+      else await this.router.navigate([BASE, saved.id]);
+    } catch (e) { this.formError.set(describeError(e, FORM_LABELS)); }
     finally { this.saving.set(false); }
   }
   protected async change(body: { level?: Level; state?: DisasterState }) {

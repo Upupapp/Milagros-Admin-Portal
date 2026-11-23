@@ -82,11 +82,18 @@ describe('Sakuna step 2: Disasters', () => {
     const router = TestBed.inject(Router); const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const button = Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.includes('Start a disaster record'))!;
     button.click(); s.el();
+    // Owner, 23 Nov 2026: no Source on the start form; State is a labelled group like the other fields.
+    expect(s.el().querySelector('#dz-source')).toBeNull();
+    expect(s.el().querySelector('#dz-form')!.textContent).not.toContain('Source');
+    const states = s.el().querySelector('#dz-form [role=radiogroup]')!;
+    expect(states.getAttribute('aria-labelledby')).toBe('dz-state-l');
+    expect(Array.from(states.querySelectorAll('label')).map((l) => l.textContent!.trim())).toEqual(['Active', 'Monitoring']);
     const type = (id: string, v: string) => { const i = s.el().querySelector<HTMLInputElement>('#' + id)!; i.value = v; i.dispatchEvent(new Event('input')); };
-    type('dz-name', '  Bagyong Sample  '); type('dz-source', ' Sample bulletin ');
+    type('dz-name', '  Bagyong Sample  ');
     s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
-    await new Promise((r) => setTimeout(r));
-    expect(s.api.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bagyong Sample', source: 'Sample bulletin', hazard: 'typhoon', level: 'none', state: 'active' }));
+    await vi.waitFor(() => expect(s.api.create).toHaveBeenCalled());
+    expect(s.api.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bagyong Sample', hazard: 'typhoon', level: 'none', state: 'active' }));
+    expect(s.api.create.mock.calls[0][0]).not.toHaveProperty('source');
     expect(s.pinned.refresh).toHaveBeenCalledWith(true);
     expect(go).toHaveBeenCalledWith(['/sakuna/disasters', 'new-one']);
     TestBed.resetTestingModule();
@@ -141,7 +148,8 @@ describe('Sakuna step 2: Disasters', () => {
     const one = item(disaster()); one.figures.evacuees_recorded = { families: 12, people: 1234 };
     const s = await setup({ url: '/sakuna/disasters/d1', one });
     expect(s.text()).toContain('Evacuees on record');
-    expect(s.el().querySelector('.recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('12 families · 1,234 people from imported lists');
+    expect(s.el().querySelector('.recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('12 families · 1,234 people on imported evacuee lists');
+    expect(Array.from(s.el().querySelectorAll('.bfig')).map((f) => f.textContent!.replace(/\s+/g, ' ').trim())).toContain('families on imported evacuee lists12');
     expect(Array.from(s.el().querySelectorAll<HTMLAnchorElement>('.recorded a'))[0].getAttribute('href')).toBe('/sakuna/disasters/d1/evacuee-lists');
     TestBed.resetTestingModule();
     const none = item(disaster()); none.figures.evacuees_recorded = { families: 0, people: 0 };
@@ -201,5 +209,43 @@ describe('Sakuna step 2: Disasters', () => {
     TestBed.resetTestingModule();
     const none = await setup({ url: '/sakuna/disasters/d1', one: item(disaster(), 120, null), who: person({ 'Incident reports': ['View'] }) });
     expect(none.text()).not.toContain('SitReps');
+  });
+
+  it('shows a disaster’s source only when it has one (owner, 23 Nov 2026: source is optional)', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1' });
+    expect(s.text()).toContain('source: Sample bulletin');
+    TestBed.resetTestingModule();
+    const none = await setup({ url: '/sakuna/disasters/d1', one: item(disaster({ source: null })) });
+    expect(none.text()).toContain('started 24 Sep 2026');
+    expect(none.text()).not.toContain('source:');
+  });
+
+  it('shows the families on imported evacuee lists on the card and in the completed table, linked to the lists', async () => {
+    const open = item(disaster()); open.figures.evacuees_recorded = { families: 1, people: 4 };
+    const past = item(disaster({ id: 'd3', name: 'Old typhoon', state: 'completed', started_on: '2022-08-01', ended_on: '2022-08-04' })); past.figures.evacuees_recorded = { families: 35, people: 140 };
+    const s = await setup({ list: [open, past] });
+    expect(s.el().querySelector('.dcard .recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 family · 4 people on imported evacuee lists');
+    expect(s.el().querySelector('.dcard .recorded a')!.getAttribute('href')).toBe('/sakuna/disasters/d1/evacuee-lists');
+    expect(s.text()).toContain('Families on imported evacuee lists');
+    const cell = Array.from(s.el().querySelectorAll<HTMLAnchorElement>('table a')).find((a) => a.textContent!.trim() === '35')!;
+    expect(cell.getAttribute('href')).toBe('/sakuna/disasters/d3/evacuee-lists');
+    TestBed.resetTestingModule();
+    // Without access to the lists (null), neither the line nor the column shows.
+    const hidden = await setup({ list: [item(disaster()), item(disaster({ id: 'd3', state: 'completed', ended_on: '2026-09-30' }))] });
+    expect(hidden.el().querySelector('.dcard .recorded')).toBeNull();
+    expect(hidden.text()).not.toContain('Families on imported evacuee lists');
+  });
+
+  it('opens the start form from the evacuee list import and goes back to that import with the new disaster', async () => {
+    const s = await setup({ url: '/sakuna/disasters?start=1&then=evacuees', who: person({ 'Reports & executive': ['View', 'Manage disasters', 'Import records'] }) });
+    expect(s.el().querySelector('#dz-form')).not.toBeNull();
+    const router = TestBed.inject(Router); const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const i = s.el().querySelector<HTMLInputElement>('#dz-name')!; i.value = 'Bagyong Sample'; i.dispatchEvent(new Event('input'));
+    s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+    await vi.waitFor(() => expect(go).toHaveBeenCalledWith(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: 'new-one' } }));
+    TestBed.resetTestingModule();
+    // Someone who cannot start one gets the list without the form.
+    const reader = await setup({ url: '/sakuna/disasters?start=1', who: person({ 'Reports & executive': ['View'] }) });
+    expect(reader.el().querySelector('#dz-form')).toBeNull();
   });
 });

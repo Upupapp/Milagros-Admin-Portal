@@ -11,7 +11,9 @@ export type Hazard = 'typhoon' | 'flood' | 'storm_surge' | 'earthquake' | 'lands
 export type Level = 'none' | 'signal_1' | 'signal_2' | 'signal_3' | 'signal_4' | 'signal_5';
 export type DisasterState = 'active' | 'monitoring' | 'completed';
 export interface Disaster {
-  id: string; version: number; client_uuid: string; name: string; started_on: string; ended_on: string | null; source: string;
+  id: string; version: number; client_uuid: string; name: string; started_on: string; ended_on: string | null;
+  /** Where the record comes from; optional since 23 Nov 2026 (null when none was given). */
+  source: string | null;
   hazard: Hazard; level: Level; state: DisasterState; created_at: string; updated_at: string;
 }
 export interface DisasterFigures {
@@ -92,7 +94,7 @@ export interface EvacueeTotals {
 export interface EvacueeRecords { items: EvacueeRecord[]; next_cursor: string | null; totals: EvacueeTotals }
 /** Generate a disaster SitRep: the server's canGenerateSitrep. */
 export const canMakeSitrep = (p: Person) => p.superAdmin || (p.scope === 'lgu' && (can(p, 'sakuna', 'Reports & executive', 'Generate reports') || can(p, 'sakuna', 'Reports & executive', 'Manage disasters')));
-export interface NewDisaster { client_uuid: string; name: string; hazard: Hazard; level: Level; state: 'active' | 'monitoring'; started_on: string; source: string }
+export interface NewDisaster { client_uuid: string; name: string; hazard: Hazard; level: Level; state: 'active' | 'monitoring'; started_on: string; source?: string | null }
 
 export const HAZARDS: Hazard[] = ['typhoon', 'flood', 'storm_surge', 'earthquake', 'landslide', 'fire', 'drought', 'other'];
 export const HAZARD_LABEL: Record<Hazard, string> = {

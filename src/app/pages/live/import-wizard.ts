@@ -1,8 +1,10 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { download, toCsv } from '../../core/csv';
 import { fmtDate } from '../../core/dates';
-import { DisastersApi } from '../../core/disasters-api';
+import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
 import { BATCH, CheckItem, CheckOutcome, Import, ImportContext, ImportField, ImportKind, ImportMapping, ImportsApi, MAX_FILE_BYTES, ParsedFile, RowChoice, RowIn } from '../../core/imports-api';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { CHECK_LABEL, CHECK_ORDER, CHECK_TONE, IMPORT_KINDS, ImportKindConfig, squash } from './import-kinds';
@@ -44,7 +46,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
  */
 @Component({
   selector: 'app-import-wizard',
-  imports: [ImportSummary],
+  imports: [ImportSummary, RouterLink],
   template: `
     <ol class="steps" aria-label="Import steps">
       @for (s of steps; track s; let i = $index) { <li [class.on]="step() === i + 1" [class.done]="step() > i + 1" [attr.aria-current]="step() === i + 1 ? 'step' : null"><span class="n">{{ i + 1 }}</span>{{ s }}</li> }
@@ -67,6 +69,13 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
               <span class="muted">Excel file with the columns, two example rows and instructions. Your own file works too: you match its columns next.</span>
             </p>
             @if (c.needsDisaster) {
+              <p class="muted" id="iw-where">The list is added to the disaster you choose, and shows on that disaster’s Evacuee lists tab. Importing it does not start a disaster record.</p>
+              @if (canStart() || kinds().includes('disasters')) {
+                <p class="wrap" style="gap: var(--s-2); align-items: center"><span class="muted">Disaster not in the system yet?</span>
+                  @if (canStart()) { <a class="btn small" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'evacuees' }">Start a disaster record</a> }
+                  @if (kinds().includes('disasters')) { <button type="button" class="btn small" (click)="pastDisastersFirst()">Import past disasters</button> }
+                </p>
+              }
               <label class="field">Which disaster is this list for?
                 <select id="iw-disaster" (change)="disaster.set($any($event.target).value)">
                   <option value="" [selected]="!disaster()">Choose the disaster</option>
@@ -75,9 +84,11 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
               </label>
               @if (disasterError()) { <p class="note bad" role="alert">{{ disasterError() }}</p> }
             }
-            <label class="field">Excel or CSV file (5 MB and 5,000 rows at most)
-              <input id="iw-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="pickFile($any($event.target).files?.[0] ?? null)" />
-            </label>
+            @for (n of [fileKey()]; track n) {
+              <label class="field">Excel or CSV file (5 MB and 5,000 rows at most)
+                <input id="iw-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="pickFile($any($event.target).files?.[0] ?? null)" />
+              </label>
+            }
           }
           @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
           <div class="foot"><button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !disaster())" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
@@ -188,6 +199,13 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
         </section>
       }
       @case (5) {
+        @if (thenEvacuees() && kind() === 'disasters' && imp()?.status !== 'undone') {
+          <section class="card stack" aria-labelledby="iw-then">
+            <h2 id="iw-then">Now the evacuee list</h2>
+            <p class="muted">The past disasters are in the system. Choose one of them for the evacuee list.</p>
+            <div class="foot"><button type="button" class="btn primary" (click)="backToEvacuees()">Continue with the evacuee list</button></div>
+          </section>
+        }
         @if (imp(); as i) { <app-import-summary [id]="i.id" (again)="restart()" /> }
       }
     }
@@ -221,6 +239,8 @@ export class ImportWizard {
   readonly kinds = input.required<ImportKind[]>();
   /** The kind to start with (from the address), when it is one of `kinds`. */
   readonly start = input<string | null>(null);
+  /** The disaster to choose first for a kind that needs one (from the address, `?event=`). */
+  readonly event = input<string | null>(null);
   /** The import was finished (its summary shows). */
   readonly finished = output<Import>();
 
@@ -259,10 +279,34 @@ export class ImportWizard {
   private batchesDone = 0;
 
   private disastersAsked = false;
+  private readonly access = inject(AccessService);
+  /** "Start a disaster record" from step 1: for people who may start one and open the Disasters page. */
+  protected readonly canStart = computed(() => { const p = this.access.current(); return canManageDisasters(p) && canReadDisasters(p); });
+  /** The person went to Import past disasters from the evacuee list; the summary offers the way back. */
+  protected readonly thenEvacuees = signal(false);
 
   constructor() {
     // A kind that needs a disaster reads the disasters once, when it is chosen (or given by the address).
     effect(() => { if (this.cfg()?.needsDisaster && !this.disastersAsked) untracked(() => void this.loadDisasters()); });
+    effect(() => { const e = this.event(); if (e) untracked(() => this.disaster.set(e)); });
+  }
+
+  /** Step 1 of an evacuee list: import the past disasters first, then come back to the list. */
+  protected pastDisastersFirst() {
+    this.thenEvacuees.set(true);
+    this.pickKind('disasters');
+    // A file chosen for the evacuee list is not the disasters file.
+    this.file.set(null); this.fileKey.update((n) => n + 1);
+  }
+  /** Bumped to clear the file picker. */
+  protected readonly fileKey = signal(0);
+  protected backToEvacuees() {
+    this.thenEvacuees.set(false);
+    this.pickKind('evacuees');
+    this.disaster.set('');
+    this.restart();
+    // The disasters just imported are in the list now.
+    void this.loadDisasters();
   }
 
   protected pickKind(k: ImportKind) {

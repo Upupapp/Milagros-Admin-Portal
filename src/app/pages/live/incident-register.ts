@@ -206,7 +206,9 @@ export class LiveIncidentRegister {
   });
   /** §9: dates, incident type and barangay from an overview tile's link, so the list shows the same reports. */
   private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'sakuna');
-  readonly filters = signal<RegisterFilters>({ source: '', ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to ? { from: this.fromOverview.from, to: this.fromOverview.to } : {}),
+  /** `?source=imported` (an import's "See the imported incident reports"), or another of the source filter's values. */
+  private readonly sourceParam = (inject(ActivatedRoute).snapshot?.queryParamMap?.get('source') ?? '') as NonNullable<RegisterFilters['source']>;
+  readonly filters = signal<RegisterFilters>({ source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '', ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to ? { from: this.fromOverview.from, to: this.fromOverview.to } : {}),
     ...(this.fromOverview.type in INCIDENT_TYPE_LABELS ? { type: this.fromOverview.type } : {}) });
   readonly loading = signal(false);
   readonly error = signal('');

@@ -3,7 +3,7 @@ import {ApiClient,ApiError,describeError} from './api-client';
 export const DAMAGE_KINDS=['housing','infrastructure','agriculture','livelihood'] as const;
 export const DAMAGE_LABELS={housing:'Housing',infrastructure:'Infrastructure',agriculture:'Agriculture',livelihood:'Livelihood'};
 export interface DamageContext{person_id:string;office_ids:string[];offices:{id:string;name:string}[];barangays:{id:string;name:string}[];}
-export interface DamageEvent{id:string;version:number;name:string;started_on:string;source:string;created_at:string;updated_at:string;}
+export interface DamageEvent{id:string;version:number;name:string;started_on:string;source:string|null;created_at:string;updated_at:string;}
 export interface DamageFamily{id:string;name:string;version:number;people:{id:string;name:string;canonical_key:string}[];}
 export interface DamageOwner{person_id:string;name:string;}
 export interface DamageNeed{description:string;quantity:string|null;unit:'families'|'persons'|'kg'|'litres'|'units'|'packs';owner_person_id:string;proposed_resource_ref:string|null;}
@@ -25,7 +25,7 @@ export class DamageApi {
  readonly api=inject(ApiClient);
  context(signal?:AbortSignal){return this.api.get<DamageContext>('/staff/damage-context',{signal});}
  events(cursor?:string,signal?:AbortSignal){return this.api.get<DamagePage<DamageEvent>>('/staff/damage-events',{query:{limit:50,cursor},signal});}
- createEvent(body:{client_uuid:string;name:string;started_on:string;source:string}){return this.api.post<DamageEvent>('/staff/damage-events',body);}
+ createEvent(body:{client_uuid:string;name:string;started_on:string;source?:string|null}){return this.api.post<DamageEvent>('/staff/damage-events',body);}
  list(event_id:string,cursor?:string,signal?:AbortSignal){return this.api.get<DamagePage<DamageAssessment>>('/staff/damage-assessments',{query:{event_id,limit:50,cursor},signal});}
  get(id:string,signal?:AbortSignal){return this.api.get<DamageBundle>('/staff/damage-assessments/'+id,{signal});}
  history(id:string,cursor?:string,signal?:AbortSignal){return this.api.get<DamagePage<DamageHistory>>('/staff/damage-assessments/'+id+'/history',{query:{limit:50,cursor},signal});}

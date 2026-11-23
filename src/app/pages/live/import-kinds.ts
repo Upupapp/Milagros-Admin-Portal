@@ -36,7 +36,7 @@ export const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
   incidents: {
     kind: 'incidents', title: 'Past incident reports',
     description: 'Incident reports from before the app, one row per incident.',
-    records: { label: 'See the incident reports', link: '/sakuna/incident-reports', opens: (p) => canOpenSub(p, 'sakuna', 'incident-reports') || canOpenSub(p, 'sakuna', 'command-and-response') },
+    records: { label: 'See the imported incident reports', link: '/sakuna/incident-reports', opens: (p) => canOpenSub(p, 'sakuna', 'incident-reports') || canOpenSub(p, 'sakuna', 'command-and-response') },
   },
   evacuees: {
     kind: 'evacuees', title: 'Evacuee list from the Pre-Disaster Profile form', needsDisaster: true,

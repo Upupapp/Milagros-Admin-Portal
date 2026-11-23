@@ -116,6 +116,22 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(last.get('legacy_status')).toBeNull();
   });
 
+  it('opens on imported reports over the dates an import link gives (`?source=imported&from=&to=`, owner 23 Nov 2026)', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?source=imported&from=2016-11-26&to=2026-11-23');
+    await t.settle(() => t.calls('/staff/incident-register').length > 0 && t.text().includes('IR-2026-0001'));
+    const first = new URLSearchParams(t.calls('/staff/incident-register')[0].search);
+    expect(first.get('source')).toBe('imported');
+    expect(first.get('from')).toBe('2016-11-26');
+    expect(first.get('to')).toBe('2026-11-23');
+    expect(t.body.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Imported');
+  });
+
+  it('ignores a source in the address that is not one of the filter\'s', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?source=everything');
+    await t.settle(() => t.calls('/staff/incident-register').length > 0);
+    expect(new URLSearchParams(t.calls('/staff/incident-register')[0].search).get('source')).toBeNull();
+  });
+
   it('names a store the person cannot read instead of showing it as empty (barangay staff: older-app reports only)', async () => {
     register = () => ({ status: 200, body: { items: [LEGACY], next_cursor: null, sources: { command: denied, legacy: ok(1) } } });
     const t = await open('tawad1', '/sakuna/incident-reports');

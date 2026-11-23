@@ -1,13 +1,26 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService } from '../../core/access';
+import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { dateTime } from '../../core/dates';
+import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Import, ImportKind, ImportsApi, RowOutcome, StoredRow } from '../../core/imports-api';
 import { RemoteList } from '../../core/remote-list';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { IMPORT_KINDS, ROW_LABEL, ROW_ORDER, ROW_TONE } from './import-kinds';
 import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
+
+/** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
+const IMPORTED_SPAN_DAYS = 3660;
+const manilaDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). */
+export function importedIncidentRange(now = new Date()): { from: string; to: string } {
+  return { from: manilaDay(new Date(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000)), to: manilaDay(now) };
+}
+/** Who opens a disaster's Evacuee lists tab and reads the lists there (municipal staff; the server's canReadEvacueeRecords). */
+const opensEvacueeLists = (p: ReturnType<AccessService['current']>) =>
+  p.superAdmin || (p.scope === 'lgu' && ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'].some((s) => canOpenSub(p, 'sakuna', s)));
+
 
 /** An import's state in a sentence (import states are not status labels). */
 export function importState(i: Import): string {
@@ -54,11 +67,11 @@ export function countsText(i: Import): string {
         @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
         @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
         <div class="foot">
-          @if (records(); as r) { <a class="btn small" [routerLink]="r.link" [queryParams]="r.query ?? null">{{ r.label }}</a> }
+          @if (records(); as r) { <a class="btn small primary" id="is-open" [routerLink]="r.link" [queryParams]="r.query ?? null">{{ r.label }}</a> }
           @if (i.counts.failed) { <button type="button" class="btn small" [disabled]="busy()" (click)="downloadFailed()">Download failed rows</button> }
           @if (i.status === 'open') { <button type="button" class="btn small" [disabled]="busy()" (click)="finish()">Finish this import</button> }
           @if (i.status !== 'undone') { <button type="button" class="btn small danger" [disabled]="busy()" (click)="undoOpen.set(true)">Undo this import</button> }
-          <button type="button" class="btn small primary" (click)="again.emit(i.kind)">Import a corrected file</button>
+          <button type="button" class="btn small" [class.primary]="!records() || i.counts.failed > 0" (click)="again.emit(i.kind)">Import a corrected file</button>
         </div>
         @if (i.counts.failed) { <p class="muted">Correct the failed rows in the downloaded file and import it again. Rows already saved are found and skipped, so nothing is added twice.</p> }
       </section>
@@ -110,6 +123,7 @@ export function countsText(i: Import): string {
 export class ImportSummary {
   private readonly api = inject(ImportsApi);
   private readonly access = inject(AccessService);
+  private readonly disasters = inject(DisastersApi);
   readonly id = input.required<string>();
   /** "Import a corrected file", with the kind. */
   readonly again = output<string>();
@@ -126,10 +140,21 @@ export class ImportSummary {
   protected readonly reason = signal('');
   protected readonly outcome = signal<RowOutcome | null>(null);
   protected readonly state = computed(() => (this.imp() ? importState(this.imp()!) : ''));
-  protected readonly records = computed(() => {
-    const i = this.imp();
-    const r = i && i.status !== 'undone' ? IMPORT_KINDS[i.kind as ImportKind]?.records : undefined;
-    return r && r.opens(this.access.current()) ? r : null;
+  /** The disaster an evacuee list was imported for, by name (people who can read disasters). */
+  protected readonly disasterName = signal<string | null>(null);
+  /** Where the imported rows now show, for people who can open it: an evacuee list on its disaster's Evacuee lists tab. */
+  protected readonly records = computed<{ label: string; link: string | string[]; query?: Record<string, string> } | null>(() => {
+    const i = this.imp(), me = this.access.current();
+    if (!i || i.status === 'undone') return null;
+    if (i.kind === 'evacuees') {
+      const id = i.context?.event_id;
+      if (!id || !opensEvacueeLists(me)) return null;
+      return { label: 'Open ' + (this.disasterName() ?? 'the disaster') + ' › Evacuee lists', link: ['/sakuna/disasters', id, 'evacuee-lists'] };
+    }
+    const r = IMPORT_KINDS[i.kind as ImportKind]?.records;
+    if (!r || !r.opens(me)) return null;
+    // Imported reports are older than the register's default 90 days: open it on the imported ones over 10 years.
+    return i.kind === 'incidents' ? { ...r, query: { ...r.query, source: 'imported', ...importedIncidentRange() } } : r;
   });
 
   protected readonly rows = new RemoteList<StoredRow>(async (cursor) => {
@@ -145,9 +170,16 @@ export class ImportSummary {
   async load() {
     this.error.set('');
     try {
-      this.imp.set(await this.api.get(this.id()));
+      const i = await this.api.get(this.id());
+      this.imp.set(i);
       void this.rows.reload();
+      void this.loadDisasterName(i);
     } catch (e) { this.error.set(describeError(e)); }
+  }
+  private async loadDisasterName(i: Import) {
+    const id = i.kind === 'evacuees' ? i.context?.event_id : null;
+    if (!id || !canReadDisasters(this.access.current())) return;
+    try { const d = await this.disasters.get(id); if (this.imp()?.id === i.id) this.disasterName.set(d.disaster.name); } catch { /* the button reads "Open the disaster › Evacuee lists" */ }
   }
 
   protected async downloadFailed() {
