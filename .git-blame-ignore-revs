@@ -1,0 +1,3 @@
+# Formatting-only commits. Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Prettier over src/**/*.{ts,css} and scripts/*.mjs (item 18, 23 Nov 2026)
+20594b6ab84ddfdacd7d2756f1160423098fb70e
