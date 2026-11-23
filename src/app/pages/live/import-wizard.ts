@@ -333,6 +333,8 @@ export class ImportWizard {
     this.error.set('');
     this.file.set(f);
     if (f && f.size > MAX_FILE_BYTES) { this.error.set('This file is larger than 5 MB. Split it into smaller files.'); this.file.set(null); }
+    // An empty file never reaches the server (it refuses an empty upload as a malformed request, not as "the file is empty").
+    else if (f && f.size === 0) { this.error.set('This file is empty. Choose the file with your records.'); this.file.set(null); }
     else if (f && !/\.(xlsx|csv)$/i.test(f.name)) { this.error.set('Choose an Excel (.xlsx) or CSV file. Save an older .xls file as .xlsx first.'); this.file.set(null); }
   }
 

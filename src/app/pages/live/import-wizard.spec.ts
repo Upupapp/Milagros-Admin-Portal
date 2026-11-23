@@ -76,9 +76,9 @@ async function setup(kinds: string[], api = mockApi(), who: Person = me) {
   f.detectChanges();
   return { f, el: f.nativeElement as HTMLElement, api, disasters };
 }
-async function pickFile(f: ComponentFixture<ImportWizard>, el: HTMLElement, name = 'synthetic.csv') {
+async function pickFile(f: ComponentFixture<ImportWizard>, el: HTMLElement, name = 'synthetic.csv', content = 'x') {
   const input = el.querySelector<HTMLInputElement>('#iw-file')!;
-  Object.defineProperty(input, 'files', { value: [new File(['x'], name, { type: 'text/csv' })], configurable: true });
+  Object.defineProperty(input, 'files', { value: [new File([content], name, { type: 'text/csv' })], configurable: true });
   input.dispatchEvent(new Event('change'));
   f.detectChanges();
 }
@@ -206,6 +206,11 @@ describe('Import wizard (historical imports)', () => {
     const { f, el } = await setup(['residents'], api);
     await pickFile(f, el, 'synthetic.xls');
     expect(text(el)).toContain('Choose an Excel (.xlsx) or CSV file.');
+    // An empty file (imports QA, 23 Nov 2026): said plainly, and never sent.
+    await pickFile(f, el, 'synthetic-empty.csv', '');
+    expect(text(el)).toContain('This file is empty. Choose the file with your records.');
+    expect(button(el, 'Read the file')!.disabled).toBe(true);
+    expect(api.parse).not.toHaveBeenCalled();
     await pickFile(f, el, 'synthetic.xlsx');
     button(el, 'Read the file')!.click();
     await until(() => text(el).includes('The file has no header row'), () => f.detectChanges());
