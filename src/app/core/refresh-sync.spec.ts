@@ -1,3 +1,4 @@
+import { until } from '../../testing/until';
 import { RefreshSync, Rotation, RotationMessage, fingerprint } from './refresh-sync';
 import { browser } from '../../testing/fake-tabs';
 
@@ -49,7 +50,7 @@ describe('RefreshSync (token refresh across tabs)', () => {
     const heard: RotationMessage[] = [];
     idle.onRotated((m) => heard.push(m));
     await a.rotate('s1', 'rt-0', api.refresh('rt-0'));
-    await new Promise((r) => setTimeout(r, 20));
+    await until(() => heard.length > 0);
     expect(heard).toEqual([expect.objectContaining({ sid: 's1', from: 'rt-0', token: 'at-1', refreshToken: 'rt-1' })]);
     // Later the idle tab still holds rt-0 (say it missed adopting it): it gets the handed-over result, no call.
     expect(await idle.rotate('s1', 'rt-0', api.refresh('rt-0'))).toEqual(expect.objectContaining({ refreshToken: 'rt-1' }));
@@ -122,7 +123,9 @@ describe('RefreshSync (token refresh across tabs)', () => {
     const heard: RotationMessage[] = [];
     b.tab().onRotated((m) => heard.push(m));
     expect(await b.tab().rotate('s1', 'rt-0', async () => null)).toBeNull();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(heard).toEqual([]);
+    // Messages arrive in the order they were sent: once a later rotation is heard, the failed one has said all it will.
+    await b.tab().rotate('s2', 'x-0', server().refresh('x-0'));
+    await until(() => heard.length > 0);
+    expect(heard).toEqual([expect.objectContaining({ sid: 's2' })]);
   });
 });

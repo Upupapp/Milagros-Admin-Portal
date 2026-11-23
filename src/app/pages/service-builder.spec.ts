@@ -41,14 +41,15 @@ async function start(as = 'sa') {
   access.signIn(as);
   const body = () => harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body().querySelectorAll<T>('main ' + sel));
-  // Waits for a navigation to finish: lazy pages load at their own pace, so a fixed wait is flaky.
-  const settle = async (ms = 60) => {
-    const router = TestBed.inject(Router);
-    await new Promise((r) => setTimeout(r, ms));
-    for (let i = 0; i < 800 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
+  const router = TestBed.inject(Router);
+  // The address when the last click happened: `settle` waits until the navigation that click started has finished
+  // (lazy pages load at their own pace), never a fixed time.
+  let clickedAt = router.url;
+  const settle = async () => {
+    await until(() => router.url !== clickedAt && !router.currentNavigation(), () => harness.detectChanges());
     harness.detectChanges();
   };
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
+  const click = (el: Element) => { clickedAt = router.url; (el as HTMLElement).click(); harness.detectChanges(); };
   const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
   const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };
   const next = () => click(q('.nav .btn.primary')[0]);
@@ -56,7 +57,7 @@ async function start(as = 'sa') {
   const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
   // FE-13: Approve, Reject and Flag a requirement are confirmed in a dialog.
   const confirm = () => click(q('[role=dialog] button.go')[0]);
-  return { harness, q, settle, click, type, go, next, pick, button, confirm, access, router: TestBed.inject(Router), store: TestBed.inject(ServiceStore), requests: TestBed.inject(RequestStore) };
+  return { harness, q, settle, click, type, go, next, pick, button, confirm, access, router, store: TestBed.inject(ServiceStore), requests: TestBed.inject(RequestStore) };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -65,7 +66,7 @@ describe('adding a Tulong program from its form document', () => {
     const t = await start();
     await t.go('/tulong/programs');
     t.click(t.q('.toolbar .btn.primary')[0]); // Add a program
-    await t.settle(200);
+    await t.settle();
     expect(t.router.url).toBe('/tulong/add-program');
 
     // Step 1: how to start. Next stays disabled until a way is chosen and the document is read.
@@ -364,7 +365,7 @@ describe('a request from the app', () => {
     const link = t.q<HTMLAnchorElement>('[aria-labelledby="d-h"] a.btn')[0];
     expect(text(link)).toBe('Open the full record');
     t.click(link);
-    await t.settle(200);
+    await t.settle();
     expect(t.router.url).toMatch(/^\/requests\/dokyu\/DOK-/);
     expect(text(t.q('.banner')[0])).toContain('filed in the mobile app');
     const doc = t.harness.routeNativeElement!.ownerDocument.body;

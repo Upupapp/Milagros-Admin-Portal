@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { BarangayIds } from '../../core/incident-register-api';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
@@ -51,6 +51,13 @@ const PAYMENTS = {
   reconciliation: denied('LGU_SCOPE_REQUIRED'),
   compare: cmp({ collections: { net_centavos: 0, payments: 0 }, states: { 'problems.failed': 0, 'problems.expired': 3 } }),
 };
+
+// The clock is pinned to the replies' own time: the overview's range, and so "Recorded since", is counted from today.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(T0));
+});
+afterEach(() => vi.useRealTimers());
 
 function words(el: Node) {
   const out: string[] = [];

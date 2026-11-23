@@ -72,8 +72,9 @@ describe('FilesApi', () => {
   it('asks for a new signed link on every open, and fetches without credentials or cache', async () => {
     const { api, files } = setup();
     api.get.mockImplementation(async () => signed());
-    fetchMock.mockImplementation(async () => new Response(new Blob(['SAMPLE DOCUMENT'], { type: 'application/pdf' }), { status: 200 }));
-    await files.bytes(ID);
+    // A string body, not a Blob: on some Node builds the test DOM's Blob and fetch's Response come from different realms.
+    fetchMock.mockImplementation(async () => new Response('SAMPLE DOCUMENT', { status: 200, headers: { 'content-type': 'application/pdf' } }));
+    expect(await (await files.bytes(ID)).text()).toBe('SAMPLE DOCUMENT');
     await files.bytes(ID);
     expect(api.get.mock.calls.map((c) => c[0])).toEqual(['/files/' + ID + '/url', '/files/' + ID + '/url']);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -115,7 +116,7 @@ describe('FilesApi', () => {
   it('never stores a signed link', async () => {
     const { api, files } = setup();
     api.get.mockImplementation(async () => signed());
-    fetchMock.mockImplementation(async () => new Response(new Blob(['x']), { status: 200 }));
+    fetchMock.mockImplementation(async () => new Response('x', { status: 200 }));
     await files.bytes(ID);
     const saved = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
     expect(saved).not.toContain('sig=');

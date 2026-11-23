@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
 import { ResidentStore } from '../core/resident-store';
+import { until } from '../../testing/until';
 
 async function start(as = 'sa') {
   localStorage.clear();
@@ -15,14 +16,14 @@ async function start(as = 'sa') {
   access.signIn(as);
   const body = () => harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body().querySelectorAll<T>('main ' + sel));
-  // Waits for a navigation to finish: lazy pages load at their own pace.
-  const settle = async () => {
-    await new Promise((r) => setTimeout(r, 40));
-    for (let i = 0; i < 800 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
+  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
+  // Waits until the navigation the click started has finished (lazy pages load at their own pace), never a fixed time.
+  const nav = async (el: Element) => {
+    const before = router.url;
+    click(el);
+    await until(() => router.url !== before && !router.currentNavigation(), () => harness.detectChanges());
     harness.detectChanges();
   };
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
-  const nav = async (el: Element) => { click(el); await settle(); };
   const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
   const pick = (el: Element, value: string) => { (el as HTMLSelectElement).value = value; el.dispatchEvent(new Event('change')); harness.detectChanges(); };
   const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };

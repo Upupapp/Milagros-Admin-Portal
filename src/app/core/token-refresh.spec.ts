@@ -8,6 +8,7 @@ import { ApiClient } from './api-client';
 import { API_SESSION_KEY, loadApiSession } from './session';
 import { REFRESH_SYNC, RefreshSync, Rotation } from './refresh-sync';
 import { browser } from '../../testing/fake-tabs';
+import { until } from '../../testing/until';
 
 describe('refresh tokens (API mode, backend 1.1)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -113,8 +114,7 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
       return { access: TestBed.inject(AccessService), client: TestBed.inject(ApiClient) };
     }
     /** The other tab spends the refresh token itself, straight against the (fake) server. */
-    const otherRefresh = (client: ApiClient, from: string, delay = 0) => async (): Promise<Rotation | null> => {
-      if (delay) await new Promise((r) => setTimeout(r, delay));
+    const otherRefresh = (client: ApiClient, from: string) => async (): Promise<Rotation | null> => {
       const r = await client.post<{ token: string; expires_at: string; refresh_token: string; refresh_expires_at: string }>('/auth/refresh', { refresh_token: from }, { anonymous: true });
       return { from, token: r.token, expiresAt: r.expires_at, refreshToken: r.refresh_token, refreshExpiresAt: r.refresh_expires_at };
     };
@@ -131,8 +131,7 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
       const s = stored();
       const other = tabs.tab();
       const r = await other.rotate(s.sessionId, s.refreshToken, otherRefresh(client, s.refreshToken));
-      await new Promise((res) => setTimeout(res, 20));
-      expect(stored().refreshToken).toBe(r!.refreshToken);
+      await until(() => stored().refreshToken === r!.refreshToken);
       expect(stored().token).toBe(r!.token);
       // This tab's own refresh later uses the new token: no REFRESH_REUSED, still signed in.
       api.expireAccess();
@@ -148,9 +147,22 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
       const s = stored();
       api.expireAccess();
       const other = tabs.tab();
-      const otherDone = other.rotate(s.sessionId, s.refreshToken, otherRefresh(client, s.refreshToken, 60));
-      await new Promise((res) => setTimeout(res, 15)); // the other tab holds the lock now
-      const me = await client.get<{ person: { id: string } }>('/staff/me');
+      // The other tab takes the lock and holds it until this tab's call has failed.
+      let holding = false;
+      let release!: () => void;
+      const released = new Promise<void>((r) => (release = r));
+      const otherDone = other.rotate(s.sessionId, s.refreshToken, async () => {
+        holding = true;
+        await released;
+        return otherRefresh(client, s.refreshToken)();
+      });
+      await until(() => holding);
+      const meCalls = () => api.calls.filter((c) => c.path === '/staff/me').length;
+      const before = meCalls();
+      const meCall = client.get<{ person: { id: string } }>('/staff/me');
+      await until(() => meCalls() > before);
+      release();
+      const me = await meCall;
       const r = await otherDone;
       expect(me.person.id).toBe('tawad1');
       expect(api.refreshes).toBe(1);

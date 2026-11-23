@@ -47,8 +47,7 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
         expect(document.activeElement?.id).toBe('ov-export-h');
         body.querySelector<HTMLButtonElement>('#ov-export button.btn:not(.primary)')!.click(); harness.detectChanges();
         expect(body.querySelector('#ov-export')).toBeNull();
-        await new Promise((r) => setTimeout(r));
-        expect(document.activeElement).toBe(exp);
+        await until(() => document.activeElement === exp);
       }
     }
     expect(document.title).toBe('Payments overview · Milagros Admin');

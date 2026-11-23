@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
@@ -96,7 +97,13 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
   afterEach(() => {
     TestBed.inject(AccessService).signOut();
     api.restore();
+    vi.useRealTimers();
   });
+  /**
+   * The page polls every 2 s or more. These tests run its timers on a fake clock that also moves with real time (so
+   * `until` keeps working), and jump the clock a poll at a time instead of waiting seconds for it.
+   */
+  const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
   async function open(url: string) {
     TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
     await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
@@ -104,6 +111,8 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
     const settle = async (ready: () => boolean, ms?: number) => until(ready, () => harness.detectChanges(), ms);
+    /** Waits for a condition, moving the fake clock one shortest poll interval at a time. */
+    const poll = async (ready: () => boolean) => until(ready, () => { vi.advanceTimersByTime(POLL_MIN); harness.detectChanges(); });
     const text = () => body.textContent!.replace(/\s+/g, ' ');
     const click = (label: string, sel = 'button') => {
       const b = Array.from(body.querySelectorAll<HTMLElement>(sel)).find((x) => x.textContent!.trim() === label);
@@ -117,14 +126,15 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
       el.dispatchEvent(new Event('input'));
       harness.detectChanges();
     };
-    return { body, settle, text, click, type };
+    return { body, settle, poll, text, click, type };
   }
   const gets = () => api.calls.filter((c) => c.path === '/staff/broadcasts' && c.method === 'GET').length;
   const oneGets = (id?: string) => api.calls.filter((c) => c.method === 'GET' && (id ? c.path === '/staff/broadcasts/' + id : /^\/staff\/broadcasts\/[^/]+$/.test(c.path))).length;
   const row = (o: Record<string, unknown>) => ({ title: 'Notice', body: 'Text.', category: 'advisories', level: 'info', audience_barangays: [], audience: 'Whole LGU', status: 'Scheduled', sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: '2026-10-04T00:00:00.000Z', delivery: {}, ...o });
 
   it('sends after the confirm, polls while it is sending, and stops once it is Sent', async () => {
-    const { body, settle, text, click, type } = await open('/notifications/broadcasts');
+    fakeClock();
+    const { body, settle, poll, text, click, type } = await open('/notifications/broadcasts');
     await settle(() => text().includes('No broadcasts yet.'));
     type('Title', 'Water interruption');
     type('Message', 'No water in Tawad from 1 to 5 PM.');
@@ -137,16 +147,17 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(text()).toContain('Waiting to start'); // from the create reply, without reading the list again
     expect(gets()).toBe(1);
     expect(text()).toContain('the list updates by itself');
-    await settle(() => text().includes('33% · 2 of 6 done'), 15000);
-    await settle(() => body.querySelector('td .pill')?.textContent?.trim() === 'Sent', 15000);
+    await poll(() => text().includes('33% · 2 of 6 done'));
+    await poll(() => body.querySelector('td .pill')?.textContent?.trim() === 'Sent');
     expect(text()).toMatch(/6 residents reacheds*Phones: 3 sent to a phone, 3 have no phone/);
     expect(gets()).toBe(1); // only the single GET while sending
     const after = oneGets();
     expect(after).toBe(3);
-    await new Promise((r) => setTimeout(r, POLL_MIN + 500));
-    expect(oneGets()).toBe(after); // polling stopped
+    // Polling stopped: even the longest backoff passes, twice over, with no further read.
+    await vi.advanceTimersByTimeAsync(POLL_MAX * 2);
+    expect(oneGets()).toBe(after);
     expect(text()).not.toContain('the list updates by itself');
-  }, 30000);
+  });
 
   it('while one is sending, re-reads only that one with its own GET, not the list or the finished and later ones', async () => {
     const past = new Date(Date.now() - 60_000).toISOString();
@@ -155,14 +166,15 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
       row({ id: 'bc-done', title: 'Already sent', status: 'Sent', scheduled_at: past, sent_at: past, recipients: 4, delivery: { sent: 4 } }),
       row({ id: 'bc-later', title: 'Next year', scheduled_at: '2099-01-01T00:00:00.000Z' }),
     );
-    const { settle, text } = await open('/notifications/broadcasts');
+    fakeClock();
+    const { settle, poll, text } = await open('/notifications/broadcasts');
     await settle(() => text().includes('Next year') && text().includes('33% · 2 of 6 done'));
     expect(gets()).toBe(1);
-    await settle(() => oneGets('bc-go') > 0, 10000);
+    await poll(() => oneGets('bc-go') > 0);
     expect(oneGets()).toBe(oneGets('bc-go'));
     expect(gets()).toBe(1);
-    await settle(() => text().includes('66% · 4 of 6 done'));
-  }, 30000);
+    await poll(() => text().includes('66% · 4 of 6 done'));
+  });
 
   it('confirms a Balita broadcast with the opt-in wording and an advisory with the inbox wording', async () => {
     const { body, text, click, type } = await open('/notifications/broadcasts');

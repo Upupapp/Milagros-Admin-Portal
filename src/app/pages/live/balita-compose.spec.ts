@@ -35,11 +35,12 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
   }
   const calls = (path: string, method: string) => api.calls.filter((c) => c.path === path && c.method === method);
 
-  beforeEach(() => { sessionStorage.clear(); api = fakeBackend(); fc = fakeContent(api); fb = fakeBalita(api, fc); });
+  // The clock is pinned: the page leaves out the year of a date in the current year.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-23T04:00:00.000Z')); sessionStorage.clear(); api = fakeBackend(); fc = fakeContent(api); fb = fakeBalita(api, fc); });
   /** A Manila date N days from today, as the date field holds it. */
   const day = (n: number) => new Date(Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
   const field = (o: Awaited<ReturnType<typeof open>>, sel: string, v: string) => { const el = o.body.querySelector<HTMLInputElement>(sel)!; el.value = v; el.dispatchEvent(new Event('input')); o.harness.detectChanges(); };
-  afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); });
+  afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); vi.useRealTimers(); });
 
   it('a Write-only editor saves a draft (no Publish now) and the page opens it as Edit with the notice', async () => {
     // editor1 with Write but not Publish on Balita posts, for this test only.

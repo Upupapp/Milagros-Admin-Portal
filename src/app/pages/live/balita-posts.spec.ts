@@ -11,7 +11,8 @@ import { until } from '../../../testing/until';
 import { age, change, dots, edited, scheduleProblem, shortDate, whenText } from './balita-data';
 import { periodRange } from './balita-export';
 
-const NOW = new Date();
+/** The clock is pinned to this instant: the page leaves out the year of a date in the current year. */
+const NOW = new Date('2026-11-23T04:00:00.000Z');
 const ago = (h: number) => new Date(NOW.getTime() - h * 3600000).toISOString();
 const COMMENTS = (): FakeComment[] => [
   { id: 'k1', post_id: 'p1', post_title: 'Coastal cleanup this Saturday', author: 'Sample Resident 12', body: 'What time does it start?', status: 'Visible', created_at: ago(2), moderated_by: null, moderated_at: null, moderation_reason: null },
@@ -45,6 +46,8 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
   const calls = (path: string) => api.calls.filter((c) => c.path === path);
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
     sessionStorage.clear();
     api = fakeBackend();
     fc = fakeContent(api);
@@ -54,6 +57,7 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     TestBed.inject(AccessService).signOut();
     api.restore();
     sessionStorage.clear();
+    vi.useRealTimers();
   });
 
   it('draws the figures with their 30-day change and sparkline, the server-counted list and the two panels', async () => {

@@ -1,3 +1,4 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -76,7 +77,7 @@ describe('access refresh while signed in (API mode)', () => {
     const before = router.url;
     served = withoutTulong();
     await access.refresh();
-    await new Promise((r) => setTimeout(r));
+    await TestBed.inject(ApplicationRef).whenStable(); // any navigation the refresh started has finished
     expect(router.url).toBe(before);
   });
 

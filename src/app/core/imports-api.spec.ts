@@ -61,7 +61,8 @@ describe('ImportsApi (historical imports)', () => {
     const t = await api.template('tulong_history');
     const f = await api.rowsCsv('imp-1');
     expect(calls.map((c) => c.url)).toEqual(['/staff/imports/tulong_history/template', '/staff/imports/imp-1/rows.csv?outcome=failed']);
-    expect(t.blob).toBeInstanceOf(Blob);
+    // Read the bytes rather than check `instanceof Blob`: fetch's Blob and the test DOM's Blob can come from different realms.
+    expect(await t.blob.text()).toBe('a,b\n');
     expect(f.headers.get('content-disposition')).toContain('IMP-2026-0001-failed.csv');
     const e = await api.check('residents', { fields: {} }, [{ row_no: 2, values: [] }]).catch((x) => x);
     expect(e).toBeInstanceOf(ApiError);
