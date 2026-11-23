@@ -102,6 +102,7 @@ describe('the sample-data notice', () => {
     expect(body.querySelector('main')!.textContent).toContain('Nothing matches');
   });
 
+  // A bounded crawl, like the link walk (src/testing/walk.ts): its time limit only stops a hang on a busy machine.
   it('API build: the sidebar, and every page it lists, link to no page that is not there', async () => {
     const { go, body, harness } = await openApi();
     const router = TestBed.inject(Router);
@@ -134,7 +135,7 @@ describe('the sample-data notice', () => {
       if (DEAD.test(router.url)) dead.push(href + ' (on ' + from + ') -> ' + router.url);
     }
     expect(dead).toEqual([]);
-  }, 120000);
+  }, 600_000);
 
   it('does not show on a page that reads the server', async () => {
     const { go, notice, body, harness } = await openApi();

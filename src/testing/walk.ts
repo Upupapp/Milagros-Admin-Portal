@@ -92,7 +92,9 @@ export function describeWalk(people = PEOPLE) {
           expect(r.dead, 'dead ends').toEqual([]);
           expect(r.visited).toBeGreaterThanOrEqual(r.starts);
         },
-        120000,
+        // About 30 s on a quiet machine, but the three walks run side by side, so a busy one (another gate, another
+        // build) can take several times that. The walk is bounded (700 pages at most): this limit only stops a hang.
+        600_000,
       );
     }
   });
