@@ -199,3 +199,45 @@ describe('chat settings against the API', () => {
     expect((t.client.put.mock.calls[1] as unknown[])[1]).toMatchObject({ expected_version: 4 });
   });
 });
+
+describe('chat settings for the MDRRMO (incident report chats, API builds, 23 Nov 2026)', () => {
+  const MDRRMO = 'Municipal Disaster Risk Reduction Management Office';
+  const responder: Person = { id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } } };
+  const reader: Person = { ...responder, id: 'reader', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } } };
+
+  function providers(who: Person, get: (path: string, o?: { query?: { office?: string } }) => unknown) {
+    return [
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
+      { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who) } },
+      { provide: ApiClient, useValue: { enabled: true, get: vi.fn(async (p: string, o?: { query?: { office?: string } }) => get(p, o)), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() } },
+    ];
+  }
+
+  it("offers the MDRRMO's quick replies and automatic reply to someone with Respond on Command & response", async () => {
+    const get = (path: string, o?: { query?: { office?: string } }) => {
+      if (path === '/staff/chat-settings') return { office: MDRRMO, auto_reply: { enabled: false, message: 'The office is closed right now.', hours: { tz: 'Asia/Manila', days: [] }, sample: true }, version: 0 };
+      return o?.query?.office ? { items: [{ id: 'q1', office: MDRRMO, title: 'Received', body: 'We received your report.', version: 1 }], offices: [{ office: MDRRMO, can_edit: true }] } : { items: [], offices: [{ office: MDRRMO, can_edit: true }] };
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), ...providers(responder, get), { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) } }] });
+    const f = TestBed.createComponent(ChatSettingsPage);
+    const el = f.nativeElement as HTMLElement;
+    await until(() => text(el).includes('We received your report.'), () => f.detectChanges());
+    expect(text(el.querySelector('.office'))).toBe(MDRRMO);
+    expect(text(el)).toContain('Residents see them in their request and incident report chats.');
+  });
+
+  it('opens the page for Respond on Command & response, and not for View alone (the guard)', async () => {
+    const { chatSettingsGuard, chatsGuard } = await import('../core/guards');
+    const run = async (who: Person) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter([]), ...providers(who, () => ({ items: [], offices: [] }))] });
+      const guard = (g: typeof chatsGuard) => TestBed.runInInjectionContext(() => g({} as never, {} as never));
+      const open = await guard(chatsGuard);
+      const settings = await guard(chatSettingsGuard);
+      return { inbox: open === true, settings: settings === true };
+    };
+    expect(await run(responder)).toEqual({ inbox: true, settings: true });
+    expect(await run(reader)).toEqual({ inbox: true, settings: false });
+  });
+});

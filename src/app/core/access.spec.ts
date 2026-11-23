@@ -1,4 +1,4 @@
-import { CHAT_REPLY_ACTIONS, PEOPLE, Person, can, canManageChats, canOpenChats, canOpenSub, canReadChat, canRecordPayment, canOpenTab, canReplyChat, itemsOf, toggleAction, visibleBarangays } from './access';
+import { CHAT_REPLY_ACTIONS, PEOPLE, Person, can, canManageChats, canOpenChats, canOpenRequest, canOpenSub, canReadChat, canReadIncidentChat, canRecordPayment, canOpenTab, canReplyChat, canReplyIncidentChat, itemsOf, toggleAction, visibleBarangays } from './access';
 import { TABS, tabByKey } from './nav';
 import { roleByKey } from './roles';
 
@@ -185,6 +185,42 @@ describe('access model', () => {
       for (const id of ['viewer', 'editor1']) expect(canManageChats(by(id)), id).toBe(false);
       const viewOnly: Person = { ...by('mswdo2'), tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } } };
       expect(canManageChats(viewOnly)).toBe(false);
+    });
+    describe('incident report chat (owner, 23 Nov 2026)', () => {
+      const viewOnly: Person = { ...by('mdrrmo1'), tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } } };
+
+      it('reads with View on Command & response and answers with Respond; the item is ignored', () => {
+        for (const id of ['mdrrmo1', 'mdrrmo-head', 'sa']) {
+          expect(canReadIncidentChat(by(id)), id).toBe(true);
+          expect(canReplyIncidentChat(by(id)), id).toBe(true);
+          expect(canReplyChat(by(id), 'incident', 'anything'), id).toBe(true);
+        }
+        expect(canReadChat(viewOnly, 'incident', '')).toBe(true);
+        expect(canReplyChat(viewOnly, 'incident', '')).toBe(false);
+        // The auditor views every Sakuna sub function: reads, never answers.
+        expect(canReadIncidentChat(by('viewer'))).toBe(true);
+        expect(canReplyIncidentChat(by('viewer'))).toBe(false);
+        // No Command & response: no incident chat, whatever else the person works.
+        for (const id of ['mswdo2', 'tawad1', 'editor1']) expect(canReadChat(by(id), 'incident', ''), id).toBe(false);
+        // The sub function without View, or View without the sub function, reads nothing.
+        expect(canReadIncidentChat({ ...viewOnly, tabs: { sakuna: { subs: ['command-and-response'], items: {} } } })).toBe(false);
+        expect(canReadIncidentChat({ ...viewOnly, tabs: { sakuna: { subs: [], items: { 'Command & response': ['View', 'Respond'] } } } })).toBe(false);
+        // An incident report is not a request page.
+        expect(canOpenRequest(by('sa'), 'incident', '')).toBe(false);
+      });
+
+      it('opens the chat inbox and chat settings for the MDRRMO only where the build has incident chat (API builds)', () => {
+        for (const id of ['mdrrmo1', 'mdrrmo-head']) {
+          expect(canOpenChats(by(id)), id).toBe(false);
+          expect(canOpenChats(by(id), true), id).toBe(true);
+          expect(canManageChats(by(id)), id).toBe(false);
+          expect(canManageChats(by(id), true), id).toBe(true);
+        }
+        expect(canOpenChats(viewOnly, true)).toBe(true);
+        expect(canManageChats(viewOnly, true)).toBe(false);
+        expect(canOpenChats(by('editor1'), true)).toBe(false);
+        expect(canManageChats(by('viewer'), true)).toBe(false);
+      });
     });
   });
 });

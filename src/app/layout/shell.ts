@@ -314,8 +314,8 @@ export class Shell {
   // API-mode queue membership is server-owned; local sample counts are never a server badge.
   protected readonly waiting = computed(() => this.access.mode === 'api' ? null : (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
 
-  /** FE-12: the chat inbox is for people who can open a request queue. */
-  protected readonly canSeeChats = computed(() => canOpenChats(this.access.current()));
+  /** FE-12: the chat inbox is for people who can open a request queue, and in API builds those who read Command & response (incident report chats). */
+  protected readonly canSeeChats = computed(() => canOpenChats(this.access.current(), this.access.mode === 'api'));
   private readonly injector = inject(Injector);
   /** API builds: the server's unread total, asked for on navigation (at most every 15 s) and every minute. */
   private readonly serverUnread = signal(0);

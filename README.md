@@ -85,6 +85,8 @@ Node 24 (`.nvmrc`).
 - Request chat (FE-12): the Chat tab on each request (`pages/request-chat.ts`), the inbox (`pages/chat-inbox.ts`, `/chats`,
   the chat icon in the top bar) and Chat settings (`pages/chat-settings.ts`). `core/chat-api.ts` calls the server in
   API builds and `core/chat-sample.ts` answers in the sample-data build. Who reads and replies: `docs/ACCESS_MODEL.md`.
+  Since 23 Nov 2026 a Sakuna incident report has the same chat on its Chat screen in Command & response
+  (`/sakuna/command-and-response/chat/:id`, API builds only), and the inbox lists it.
 - `pages/live/` holds the API-build pages. In `app.routes.ts` each comes before its sample page with
   `canMatch: [apiMode]`; an address with no live page falls through to the sample one, which then shows
   `<app-sample-notice>` (`pages/sample-notice.ts`) in an API build.

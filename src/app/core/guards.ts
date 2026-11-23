@@ -97,19 +97,25 @@ export const sakunaFaqGuard: CanActivateFn = () => {
   return canOpenSakunaFaq(access.current(), access.mode === 'local' ? 'local' : 'api', subs) ? true : inject(Router).createUrlTree(['/no-access']);
 };
 
-/** Request chats (FE-12): the inbox opens for anyone who can open the Dokyu request queue or the Tulong applications. */
+/**
+ * Request chats (FE-12): the inbox opens for anyone who can open the Dokyu request queue or the Tulong applications, and
+ * in API builds for anyone who reads Command & response (incident report chats, 23 Nov 2026).
+ */
 export const chatsGuard: CanActivateFn = () => {
   const access = inject(AccessService);
-  return canOpenChats(access.current()) ? true : inject(Router).createUrlTree(['/no-access']);
+  return canOpenChats(access.current(), access.mode === 'api') ? true : inject(Router).createUrlTree(['/no-access']);
 };
 
-/** Chat settings: for people who work at least one Dokyu or Tulong item (the sample build checks the office rule itself). */
+/**
+ * Chat settings: for people who work at least one Dokyu or Tulong item, or (API builds) hold Respond on Command & response
+ * for the MDRRMO's tools. The sample build checks the office rule itself.
+ */
 export const chatSettingsGuard: CanActivateFn = async () => {
   const access = inject(AccessService);
   const injector = inject(Injector);
   const router = inject(Router);
   const me = access.current();
   // The sample store comes with the chat code, so it is not part of the first download.
-  const ok = access.mode === 'api' ? canManageChats(me) : injector.get((await import('./chat-sample')).ChatSample).offices(me).length > 0;
+  const ok = access.mode === 'api' ? canManageChats(me, true) : injector.get((await import('./chat-sample')).ChatSample).offices(me).length > 0;
   return ok ? true : router.createUrlTree(['/no-access']);
 };

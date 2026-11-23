@@ -4,7 +4,9 @@ import { MONTHS } from './dates';
 /**
  * Request chat (FE-12), the staff side: one conversation per Dokyu request or Tulong application, between the
  * resident and the office staff who can open that request. The shapes are the shared contract's (BE-10 / FE-12 /
- * MB-13, `/api/v1`); the sample-data build keeps the same shapes in `chat-sample.ts`.
+ * MB-13, `/api/v1`); the sample-data build keeps the same shapes in `chat-sample.ts`. Since 23 Nov 2026 a Sakuna
+ * incident report a resident filed in the app has the same chat (`kind` `incident`, API builds only): the same shapes,
+ * with the report's id in `request_id`, under `/staff/command-incidents/:id/chat`.
  */
 
 export type ChatFrom = 'resident' | 'staff' | 'auto';
@@ -126,6 +128,10 @@ export interface ChatPost {
 export const CHAT_QUEUES = { dokyu: 'request-queue', tulong: 'applications' } as const;
 export type ChatKind = keyof typeof CHAT_QUEUES;
 export const isChatKind = (k: string): k is ChatKind => k === 'dokyu' || k === 'tulong';
+/** A Sakuna incident report's chat (the list rows' `kind`). */
+export const INCIDENT_KIND = 'incident';
+/** Where an incident report's chat is: its Chat screen in Command & response. */
+export const INCIDENT_CHAT_PATH = '/sakuna/command-and-response/chat';
 
 export const BODY_MAX = 2000;
 export const MAX_QUICK_REPLIES = 30;
@@ -228,8 +234,12 @@ export function mergeMessages(have: ChatMessage[], more: ChatMessage[]): ChatMes
   return [...have, ...add].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
-/** Where a chat row leads: the request's own page, opened on its Chat tab. */
-export function chatLink(kind: string, reference: string): { commands: string[]; query: Record<string, string> } {
+/**
+ * Where a chat row leads: the request's own page, opened on its Chat tab; an incident report's Chat screen in Command &
+ * response (by the report's id: the command routes take the id, not the IR- reference).
+ */
+export function chatLink(kind: string, reference: string, id = reference): { commands: string[]; query: Record<string, string> } {
+  if (kind === INCIDENT_KIND) return { commands: [INCIDENT_CHAT_PATH, id], query: {} };
   return { commands: ['/requests', kind, reference], query: { panel: 'chat' } };
 }
 
@@ -255,7 +265,15 @@ const CHAT_COPY: Record<string, string> = {
   STALE: 'Someone else changed this while you were editing. The latest version is shown; make your change again.',
 };
 
-export function chatError(e: unknown, labels?: FieldLabels): string {
+/** The same, where an incident report's chat says something else (Command & response's Respond, a report, no resident). */
+const INCIDENT_COPY: Record<string, string> = {
+  CHAT_CLOSED: 'This chat is closed, so no more messages can be sent. The report was closed more than 30 days ago.',
+  MISSING_ACTION: 'Replying here needs the Respond action on Command & response, which your access does not include.',
+  NO_RESIDENT_ACCOUNT: 'This report has no resident account, so there is no one to send a message to.',
+};
+
+export function chatError(e: unknown, labels?: FieldLabels, kind?: string): string {
+  if (e instanceof ApiError && kind === INCIDENT_KIND && INCIDENT_COPY[e.code]) return INCIDENT_COPY[e.code];
   if (e instanceof ApiError && CHAT_COPY[e.code]) return CHAT_COPY[e.code];
   return describeError(e, labels);
 }

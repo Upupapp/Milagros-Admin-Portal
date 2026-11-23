@@ -77,7 +77,9 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(el.querySelector('app-board-tabs[label="Incident reports sections"] a.on')?.childNodes[0].textContent?.trim()).toBe('Reports');
     const steps = el.querySelector('app-board-tabs[label="Selected incident screens"]')!;
     expect(steps.querySelector('a.on')?.getAttribute('href')).toBe('/sakuna/command-and-response/incident/a');
-    expect(steps.querySelectorAll('a')).toHaveLength(6);
+    // The six workflow screens, then the report's chat with its resident (23 Nov 2026).
+    expect(steps.querySelectorAll('a')).toHaveLength(7);
+    expect(steps.querySelectorAll('a')[6].getAttribute('href')).toBe('/sakuna/command-and-response/chat/a');
   });
 });
 

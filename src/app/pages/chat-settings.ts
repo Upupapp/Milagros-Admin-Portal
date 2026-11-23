@@ -21,9 +21,10 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
 
 /**
  * An office's chat tools: quick replies (saved answers staff insert with one tap, at most 30 per office) and the
- * after-hours automatic reply (one message outside office hours, at most once per chat per day). For people who hold
- * Chat settings on a service of that office. Every save sends the version it read, so a change made by someone else
- * in the meantime is shown, never overwritten.
+ * after-hours automatic reply (one message outside office hours, at most once per chat per day). For people who work
+ * a service of that office; in API builds the MDRRMO's (incident report chats) for people with Respond on Command &
+ * response. The offices come from the server (`offices[].can_edit`). Every save sends the version it read, so a change
+ * made by someone else in the meantime is shown, never overwritten.
  */
 @Component({
   selector: 'app-chat-settings',
@@ -35,7 +36,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
       <span class="chip"><app-icon name="gear" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
         <h1>Chat settings</h1>
-        <p>Quick replies and the after-hours automatic reply, for each office. Residents see them in their request chats.</p>
+        <p>Quick replies and the after-hours automatic reply, for each office. Residents see them in their request{{ live ? ' and incident report' : '' }} chats.</p>
       </div>
       <span class="pill plain on-brand">{{ live ? 'Live data' : 'Sample data' }}</span>
     </section>
@@ -47,7 +48,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
     } @else if (!offices()!.length) {
       <section class="card stack" style="gap: var(--s-2)">
         <h2>No office to set up</h2>
-        <p class="muted">An office's quick replies and automatic reply are set by people who work its services (Process, Approve or Release) at the office's own level. Your access includes none.</p>
+        <p class="muted">An office's quick replies and automatic reply are set by people who work its services (Process, Approve or Release) at the office's own level@if (live) {, and the MDRRMO's by people with Respond on Command & response}. Your access includes none.</p>
         <a class="btn" routerLink="/chats" style="align-self: flex-start">Back to request chats</a>
       </section>
     } @else {

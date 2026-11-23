@@ -72,13 +72,39 @@ export function can(p: Person, tabKey: string, item: string, action: string): bo
 export const CHAT_REPLY_ACTIONS = ['Process', 'Approve', 'Release'] as const;
 export const CHAT_TABS: Record<'dokyu' | 'tulong', string> = { dokyu: 'request-queue', tulong: 'applications' };
 
-/** The chat inbox opens for anyone who can open the Dokyu request queue or the Tulong applications. */
-export function canOpenChats(p: Person): boolean {
-  return (Object.entries(CHAT_TABS) as [string, string][]).some(([tab, sub]) => canOpenSub(p, tab, sub));
+/**
+ * Incident report chat (owner, 23 Nov 2026; the backend's `request-chat/incident.ts`): the same chat on a Sakuna incident
+ * report a resident filed in the app. Whoever opens the report in Command & response (the sub function and View) reads
+ * it; the Respond action answers it. Like request chat, no new grantable action. Office, disaster and barangay limits
+ * are the server's (it lists and opens only the reports the person can open). API builds only: the sample-data build's
+ * Command & response is a practice exercise with no resident reports, so it has no incident chat.
+ */
+export const INCIDENT_CHAT = { tab: 'sakuna', sub: 'command-and-response', item: 'Command & response', reply: 'Respond' } as const;
+
+/** Reads incident report chats: Sakuna › Command & response, with View there. */
+export function canReadIncidentChat(p: Person): boolean {
+  return canOpenSub(p, INCIDENT_CHAT.tab, INCIDENT_CHAT.sub) && can(p, INCIDENT_CHAT.tab, INCIDENT_CHAT.item, 'View');
 }
 
-/** Reads a request's chat: its queue, and View on its item. Barangay scope is the request's own (the list and the server). */
+/** Answers incident report chats: reads them and holds Respond on Command & response. */
+export function canReplyIncidentChat(p: Person): boolean {
+  return canReadIncidentChat(p) && can(p, INCIDENT_CHAT.tab, INCIDENT_CHAT.item, INCIDENT_CHAT.reply);
+}
+
+/**
+ * The chat inbox opens for anyone who can open the Dokyu request queue or the Tulong applications, and, where the
+ * build has incident chat (`incidents`: API builds), for anyone who reads Command & response.
+ */
+export function canOpenChats(p: Person, incidents = false): boolean {
+  return (Object.entries(CHAT_TABS) as [string, string][]).some(([tab, sub]) => canOpenSub(p, tab, sub)) || (incidents && canReadIncidentChat(p));
+}
+
+/**
+ * Reads a chat. A request's: its queue, and View on its item (barangay scope is the request's own: the list and the
+ * server). An incident report's (`kind` `incident`, the item is ignored): Command & response with View.
+ */
 export function canReadChat(p: Person, kind: string, item: string): boolean {
+  if (kind === 'incident') return canReadIncidentChat(p);
   const sub = CHAT_TABS[kind as 'dokyu' | 'tulong'];
   return !!sub && canOpenSub(p, kind, sub) && can(p, kind, item, 'View');
 }
@@ -88,7 +114,7 @@ export function canReadChat(p: Person, kind: string, item: string): boolean {
  * its barangay in the person's scope. A list that names a request (Payments › Transactions) links it only when this holds.
  */
 export function canOpenRequest(p: Person, kind: string, item: string, barangay?: string | null): boolean {
-  if (!canReadChat(p, kind, item)) return false;
+  if (!(kind in CHAT_TABS) || !canReadChat(p, kind, item)) return false;
   return p.superAdmin || !barangay || !Array.isArray(p.scope) || p.scope.includes(barangay);
 }
 
@@ -97,18 +123,23 @@ export function worksItem(p: Person, kind: string, item: string): boolean {
   return CHAT_REPLY_ACTIONS.some((a) => can(p, kind, item, a));
 }
 
-/** Answers a request's chat: reads it and works its item, at the right level (`wrongLevel`: a barangay role on a municipal service). */
+/**
+ * Answers a chat. A request's: reads it and works its item, at the right level (`wrongLevel`: a barangay role on a
+ * municipal service). An incident report's: Respond on Command & response.
+ */
 export function canReplyChat(p: Person, kind: string, item: string, wrongLevel = false): boolean {
+  if (kind === 'incident') return canReplyIncidentChat(p);
   return canReadChat(p, kind, item) && !wrongLevel && worksItem(p, kind, item);
 }
 
 /**
- * Might change some office's quick replies and automatic reply: works at least one Dokyu or Tulong item. Which offices
- * exactly is the server's answer (`GET /staff/chat-quick-replies`, `offices[].can_edit`): a working action on a service
- * the office handles itself.
+ * Might change some office's quick replies and automatic reply: works at least one Dokyu or Tulong item, or, where the
+ * build has incident chat (`incidents`), holds Respond on Command & response (the MDRRMO's tools). Which offices exactly
+ * is the server's answer (`GET /staff/chat-quick-replies`, `offices[].can_edit`).
  */
-export function canManageChats(p: Person): boolean {
+export function canManageChats(p: Person, incidents = false): boolean {
   if (p.superAdmin) return true;
+  if (incidents && canReplyIncidentChat(p)) return true;
   return (['dokyu', 'tulong'] as const).some((k) => Object.keys(p.tabs[k]?.items ?? {}).some((item) => worksItem(p, k, item)));
 }
 

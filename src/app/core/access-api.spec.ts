@@ -5,7 +5,7 @@ import { routes } from '../app.routes';
 import { fakeBackend } from '../../testing/fake-api';
 import { STAFF_ME } from '../../testing/staff-me.fixtures';
 import { until } from '../../testing/until';
-import { AccessService, can, canManageChats, canOpenSub, canReadChat, canReplyChat, personFromServer, tabsFromSidebar } from './access';
+import { AccessService, can, canManageChats, canOpenChats, canOpenSub, canReadChat, canReplyChat, personFromServer, tabsFromSidebar } from './access';
 import { API_CONFIG } from './api-config';
 import { ApiError } from './api-client';
 import { API_SESSION_KEY } from './session';
@@ -43,6 +43,29 @@ describe('access from the server (API mode)', () => {
     off.sidebar = off.sidebar.filter((t) => t.key !== 'tulong');
     expect(canReadChat(personFromServer(off), 'tulong', 'Burial AICS')).toBe(false);
     expect(canManageChats(personFromServer(structuredClone(STAFF_ME.viewer)))).toBe(false);
+  });
+
+  it('reads incident report chat access from Command & response in /staff/me: View reads, Respond answers (23 Nov 2026)', () => {
+    const withCommand = (actions: string[], listed = true) => {
+      const me = structuredClone(STAFF_ME.viewer);
+      me.person.tabs['sakuna'].subs.push('command-and-response');
+      me.person.tabs['sakuna'].items['Command & response'] = actions;
+      const side = me.sidebar.find((t) => t.key === 'sakuna')!;
+      if (listed) side.subs.push({ label: 'Command & response', slug: 'command-and-response' });
+      return personFromServer(me);
+    };
+    const responder = withCommand(['View', 'Respond']);
+    expect(canReplyChat(responder, 'incident', '')).toBe(true);
+    expect(canOpenChats(responder, true)).toBe(true);
+    expect(canManageChats(responder, true)).toBe(true);
+    const reader = withCommand(['View']);
+    expect(canReadChat(reader, 'incident', '')).toBe(true);
+    expect(canReplyChat(reader, 'incident', '')).toBe(false);
+    expect(canManageChats(reader, true)).toBe(false);
+    // Command & response the sidebar does not list opens no incident chat.
+    expect(canReadChat(withCommand(['View', 'Respond'], false), 'incident', '')).toBe(false);
+    // The seeded auditor has no Command & response at all.
+    expect(canReadChat(personFromServer(structuredClone(STAFF_ME.viewer)), 'incident', '')).toBe(false);
   });
 
   it('maps /staff/me into the person the UI reads, keeping only what the sidebar lists', () => {

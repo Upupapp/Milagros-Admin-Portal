@@ -117,6 +117,26 @@ The portal shows it with the helpers in `core/access.ts` (`canOpenChats`, `canRe
 - Staff are shown to the resident by their role label, never their name. The office hours behind the automatic reply
   are a sample until someone saves the hours the LGU confirmed.
 
+### Incident report chat (owner, 23 November 2026)
+
+A Sakuna incident report a resident filed in the app has the same chat (backend `src/modules/request-chat/incident.ts`,
+staff routes `/staff/command-incidents/{id}/chat`). Again no grantable action; the helpers are `canReadIncidentChat`,
+`canReplyIncidentChat` and `canReadChat`/`canReplyChat` with `kind` `incident` in `core/access.ts`.
+
+- **Read:** whoever opens the report in Command & response: the sub function and View there. The server adds the
+  report's command office, its disaster (when the person has a disaster assignment) and its barangay, and lists or
+  opens nothing outside them. The chat is the report's **Chat** screen (`/sakuna/command-and-response/chat/:id`, the
+  last of the report's screens); the inbox lists the incident chats that have a message.
+- **Reply:** Respond on Command & response. View alone reads without a message box; the server's `can_reply` decides
+  what is shown and refuses a reply with `403 MISSING_ACTION`.
+- **Chat settings:** the MDRRMO's quick replies and automatic reply, read with View and changed with Respond on Command &
+  response. The chat inbox and Chat settings open for these people too (`canOpenChats`/`canManageChats` with
+  `incidents`).
+- A report staff filed for a hotline or walk-in caller has no resident account and so no chat: the screen says so.
+  The chat says "For emergencies call 911": it is for following up the report, not an emergency line.
+- **API builds only.** The sample-data build's Command & response is a practice exercise with no resident reports, so
+  it has no Chat screen, and the MDRRMO's sample people get no chat inbox there.
+
 ## Rules added by the sweep of 3 October 2026
 
 - **Changing access needs Grant or Revoke** on Permissions: giving needs Grant, taking away needs Revoke.

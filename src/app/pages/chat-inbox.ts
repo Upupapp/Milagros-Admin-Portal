@@ -14,6 +14,8 @@ export const INBOX_POLL_MS = 30_000;
  * The staff chat inbox, like a shop's web chat list: one row per request that has a conversation, newest first,
  * limited to the requests the person can open (the server's list in API builds; the person's barangays and items in
  * the sample build). A row opens the request on its Chat tab, where the request itself is the conversation's context.
+ * API builds also list Sakuna incident reports' chats (owner, 23 Nov 2026) for Command & response readers; such a row
+ * opens the report's Chat screen. Rows of a kind the portal cannot open are left out (`RequestChats.list`).
  */
 @Component({
   selector: 'app-chat-inbox',
@@ -24,7 +26,7 @@ export const INBOX_POLL_MS = 30_000;
       <span class="chip"><app-icon name="chat" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
         <h1>Request chats</h1>
-        <p>Messages residents send about their Dokyu requests and Tulong applications. Open one to answer it on the request's Chat tab.</p>
+        <p>Messages residents send about their Dokyu requests, Tulong applications@if (live) { and incident reports}. Open one to answer it on its Chat tab.</p>
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
         <span class="pill plain on-brand">{{ live ? 'Live data' : 'Sample data' }}</span>
@@ -45,7 +47,7 @@ export const INBOX_POLL_MS = 30_000;
       } @else if (rows() === null) {
         <p class="muted" role="status">Loading the chats…</p>
       } @else if (!rows()!.length) {
-        <p class="muted">{{ filter() === 'unread' ? 'No unread messages. Every resident message has been seen.' : 'No conversations yet. A chat appears here when a resident writes about a request you can open.' }}</p>
+        <p class="muted">{{ filter() === 'unread' ? 'No unread messages. Every resident message has been seen.' : 'No conversations yet. A chat appears here when a resident writes about a ' + (live ? 'request or report' : 'request') + ' you can open.' }}</p>
       } @else {
         <ul class="rows">
           @for (r of shown().rows; track r.kind + r.request_id) {
@@ -54,7 +56,7 @@ export const INBOX_POLL_MS = 30_000;
                 <span class="avatar tone-brand-soft" aria-hidden="true">{{ initials(r.applicant_label) }}</span>
                 <span class="main">
                   <span class="top"><b>{{ r.applicant_label }}</b><span class="muted">{{ r.reference }} · Brgy. {{ r.barangay }}</span></span>
-                  <span class="what">{{ r.type_name }} · {{ r.office_name }}</span>
+                  <span class="what">@if (r.kind === 'incident') { Incident report: }{{ r.type_name }} · {{ r.office_name }}</span>
                   <span class="preview">{{ preview(r) }}</span>
                 </span>
                 <span class="side">
@@ -97,7 +99,7 @@ export class ChatInbox {
   protected readonly shown = computed(() => pageOf(this.rows() ?? [], this.page()));
   private readonly injector = inject(Injector);
   /** Chat settings is linked only for someone with an office to set up (the sample build knows exactly; the server lists them on the page). */
-  protected readonly canSettings = computed(() => (this.live ? canManageChats(this.access.current()) : this.injector.get(ChatSample).offices(this.access.current()).length > 0));
+  protected readonly canSettings = computed(() => (this.live ? canManageChats(this.access.current(), true) : this.injector.get(ChatSample).offices(this.access.current()).length > 0));
   private generation = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -140,7 +142,7 @@ export class ChatInbox {
   }
 
   protected link(r: StaffChatRow) {
-    return chatLink(r.kind, r.reference);
+    return chatLink(r.kind, r.reference, r.request_id);
   }
   protected preview(r: StaffChatRow) {
     return previewOf(r.last_message);

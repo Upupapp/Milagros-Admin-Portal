@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, canReplyChat } from '../core/access';
 import { ApiError } from '../core/api-client';
 import {
-  BODY_MAX, ChatMessage, ChatPhoto, ChatState, MESSAGE_LABELS, POLL_MS, QuickReply, StaffChatThread,
+  BODY_MAX, ChatMessage, ChatPhoto, ChatState, INCIDENT_KIND, MESSAGE_LABELS, POLL_MS, QuickReply, StaffChatThread,
   byDay, chatError, chatTime, isRetryable, mergeMessages, newClientUuid,
 } from '../core/chat';
 import { RequestChats } from '../core/chat-api';
@@ -112,23 +112,30 @@ export class ChatPhotoView {
 
 /**
  * A request's chat with its resident, on the request's own page (the Chat tab). The request card above it is the
- * conversation's context, as an order is in a shop chat. Reading needs the request itself; replying needs the Chat
- * action on its item. It asks for new messages every 10 seconds while it is open.
+ * conversation's context, as an order is in a shop chat. Reading needs the request itself; replying needs a working
+ * action on its item. It asks for new messages every 10 seconds while it is open. The same chat serves a Sakuna
+ * incident report (`kind` `incident`, on the report's Chat screen in Command & response): replying there needs Respond,
+ * it says the chat is not an emergency line, and a report with no resident account (`noResident`) has no chat at all.
  */
 @Component({
   selector: 'app-request-chat',
   imports: [Icon, RouterLink, ChatPhotoView],
   template: `
-    @if (!thread()) {
+    @if (noResident()) {
+      <p class="muted">There is no resident to chat with: staff filed this report for a hotline call or walk-in, so it has no resident account in the app.</p>
+    } @else if (!thread()) {
       @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
       @else { <p class="muted" role="status">Loading the chat…</p> }
     } @else {
       @let t = thread()!;
       <div class="chat" aria-label="Chat with the resident">
+        @if (incident()) {
+          <p class="note warn sos" role="note"><app-icon name="phone" [size]="16" /><span><b>For emergencies call 911.</b> This chat is for following up the report with the office, not an emergency line, and replies can take time.</span></p>
+        }
         @if (!state().open) {
-          <div class="note closed" role="status"><b>This chat is closed.</b> The request was closed more than 30 days ago, so neither the office nor the resident can send messages. The conversation stays here to read.</div>
+          <div class="note closed" role="status"><b>This chat is closed.</b> The {{ noun() }} was closed more than 30 days ago, so neither the office nor the resident can send messages. The conversation stays here to read.</div>
         } @else if (state().closes_at) {
-          <p class="muted">This chat closes on {{ date(state().closes_at) }}, 30 days after the request was closed. After that it can only be read.</p>
+          <p class="muted">This chat closes on {{ date(state().closes_at) }}, 30 days after the {{ noun() }} was closed. After that it can only be read.</p>
         }
         <div class="log" #log role="log" aria-live="polite" [attr.aria-label]="'Messages about ' + t.request.reference">
           @for (d of days(); track d.day) {
@@ -154,7 +161,7 @@ export class ChatPhotoView {
               }
             </div>
           }
-          @if (!t.messages.length && !pending().length) { <p class="muted empty">No messages yet. The resident can write to the office from this request in the app.</p> }
+          @if (!t.messages.length && !pending().length) { <p class="muted empty">No messages yet. The resident can write to the office from this {{ noun() }} in the app.</p> }
         </div>
 
         @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
@@ -190,8 +197,10 @@ export class ChatPhotoView {
                 <span class="muted count" [class.over]="draft().length > BODY_MAX">{{ draft().trim().length }} / {{ BODY_MAX }}</span>
                 <button type="button" class="btn primary" [disabled]="!ready() || uploading()" (click)="send()"><app-icon name="send" [size]="16" />{{ uploading() ? 'Uploading…' : 'Send' }}</button>
               </div>
-              <p class="muted">Do not send full ID numbers. A photo here does not replace a requirement.</p>
+              <p class="muted">Do not send full ID numbers. @if (incident()) { A photo here is not added to the report's evidence. } @else { A photo here does not replace a requirement. }</p>
             </div>
+          } @else if (incident()) {
+            <p class="muted">You can read this chat. Replying needs the Respond action on Command & response, which your access does not include.</p>
           } @else {
             <p class="muted">You can read this chat. Replying needs the Process, Approve or Release action on {{ item() }}, which your access does not include, or the service is one the municipal office handles.</p>
           }
@@ -217,6 +226,7 @@ export class ChatPhotoView {
     .meta.bad, .bad { color: var(--rose); font-size: var(--fs-sm); display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
     .empty { text-align: center; padding: var(--s-4) 0; }
     .note.closed { background: var(--slate-50); color: var(--slate); }
+    .note.sos { display: flex; align-items: flex-start; gap: var(--s-2); } .note.sos app-icon { flex: none; margin-top: var(--s-0); }
     .composer { position: relative; display: flex; flex-direction: column; gap: var(--s-2); }
     .bar { gap: var(--s-2); align-items: center; } .bar .count { margin-left: auto; } .count.over { color: var(--rose); }
     .file { position: relative; overflow: hidden; } .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -232,6 +242,8 @@ export class RequestChat {
   readonly requestId = input.required<string>();
   readonly kind = input.required<string>();
   readonly item = input.required<string>();
+  /** An incident report filed by staff (hotline or walk-in): no resident account, so no chat to read or answer. */
+  readonly noResident = input(false);
 
   private readonly chats = inject(RequestChats);
   private readonly access = inject(AccessService);
@@ -255,6 +267,9 @@ export class RequestChat {
   private readonly logEl = viewChild<ElementRef<HTMLElement>>('log');
 
   protected readonly me = computed(() => this.access.current().name);
+  /** A Sakuna incident report's chat, not a request's. */
+  protected readonly incident = computed(() => this.kind() === INCIDENT_KIND);
+  protected readonly noun = computed(() => (this.incident() ? 'report' : 'request'));
   /** The server's `can_reply` when it sent one (it is the authority); otherwise the same rule worked out here. */
   protected readonly canReply = computed(() => this.thread()?.can_reply ?? canReplyChat(this.access.current(), this.kind(), this.item()));
   /** May edit this office's quick replies: the server says so with the list (`offices[].can_edit`). */
@@ -281,6 +296,7 @@ export class RequestChat {
     });
     effect(() => {
       this.requestId();
+      const none = this.noResident();
       untracked(() => {
         this.generation++;
         this.thread.set(null);
@@ -289,7 +305,7 @@ export class RequestChat {
         this.replies.set(null);
         this.picker.set(false);
         this.marked = '';
-        void this.load();
+        if (!none) void this.load();
       });
     });
     if (typeof window !== 'undefined') this.timer = setInterval(() => void this.poll(), POLL_MS);
@@ -299,12 +315,12 @@ export class RequestChat {
     const gen = this.generation;
     this.error.set('');
     try {
-      const t = await this.chats.thread(this.requestId());
+      const t = await this.chats.thread(this.requestId(), null, this.kind());
       if (gen !== this.generation) return;
       this.take(t, true);
     } catch (e) {
       if (gen !== this.generation) return;
-      this.error.set(chatError(e));
+      this.error.set(chatError(e, undefined, this.kind()));
     }
   }
 
@@ -315,7 +331,7 @@ export class RequestChat {
     this.polling = true;
     try {
       const list = this.messages();
-      const t = await this.chats.thread(this.requestId(), list[list.length - 1]?.id ?? null);
+      const t = await this.chats.thread(this.requestId(), list[list.length - 1]?.id ?? null, this.kind());
       if (gen === this.generation) this.take(t, false);
     } catch {
       // A missed poll is tried again on the next one; nothing on screen changes.
@@ -344,7 +360,7 @@ export class RequestChat {
     const last = list[list.length - 1];
     if (!last || !this.canReply() || last.id === this.marked || !list.some((m) => m.from === 'resident')) return;
     this.marked = last.id;
-    void this.chats.read(this.requestId(), last.id).catch(() => (this.marked = ''));
+    void this.chats.read(this.requestId(), last.id, this.kind()).catch(() => (this.marked = ''));
   }
 
   private scrollSoon() {
@@ -385,7 +401,7 @@ export class RequestChat {
     const gen = this.generation;
     this.setPending(p.client_uuid, { state: 'sending', error: '' });
     try {
-      const m = await this.chats.send(this.requestId(), { client_uuid: p.client_uuid, ...(p.body ? { body: p.body } : {}), ...(p.file_id ? { file_id: p.file_id } : {}) });
+      const m = await this.chats.send(this.requestId(), { client_uuid: p.client_uuid, ...(p.body ? { body: p.body } : {}), ...(p.file_id ? { file_id: p.file_id } : {}) }, this.kind());
       if (gen !== this.generation) return;
       this.discard(p);
       this.messages.update((l) => mergeMessages(l, [m]));
@@ -394,13 +410,13 @@ export class RequestChat {
     } catch (e) {
       if (gen !== this.generation) return;
       if (isRetryable(e)) {
-        this.setPending(p.client_uuid, { state: 'failed', error: chatError(e) });
+        this.setPending(p.client_uuid, { state: 'failed', error: chatError(e, undefined, this.kind()) });
         return;
       }
       this.discard(p);
       // Refused for good: the text goes back in the box so it can be changed, and the reason is shown.
       if (p.body && !this.draft().trim()) this.draft.set(p.body);
-      this.problem.set(chatError(e, MESSAGE_LABELS));
+      this.problem.set(chatError(e, MESSAGE_LABELS, this.kind()));
       if (e instanceof ApiError && e.code === 'CHAT_CLOSED') void this.load();
     }
   }
@@ -446,7 +462,7 @@ export class RequestChat {
       this.pending.update((l) => [...l, p]);
       void this.deliver(p);
     } catch (e) {
-      if (gen === this.generation) this.problem.set(chatError(e, MESSAGE_LABELS));
+      if (gen === this.generation) this.problem.set(chatError(e, MESSAGE_LABELS, this.kind()));
     } finally {
       if (gen === this.generation) this.uploading.set(false);
     }

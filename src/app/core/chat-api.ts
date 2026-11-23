@@ -1,7 +1,7 @@
 import { Injectable, Injector, inject } from '@angular/core';
-import { AccessService } from './access';
+import { AccessService, canReadIncidentChat } from './access';
 import { ApiClient } from './api-client';
-import { ChatMessage, ChatPost, ChatSettings, QuickReply, QuickReplyList, StaffChatList, StaffChatThread } from './chat';
+import { ChatMessage, ChatPost, ChatSettings, INCIDENT_KIND, QuickReply, QuickReplyList, StaffChatList, StaffChatRow, StaffChatThread, isChatKind } from './chat';
 import { ChatSample } from './chat-sample';
 
 /** The body of `PUT /staff/chat-settings`: the settings as read, with the version they were read at. */
@@ -14,7 +14,8 @@ export interface SettingsWrite {
  * Request chat for the staff side. API builds call the backend through `core/api-client.ts` (the BE-10 contract,
  * `/api/v1/staff/...`); the sample-data build answers from {@link ChatSample}, with the same shapes and refusals.
  * Nothing here decides access: the server refuses what the person may not do, and the pages only hide what they
- * cannot open.
+ * cannot open. An incident report's chat (`kind` `incident`, owner 23 Nov 2026) is the same chat under
+ * `/staff/command-incidents/:id/chat`; it exists in API builds only.
  */
 @Injectable({ providedIn: 'root' })
 export class RequestChats {
@@ -30,15 +31,38 @@ export class RequestChats {
     return encodeURIComponent(id);
   }
 
-  list(filter: 'all' | 'unread' = 'all', opts: { kind?: string; office?: string } = {}): Promise<StaffChatList> {
-    if (!this.live) return Promise.resolve(this.sample.list(filter));
-    return this.api.get<StaffChatList>('/staff/request-chats', { query: { filter, kind: opts.kind, office: opts.office } });
+  /** The chat's own path: a request's, or an incident report's (`kind` `incident`). */
+  private chatPath(id: string, kind?: string) {
+    return (kind === INCIDENT_KIND ? '/staff/command-incidents/' : '/staff/requests/') + this.id(id) + '/chat';
   }
 
-  /** The whole conversation, or only what came after `after` (a message id). The server sends 500 at a time (`has_more`). */
-  async thread(id: string, after?: string | null): Promise<StaffChatThread> {
+  /** A row this portal can open: a Dokyu or Tulong request, or (API builds, Command & response readers) an incident report. */
+  private opens(r: StaffChatRow): boolean {
+    if (isChatKind(r.kind)) return true;
+    return r.kind === INCIDENT_KIND && this.live && canReadIncidentChat(this.access.current());
+  }
+
+  /**
+   * The chats the person can open, newest first. A row of a kind this portal cannot open (a later kind, or an incident
+   * chat for someone who does not read Command & response) is left out, with its unread messages, so no row is a dead link.
+   */
+  async list(filter: 'all' | 'unread' = 'all', opts: { kind?: string; office?: string } = {}): Promise<StaffChatList> {
+    if (!this.live) return this.sample.list(filter);
+    const r = await this.api.get<StaffChatList>('/staff/request-chats', { query: { filter, kind: opts.kind, office: opts.office } });
+    const items = r.items ?? [];
+    const kept = items.filter((x) => this.opens(x));
+    if (kept.length === items.length) return r;
+    const dropped = items.filter((x) => !kept.includes(x)).reduce((n, x) => n + (x.unread_count || 0), 0);
+    return { items: kept, unread_total: Math.max(0, (r.unread_total ?? 0) - dropped) };
+  }
+
+  /**
+   * The whole conversation, or only what came after `after` (a message id). The server sends 500 at a time (`has_more`).
+   * `kind` `incident` reads an incident report's chat (the sample-data build has none).
+   */
+  async thread(id: string, after?: string | null, kind?: string): Promise<StaffChatThread> {
     if (!this.live) return this.sample.thread(id, after);
-    const get = (from: string | null | undefined) => this.api.get<StaffChatThread>('/staff/requests/' + this.id(id) + '/chat', { query: { after: from ?? undefined } });
+    const get = (from: string | null | undefined) => this.api.get<StaffChatThread>(this.chatPath(id, kind), { query: { after: from ?? undefined } });
     const first = await get(after);
     let t = first;
     // A long chat comes in pages; a few at most, so a broken server cannot keep the page asking.
@@ -52,14 +76,14 @@ export class RequestChats {
   }
 
   /** Sends one message. The same `client_uuid` again returns the same message, never a second one. */
-  async send(id: string, post: ChatPost): Promise<ChatMessage> {
+  async send(id: string, post: ChatPost, kind?: string): Promise<ChatMessage> {
     if (!this.live) return this.sample.send(id, post);
-    return this.api.post<ChatMessage>('/staff/requests/' + this.id(id) + '/chat/messages', post);
+    return this.api.post<ChatMessage>(this.chatPath(id, kind) + '/messages', post);
   }
 
-  async read(id: string, upTo: string): Promise<void> {
+  async read(id: string, upTo: string, kind?: string): Promise<void> {
     if (!this.live) return this.sample.read(id, upTo);
-    await this.api.post<void>('/staff/requests/' + this.id(id) + '/chat/read', { up_to: upTo });
+    await this.api.post<void>(this.chatPath(id, kind) + '/read', { up_to: upTo });
   }
 
   async quickReplies(office: string): Promise<QuickReplyList> {

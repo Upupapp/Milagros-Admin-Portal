@@ -95,6 +95,14 @@ describe('the request chat inbox (sample-data build)', () => {
     await t.harness.navigateByUrl('/chats/settings');
     expect(t.router.url).toBe('/no-access');
   });
+
+  it('is not offered to the MDRRMO here: the sample-data build has no incident report chat', async () => {
+    const t = await local('mdrrmo1', '/sakuna/command-and-response');
+    t.tick();
+    expect(t.body.querySelector('header a[href="/chats"]')).toBeNull();
+    await t.harness.navigateByUrl('/chats');
+    expect(t.router.url).toBe('/no-access');
+  });
 });
 
 describe('the request chat inbox against the API', () => {
@@ -127,5 +135,53 @@ describe('the request chat inbox against the API', () => {
     await until(() => el.querySelectorAll('a.row').length === 1, tick);
     expect(get).toHaveBeenLastCalledWith('/staff/request-chats', { query: { filter: 'unread', kind: undefined, office: undefined } });
     expect(text(el)).toContain('Unread (2)');
+  });
+
+  describe('with incident report chats (23 Nov 2026)', () => {
+    const MDRRMO = 'Municipal Disaster Risk Reduction Management Office';
+    const incident: StaffChatRow = {
+      request_id: '80ee010a-0000-4000-8000-000000000001', reference: 'SAMPLE-IR-0001', type_name: 'Flooding', kind: 'incident', status: 'Submitted', office_name: MDRRMO,
+      barangay: 'Matanglad', applicant_label: 'Synthetic Resident 01', unread_count: 1, state: { open: true, closes_at: null, closed_reason: null }, can_reply: true,
+      last_message: { from: 'resident', body_preview: 'The water is going down now.', has_photo: false, at: '2026-11-23T01:01:00Z' },
+    };
+    // A kind this portal does not know yet: the server may list it, the portal cannot open it.
+    const later: StaffChatRow = { ...row('XX-2026-0001', 3), kind: 'later-kind', request_id: 'later-1' };
+    function open(who: Person) {
+      const get = vi.fn(async () => ({ items: [incident, row('AR-2026-0011', 2), later], unread_total: 6 }));
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
+          { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who), scopeFilter: signal('ALL') } },
+          { provide: ApiClient, useValue: { enabled: true, get } },
+        ],
+      });
+      const f = TestBed.createComponent(ChatInbox);
+      return { f, el: f.nativeElement as HTMLElement, tick: () => f.detectChanges(), get };
+    }
+    const mdrrmo: Person = { id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } }, tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } } };
+
+    it("lists an incident chat for a Command & response reader and opens it on the report's Chat screen; a kind it cannot open is left out", async () => {
+      const t = open(mdrrmo);
+      await until(() => t.el.querySelectorAll('a.row').length === 2, t.tick);
+      const rows = Array.from(t.el.querySelectorAll<HTMLAnchorElement>('a.row'));
+      expect(rows[0].getAttribute('href')).toBe('/sakuna/command-and-response/chat/80ee010a-0000-4000-8000-000000000001');
+      for (const part of ['Synthetic Resident 01', 'SAMPLE-IR-0001', 'Brgy. Matanglad', 'Incident report: Flooding', MDRRMO, 'The water is going down now.']) expect(text(rows[0])).toContain(part);
+      expect(rows[1].getAttribute('href')).toBe('/requests/tulong/AR-2026-0011?panel=chat');
+      expect(text(t.el)).not.toContain('XX-2026-0001');
+      // The unread count leaves out the row that is not shown.
+      expect(text(t.el)).toContain('Unread (3)');
+      expect(text(t.el)).toContain('Messages residents send about their Dokyu requests, Tulong applications and incident reports. Open one to answer it on its Chat tab.');
+      // Respond on Command & response sets up the MDRRMO's chat tools.
+      expect(t.el.querySelector('a[href="/chats/settings"]')).not.toBeNull();
+    });
+
+    it('leaves incident chats out for someone who does not read Command & response', async () => {
+      const t = open(person);
+      await until(() => t.el.querySelectorAll('a.row').length === 1, t.tick);
+      expect(t.el.querySelector('a.row')!.getAttribute('href')).toBe('/requests/tulong/AR-2026-0011?panel=chat');
+      expect(text(t.el)).toContain('Unread (2)');
+    });
   });
 });
