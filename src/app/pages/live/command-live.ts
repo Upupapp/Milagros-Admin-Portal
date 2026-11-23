@@ -5,7 +5,7 @@ import {FormsModule,NgModel} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
-import {AccessService,can,canOpenSub} from '../../core/access';
+import {AccessService,can,canOpenSub,canReadIncidentChat} from '../../core/access';
 import {API_CONFIG} from '../../core/api-config';
 import {CommandPendingReference,commandPendingKey,readCommandPending} from '../../core/command-pending';
 import {ApiError,FieldLabels,describeError} from '../../core/api-client';
@@ -70,7 +70,7 @@ export class LiveCommandPage{
  readonly tab=tabByKey('sakuna')!;readonly caseView=CASE_VIEWS.includes(this.view);
  readonly chips=computed(()=>groupChips('incident-reports',this.access.current()));
  readonly chipPath=this.caseView?'/sakuna/incident-reports':this.view==='queue'?CR+'/queue':['resources','resource-edit'].includes(this.view)?CR+'/resources':this.view==='intake'?CR+'/intake':CR;
- caseTabs(id:string):BoardTab[]{return CASE_VIEWS.map(v=>({label:this.titles[v],link:CR+'/'+v+'/'+id,value:v}));}
+ caseTabs(id:string):BoardTab[]{return CASE_VIEWS.filter(v=>v!=='chat'||canReadIncidentChat(this.access.current())).map(v=>({label:this.titles[v],link:CR+'/'+v+'/'+id,value:v}));}
  /** Banner figures: the overview's totals on the overview and the queue, the case's phase and urgency on its screens. */
  readonly figures=computed<BannerFigure[]>(()=>{
   const b=this.bundle();

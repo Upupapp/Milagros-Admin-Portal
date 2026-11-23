@@ -1,6 +1,6 @@
 import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, Person, canManageChats, canOpenSub, canReadIncidentChat } from '../core/access';
+import { AccessService, Person, canManageChats, canOpenChatKind } from '../core/access';
 import { StaffChatRow, chatError, chatLink, previewOf, rowTime } from '../core/chat';
 import { RequestChats } from '../core/chat-api';
 import { ChatSample } from '../core/chat-sample';
@@ -20,7 +20,7 @@ export type ChatType = (typeof CHAT_TYPES)[number]['key'];
 
 /** The chat types this person can open: a request queue's, and (API builds) incident reports for Command & response readers. */
 export function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
-  return CHAT_TYPES.filter((t) => (t.key === 'dokyu' ? canOpenSub(p, 'dokyu', 'request-queue') : t.key === 'tulong' ? canOpenSub(p, 'tulong', 'applications') : live && canReadIncidentChat(p)));
+  return CHAT_TYPES.filter((t) => canOpenChatKind(p, t.key, live));
 }
 
 /**

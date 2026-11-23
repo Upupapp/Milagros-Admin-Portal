@@ -130,6 +130,8 @@ export type ChatKind = keyof typeof CHAT_QUEUES;
 export const isChatKind = (k: string): k is ChatKind => k === 'dokyu' || k === 'tulong';
 /** A Sakuna incident report's chat (the list rows' `kind`). */
 export const INCIDENT_KIND = 'incident';
+/** The office incident report chats answer for (the contract's `office_name` for app reports): its chat tools in Chat settings. */
+export const INCIDENT_OFFICE = 'Municipal Disaster Risk Reduction Management Office';
 /** Where an incident report's chat is: its Chat screen in Command & response. */
 export const INCIDENT_CHAT_PATH = '/sakuna/command-and-response/chat';
 

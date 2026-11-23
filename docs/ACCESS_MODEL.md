@@ -137,6 +137,16 @@ staff routes `/staff/command-incidents/{id}/chat`). Again no grantable action; t
 - **API builds only.** The sample-data build's Command & response is a practice exercise with no resident reports, so
   it has no Chat screen, and the MDRRMO's sample people get no chat inbox there.
 
+### Each chat type follows its service (owner, 23 November 2026)
+
+"Officer accounts that do not have access with sakuna will have no access to sakuna chats too, and do the same for the
+dokyu and tulong." A person opens a chat type only with its service (`canOpenChatKind`): Dokyu or Tulong, the queue and
+View on at least one item; incident reports, Command & response with View. Without it there are no rows of that type,
+no type filter for it, no Chat tab, no office tools in Chat settings, and nothing of it in the top bar's count. In API
+builds the inbox also leaves out a row whose item (named by the catalogue) or barangay the person does not open; the
+report's chat address needs View on Command & response (`subGuard` with `data.action`). Someone who opens no chat type
+gets no chat icon, and `/chats` and `/chats/settings` answer No access, in both builds and when viewing as them.
+
 ## Rules added by the sweep of 3 October 2026
 
 - **Changing access needs Grant or Revoke** on Permissions: giving needs Grant, taking away needs Revoke.

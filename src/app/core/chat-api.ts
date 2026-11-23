@@ -1,8 +1,9 @@
 import { Injectable, Injector, inject } from '@angular/core';
-import { AccessService, canOpenSub, canReadIncidentChat } from './access';
+import { AccessService, can, canOpenChatKind, canReplyIncidentChat } from './access';
 import { ApiClient } from './api-client';
-import { CHAT_QUEUES, ChatMessage, ChatPost, ChatSettings, INCIDENT_KIND, QuickReply, QuickReplyList, StaffChatList, StaffChatRow, StaffChatThread, isChatKind } from './chat';
+import { ChatMessage, ChatPost, ChatSettings, INCIDENT_KIND, INCIDENT_OFFICE, QuickReply, QuickReplyList, StaffChatList, StaffChatRow, StaffChatThread, isChatKind } from './chat';
 import { ChatSample } from './chat-sample';
+import { ServicesApi } from './services-api';
 
 /** The body of `PUT /staff/chat-settings`: the settings as read, with the version they were read at. */
 export interface SettingsWrite {
@@ -36,26 +37,46 @@ export class RequestChats {
     return (kind === INCIDENT_KIND ? '/staff/command-incidents/' : '/staff/requests/') + this.id(id) + '/chat';
   }
 
-  /**
-   * A row this portal can open: a Dokyu or Tulong request in a queue the person opens, or (API builds, Command & response
-   * readers) an incident report.
-   */
-  private opens(r: StaffChatRow): boolean {
-    if (isChatKind(r.kind)) return canOpenSub(this.access.current(), r.kind, CHAT_QUEUES[r.kind]);
-    return r.kind === INCIDENT_KIND && this.live && canReadIncidentChat(this.access.current());
+  /** Catalogue item by service name ("Certificate of Live Birth (Certified Copy)" → Dokyu "Live Birth copy"), read once. */
+  private items: Promise<Map<string, string>> | null = null;
+  private itemsByName(): Promise<Map<string, string>> {
+    this.items ??= this.injector.get(ServicesApi).catalogue().then(
+      (c) => new Map([...(c?.dokyu ?? []), ...(c?.tulong ?? [])].filter((x) => x?.name && x.item).map((x) => [x.kind + '/' + x.name, x.item])),
+      () => {
+        this.items = null; // asked again next time; meanwhile the server's own list stands
+        return new Map<string, string>();
+      },
+    );
+    return this.items;
   }
 
   /**
-   * The chats the person can open, newest first. A row of a kind this portal cannot open (a later kind, or an incident
-   * chat for someone who does not read Command & response) is left out, with its unread messages, so no row is a dead link.
+   * A row this portal can open (owner, 23 Nov 2026: no access to a service, no chats of it). Its kind: a Dokyu or
+   * Tulong queue with View on some item, or (API builds) Command & response. Its item: View on the request's item, when
+   * the catalogue names it. Its barangay: in the person's scope. The server lists only what the person opens; this
+   * keeps a row the person cannot open off the page whatever the list says.
+   */
+  private opens(r: StaffChatRow, items: Map<string, string>): boolean {
+    const me = this.access.current();
+    if (r.kind !== INCIDENT_KIND && !isChatKind(r.kind)) return false;
+    if (!canOpenChatKind(me, r.kind, this.live)) return false;
+    if (!me.superAdmin && Array.isArray(me.scope) && r.barangay && !me.scope.includes(r.barangay)) return false;
+    const item = isChatKind(r.kind) ? items.get(r.kind + '/' + r.type_name) : undefined;
+    return !item || can(me, r.kind, item, 'View');
+  }
+
+  /**
+   * The chats the person can open, newest first. A row this portal cannot open (a later kind, a service or barangay
+   * outside the person's access, or an incident chat for someone who does not read Command & response) is left out,
+   * with its unread messages, so no row is a dead link and no count includes it.
    */
   async list(filter: 'all' | 'unread' = 'all', opts: { kind?: string; office?: string } = {}): Promise<StaffChatList> {
     if (!this.live) return this.sample.list(filter);
-    const r = await this.api.get<StaffChatList>('/staff/request-chats', { query: { filter, kind: opts.kind, office: opts.office } });
-    const items = r.items ?? [];
-    const kept = items.filter((x) => this.opens(x));
-    if (kept.length === items.length) return r;
-    const dropped = items.filter((x) => !kept.includes(x)).reduce((n, x) => n + (x.unread_count || 0), 0);
+    const [r, items] = await Promise.all([this.api.get<StaffChatList>('/staff/request-chats', { query: { filter, kind: opts.kind, office: opts.office } }), this.itemsByName()]);
+    const all = r.items ?? [];
+    const kept = all.filter((x) => this.opens(x, items));
+    if (kept.length === all.length) return r;
+    const dropped = all.filter((x) => !kept.includes(x)).reduce((n, x) => n + (x.unread_count || 0), 0);
     return { items: kept, unread_total: Math.max(0, (r.unread_total ?? 0) - dropped) };
   }
 
@@ -122,11 +143,13 @@ export class RequestChats {
 
   /**
    * The offices whose chat tools this person may change. API builds ask the server (`GET /staff/chat-quick-replies`
-   * without an office lists every office whose chats the person reads, each with `can_edit`).
+   * without an office lists every office whose chats the person reads, each with `can_edit`). The MDRRMO's (incident
+   * report chats) only for someone with Respond on Command & response, whatever the list says (owner, 23 Nov 2026).
    */
   async offices(): Promise<string[]> {
     if (!this.live) return this.sample.offices();
     const r = await this.api.get<QuickReplyList>('/staff/chat-quick-replies');
-    return (r.offices ?? []).filter((o) => o.can_edit).map((o) => o.office).sort();
+    const incident = canReplyIncidentChat(this.access.current());
+    return (r.offices ?? []).filter((o) => o.can_edit && (incident || o.office !== INCIDENT_OFFICE)).map((o) => o.office).sort();
   }
 }

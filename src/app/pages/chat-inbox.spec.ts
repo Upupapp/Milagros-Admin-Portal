@@ -178,7 +178,7 @@ describe('the request chat inbox against the API', () => {
     Array.from(el.querySelectorAll<HTMLButtonElement>('button.filter')).find((b) => text(b).startsWith('Unread'))!.click();
     await until(() => el.querySelectorAll('a.row').length === 1, tick);
     // Filtered here: the server is not asked again, and the count is the rows' own.
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(get.mock.calls.filter((c) => c[0] === '/staff/request-chats')).toHaveLength(1);
     expect(text(el)).toContain('Unread (2)');
     // One type and one office: no type or office filter to choose from.
     expect(el.querySelector('[role=group][aria-label=Type]')).toBeNull();
@@ -241,7 +241,7 @@ describe('the request chat inbox against the API', () => {
       sel.dispatchEvent(new Event('change'));
       await until(() => t.el.querySelectorAll('a.row').length === 0, t.tick);
       expect(text(t.el)).toContain('No incident report chats for Municipal Social Welfare and Development Office.');
-      expect(t.get).toHaveBeenCalledTimes(1);
+      expect(t.get.mock.calls.filter((c) => (c as unknown[])[0] === '/staff/request-chats')).toHaveLength(1);
     });
 
     it('shows neither filter to an MDRRMO person who opens incident chats only, all from one office', async () => {

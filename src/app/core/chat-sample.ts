@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { AccessService, Person, can, canReplyChat, worksItem } from './access';
+import { AccessService, Person, can, canOpenSub, canReplyChat, worksItem } from './access';
 import { ApiError } from './api-client';
 import {
   BODY_MAX, CHAT_QUEUES, CLOSE_AFTER_DAYS, ChatKind, ChatMessage, ChatPost, ChatSettings, ChatState,
@@ -321,7 +321,9 @@ export class ChatSample {
   officeAccess(office: string, me: Person = this.access.current()): { view: boolean; edit: boolean } {
     const items = this.officeItems().get(office) ?? [];
     const own = items.some((i) => i.handled === 'lgu') ? items.filter((i) => i.handled === 'lgu') : items;
-    return { view: items.some((i) => can(me, i.kind, i.item, 'View')), edit: own.some((i) => worksItem(me, i.kind, i.item)) };
+    // Only items in a queue the person opens count (owner, 23 Nov 2026: no access to a service, no chats of it).
+    const opens = (i: { kind: ChatKind }) => canOpenSub(me, i.kind, CHAT_QUEUES[i.kind]);
+    return { view: items.some((i) => opens(i) && can(me, i.kind, i.item, 'View')), edit: own.some((i) => opens(i) && worksItem(me, i.kind, i.item)) };
   }
 
   /** Offices whose chat tools this person may change. */

@@ -92,11 +92,23 @@ export function canReplyIncidentChat(p: Person): boolean {
 }
 
 /**
- * The chat inbox opens for anyone who can open the Dokyu request queue or the Tulong applications, and, where the
- * build has incident chat (`incidents`: API builds), for anyone who reads Command & response.
+ * Opens some chat of a kind (owner, 23 Nov 2026: no access to a service, no chats of it). Dokyu or Tulong: its queue
+ * (Request queue or Applications) and View on at least one of its items. Incident reports (`incident`, where the build
+ * has them: API builds): Command & response with View. Which requests or reports exactly is per item and barangay.
+ */
+export function canOpenChatKind(p: Person, kind: string, incidents = false): boolean {
+  if (kind === 'incident') return incidents && canReadIncidentChat(p);
+  const sub = CHAT_TABS[kind as 'dokyu' | 'tulong'];
+  if (!sub || !canOpenSub(p, kind, sub)) return false;
+  return p.superAdmin || Object.values(p.tabs[kind]?.items ?? {}).some((a) => a.includes('View'));
+}
+
+/**
+ * The chat inbox (and the top bar's chat icon) opens for anyone who opens some chat: a Dokyu or Tulong item in its
+ * queue, or, where the build has incident chat (`incidents`: API builds), Command & response.
  */
 export function canOpenChats(p: Person, incidents = false): boolean {
-  return (Object.entries(CHAT_TABS) as [string, string][]).some(([tab, sub]) => canOpenSub(p, tab, sub)) || (incidents && canReadIncidentChat(p));
+  return ['dokyu', 'tulong', 'incident'].some((k) => canOpenChatKind(p, k, incidents));
 }
 
 /**
@@ -140,7 +152,7 @@ export function canReplyChat(p: Person, kind: string, item: string, wrongLevel =
 export function canManageChats(p: Person, incidents = false): boolean {
   if (p.superAdmin) return true;
   if (incidents && canReplyIncidentChat(p)) return true;
-  return (['dokyu', 'tulong'] as const).some((k) => Object.keys(p.tabs[k]?.items ?? {}).some((item) => worksItem(p, k, item)));
+  return (['dokyu', 'tulong'] as const).some((k) => canOpenSub(p, k, CHAT_TABS[k]) && Object.keys(p.tabs[k]?.items ?? {}).some((item) => worksItem(p, k, item)));
 }
 
 /**
