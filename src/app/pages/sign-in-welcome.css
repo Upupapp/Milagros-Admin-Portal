@@ -1,0 +1,177 @@
+/* The welcome over the sign-in page (sign-in.ts shows it only while the intro plays): the seal with a gold glow, the
+   greeting rising and underlined, the name and subtitle, then a gold and a green sweep. Same 4.4 s timeline as
+   sign-in.css. */
+:host {
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--white);
+  pointer-events: none;
+}
+.welcome-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 var(--s-6);
+}
+.wseal {
+  width: clamp(132px, 17vw, 184px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--white);
+  padding: var(--s-1);
+}
+.whello {
+  margin-top: var(--s-2);
+  font-size: clamp(calc(var(--fs-4xl) + var(--s-0)), 7vw, calc(var(--fs-4xl) * 2.2));
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  color: var(--gold-300);
+  text-shadow: 0 4px 30px color-mix(in srgb, var(--brand-900) 45%, transparent);
+}
+.stroke {
+  width: clamp(140px, 22vw, 260px);
+  height: 18px;
+  margin-top: calc(var(--s-1) * -1);
+}
+.stroke path {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 300;
+  stroke-dashoffset: 300;
+}
+.weco {
+  margin-top: var(--s-2);
+  font-size: clamp(var(--fs-md), 1.6vw, var(--fs-xl));
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.wsub {
+  font-size: clamp(var(--fs-md), 1.3vw, var(--fs-lg));
+  color: color-mix(in srgb, var(--white) 88%, transparent);
+}
+.sweep {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sweep i {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  width: 70%;
+  transform: translateX(-160%) skewX(-18deg);
+}
+.sweep .g1 {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--gold-300) 0%, transparent),
+    color-mix(in srgb, var(--gold-300) 60%, transparent) 40%,
+    color-mix(in srgb, var(--gold) 70%, transparent) 60%,
+    var(--gold-clear)
+  );
+}
+.sweep .g2 {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--brand-700) 0%, transparent),
+    color-mix(in srgb, var(--brand-700) 95%, transparent) 35%,
+    color-mix(in srgb, var(--brand) 95%, transparent) 65%,
+    var(--brand-clear)
+  );
+}
+.wseal {
+  animation:
+    si-seal 1s var(--ease) 0.35s both,
+    si-glow 1.4s ease-out 1s both;
+}
+.whello {
+  animation: si-rise 0.8s var(--ease) 1.05s both;
+}
+.stroke path {
+  animation: si-draw 0.7s var(--ease) 1.55s both;
+}
+.weco {
+  animation: si-rise 0.7s var(--ease) 1.85s both;
+}
+.wsub {
+  animation: si-rise 0.7s var(--ease) 2.05s both;
+}
+.welcome-in {
+  animation: si-leave 0.55s var(--ease) 3.05s both;
+}
+.sweep .g1 {
+  animation: si-sweep 1.05s var(--ease) 2.95s both;
+}
+.sweep .g2 {
+  animation: si-sweep 1.15s var(--ease) 3.08s both;
+}
+@keyframes si-seal {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes si-glow {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold-300) 0%, transparent);
+  }
+  40% {
+    box-shadow:
+      0 0 0 14px color-mix(in srgb, var(--gold-300) 28%, transparent),
+      0 0 60px color-mix(in srgb, var(--gold-300) 45%, transparent);
+  }
+  to {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--gold-300) 0%, transparent),
+      0 10px 40px color-mix(in srgb, var(--brand-900) 45%, transparent);
+  }
+}
+@keyframes si-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes si-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes si-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+@keyframes si-sweep {
+  from {
+    transform: translateX(-160%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}

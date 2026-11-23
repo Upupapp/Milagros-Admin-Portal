@@ -414,8 +414,9 @@ describe('the sign-in screen (API mode)', () => {
       () => body.querySelectorAll('.dev .emails li').length === 5,
       () => harness.detectChanges(),
     );
-    const dev = body.querySelector('section.dev')!;
-    expect(dev.querySelector('h3')!.textContent).toBe('Demo accounts');
+    // A quiet note under the card that opens to the list (sign-in redesign, 23 Nov 2026).
+    const dev = body.querySelector('details.dev')!;
+    expect(dev.querySelector('summary')!.textContent).toBe('Demo accounts');
     expect(dev.textContent).not.toContain('Reset sample data');
     expect(dev.textContent).toContain('records come from the LGU system');
     expect(body.querySelector('form.signin')!.textContent).not.toContain('Reset sample data');
