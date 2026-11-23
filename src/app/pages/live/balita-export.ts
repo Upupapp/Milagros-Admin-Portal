@@ -112,7 +112,7 @@ export function periodRange(days: number, today = manilaToday()): { from: string
     .fc:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .lab { margin-top: var(--s-3); padding-bottom: var(--s-1); }
     input[type='text'] { width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; font-size: var(--fs-md); color: var(--ink); }
-    input[type='text']:focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    input[type='text']:focus-visible { border-color: var(--brand); }
     .under { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-xs); color: var(--muted); }
     .recent { display: flex; flex-direction: column; gap: var(--s-2); } .recent h3 { font-size: var(--fs-sm); font-weight: 500; color: var(--slate); }
     .recent ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }

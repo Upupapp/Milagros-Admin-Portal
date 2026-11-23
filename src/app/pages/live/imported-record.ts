@@ -52,7 +52,7 @@ import { RequestDetail } from '../../core/services-api';
     .imp { gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
     .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-2); margin: 0; } .facts dt { color: var(--muted); font-size: var(--fs-xs); } .facts dd { margin: 0; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
-    .find { gap: var(--s-2); align-items: center; } .find input { flex: 1 1 14rem; min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); font: inherit; }
+    .find { gap: var(--s-2); align-items: center; } .find input { flex: 1 1 14rem; min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; }
     .hits { display: flex; flex-direction: column; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
     .hits li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-bottom: 1px solid var(--line); }
     .link { color: var(--brand-700); }

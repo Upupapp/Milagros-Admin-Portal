@@ -45,7 +45,7 @@ const DESC = 'Births, deaths and moves the barangays send. The registry changes 
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="updates" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
-          <table style="min-width: 720px">
+          <table style="min-width: 720px"><caption class="sr-only">Barangay updates</caption>
             <thead><tr><th>Update</th><th>Person</th><th>Barangay</th><th>Sent by</th><th>Date</th><th>Status</th></tr></thead>
             <tbody>
               @for (u of list.items(); track u.id) {
@@ -67,7 +67,7 @@ const DESC = 'Births, deaths and moves the barangays send. The registry changes 
   `,
   styles: LIST_STYLES + `
     .status { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .status select { min-height: var(--ctl-sm); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; padding: 0 var(--s-1); }
+    .status select { min-height: var(--ctl-sm); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; padding: 0 var(--s-1); }
   `,
 })
 export class LiveBarangayUpdates {

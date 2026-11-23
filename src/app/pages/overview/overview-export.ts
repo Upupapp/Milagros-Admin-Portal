@@ -45,8 +45,8 @@ import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
     .opt { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); cursor: pointer; } .opt b { font-weight: 500; }
     .prep { font-size: var(--fs-sm); color: var(--slate); }
     .row { gap: var(--s-2); align-items: center; }
-    input[type='text'] { flex: 1 1 240px; min-width: 0; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; font-size: var(--fs-md); }
-    input[type='text']:focus { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    input[type='text'] { flex: 1 1 240px; min-width: 0; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); font-size: var(--fs-md); }
+    input[type='text']:focus-visible { border-color: var(--brand); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `,

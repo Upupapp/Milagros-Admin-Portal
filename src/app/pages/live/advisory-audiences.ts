@@ -48,7 +48,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
           </div>
           <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="audiences" [empty]="show() === 'active' ? 'No audiences yet. Use New audience to make one.' : 'No archived audiences.'" (retry)="load()" />
           @if (shown().length) {
-            <div class="tablewrap"><table>
+            <div class="tablewrap"><table><caption class="sr-only">Audiences</caption>
               <thead><tr><th>Audience</th><th>Barangay</th><th class="num">Residents</th><th>Valid until</th></tr></thead>
               <tbody>
                 @for (c of pageRows(); track c.id) {

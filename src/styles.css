@@ -52,10 +52,14 @@ body { font-family: 'Inter', system-ui, sans-serif; font-size: var(--fs-md); lin
 h1, h2, h3, p { margin: 0; }
 a { color: var(--brand-700); text-underline-offset: 3px; }
 button, select, input, textarea { font: inherit; accent-color: var(--brand); }
-select { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
-select:focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+select { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+select:focus-visible { border-color: var(--brand); }
 ::selection { background: var(--brand-100); color: var(--brand-800); }
+/* Focus (WCAG 2.2: 2.4.7, 1.4.11): every control shows the same ring when it has keyboard focus, and a text field
+   whenever it has focus: 2px of seal green (5.5:1 on white, 5:1 on the page tint), 2px out from it. A control's own focus
+   rule may change its border, never take the ring away. On the green banner the ring is white (5.5:1 to 8.8:1). */
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.banner :focus-visible { outline-color: var(--white); }
 table, .stat b, .kpi b { font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; left: -9999px; }
 
@@ -176,8 +180,8 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: 
 .detail .note.bad { background: var(--rose-50); color: var(--rose); }
 .detail .note b { font-weight: 600; }
 .detail .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-.detail .field input, .detail .field select, .detail .field textarea { min-height: var(--ctl); padding: var(--s-1) var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); width: 100%; }
-.detail .field input:focus, .detail .field select:focus, .detail .field textarea:focus { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+.detail .field input, .detail .field select, .detail .field textarea { min-height: var(--ctl); padding: var(--s-1) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); width: 100%; }
+.detail .field input:focus-visible, .detail .field select:focus-visible, .detail .field textarea:focus-visible { border-color: var(--brand); }
 .detail textarea { resize: vertical; line-height: 1.5; }
 .detail input[type='checkbox'], .detail input[type='radio'] { width: 18px; height: 18px; min-height: 0; accent-color: var(--brand); }
 .detail .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); }

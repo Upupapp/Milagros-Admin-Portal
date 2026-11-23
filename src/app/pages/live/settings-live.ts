@@ -75,7 +75,7 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) => JSON.
     .edit { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; }
     .day { display: grid; grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); align-items: center; }
     .day.head span { font-size: var(--fs-xs); color: var(--slate); } .day .closed { grid-column: 2 / span 2; font-size: var(--fs-sm); }
-    .time { width: 100%; min-width: 0; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
+    .time { width: 100%; min-width: 0; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; }
     .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl); } input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
   `,
 })
@@ -232,7 +232,7 @@ export const DEFAULT_SEAL = 'img/seal.png';
   styles: LIST_STYLES + FIELD_STYLES + `
     .brand { max-width: 640px; gap: var(--s-3); }
     .seal { display: flex; align-items: center; gap: var(--s-3); } .seal app-content-thumb, .seal img { width: 120px; flex: none; }
-    .colour { display: flex; gap: var(--s-2); align-items: center; } .colour input[type=color] { flex: none; width: var(--ctl); height: var(--ctl); padding: 0; border: 1px solid #e2e8f0; border-radius: var(--r-md); background: var(--white); cursor: pointer; }
+    .colour { display: flex; gap: var(--s-2); align-items: center; } .colour input[type=color] { flex: none; width: var(--ctl); height: var(--ctl); padding: 0; border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); cursor: pointer; }
     .note1 { display: block; font-size: var(--fs-xs); }
     .swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--r-sm); border: 1px solid var(--line); margin-right: var(--s-1); vertical-align: -2px; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }

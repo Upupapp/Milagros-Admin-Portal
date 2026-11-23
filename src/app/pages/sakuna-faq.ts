@@ -52,8 +52,8 @@ import { PageFrame } from './page-frame';
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .find { gap: var(--s-3); }
-    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
-    .search input:focus { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+    .search input:focus-visible { border-color: var(--brand); }
     .jump { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .jump a { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); display: inline-flex; align-items: center; gap: var(--s-1); text-decoration: none; font-size: var(--fs-sm); background: var(--white); color: var(--slate); border: 1px solid var(--line); }
     .jump a:hover { background: var(--brand-wash); border-color: var(--brand-200); color: var(--ink); }

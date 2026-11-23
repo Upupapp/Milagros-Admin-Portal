@@ -108,7 +108,7 @@ const sample = (pop: number) => ({
       <section class="card stack rise d3" style="flex: 999 1 460px; min-width: 0; gap: var(--s-1)" aria-labelledby="q-h">
         <div class="wrap" style="justify-content: space-between; align-items: center; padding-bottom: var(--s-2)"><h2 id="q-h">Needs action</h2>@if (canQueue()) { <a class="more" routerLink="/dashboard/my-work-queue">{{ mine() }} for me, {{ waiting() }} open in my work queue</a> }</div>
         <div class="scroll-x">
-          <table style="min-width: 500px">
+          <table style="min-width: 500px"><caption class="sr-only">Needs action</caption>
             <thead class="sr-only"><tr><th>Record</th><th>Barangay</th><th>Status</th></tr></thead>
             <tbody>
               @for (q of queue(); track q.tab + q.id) {

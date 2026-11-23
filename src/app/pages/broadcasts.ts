@@ -61,7 +61,7 @@ import { PageFrame } from './page-frame';
     <section class="card stack rise d4" style="gap: var(--s-2)" aria-labelledby="r-h">
       <h2 id="r-h">Recent broadcasts</h2>
       <div class="scroll-x">
-        <table style="min-width: 560px">
+        <table style="min-width: 560px"><caption class="sr-only">Recent broadcasts</caption>
           <thead><tr><th>Message</th><th>Audience</th><th>When</th><th>Status</th></tr></thead>
           <tbody>
             @for (r of rows(); track $index) {
@@ -76,7 +76,7 @@ import { PageFrame } from './page-frame';
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    input, textarea { padding: var(--s-2) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; font-size: var(--fs-md); line-height: 1.5; color: var(--ink); } input { min-height: var(--ctl); } textarea { resize: vertical; }
+    input, textarea { padding: var(--s-2) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font-size: var(--fs-md); line-height: 1.5; color: var(--ink); } input { min-height: var(--ctl); } textarea { resize: vertical; }
     .opt { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; } .opt.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .tag { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tag.on { border-color: var(--brand); background: var(--brand); color: var(--white); }
     .preview { flex: 1 1 300px; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); } .preview h2 { font-size: var(--fs-lg); font-weight: 600; }

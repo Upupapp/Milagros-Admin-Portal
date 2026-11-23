@@ -32,7 +32,7 @@ const LIMIT = 20;
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="households" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
-          <table style="min-width: 640px">
+          <table style="min-width: 640px"><caption class="sr-only">Households</caption>
             <thead><tr><th>Family</th><th>Head</th><th>Barangay</th><th>Members</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (h of list.items(); track h.id) {

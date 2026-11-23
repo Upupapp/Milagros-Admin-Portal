@@ -151,7 +151,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .sample-bar { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .sample-bar b { font-weight: 600; }
     .fbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
     .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
-    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; margin: 0; }
+    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; margin: 0; }
     .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); box-shadow: var(--focus-ring); }
     .fp select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 var(--s-5) 0 0; min-height: var(--ctl-sm); max-width: 100%; cursor: pointer; }
     .fp select:focus-visible, .fp input:focus-visible { outline: none; }

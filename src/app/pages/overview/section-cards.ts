@@ -72,7 +72,6 @@ export interface SectionCard {
     .card-s::after { content: ''; position: absolute; right: calc(var(--s-8) * -1); top: calc(var(--s-8) * -1); width: calc(var(--s-8) * 3); height: calc(var(--s-8) * 3); border-radius: 50%; background: var(--on-brand-chip); pointer-events: none; }
     .card-s > * { position: relative; }
     @media (hover: hover) { .card-s:hover { transform: translateY(-2px); box-shadow: var(--shadow-feature); } }
-    .card-s:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
     .hd { display: flex; align-items: center; gap: var(--s-2); }
     .ico { flex: none; width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--on-brand-chip); color: var(--white); display: flex; align-items: center; justify-content: center; }
     .t { flex: 1; font-size: var(--fs-md); font-weight: 600; min-width: 0; color: var(--white); }

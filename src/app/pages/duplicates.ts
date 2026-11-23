@@ -69,7 +69,7 @@ import { PageFrame } from './page-frame';
     .same { color: var(--green); }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green); font-size: var(--fs-sm); line-height: 1.5; }
     .note.warn { background: var(--gold-50); color: var(--gold-800); }
-    .field { display: flex; flex-direction: column; gap: var(--s-1); } .field textarea { padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; font-size: var(--fs-md); width: 100%; }
+    .field { display: flex; flex-direction: column; gap: var(--s-1); } .field textarea { padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font-size: var(--fs-md); width: 100%; }
   `,
 })
 export class Duplicates {

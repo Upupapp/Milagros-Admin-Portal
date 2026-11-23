@@ -20,7 +20,7 @@
    }
    @if(conflictRows().length){
     <section class="note warn stack" aria-labelledby="references-conflict"><h3 id="references-conflict">Changed by someone else</h3>
-     <div class="scroll-x" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Saved now</th><th scope="col">Your change</th></tr></thead><tbody>@for(r of conflictRows();track r.field){<tr><th scope="row">{{r.field}}</th><td>{{r.server}}</td><td>{{r.mine}}</td></tr>}</tbody></table></div>
+     <div class="scroll-x" tabindex="0"><table><caption class="sr-only">Changed by someone else</caption><thead><tr><th scope="col">Field</th><th scope="col">Saved now</th><th scope="col">Your change</th></tr></thead><tbody>@for(r of conflictRows();track r.field){<tr><th scope="row">{{r.field}}</th><td>{{r.server}}</td><td>{{r.mine}}</td></tr>}</tbody></table></div>
     </section>
    }
    @let d=draft();

@@ -21,7 +21,7 @@ import { Pager, pageOf } from './pager';
         </div>
       }
       <div class="scroll-x">
-        <table style="min-width: 680px">
+        <table style="min-width: 680px"><caption class="sr-only">Waiting</caption>
           <thead><tr><th>Record</th><th>Tab</th><th>Barangay</th><th>Status</th><th><span class="sr-only">Open</span></th></tr></thead>
           <tbody>
             @for (r of shown().rows; track r.slug + r.id) {

@@ -137,7 +137,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
           </div>
           @if (counts().possible) { <p class="note warn" role="status">{{ counts().possible }} {{ counts().possible === 1 ? 'row matches' : 'rows match' }} more than one resident. Choose the resident for each, or None of these. Rows left unchosen are saved with the name in the file and can be linked later.</p> }
           <div class="scroll-x">
-            <table style="min-width: 640px">
+            <table style="min-width: 640px"><caption class="sr-only">Rows to check</caption>
               <thead><tr><th>Row</th><th>Result</th><th>Details</th></tr></thead>
               <tbody>
                 @for (it of pageRows(); track it.row_no) {
@@ -203,7 +203,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .map { display: flex; flex-direction: column; gap: var(--s-2); }
     .mrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 16rem); gap: var(--s-2); align-items: center; padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
-    .mrow select, .vrow select { min-height: var(--ctl); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font: inherit; padding: 0 var(--s-2); max-width: 100%; }
+    .mrow select, .vrow select { min-height: var(--ctl); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; padding: 0 var(--s-2); max-width: 100%; }
     .req { color: var(--rose); font-weight: 500; } .hint { font-size: var(--fs-xs); }
     .values { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); font-size: var(--fs-sm); }
     .vrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

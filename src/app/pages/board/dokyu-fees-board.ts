@@ -36,7 +36,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
         </div>
         <app-list-state [loading]="cat.loading()" [error]="cat.error()" [count]="shown().length" what="the catalogue" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="cat.load()" />
         @if (shown().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 600px">
+          <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Fees by document</caption>
             <thead><tr><th>Service</th><th>Fee</th><th>Paid with</th><th>Processing</th></tr></thead>
             <tbody>@for (s of slice().rows; track s.key) {
               <tr [class.on]="s.key === picked()?.key" (click)="cat.selected.set(s.key)">

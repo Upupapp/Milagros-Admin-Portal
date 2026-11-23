@@ -86,7 +86,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
             </div>
           </fieldset>
           <div class="scroll-x">
-            <table style="min-width: 520px">
+            <table style="min-width: 520px"><caption class="sr-only">Sub functions, items and actions</caption>
               <thead>
                 <tr>
                   <th>{{ hasItems() ? 'Item' : 'Sub function' }}</th>
@@ -125,7 +125,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
     h2 { display: flex; align-items: center; gap: var(--s-2); }
     .step { width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: var(--white); font-size: var(--fs-xs); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
     .step.gold { background: var(--gold); color: var(--ink); }
-    .select { min-height: var(--ctl); min-width: 200px; padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+    .select { min-height: var(--ctl); min-width: 200px; padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
     .choice { flex: 1 1 240px; max-width: 380px; min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid #cbd5e1; background: var(--white); color: var(--text); text-align: left; cursor: pointer; }
     .choice b { display: block; font-size: var(--fs-md); font-weight: 500; color: var(--ink); } .choice span { font-size: var(--fs-xs); }
     .choice.on { border: 2px solid var(--brand); background: var(--brand-50); }

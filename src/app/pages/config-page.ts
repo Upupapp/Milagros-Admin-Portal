@@ -81,7 +81,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                 <span class="muted">{{ rows().length }} shown · {{ p.hint }}</span>
               </div>
               <div class="scroll-x">
-                <table style="min-width: 640px">
+                <table style="min-width: 640px"><caption class="sr-only">{{ p.title }}</caption>
                   <thead>
                     <tr>
                       @for (c of p.cols; track c.key) { <th>{{ c.head }}</th> }
@@ -133,7 +133,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                 <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="off-h">Switched off</h2><span class="muted">{{ offRows().length }}</span></div>
                 <p class="muted">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
                 <div class="scroll-x" tabindex="0" role="region" aria-label="Switched-off services table; scroll sideways for every column">
-                  <table style="min-width: 480px">
+                  <table style="min-width: 480px"><caption class="sr-only">Switched off</caption>
                     <thead><tr><th>Service</th><th>Section</th><th>Status</th></tr></thead>
                     <tbody>@for (row of offRows(); track row.idx) { <tr><td><button type="button" class="link" (click)="openRow(row)">{{ row.cells[0] }}</button></td><td><span style="color: var(--slate)">{{ row.cells[1] }}</span></td><td><span class="pill tone-slate">Switched off</span></td></tr> }</tbody>
                   </table>
@@ -184,7 +184,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
-    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
     .empty { padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }

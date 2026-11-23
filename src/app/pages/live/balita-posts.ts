@@ -226,7 +226,7 @@ export const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) =>
     /* BL-31: a floating panel under the banner's right edge; inline on phones (spec §6). */
     .xpanel { position: absolute; z-index: 20; right: 0; top: calc(100% + var(--s-2)); width: min(46rem, 100%); }
     .frow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .psel { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 calc(var(--s-6) + var(--s-1)) 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); }
+    .psel { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 calc(var(--s-6) + var(--s-1)) 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
     .psel select { appearance: none; -webkit-appearance: none; field-sizing: content; border: 0; background: transparent; padding: 0; min-height: calc(var(--ctl-sm) - 2px); color: var(--ink); font-size: var(--fs-sm); max-width: 12rem; cursor: pointer; }
     .psel select:focus-visible { outline: none; } .psel:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .psel .chev { position: absolute; right: var(--s-3); pointer-events: none; color: var(--muted); }
@@ -254,7 +254,7 @@ export const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) =>
     .tabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .tab { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; }
     .tab .n { color: var(--muted); } .tab.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 600; } .tab.on .n { color: var(--brand-100); }
-    .srch { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--muted); min-width: 0; }
+    .srch { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--muted); min-width: 0; }
     .srch input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); } .srch input:focus { outline: none; } .srch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .rows li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: var(--s-3) 0; border-top: 1px solid var(--line); }

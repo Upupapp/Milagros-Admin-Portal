@@ -74,7 +74,7 @@ export const BOARD_STYLES = `
   .bempty { padding: var(--s-4); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
   .bsearch { position: relative; display: flex; align-items: center; flex: 1 1 280px; color: var(--muted); }
   .bsearch app-icon { position: absolute; left: var(--s-3); }
-  .bsearch input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+  .bsearch input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
   .tag { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
   .tag.dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 `;

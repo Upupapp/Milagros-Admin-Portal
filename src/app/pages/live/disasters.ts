@@ -111,7 +111,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
       @if (done().length) {
         <section class="bcard rise" aria-labelledby="dz-done-h">
           <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2><span class="bnote">{{ done().length }}</span></div>
-          <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table>
+          <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table><caption class="sr-only">Completed disasters</caption>
             <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th><th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
             <tbody>@for (i of done(); track i.disaster.id) {
               <tr><td>{{ i.disaster.name }}</td><td>{{ day(i.disaster.started_on) }} to {{ day(i.disaster.ended_on) }}</td>
@@ -204,7 +204,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .form .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--s-3); }
     .form .wide { grid-column: 1 / -1; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); min-width: 0; }
-    .field input:not([type=radio]), .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }
+    .field input:not([type=radio]), .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }
     .check { display: inline-flex; align-items: center; gap: var(--s-1); font-weight: 400; }
     .states legend { margin-bottom: var(--s-1); padding: 0; }
     .states { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); align-items: center; }

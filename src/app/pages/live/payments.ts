@@ -37,7 +37,7 @@ const PAGE = 50;
       </div>
       <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="payments" [empty]="noAccess() || (status() === 'All' && method() === 'All' ? 'No payments yet. Counter and online payments show up here.' : 'No payment matches these filters.')" (retry)="load()" />
       @if (items().length) {
-        <div class="scroll-x"><table style="min-width: 780px">
+        <div class="scroll-x"><table style="min-width: 780px"><caption class="sr-only">Transactions</caption>
           <thead><tr><th>Reference</th><th>Request</th><th>Service</th><th>Barangay</th><th>Method</th><th>Amount</th><th>Status</th><th>Date</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>@for (p of items(); track p.id) {
             <tr>

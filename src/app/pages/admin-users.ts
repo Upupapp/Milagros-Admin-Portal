@@ -15,7 +15,7 @@ import { PageFrame } from './page-frame';
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="u-h">
       <h2 id="u-h" class="sr-only">Admin users</h2>
       <div class="scroll-x">
-        <table style="min-width: 720px">
+        <table style="min-width: 720px"><caption class="sr-only">Admin users</caption>
           <thead><tr><th>Person</th><th>Role</th><th>Scope</th><th>Tabs</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             @for (r of rows(); track r.id) {

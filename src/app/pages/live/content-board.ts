@@ -55,7 +55,7 @@ const PAGE = 50;
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (items().length) {
-          <div class="scroll-x"><table style="min-width: 640px">
+          <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">{{ area.title }}</caption>
             <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
             <tbody>@for (x of items(); track x.id) {
               <tr [class.picked]="x.id === picked()?.id">
@@ -178,7 +178,7 @@ const PAGE = 50;
     .upd { margin-left: var(--s-1); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
-    .field input:not([type=checkbox]), .field select, .field textarea { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
+    .field input:not([type=checkbox]), .field select, .field textarea { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; }
     .field textarea { resize: vertical; }
     .lbl { white-space: normal; } .req { color: var(--rose); } .hint { font-size: var(--fs-xs); }
     .field.full { width: 100%; }

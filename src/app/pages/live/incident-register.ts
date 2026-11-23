@@ -109,7 +109,7 @@ export interface DisasterName { id: string; name: string; started_on: string }
           [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
       }
       @if (rows().length) {
-        <div class="scroll-x"><table style="min-width: 860px">
+        <div class="scroll-x"><table style="min-width: 860px"><caption class="sr-only">Reports</caption>
           <thead><tr><th>Report</th><th>What happened</th><th>Barangay</th><th>Source</th><th>Disaster</th><th>Status</th><th>Received</th><th>Evidence</th></tr></thead>
           <tbody>@for (x of rows(); track x.kind + x.id) {
             <tr>
@@ -132,7 +132,7 @@ export interface DisasterName { id: string; name: string; started_on: string }
   styles:
     LIST_STYLES +
     `.pick { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .title { display: block; color: var(--ink); } td .muted { display: block; }
     .nowrap { white-space: nowrap; }

@@ -217,7 +217,7 @@ interface Form { barangay: string; kind: string; category: string; title: string
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .field select, .field input, input#bl-title, textarea { width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-md); font-weight: 400; }
     textarea { padding: var(--s-2) var(--s-3); resize: vertical; line-height: 1.5; }
-    .field select:focus-visible, .field input:focus-visible, input#bl-title:focus-visible, textarea:focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    .field select:focus-visible, .field input:focus-visible, input#bl-title:focus-visible, textarea:focus-visible { border-color: var(--brand); }
     input.bad, textarea.bad { border-color: var(--rose); }
     .err { margin-top: calc(-1 * var(--s-2)); font-size: var(--fs-xs); color: var(--rose); }
     .lrow { display: flex; justify-content: space-between; gap: var(--s-2); } .cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }

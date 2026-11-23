@@ -57,7 +57,7 @@ const BASE = '/sakuna/barangay-preparedness';
           <h2 id="pb-h" class="sr-only">Barangays</h2>
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangay assessments yet.'" (retry)="load()" />
           @if (shown().length) {
-            <div class="scroll-x"><table class="blist" style="min-width: 640px">
+            <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">Barangays</caption>
               <thead><tr><th>Barangay</th><th>Risk</th><th>Exposed</th><th>Actions done</th><th>Assessment</th></tr></thead>
               <tbody>@for (r of pageRows(); track r.assessment.id) {
                 <tr [class.on]="r.assessment.id === picked()?.assessment?.id" (click)="picked.set(r)">

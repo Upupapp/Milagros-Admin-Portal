@@ -34,7 +34,7 @@ const SCAN = 200;
         </div>
         <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="rejected requests" [empty]="show() === 'open' ? 'No appeal is waiting for a decision.' : 'No rejected requests or appeals.'" (retry)="load()" />
         @if (rows().length) {
-          <div class="scroll-x"><table style="min-width: 720px">
+          <div class="scroll-x"><table style="min-width: 720px"><caption class="sr-only">Requests and applications</caption>
             <thead><tr><th>Reference</th><th>Resident</th><th>Service</th><th>Barangay</th><th>Status</th><th>Appeal</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>@for (r of rows(); track r.id) {
               <tr>
@@ -55,7 +55,7 @@ const SCAN = 200;
         <h2 id="vr-h">Rejected verifications</h2>
         <app-list-state [loading]="vLoading()" [error]="vError()" [count]="verifications().length" what="rejected verifications" empty="No rejected verifications." (retry)="loadVerifications()" />
         @if (verifications().length) {
-          <div class="scroll-x"><table style="min-width: 640px">
+          <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">Rejected verifications</caption>
             <thead><tr><th>Resident</th><th>Barangay</th><th>Rejected</th><th>Reason</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>@for (v of verifications(); track v.id) {
               <tr><td>{{ v.name }}</td><td>{{ v.barangay }}</td><td>{{ date(v.decided_at) }}</td><td>{{ v.rejection?.reason || '—' }}</td>

@@ -35,7 +35,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
         caption="Paid in this range, net of refunds" emptyText="No payments in this range.">
         <span head><app-legend [items]="methodLegend()" /></span>
         @if (methodArea(); as m) { <app-stacked-area name="Collected per day by method" [layers]="m.layers" [labels]="m.labels" [yFormat]="pesoAxis" [valueFormat]="pesoShort" /> }
-        <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Collections by method table; scroll sideways for every column"><table class="as-cards">
+        <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Collections by method table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Collections by method</caption>
           <thead><tr><th>Method</th><th>This range</th><th>Share</th><th>Payments</th><th>Change</th></tr></thead>
           <tbody>@for (m of methodTable(); track m.method) {
             <tr><td><span class="sw" [style.background]="m.tone" aria-hidden="true"></span> {{ m.method }}</td><td data-label="This range">{{ m.net }}</td><td data-label="Share">{{ m.share }}</td><td data-label="Payments">{{ m.payments }}</td>
@@ -58,7 +58,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
       @if (rows()[1].show) {
       <app-overview-block heading="Recent payments" subject="Recent payments" [state]="recentState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()" span="two"
         caption="Newest paid first · request reference, no payer name" emptyText="No payments in this range." [link]="txLink()">
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Recent payments table; scroll sideways for every column"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Recent payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Recent payments</caption>
           <thead><tr><th>Time</th><th>Payment ref</th><th>Request ref</th><th>For</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>@for (p of recent(); track p.ref) {
             <tr><td>{{ when(p.paid_at || p.created_at) }}</td><td data-label="Payment ref">{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="For">{{ p.item }}</td>
@@ -84,7 +84,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-PH', { d
       @if (rows()[2].show) {
       <app-overview-block heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()"
         caption="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Pending payments, oldest first</caption>
           <thead><tr><th>Payment ref</th><th>Request ref</th><th>Method</th><th>Started</th><th>Amount</th></tr></thead>
           <tbody>@for (p of pendingRows(); track p.ref) {
             <tr><td>{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="Method">{{ p.method }}</td><td data-label="Started">{{ when(p.created_at) }}</td><td data-label="Amount">{{ cash(p.amount_centavos) }}</td></tr>

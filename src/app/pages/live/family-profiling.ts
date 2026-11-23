@@ -38,7 +38,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
       } @else if (!centres().length) {
         <p class="muted" role="status">No centre in your scope has people recorded present.</p>
       } @else {
-        <div class="scroll-x"><table>
+        <div class="scroll-x"><table><caption class="sr-only">Centres to choose from</caption>
           <thead><tr><th></th><th>Centre</th><th>Barangay</th><th>People present (your scope)</th><th>Families (your scope)</th><th>Export</th></tr></thead>
           <tbody>@for (c of centres(); track c.centre_id) {
             <tr [class.on]="c.centre_id === centreId()">
@@ -80,7 +80,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           <div class="grid2">
             <div class="stack" style="gap: var(--s-1)">
               <h3 class="cap">Sex and age, as the template's bands define them</h3>
-              <table><thead><tr><th>Age band</th><th>Male</th><th>Female</th></tr></thead>
+              <table><caption class="sr-only">Sex and age, as the template's bands define them</caption><thead><tr><th>Age band</th><th>Male</th><th>Female</th></tr></thead>
                 <tbody>@for (b of bands; track b[0]) { <tr><td>{{ b[1] }}</td><td>{{ s.distribution[b[0]].male }}</td><td>{{ s.distribution[b[0]].female }}</td></tr> }</tbody></table>
               <p class="muted">Not in any band: {{ s.distribution.not_classified.unknown_birthdate }} without a birth date, {{ s.distribution.not_classified.unknown_sex }} without a recorded sex. Nobody's age or sex is guessed.</p>
             </div>
@@ -133,7 +133,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .pick { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-    .pick select { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .pick select { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s-4); }
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }

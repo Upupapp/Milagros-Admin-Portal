@@ -39,7 +39,7 @@ const STATUS: Record<string, string> = { Open: 'open', Approved: 'Approved', Rej
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="the queue" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
-          <table style="min-width: 640px">
+          <table style="min-width: 640px"><caption class="sr-only">{{ status() === 'Open' ? 'Waiting for review' : status() + ' verifications' }}</caption>
             <thead><tr><th>Resident</th><th>Barangay</th><th>ID shown</th><th>Submitted</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (r of list.items(); track r.id) {

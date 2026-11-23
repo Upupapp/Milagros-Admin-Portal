@@ -44,7 +44,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
       <app-overview-block heading="How each document service is doing" span="two" subject="Service figures" [state]="serviceState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
         [caption]="workingDays" emptyText="No requests for these services in this range.">
         <span head><app-legend [items]="bandLegend" /></span>
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">How each document service is doing</caption>
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
           <tbody>@for (s of serviceRows(); track s.key) {
             <tr><td>{{ s.name }}@if (s.off) { <span class="pill plain tone-slate sw">Switched off</span> }</td><td data-label="Open"><span class="ob"><b>{{ s.open }}</b>@if (s.openPct !== null) { <span class="obt" aria-hidden="true"><span [style.width.%]="s.openPct"></span></span> }</span></td><td data-label="Median to release" [class.na]="!s.median">{{ s.median }}</td><td data-label="Published time" [class.na]="!s.target">{{ s.target }}</td>

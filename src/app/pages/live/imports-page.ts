@@ -40,7 +40,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
           <h2 id="im-h">Past imports</h2>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="imports" empty="No imports yet. Start one with New import." (retry)="list.retry()" />
           @if (list.items().length) {
-            <div class="scroll-x"><table style="min-width: 720px">
+            <div class="scroll-x"><table style="min-width: 720px"><caption class="sr-only">Past imports</caption>
               <thead><tr><th>Import</th><th>File</th><th>Started</th><th>Rows</th><th>State</th></tr></thead>
               <tbody>
                 @for (i of list.items(); track i.id) {

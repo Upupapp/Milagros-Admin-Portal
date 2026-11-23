@@ -137,7 +137,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
         <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }</div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="broadcasts" empty="No broadcasts yet." (retry)="load()" />
         @if (items().length) {
-          <div class="tablewrap"><table>
+          <div class="tablewrap"><table><caption class="sr-only">Broadcasts</caption>
             <thead><tr><th>Notice</th><th>For</th><th>Status</th><th>When</th><th>Reached</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (b of items(); track b.id) {
@@ -393,7 +393,7 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
       <h2 id="dl-h" class="sr-only">Deliveries</h2>
       <app-list-state [loading]="loading() && !rows().length" [error]="error()" [count]="rows().length" what="deliveries" empty="Nothing matches. Notifications show up here once they are sent." (retry)="load()" />
       @if (rows().length) {
-        <div class="tablewrap"><table>
+        <div class="tablewrap"><table><caption class="sr-only">Deliveries</caption>
           <thead><tr><th>When</th><th>Notice</th><th>Barangay</th><th>Result</th><th>How</th></tr></thead>
           <tbody>
             @for (r of shown().rows; track r.id) {

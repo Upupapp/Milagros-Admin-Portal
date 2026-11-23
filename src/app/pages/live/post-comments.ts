@@ -68,7 +68,7 @@ export interface StaffComment {
     .btn.sm { min-height: var(--ctl-sm); }
     .btn.link { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; min-height: 0; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; font: inherit; resize: vertical; }
+    .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; resize: vertical; }
   `,
 })
 export class PostComments {

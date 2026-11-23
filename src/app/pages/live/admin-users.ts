@@ -52,7 +52,7 @@ export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
         <div class="head"><h2 id="au-h" class="sr-only">Admin users</h2><span class="muted">{{ items().length }}{{ next() ? '+' : '' }} {{ items().length === 1 ? 'person' : 'people' }}</span></div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="admin users" empty="No admin users yet." (retry)="load()" />
         @if (items().length) {
-          <div class="tablewrap"><table>
+          <div class="tablewrap"><table><caption class="sr-only">Admin users</caption>
             <thead><tr><th>Name</th><th>Role</th><th>Barangays</th><th>Tabs</th><th>Status</th></tr></thead>
             <tbody>
               @for (u of items(); track u.id) {

@@ -42,7 +42,7 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
       <section class="stack" style="gap: var(--s-2)" aria-labelledby="tm-h">
         <h3 id="tm-h" class="cap">Response times <span class="muted">· reports received in this range; median and 90th percentile</span></h3>
         @if (timingRows().length) {
-          <div class="scroll-x"><table>
+          <div class="scroll-x"><table><caption class="sr-only">Response times</caption>
             <thead><tr><th>From receipt to</th><th>Median</th><th>90% within</th><th>Reports</th><th>Based on</th></tr></thead>
             <tbody>@for (t of timingRows(); track t.label) {
               <tr><td>{{ t.label }}</td>@if (t.t.n) { <td>{{ dur(t.t.median_minutes) }}</td><td>{{ dur(t.t.p90_minutes) }}</td> } @else { <td colspan="2" class="muted">No report has reached this step yet</td> }<td>{{ t.t.n }}</td><td class="muted">{{ basis(t.t.basis) }}</td></tr>

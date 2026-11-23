@@ -40,7 +40,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="residents" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
-          <table style="min-width: 640px">
+          <table style="min-width: 640px"><caption class="sr-only">Residents</caption>
             <thead><tr><th>Name</th><th>Resident no.</th><th>Barangay</th><th>Status</th><th>Profile</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (r of list.items(); track r.id) {

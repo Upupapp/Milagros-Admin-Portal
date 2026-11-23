@@ -78,7 +78,7 @@ const PAGE = 20;
     .tabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .tab { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; }
     .tab.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 600; }
-    .psel { position: relative; display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 calc(var(--s-6) + var(--s-1)) 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); max-width: 100%; }
+    .psel { position: relative; display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 calc(var(--s-6) + var(--s-1)) 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); max-width: 100%; }
     .psel select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; padding: 0; min-height: calc(var(--ctl-sm) - 2px); color: var(--ink); font-size: var(--fs-sm); max-width: 20rem; min-width: 0; cursor: pointer; }
     .psel select:focus-visible { outline: none; } .psel:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .psel .chev { position: absolute; right: var(--s-3); pointer-events: none; color: var(--muted); }

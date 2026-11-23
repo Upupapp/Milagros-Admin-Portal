@@ -36,7 +36,7 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
       <section class="bcard rise d1" aria-labelledby="af-h">
         <div class="bhead"><div><h2 id="af-h">By barangay</h2><p class="bnote">Sectors from the resident registry</p></div></div>
         @if (a.by_barangay.length) {
-          <div class="scroll-x" tabindex="0" aria-label="Affected people by barangay and sector; scroll sideways if needed"><table>
+          <div class="scroll-x" tabindex="0" aria-label="Affected people by barangay and sector; scroll sideways if needed"><table><caption class="sr-only">By barangay</caption>
             <thead><tr><th scope="col">Barangay</th><th scope="col" class="num">Families</th><th scope="col" class="num">People</th>@for (s of sectors; track s) { <th scope="col" class="num">{{ label[s] }}</th> }</tr></thead>
             <tbody>
               @for (r of a.by_barangay; track r.barangay) { <tr><td>{{ r.barangay }}</td><td class="num">{{ fmt(r.families) }}</td><td class="num">{{ fmt(r.people) }}</td>@for (s of sectors; track s) { <td class="num">{{ fmt(r[s]) }}</td> }</tr> }
@@ -51,7 +51,7 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
         <dl class="kvs"><div><dt>Farmers affected</dt><dd>{{ fmt(a.totals.farmers) }}</dd></div><div><dt>Fisherfolk affected</dt><dd>{{ fmt(a.totals.fisherfolk) }}</dd></div></dl>
         @if (a.farmers_fisherfolk; as list) {
           @if (list.length) {
-            <div class="scroll-x" tabindex="0" aria-label="Affected farmers and fisherfolk; scroll sideways if needed"><table>
+            <div class="scroll-x" tabindex="0" aria-label="Affected farmers and fisherfolk; scroll sideways if needed"><table><caption class="sr-only">Farmers and fisherfolk</caption>
               <thead><tr><th scope="col">Name</th><th scope="col">Barangay</th><th scope="col">Sector</th><th scope="col">RSBSA number</th><th scope="col">FishR number</th></tr></thead>
               <tbody>@for (p of list; track $index) { <tr><td>{{ p.name }}</td><td>{{ p.barangay }}</td><td>{{ sectorOf(p) }}</td><td>{{ p.rsbsa_no ?? '–' }}</td><td>{{ p.fishr_no ?? '–' }}</td></tr> }</tbody>
             </table></div>

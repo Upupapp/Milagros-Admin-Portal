@@ -96,7 +96,7 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
     .slot { display: grid; grid-template-columns: 7rem 1fr; gap: var(--s-2); align-items: center; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2); }
     .slot.lead { border-color: var(--brand-300); background: var(--brand-50); }
     .slot .role, .members .role { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); } .slot.lead .role, .members .lead .role { color: var(--brand-700); }
-    .slot select { min-height: var(--ctl); padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); font: inherit; color: var(--ink); min-width: 0; width: 100%; }
+    .slot select { min-height: var(--ctl); padding: 0 var(--s-2); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; color: var(--ink); min-width: 0; width: 100%; }
     .members, .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .members li { display: grid; grid-template-columns: 7rem 1fr; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .members .lead { border-color: var(--brand-300); background: var(--brand-50); } .members .t { color: var(--muted); }

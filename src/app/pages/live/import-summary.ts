@@ -71,7 +71,7 @@ export function countsText(i: Import): string {
         </div>
         <app-list-state [loading]="rows.loading()" [error]="rows.error()" [count]="rows.items().length" what="rows" empty="No rows here." (retry)="rows.retry()" />
         @if (rows.items().length) {
-          <div class="scroll-x"><table style="min-width: 600px">
+          <div class="scroll-x"><table style="min-width: 600px"><caption class="sr-only">Rows</caption>
             <thead><tr><th>Row</th><th>Result</th><th>Record</th><th>Details</th></tr></thead>
             <tbody>
               @for (r of rows.items(); track r.row_no) {
@@ -104,7 +104,7 @@ export function countsText(i: Import): string {
     .figs dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; } .figs dt { font-size: var(--fs-xs); color: var(--muted); }
     .foot { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); font: inherit; resize: vertical; }
+    .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; resize: vertical; }
   `,
 })
 export class ImportSummary {

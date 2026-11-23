@@ -69,6 +69,19 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   the blue is never a status cue there.
 - Each page opens on the green banner (`--banner`). Depth is the app's soft, green-tinted shadow (`--shadow-*`).
 
+## Accessibility (WCAG 2.2 AA, owner, 23 Nov 2026)
+
+- **Form controls** (text fields, selects, text areas, and the pills that hold one, such as the overview filters and the
+  top bar's search) are outlined in `--muted` (5.5:1 on white, 5:1 on the page tint; 1.4.11 asks 3:1). The pale lines
+  (`--line`, `--brand-100`, `#e2e8f0`, 1.2:1) are for cards and dividers only. The top bar's barangay filter, a green
+  pill, is outlined in `--brand` (4.9:1 on its tint). Buttons, chips and tabs keep their light outline: their text names
+  them. `scripts/style-check.test.mjs` fails on a pale control outline.
+- **Focus**: one ring for every control, `:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px }` in
+  `src/styles.css` (5.5:1 on white), white on the green banner. A control's focus rule may turn its border green but
+  never removes the ring; a control inside a pill (`.fp`, `.psel`, `.srch`, `.datepill`) has the ring on the pill
+  (`:focus-within`). The style check fails on an `outline: none` that breaks this.
+- **Tables** have a `<caption>`; where a heading above already names the table, the caption is `class="sr-only"`.
+
 ## Page rules (owner, 2026-10-03)
 
 1. **Nothing is a dead end.** Every figure, tile, row and button leads to its landing page or the next step.

@@ -112,7 +112,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
                 <button type="button" class="btn small danger" (click)="removeStep()">Remove this step</button>
               </div>
               <div class="scroll-x">
-                <table style="min-width: 860px">
+                <table style="min-width: 860px"><caption class="sr-only">Form questions</caption>
                   <thead><tr><th>Question</th><th>Answer type</th><th>Choices, or the date it is worked out from</th><th>Show only when</th><th>Required</th><th><span class="sr-only">Actions</span></th></tr></thead>
                   <tbody>
                     @for (f of s.fields; track f.key; let i = $index) {
@@ -231,7 +231,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
               <p class="note">Choosing who works on it is done by someone with Grant under Access control. {{ editing ? 'The staff it has now are kept.' : 'Until then only you and the Super Admin can work on it.' }}</p>
             } @else {
             <div class="scroll-x">
-              <table style="min-width: 620px">
+              <table style="min-width: 620px"><caption class="sr-only">Who decides, and how</caption>
                 <thead><tr><th>Staff who will work on it</th>@for (a of actions; track a) { <th style="text-align: center">{{ a }}</th> }</tr></thead>
                 <tbody>
                   @for (p of people(); track p.id) {
@@ -292,7 +292,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
     .way { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4); border-radius: var(--r-lg); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); text-align: left; cursor: pointer; } .way b { font-size: var(--fs-lg); font-weight: 600; } .way span { font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; } .way app-icon { color: var(--brand); }
     .way.on { border: 2px solid var(--brand); background: var(--brand-50); } .way:disabled { opacity: .55; cursor: not-allowed; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .err { color: var(--rose); font-size: var(--fs-xs); }
-    input[type='text'], input[type='number'], input[type='date'], select, textarea { min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); width: 100%; }
+    input[type='text'], input[type='number'], input[type='date'], select, textarea { min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); width: 100%; }
     input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .choice { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid #e2e8f0; border-radius: var(--r-md); display: flex; flex-direction: column; gap: var(--s-1); } .choice legend { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .choice label { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); font-size: var(--fs-md); cursor: pointer; }

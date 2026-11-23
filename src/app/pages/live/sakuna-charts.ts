@@ -87,7 +87,7 @@ export class BarList {
         </svg>
         <div class="axis muted"><span>{{ label(pairs()[0].start) }}</span><span>highest {{ top() }}</span><span>{{ label(pairs()[pairs().length - 1].start) }}</span></div>
         @if (table()) { <details><summary class="muted">Show as a table</summary>
-          <table><thead><tr><th>{{ bucket() === 'month' ? 'Month' : bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>{{ names()[0] }}</th><th>{{ names()[1] }}</th></tr></thead>
+          <table><caption class="sr-only">{{ names()[0] }} and {{ names()[1] }} per {{ bucket() }}</caption><thead><tr><th>{{ bucket() === 'month' ? 'Month' : bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>{{ names()[0] }}</th><th>{{ names()[1] }}</th></tr></thead>
             <tbody>@for (p of pairs(); track p.start) { <tr><td>{{ label(p.start) }}</td><td>{{ p.a }}</td><td>{{ p.b }}</td></tr> }</tbody></table>
         </details> }
       } @else {
@@ -102,7 +102,7 @@ export class BarList {
         </svg>
         <div class="axis muted"><span>{{ label(points()[0].start) }}</span><span>highest {{ top() }}</span><span>{{ label(points()[points().length - 1].start) }}</span></div>
         <details><summary class="muted">Show as a table</summary>
-          <table><thead><tr><th>{{ bucket() === 'month' ? 'Month' : bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>Count</th></tr></thead>
+          <table><caption class="sr-only">Count per {{ bucket() }}</caption><thead><tr><th>{{ bucket() === 'month' ? 'Month' : bucket() === 'week' ? 'Week from' : 'Day' }}</th><th>Count</th></tr></thead>
             <tbody>@for (p of points(); track p.start) { <tr><td>{{ label(p.start) }}</td><td>{{ p.count }}</td></tr> }</tbody></table>
         </details>
       }
@@ -227,7 +227,7 @@ export function donutSlices(rows: { key: string; label: string; value: number; t
           </ul>
         </div>
         <details><summary class="muted">Show as a table</summary>
-          <table><thead><tr><th>Part</th><th>Count</th><th>Share</th></tr></thead>
+          <table><caption class="sr-only">Each part, its count and share</caption><thead><tr><th>Part</th><th>Count</th><th>Share</th></tr></thead>
             <tbody>
               @for (x of s; track x.key) {
                 <tr><td>{{ x.label }}</td><td>{{ x.value }}</td><td>{{ x.pct }}%</td></tr>

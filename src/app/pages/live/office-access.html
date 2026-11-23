@@ -39,7 +39,7 @@
         </div>
         @if (holdings() && !shown().length) { <p class="muted">No staff in this view.</p> }
         @if (visible().length) {
-          <div class="tablewrap"><table>
+          <div class="tablewrap"><table><caption class="sr-only">Who holds what · {{ domain().item }}</caption>
             <thead><tr><th>Staff member</th><th>Offices</th>@if (domain().extra) { <th>{{ extraHeading() }}</th> }<th>Queue</th></tr></thead>
             <tbody>
               @for (r of visible(); track r.staff.person_id) {

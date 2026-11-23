@@ -101,7 +101,7 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
               [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
           }
           @if (rows().length) {
-            <div class="scroll-x"><table class="blist" style="min-width: 740px">
+            <div class="scroll-x"><table class="blist" style="min-width: 740px"><caption class="sr-only">Reports</caption>
               <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Source</th><th>Disaster</th><th>Phase</th><th class="r">Waiting</th></tr></thead>
               <tbody>@for (x of rows(); track x.kind + x.id) {
                 <tr [class.on]="isPicked(x)" (click)="pick(x)">
@@ -170,7 +170,7 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
     .toolbar { gap: var(--s-3); }
     .toolbar .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .pick { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
+    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
     .bsearch { flex: 1 1 220px; }
     .exp { flex-direction: row; flex-wrap: wrap; align-items: center; }
     .bcard h2 .bnote { font-weight: 400; margin-left: var(--s-1); }

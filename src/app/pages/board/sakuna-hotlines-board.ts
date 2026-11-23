@@ -177,7 +177,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .toggle.locked { cursor: default; opacity: .7; }
     .why { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--paper); border: 1px solid var(--line); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field input { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font: inherit; }
+    .field input { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; }
     .ph3 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
     /* The app's TextButton (app_theme.dart): grey, full width in the page's list so its label is centred; left in a card. */
     .tbtn { display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--ctl-lg); color: var(--muted); font-weight: 500; }

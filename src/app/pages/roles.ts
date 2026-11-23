@@ -29,7 +29,7 @@ import { Pager, pageOf } from './pager';
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="r-h">
       <div class="wrap" style="justify-content: space-between; align-items: baseline; gap: var(--s-2)"><h2 id="r-h">{{ query().trim() ? 'Matching roles' : group() }}</h2><span class="muted">{{ rows().length }} roles</span></div>
       <div class="scroll-x">
-        <table style="min-width: 760px">
+        <table style="min-width: 760px"><caption class="sr-only">{{ query().trim() ? 'Matching roles' : group() }}</caption>
           <thead><tr><th>Position</th><th>Where it comes from</th><th>Level of access</th><th>People</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             @for (r of shown(); track r.key) {
@@ -52,7 +52,7 @@ import { Pager, pageOf } from './pager';
   styles: [FILTER_CSS, `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .search { position: relative; flex: 1 1 240px; max-width: 320px; display: flex; align-items: center; } .search app-icon { position: absolute; left: var(--s-2); color: var(--muted); }
-    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-6); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); font-size: var(--fs-sm); color: var(--ink); }
+    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-6); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); font-size: var(--fs-sm); color: var(--ink); }
     .name { font-weight: 500; color: var(--ink); text-decoration: none; } .name:hover { text-decoration: underline; }
   `],
 })

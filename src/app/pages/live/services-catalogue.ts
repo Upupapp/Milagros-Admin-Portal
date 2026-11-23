@@ -39,7 +39,7 @@ export const SERVICE_STATUS: Record<string, [string, string]> = {
       <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="title().toLowerCase()" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalogue yet.'" (retry)="load()" />
       @if (rows().length) {
         <div class="scroll-x" tabindex="0" role="region" [attr.aria-label]="title() + ' table; scroll sideways for every column'">
-          <table style="min-width: 720px">
+          <table style="min-width: 720px"><caption class="sr-only">{{ title() }}</caption>
             <thead><tr><th>Name</th><th>Group</th><th>Office</th><th>Fee</th><th>Processing</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (s of inApp(); track s.key) {
@@ -68,7 +68,7 @@ export const SERVICE_STATUS: Record<string, [string, string]> = {
         </div>
         <p class="muted">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
         <div class="scroll-x" tabindex="0" role="region" aria-label="Switched-off services table; scroll sideways for every column">
-          <table style="min-width: 600px">
+          <table style="min-width: 600px"><caption class="sr-only">Switched off</caption>
             <thead><tr><th>Name</th><th>Group</th><th>Office</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (s of off(); track s.key) {

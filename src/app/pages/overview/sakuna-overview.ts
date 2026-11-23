@@ -98,7 +98,7 @@ const SECTION_ICON: Record<string, string> = {
         caption="Approved centres in your access, fullest first" emptyText="No centre has people checked in." [chips]="['Sample']"
         [footnote]="centreFoot">
         @if (centreHead().length) { <p class="sumrow">@for (x of centreHead(); track x) { <span>{{ x }}</span> }</p> }
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Evacuation centres</caption>
           <thead><tr><th>Centre</th><th>Occupied · reserved</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th><th>Band</th></tr></thead>
           <tbody>@for (r of centreRows(); track r.id) {
             <tr><td>{{ r.name }}@if (r.barangay) { <span class="muted sub2">{{ r.barangay }}</span> }</td>

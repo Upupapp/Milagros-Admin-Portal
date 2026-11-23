@@ -26,7 +26,7 @@
     <div class="bhead"><h2 id="cq-h">Incident queue for your offices <span class="bnote">{{filteredCases().length}} shown</span></h2></div>
     <app-live-updates [fresh]="freshText()" [checkedAt]="liveCheckedAt()" [failing]="liveFailing()" (seen)="markSeen()" />
     @if(tailTooLong()){<p class="note warn">This list is too long to watch for new incidents. Choose a phase, for example received, to keep watching it.</p>}
-    @if(filteredCases().length){<div class="scroll-x"><table class="blist">
+    @if(filteredCases().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Incident queue for your offices</caption>
       <thead><tr><th>Incident</th><th>Phase</th><th class="r">Urgency</th></tr></thead>
       <tbody>@for(c of filteredCases();track c.id){
         <tr [class.on]="picked()?.id===c.id" [class.fresh]="arrivalIds().has(c.id)" (click)="pickedId.set(c.id)">
@@ -65,7 +65,7 @@
   <section class="bcard" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
     <div class="bhead"><h2 id="rs-h">Your offices' resources and their readiness</h2>
       <div class="toolbar"><label class="pick"><span>Resource service barangay</span><select [disabled]="busy()||writing()" [ngModel]="barangayId()" (ngModelChange)="changeResourceBarangay($event)">@for(b of ctx.barangays;track b.id){<option [value]="b.id">{{b.name}}</option>}</select></label></div></div>
-    @if(resources().length){<div class="scroll-x"><table class="blist">
+    @if(resources().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Your offices' resources and their readiness</caption>
       <thead><tr><th>Resource</th><th>Readiness</th><th class="r">Available</th></tr></thead>
       <tbody>@for(r of resources();track r.resource.id){
         <tr [class.on]="pickedResource()?.resource?.id===r.resource.id" (click)="pickedResourceId.set(r.resource.id)">

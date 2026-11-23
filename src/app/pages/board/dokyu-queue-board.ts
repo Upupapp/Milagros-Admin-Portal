@@ -52,7 +52,7 @@ const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archi
         }
         <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="requests" [empty]="emptyText()" (retry)="list.retry()" />
         @if (list.items().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 620px">
+          <div class="scroll-x"><table class="blist" style="min-width: 620px"><caption class="sr-only">Requests</caption>
             <thead><tr><th>Request</th><th>Resident · barangay</th><th>Waiting</th><th>Status</th></tr></thead>
             <tbody>@for (r of list.items(); track r.id) {
               <tr [class.on]="r.id === picked()?.id" (click)="choose(r)">

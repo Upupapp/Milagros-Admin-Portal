@@ -44,7 +44,7 @@ const PAGE = 10;
             [empty]="q() ? 'Nothing matches this search.' : status() === 'released' ? 'Nothing has been released yet.' : 'No document is waiting for pickup.'" (retry)="load()" />
         }
         @if (rows().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 640px">
+          <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">{{ status() === 'released' ? 'Released' : status() === 'all' ? 'Waiting and released' : 'Waiting for pickup' }}</caption>
             <thead><tr><th>Document</th><th>Resident</th><th>Claim at</th><th>{{ status() === 'released' ? 'Released' : 'Waiting' }}</th></tr></thead>
             <tbody>@for (x of rows(); track x.id) {
               <tr [class.on]="x.id === picked()?.id" (click)="choose(x)">

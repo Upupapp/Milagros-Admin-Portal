@@ -10,7 +10,7 @@
 @if(view==='registry'&&!canOpenCentreDirectory()){<app-centre-summary />}@if(view==='registry'){<div class="bsplit">
   <section class="bcard" aria-labelledby="ev-h" [attr.aria-busy]="busy()">
     <div class="bhead"><h2 id="ev-h">Registered identities <span class="bnote">{{rows().length}} shown</span></h2></div>
-    @if(rows().length){<div class="scroll-x"><table class="blist">
+    @if(rows().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Registered identities</caption>
       <thead><tr><th>Family</th><th>Registry state</th><th class="r">Last checked</th></tr></thead>
       <tbody>@for(c of rows();track c.aggregate.id){
         <tr [class.on]="picked()?.aggregate?.id===c.aggregate.id" (click)="pickedId.set(c.aggregate.id)">

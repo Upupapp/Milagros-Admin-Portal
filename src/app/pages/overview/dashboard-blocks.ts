@@ -24,7 +24,7 @@ const waited = (iso: string) => { const d = (Date.now() - Date.parse(iso)) / 86_
   template: `
     <app-overview-block heading="Needs action" subject="Work queue items" [state]="state()" [error]="error()" (retry)="load(false)" [wide]="true"
       [caption]="caption()" emptyText="Nothing is waiting on an action available to you." [link]="{ label: 'Open my work queue', path: '/dashboard/my-work-queue' }">
-      <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Needs action table; scroll sideways for every column"><table class="as-cards">
+      <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Needs action table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Needs action</caption>
         <thead><tr><th>Record</th><th>Barangay</th><th>Waiting</th><th>Status</th></tr></thead>
         <tbody>@for (i of rows(); track i.kind + ':' + i.id) {
           <tr><td>@if (dest(i); as d) { <a [routerLink]="d.commands" [queryParams]="d.query ?? null">{{ i.title }} · {{ i.ref }}</a> } @else { {{ i.title }} · {{ i.ref }} }</td>

@@ -42,8 +42,8 @@ export interface Editor { kind: 'row' | 'card'; idx: number; title: string; fiel
     .editor { gap: var(--s-3); border-color: var(--brand-100); box-shadow: 0 12px 28px rgba(11, 23, 48, .08); }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-2); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field.wide { grid-column: 1 / -1; } .field textarea { padding: var(--s-2) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; color: var(--ink); font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
-    .field input, .field select { min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+    .field.wide { grid-column: 1 / -1; } .field textarea { padding: var(--s-2) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
+    .field input, .field select { min-height: var(--ctl); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
     .upload { font-size: var(--fs-xs); color: var(--muted); }
   `,
 })

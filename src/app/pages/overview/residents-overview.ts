@@ -93,7 +93,7 @@ const SUPPRESSION = "Counts are protected barangay by barangay so no one can be 
           @if (py.others) { <p class="muted">{{ py.others }}</p> }
           <details><summary class="muted">Show as a table</summary>
           @if (table(); as t) {
-          <div class="scroll-x" tabindex="0" role="region" aria-label="Age and sex table; scroll sideways for every column"><table class="age">
+          <div class="scroll-x" tabindex="0" role="region" aria-label="Age and sex table; scroll sideways for every column"><table class="age"><caption class="sr-only">Registered residents by age and sex</caption>
             <thead><tr><th>Age</th>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <th>{{ colWord(c) }}</th> } }<th>All</th></tr></thead>
             <tbody>
               @for (row of t.rows; track row; let i = $index) {

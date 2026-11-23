@@ -47,7 +47,7 @@ export interface CatalogService {
       <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="the catalogue" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="load()" />
       @if (shown().length) {
         @if (view === 'fees') {
-          <div class="scroll-x"><table style="min-width: 640px">
+          <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">{{ view === 'fees' ? 'Fees by document' : 'Requirements by document' }}</caption>
             <thead><tr><th>Document</th><th>Office</th><th>Fee</th><th>How to pay</th><th>Processing time</th></tr></thead>
             <tbody>@for (s of slice().rows; track s.key) {
               <tr>

@@ -60,7 +60,7 @@ const PAGE = 10;
           [empty]="q() ? 'Nothing matches this search.' : status() === 'released' ? 'Nothing has been released yet.' : 'No document is waiting for pickup.'" (retry)="load()" />
       }
       @if (rows().length) {
-        <div class="scroll-x"><table style="min-width: 680px">
+        <div class="scroll-x"><table style="min-width: 680px"><caption class="sr-only">{{ status() === 'released' ? 'Released' : status() === 'all' ? 'Waiting and released' : 'Waiting for pickup' }}</caption>
           <thead><tr><th>Reference</th><th>Document</th><th>Resident</th><th>Barangay</th><th>Where to claim</th><th>Since</th><th>Status</th><th></th></tr></thead>
           <tbody>@for (x of rows(); track x.id) {
             <tr>

@@ -56,7 +56,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" [what]="noun() + 's'" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
-          <table style="min-width: 760px">
+          <table style="min-width: 760px"><caption class="sr-only">{{ title() }}</caption>
             <thead><tr><th>Reference</th><th>Resident</th><th>{{ kind() === 'tulong' ? 'Program' : 'Service' }}</th><th>Barangay</th><th>Submitted</th><th>Status</th><th>Working on it</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (r of list.items(); track r.id) {

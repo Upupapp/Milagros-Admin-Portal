@@ -57,7 +57,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
         </div>
         <app-list-state [loading]="loading()" [error]="error()" [count]="inApp().length" what="services" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalogue yet.'" (retry)="load()" />
         @if (inApp().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 640px">
+          <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">Services in the app</caption>
             <thead><tr><th>Service</th><th>Processing</th><th>Fee</th>@if (counting()) { <th>Open now</th> }<th>Status</th></tr></thead>
             <tbody>@for (s of inApp(); track s.key) {
               <tr [class.on]="s.key === picked()?.key" (click)="selected.set(s.key)">
@@ -105,7 +105,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
       <section class="bcard rise d3" aria-labelledby="sc-off-h">
         <div class="bhead"><h2 id="sc-off-h">Switched off</h2><span class="bnote">{{ switchedOffRows().length }}</span></div>
         <p class="bnote">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
-        <div class="scroll-x"><table class="blist plain" style="min-width: 480px">
+        <div class="scroll-x"><table class="blist plain" style="min-width: 480px"><caption class="sr-only">Switched off</caption>
           <thead><tr><th>Service</th><th>Group</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>@for (s of offPage().rows; track s.key) {
             <tr>
@@ -124,7 +124,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
     }
   `,
   styles: BOARD_STYLES + `
-    .pick select { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .pick select { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .bhead h2 { font-size: var(--fs-lg); }
     .blist.plain tbody tr { cursor: default; }
     td .tag + .tag { margin-left: var(--s-1); }

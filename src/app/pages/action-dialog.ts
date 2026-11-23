@@ -127,8 +127,8 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
     .field { display: flex; flex-direction: column; gap: var(--s-1); }
     .field > label { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     select { width: 100%; min-height: var(--ctl); font-size: var(--fs-md); }
-    textarea.remarks { width: 100%; min-height: calc(var(--ctl) * 3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
-    textarea.remarks:focus, select:focus { outline: none; border-color: var(--brand); box-shadow: var(--focus-ring); }
+    textarea.remarks { width: 100%; min-height: calc(var(--ctl) * 3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
+    textarea.remarks:focus-visible, select:focus-visible { border-color: var(--brand); }
     textarea[aria-invalid='true'], select[aria-invalid='true'] { border-color: var(--rose); }
     .sugs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
     .sugs .muted { font-size: var(--fs-xs); color: var(--muted); margin-right: var(--s-1); }

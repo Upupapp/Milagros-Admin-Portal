@@ -48,7 +48,7 @@ export const notesOf = (r: EvacueeRecord) =>
         </section>
         <section class="bcard rise d2" aria-labelledby="ev-c-h">
           <div class="bhead"><h2 id="ev-c-h">By centre</h2></div>
-          <div class="scroll-x" tabindex="0" aria-label="Evacuees on record by centre; scroll sideways if needed"><table>
+          <div class="scroll-x" tabindex="0" aria-label="Evacuees on record by centre; scroll sideways if needed"><table><caption class="sr-only">By centre</caption>
             <thead><tr><th scope="col">Centre</th><th scope="col" class="num">Families</th><th scope="col" class="num">People</th></tr></thead>
             <tbody>@for (c of t.by_centre; track c.centre) { <tr><td>{{ centreName(c.centre) }}</td><td class="num">{{ shown(c.families) }}</td><td class="num">{{ shown(c.people) }}</td></tr> }</tbody>
           </table></div>
@@ -65,7 +65,7 @@ export const notesOf = (r: EvacueeRecord) =>
           </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="people" empty="No one on the lists matches." (retry)="list.retry()" />
           @if (list.items().length) {
-            <div class="scroll-x" tabindex="0" aria-label="People on the imported evacuee lists; scroll sideways if needed"><table>
+            <div class="scroll-x" tabindex="0" aria-label="People on the imported evacuee lists; scroll sideways if needed"><table><caption class="sr-only">People on the lists</caption>
               <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Birthdate</th><th scope="col">Sex</th><th scope="col">Centre</th><th scope="col">Notes</th><th scope="col">In the registry</th></tr></thead>
               <tbody>@for (r of list.items(); track r.id) {
                 <tr [class.head]="r.is_head">
@@ -92,7 +92,7 @@ export const notesOf = (r: EvacueeRecord) =>
     .kvs.six { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
     .kvs.six dd { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .pick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
-    .pick select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); font: inherit; color: var(--ink); max-width: 16rem; }
+    .pick select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; color: var(--ink); max-width: 16rem; }
     table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     th, td { text-align: left; padding: var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
     th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }

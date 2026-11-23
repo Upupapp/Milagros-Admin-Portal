@@ -112,7 +112,7 @@ const PAGE = 8;
     .step { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-2xs); font-weight: 500; }
     .step i { width: var(--s-4); height: var(--s-4); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
     .flabel { margin-top: var(--s-1); font-weight: 500; color: var(--ink); }
-    .finput { min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--muted); }
+    .finput { min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
     .rh { margin-top: var(--s-2); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
     .rsub { color: var(--muted); }
     .rl { display: flex; align-items: center; gap: var(--s-1); font-weight: 600; color: var(--ink); }
