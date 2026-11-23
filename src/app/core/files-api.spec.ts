@@ -5,14 +5,24 @@ import { API_CONFIG } from './api-config';
 import { FILE_COPY, FilesApi, fileKind, fileName, fileProblem, fileSize, fileType, sampleFiles } from './files-api';
 
 const ID = '0b6f8f5e-1c1e-4a51-9a51-5e0b8b8a0001';
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const err = (status: number, code: string) => json(status, { error: { code, message: 'Synthetic ' + code } });
 let n = 0;
-const signed = () => ({ url: 'http://localhost:3000/api/v1/files/' + ID + '/raw?exp=' + ++n + '&sig=synthetic-sig-' + n, path: '/api/v1/files/' + ID + '/raw?exp=' + n + '&sig=synthetic-sig-' + n, expires_at: '2026-11-09T00:05:00Z' });
+const signed = () => ({
+  url: 'http://localhost:3000/api/v1/files/' + ID + '/raw?exp=' + ++n + '&sig=synthetic-sig-' + n,
+  path: '/api/v1/files/' + ID + '/raw?exp=' + n + '&sig=synthetic-sig-' + n,
+  expires_at: '2026-11-09T00:05:00Z',
+});
 
 function setup(mode: 'api' | 'local' = 'api') {
   const api = { get: vi.fn(), url: (p: string) => '/api/v1' + p };
-  TestBed.configureTestingModule({ providers: [{ provide: ApiClient, useValue: api }, { provide: API_CONFIG, useValue: { mode, baseUrl: mode === 'api' ? '/api/v1' : null } }] });
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ApiClient, useValue: api },
+      { provide: API_CONFIG, useValue: { mode, baseUrl: mode === 'api' ? '/api/v1' : null } },
+    ],
+  });
   return { api, files: TestBed.inject(FilesApi) };
 }
 
@@ -73,7 +83,9 @@ describe('FilesApi', () => {
     const { api, files } = setup();
     api.get.mockImplementation(async () => signed());
     // A string body, not a Blob: on some Node builds the test DOM's Blob and fetch's Response come from different realms.
-    fetchMock.mockImplementation(async () => new Response('SAMPLE DOCUMENT', { status: 200, headers: { 'content-type': 'application/pdf' } }));
+    fetchMock.mockImplementation(
+      async () => new Response('SAMPLE DOCUMENT', { status: 200, headers: { 'content-type': 'application/pdf' } }),
+    );
     expect(await (await files.bytes(ID)).text()).toBe('SAMPLE DOCUMENT');
     await files.bytes(ID);
     expect(api.get.mock.calls.map((c) => c[0])).toEqual(['/files/' + ID + '/url', '/files/' + ID + '/url']);
@@ -85,7 +97,9 @@ describe('FilesApi', () => {
   it('asks again once when the link has expired by the time it is used', async () => {
     const { api, files } = setup();
     api.get.mockImplementation(async () => signed());
-    fetchMock.mockResolvedValueOnce(err(403, 'URL_EXPIRED')).mockResolvedValueOnce(new Response('x', { status: 200, headers: { 'content-type': 'image/jpeg' } }));
+    fetchMock
+      .mockResolvedValueOnce(err(403, 'URL_EXPIRED'))
+      .mockResolvedValueOnce(new Response('x', { status: 200, headers: { 'content-type': 'image/jpeg' } }));
     const blob = await files.bytes(ID);
     expect(blob.size).toBe(1);
     expect(api.get).toHaveBeenCalledTimes(2);

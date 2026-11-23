@@ -99,16 +99,23 @@ export function fileProblem(e: unknown): string {
 
 /** A synthetic placeholder for a requirement in sample mode (never a real document). */
 export function sampleFiles(requirement: string): FileMeta[] {
-  const slug = requirement.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'requirement';
+  const slug =
+    requirement
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40) || 'requirement';
   const photo = /\b(id|photo|picture)\b/i.test(requirement);
-  return [{
-    id: 'sample-' + slug,
-    purpose: 'requirement',
-    mime: photo ? 'image/jpeg' : 'application/pdf',
-    size: photo ? 86_016 : 142_336,
-    original_name: 'Sample ' + slug + (photo ? '.jpg' : '.pdf'),
-    sample: true,
-  }];
+  return [
+    {
+      id: 'sample-' + slug,
+      purpose: 'requirement',
+      mime: photo ? 'image/jpeg' : 'application/pdf',
+      size: photo ? 86_016 : 142_336,
+      original_name: 'Sample ' + slug + (photo ? '.jpg' : '.pdf'),
+      sample: true,
+    },
+  ];
 }
 
 @Injectable({ providedIn: 'root' })

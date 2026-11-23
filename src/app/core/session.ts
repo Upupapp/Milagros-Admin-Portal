@@ -50,7 +50,14 @@ export function loadApiSession(now = Date.now()): StoredSession | null {
     const s = JSON.parse(raw) as Partial<StoredSession>;
     if (typeof s?.token !== 'string' || !s.token) return null;
     const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
-    const session: StoredSession = { token: s.token, expiresAt: str(s.expiresAt), viewAs: str(s.viewAs), refreshToken: str(s.refreshToken), refreshExpiresAt: str(s.refreshExpiresAt), sessionId: str(s.sessionId) };
+    const session: StoredSession = {
+      token: s.token,
+      expiresAt: str(s.expiresAt),
+      viewAs: str(s.viewAs),
+      refreshToken: str(s.refreshToken),
+      refreshExpiresAt: str(s.refreshExpiresAt),
+      sessionId: str(s.sessionId),
+    };
     // An expired access token is kept while the refresh token can still renew it.
     if (isOver(session, now)) {
       sessionStorage.removeItem(API_SESSION_KEY);

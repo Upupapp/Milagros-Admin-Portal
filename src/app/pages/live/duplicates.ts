@@ -10,16 +10,36 @@ import { PageFrame } from '../page-frame';
 import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
 
 type Decision = 'same' | 'different' | 'reopen';
-interface Pending { schema: 1; id: string; version: number; action: Decision }
+interface Pending {
+  schema: 1;
+  id: string;
+  version: number;
+  action: Decision;
+}
 export function validDuplicatePending(v: unknown): v is Pending {
   if (!v || typeof v !== 'object') return false;
   const p = v as Pending;
-  return p.schema === 1 && typeof p.id === 'string' && !!p.id && p.id.length <= 200 && Number.isInteger(p.version) && p.version > 0
-    && ['same', 'different', 'reopen'].includes(p.action) && Object.keys(p).sort().join(',') === 'action,id,schema,version';
+  return (
+    p.schema === 1 &&
+    typeof p.id === 'string' &&
+    !!p.id &&
+    p.id.length <= 200 &&
+    Number.isInteger(p.version) &&
+    p.version > 0 &&
+    ['same', 'different', 'reopen'].includes(p.action) &&
+    Object.keys(p).sort().join(',') === 'action,id,schema,version'
+  );
 }
 
-@Component({ selector: 'app-live-duplicates', imports: [PageFrame, ConfirmDialog, CursorPager, RouterLink], templateUrl: './duplicates.html',
-  styles: [FIELD_STYLES, `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}section.stack{gap:var(--s-2)}.heading{justify-content:space-between;gap:var(--s-2)}.pair-list{list-style:none;margin:0;padding:0}.pair-list li{padding:var(--s-2) 0;border-bottom:1px solid var(--line)}.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--s-3)}.side{border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0}.field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}dl{margin:0}dd{margin:0 0 var(--s-2)}dt{color:var(--slate);font-size:var(--fs-sm)}p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.confirm{border:1px solid var(--gold-600);border-radius:var(--r-md);padding:var(--s-3)}.history{padding-left:var(--s-4)}`] })
+@Component({
+  selector: 'app-live-duplicates',
+  imports: [PageFrame, ConfirmDialog, CursorPager, RouterLink],
+  templateUrl: './duplicates.html',
+  styles: [
+    FIELD_STYLES,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}section.stack{gap:var(--s-2)}.heading{justify-content:space-between;gap:var(--s-2)}.pair-list{list-style:none;margin:0;padding:0}.pair-list li{padding:var(--s-2) 0;border-bottom:1px solid var(--line)}.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--s-3)}.side{border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0}.field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}dl{margin:0}dd{margin:0 0 var(--s-2)}dt{color:var(--slate);font-size:var(--fs-sm)}p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.confirm{border:1px solid var(--gold-600);border-radius:var(--r-md);padding:var(--s-3)}.history{padding-left:var(--s-4)}`,
+  ],
+})
 export class LiveDuplicates {
   /** QA9-02: the match rule key in plain words. */
   protected readonly w = plainKey;
@@ -57,10 +77,13 @@ export class LiveDuplicates {
   readonly pending = signal<Pending | null>(null);
   readonly storageError = signal(false);
   readonly changedAfterPending = computed(() => {
-    const p = this.pending(), d = this.detail();
+    const p = this.pending(),
+      d = this.detail();
     return !!p && !!d && d.id === p.id && d.version !== p.version;
   });
-  readonly mayAct = computed(() => this.canVerify() && !this.writing() && !this.reading() && !this.pending() && !this.storageError() && !this.denied());
+  readonly mayAct = computed(
+    () => this.canVerify() && !this.writing() && !this.reading() && !this.pending() && !this.storageError() && !this.denied(),
+  );
   private epoch = 0;
   private listSeq = 0;
   private detailSeq = 0;
@@ -68,128 +91,306 @@ export class LiveDuplicates {
   private storageKey = '';
   constructor() {
     effect(() => {
-      const actor = this.access.signedIn(), person = this.access.current();
-      this.status(); this.query(); this.access.scopeFilter();
+      const actor = this.access.signedIn(),
+        person = this.access.current();
+      this.status();
+      this.query();
+      this.access.scopeFilter();
       const allowed = this.allowed();
       untracked(() => {
         if (this.previousPerson !== person || this.previousActor !== actor) {
-          this.previousPerson = person; this.previousActor = actor;
-          clearTimeout(this.timer); this.typed.set(''); this.query.set('');
+          this.previousPerson = person;
+          this.previousActor = actor;
+          clearTimeout(this.timer);
+          this.typed.set('');
+          this.query.set('');
         }
         this.reset();
-        this.storageKey = 'milagros.duplicate.pending.v1:' + encodeURIComponent(this.config.baseUrl ?? '') + ':' + encodeURIComponent(actor?.id ?? '') + ':' + encodeURIComponent(person.id);
-        if (allowed) { this.loadPending(); void this.loadList(); }
+        this.storageKey =
+          'milagros.duplicate.pending.v1:' +
+          encodeURIComponent(this.config.baseUrl ?? '') +
+          ':' +
+          encodeURIComponent(actor?.id ?? '') +
+          ':' +
+          encodeURIComponent(person.id);
+        if (allowed) {
+          this.loadPending();
+          void this.loadList();
+        }
       });
     });
-    inject(DestroyRef).onDestroy(() => { clearTimeout(this.timer); this.reset(); });
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+      this.reset();
+    });
   }
   private reset() {
-    this.epoch++; this.listSeq++; this.detailSeq++; this.abort?.abort(); this.abort = new AbortController();
-    this.items.set([]); this.total.set(null); this.next.set(null); this.page.set(0); this.cursors = [null]; this.detail.set(null); this.asking.set(null); this.reason.set('');
-    this.loading.set(false); this.reading.set(false); this.writing.set(false); this.error.set(''); this.notice.set(''); this.denied.set(false); this.pending.set(null); this.storageError.set(false);
+    this.epoch++;
+    this.listSeq++;
+    this.detailSeq++;
+    this.abort?.abort();
+    this.abort = new AbortController();
+    this.items.set([]);
+    this.total.set(null);
+    this.next.set(null);
+    this.page.set(0);
+    this.cursors = [null];
+    this.detail.set(null);
+    this.asking.set(null);
+    this.reason.set('');
+    this.loading.set(false);
+    this.reading.set(false);
+    this.writing.set(false);
+    this.error.set('');
+    this.notice.set('');
+    this.denied.set(false);
+    this.pending.set(null);
+    this.storageError.set(false);
   }
   private loadPending() {
     try {
       const raw = sessionStorage.getItem(this.storageKey);
       if (!raw) return;
       const p: unknown = JSON.parse(raw);
-      if (validDuplicatePending(p)) this.pending.set(p); else this.storageError.set(true);
-    } catch { this.storageError.set(true); }
+      if (validDuplicatePending(p)) this.pending.set(p);
+      else this.storageError.set(true);
+    } catch {
+      this.storageError.set(true);
+    }
   }
   private retain(p: Pending): boolean {
     try {
       if (sessionStorage.getItem(this.storageKey) !== null) throw new Error('An earlier operation is retained');
       sessionStorage.setItem(this.storageKey, JSON.stringify(p));
       if (sessionStorage.getItem(this.storageKey) !== JSON.stringify(p)) throw new Error('Storage verification failed');
-      this.pending.set(p); return true;
-    } catch { this.storageError.set(true); this.error.set('The action was not sent because this browser could not keep track of it.'); return false; }
+      this.pending.set(p);
+      return true;
+    } catch {
+      this.storageError.set(true);
+      this.error.set('The action was not sent because this browser could not keep track of it.');
+      return false;
+    }
   }
   private clearPending(): boolean {
-    try { sessionStorage.removeItem(this.storageKey); if (sessionStorage.getItem(this.storageKey) !== null) throw new Error('Storage unavailable'); this.pending.set(null); return true; }
-    catch { this.storageError.set(true); return false; }
+    try {
+      sessionStorage.removeItem(this.storageKey);
+      if (sessionStorage.getItem(this.storageKey) !== null) throw new Error('Storage unavailable');
+      this.pending.set(null);
+      return true;
+    } catch {
+      this.storageError.set(true);
+      return false;
+    }
   }
   private failure(e: unknown) {
     if (e instanceof ApiError && [401, 403].includes(e.status)) {
-      this.epoch++; this.listSeq++; this.detailSeq++; this.abort?.abort(); this.abort = new AbortController(); this.loading.set(false); this.reading.set(false); this.writing.set(false); this.denied.set(true); this.items.set([]); this.total.set(null); this.next.set(null); this.detail.set(null); this.asking.set(null);
+      this.epoch++;
+      this.listSeq++;
+      this.detailSeq++;
+      this.abort?.abort();
+      this.abort = new AbortController();
+      this.loading.set(false);
+      this.reading.set(false);
+      this.writing.set(false);
+      this.denied.set(true);
+      this.items.set([]);
+      this.total.set(null);
+      this.next.set(null);
+      this.detail.set(null);
+      this.asking.set(null);
     } else this.error.set(describeError(e));
   }
-  type(value: string) { this.typed.set(value); clearTimeout(this.timer); this.timer = setTimeout(() => this.query.set(value.trim()), 300); }
+  type(value: string) {
+    this.typed.set(value);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.query.set(value.trim()), 300);
+  }
   async loadList(more = false, previous = false) {
     if (!this.allowed() || this.writing()) return;
-    const epoch = this.epoch, seq = ++this.listSeq, cursor = more ? this.next() : previous ? this.cursors[this.page() - 1] ?? null : null, owner = this.access.current(), actor = this.access.signedIn();
+    const epoch = this.epoch,
+      seq = ++this.listSeq,
+      cursor = more ? this.next() : previous ? (this.cursors[this.page() - 1] ?? null) : null,
+      owner = this.access.current(),
+      actor = this.access.signedIn();
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     if ((more && !cursor) || (previous && this.page() === 0)) return;
     const index = more ? this.page() + 1 : previous ? this.page() - 1 : 0;
-    this.items.set([]); this.total.set(null); this.next.set(null); this.detail.set(null); this.asking.set(null); this.detailSeq++;
-    this.loading.set(true); this.error.set(''); this.denied.set(false);
+    this.items.set([]);
+    this.total.set(null);
+    this.next.set(null);
+    this.detail.set(null);
+    this.asking.set(null);
+    this.detailSeq++;
+    this.loading.set(true);
+    this.error.set('');
+    this.denied.set(false);
     try {
-      const page = await this.api.duplicates({ status: this.status() === 'all' ? undefined : this.status(), barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(), q: this.query() || undefined, cursor, limit: 10 }, this.abort?.signal);
+      const page = await this.api.duplicates(
+        {
+          status: this.status() === 'all' ? undefined : this.status(),
+          barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+          q: this.query() || undefined,
+          cursor,
+          limit: 10,
+        },
+        this.abort?.signal,
+      );
       if (!current() || seq !== this.listSeq) return;
-      this.items.set(page.items); this.page.set(index); if (index === 0) this.cursors = [null]; this.cursors[index] = cursor;
-      this.total.set(typeof page.total === 'number' ? page.total : null); this.next.set(page.next_cursor ?? null);
-      if (index === 0 && this.requested && !this.pending()) { const id = this.requested; this.requested = null; await this.readDetail(id); }
-    } catch (e) { if (current() && seq === this.listSeq) { this.items.set([]); this.total.set(null); this.next.set(null); this.failure(e); } }
-    finally { if (epoch === this.epoch && seq === this.listSeq) this.loading.set(false); }
+      this.items.set(page.items);
+      this.page.set(index);
+      if (index === 0) this.cursors = [null];
+      this.cursors[index] = cursor;
+      this.total.set(typeof page.total === 'number' ? page.total : null);
+      this.next.set(page.next_cursor ?? null);
+      if (index === 0 && this.requested && !this.pending()) {
+        const id = this.requested;
+        this.requested = null;
+        await this.readDetail(id);
+      }
+    } catch (e) {
+      if (current() && seq === this.listSeq) {
+        this.items.set([]);
+        this.total.set(null);
+        this.next.set(null);
+        this.failure(e);
+      }
+    } finally {
+      if (epoch === this.epoch && seq === this.listSeq) this.loading.set(false);
+    }
   }
   async readDetail(id: string, clearMessages = true) {
     if (!this.allowed() || this.writing()) return;
-    const epoch = this.epoch, seq = ++this.detailSeq, owner = this.access.current(), actor = this.access.signedIn();
+    const epoch = this.epoch,
+      seq = ++this.detailSeq,
+      owner = this.access.current(),
+      actor = this.access.signedIn();
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
-    this.detail.set(null); this.asking.set(null); this.reason.set(''); this.reading.set(true);
-    if (clearMessages) { this.error.set(''); this.notice.set(''); }
+    this.detail.set(null);
+    this.asking.set(null);
+    this.reason.set('');
+    this.reading.set(true);
+    if (clearMessages) {
+      this.error.set('');
+      this.notice.set('');
+    }
     try {
       const d = await this.api.duplicate(id, this.abort?.signal);
       if (current() && seq === this.detailSeq) this.detail.set(d);
-    } catch (e) { if (current() && seq === this.detailSeq) this.failure(e); }
-    finally { if (epoch === this.epoch && seq === this.detailSeq) this.reading.set(false); }
+    } catch (e) {
+      if (current() && seq === this.detailSeq) this.failure(e);
+    } finally {
+      if (epoch === this.epoch && seq === this.detailSeq) this.reading.set(false);
+    }
   }
   prepare(action: Decision) {
     const d = this.detail();
     if (!d || !this.mayAct() || (action === 'reopen' ? !d.can_reopen || d.status !== 'settled' : d.status !== 'open')) return;
-    this.asking.set(action); this.reason.set(''); this.notice.set(''); this.error.set('');
+    this.asking.set(action);
+    this.reason.set('');
+    this.notice.set('');
+    this.error.set('');
   }
   async submit() {
-    const d = this.detail(), action = this.asking(), reason = this.reason().trim();
+    const d = this.detail(),
+      action = this.asking(),
+      reason = this.reason().trim();
     if (!d || !action || !this.mayAct() || (action === 'reopen' && (!d.can_reopen || reason.length < 10 || reason.length > 500))) return;
-    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn();
-    const currentContext = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
-    this.writing.set(true); this.error.set(''); this.notice.set('');
+    const epoch = this.epoch,
+      owner = this.access.current(),
+      actor = this.access.signedIn();
+    const currentContext = () =>
+      epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
+    this.writing.set(true);
+    this.error.set('');
+    this.notice.set('');
     try {
       const current = await this.api.duplicate(d.id, this.abort?.signal);
       if (!currentContext()) return;
-      if (!this.canVerify()) { this.detail.set(null); return; }
+      if (!this.canVerify()) {
+        this.detail.set(null);
+        return;
+      }
       if (current.version !== d.version || current.status !== d.status || (action === 'reopen' && !current.can_reopen)) {
-        this.detail.set(current); this.asking.set(null); this.notice.set('The record changed. No action was sent. Review the current record before deciding.'); return;
+        this.detail.set(current);
+        this.asking.set(null);
+        this.notice.set('The record changed. No action was sent. Review the current record before deciding.');
+        return;
       }
       const marker: Pending = { schema: 1, id: d.id, version: d.version, action };
       if (!this.retain(marker)) return;
-      const receipt = action === 'reopen' ? await this.api.reopen(d.id, reason, currentContext) : await this.api.resolve(d.id, action, d.version, false, currentContext);
+      const receipt =
+        action === 'reopen'
+          ? await this.api.reopen(d.id, reason, currentContext)
+          : await this.api.resolve(d.id, action, d.version, false, currentContext);
       if (!currentContext()) return;
-      this.asking.set(null); this.reason.set('');
-      if (!this.clearPending()) { this.detail.set(null); this.notice.set('A saved response was received. Read current state before any further action.'); return; }
+      this.asking.set(null);
+      this.reason.set('');
+      if (!this.clearPending()) {
+        this.detail.set(null);
+        this.notice.set('A saved response was received. Read current state before any further action.');
+        return;
+      }
       this.detail.set(null);
       try {
         const latest = await this.api.duplicate(receipt.id, this.abort?.signal);
         if (!currentContext()) return;
         this.detail.set(latest);
         try {
-          const list = await this.api.duplicates({ status: this.status() === 'all' ? undefined : this.status(), barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(), q: this.query() || undefined, cursor: null, limit: 10 }, this.abort?.signal);
+          const list = await this.api.duplicates(
+            {
+              status: this.status() === 'all' ? undefined : this.status(),
+              barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+              q: this.query() || undefined,
+              cursor: null,
+              limit: 10,
+            },
+            this.abort?.signal,
+          );
           if (!currentContext()) return;
-          this.items.set(list.items); this.total.set(typeof list.total === 'number' ? list.total : null); this.next.set(list.next_cursor ?? null); this.page.set(0); this.cursors = [null];
-        } catch (e) { if (currentContext()) this.failure(e); }
+          this.items.set(list.items);
+          this.total.set(typeof list.total === 'number' ? list.total : null);
+          this.next.set(list.next_cursor ?? null);
+          this.page.set(0);
+          this.cursors = [null];
+        } catch (e) {
+          if (currentContext()) this.failure(e);
+        }
         if (!currentContext()) return;
         this.notice.set('Saved response received. Current record and history are shown below.');
-      } catch (e) { if (currentContext()) { this.failure(e); this.notice.set('Saved response received, but the current read failed. No action was repeated.'); } }
+      } catch (e) {
+        if (currentContext()) {
+          this.failure(e);
+          this.notice.set('Saved response received, but the current read failed. No action was repeated.');
+        }
+      }
     } catch (e) {
       if (!currentContext()) return;
       this.asking.set(null);
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500) { this.clearPending(); this.failure(e); this.notice.set('The action was refused. Read the current record before deciding again.'); this.detail.set(null); }
-      else { this.detail.set(null); this.error.set(describeError(e)); this.notice.set(this.pending() ? 'The result is uncertain. Read the current record; this action will not be repeated automatically.' : 'The current read failed. No action was sent.'); }
-    } finally { if (epoch === this.epoch) this.writing.set(false); }
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        this.clearPending();
+        this.failure(e);
+        this.notice.set('The action was refused. Read the current record before deciding again.');
+        this.detail.set(null);
+      } else {
+        this.detail.set(null);
+        this.error.set(describeError(e));
+        this.notice.set(
+          this.pending()
+            ? 'The result is uncertain. Read the current record; this action will not be repeated automatically.'
+            : 'The current read failed. No action was sent.',
+        );
+      }
+    } finally {
+      if (epoch === this.epoch) this.writing.set(false);
+    }
   }
-  async readPending() { const p = this.pending(); if (p) await this.readDetail(p.id); }
+  async readPending() {
+    const p = this.pending();
+    if (p) await this.readDetail(p.id);
+  }
   acknowledgeCurrent() {
     if (!this.changedAfterPending() || this.reading() || this.writing()) return;
-    if (this.clearPending()) this.notice.set('Current-state review completed. This does not prove who caused the change. No action was repeated.');
+    if (this.clearPending())
+      this.notice.set('Current-state review completed. This does not prove who caused the change. No action was repeated.');
   }
 }

@@ -33,5 +33,11 @@ export class CentresNotAvailable {
   private readonly access = inject(AccessService);
   readonly tab = tabByKey('sakuna')!;
   /** The other Sakuna pages this person can open, so the page is never a dead end. */
-  readonly others = computed(() => this.access.tabs().find((t) => t.key === 'sakuna')?.subs.filter((s) => s.slug !== 'evacuation-centres' && canOpenSub(this.access.current(), 'sakuna', s.slug)) ?? []);
+  readonly others = computed(
+    () =>
+      this.access
+        .tabs()
+        .find((t) => t.key === 'sakuna')
+        ?.subs.filter((s) => s.slug !== 'evacuation-centres' && canOpenSub(this.access.current(), 'sakuna', s.slug)) ?? [],
+  );
 }

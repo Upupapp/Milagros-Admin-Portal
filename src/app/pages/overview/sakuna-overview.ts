@@ -3,7 +3,25 @@ import { reasonText, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
 import {
-  BlockState, Kpi, Source, changeInWords, combineStates, filtered, kpi, rowBlock, figuresOf, formatCount, plural, readable, tileState, toWeeks, blockSentence, daysIn, rowRuns, seriesLine, rangeText,
+  BlockState,
+  Kpi,
+  Source,
+  changeInWords,
+  combineStates,
+  filtered,
+  kpi,
+  rowBlock,
+  figuresOf,
+  formatCount,
+  plural,
+  readable,
+  tileState,
+  toWeeks,
+  blockSentence,
+  daysIn,
+  rowRuns,
+  seriesLine,
+  rangeText,
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
 import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort, monthShort } from './charts';
@@ -20,11 +38,18 @@ import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overvie
 import { OverviewFrame, SectionFilter } from './overview-frame';
 
 const STEP_LABELS: Record<string, string> = {
-  received_to_validated: 'Received → Validated', validated_to_dispatched: 'Validated → Dispatched', dispatched_to_responding: 'Dispatched → Responding',
-  responding_to_closure_review: 'Responding → Closure review', closure_review_to_closed: 'Closure review → Closed',
+  received_to_validated: 'Received → Validated',
+  validated_to_dispatched: 'Validated → Dispatched',
+  dispatched_to_responding: 'Dispatched → Responding',
+  responding_to_closure_review: 'Responding → Closure review',
+  closure_review_to_closed: 'Closure review → Closed',
 };
 const PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
-const LEVELS: [string, string][] = [['danger', 'Danger'], ['warning', 'Warning'], ['info', 'Info']];
+const LEVELS: [string, string][] = [
+  ['danger', 'Danger'],
+  ['warning', 'Warning'],
+  ['info', 'Info'],
+];
 /** The Sakuna board's level tiles: Danger rose, Warning gold, Info blue (the level word is printed on each). */
 const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone-gold', info: 'tone-blue' };
 
@@ -35,8 +60,14 @@ const heatBand = (n: number) => (n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ?
 const TYPE_TONE: Record<string, string> = { sos: 'var(--rose)', flood: 'var(--brand)', rescue: 'var(--gold)' };
 /** GF-03: the section cards' icons, as on the board. */
 const SECTION_ICON: Record<string, string> = {
-  'incident-reports': 'alert', hotlines: 'phone', 'evacuation-centres': 'home', 'advisories-and-alerts': 'megaphone', 'barangay-preparedness': 'shield',
-  'relief-and-logistics': 'box', 'damage-and-needs': 'doc', 'reports-and-executive': 'dash',
+  'incident-reports': 'alert',
+  hotlines: 'phone',
+  'evacuation-centres': 'home',
+  'advisories-and-alerts': 'megaphone',
+  'barangay-preparedness': 'shield',
+  'relief-and-logistics': 'box',
+  'damage-and-needs': 'doc',
+  'reports-and-executive': 'dash',
 };
 /**
  * Sakuna overview (DB-13, OVERVIEW-SPEC §7.1) from the Sakuna v2 analytics and DB-10 to DB-12. Command (app and staff)
@@ -207,26 +238,51 @@ export class SakunaOverview {
   readonly ctl = new OverviewController('sakuna', { apiSectionKey: 'type', sectionValues: () => Object.keys(INCIDENT_TYPE_LABELS) });
   // QA2-04: each reply is checked for the figures the page reads; anything else is the blocks' error state.
   readonly inc = this.ctl.reader((q, s) => this.api.incidents(q, s), {
-    command: { total: 'number', by_phase: 'object', by_type: 'object', by_barangay: 'array', by_source: 'object', 'trend.points': 'array', timings: 'object', active_now: 'number?' },
+    command: {
+      total: 'number',
+      by_phase: 'object',
+      by_type: 'object',
+      by_barangay: 'array',
+      by_source: 'object',
+      'trend.points': 'array',
+      timings: 'object',
+      active_now: 'number?',
+    },
     legacy: { total: 'number', by_status: 'object', by_type: 'object', by_barangay: 'array', 'trend.points': 'array', open_now: 'number' },
   });
   readonly cen = this.ctl.reader((q, s) => this.api.centres(q, s), {
-    listing: { 'manual_occupancy.items': 'array' }, roster: { present_people: 'number', by_centre: 'array' }, managed: { by_centre: 'array', excluded: 'array' }, flows: { points: 'array' },
+    listing: { 'manual_occupancy.items': 'array' },
+    roster: { present_people: 'number', by_centre: 'array' },
+    managed: { by_centre: 'array', excluded: 'array' },
+    flows: { points: 'array' },
   });
   readonly adv = this.ctl.reader((q, s) => this.api.advisories(q, s), {
-    managed: { in_effect_now: 'number', created_in_range: 'number', by_state: 'object', 'published_trend.points': 'array' }, legacy: { in_effect_now: 'number', created_in_range: 'number' },
+    managed: { in_effect_now: 'number', created_in_range: 'number', by_state: 'object', 'published_trend.points': 'array' },
+    legacy: { in_effect_now: 'number', created_in_range: 'number' },
   });
   /**
    * QA-04 L1: the summary answers only for someone with Damage & needs, Relief & logistics, Barangay preparedness or
    * Reports & executive (403 NO_ACCESS otherwise), so without them it is not asked; its blocks read as not in access.
    */
-  private readonly maySummary = computed(() => ['damage-and-needs', 'relief-and-logistics', 'barangay-preparedness', 'reports-and-executive'].some((s) => canOpenSub(this.access.current(), 'sakuna', s)));
-  readonly sum = this.ctl.reader((q, s) => (this.maySummary() ? this.api.summary(q, s) : Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'))), {
-    stock: { lots: 'number', low_stock_lots: 'number', items_low: 'array' }, relief: { releases_in_range: 'number' },
-  });
+  private readonly maySummary = computed(() =>
+    ['damage-and-needs', 'relief-and-logistics', 'barangay-preparedness', 'reports-and-executive'].some((s) =>
+      canOpenSub(this.access.current(), 'sakuna', s),
+    ),
+  );
+  readonly sum = this.ctl.reader(
+    (q, s) => (this.maySummary() ? this.api.summary(q, s) : Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'))),
+    {
+      stock: { lots: 'number', low_stock_lots: 'number', items_low: 'array' },
+      relief: { releases_in_range: 'number' },
+    },
+  );
   private readonly phone = phoneWidth();
   protected readonly listMax = computed(() => (this.phone() ? 5 : 10));
-  protected readonly typeFilter: SectionFilter = { label: 'Incident type', all: 'All incident types', options: Object.entries(INCIDENT_TYPE_LABELS).map(([value, label]) => ({ value, label })) };
+  protected readonly typeFilter: SectionFilter = {
+    label: 'Incident type',
+    all: 'All incident types',
+    options: Object.entries(INCIDENT_TYPE_LABELS).map(([value, label]) => ({ value, label })),
+  };
 
   // ------------------------------------------------------------ sources and states
   readonly cmd = computed(() => sourceFrom(this.inc, (d) => d.command));
@@ -250,108 +306,229 @@ export class SakunaOverview {
   private readonly legState = computed(() => stateFrom(this.inc, this.leg(), (d) => d.total === 0));
   readonly incState = computed(() => combineStates([this.cmdState(), this.legState()]));
   /** The pipeline's empty sentence is about command cases: with command unreadable, the older-app line is the body. */
-  readonly pipeState = computed(() => (!readable(this.cmdState()) && readable(this.legState()) ? (this.legState() === 'partial' ? 'partial' : 'ok') : combineStates([this.cmdState(), this.legState()])));
+  readonly pipeState = computed(() =>
+    !readable(this.cmdState()) && readable(this.legState())
+      ? this.legState() === 'partial'
+        ? 'partial'
+        : 'ok'
+      : combineStates([this.cmdState(), this.legState()]),
+  );
   readonly whereState = this.incState;
   readonly centreState = computed(() => stateFrom(this.cen, this.managed(), (d) => !d.by_centre.some((c) => (c.present ?? 0) > 0)));
   readonly flowState = computed(() => stateFrom(this.cen, this.flows(), (d) => this.totalsOf(d.points).moved === 0));
   readonly stepState = computed(() => stateFrom(this.inc, this.cmd(), (d) => !d.step_timings?.length));
-  private readonly advMState = computed(() => stateFrom(this.adv, this.advManaged(), (d) => d.in_effect_now === 0 && d.created_in_range === 0));
-  private readonly advLState = computed(() => stateFrom(this.adv, this.advLegacy(), (d) => d.in_effect_now === 0 && d.created_in_range === 0));
+  private readonly advMState = computed(() =>
+    stateFrom(this.adv, this.advManaged(), (d) => d.in_effect_now === 0 && d.created_in_range === 0),
+  );
+  private readonly advLState = computed(() =>
+    stateFrom(this.adv, this.advLegacy(), (d) => d.in_effect_now === 0 && d.created_in_range === 0),
+  );
   readonly advState = computed(() => combineStates([this.advMState(), this.advLState()]));
-  private readonly relState = computed(() => stateFrom(this.sum, this.relief(), (d) => d.releases_in_range === 0 && d.pending_review === 0));
+  private readonly relState = computed(() =>
+    stateFrom(this.sum, this.relief(), (d) => d.releases_in_range === 0 && d.pending_review === 0),
+  );
   private readonly stkState = computed(() => stateFrom(this.sum, this.stock(), (d) => d.low_stock_lots === 0));
   readonly reliefState = computed(() => combineStates([this.relState(), this.stkState()]));
 
   /** A store the person can't read, named in the block (never counted). */
-  readonly storeNotes = computed(() => [this.note(this.cmdState(), 'App and staff reports (command)', this.cmd()), this.note(this.legState(), 'Older-app reports', this.leg())].filter(Boolean));
-  readonly advNotes = computed(() => [this.note(this.advMState(), 'Advisories', this.advManaged()), this.note(this.advLState(), 'Older-app advisories', this.advLegacy())].filter(Boolean));
-  readonly reliefNotes = computed(() => [this.note(this.relState(), 'Relief release figures', this.relief()), this.note(this.stkState(), 'Stock figures', this.stock())].filter(Boolean));
+  readonly storeNotes = computed(() =>
+    [
+      this.note(this.cmdState(), 'App and staff reports (command)', this.cmd()),
+      this.note(this.legState(), 'Older-app reports', this.leg()),
+    ].filter(Boolean),
+  );
+  readonly advNotes = computed(() =>
+    [
+      this.note(this.advMState(), 'Advisories', this.advManaged()),
+      this.note(this.advLState(), 'Older-app advisories', this.advLegacy()),
+    ].filter(Boolean),
+  );
+  readonly reliefNotes = computed(() =>
+    [this.note(this.relState(), 'Relief release figures', this.relief()), this.note(this.stkState(), 'Stock figures', this.stock())].filter(
+      Boolean,
+    ),
+  );
   private note(s: BlockState, subject: string, src: Source<unknown> | null): string {
     return s === 'denied' || s === 'unavailable' ? blockSentence(s, subject, src) : '';
   }
 
   // ------------------------------------------------------------ KPIs
   private links = computed(() => {
-    const me = this.access.current(), f = this.ctl.filters();
-    const q: Record<string, string> = { from: f.from, to: f.to, ...(f.barangay ? { barangay: f.barangay } : {}), ...(f.section ? { type: f.section } : {}) };
+    const me = this.access.current(),
+      f = this.ctl.filters();
+    const q: Record<string, string> = {
+      from: f.from,
+      to: f.to,
+      ...(f.barangay ? { barangay: f.barangay } : {}),
+      ...(f.section ? { type: f.section } : {}),
+    };
     const open = (sub: string) => canOpenSub(me, 'sakuna', sub);
     return {
       incidents: open('incident-reports') || open('command-and-response') ? { path: '/sakuna/incident-reports', query: q } : null,
-      sos: open('incident-reports') || open('command-and-response') ? { path: '/sakuna/incident-reports', query: { ...q, type: 'sos' } } : null,
+      sos:
+        open('incident-reports') || open('command-and-response')
+          ? { path: '/sakuna/incident-reports', query: { ...q, type: 'sos' } }
+          : null,
       evacuees: open('evacuee-monitoring') ? { path: '/sakuna/evacuee-monitoring' } : null,
       readiness: open('centre-readiness') ? { path: '/sakuna/centre-readiness' } : null,
       advisories: open('advisories-and-alerts') ? { path: '/sakuna/advisories-and-alerts' } : null,
     };
   });
   readonly kpis = computed<Kpi[]>(() => {
-    const w = this.ctl.words(), i = this.inc.data();
-    const c = this.c(), l = this.l();
+    const w = this.ctl.words(),
+      i = this.inc.data();
+    const c = this.c(),
+      l = this.l();
     // v0.8 (QA3-B02): active is now, whatever the dates: command cases active now and older-app reports open now, as two
     // figures added only when both are readable. No change line: the previous range has no "now".
-    const cs = tileState(this.cmdState()), ls = tileState(this.legState());
-    const cNow = c?.active_now ?? null, lNow = l?.open_now ?? null;
+    const cs = tileState(this.cmdState()),
+      ls = tileState(this.legState());
+    const cNow = c?.active_now ?? null,
+      lNow = l?.open_now ?? null;
     const tooMany = 'Too many active cases to count here';
     let active: Kpi;
     if (cs === 'loading' || ls === 'loading') active = { key: 'active', label: 'Active incidents', state: 'loading' };
     else if ((cs === 'ok' || cs === 'partial') && (ls === 'ok' || ls === 'partial')) {
-      const part = cs === 'partial' || ls === 'partial', n = (cNow ?? 0) + (lNow ?? 0);
-      active = cNow === null
-        ? { key: 'active', label: 'Active incidents', state: 'unavailable', sub: tooMany + ' now; ' + formatCount(lNow ?? 0) + ' older-app ' + (lNow === 1 ? 'report is' : 'reports are') + ' open now', link: this.links().incidents }
-        : { key: 'active', label: 'Active incidents', state: part ? 'partial' : 'ok', value: formatCount(n),
-          sub: part ? 'At least ' + formatCount(n) + ' now; some records could not be read' : 'Now · ' + formatCount(cNow) + ' command · ' + formatCount(lNow ?? 0) + ' from the older app', link: this.links().incidents };
+      const part = cs === 'partial' || ls === 'partial',
+        n = (cNow ?? 0) + (lNow ?? 0);
+      active =
+        cNow === null
+          ? {
+              key: 'active',
+              label: 'Active incidents',
+              state: 'unavailable',
+              sub: tooMany + ' now; ' + formatCount(lNow ?? 0) + ' older-app ' + (lNow === 1 ? 'report is' : 'reports are') + ' open now',
+              link: this.links().incidents,
+            }
+          : {
+              key: 'active',
+              label: 'Active incidents',
+              state: part ? 'partial' : 'ok',
+              value: formatCount(n),
+              sub: part
+                ? 'At least ' + formatCount(n) + ' now; some records could not be read'
+                : 'Now · ' + formatCount(cNow) + ' command · ' + formatCount(lNow ?? 0) + ' from the older app',
+              link: this.links().incidents,
+            };
     } else if (cs === 'ok' || cs === 'partial') {
-      active = kpi('active', 'Active incidents', this.cmd(), { value: (d) => d.active_now, sub: () => 'Now · command only; older-app reports are not in your access', nullAs: { state: 'unavailable', sub: tooMany }, link: this.links().incidents });
+      active = kpi('active', 'Active incidents', this.cmd(), {
+        value: (d) => d.active_now,
+        sub: () => 'Now · command only; older-app reports are not in your access',
+        nullAs: { state: 'unavailable', sub: tooMany },
+        link: this.links().incidents,
+      });
     } else if (ls === 'ok' || ls === 'partial') {
-      active = kpi('active', 'Active incidents', this.leg(), { value: (d) => d.open_now ?? null, sub: () => 'Now · older app only; command reports are not in your access', link: this.links().incidents });
-    } else active = { key: 'active', label: 'Active incidents', state: cs === 'error' || ls === 'error' ? 'error' : cs === 'unavailable' || ls === 'unavailable' ? 'unavailable' : 'denied' };
+      active = kpi('active', 'Active incidents', this.leg(), {
+        value: (d) => d.open_now ?? null,
+        sub: () => 'Now · older app only; command reports are not in your access',
+        link: this.links().incidents,
+      });
+    } else
+      active = {
+        key: 'active',
+        label: 'Active incidents',
+        state: cs === 'error' || ls === 'error' ? 'error' : cs === 'unavailable' || ls === 'unavailable' ? 'unavailable' : 'denied',
+      };
 
-    const sos = kpi('sos', 'SOS in range', this.cmd(), { error: this.inc.error() ? 'x' : '', value: (d) => d.by_type['sos'] ?? 0, sub: () => 'App and staff reports',
-      change: c ? changeInWords(c.by_type['sos'] ?? 0, previous(i, 'command', 'by_type.sos'), { kind: 'count', words: w }) : null, link: this.links().sos });
+    const sos = kpi('sos', 'SOS in range', this.cmd(), {
+      error: this.inc.error() ? 'x' : '',
+      value: (d) => d.by_type['sos'] ?? 0,
+      sub: () => 'App and staff reports',
+      change: c ? changeInWords(c.by_type['sos'] ?? 0, previous(i, 'command', 'by_type.sos'), { kind: 'count', words: w }) : null,
+      link: this.links().sos,
+    });
 
     const manual = figuresOf(this.listing())?.manual_occupancy.items.reduce((n, x) => n + (x.reported_occupancy ?? 0), 0);
-    const people = kpi('people', 'People in centres', this.roster(), { error: this.cen.error() ? 'x' : '', value: (d) => d.present_people, unit: 'checked in',
-      sub: () => (manual === undefined ? undefined : 'plus ' + formatCount(manual) + ' reported by hand, not checked in'), link: this.links().evacuees });
+    const people = kpi('people', 'People in centres', this.roster(), {
+      error: this.cen.error() ? 'x' : '',
+      value: (d) => d.present_people,
+      unit: 'checked in',
+      sub: () => (manual === undefined ? undefined : 'plus ' + formatCount(manual) + ' reported by hand, not checked in'),
+      link: this.links().evacuees,
+    });
 
-    const capacity = kpi('capacity', 'Capacity left', this.managed(), { error: this.cen.error() ? 'x' : '', value: (d) => d.capacity_residual_people,
+    const capacity = kpi('capacity', 'Capacity left', this.managed(), {
+      error: this.cen.error() ? 'x' : '',
+      value: (d) => d.capacity_residual_people,
       sub: (d) => (d.approved_capacity_people === null ? undefined : 'of ' + formatCount(d.approved_capacity_people) + ' approved places'),
-      nullAs: { state: 'not_recorded', sub: 'No approved capacity is recorded for your centres' }, link: this.links().readiness });
+      nullAs: { state: 'not_recorded', sub: 'No approved capacity is recorded for your centres' },
+      link: this.links().readiness,
+    });
 
     // QA-04 M3: the tile counts the advisories the Advisories & alerts board lists (the managed ones); older-app
     // advisories are named apart, never added. Without the managed ones the tile says why, as the board does.
-    const am = this.am(), al = this.al(), adv = this.advCount();
+    const am = this.am(),
+      al = this.al(),
+      adv = this.advCount();
     const advisories = this.advMState();
-    const inEffect: Kpi = !readable(advisories) ? { key: 'adv', label: 'Advisories in effect', state: tileState(advisories) } : {
-      key: 'adv', label: 'Advisories in effect', state: advisories === 'partial' ? 'partial' : 'ok', value: formatCount(adv.now),
-      sub: adv.lv('danger') + ' Danger · ' + adv.lv('warning') + ' Warning · ' + adv.lv('info') + ' Info' + (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : ''),
-      link: this.links().advisories,
-    };
+    const inEffect: Kpi = !readable(advisories)
+      ? { key: 'adv', label: 'Advisories in effect', state: tileState(advisories) }
+      : {
+          key: 'adv',
+          label: 'Advisories in effect',
+          state: advisories === 'partial' ? 'partial' : 'ok',
+          value: formatCount(adv.now),
+          sub:
+            adv.lv('danger') +
+            ' Danger · ' +
+            adv.lv('warning') +
+            ' Warning · ' +
+            adv.lv('info') +
+            ' Info' +
+            (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : ''),
+          link: this.links().advisories,
+        };
 
     const t = c?.timings['to_first_dispatch'] as Timing | undefined;
-    const dispatch = kpi('dispatch', 'Median time to dispatch', this.cmd(), { error: this.inc.error() ? 'x' : '', value: () => (t ? t.n : null),
-      nullAs: { state: 'unavailable', sub: 'Not available from the server' }, link: this.links().incidents });
+    const dispatch = kpi('dispatch', 'Median time to dispatch', this.cmd(), {
+      error: this.inc.error() ? 'x' : '',
+      value: () => (t ? t.n : null),
+      nullAs: { state: 'unavailable', sub: 'Not available from the server' },
+      link: this.links().incidents,
+    });
     if (t && (dispatch.state === 'ok' || dispatch.state === 'partial')) {
       dispatch.sub = 'Report to first dispatch · n=' + t.n;
-      if (t.n < 5 || t.median_minutes === null) { dispatch.say = 'Too few cases to measure'; dispatch.change = null; }
-      else {
+      if (t.n < 5 || t.median_minutes === null) {
+        dispatch.say = 'Too few cases to measure';
+        dispatch.change = null;
+      } else {
         dispatch.value = duration(t.median_minutes);
-        dispatch.change = dispatch.state === 'ok' ? changeInWords(t.median_minutes, previous(i, 'command', 'timings.to_first_dispatch.median_minutes'), {
-          kind: 'median', unit: 'min', words: w, n: [t.n, previous(i, 'command', 'timings.to_first_dispatch.n')] }) : null;
+        dispatch.change =
+          dispatch.state === 'ok'
+            ? changeInWords(t.median_minutes, previous(i, 'command', 'timings.to_first_dispatch.median_minutes'), {
+                kind: 'median',
+                unit: 'min',
+                words: w,
+                n: [t.n, previous(i, 'command', 'timings.to_first_dispatch.n')],
+              })
+            : null;
       }
     }
     // GF-30 (v0.9 §6.2): each card's own daily series. SOS is the command count the card shows; capacity left has no
     // stored history.
-    const si = seriesOf(i), sc = seriesOf(this.cen.data()), sv = seriesOf(this.adv.data());
+    const si = seriesOf(i),
+      sc = seriesOf(this.cen.data()),
+      sv = seriesOf(this.adv.data());
     const live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
     // QA5-05 (BE 9cd38c6): the card is command cases plus older-app reports open, so its line adds the two series
     // (`active` + `legacy_open`) when both are readable, or draws the one store the card counts.
     const activeKeys = [c && cNow !== null ? 'active' : '', l ? 'legacy_open' : ''].filter(Boolean);
-    const activeNow = (c && cNow !== null ? cNow : 0) + (l ? l.open_now ?? 0 : 0);
+    const activeNow = (c && cNow !== null ? cNow : 0) + (l ? (l.open_now ?? 0) : 0);
     // Every store the card adds must have its series, or no line is drawn (never half of the figure).
-    if (live(active) && activeKeys.length && !(c && cNow === null) && readableKeys(si, ...activeKeys).length === activeKeys.length) { withSpark(active, si, ...activeKeys); active.change ??= weekAgoChange(si, activeKeys, activeNow); }
+    if (live(active) && activeKeys.length && !(c && cNow === null) && readableKeys(si, ...activeKeys).length === activeKeys.length) {
+      withSpark(active, si, ...activeKeys);
+      active.change ??= weekAgoChange(si, activeKeys, activeNow);
+    }
     if (live(sos)) withSpark(sos, si, 'sos');
-    if (live(people)) { withSpark(people, sc, 'present'); people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people); }
+    if (live(people)) {
+      withSpark(people, sc, 'present');
+      people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people);
+    }
     const advKeys = am ? ['in_effect'] : [];
-    if (live(inEffect) && advKeys.length) { withSpark(inEffect, sv, ...advKeys); inEffect.change ??= weekAgoChange(sv, advKeys, adv.now); }
+    if (live(inEffect) && advKeys.length) {
+      withSpark(inEffect, sv, ...advKeys);
+      inEffect.change ??= weekAgoChange(sv, advKeys, adv.now);
+    }
     if (live(dispatch) && !dispatch.say) withSpark(dispatch, si, 'median_to_dispatch');
     return [active, sos, people, capacity, inEffect, dispatch];
   });
@@ -373,108 +550,222 @@ export class SakunaOverview {
   });
   readonly generated = computed(() => [this.inc.data(), this.cen.data(), this.adv.data(), this.sum.data()].map((r) => r?.generated_at));
   /** Q-56: the server's export permission, from the first reply that carries it. */
-  readonly canExportFlag = computed(() => [this.inc.data(), this.cen.data(), this.adv.data(), this.sum.data()].map((r) => (r as { can_export?: boolean } | null | undefined)?.can_export).find((x) => typeof x === 'boolean'));
+  readonly canExportFlag = computed(() =>
+    [this.inc.data(), this.cen.data(), this.adv.data(), this.sum.data()]
+      .map((r) => (r as { can_export?: boolean } | null | undefined)?.can_export)
+      .find((x) => typeof x === 'boolean'),
+  );
 
   // ------------------------------------------------------------ blocks
   protected readonly trendPaired = computed(() => !!this.c() && !!this.l());
   protected readonly trend = computed(() => {
-    const c = this.c()?.trend, l = this.l()?.trend;
+    const c = this.c()?.trend,
+      l = this.l()?.trend;
     const bucket = c?.bucket ?? l?.bucket ?? 'day';
     const weekly = this.phone() && bucket === 'day' && daysIn(this.ctl.filters().from, this.ctl.filters().to) > 31;
-    const pts = (p: { start: string; count: number }[] | undefined) => (weekly ? toWeeks(p ?? []) : p ?? []);
-    return { bucket: weekly ? ('week' as const) : bucket, a: pts(c?.points ?? (c ? [] : l?.points)), b: pts(l?.points), name: c ? 'App and staff (command) reports' : 'Older-app reports' };
+    const pts = (p: { start: string; count: number }[] | undefined) => (weekly ? toWeeks(p ?? []) : (p ?? []));
+    return {
+      bucket: weekly ? ('week' as const) : bucket,
+      a: pts(c?.points ?? (c ? [] : l?.points)),
+      b: pts(l?.points),
+      name: c ? 'App and staff (command) reports' : 'Older-app reports',
+    };
   });
   protected readonly legacyLine = computed(() => {
     const s = this.l()?.by_status ?? {};
     return ['New', 'Acknowledged', 'Closed'].map((k) => (s[k] ?? 0) + ' ' + k).join(' · ');
   });
-  protected reports(n: number) { return plural(n, 'report', 'reports'); }
+  protected reports(n: number) {
+    return plural(n, 'report', 'reports');
+  }
   /** Zero-filled within the person's own barangays only; another barangay is never drawn as 0. */
   protected readonly tiles = computed(() => {
-    const f = this.ctl.filters(), names = f.barangay ? [f.barangay] : this.ctl.choices().names;
+    const f = this.ctl.filters(),
+      names = f.barangay ? [f.barangay] : this.ctl.choices().names;
     const m = new Map<string, number>(names.map((n) => [n, 0]));
-    for (const b of [...(this.c()?.by_barangay ?? []), ...(this.l()?.by_barangay ?? [])]) if (m.has(b.barangay)) m.set(b.barangay, m.get(b.barangay)! + b.count);
+    for (const b of [...(this.c()?.by_barangay ?? []), ...(this.l()?.by_barangay ?? [])])
+      if (m.has(b.barangay)) m.set(b.barangay, m.get(b.barangay)! + b.count);
     // GF-05 (S-3): the board's absolute bins of counts (display bins, not LGU policy), in the board's order (by name).
     return [...m.entries()].map(([name, count]) => ({ name, count, band: heatBand(count) })).sort((a, b) => a.name.localeCompare(b.name));
   });
   protected readonly zeroCount = computed(() => this.tiles().filter((t) => !t.count).length);
-  protected readonly sourceNote = computed(() => (this.c() && this.l() ? '' : 'Not drawn: part of the whole is not in your access or not available, so the split would hide it.'));
+  protected readonly sourceNote = computed(() =>
+    this.c() && this.l() ? '' : 'Not drawn: part of the whole is not in your access or not available, so the split would hide it.',
+  );
   protected readonly centreRows = computed(() => {
-    const m = figuresOf(this.managed()), roster = figuresOf(this.roster());
+    const m = figuresOf(this.managed()),
+      roster = figuresOf(this.roster());
     const fam = new Map((roster?.by_centre ?? []).map((r) => [r.centre_id, r.present_families]));
     const show = (n: number | null | undefined) => (n === null || n === undefined ? 'Not recorded' : formatCount(n));
-    return (m?.by_centre ?? []).map((r) => {
-      const used = r.capacity ? (((r.present ?? 0) + (r.reserved ?? 0)) / r.capacity) * 100 : null;
-      const pPct = r.capacity ? Math.min(100, ((r.present ?? 0) / r.capacity) * 100) : null, rPct = r.capacity && pPct !== null ? Math.min(100 - pPct, ((r.reserved ?? 0) / r.capacity) * 100) : 0;
-      return { id: r.centre_id, name: r.name, barangay: r.barangay ?? '', band: used === null ? null : occupancyBand(Math.round(used)), usedN: used ?? -1, used: used === null ? 'Not recorded' : Math.round(used) + '%', pPct, rPct, present: show(r.present), capacity: show(r.capacity), reserved: show(r.reserved),
-        families: show(r.families_present ?? fam.get(r.centre_id)) };
-    }).sort((a, b) => b.usedN - a.usedN || a.name.localeCompare(b.name)).slice(0, this.listMax());
+    return (m?.by_centre ?? [])
+      .map((r) => {
+        const used = r.capacity ? (((r.present ?? 0) + (r.reserved ?? 0)) / r.capacity) * 100 : null;
+        const pPct = r.capacity ? Math.min(100, ((r.present ?? 0) / r.capacity) * 100) : null,
+          rPct = r.capacity && pPct !== null ? Math.min(100 - pPct, ((r.reserved ?? 0) / r.capacity) * 100) : 0;
+        return {
+          id: r.centre_id,
+          name: r.name,
+          barangay: r.barangay ?? '',
+          band: used === null ? null : occupancyBand(Math.round(used)),
+          usedN: used ?? -1,
+          used: used === null ? 'Not recorded' : Math.round(used) + '%',
+          pPct,
+          rPct,
+          present: show(r.present),
+          capacity: show(r.capacity),
+          reserved: show(r.reserved),
+          families: show(r.families_present ?? fam.get(r.centre_id)),
+        };
+      })
+      .sort((a, b) => b.usedN - a.usedN || a.name.localeCompare(b.name))
+      .slice(0, this.listMax());
   });
   protected readonly excludedLine = computed(() => {
     const ex = figuresOf(this.managed())?.excluded ?? [];
-    return ex.length ? 'Excludes ' + plural(ex.length, 'assigned centre', 'assigned centres') + ': ' + ex.map((e) => e.label).join(', ') + '.' : '';
+    return ex.length
+      ? 'Excludes ' + plural(ex.length, 'assigned centre', 'assigned centres') + ': ' + ex.map((e) => e.label).join(', ') + '.'
+      : '';
   });
-  private totalsOf(points: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[]) {
-    const s = (k: 'arrived_people' | 'checked_out_people' | 'transfer_departed_people' | 'transfer_received_people') => points.reduce((n, p) => n + p[k], 0);
-    const arrived = s('arrived_people'), tin = s('transfer_received_people'), out = s('checked_out_people'), tout = s('transfer_departed_people');
+  private totalsOf(
+    points: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[],
+  ) {
+    const s = (k: 'arrived_people' | 'checked_out_people' | 'transfer_departed_people' | 'transfer_received_people') =>
+      points.reduce((n, p) => n + p[k], 0);
+    const arrived = s('arrived_people'),
+      tin = s('transfer_received_people'),
+      out = s('checked_out_people'),
+      tout = s('transfer_departed_people');
     return { arrived, tin, out, tout, net: arrived + tin - out - tout, moved: arrived + tin + out + tout };
   }
-  protected readonly flowTotals = computed(() => { const f = figuresOf(this.flows()); return f ? this.totalsOf(f.points) : null; });
-  protected readonly flowDays = computed(() => (figuresOf(this.flows())?.points ?? []).filter((p) => p.arrived_people + p.checked_out_people + p.transfer_departed_people + p.transfer_received_people > 0));
-  protected readonly levelRows = computed(() => LEVELS.map(([k, label]) => ({ key: k, label, value: this.am()?.in_effect_by_level?.[k] ?? 0, tone: LEVEL_TONE[k] })));
+  protected readonly flowTotals = computed(() => {
+    const f = figuresOf(this.flows());
+    return f ? this.totalsOf(f.points) : null;
+  });
+  protected readonly flowDays = computed(() =>
+    (figuresOf(this.flows())?.points ?? []).filter(
+      (p) => p.arrived_people + p.checked_out_people + p.transfer_departed_people + p.transfer_received_people > 0,
+    ),
+  );
+  protected readonly levelRows = computed(() =>
+    LEVELS.map(([k, label]) => ({ key: k, label, value: this.am()?.in_effect_by_level?.[k] ?? 0, tone: LEVEL_TONE[k] })),
+  );
 
   protected readonly filteredOut = computed(() => filtered(this.cmd()) && filtered(this.leg()));
   /** UX-20: the desktop rows; a row whose every block is denied folds into one line. */
-  protected readonly rows = computed(() => rowRuns([
-    [rowBlock(this.incState(), 'Incident trend', this.cmd() ?? this.leg()), rowBlock(this.pipeState(), 'Incident pipeline', this.cmd() ?? this.leg())],
-    [rowBlock(this.whereState(), 'Where it is happening', this.cmd() ?? this.leg()), rowBlock(this.incState(), 'By type and source', this.cmd() ?? this.leg())], [rowBlock(this.centreState(), 'Evacuation centres', this.managed())],
-    [rowBlock(this.flowState(), 'Evacuee flows', this.flows()), rowBlock(this.advState(), 'Advisories', this.advManaged() ?? this.advLegacy())],
-    [rowBlock(this.stepState(), 'Response times', this.cmd()), rowBlock(this.reliefState(), 'Relief and stock', this.relief() ?? this.stock())],
-  ]));
+  protected readonly rows = computed(() =>
+    rowRuns([
+      [
+        rowBlock(this.incState(), 'Incident trend', this.cmd() ?? this.leg()),
+        rowBlock(this.pipeState(), 'Incident pipeline', this.cmd() ?? this.leg()),
+      ],
+      [
+        rowBlock(this.whereState(), 'Where it is happening', this.cmd() ?? this.leg()),
+        rowBlock(this.incState(), 'By type and source', this.cmd() ?? this.leg()),
+      ],
+      [rowBlock(this.centreState(), 'Evacuation centres', this.managed())],
+      [
+        rowBlock(this.flowState(), 'Evacuee flows', this.flows()),
+        rowBlock(this.advState(), 'Advisories', this.advManaged() ?? this.advLegacy()),
+      ],
+      [
+        rowBlock(this.stepState(), 'Response times', this.cmd()),
+        rowBlock(this.reliefState(), 'Relief and stock', this.relief() ?? this.stock()),
+      ],
+    ]),
+  );
   /** UX-19: one barangay reads by name. */
-  protected readonly whereEmpty = computed(() => (this.tiles().length === 1 ? this.tiles()[0].name + ': no incident reported in this range.' : 'No barangay reported an incident in this range.'));
+  protected readonly whereEmpty = computed(() =>
+    this.tiles().length === 1
+      ? this.tiles()[0].name + ': no incident reported in this range.'
+      : 'No barangay reported an incident in this range.',
+  );
   // ------------------------------------------------------------ GF-05 / GF-06 chart data
   /** S-1: "View as table" in the trend's header, as on the board. */
   readonly trendTable = signal(false);
-  protected readonly trendLayers = computed<Layer[]>(() => (this.trendPaired() ? [{ name: 'Command', tone: 'var(--brand)' }, { name: 'Older app', tone: 'var(--brand-300)' }] : [{ name: this.c() ? 'Command' : 'Older app', tone: 'var(--brand)' }]));
+  protected readonly trendLayers = computed<Layer[]>(() =>
+    this.trendPaired()
+      ? [
+          { name: 'Command', tone: 'var(--brand)' },
+          { name: 'Older app', tone: 'var(--brand-300)' },
+        ]
+      : [{ name: this.c() ? 'Command' : 'Older app', tone: 'var(--brand)' }],
+  );
   protected readonly trendLegend = computed<LegendItem[]>(() => this.trendLayers().map((l) => ({ label: l.name, tone: l.tone })));
   protected readonly trendCols = computed<Column[]>(() => {
-    const t = this.trend(), b = new Map(t.b.map((p) => [p.start, p.count]));
-    return t.a.map((p) => ({ label: t.bucket === 'month' ? monthShort(p.start) : dayShort(p.start), parts: this.trendPaired() ? [p.count, b.get(p.start) ?? 0] : [p.count] }));
+    const t = this.trend(),
+      b = new Map(t.b.map((p) => [p.start, p.count]));
+    return t.a.map((p) => ({
+      label: t.bucket === 'month' ? monthShort(p.start) : dayShort(p.start),
+      parts: this.trendPaired() ? [p.count, b.get(p.start) ?? 0] : [p.count],
+    }));
   });
   /** S-2: the command phases in order; Closed is the end of the line. */
   protected readonly phaseSteps = computed(() => {
     const p = this.c()?.by_phase ?? {};
     const steps = PHASES.map((k) => ({ key: k, label: PHASE_LABELS[k], value: p[k] ?? 0, done: k === 'closed' }));
-    return (p['legacy_closed'] ?? 0) > 0 ? [...steps, { key: 'legacy_closed', label: PHASE_LABELS['legacy_closed'], value: p['legacy_closed'], done: true }] : steps;
+    return (p['legacy_closed'] ?? 0) > 0
+      ? [...steps, { key: 'legacy_closed', label: PHASE_LABELS['legacy_closed'], value: p['legacy_closed'], done: true }]
+      : steps;
   });
   protected readonly pipelineLine = computed(() => {
-    const s = this.phaseSteps(), open = s.filter((x) => !x.done), closed = s.filter((x) => x.done).reduce((n, x) => n + x.value, 0);
+    const s = this.phaseSteps(),
+      open = s.filter((x) => !x.done),
+      closed = s.filter((x) => x.done).reduce((n, x) => n + x.value, 0);
     const n = open.reduce((m, x) => m + x.value, 0);
-    return plural(n, 'command case', 'command cases') + ' open (' + open.map((x) => x.value).join(' + ') + '), ' + formatCount(closed) + ' closed.';
+    return (
+      plural(n, 'command case', 'command cases') +
+      ' open (' +
+      open.map((x) => x.value).join(' + ') +
+      '), ' +
+      formatCount(closed) +
+      ' closed.'
+    );
   });
   protected readonly heatKey = HEAT_WORDS;
-  protected readonly whereAside = computed(() => (this.ctl.filters().barangay ? this.ctl.filters().barangay : this.ctl.choices().fixed ? 'Your barangays' : 'All ' + this.ctl.choices().names.length + ' barangays'));
+  protected readonly whereAside = computed(() =>
+    this.ctl.filters().barangay
+      ? this.ctl.filters().barangay
+      : this.ctl.choices().fixed
+        ? 'Your barangays'
+        : 'All ' + this.ctl.choices().names.length + ' barangays',
+  );
   /** S-4: fixed colours by type (SOS rose, Flooding brand, Rescue gold); another type in the top three takes blue; the rest are Other. */
   private readonly typeCounts = computed(() => {
     const m: Record<string, number> = {};
     for (const s of [this.c()?.by_type, this.l()?.by_type]) for (const [k, v] of Object.entries(s ?? {})) m[k] = (m[k] ?? 0) + v;
-    return Object.entries(m).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return Object.entries(m)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   });
   protected readonly typeParts = computed<Part[]>(() => {
-    const rows = this.typeCounts(), top = rows.length > 4 ? rows.slice(0, 3) : rows, rest = rows.length > 4 ? rows.slice(3) : [];
+    const rows = this.typeCounts(),
+      top = rows.length > 4 ? rows.slice(0, 3) : rows,
+      rest = rows.length > 4 ? rows.slice(3) : [];
     let spare = ['var(--processing)', 'var(--brand-300)', 'var(--slate)'];
-    const parts: Part[] = top.map(([k, v]) => { const fixed = TYPE_TONE[k]; const tone = fixed ?? spare[0]; if (!fixed) spare = spare.slice(1); return { key: k, label: INCIDENT_TYPE_LABELS[k] ?? k, value: v, tone }; });
+    const parts: Part[] = top.map(([k, v]) => {
+      const fixed = TYPE_TONE[k];
+      const tone = fixed ?? spare[0];
+      if (!fixed) spare = spare.slice(1);
+      return { key: k, label: INCIDENT_TYPE_LABELS[k] ?? k, value: v, tone };
+    });
     if (rest.length) parts.push({ key: '_other', label: 'Other', value: rest.reduce((n, [, v]) => n + v, 0), tone: 'var(--slate)' });
     return parts;
   });
   protected readonly otherLine = computed(() => {
     const rows = this.typeCounts();
-    return rows.length > 4 ? 'Other: ' + rows.slice(3).map(([k, v]) => (INCIDENT_TYPE_LABELS[k] ?? k).toLowerCase() + ' ' + v).join(', ') + '.' : '';
+    return rows.length > 4
+      ? 'Other: ' +
+          rows
+            .slice(3)
+            .map(([k, v]) => (INCIDENT_TYPE_LABELS[k] ?? k).toLowerCase() + ' ' + v)
+            .join(', ') +
+          '.'
+      : '';
   });
   /** S-5: the whole split by source, as one 100% bar; drawn only when every part of the whole is readable. */
   private readonly sources = computed(() => {
-    const c = this.c(), l = this.l();
+    const c = this.c(),
+      l = this.l();
     return [
       { label: 'Resident app', value: c?.by_source['resident_app'] ?? 0, tone: 'var(--brand)' },
       { label: 'Staff', value: c?.by_source['staff_intake'] ?? 0, tone: 'var(--brand-300)' },
@@ -482,47 +773,102 @@ export class SakunaOverview {
     ];
   });
   protected readonly sourceParts = computed(() => this.sources());
-  protected readonly sourceLegend = computed<LegendItem[]>(() => this.sources().map((x) => ({ label: x.label, tone: x.tone, value: formatCount(x.value) })));
+  protected readonly sourceLegend = computed<LegendItem[]>(() =>
+    this.sources().map((x) => ({ label: x.label, tone: x.tone, value: formatCount(x.value) })),
+  );
   /** S-6: the board's summary row over the centres table, and the bands' note (Q-67). */
-  protected readonly centreFoot = 'Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved. ' + OCCUPANCY_NOTE;
+  protected readonly centreFoot =
+    'Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved. ' +
+    OCCUPANCY_NOTE;
   protected readonly centreHead = computed(() => {
     const m = figuresOf(this.managed());
     if (!m) return [];
     return [
       plural(m.reported_open_centres, 'centre open', 'centres open'),
       m.present_people === null ? '' : formatCount(m.present_people) + ' present',
-      m.capacity_residual_people === null || m.approved_capacity_people === null ? '' : formatCount(m.capacity_residual_people) + ' places left of ' + formatCount(m.approved_capacity_people) + ' approved',
+      m.capacity_residual_people === null || m.approved_capacity_people === null
+        ? ''
+        : formatCount(m.capacity_residual_people) + ' places left of ' + formatCount(m.approved_capacity_people) + ' approved',
     ].filter(Boolean);
   });
   /** S-7 */
-  protected readonly flowLegend: LegendItem[] = [{ label: 'Arrived', tone: 'var(--brand)' }, { label: 'Transfer in', tone: 'var(--brand-300)' }, { label: 'Checked out', tone: 'var(--gold-600)' }, { label: 'Transfer out', tone: 'var(--gold-300)' }];
-  protected readonly flowUp: Layer[] = [{ name: 'Arrived', tone: 'var(--brand)' }, { name: 'Transfer in', tone: 'var(--brand-300)' }];
-  protected readonly flowDown: Layer[] = [{ name: 'Checked out', tone: 'var(--gold-600)' }, { name: 'Transfer out', tone: 'var(--gold-300)' }];
-  protected readonly flowCols = computed(() => (figuresOf(this.flows())?.points ?? []).map((p) => ({ label: dayShort(p.start), up: [p.arrived_people, p.transfer_received_people], down: [p.checked_out_people, p.transfer_departed_people] })));
-  protected signed(n: number) { return n > 0 ? '+' + formatCount(n) : n < 0 ? '−' + formatCount(-n) : '0'; }
+  protected readonly flowLegend: LegendItem[] = [
+    { label: 'Arrived', tone: 'var(--brand)' },
+    { label: 'Transfer in', tone: 'var(--brand-300)' },
+    { label: 'Checked out', tone: 'var(--gold-600)' },
+    { label: 'Transfer out', tone: 'var(--gold-300)' },
+  ];
+  protected readonly flowUp: Layer[] = [
+    { name: 'Arrived', tone: 'var(--brand)' },
+    { name: 'Transfer in', tone: 'var(--brand-300)' },
+  ];
+  protected readonly flowDown: Layer[] = [
+    { name: 'Checked out', tone: 'var(--gold-600)' },
+    { name: 'Transfer out', tone: 'var(--gold-300)' },
+  ];
+  protected readonly flowCols = computed(() =>
+    (figuresOf(this.flows())?.points ?? []).map((p) => ({
+      label: dayShort(p.start),
+      up: [p.arrived_people, p.transfer_received_people],
+      down: [p.checked_out_people, p.transfer_departed_people],
+    })),
+  );
+  protected signed(n: number) {
+    return n > 0 ? '+' + formatCount(n) : n < 0 ? '−' + formatCount(-n) : '0';
+  }
   /** S-10: the board's tiles (report to responding waits for GF-24) and a dumbbell per step. */
-  protected readonly timeLegend: LegendItem[] = [{ label: 'Median', tone: 'var(--brand)', kind: 'dot' }, { label: '90th percentile', tone: 'var(--gold-600)', kind: 'ring' }];
+  protected readonly timeLegend: LegendItem[] = [
+    { label: 'Median', tone: 'var(--brand)', kind: 'dot' },
+    { label: '90th percentile', tone: 'var(--gold-600)', kind: 'ring' },
+  ];
   private readonly dispatchT = computed(() => this.c()?.timings['to_first_dispatch'] as Timing | undefined);
-  protected readonly dispatchTile = computed(() => { const t = this.dispatchT(); return !t ? 'Not available' : t.n < 5 || t.median_minutes === null ? 'Too few cases' : duration(t.median_minutes); });
+  protected readonly dispatchTile = computed(() => {
+    const t = this.dispatchT();
+    return !t ? 'Not available' : t.n < 5 || t.median_minutes === null ? 'Too few cases' : duration(t.median_minutes);
+  });
   /** GF-33 (v0.9 GF-24): receipt to the first server-recorded Responding, the same rules as dispatch. */
-  protected readonly respondTile = computed(() => { const t = this.c()?.timings['to_first_responding'] as Timing | undefined; return !t ? 'Not available' : t.n < 5 || t.median_minutes === null ? 'Too few cases' : duration(t.median_minutes); });
-  protected readonly timedCases = computed(() => { const t = this.dispatchT(); return t ? formatCount(t.n) : 'Not available'; });
-  protected readonly stepRows = computed(() => (this.c()?.step_timings ?? []).map((s: StepTiming) => {
-    const ok = s.median_minutes !== null && s.p90_minutes !== null && s.n >= (this.c()?.step_timings_min_n ?? 5);
-    return { label: STEP_LABELS[s.step] ?? s.step, median: ok ? s.median_minutes : null, p90: ok ? s.p90_minutes : null, medianText: ok ? duration(s.median_minutes!) : '', p90Text: ok ? duration(s.p90_minutes!) : '', n: 'n=' + s.n };
-  }));
+  protected readonly respondTile = computed(() => {
+    const t = this.c()?.timings['to_first_responding'] as Timing | undefined;
+    return !t ? 'Not available' : t.n < 5 || t.median_minutes === null ? 'Too few cases' : duration(t.median_minutes);
+  });
+  protected readonly timedCases = computed(() => {
+    const t = this.dispatchT();
+    return t ? formatCount(t.n) : 'Not available';
+  });
+  protected readonly stepRows = computed(() =>
+    (this.c()?.step_timings ?? []).map((s: StepTiming) => {
+      const ok = s.median_minutes !== null && s.p90_minutes !== null && s.n >= (this.c()?.step_timings_min_n ?? 5);
+      return {
+        label: STEP_LABELS[s.step] ?? s.step,
+        median: ok ? s.median_minutes : null,
+        p90: ok ? s.p90_minutes : null,
+        medianText: ok ? duration(s.median_minutes!) : '',
+        p90Text: ok ? duration(s.p90_minutes!) : '',
+        n: 'n=' + s.n,
+      };
+    }),
+  );
   /** S-9: the stored states as chips. */
   protected readonly stateChips = computed(() => {
     const a = this.am();
     if (!a) return [];
     const rows = barRows(a.by_state).filter((r) => r.value > 0);
-    return a.expired_published > 0 && !rows.some((r) => /expired/i.test(r.key)) ? [...rows, { key: 'expired_published', label: 'Expired', value: a.expired_published }] : rows;
+    return a.expired_published > 0 && !rows.some((r) => /expired/i.test(r.key))
+      ? [...rows, { key: 'expired_published', label: 'Expired', value: a.expired_published }]
+      : rows;
   });
   protected readonly publishedLayer: Layer[] = [{ name: 'Published', tone: 'var(--brand)' }];
   protected readonly publishedBucket = computed(() => this.am()?.published_trend.bucket ?? 'day');
-  protected readonly publishedCols = computed<Column[]>(() => (this.am()?.published_trend.points ?? []).map((p) => ({ label: this.publishedBucket() === 'month' ? monthShort(p.start) : dayNumber(p.start), parts: [p.count] })));
+  protected readonly publishedCols = computed<Column[]>(() =>
+    (this.am()?.published_trend.points ?? []).map((p) => ({
+      label: this.publishedBucket() === 'month' ? monthShort(p.start) : dayNumber(p.start),
+      parts: [p.count],
+    })),
+  );
   /** The table's first column for a bucket. */
-  protected headOf(b: 'day' | 'week' | 'month') { return b === 'month' ? 'Month' : b === 'week' ? 'Week from' : 'Day'; }
+  protected headOf(b: 'day' | 'week' | 'month') {
+    return b === 'month' ? 'Month' : b === 'week' ? 'Week from' : 'Day';
+  }
   protected readonly rangeShort = computed(() => rangeText(this.ctl.filters().from, this.ctl.filters().to));
 
   // ------------------------------------------------------------ GF-03: section cards
@@ -531,15 +877,38 @@ export class SakunaOverview {
   private readonly coordination = inject(CoordinationApi);
   private readonly pinnedDisasters = inject(PinnedDisasters);
   protected readonly sections = computed<SectionCard[]>(() => {
-    const me = this.access.current(), entries = sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', tabByKey('sakuna')!.subs);
-    return entries.map((e) => ({ key: e.key, title: e.label, icon: SECTION_ICON[e.key] ?? 'alert', path: e.path, ...this.cardFigures(e.key) }));
+    const me = this.access.current(),
+      entries = sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', tabByKey('sakuna')!.subs);
+    return entries.map((e) => ({
+      key: e.key,
+      title: e.label,
+      icon: SECTION_ICON[e.key] ?? 'alert',
+      path: e.path,
+      ...this.cardFigures(e.key),
+    }));
   });
   /** QA5-07/08 (UX-05 on section cards): an unreadable source says why: its own reason, or "Not in your access". */
   private cardReason(state: BlockState, src: Source<unknown> | null | undefined): Partial<SectionCard> {
     if (state === 'loading') return {};
     const own = (src?.reasons ?? []).filter((r) => r !== 'NO_ACCESS' && r !== 'NOT_IN_SCOPE');
-    if (state === 'denied') return own.length ? { say: 'Not shown', sub: own.map(reasonText).join('; ').replace(/^./, (c) => c.toUpperCase()) } : { say: 'Not in your access' };
-    if (state === 'unavailable') return { say: 'Not available', sub: own.map(reasonText).join('; ').replace(/^./, (c) => c.toUpperCase()) };
+    if (state === 'denied')
+      return own.length
+        ? {
+            say: 'Not shown',
+            sub: own
+              .map(reasonText)
+              .join('; ')
+              .replace(/^./, (c) => c.toUpperCase()),
+          }
+        : { say: 'Not in your access' };
+    if (state === 'unavailable')
+      return {
+        say: 'Not available',
+        sub: own
+          .map(reasonText)
+          .join('; ')
+          .replace(/^./, (c) => c.toUpperCase()),
+      };
     if (state === 'error') return { say: 'Could not load' };
     return {};
   }
@@ -548,92 +917,188 @@ export class SakunaOverview {
     switch (key) {
       case 'disasters': {
         // Sakuna step 2: the disasters pinned in the sidebar (active and monitoring), from GET /staff/disasters.
-        const all = this.pinnedDisasters.items(), active = all.filter((d) => d.state === 'active').length, watching = all.length - active;
-        return { value: formatCount(active), sub: (active === 1 ? 'Active disaster' : 'Active disasters') + (watching ? ' · ' + watching + ' monitoring' : '') };
+        const all = this.pinnedDisasters.items(),
+          active = all.filter((d) => d.state === 'active').length,
+          watching = all.length - active;
+        return {
+          value: formatCount(active),
+          sub: (active === 1 ? 'Active disaster' : 'Active disasters') + (watching ? ' · ' + watching + ' monitoring' : ''),
+        };
       }
       case 'incident-reports': {
         if (!readable(this.incState())) return this.incState() === 'denied' ? denied : {};
-        const a = this.kpis()[0], cols = this.trendCols().slice(-7), totals = cols.map((x) => x.parts.reduce((k, v) => k + v, 0)), n = totals.reduce((m, v) => m + v, 0);
-        return { value: a.value ?? '', say: a.value ? '' : a.say || 'Not available', sub: 'Active · ' + plural(n, 'report', 'reports') + ' in the last ' + cols.length + (' ' + this.trend().bucket + 's'), mini: { kind: 'columns', values: totals } };
+        const a = this.kpis()[0],
+          cols = this.trendCols().slice(-7),
+          totals = cols.map((x) => x.parts.reduce((k, v) => k + v, 0)),
+          n = totals.reduce((m, v) => m + v, 0);
+        return {
+          value: a.value ?? '',
+          say: a.value ? '' : a.say || 'Not available',
+          sub: 'Active · ' + plural(n, 'report', 'reports') + ' in the last ' + cols.length + (' ' + this.trend().bucket + 's'),
+          mini: { kind: 'columns', values: totals },
+        };
       }
       case 'hotlines': {
         const h = this.hotlines();
         if (!h) return {};
-        return { value: (h.more ? 'At least ' : '') + formatCount(h.live), sub: h.live === 1 && !h.more ? 'Contact live in the app, plus 911' : 'Contacts live in the app, plus 911' };
+        return {
+          value: (h.more ? 'At least ' : '') + formatCount(h.live),
+          sub: h.live === 1 && !h.more ? 'Contact live in the app, plus 911' : 'Contacts live in the app, plus 911',
+        };
       }
       case 'evacuation-centres': {
         const m = figuresOf(this.managed());
         if (!m) return this.cardReason(this.centreState(), this.managed());
-        if (m.capacity_residual_people === null || m.approved_capacity_people === null) return { say: 'No approved capacity recorded', sub: plural(m.reported_open_centres, 'centre open', 'centres open') };
+        if (m.capacity_residual_people === null || m.approved_capacity_people === null)
+          return { say: 'No approved capacity recorded', sub: plural(m.reported_open_centres, 'centre open', 'centres open') };
         const used = m.approved_capacity_people ? ((m.present_people ?? 0) + (m.reserved_people ?? 0)) / m.approved_capacity_people : 0;
-        return { value: formatCount(m.capacity_residual_people), sub: 'Places left · ' + plural(m.reported_open_centres, 'centre open', 'centres open'), mini: { kind: 'progress', share: used, tone: 'var(--gold)' } };
+        return {
+          value: formatCount(m.capacity_residual_people),
+          sub: 'Places left · ' + plural(m.reported_open_centres, 'centre open', 'centres open'),
+          mini: { kind: 'progress', share: used, tone: 'var(--gold)' },
+        };
       }
       case 'advisories-and-alerts': {
         if (!this.am()) return this.cardReason(this.advMState(), this.advManaged());
         const { now, lv } = this.advCount();
-        return { value: formatCount(now), sub: 'In effect · ' + lv('danger') + ' danger',
-          mini: { kind: 'segments', parts: [{ label: 'Danger', value: lv('danger'), tone: 'var(--rose)' }, { label: 'Warning', value: lv('warning'), tone: 'var(--gold)' }, { label: 'Info', value: lv('info'), tone: 'var(--processing)' }] } };
+        return {
+          value: formatCount(now),
+          sub: 'In effect · ' + lv('danger') + ' danger',
+          mini: {
+            kind: 'segments',
+            parts: [
+              { label: 'Danger', value: lv('danger'), tone: 'var(--rose)' },
+              { label: 'Warning', value: lv('warning'), tone: 'var(--gold)' },
+              { label: 'Info', value: lv('info'), tone: 'var(--processing)' },
+            ],
+          },
+        };
       }
       case 'relief-and-logistics': {
-        const r = this.rel(), st = this.stk();
+        const r = this.rel(),
+          st = this.stk();
         if (!r && !st) return this.reliefState() === 'denied' ? denied : {};
-        const lows = (st?.items_low ?? []).map((i) => { const a = parseFloat(i.available ?? ''), l = parseFloat(i.line); return Number.isFinite(a) && l > 0 ? Math.min(100, (a / l) * 100) : 0; });
-        return { value: r && typeof r.pending_review === 'number' ? formatCount(r.pending_review) : '', say: r && typeof r.pending_review !== 'number' ? this.pendingReview(r) : '',
-          sub: [r ? 'Requests pending' : '', st ? plural(st.low_stock_lots, 'lot low', 'lots low') : ''].filter(Boolean).join(' · '), chips: this.stockChips(),
-          mini: lows.length ? { kind: 'columns', values: lows.slice(0, 7), highlight: 'none', tone: 'var(--rose)', max: 100 } : null };
+        const lows = (st?.items_low ?? []).map((i) => {
+          const a = parseFloat(i.available ?? ''),
+            l = parseFloat(i.line);
+          return Number.isFinite(a) && l > 0 ? Math.min(100, (a / l) * 100) : 0;
+        });
+        return {
+          value: r && typeof r.pending_review === 'number' ? formatCount(r.pending_review) : '',
+          say: r && typeof r.pending_review !== 'number' ? this.pendingReview(r) : '',
+          sub: [r ? 'Requests pending' : '', st ? plural(st.low_stock_lots, 'lot low', 'lots low') : ''].filter(Boolean).join(' · '),
+          chips: this.stockChips(),
+          mini: lows.length ? { kind: 'columns', values: lows.slice(0, 7), highlight: 'none', tone: 'var(--rose)', max: 100 } : null,
+        };
       }
       case 'damage-and-needs': {
-        const ds = sourceFrom(this.sum, (x) => x.damage), d = figuresOf(ds);
+        const ds = sourceFrom(this.sum, (x) => x.damage),
+          d = figuresOf(ds);
         if (!d) return this.cardReason(stateFrom(this.sum, ds), ds);
-        return { value: formatCount(d.barangays_assessed) + ' of ' + formatCount(d.barangays_in_scope), sub: 'Barangays have reported damage', mini: { kind: 'progress', share: d.barangays_in_scope ? d.barangays_assessed / d.barangays_in_scope : 0, tone: 'var(--gold)' } };
+        return {
+          value: formatCount(d.barangays_assessed) + ' of ' + formatCount(d.barangays_in_scope),
+          sub: 'Barangays have reported damage',
+          mini: { kind: 'progress', share: d.barangays_in_scope ? d.barangays_assessed / d.barangays_in_scope : 0, tone: 'var(--gold)' },
+        };
       }
       // GF-31 (v0.9 GF-26): barangays with a current preparedness assessment, and situation reports per day.
       case 'barangay-preparedness': {
-        const ps = sourceFrom(this.sum, (x) => (x as { preparedness?: Source<{ barangays_in_scope: number; current: number }> }).preparedness), p = figuresOf(ps);
+        const ps = sourceFrom(
+            this.sum,
+            (x) => (x as { preparedness?: Source<{ barangays_in_scope: number; current: number }> }).preparedness,
+          ),
+          p = figuresOf(ps);
         if (!p) return this.cardReason(stateFrom(this.sum, ps), ps);
-        return { value: formatCount(p.current) + ' of ' + formatCount(p.barangays_in_scope), sub: 'Barangays assessed so far', mini: { kind: 'progress', share: p.barangays_in_scope ? p.current / p.barangays_in_scope : 0, tone: 'var(--brand)' } };
+        return {
+          value: formatCount(p.current) + ' of ' + formatCount(p.barangays_in_scope),
+          sub: 'Barangays assessed so far',
+          mini: { kind: 'progress', share: p.barangays_in_scope ? p.current / p.barangays_in_scope : 0, tone: 'var(--brand)' },
+        };
       }
       case 'reports-and-executive': {
-        const rs = sourceFrom(this.sum, (x) => (x as { situation_reports?: Source<{ total: number; points: { start: string; count: number }[] }> }).situation_reports), r = figuresOf(rs);
+        const rs = sourceFrom(
+            this.sum,
+            (x) => (x as { situation_reports?: Source<{ total: number; points: { start: string; count: number }[] }> }).situation_reports,
+          ),
+          r = figuresOf(rs);
         if (!r) return this.cardReason(stateFrom(this.sum, rs), rs);
-        return { value: formatCount(r.total), sub: r.total === 1 ? 'Situation report in this range' : 'Situation reports in this range', mini: { kind: 'columns', values: r.points.slice(-7).map((x) => x.count), highlight: 'last' } };
+        return {
+          value: formatCount(r.total),
+          sub: r.total === 1 ? 'Situation report in this range' : 'Situation reports in this range',
+          mini: { kind: 'columns', values: r.points.slice(-7).map((x) => x.count), highlight: 'last' },
+        };
       }
-      default: return {};
+      default:
+        return {};
     }
   }
   constructor() {
     effect(() => {
       const may = canOpenSub(this.access.current(), 'sakuna', 'hotlines') && this.access.mode !== 'local';
       untracked(() => {
-        if (!may) { this.hotlines.set(null); return; }
+        if (!may) {
+          this.hotlines.set(null);
+          return;
+        }
         this.coordination.publicList({ limit: 50 }).then(
-          (r) => this.hotlines.set(Array.isArray(r?.items) && r.availability !== 'unavailable' ? { live: r.items.length, more: !!r.next_cursor } : null), () => this.hotlines.set(null));
+          (r) =>
+            this.hotlines.set(
+              Array.isArray(r?.items) && r.availability !== 'unavailable' ? { live: r.items.length, more: !!r.next_cursor } : null,
+            ),
+          () => this.hotlines.set(null),
+        );
       });
     });
   }
 
   /** UX-23: one line from the figures under the trend. */
   protected readonly trendLine = computed(() => {
-    const t = this.trend(), m = new Map<string, number>();
+    const t = this.trend(),
+      m = new Map<string, number>();
     for (const p of [...t.a, ...(this.trendPaired() ? t.b : [])]) m.set(p.start, (m.get(p.start) ?? 0) + p.count);
-    return seriesLine([...m.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([start, count]) => ({ start, count })), ['report', 'reports'], t.bucket);
+    return seriesLine(
+      [...m.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([start, count]) => ({ start, count })),
+      ['report', 'reports'],
+      t.bucket,
+    );
   });
-  protected sumOf(points: { count: number }[]) { return points.reduce((n, p) => n + p.count, 0); }
-  protected net(p: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }) {
+  protected sumOf(points: { count: number }[]) {
+    return points.reduce((n, p) => n + p.count, 0);
+  }
+  protected net(p: {
+    arrived_people: number;
+    checked_out_people: number;
+    transfer_departed_people: number;
+    transfer_received_people: number;
+  }) {
     const n = p.arrived_people + p.transfer_received_people - p.checked_out_people - p.transfer_departed_people;
     return (n > 0 ? '+' : '') + n;
   }
-  protected day(d: string) { return rangeText(d, d); }
+  protected day(d: string) {
+    return rangeText(d, d);
+  }
   /** v0.7: events have no "active" state of their own; the chip names the events with active cases in scope. */
   protected readonly eventChip = computed(() => {
     const ev = this.c()?.active_events ?? [];
     if (!ev.length) return '';
-    const names = ev.slice(0, 2).map((e) => e.name).join(', ') + (ev.length > 2 ? ' and ' + (ev.length - 2) + ' more' : '');
+    const names =
+      ev
+        .slice(0, 2)
+        .map((e) => e.name)
+        .join(', ') + (ev.length > 2 ? ' and ' + (ev.length - 2) + ' more' : '');
     return (ev.length === 1 ? 'Event with active cases now: ' : 'Events with active cases now: ') + names;
   });
   protected pendingReview(r: { pending_review?: number | null; pending_review_reason?: string | null }) {
     if (typeof r.pending_review === 'number') return formatCount(r.pending_review);
-    return r.pending_review_reason === 'NOT_BY_BARANGAY' ? 'Not counted by barangay' : r.pending_review_reason === 'ANALYTICS_LOCAL_LIMIT' ? 'Too many to count; choose a shorter date range' : 'Not available';
+    return r.pending_review_reason === 'NOT_BY_BARANGAY'
+      ? 'Not counted by barangay'
+      : r.pending_review_reason === 'ANALYTICS_LOCAL_LIMIT'
+        ? 'Too many to count; choose a shorter date range'
+        : 'Not available';
   }
-  protected readonly reliefLink = computed(() => (canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') ? { label: 'Open Relief & logistics', path: '/sakuna/relief-and-logistics' } : null));
+  protected readonly reliefLink = computed(() =>
+    canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics')
+      ? { label: 'Open Relief & logistics', path: '/sakuna/relief-and-logistics' }
+      : null,
+  );
 }

@@ -4,7 +4,11 @@ import { RouterLink } from '@angular/router';
 import { Tab } from '../core/nav';
 import { Icon } from '../core/ui';
 
-export interface BannerFigure { value: string; label: string; tone?: 'danger' | 'warning' | 'info' }
+export interface BannerFigure {
+  value: string;
+  label: string;
+  tone?: 'danger' | 'warning' | 'info';
+}
 
 /** The top of every sub function page: banner and four figures. */
 @Component({

@@ -9,9 +9,11 @@ import { blockState } from '../../core/sakuna-analytics-api';
 /** Why a block shows no figures: denied, unavailable or partial, in plain words. */
 export function blockNote(b: RegisterSource<unknown> | null | undefined, what: string): string {
   if (!b || (b.data as { excluded_by_filter?: boolean } | null)?.excluded_by_filter) return '';
-  if (b.status === 'denied' && b.reasons.some((r) => r !== 'NO_ACCESS')) return what + ' are not shown: ' + b.reasons.map(sourceReason).join('; ') + '.';
+  if (b.status === 'denied' && b.reasons.some((r) => r !== 'NO_ACCESS'))
+    return what + ' are not shown: ' + b.reasons.map(sourceReason).join('; ') + '.';
   if (b.status === 'denied') return what + ' are not in your access.';
-  if (b.status === 'unavailable') return what + ' are not available: ' + (b.reasons.map(sourceReason).join('; ') || 'the server could not read them') + '.';
+  if (b.status === 'unavailable')
+    return what + ' are not available: ' + (b.reasons.map(sourceReason).join('; ') || 'the server could not read them') + '.';
   return '';
 }
 
@@ -79,18 +81,24 @@ export class IncidentSummary {
   });
   readonly notes = computed(() => {
     const a = this.data();
-    return a ? [blockNote(a.command, 'App and staff reports (Command & response)'), blockNote(a.legacy, 'Older-app reports')].filter(Boolean) : [];
+    return a
+      ? [blockNote(a.command, 'App and staff reports (Command & response)'), blockNote(a.legacy, 'Older-app reports')].filter(Boolean)
+      : [];
   });
   readonly partialNote = computed(() => {
     const a = this.data();
-    return a && [a.command, a.legacy].some((b) => b.status === 'partial') ? 'some records could not be read, so these are lower bounds' : '';
+    return a && [a.command, a.legacy].some((b) => b.status === 'partial')
+      ? 'some records could not be read, so these are lower bounds'
+      : '';
   });
   readonly allClosed = computed(() => (!this.cmd() && !this.leg() ? 'Nothing here is in your access.' : ''));
 
-  readonly statusRows = computed(() => [
-    ...barRows(this.cmd()?.by_phase, (k) => PHASE_LABELS[k] ?? k),
-    ...barRows(this.leg()?.by_status, (k) => k + ' (older app)').map((r) => ({ ...r, key: 'legacy:' + r.key })),
-  ].sort((a, b) => b.value - a.value));
+  readonly statusRows = computed(() =>
+    [
+      ...barRows(this.cmd()?.by_phase, (k) => PHASE_LABELS[k] ?? k),
+      ...barRows(this.leg()?.by_status, (k) => k + ' (older app)').map((r) => ({ ...r, key: 'legacy:' + r.key })),
+    ].sort((a, b) => b.value - a.value),
+  );
   /**
    * The source split (Kim's donut): resident app, staff, and older-app reports (unadopted plus adopted). Drawn only when
    * both stores were fully read; a store ruled out by the person's own filter counts as an empty part, not a missing one.
@@ -99,28 +107,39 @@ export class IncidentSummary {
     const a = this.data();
     if (!a) return '';
     const off = [blockState(a.command), blockState(a.legacy)];
-    return off.some((s) => s === 'closed' || s === 'unavailable') ? 'Not drawn: part of the whole is not in your access or not available, so the split would hide it. See the figures above.' : '';
+    return off.some((s) => s === 'closed' || s === 'unavailable')
+      ? 'Not drawn: part of the whole is not in your access or not available, so the split would hide it. See the figures above.'
+      : '';
   });
   readonly sourceRows = computed(() => {
-    const c = this.cmd(), l = this.leg();
+    const c = this.cmd(),
+      l = this.leg();
     return [
       { key: 'resident_app', label: 'Resident (app)', value: c?.by_source['resident_app'] ?? 0 },
       { key: 'staff_intake', label: 'Staff', value: c?.by_source['staff_intake'] ?? 0 },
       { key: 'older_app', label: 'Older app (incl. adopted)', value: (l?.total ?? 0) + (c?.by_source['legacy_adopted'] ?? 0) },
     ];
   });
-  readonly sourceFallback = computed(() => this.sourceRows().map((r) => r.label + ' ' + r.value).join(' · ') + '. Too few kinds of report to draw a split.');
+  readonly sourceFallback = computed(
+    () =>
+      this.sourceRows()
+        .map((r) => r.label + ' ' + r.value)
+        .join(' · ') + '. Too few kinds of report to draw a split.',
+  );
   readonly typeRows = computed(() => barRows(sum(this.cmd()?.by_type, this.leg()?.by_type), (k) => INCIDENT_TYPE_LABELS[k] ?? k));
   readonly barangayRows = computed(() => {
     const m: Record<string, number> = {};
-    for (const b of [...(this.cmd()?.by_barangay ?? []), ...(this.leg()?.by_barangay ?? [])]) m[b.barangay] = (m[b.barangay] ?? 0) + b.count;
+    for (const b of [...(this.cmd()?.by_barangay ?? []), ...(this.leg()?.by_barangay ?? [])])
+      m[b.barangay] = (m[b.barangay] ?? 0) + b.count;
     return barRows(m);
   });
   readonly trend = computed(() => {
-    const c = this.cmd()?.trend, l = this.leg()?.trend;
+    const c = this.cmd()?.trend,
+      l = this.leg()?.trend;
     const bucket = c?.bucket ?? l?.bucket ?? 'day';
     const m = new Map<string, number>();
-    for (const p of [...(c?.points ?? []), ...(l?.bucket === bucket ? l.points ?? [] : [])]) m.set(p.start, (m.get(p.start) ?? 0) + p.count);
+    for (const p of [...(c?.points ?? []), ...(l?.bucket === bucket ? (l.points ?? []) : [])])
+      m.set(p.start, (m.get(p.start) ?? 0) + p.count);
     return { bucket, points: [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([start, count]) => ({ start, count })) };
   });
   readonly timingRows = computed(() => {
@@ -132,7 +151,10 @@ export class IncidentSummary {
       ['to_acknowledge', 'Acknowledged (older app)', this.leg()?.timings],
       ['to_close', 'Closed (older app)', this.leg()?.timings],
     ];
-    return labels.flatMap(([k, label, t]) => { const v = t?.[k]; return v && typeof v === 'object' ? [{ label, t: v }] : []; });
+    return labels.flatMap(([k, label, t]) => {
+      const v = t?.[k];
+      return v && typeof v === 'object' ? [{ label, t: v }] : [];
+    });
   });
   basis(b: string) {
     return b === 'staff_reported_occurred_at' ? 'time staff entered' : 'server clock';

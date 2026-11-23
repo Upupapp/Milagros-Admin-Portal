@@ -89,11 +89,26 @@ export class Duplicates {
       const first = this.residents.byName(p.name);
       const second = this.residents.byName(secondOf(p));
       const side = (r: ResidentRecord | undefined, kind: string, verified: boolean) => ({
-        id: r?.id ?? '', name: p.name, kind, verified,
-        fields: [['Birthday', r?.birthdate ?? ''], ['Address', r ? r.purok + ', ' + r.barangay : ''], ['Mobile', r?.mobile ?? ''], ['ID shown', r?.idShown.type ?? '']] as [string, string][],
+        id: r?.id ?? '',
+        name: p.name,
+        kind,
+        verified,
+        fields: [
+          ['Birthday', r?.birthdate ?? ''],
+          ['Address', r ? r.purok + ', ' + r.barangay : ''],
+          ['Mobile', r?.mobile ?? ''],
+          ['ID shown', r?.idShown.type ?? ''],
+        ] as [string, string][],
       });
       const sides = [side(first, 'Verified since ' + (first?.joined ?? ''), true), side(second, 'New sign-up, ' + p.when, false)];
-      return { ref: p.ref, barangay: p.barangay, sides, outcome: this.residents.outcomeOf(p), canReopen: second?.status !== 'Verified', same: sides[0].fields.map((f, i) => f[1] === sides[1].fields[i][1]) };
+      return {
+        ref: p.ref,
+        barangay: p.barangay,
+        sides,
+        outcome: this.residents.outcomeOf(p),
+        canReopen: second?.status !== 'Verified',
+        same: sides[0].fields.map((f, i) => f[1] === sides[1].fields[i][1]),
+      };
     });
   });
 
@@ -108,8 +123,10 @@ export class Duplicates {
     const pair = this.pairs().find((p) => p.ref === ref) && DUPLICATE_PAIRS.find((p) => p.ref === ref);
     if (!a || a.ref !== ref || !pair || !this.canDecide()) return;
     const by = this.access.actor();
-    if (a.kind === 'reopen') { if (this.why().trim().length < 10) return; this.residents.reopenDuplicate(pair, this.why().trim(), by); }
-    else this.residents.settleDuplicate(pair, a.kind === 'same', by);
+    if (a.kind === 'reopen') {
+      if (this.why().trim().length < 10) return;
+      this.residents.reopenDuplicate(pair, this.why().trim(), by);
+    } else this.residents.settleDuplicate(pair, a.kind === 'same', by);
     this.asking.set(null);
   }
   protected initialsOf = initials;

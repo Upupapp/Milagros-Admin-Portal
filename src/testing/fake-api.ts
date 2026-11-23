@@ -15,7 +15,10 @@ type Handler = (call: Call) => Reply | undefined;
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
-export const envelope = (status: number, code: string, message = code, extra: Record<string, unknown> = {}): Reply => ({ status, body: { error: { code, message, ...extra } } });
+export const envelope = (status: number, code: string, message = code, extra: Record<string, unknown> = {}): Reply => ({
+  status,
+  body: { error: { code, message, ...extra } },
+});
 
 /**
  * A stand-in for the Milagros backend's mock auth and access routes, built from the captured `/staff/me`
@@ -34,7 +37,14 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     const rt = 'rt-' + id + '-' + ++r;
     tokens.set(t, id);
     refreshTokens.set(rt, id);
-    return { token: t, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00.000Z', refresh_token: rt, refresh_expires_at: '2099-02-01T00:00:00.000Z', session_id: 's-' + id };
+    return {
+      token: t,
+      token_type: 'Bearer',
+      expires_at: '2099-01-01T00:00:00.000Z',
+      refresh_token: rt,
+      refresh_expires_at: '2099-02-01T00:00:00.000Z',
+      session_id: 's-' + id,
+    };
   };
   const extra: Handler[] = [];
   let n = 0;
@@ -57,7 +67,13 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       if (!id) return envelope(401, 'REFRESH_INVALID');
       refreshTokens.delete(rt);
       spent.set(rt, id);
-      return { status: 200, body: { ...issue(id), user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id } } };
+      return {
+        status: 200,
+        body: {
+          ...issue(id),
+          user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id },
+        },
+      };
     }
     if (c.method === 'POST' && c.path === '/auth/sign-out') {
       const auth = c.headers['authorization'];
@@ -71,18 +87,49 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       const id = identifier?.replace(/@milagros-admin\.test$/, '') ?? '';
       if (identifier === 'perlita.quiambao@example.com' && password === 'demo') {
         const t = 'tok-citizen';
-        return { status: 200, body: { token: t, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00.000Z', user: { id: 'u-c', kind: 'citizen', display_name: 'Perlita Quiambao' } } };
+        return {
+          status: 200,
+          body: {
+            token: t,
+            token_type: 'Bearer',
+            expires_at: '2099-01-01T00:00:00.000Z',
+            user: { id: 'u-c', kind: 'citizen', display_name: 'Perlita Quiambao' },
+          },
+        };
       }
       if (!(id in STAFF_ME) || password !== 'demo') return envelope(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password');
-      return { status: 200, body: { ...issue(id), user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id } } };
+      return {
+        status: 200,
+        body: {
+          ...issue(id),
+          user: { id: 'u-' + id, kind: 'staff', display_name: STAFF_ME[id as keyof typeof STAFF_ME].person.name, person_id: id },
+        },
+      };
     }
-    if (c.method === 'GET' && c.path === '/auth/methods') return { status: 200, body: { provider: 'mock', password: true, phone_otp: true, refresh: true, dev_accounts: { items: Object.keys(STAFF_ME).map((id) => ({ kind: 'staff', email: id + '@milagros-admin.test' })) } } };
-    if (c.method === 'GET' && c.path === '/dev/users') return { status: 200, body: { password: 'demo', staff: Object.keys(STAFF_ME).map((id) => ({ person_id: id, email: id + '@milagros-admin.test' })) } };
+    if (c.method === 'GET' && c.path === '/auth/methods')
+      return {
+        status: 200,
+        body: {
+          provider: 'mock',
+          password: true,
+          phone_otp: true,
+          refresh: true,
+          dev_accounts: { items: Object.keys(STAFF_ME).map((id) => ({ kind: 'staff', email: id + '@milagros-admin.test' })) },
+        },
+      };
+    if (c.method === 'GET' && c.path === '/dev/users')
+      return {
+        status: 200,
+        body: { password: 'demo', staff: Object.keys(STAFF_ME).map((id) => ({ person_id: id, email: id + '@milagros-admin.test' })) },
+      };
 
     const auth = c.headers['authorization'];
     const who = auth?.startsWith('Bearer ') ? tokens.get(auth.slice(7)) : undefined;
     if (who && expired.has(auth!.slice(7))) return envelope(401, 'TOKEN_EXPIRED');
-    if (!who) return auth && revoked.has(auth.slice(7)) ? envelope(401, 'SESSION_REVOKED') : envelope(401, auth ? 'INVALID_TOKEN' : 'UNAUTHORIZED', 'Invalid token');
+    if (!who)
+      return auth && revoked.has(auth.slice(7))
+        ? envelope(401, 'SESSION_REVOKED')
+        : envelope(401, auth ? 'INVALID_TOKEN' : 'UNAUTHORIZED', 'Invalid token');
     const me = STAFF_ME[who as keyof typeof STAFF_ME];
     const viewAs = c.headers['x-view-as'];
     if (viewAs && !me.person.superAdmin) return envelope(403, 'VIEW_AS_FORBIDDEN');
@@ -90,7 +137,10 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       if (viewAs) {
         const other = STAFF_ME[viewAs as keyof typeof STAFF_ME];
         if (!other) return envelope(404, 'NOT_FOUND');
-        return { status: 200, body: { ...other, viewing_as: { person_id: viewAs, name: other.person.name }, actor: { person_id: who, name: me.person.name } } };
+        return {
+          status: 200,
+          body: { ...other, viewing_as: { person_id: viewAs, name: other.person.name }, actor: { person_id: who, name: me.person.name } },
+        };
       }
       return { status: 200, body: me };
     }
@@ -98,12 +148,32 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       if (!me.person.superAdmin) return envelope(403, 'VIEW_AS_FORBIDDEN');
       const id = decodeURIComponent(c.path.split('/').pop()!);
       const other = STAFF_ME[id as keyof typeof STAFF_ME];
-      return other ? { status: 200, body: { ...other, viewing_as: { person_id: id, name: other.person.name }, actor: { person_id: who, name: me.person.name } } } : envelope(404, 'NOT_FOUND');
+      return other
+        ? {
+            status: 200,
+            body: { ...other, viewing_as: { person_id: id, name: other.person.name }, actor: { person_id: who, name: me.person.name } },
+          }
+        : envelope(404, 'NOT_FOUND');
     }
     if (c.method === 'GET' && c.path === '/staff/users') {
       if (!me.person.superAdmin) return envelope(403, 'NO_ACCESS');
       const access = new URLSearchParams(c.search).get('include') === 'access';
-      return { status: 200, body: { items: Object.values(STAFF_ME).map((m) => ({ person_id: m.person.id, name: m.person.name, role: m.person.role, role_key: m.person.roleKey ?? null, super_admin: m.person.superAdmin, scope: m.person.scope, disabled_at: null, ...(access ? { person: m.person } : {}) })), next_cursor: null } };
+      return {
+        status: 200,
+        body: {
+          items: Object.values(STAFF_ME).map((m) => ({
+            person_id: m.person.id,
+            name: m.person.name,
+            role: m.person.role,
+            role_key: m.person.roleKey ?? null,
+            super_admin: m.person.superAdmin,
+            scope: m.person.scope,
+            disabled_at: null,
+            ...(access ? { person: m.person } : {}),
+          })),
+          next_cursor: null,
+        },
+      };
     }
     if (c.method === 'GET' && c.path.startsWith('/staff/users/')) {
       const id = decodeURIComponent(c.path.split('/').pop()!);
@@ -120,7 +190,13 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     if (!full.startsWith(base)) throw new TypeError('fetch failed');
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries((init.headers ?? {}) as Record<string, string>)) headers[k.toLowerCase()] = v;
-    const call: Call = { method: init.method ?? 'GET', path: full.slice(base.length), headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body instanceof FormData ? init.body : undefined, search: url.search };
+    const call: Call = {
+      method: init.method ?? 'GET',
+      path: full.slice(base.length),
+      headers,
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body instanceof FormData ? init.body : undefined,
+      search: url.search,
+    };
     calls.push(call);
     const r = route(call)!;
     return json(r.status, r.body, r.headers);

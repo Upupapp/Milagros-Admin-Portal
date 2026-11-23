@@ -22,11 +22,7 @@ export const hintText = (f: ComponentFixture<unknown>) =>
     .join(' ');
 
 /** Renders until `ready` holds and the hint has asked for the person's scope, then lets the answer show. */
-export async function settleHint(
-  f: ComponentFixture<unknown>,
-  asked: string[],
-  ready: () => boolean = () => true,
-) {
+export async function settleHint(f: ComponentFixture<unknown>, asked: string[], ready: () => boolean = () => true) {
   await until(
     () => ready() && asked.length > 0,
     () => f.detectChanges(),

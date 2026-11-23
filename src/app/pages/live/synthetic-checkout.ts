@@ -23,12 +23,9 @@ export class LiveSyntheticCheckout implements OnDestroy {
     setItem: (k, v) => sessionStorage.setItem(k, v),
     removeItem: (k) => sessionStorage.removeItem(k),
   });
-  readonly view = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(
-      map((p) => (p.get('view') === 'outcome' ? 'outcome' : 'checkout')),
-    ),
-    { initialValue: 'checkout' },
-  );
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => (p.get('view') === 'outcome' ? 'outcome' : 'checkout'))), {
+    initialValue: 'checkout',
+  });
   readonly plain = plainKey;
   readonly when = manilaDateTime;
   readonly armed = signal(false);
@@ -36,12 +33,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
   private key = '';
   constructor() {
     effect(() => {
-      const key = JSON.stringify([
-        this.access.signedIn(),
-        this.access.current(),
-        this.access.viewingAs(),
-        this.access.scopeFilter(),
-      ]);
+      const key = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs(), this.access.scopeFilter()]);
       if (key !== this.key) {
         this.key = key;
         this.armed.set(false);
@@ -54,17 +46,14 @@ export class LiveSyntheticCheckout implements OnDestroy {
     });
   }
   command(kind: 'save' | 'observe' | 'checkout' | 'fence') {
-    if (this.armed() && (kind === 'fence' || this.profileKeys() === 'none'))
-      void this.model[kind]();
+    if (this.armed() && (kind === 'fence' || this.profileKeys() === 'none')) void this.model[kind]();
   }
   observeProfileKeys() {
     this.armed.set(false);
     try {
       const storage = window.sessionStorage;
       const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
-      this.profileKeys.set(
-        keys.some((key) => key?.startsWith('milagros-s06c.remote.')) ? 'present' : 'none',
-      );
+      this.profileKeys.set(keys.some((key) => key?.startsWith('milagros-s06c.remote.')) ? 'present' : 'none');
     } catch {
       this.profileKeys.set('unavailable');
     }
@@ -88,9 +77,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
   }
   warning(value: string) {
     const room = value.split(':')[1],
-      source = this.model
-        .family()
-        ?.sources.find((s) => s.source.rooms.some((r) => r.room_id === room)),
+      source = this.model.family()?.sources.find((s) => s.source.rooms.some((r) => r.room_id === room)),
       index = source?.source.rooms.findIndex((r) => r.room_id === room) ?? -1;
     return checkoutWarning(value, index >= 0 ? 'Recorded room ' + (index + 1) : 'A recorded room');
   }
@@ -106,9 +93,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
     this.armed.set(false);
     this.profileKeys.set('not_observed');
     this.model.clear();
-    this.model.notice.set(
-      'Window context left. Private data cleared; explicitly read current scope and own outcomes.',
-    );
+    this.model.notice.set('Window context left. Private data cleared; explicitly read current scope and own outcomes.');
   }
   ngOnDestroy() {
     this.armed.set(false);

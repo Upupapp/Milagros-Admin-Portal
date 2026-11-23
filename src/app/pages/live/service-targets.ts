@@ -7,7 +7,12 @@ import { ConfirmDialog } from './live-bits';
 
 /** The server's limit, in centavos (₱10,000,000,000). */
 const MAX_CENTAVOS = 1_000_000_000_000;
-const LABELS = { processing_days_max: 'Processing time (working days)', amount_centavos: 'Amount (₱)', period_from: 'From', period_to: 'To' };
+const LABELS = {
+  processing_days_max: 'Processing time (working days)',
+  amount_centavos: 'Amount (₱)',
+  period_from: 'From',
+  period_to: 'To',
+};
 
 /**
  * The two staff inputs the overviews read (API-DASHBOARDS §2.2), on a service's or program's own page, for its
@@ -60,12 +65,14 @@ const LABELS = { processing_days_max: 'Processing time (working days)', amount_c
       </app-confirm-dialog>
     }
   `,
-  styles: [`
+  styles: [
+    `
     .row { gap: var(--s-2); align-items: flex-end; } .row .field { flex: 1 1 140px; }
     h2 { font-size: var(--fs-lg); font-weight: 600; } .hist { font-size: var(--fs-md); font-weight: 600; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); } .plain b { font-weight: 500; color: var(--ink); }
-  `],
+  `,
+  ],
 })
 export class ServiceTargets {
   private readonly api = inject(ServiceAnalyticsApi);
@@ -78,7 +85,9 @@ export class ServiceTargets {
   readonly note = signal('');
   /** The budget waiting for the person to confirm its removal. */
   readonly toRemove = signal<ProgrammeBudget | null>(null);
-  protected amountOr(c: number | null) { return c === null ? 'no budget' : peso(c); }
+  protected amountOr(c: number | null) {
+    return c === null ? 'no budget' : peso(c);
+  }
   readonly days = signal('');
   readonly amount = signal('');
   readonly from = signal(new Date().getFullYear() + '-01-01');
@@ -93,25 +102,49 @@ export class ServiceTargets {
   private readonly current = computed(() => this.key() + '|' + this.kind());
 
   constructor() {
-    effect(() => { this.current(); untracked(() => void this.load()); });
+    effect(() => {
+      this.current();
+      untracked(() => void this.load());
+    });
   }
   private async load() {
-    this.pdError.set(''); this.bdError.set('');
-    try { const p = await this.api.processingDays(this.key()); this.pd.set(p); this.days.set(p.processing_days_max === null ? '' : String(p.processing_days_max)); }
-    catch (e) { this.pdError.set("Couldn't read the processing time. " + describeError(e)); }
+    this.pdError.set('');
+    this.bdError.set('');
+    try {
+      const p = await this.api.processingDays(this.key());
+      this.pd.set(p);
+      this.days.set(p.processing_days_max === null ? '' : String(p.processing_days_max));
+    } catch (e) {
+      this.pdError.set("Couldn't read the processing time. " + describeError(e));
+    }
     if (this.kind() === 'tulong') {
-      try { await this.readBudgets(); } catch (e) { this.bdError.set("Couldn't read the budgets. " + describeError(e)); }
+      try {
+        await this.readBudgets();
+      } catch (e) {
+        this.bdError.set("Couldn't read the budgets. " + describeError(e));
+      }
     }
   }
   async saveDays(p: ProcessingDays) {
     const raw = this.days().trim();
     const n = raw === '' ? null : Number(raw);
-    if (n !== null && (!Number.isInteger(n) || n < 0 || n > 365)) { this.pdError.set('Enter a whole number of working days from 0 to 365, or leave it blank.'); return; }
-    this.busy.set(true); this.pdError.set(''); this.done.set('');
+    if (n !== null && (!Number.isInteger(n) || n < 0 || n > 365)) {
+      this.pdError.set('Enter a whole number of working days from 0 to 365, or leave it blank.');
+      return;
+    }
+    this.busy.set(true);
+    this.pdError.set('');
+    this.done.set('');
     try {
       this.pd.set(await this.api.setProcessingDays(this.key(), n, p.version));
-      this.done.set(n === null ? 'Processing time cleared.' : 'Processing time saved: ' + n + (n === 1 ? ' working day.' : ' working days.'));
-    } catch (e) { this.pdError.set(describeError(e, LABELS)); } finally { this.busy.set(false); }
+      this.done.set(
+        n === null ? 'Processing time cleared.' : 'Processing time saved: ' + n + (n === 1 ? ' working day.' : ' working days.'),
+      );
+    } catch (e) {
+      this.pdError.set(describeError(e, LABELS));
+    } finally {
+      this.busy.set(false);
+    }
   }
   private async readBudgets() {
     const r = await this.api.budgets(this.key());
@@ -120,31 +153,67 @@ export class ServiceTargets {
   }
   /** A budget entered by mistake (DELETE …/budget, audited on the server). */
   async removeBudget(b: ProgrammeBudget) {
-    this.busy.set(true); this.bdError.set(''); this.done.set('');
+    this.busy.set(true);
+    this.bdError.set('');
+    this.done.set('');
     try {
       await this.api.removeBudget(this.key(), b.period.from, b.version);
       await this.readBudgets();
       this.done.set('Budget removed for ' + this.range(b) + '.');
       this.toRemove.set(null);
-    } catch (e) { this.bdError.set(describeError(e, LABELS)); } finally { this.busy.set(false); }
+    } catch (e) {
+      this.bdError.set(describeError(e, LABELS));
+    } finally {
+      this.busy.set(false);
+    }
   }
   async saveBudget() {
     const raw = this.amount().trim();
     const pesos = Number(raw);
-    if (Number.isFinite(pesos) && Math.round(pesos * 100) > MAX_CENTAVOS) { this.bdError.set('Enter ₱10,000,000,000 or less.'); return; }
-    if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(pesos > 0)) { this.bdError.set(raw && /^\d+\.\d{3,}$/.test(raw) ? 'Enter the amount in pesos and centavos, with at most two decimals.' : 'Enter an amount above ₱0.'); return; }
-    if (Math.round(pesos * 100) > MAX_CENTAVOS) { this.bdError.set('Enter ₱10,000,000,000 or less.'); return; }
-    if (!this.from() || !this.to() || this.from() > this.to()) { this.bdError.set('Choose a start date on or before the end date.'); return; }
+    if (Number.isFinite(pesos) && Math.round(pesos * 100) > MAX_CENTAVOS) {
+      this.bdError.set('Enter ₱10,000,000,000 or less.');
+      return;
+    }
+    if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(pesos > 0)) {
+      this.bdError.set(
+        raw && /^\d+\.\d{3,}$/.test(raw)
+          ? 'Enter the amount in pesos and centavos, with at most two decimals.'
+          : 'Enter an amount above ₱0.',
+      );
+      return;
+    }
+    if (Math.round(pesos * 100) > MAX_CENTAVOS) {
+      this.bdError.set('Enter ₱10,000,000,000 or less.');
+      return;
+    }
+    if (!this.from() || !this.to() || this.from() > this.to()) {
+      this.bdError.set('Choose a start date on or before the end date.');
+      return;
+    }
     const same = this.budgets()?.find((b) => b.period.from === this.from());
-    this.busy.set(true); this.bdError.set(''); this.done.set('');
+    this.busy.set(true);
+    this.bdError.set('');
+    this.done.set('');
     try {
       const note = this.note().trim().slice(0, 200);
-      await this.api.setBudget(this.key(), { period_from: this.from(), period_to: this.to(), amount_centavos: Math.round(pesos * 100), ...(note ? { note } : {}), ...(same ? { expected_version: same.version } : {}) });
+      await this.api.setBudget(this.key(), {
+        period_from: this.from(),
+        period_to: this.to(),
+        amount_centavos: Math.round(pesos * 100),
+        ...(note ? { note } : {}),
+        ...(same ? { expected_version: same.version } : {}),
+      });
       await this.readBudgets();
       this.done.set('Budget saved for ' + manilaDate(this.from()) + ' to ' + manilaDate(this.to()) + '.');
     } catch (e) {
       const code = (e as { code?: string }).code;
-      this.bdError.set(code === 'BUDGET_PERIOD_OVERLAP' ? 'This program already has a budget for part of that period. Choose dates that don\'t overlap it.' : describeError(e, LABELS));
-    } finally { this.busy.set(false); }
+      this.bdError.set(
+        code === 'BUDGET_PERIOD_OVERLAP'
+          ? "This program already has a budget for part of that period. Choose dates that don't overlap it."
+          : describeError(e, LABELS),
+      );
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

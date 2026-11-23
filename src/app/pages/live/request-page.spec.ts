@@ -22,36 +22,87 @@ const META: Record<string, FileMeta> = {
   [IMG2]: { id: IMG2, purpose: 'requirement', mime: 'image/png', size: 30_720, original_name: 'Synthetic bill page 2.png' },
   [BIG]: { id: BIG, purpose: 'requirement', mime: 'image/jpeg', size: 5_242_880, original_name: 'Synthetic large scan.jpg' },
 };
-const person: Person = { id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', superAdmin: false, scope: ['Tawad'], tabs: { tulong: { subs: ['applications'], items: { 'Financial AICS': ['View', 'Process', 'Approve'] } }, dokyu: { subs: ['request-queue'], items: { 'Barangay Clearance': ['View', 'Process'] } } } };
+const person: Person = {
+  id: 'mswdo2',
+  name: 'MSWDO Staff 2',
+  role: 'MSWDO staff',
+  superAdmin: false,
+  scope: ['Tawad'],
+  tabs: {
+    tulong: { subs: ['applications'], items: { 'Financial AICS': ['View', 'Process', 'Approve'] } },
+    dokyu: { subs: ['request-queue'], items: { 'Barangay Clearance': ['View', 'Process'] } },
+  },
+};
 const step = (label: string, action: string, to: string) => ({ label, action, to, danger: false, allowed: true, blocked: '' });
-const detail = (status = 'Under Verification', version = 3, over: Record<string, unknown> = {}) => ({
-  id: 'request-files', reference_no: 'AR-2026-0099', kind: 'tulong', service_key: 'tulong_financial', item: 'Financial AICS', type_name: 'Financial AICS',
-  applicant_name: 'Synthetic Resident', barangay: 'Tawad', status, stage: 1, submitted_at: '2026-11-09T01:00:00Z', source: 'Mobile App', handled_by: 'municipal',
-  claimed_by_user_id: null, claimed_by_name: null, open_flags: 0, requires_payment: false, paid: false, appeal_state: null, can_work: true, version,
-  answers: [], history: [], missing_actions: [], wrong_level: false, appeal: null, release: null, rejection: null,
-  payment: { required: false, fee: 'Free', needs_fee: false, paid: false, method: null, reference: null },
-  requirements: [
-    { label: 'One (1) valid government-issued ID', mandatory: true, received: true, flag: null, file_ids: [IMG] },
-    { label: 'Barangay Certificate of Indigency', mandatory: true, received: true, flag: null, file_ids: [PDF] },
-    { label: 'Brief interview / social case study', mandatory: true, received: false, flag: null, file_ids: [] },
-  ],
-  steps: status === 'Approved' ? [] : [step('Approve', 'Approve', 'Approved'), step('Flag a requirement', 'Process', 'Under Review')],
-  ...over,
-}) as unknown as RequestDetail;
+const detail = (status = 'Under Verification', version = 3, over: Record<string, unknown> = {}) =>
+  ({
+    id: 'request-files',
+    reference_no: 'AR-2026-0099',
+    kind: 'tulong',
+    service_key: 'tulong_financial',
+    item: 'Financial AICS',
+    type_name: 'Financial AICS',
+    applicant_name: 'Synthetic Resident',
+    barangay: 'Tawad',
+    status,
+    stage: 1,
+    submitted_at: '2026-11-09T01:00:00Z',
+    source: 'Mobile App',
+    handled_by: 'municipal',
+    claimed_by_user_id: null,
+    claimed_by_name: null,
+    open_flags: 0,
+    requires_payment: false,
+    paid: false,
+    appeal_state: null,
+    can_work: true,
+    version,
+    answers: [],
+    history: [],
+    missing_actions: [],
+    wrong_level: false,
+    appeal: null,
+    release: null,
+    rejection: null,
+    payment: { required: false, fee: 'Free', needs_fee: false, paid: false, method: null, reference: null },
+    requirements: [
+      { label: 'One (1) valid government-issued ID', mandatory: true, received: true, flag: null, file_ids: [IMG] },
+      { label: 'Barangay Certificate of Indigency', mandatory: true, received: true, flag: null, file_ids: [PDF] },
+      { label: 'Brief interview / social case study', mandatory: true, received: false, flag: null, file_ids: [] },
+    ],
+    steps: status === 'Approved' ? [] : [step('Approve', 'Approve', 'Approved'), step('Flag a requirement', 'Process', 'Under Review')],
+    ...over,
+  }) as unknown as RequestDetail;
 
 /** Four requirements in each state: received, missing, flagged with its reason, replaced after a flag. */
-const states = (status = 'Under Verification') => detail(status, 5, {
-  requirements: [
-    { label: 'Valid ID', mandatory: true, received: true, flag: null, file_ids: [IMG] },
-    { label: 'Medical certificate', mandatory: true, received: false, flag: null, file_ids: [PDF] },
-    { label: 'Hospital bill', mandatory: true, received: false, flag: { id: 'f2', reason: 'The bill is cut off at the bottom.', flagged_at: '2026-11-10T01:00:00Z' }, file_ids: [IMG2, BIG] },
-    { label: 'Certificate of Indigency', mandatory: false, received: true, flag: null, file_ids: [] },
-  ],
-  request: { flaggedRequirements: [{ id: 'f1', requirementLabel: 'Certificate of Indigency', reason: 'Expired.', resolvedAt: '2026-11-10T02:00:00Z' }, { id: 'f2', requirementLabel: 'Hospital bill', reason: 'The bill is cut off at the bottom.', resolvedAt: null }] },
-});
+const states = (status = 'Under Verification') =>
+  detail(status, 5, {
+    requirements: [
+      { label: 'Valid ID', mandatory: true, received: true, flag: null, file_ids: [IMG] },
+      { label: 'Medical certificate', mandatory: true, received: false, flag: null, file_ids: [PDF] },
+      {
+        label: 'Hospital bill',
+        mandatory: true,
+        received: false,
+        flag: { id: 'f2', reason: 'The bill is cut off at the bottom.', flagged_at: '2026-11-10T01:00:00Z' },
+        file_ids: [IMG2, BIG],
+      },
+      { label: 'Certificate of Indigency', mandatory: false, received: true, flag: null, file_ids: [] },
+    ],
+    request: {
+      flaggedRequirements: [
+        { id: 'f1', requirementLabel: 'Certificate of Indigency', reason: 'Expired.', resolvedAt: '2026-11-10T02:00:00Z' },
+        { id: 'f2', requirementLabel: 'Hospital bill', reason: 'The bill is cut off at the bottom.', resolvedAt: null },
+      ],
+    },
+  });
 
 function setup(first: RequestDetail = detail(), tab = 'tulong') {
-  const services = { request: vi.fn().mockResolvedValue(first), transition: vi.fn().mockResolvedValue(detail('Approved', 4)), receive: vi.fn().mockResolvedValue(first) };
+  const services = {
+    request: vi.fn().mockResolvedValue(first),
+    transition: vi.fn().mockResolvedValue(detail('Approved', 4)),
+    receive: vi.fn().mockResolvedValue(first),
+  };
   let n = 0;
   const files = {
     sample: false,
@@ -59,7 +110,13 @@ function setup(first: RequestDetail = detail(), tab = 'tulong') {
     bytes: vi.fn(async (id: string) => new Blob(['SYNTHETIC ' + ++n], { type: META[id]?.mime ?? '' })),
   };
   const handles: { deliver: ReturnType<typeof vi.fn>; fail: ReturnType<typeof vi.fn> }[] = [];
-  const viewer = { open: vi.fn(() => { const h = { nonce: 'n' + handles.length, deliver: vi.fn((_f: OriginalFile) => {}), fail: vi.fn() }; handles.push(h); return h; }) };
+  const viewer = {
+    open: vi.fn(() => {
+      const h = { nonce: 'n' + handles.length, deliver: vi.fn((_f: OriginalFile) => {}), fail: vi.fn() };
+      handles.push(h);
+      return h;
+    }),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -76,12 +133,20 @@ function setup(first: RequestDetail = detail(), tab = 'tulong') {
   const el = fixture.nativeElement as HTMLElement;
   const tick = () => fixture.detectChanges();
   const norm = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
-  const button = (text: string, within: ParentNode = el) => [...within.querySelectorAll('button')].find((b) => norm(b) === text) as HTMLButtonElement | undefined;
+  const button = (text: string, within: ParentNode = el) =>
+    [...within.querySelectorAll('button')].find((b) => norm(b) === text) as HTMLButtonElement | undefined;
   const tabButton = (start: string) => [...el.querySelectorAll<HTMLButtonElement>('[role=tab]')].find((b) => norm(b).startsWith(start));
-  const press = (b: HTMLElement) => { b.focus(); b.click(); tick(); };
+  const press = (b: HTMLElement) => {
+    b.focus();
+    b.click();
+    tick();
+  };
   const rows = () => [...el.querySelectorAll<HTMLElement>('.req')];
   const modal = () => el.querySelector<HTMLElement>('app-file-preview [role=dialog]');
-  const key = (k: string) => { document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); tick(); };
+  const key = (k: string) => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    tick();
+  };
   return { fixture, el, tick, norm, button, tabButton, press, rows, modal, key, services, files, viewer, handles };
 }
 
@@ -92,10 +157,17 @@ describe('FE-15 request page, API build', () => {
     made = [];
     revoked = [];
     let i = 0;
-    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
-      createObjectURL: vi.fn(() => { const u = 'blob:http://localhost/synthetic-' + ++i; made.push(u); return u; }),
-      revokeObjectURL: vi.fn((u: string) => revoked.push(u)),
-    }));
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: vi.fn(() => {
+          const u = 'blob:http://localhost/synthetic-' + ++i;
+          made.push(u);
+          return u;
+        }),
+        revokeObjectURL: vi.fn((u: string) => revoked.push(u)),
+      }),
+    );
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -110,7 +182,9 @@ describe('FE-15 request page, API build', () => {
     expect(t.norm(back)).toBe('Applications');
     expect(back.getAttribute('href')).toBe('/tulong/applications');
     expect(t.norm(t.el.querySelector('h1'))).toBe('Financial AICS');
-    expect(t.norm(t.el.querySelector('.band p'))).toBe('AR-2026-0099 · Synthetic Resident · Brgy. Tawad · filed in the mobile app on 9 Nov 2026');
+    expect(t.norm(t.el.querySelector('.band p'))).toBe(
+      'AR-2026-0099 · Synthetic Resident · Brgy. Tawad · filed in the mobile app on 9 Nov 2026',
+    );
     expect(t.norm(t.el.querySelector('.band .pill.state'))).toBe('Under Verification');
     expect(t.button('Back to the queue')).toBeUndefined();
     const steps = [...t.el.querySelectorAll('.miles li')];
@@ -128,7 +202,16 @@ describe('FE-15 request page, API build', () => {
   });
 
   it('leads a Dokyu request back to the request queue, with its Payment tab', async () => {
-    const t = setup(detail('Approved', 2, { kind: 'dokyu', item: 'Barangay Clearance', type_name: 'Barangay Clearance', requires_payment: true, payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'GCash', reference: 'PAY-0001' } }), 'dokyu');
+    const t = setup(
+      detail('Approved', 2, {
+        kind: 'dokyu',
+        item: 'Barangay Clearance',
+        type_name: 'Barangay Clearance',
+        requires_payment: true,
+        payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'GCash', reference: 'PAY-0001' },
+      }),
+      'dokyu',
+    );
     await until(() => !!t.el.querySelector('h1'), t.tick);
     const back = t.el.querySelector<HTMLAnchorElement>('a.back')!;
     expect([t.norm(back), back.getAttribute('href')]).toEqual(['Request queue', '/dokyu/request-queue']);
@@ -153,11 +236,20 @@ describe('FE-15 request page, API build', () => {
     expect(t.norm(rows[3].querySelector('.name'))).toBe('Certificate of Indigency (optional)');
     expect(t.norm(rows[3].querySelector('.file'))).toBe('No file uploaded for this requirement.');
     // A checkbox on every row that can be ticked now; the flagged one shows its state without a control.
-    expect(rows.map((r) => r.querySelector('input[type=checkbox]')?.getAttribute('aria-label') ?? r.querySelector('.mark')?.getAttribute('aria-label'))).toEqual(['Received: Valid ID', 'Received: Medical certificate', 'Not received', 'Received: Certificate of Indigency']);
+    expect(
+      rows.map(
+        (r) => r.querySelector('input[type=checkbox]')?.getAttribute('aria-label') ?? r.querySelector('.mark')?.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Received: Valid ID', 'Received: Medical certificate', 'Not received', 'Received: Certificate of Indigency']);
     expect(rows.map((r) => [...r.querySelectorAll('.acts button')].map((b) => b.getAttribute('aria-label')))).toEqual([
-      ['Preview Valid ID', 'Flag Valid ID'], ['Preview Medical certificate', 'Flag Medical certificate'], ['Preview Hospital bill'], ['Flag Certificate of Indigency'],
+      ['Preview Valid ID', 'Flag Valid ID'],
+      ['Preview Medical certificate', 'Flag Medical certificate'],
+      ['Preview Hospital bill'],
+      ['Flag Certificate of Indigency'],
     ]);
-    expect(t.norm(t.el.querySelector('app-request-requirements > p.muted'))).toBe('Open each file before you tick it. Requirements are ticked while the request is under verification.');
+    expect(t.norm(t.el.querySelector('app-request-requirements > p.muted'))).toBe(
+      'Open each file before you tick it. Requirements are ticked while the request is under verification.',
+    );
     // Thumbnails: small images only, each through FilesApi; the PDF and the 5 MB scan keep an icon.
     await until(() => rows[0].querySelector('.thumb img') !== null && rows[2].querySelector('.thumb img') !== null, t.tick);
     expect(t.files.bytes.mock.calls.map((c) => c[0]).sort()).toEqual([IMG, IMG2].sort());
@@ -176,9 +268,16 @@ describe('FE-15 request page, API build', () => {
     t.press(t.tabButton('Requirements')!);
     await until(() => t.rows().length === 4, t.tick);
     expect(t.el.querySelectorAll('.req input[type=checkbox]').length).toBe(0);
-    expect(t.rows().map((r) => r.querySelector('.mark')!.getAttribute('aria-label'))).toEqual(['Received', 'Not received', 'Not received', 'Received']);
+    expect(t.rows().map((r) => r.querySelector('.mark')!.getAttribute('aria-label'))).toEqual([
+      'Received',
+      'Not received',
+      'Not received',
+      'Received',
+    ]);
     expect(t.el.querySelectorAll('.req button[aria-label^="Flag"]').length).toBe(0);
-    expect(t.norm(t.el.querySelector('app-request-requirements > p.muted'))).toBe('Requirements are ticked while the request is being checked.');
+    expect(t.norm(t.el.querySelector('app-request-requirements > p.muted'))).toBe(
+      'Requirements are ticked while the request is being checked.',
+    );
   });
 
   it('opens Flag from a row preselected on that requirement (FE-13)', async () => {
@@ -203,7 +302,11 @@ describe('FE-15 request page, API build', () => {
     t.press(opener);
     const m = t.modal()!;
     expect(m.getAttribute('aria-modal')).toBe('true');
-    const label = m.getAttribute('aria-labelledby')!.split(' ').map((id) => t.norm(document.getElementById(id))).join(' ');
+    const label = m
+      .getAttribute('aria-labelledby')!
+      .split(' ')
+      .map((id) => t.norm(document.getElementById(id)))
+      .join(' ');
     expect(label).toBe('Requirement 1 of 4 Valid ID');
     expect(m.textContent).not.toContain('Link expires');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
@@ -300,7 +403,10 @@ describe('FE-15 request page, API build', () => {
     box.dispatchEvent(new Event('input'));
     t.tick();
     t.el.querySelector<HTMLButtonElement>('[role=dialog] button.go')!.click();
-    await until(() => t.el.textContent!.includes('Approved. The resident sees it in the app.') && !t.el.querySelector('[role=dialog]'), t.tick);
+    await until(
+      () => t.el.textContent!.includes('Approved. The resident sees it in the app.') && !t.el.querySelector('[role=dialog]'),
+      t.tick,
+    );
     expect(t.services.transition).toHaveBeenCalledWith('request-files', { to: 'Approved', version: 3 }, expect.any(Function));
   });
 });

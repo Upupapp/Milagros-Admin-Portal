@@ -3,15 +3,31 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import {
-  BODY_MAX, ChatSettings, DAY_NAMES, MAX_QUICK_REPLIES, OpenDay, QUICK_REPLY_LABELS, QuickReply, SETTINGS_LABELS, TITLE_MAX,
-  chatError, hoursLine, isTime, isVersionConflict,
+  BODY_MAX,
+  ChatSettings,
+  DAY_NAMES,
+  MAX_QUICK_REPLIES,
+  OpenDay,
+  QUICK_REPLY_LABELS,
+  QuickReply,
+  SETTINGS_LABELS,
+  TITLE_MAX,
+  chatError,
+  hoursLine,
+  isTime,
+  isVersionConflict,
 } from '../core/chat';
 import { RequestChats } from '../core/chat-api';
 import { Icon } from '../core/ui';
 import { ConfirmDialog } from './live/live-bits';
 
 type Panel = 'replies' | 'auto';
-interface DayRow { day: number; on: boolean; open: string; close: string }
+interface DayRow {
+  day: number;
+  on: boolean;
+  open: string;
+  close: string;
+}
 
 const rowsOf = (days: OpenDay[]): DayRow[] =>
   DAY_NAMES.map((_, i) => {
@@ -194,9 +210,18 @@ export class ChatSettingsPage {
   protected readonly message = signal('');
   protected readonly days = signal<DayRow[]>(rowsOf([]));
 
-  protected readonly openDays = computed<OpenDay[]>(() => this.days().filter((d) => d.on).map((d) => ({ day: d.day, open: d.open, close: d.close })));
+  protected readonly openDays = computed<OpenDay[]>(() =>
+    this.days()
+      .filter((d) => d.on)
+      .map((d) => ({ day: d.day, open: d.open, close: d.close })),
+  );
   protected readonly hoursText = computed(() => 'Open: ' + hoursLine(this.openDays()) + '.');
-  protected readonly autoReady = computed(() => !!this.message().trim() && this.message().trim().length <= 500 && this.openDays().every((d) => isTime(d.open) && isTime(d.close) && d.close > d.open));
+  protected readonly autoReady = computed(
+    () =>
+      !!this.message().trim() &&
+      this.message().trim().length <= 500 &&
+      this.openDays().every((d) => isTime(d.open) && isTime(d.close) && d.close > d.open),
+  );
 
   constructor() {
     void this.start();
@@ -246,7 +271,10 @@ export class ChatSettingsPage {
       const r = await this.chats.quickReplies(office);
       if (office === this.office()) this.replies.set(r.items);
     } catch (e) {
-      if (office === this.office()) { this.replies.set([]); this.problem.set(chatError(e)); }
+      if (office === this.office()) {
+        this.replies.set([]);
+        this.problem.set(chatError(e));
+      }
     }
   }
 
@@ -271,7 +299,12 @@ export class ChatSettingsPage {
   }
 
   /** Runs one save. A version conflict reloads what is there now and says so; anything else is explained. */
-  private async write(run: () => Promise<unknown>, done: string, reload: () => Promise<void>, labels = QUICK_REPLY_LABELS): Promise<boolean> {
+  private async write(
+    run: () => Promise<unknown>,
+    done: string,
+    reload: () => Promise<void>,
+    labels = QUICK_REPLY_LABELS,
+  ): Promise<boolean> {
     if (this.busy()) return false;
     this.busy.set(true);
     this.clearNotes();
@@ -292,18 +325,36 @@ export class ChatSettingsPage {
   }
 
   protected async saveEdit(q: QuickReply) {
-    const ok = await this.write(() => this.chats.editQuickReply(q.id, { title: this.eTitle().trim(), body: this.eBody().trim(), expected_version: q.version }), 'Quick reply saved.', () => this.loadReplies());
-    if (ok) { this.editing.set(null); await this.loadReplies(); }
+    const ok = await this.write(
+      () => this.chats.editQuickReply(q.id, { title: this.eTitle().trim(), body: this.eBody().trim(), expected_version: q.version }),
+      'Quick reply saved.',
+      () => this.loadReplies(),
+    );
+    if (ok) {
+      this.editing.set(null);
+      await this.loadReplies();
+    }
   }
 
   protected async add() {
-    const ok = await this.write(() => this.chats.addQuickReply(this.office(), this.nTitle().trim(), this.nBody().trim()), 'Quick reply added. Staff can insert it from Quick replies in any chat of this office.', () => this.loadReplies());
-    if (ok) { this.nTitle.set(''); this.nBody.set(''); }
+    const ok = await this.write(
+      () => this.chats.addQuickReply(this.office(), this.nTitle().trim(), this.nBody().trim()),
+      'Quick reply added. Staff can insert it from Quick replies in any chat of this office.',
+      () => this.loadReplies(),
+    );
+    if (ok) {
+      this.nTitle.set('');
+      this.nBody.set('');
+    }
     await this.loadReplies();
   }
 
   protected async remove(q: QuickReply) {
-    const ok = await this.write(() => this.chats.deleteQuickReply(q.id, q.version), 'Quick reply deleted.', () => this.loadReplies());
+    const ok = await this.write(
+      () => this.chats.deleteQuickReply(q.id, q.version),
+      'Quick reply deleted.',
+      () => this.loadReplies(),
+    );
     this.removing.set(null);
     if (ok) await this.loadReplies();
   }
@@ -312,8 +363,20 @@ export class ChatSettingsPage {
     const s = this.settings();
     if (!s || !this.autoReady()) return;
     let saved: ChatSettings | null = null;
-    const ok = await this.write(async () => { saved = await this.chats.saveSettings({ office: s.office, auto_reply: { enabled: this.enabled(), message: this.message().trim(), hours: { tz: 'Asia/Manila', days: this.openDays() } } }, s.version); },
-      'Automatic reply saved. These are now the office\'s hours for the chat.', () => this.loadSettings(), SETTINGS_LABELS);
+    const ok = await this.write(
+      async () => {
+        saved = await this.chats.saveSettings(
+          {
+            office: s.office,
+            auto_reply: { enabled: this.enabled(), message: this.message().trim(), hours: { tz: 'Asia/Manila', days: this.openDays() } },
+          },
+          s.version,
+        );
+      },
+      "Automatic reply saved. These are now the office's hours for the chat.",
+      () => this.loadSettings(),
+      SETTINGS_LABELS,
+    );
     if (ok && saved) {
       const v = saved as ChatSettings;
       this.settings.set(v);

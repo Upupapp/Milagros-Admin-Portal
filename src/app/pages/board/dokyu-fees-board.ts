@@ -75,7 +75,9 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
       </aside>
     </div>
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .fee { color: var(--ink); font-weight: 500; }
     .pills { display: inline-flex; flex-wrap: wrap; gap: var(--s-1); }
     .none { color: var(--muted); font-size: var(--fs-xs); }
@@ -93,18 +95,29 @@ export class DokyuFeesBoard {
   protected readonly canPayments = computed(() => canOpenSub(this.access.current(), 'payments', 'transactions'));
   protected readonly shown = computed(() => {
     const n = this.q().trim().toLowerCase();
-    return n ? this.cat.items().filter((s) => [s.name, s.office, s.group].some((v) => (v ?? '').toLowerCase().includes(n))) : this.cat.items();
+    return n
+      ? this.cat.items().filter((s) => [s.name, s.office, s.group].some((v) => (v ?? '').toLowerCase().includes(n)))
+      : this.cat.items();
   });
   protected readonly slice = computed(() => pageOf(this.shown(), this.page()));
-  protected readonly picked = computed<CatalogService | null>(() => this.cat.items().find((s) => s.key === this.cat.selected()) ?? this.shown()[0] ?? null);
+  protected readonly picked = computed<CatalogService | null>(
+    () => this.cat.items().find((s) => s.key === this.cat.selected()) ?? this.shown()[0] ?? null,
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const all = this.cat.items(), paid = all.filter((s) => s.payment?.required);
-    const n = (v: number) => (all.length || !this.cat.loading() && !this.cat.error() ? String(v) : '–');
+    const all = this.cat.items(),
+      paid = all.filter((s) => s.payment?.required);
+    const n = (v: number) => (all.length || (!this.cat.loading() && !this.cat.error()) ? String(v) : '–');
     return [
       { value: n(paid.length), label: 'with a fee' },
       { value: n(all.length - paid.length), label: 'free' },
-      { value: n(paid.filter((s) => s.payment.methods.some((m) => m === 'GCash' || m === 'Maya')).length), label: 'can be paid in the app' },
-      { value: n(paid.filter((s) => s.payment.methods.length > 0 && s.payment.methods.every((m) => m === 'Onsite')).length), label: 'onsite only' },
+      {
+        value: n(paid.filter((s) => s.payment.methods.some((m) => m === 'GCash' || m === 'Maya')).length),
+        label: 'can be paid in the app',
+      },
+      {
+        value: n(paid.filter((s) => s.payment.methods.length > 0 && s.payment.methods.every((m) => m === 'Onsite')).length),
+        label: 'onsite only',
+      },
     ];
   });
   protected readonly fee = feeText;

@@ -155,7 +155,10 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + FIELD_STYLES + `
+  styles:
+    LIST_STYLES +
+    FIELD_STYLES +
+    `
     .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
     .toolbar { margin-bottom: var(--s-2); }
     .side { gap: var(--s-2); } .side h2 { font-size: var(--fs-lg); font-weight: 600; } .side h3 { font-size: var(--fs-md); font-weight: 600; margin-top: var(--s-2); }
@@ -209,8 +212,15 @@ export class AdvisoryAudiences {
   private controller: AbortController | null = null;
 
   protected readonly canManage = computed(() => canManageAudiences(this.access.current(), this.access.mode));
-  protected readonly counts = computed(() => ({ active: this.rows().filter((c) => c.active).length, archived: this.rows().filter((c) => !c.active).length }));
-  protected readonly shown = computed(() => this.rows().filter((c) => c.active === (this.show() === 'active')).sort((a, b) => a.name.localeCompare(b.name)));
+  protected readonly counts = computed(() => ({
+    active: this.rows().filter((c) => c.active).length,
+    archived: this.rows().filter((c) => !c.active).length,
+  }));
+  protected readonly shown = computed(() =>
+    this.rows()
+      .filter((c) => c.active === (this.show() === 'active'))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
   protected readonly pageRows = computed(() => pageOf(this.shown(), this.page()).rows);
   protected readonly selected = computed(() => this.rows().find((c) => c.id === this.selectedId()) ?? null);
   protected readonly memberRows = computed(() => pageOf(this.members(), this.memberPage(), 5).rows);
@@ -220,7 +230,8 @@ export class AdvisoryAudiences {
     if (!this.name().trim()) return 'Give the audience a name.';
     if (!this.editing() && !this.barangay()) return 'Choose its barangay.';
     if (!this.checked().trim()) return 'Say what you checked the list against.';
-    if (!this.until() || this.until() < this.today() || this.until() > this.lastDay()) return 'Choose a Valid until date from today to a year from now.';
+    if (!this.until() || this.until() < this.today() || this.until() > this.lastDay())
+      return 'Choose a Valid until date from today to a year from now.';
     return '';
   });
   /** Where the back link goes: the advisory being composed when the composer sent us here, else the advisories board. */
@@ -232,7 +243,10 @@ export class AdvisoryAudiences {
   protected readonly backLabel = computed(() => (this.back ? 'Back to the advisory' : 'Advisories & alerts'));
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.controller?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.controller?.abort();
+    });
     effect(() => {
       this.access.current();
       untracked(() => {
@@ -248,18 +262,32 @@ export class AdvisoryAudiences {
     });
   }
 
-  protected now() { return Date.now() + this.offset; }
-  protected day(iso: string) { return manilaDate(iso); }
-  protected expired(c: AlertCommunity) { return Date.parse(c.provenance.expires_at) <= this.now(); }
-  protected barangayName(id: string) { return this.ctx()?.barangays.find((b) => b.id === id)?.name ?? id; }
-  protected detail(...parts: (string | null)[]) { return parts.filter(Boolean).join(' · '); }
+  protected now() {
+    return Date.now() + this.offset;
+  }
+  protected day(iso: string) {
+    return manilaDate(iso);
+  }
+  protected expired(c: AlertCommunity) {
+    return Date.parse(c.provenance.expires_at) <= this.now();
+  }
+  protected barangayName(id: string) {
+    return this.ctx()?.barangays.find((b) => b.id === id)?.name ?? id;
+  }
+  protected detail(...parts: (string | null)[]) {
+    return parts.filter(Boolean).join(' · ');
+  }
   /** The resident's other active audiences, by name ("another audience" outside your scope), or '' when none. */
   protected alsoIn(r: AlertCandidate, c: AlertCommunity) {
-    return (r.memberships ?? []).filter((m) => m.active && m.community_id !== c.id).map((m) => m.community_name || 'another audience').join(', ');
+    return (r.memberships ?? [])
+      .filter((m) => m.active && m.community_id !== c.id)
+      .map((m) => m.community_name || 'another audience')
+      .join(', ');
   }
 
   async load(): Promise<void> {
-    const epoch = this.epoch, signal = this.controller?.signal;
+    const epoch = this.epoch,
+      signal = this.controller?.signal;
     this.loading.set(true);
     this.error.set('');
     try {
@@ -309,13 +337,15 @@ export class AdvisoryAudiences {
   }
 
   async loadMembers(): Promise<void> {
-    const id = this.selectedId(), epoch = this.epoch;
+    const id = this.selectedId(),
+      epoch = this.epoch;
     if (!id) return;
     this.membersLoading.set(true);
     this.membersError.set('');
     try {
       const all: AlertMember[] = [];
-      let cursor: string | undefined, total = 0;
+      let cursor: string | undefined,
+        total = 0;
       for (let i = 0; i < 20; i++) {
         const r = await this.store.members(id, cursor, this.controller?.signal);
         all.push(...r.items);
@@ -334,7 +364,9 @@ export class AdvisoryAudiences {
   }
 
   async search(): Promise<void> {
-    const id = this.selectedId(), q = this.q().trim(), epoch = this.epoch;
+    const id = this.selectedId(),
+      q = this.q().trim(),
+      epoch = this.epoch;
     if (!id || q.length < 2) return;
     this.searching.set(true);
     this.searchError.set('');
@@ -381,14 +413,22 @@ export class AdvisoryAudiences {
 
   async saveForm(): Promise<void> {
     if (this.formProblem() || this.busy()) return;
-    const c = this.editing(), epoch = this.epoch;
+    const c = this.editing(),
+      epoch = this.epoch;
     this.busy.set(true);
     this.problem.set('');
     try {
       const prov = this.provenance(this.checked(), endOfDay(this.until()));
       const saved = c
-        ? await this.store.editCommunity(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, data: { office_id: c.office_id, barangay_id: c.barangay_id, name: this.name().trim(), provenance: prov, active: c.active } })
-        : await this.store.createCommunity({ client_uuid: crypto.randomUUID(), data: { office_id: this.office(), barangay_id: this.barangay(), name: this.name().trim(), provenance: prov, active: true } });
+        ? await this.store.editCommunity(c.id, {
+            client_uuid: crypto.randomUUID(),
+            expected_version: c.version,
+            data: { office_id: c.office_id, barangay_id: c.barangay_id, name: this.name().trim(), provenance: prov, active: c.active },
+          })
+        : await this.store.createCommunity({
+            client_uuid: crypto.randomUUID(),
+            data: { office_id: this.office(), barangay_id: this.barangay(), name: this.name().trim(), provenance: prov, active: true },
+          });
       if (epoch !== this.epoch) return;
       this.panel.set('view');
       this.editing.set(null);
@@ -411,14 +451,27 @@ export class AdvisoryAudiences {
     this.busy.set(true);
     this.problem.set('');
     try {
-      const saved = await this.store.editCommunity(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, data: { office_id: c.office_id, barangay_id: c.barangay_id, name: c.name, provenance: this.provenance(c.provenance.source, c.provenance.expires_at), active: !c.active } });
+      const saved = await this.store.editCommunity(c.id, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: c.version,
+        data: {
+          office_id: c.office_id,
+          barangay_id: c.barangay_id,
+          name: c.name,
+          provenance: this.provenance(c.provenance.source, c.provenance.expires_at),
+          active: !c.active,
+        },
+      });
       if (epoch !== this.epoch) return;
       this.archiving.set(false);
       await this.load();
       this.show.set(saved.active ? 'active' : 'archived');
       this.notice.set(saved.active ? `${saved.name} was restored.` : `${saved.name} was archived. It is under Archived.`);
     } catch (e) {
-      if (epoch === this.epoch) { this.archiving.set(false); this.fail(e); }
+      if (epoch === this.epoch) {
+        this.archiving.set(false);
+        this.fail(e);
+      }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -427,7 +480,13 @@ export class AdvisoryAudiences {
   async add(r: AlertCandidate): Promise<void> {
     const c = this.selected();
     if (!c || this.busy()) return;
-    await this.member(c, r.user_id, r.membership?.version ?? 0, true, `${r.display_name} was added to ${c.name}. They get the advisories published from now on.`);
+    await this.member(
+      c,
+      r.user_id,
+      r.membership?.version ?? 0,
+      true,
+      `${r.display_name} was added to ${c.name}. They get the advisories published from now on.`,
+    );
   }
   async remove(m: AlertMember): Promise<void> {
     const c = this.selected();
@@ -441,7 +500,12 @@ export class AdvisoryAudiences {
     this.problem.set('');
     this.notice.set('');
     try {
-      await this.store.setMember(c.id, userId, { client_uuid: crypto.randomUUID(), expected_version: version, provenance: this.provenance(c.provenance.source, c.provenance.expires_at), active });
+      await this.store.setMember(c.id, userId, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: version,
+        provenance: this.provenance(c.provenance.source, c.provenance.expires_at),
+        active,
+      });
       if (epoch !== this.epoch) return;
       this.notice.set(done);
       await Promise.all([this.load(), this.loadMembers(), this.candidates() ? this.search() : Promise.resolve()]);
@@ -454,6 +518,9 @@ export class AdvisoryAudiences {
   private fail(e: unknown) {
     this.problem.set(describeError(e, AUDIENCE_LABELS));
     // Someone else changed it: show what is there now.
-    if (e instanceof ApiError && e.status === 409) { void this.load(); void this.loadMembers(); }
+    if (e instanceof ApiError && e.status === 409) {
+      void this.load();
+      void this.loadMembers();
+    }
   }
 }

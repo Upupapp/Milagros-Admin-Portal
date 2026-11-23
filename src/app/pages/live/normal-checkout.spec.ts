@@ -1,40 +1,428 @@
-import {TestBed,ComponentFixture} from '@angular/core/testing';
-import {signal} from '@angular/core';
-import {ActivatedRoute,convertToParamMap} from '@angular/router';
-import {BehaviorSubject} from 'rxjs';
-import {AccessService,Person} from '../../core/access';
-import {API_CONFIG} from '../../core/api-config';
-import {NormalCheckoutApi,NCContext,NCCurrent,NCOriginal,NCOutcome} from '../../core/normal-checkout-api';
-import {NCPending} from '../../core/normal-checkout-model';
-import {NormalCheckoutPage} from './normal-checkout';
-const actor={user_id:'62000000-0000-4000-8000-000000000001',person_id:'staff-person'};
-const person=(manage=true):Person=>({id:actor.person_id,name:'Generated staff',role:'Test',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['evacuee-monitoring'],items:{'Evacuee monitoring':manage?['View','Manage evacuation']:['View']}}}});
-const context:NCContext={contract:'S06-CHECKOUT-1',actor,office_ids:[],operations:{draft:true,confirm:true,checkout:true,transfer:false},source_checked:false,own_read_contract:'S06-OWN-STAY-2',server_time:'2026-10-18T00:00:00Z'};
-describe('normal checkout page deliberate staff boundaries',()=>{
- let fixture:ComponentFixture<NormalCheckoutPage>,page:NormalCheckoutPage;
- let current:ReturnType<typeof signal<Person>>,signedIn:ReturnType<typeof signal<Person|null>>,viewingAs:ReturnType<typeof signal<string|null>>;
- async function setup(manage=true,renderEmptyStatus=false){current=signal(person(manage));signedIn=signal<Person|null>(person(manage));viewingAs=signal<string|null>(null);const api={context:vi.fn().mockResolvedValue(context),current:vi.fn().mockRejectedValue(Error('Proposed backend unavailable')),options:vi.fn(),save:vi.fn(),confirm:vi.fn(),checkout:vi.fn(),receipt:vi.fn()};TestBed.configureTestingModule({imports:[NormalCheckoutPage],providers:[{provide:AccessService,useValue:{current,signedIn,viewingAs,scopeFilter:signal('ALL')}},{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'https://generated.test/api/v1'}},{provide:NormalCheckoutApi,useValue:api},{provide:ActivatedRoute,useValue:{paramMap:new BehaviorSubject(convertToParamMap({id:'62000000-0000-4000-8000-000000000010'}))}}]}).overrideComponent(NormalCheckoutPage,{set:{template:renderEmptyStatus?'@if(knownEmptyPresentSet()){<p role="status">{{knownEmptyStatus()}}</p>}@else{<p>Contact the authorized coordinator to reconcile the records.</p>}':'',imports:[]}});fixture=TestBed.createComponent(NormalCheckoutPage);page=fixture.componentInstance;fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(page.starting()).toBe(false));return api;}
- beforeEach(()=>sessionStorage.clear());afterEach(()=>sessionStorage.clear());
- function emptyCurrent():NCCurrent{return{contract:'S06-CHECKOUT-1',actor,aggregate:{id:'aggregate',version:4,created_at:'now',updated_at:'now',family_id:'family',household_id:'household',owner_account_id:'account',owner_user_id:'citizen',barangay_id:'barangay',office_id:'office',state:{stays:[{member_id:'member',family_id:'family',state:'departed',placement:null}],transfers:[]}},display:{family_name:'Generated family',members:[{member_id:'member',name:'Departed member',is_head:true}]},drafts:[],draft_conflicts:[],authority:{status:'unavailable',reasons:[{code:'MEMBER_NOT_PRESENT',source:'stay',detail:'No members recorded present'}]},capabilities:{checkout:false,transfer:false},counters_complete:true,counter_reads:[],counters:[],server_time:'now'};}
- it('announces a completed last recorded departure as normal status without coordinator guidance',async()=>{await setup(true,true);page.model.current.set(emptyCurrent());vi.spyOn(page.model,'receipt').mockReturnValue({kind:'checkout'} as NCOriginal);fixture.detectChanges();const status=fixture.nativeElement.querySelector('[role="status"]') as HTMLElement;expect(page.knownEmptyPresentSet()).toBe(true);expect(status.textContent).toBe('Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.');expect(fixture.nativeElement.textContent).not.toContain('coordinator');});
- it('uses neutral no-present read status without implying a checkout was recorded',async()=>{await setup(true,true);page.model.current.set(emptyCurrent());fixture.detectChanges();expect(page.knownEmptyPresentSet()).toBe(true);expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toBe('No members are currently recorded present. Recorded stays and history remain available.');expect(fixture.nativeElement.textContent).not.toContain('Selected departures recorded');});
- it.each(['reconciliation','mixed-reasons','unknown-counters','present-member','active-transfer','checkout-capability','nonempty-counter-refs'] as const)('does not hide real blockers behind the known-empty status: %s',async mode=>{await setup(true,true);const c=emptyCurrent();if(mode==='reconciliation')c.authority.status='needs_reconciliation';if(mode==='mixed-reasons')c.authority.reasons.push({code:'POPULATION_RECONCILIATION_REQUIRED',source:'population',detail:'Records need reconciliation'});if(mode==='unknown-counters')c.counters_complete=false;if(mode==='present-member')c.aggregate.state.stays=[{member_id:'member',family_id:'family',state:'present',placement:{centre_id:'centre',room_id:'room'}}];if(mode==='active-transfer')c.aggregate.state.transfers=[{id:'transfer',family_id:'family',member_ids:['member'],source:{centre_id:'centre',room_id:'room'},destination:{centre_id:'other',room_id:'other-room'},state:'in_transit',receiver_user_id:null}];if(mode==='checkout-capability')c.capabilities.checkout=true;if(mode==='nonempty-counter-refs')c.counter_reads=[{centre_id:'centre',status:'unavailable',binding:null,result:null,reasons:[{code:'COUNTER_CHANGED',source:'counter',detail:'Unknown counts'}],checked_at:'now'}];page.model.current.set(c);fixture.detectChanges();expect(page.knownEmptyPresentSet()).toBe(false);expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();expect(fixture.nativeElement.textContent).toContain('coordinator');});
- it('keeps unknown counts separate from zero and does not offer a source-room editor',async()=>{await setup();expect(page.count(null)).toBe('Unknown');expect(page.count(undefined)).toBe('Unknown');expect(page.count(0)).toBe('0');expect(page.selectedSource()).toBeNull();});
- function remainingCurrent():NCCurrent{const c=emptyCurrent(),id=(n:number)=>`62000000-0000-4000-8000-${String(n).padStart(12,'0')}`,now=context.server_time;c.aggregate={...c.aggregate,id:id(10),created_at:now,updated_at:now,family_id:id(11),household_id:id(12),owner_account_id:id(13),owner_user_id:id(14),barangay_id:id(15),office_id:id(16),state:{stays:[{member_id:id(17),family_id:id(11),state:'present',placement:{centre_id:id(18),room_id:id(19)}}],transfers:[]}};c.display.members=[{member_id:id(17),name:'Generated remaining member',is_head:true}];c.authority={status:'unavailable',reasons:[{code:'DEPENDENCY_UNAVAILABLE',source:'counter',detail:'Refresh source counts before preparing a new draft'}]};c.counters_complete=false;c.counter_reads=[{centre_id:id(18),status:'unavailable',binding:null,result:null,reasons:c.authority.reasons,checked_at:now}];c.server_time=now;return c;}
- function recordedPartial(){page.model.current.set(remainingCurrent());page.model.outcomes.set([{original:{kind:'checkout',client_uuid:'preserved-original'},current:remainingCurrent()} as NCOutcome]);}
- it('deliberately refreshes only GETs for another selection, resets choices and retains the original receipt across repeated preparation',async()=>{const api=await setup();recordedPartial();const original=page.model.receipt();api.current.mockResolvedValue(remainingCurrent());api.context.mockClear();api.current.mockClear();for(let i=0;i<2;i++){page.model.selected.set(['previously-departed-member']);page.model.departure.set({reported_destination:{status:'recorded',detail:'Previous destination'},follow_up_note:{status:'not_known_or_not_provided',detail:''}});page.model.confirmation.set({token_id:'previous-token',expires_at:'2099-01-01T00:00:00Z'});page.manualSource.set('Previous observation');page.physicalDeparture.set(true);page.finalReviewed.set(true);expect(page.canPrepareAnother()).toBe(true);await page.prepareAnother();expect(page.model.selected()).toEqual([]);expect(page.model.departure().reported_destination.status).toBeNull();expect(page.model.departure().follow_up_note.status).toBeNull();expect(page.model.confirmation()).toBeNull();expect(page.model.draft()).toBeNull();expect(page.model.options()).toBeNull();expect(page.manualSource()).toBe('');expect(page.physicalDeparture()).toBe(false);expect(page.finalReviewed()).toBe(false);expect(page.model.receipt()).toBe(original);expect(page.model.outcomes()).toHaveLength(1);}expect(api.context).toHaveBeenCalledTimes(2);expect(api.current).toHaveBeenCalledTimes(2);for(const method of ['save','confirm','checkout','options','receipt'] as const)expect(api[method]).not.toHaveBeenCalled();});
- it.each(['pending','storage','busy','view-as','non-manage','last-empty','transfer','no-recorded-checkout'] as const)('does not refresh or write when another preparation is blocked: %s',async mode=>{const api=await setup(mode!=='non-manage');recordedPartial();if(mode==='pending')page.model.pending.set({aggregate_id:page.aggregateId()} as NCPending);if(mode==='storage')page.model.storageError.set(true);if(mode==='busy')page.model.busy.set(true);if(mode==='view-as')viewingAs.set('other-person');if(mode==='last-empty')page.model.current.set(emptyCurrent());if(mode==='transfer'){const c=remainingCurrent();c.aggregate.state.transfers=[{id:'transfer',family_id:c.aggregate.family_id,member_ids:[c.display.members[0].member_id],source:{centre_id:'source',room_id:'source-room'},destination:{centre_id:'destination',room_id:'destination-room'},state:'reserved',receiver_user_id:null}];page.model.current.set(c);}if(mode==='no-recorded-checkout')page.model.outcomes.set([]);const refresh=vi.spyOn(page.model,'refresh');api.context.mockClear();api.current.mockClear();expect(page.canPrepareAnother()).toBe(false);await page.prepareAnother();expect(refresh).not.toHaveBeenCalled();expect(api.context).not.toHaveBeenCalled();expect(api.current).not.toHaveBeenCalled();for(const method of ['save','confirm','checkout'] as const)expect(api[method]).not.toHaveBeenCalled();});
- it('offers only currently present unlocked people from the same selected recorded room',async()=>{await setup();const raw={aggregate:{state:{stays:[{member_id:'one',state:'present',placement:{centre_id:'centre',room_id:'room-a'}},{member_id:'two',state:'present',placement:{centre_id:'centre',room_id:'room-b'}},{member_id:'locked',state:'present',placement:{centre_id:'centre',room_id:'room-a'}},{member_id:'departed',state:'departed',placement:null}],transfers:[{state:'reserved',member_ids:['locked']}]}}} as unknown as NCCurrent;vi.spyOn(page.model,'current').mockReturnValue(raw);page.model.selected.set(['one']);expect(page.eligible('one')).toBe(true);expect(page.eligible('two')).toBe(false);expect(page.eligible('locked')).toBe(false);expect(page.eligible('departed')).toBe(false);expect(page.eligible('never-recorded')).toBe(false);page.model.selected.set([]);expect(page.eligible('two')).toBe(true);});
- it('leaves both note choices unset until deliberate selection and never converts unknown into recorded text',async()=>{await setup();expect(page.model.departure().reported_destination.status).toBeNull();expect(page.model.departure().follow_up_note.status).toBeNull();const set=vi.spyOn(page.model,'setNote');page.note('reported_destination','not_known_or_not_provided');expect(set).toHaveBeenLastCalledWith('reported_destination','not_known_or_not_provided','');expect(page.model.departure().follow_up_note.status).toBeNull();});
- it('requires actual Manage evacuation for every page write even if model capability appears available',async()=>{await setup(false);const save=vi.spyOn(page.model,'save'),attest=vi.spyOn(page.model,'attest'),checkout=vi.spyOn(page.model,'checkout');page.manualSource.set('Observed departure');page.physicalDeparture.set(true);page.finalReviewed.set(true);await page.save();await page.attest();await page.checkout();expect(page.canManage()).toBe(false);expect(save).not.toHaveBeenCalled();expect(attest).not.toHaveBeenCalled();expect(checkout).not.toHaveBeenCalled();});
- it('invalidates physical attestation and final review when members or note text change',async()=>{await setup();const toggle=vi.spyOn(page.model,'toggleMember');page.manualSource.set('Observed');page.physicalDeparture.set(true);page.finalReviewed.set(true);page.chooseMember('selected-member',true);expect(toggle).toHaveBeenCalledWith('selected-member',true);expect(page.manualSource()).toBe('');expect(page.physicalDeparture()).toBe(false);expect(page.finalReviewed()).toBe(false);page.physicalDeparture.set(true);page.finalReviewed.set(true);page.noteDetail('follow_up_note','Recorded follow-up');expect(page.physicalDeparture()).toBe(false);expect(page.finalReviewed()).toBe(false);});
- it('will not attest without a deliberate physical checkbox and nonblank manual source',async()=>{await setup();vi.spyOn(page.model,'canAttest').mockReturnValue(true);const attest=vi.spyOn(page.model,'attest').mockResolvedValue();page.manualSource.set('  ');page.physicalDeparture.set(true);await page.attest();expect(attest).not.toHaveBeenCalled();page.manualSource.set('Actual observation');page.physicalDeparture.set(false);await page.attest();expect(attest).not.toHaveBeenCalled();page.physicalDeparture.set(true);await page.attest();expect(attest).toHaveBeenCalledExactlyOnceWith('Actual observation');});
- it('rejects expired confirmation despite final review and model operation availability',async()=>{await setup();vi.spyOn(page.model,'canCheckout').mockReturnValue(true);vi.spyOn(page.model,'confirmation').mockReturnValue({token_id:'token',expires_at:'2000-01-01T00:00:00Z'});const checkout=vi.spyOn(page.model,'checkout');page.finalReviewed.set(true);await page.checkout();expect(page.confirmationLive()).toBe(false);expect(checkout).not.toHaveBeenCalled();});
- it('revoked or viewed-as identity clears page observation instead of reusing prior staff attestation',async()=>{await setup();page.manualSource.set('Previous actual staff observation');page.physicalDeparture.set(true);page.finalReviewed.set(true);viewingAs.set('other-person');fixture.detectChanges();await fixture.whenStable();expect(page.actual()).toBe(false);expect(page.manualSource()).toBe('');expect(page.physicalDeparture()).toBe(false);expect(page.finalReviewed()).toBe(false);});
- it('Final-QA L-4: shows recorded centre and room names, never their IDs, and falls back without an ID',async()=>{const api=await setup();const c=remainingCurrent(),stay=c.aggregate.state.stays[0];const place=stay.placement!;
-  api.options.mockResolvedValue({source:{centre_id:place.centre_id,room_id:place.room_id,centre_label:'Sample centre A (test only)',room_label:'Sample room 1',label_source:'recorded_snapshot',inventory_status:'current',readonly:true}});
-  expect(page.placeLabel(place)).toBe('Recorded centre and room (names unavailable)');page.model.current.set(c);fixture.detectChanges();
-  await vi.waitFor(()=>expect(page.placeLabel(place)).toBe('Recorded in Sample centre A (test only) / Sample room 1'));
-  expect(api.options).toHaveBeenCalledWith(c.aggregate.id,[stay.member_id]);expect(page.centreName(place.centre_id)).toBe('Sample centre A (test only)');expect(page.roomName(place.centre_id,place.room_id,0)).toBe('Sample room 1');expect(page.roomName(place.centre_id,'other-room',1)).toBe('Room 2 (name unavailable)');
-  page.model.current.set(structuredClone(c));fixture.detectChanges();await fixture.whenStable();expect(api.options).toHaveBeenCalledTimes(1);});
+import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { NormalCheckoutApi, NCContext, NCCurrent, NCOriginal, NCOutcome } from '../../core/normal-checkout-api';
+import { NCPending } from '../../core/normal-checkout-model';
+import { NormalCheckoutPage } from './normal-checkout';
+const actor = { user_id: '62000000-0000-4000-8000-000000000001', person_id: 'staff-person' };
+const person = (manage = true): Person => ({
+  id: actor.person_id,
+  name: 'Generated staff',
+  role: 'Test',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': manage ? ['View', 'Manage evacuation'] : ['View'] } } },
+});
+const context: NCContext = {
+  contract: 'S06-CHECKOUT-1',
+  actor,
+  office_ids: [],
+  operations: { draft: true, confirm: true, checkout: true, transfer: false },
+  source_checked: false,
+  own_read_contract: 'S06-OWN-STAY-2',
+  server_time: '2026-10-18T00:00:00Z',
+};
+describe('normal checkout page deliberate staff boundaries', () => {
+  let fixture: ComponentFixture<NormalCheckoutPage>, page: NormalCheckoutPage;
+  let current: ReturnType<typeof signal<Person>>,
+    signedIn: ReturnType<typeof signal<Person | null>>,
+    viewingAs: ReturnType<typeof signal<string | null>>;
+  async function setup(manage = true, renderEmptyStatus = false) {
+    current = signal(person(manage));
+    signedIn = signal<Person | null>(person(manage));
+    viewingAs = signal<string | null>(null);
+    const api = {
+      context: vi.fn().mockResolvedValue(context),
+      current: vi.fn().mockRejectedValue(Error('Proposed backend unavailable')),
+      options: vi.fn(),
+      save: vi.fn(),
+      confirm: vi.fn(),
+      checkout: vi.fn(),
+      receipt: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [NormalCheckoutPage],
+      providers: [
+        { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter: signal('ALL') } },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://generated.test/api/v1' } },
+        { provide: NormalCheckoutApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: '62000000-0000-4000-8000-000000000010' })) },
+        },
+      ],
+    }).overrideComponent(NormalCheckoutPage, {
+      set: {
+        template: renderEmptyStatus
+          ? '@if(knownEmptyPresentSet()){<p role="status">{{knownEmptyStatus()}}</p>}@else{<p>Contact the authorized coordinator to reconcile the records.</p>}'
+          : '',
+        imports: [],
+      },
+    });
+    fixture = TestBed.createComponent(NormalCheckoutPage);
+    page = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(page.starting()).toBe(false));
+    return api;
+  }
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  function emptyCurrent(): NCCurrent {
+    return {
+      contract: 'S06-CHECKOUT-1',
+      actor,
+      aggregate: {
+        id: 'aggregate',
+        version: 4,
+        created_at: 'now',
+        updated_at: 'now',
+        family_id: 'family',
+        household_id: 'household',
+        owner_account_id: 'account',
+        owner_user_id: 'citizen',
+        barangay_id: 'barangay',
+        office_id: 'office',
+        state: { stays: [{ member_id: 'member', family_id: 'family', state: 'departed', placement: null }], transfers: [] },
+      },
+      display: { family_name: 'Generated family', members: [{ member_id: 'member', name: 'Departed member', is_head: true }] },
+      drafts: [],
+      draft_conflicts: [],
+      authority: {
+        status: 'unavailable',
+        reasons: [{ code: 'MEMBER_NOT_PRESENT', source: 'stay', detail: 'No members recorded present' }],
+      },
+      capabilities: { checkout: false, transfer: false },
+      counters_complete: true,
+      counter_reads: [],
+      counters: [],
+      server_time: 'now',
+    };
+  }
+  it('announces a completed last recorded departure as normal status without coordinator guidance', async () => {
+    await setup(true, true);
+    page.model.current.set(emptyCurrent());
+    vi.spyOn(page.model, 'receipt').mockReturnValue({ kind: 'checkout' } as NCOriginal);
+    fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector('[role="status"]') as HTMLElement;
+    expect(page.knownEmptyPresentSet()).toBe(true);
+    expect(status.textContent).toBe(
+      'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('coordinator');
+  });
+  it('uses neutral no-present read status without implying a checkout was recorded', async () => {
+    await setup(true, true);
+    page.model.current.set(emptyCurrent());
+    fixture.detectChanges();
+    expect(page.knownEmptyPresentSet()).toBe(true);
+    expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toBe(
+      'No members are currently recorded present. Recorded stays and history remain available.',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('Selected departures recorded');
+  });
+  it.each([
+    'reconciliation',
+    'mixed-reasons',
+    'unknown-counters',
+    'present-member',
+    'active-transfer',
+    'checkout-capability',
+    'nonempty-counter-refs',
+  ] as const)('does not hide real blockers behind the known-empty status: %s', async (mode) => {
+    await setup(true, true);
+    const c = emptyCurrent();
+    if (mode === 'reconciliation') c.authority.status = 'needs_reconciliation';
+    if (mode === 'mixed-reasons')
+      c.authority.reasons.push({ code: 'POPULATION_RECONCILIATION_REQUIRED', source: 'population', detail: 'Records need reconciliation' });
+    if (mode === 'unknown-counters') c.counters_complete = false;
+    if (mode === 'present-member')
+      c.aggregate.state.stays = [
+        { member_id: 'member', family_id: 'family', state: 'present', placement: { centre_id: 'centre', room_id: 'room' } },
+      ];
+    if (mode === 'active-transfer')
+      c.aggregate.state.transfers = [
+        {
+          id: 'transfer',
+          family_id: 'family',
+          member_ids: ['member'],
+          source: { centre_id: 'centre', room_id: 'room' },
+          destination: { centre_id: 'other', room_id: 'other-room' },
+          state: 'in_transit',
+          receiver_user_id: null,
+        },
+      ];
+    if (mode === 'checkout-capability') c.capabilities.checkout = true;
+    if (mode === 'nonempty-counter-refs')
+      c.counter_reads = [
+        {
+          centre_id: 'centre',
+          status: 'unavailable',
+          binding: null,
+          result: null,
+          reasons: [{ code: 'COUNTER_CHANGED', source: 'counter', detail: 'Unknown counts' }],
+          checked_at: 'now',
+        },
+      ];
+    page.model.current.set(c);
+    fixture.detectChanges();
+    expect(page.knownEmptyPresentSet()).toBe(false);
+    expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('coordinator');
+  });
+  it('keeps unknown counts separate from zero and does not offer a source-room editor', async () => {
+    await setup();
+    expect(page.count(null)).toBe('Unknown');
+    expect(page.count(undefined)).toBe('Unknown');
+    expect(page.count(0)).toBe('0');
+    expect(page.selectedSource()).toBeNull();
+  });
+  function remainingCurrent(): NCCurrent {
+    const c = emptyCurrent(),
+      id = (n: number) => `62000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+      now = context.server_time;
+    c.aggregate = {
+      ...c.aggregate,
+      id: id(10),
+      created_at: now,
+      updated_at: now,
+      family_id: id(11),
+      household_id: id(12),
+      owner_account_id: id(13),
+      owner_user_id: id(14),
+      barangay_id: id(15),
+      office_id: id(16),
+      state: {
+        stays: [{ member_id: id(17), family_id: id(11), state: 'present', placement: { centre_id: id(18), room_id: id(19) } }],
+        transfers: [],
+      },
+    };
+    c.display.members = [{ member_id: id(17), name: 'Generated remaining member', is_head: true }];
+    c.authority = {
+      status: 'unavailable',
+      reasons: [{ code: 'DEPENDENCY_UNAVAILABLE', source: 'counter', detail: 'Refresh source counts before preparing a new draft' }],
+    };
+    c.counters_complete = false;
+    c.counter_reads = [
+      { centre_id: id(18), status: 'unavailable', binding: null, result: null, reasons: c.authority.reasons, checked_at: now },
+    ];
+    c.server_time = now;
+    return c;
+  }
+  function recordedPartial() {
+    page.model.current.set(remainingCurrent());
+    page.model.outcomes.set([
+      { original: { kind: 'checkout', client_uuid: 'preserved-original' }, current: remainingCurrent() } as NCOutcome,
+    ]);
+  }
+  it('deliberately refreshes only GETs for another selection, resets choices and retains the original receipt across repeated preparation', async () => {
+    const api = await setup();
+    recordedPartial();
+    const original = page.model.receipt();
+    api.current.mockResolvedValue(remainingCurrent());
+    api.context.mockClear();
+    api.current.mockClear();
+    for (let i = 0; i < 2; i++) {
+      page.model.selected.set(['previously-departed-member']);
+      page.model.departure.set({
+        reported_destination: { status: 'recorded', detail: 'Previous destination' },
+        follow_up_note: { status: 'not_known_or_not_provided', detail: '' },
+      });
+      page.model.confirmation.set({ token_id: 'previous-token', expires_at: '2099-01-01T00:00:00Z' });
+      page.manualSource.set('Previous observation');
+      page.physicalDeparture.set(true);
+      page.finalReviewed.set(true);
+      expect(page.canPrepareAnother()).toBe(true);
+      await page.prepareAnother();
+      expect(page.model.selected()).toEqual([]);
+      expect(page.model.departure().reported_destination.status).toBeNull();
+      expect(page.model.departure().follow_up_note.status).toBeNull();
+      expect(page.model.confirmation()).toBeNull();
+      expect(page.model.draft()).toBeNull();
+      expect(page.model.options()).toBeNull();
+      expect(page.manualSource()).toBe('');
+      expect(page.physicalDeparture()).toBe(false);
+      expect(page.finalReviewed()).toBe(false);
+      expect(page.model.receipt()).toBe(original);
+      expect(page.model.outcomes()).toHaveLength(1);
+    }
+    expect(api.context).toHaveBeenCalledTimes(2);
+    expect(api.current).toHaveBeenCalledTimes(2);
+    for (const method of ['save', 'confirm', 'checkout', 'options', 'receipt'] as const) expect(api[method]).not.toHaveBeenCalled();
+  });
+  it.each(['pending', 'storage', 'busy', 'view-as', 'non-manage', 'last-empty', 'transfer', 'no-recorded-checkout'] as const)(
+    'does not refresh or write when another preparation is blocked: %s',
+    async (mode) => {
+      const api = await setup(mode !== 'non-manage');
+      recordedPartial();
+      if (mode === 'pending') page.model.pending.set({ aggregate_id: page.aggregateId() } as NCPending);
+      if (mode === 'storage') page.model.storageError.set(true);
+      if (mode === 'busy') page.model.busy.set(true);
+      if (mode === 'view-as') viewingAs.set('other-person');
+      if (mode === 'last-empty') page.model.current.set(emptyCurrent());
+      if (mode === 'transfer') {
+        const c = remainingCurrent();
+        c.aggregate.state.transfers = [
+          {
+            id: 'transfer',
+            family_id: c.aggregate.family_id,
+            member_ids: [c.display.members[0].member_id],
+            source: { centre_id: 'source', room_id: 'source-room' },
+            destination: { centre_id: 'destination', room_id: 'destination-room' },
+            state: 'reserved',
+            receiver_user_id: null,
+          },
+        ];
+        page.model.current.set(c);
+      }
+      if (mode === 'no-recorded-checkout') page.model.outcomes.set([]);
+      const refresh = vi.spyOn(page.model, 'refresh');
+      api.context.mockClear();
+      api.current.mockClear();
+      expect(page.canPrepareAnother()).toBe(false);
+      await page.prepareAnother();
+      expect(refresh).not.toHaveBeenCalled();
+      expect(api.context).not.toHaveBeenCalled();
+      expect(api.current).not.toHaveBeenCalled();
+      for (const method of ['save', 'confirm', 'checkout'] as const) expect(api[method]).not.toHaveBeenCalled();
+    },
+  );
+  it('offers only currently present unlocked people from the same selected recorded room', async () => {
+    await setup();
+    const raw = {
+      aggregate: {
+        state: {
+          stays: [
+            { member_id: 'one', state: 'present', placement: { centre_id: 'centre', room_id: 'room-a' } },
+            { member_id: 'two', state: 'present', placement: { centre_id: 'centre', room_id: 'room-b' } },
+            { member_id: 'locked', state: 'present', placement: { centre_id: 'centre', room_id: 'room-a' } },
+            { member_id: 'departed', state: 'departed', placement: null },
+          ],
+          transfers: [{ state: 'reserved', member_ids: ['locked'] }],
+        },
+      },
+    } as unknown as NCCurrent;
+    vi.spyOn(page.model, 'current').mockReturnValue(raw);
+    page.model.selected.set(['one']);
+    expect(page.eligible('one')).toBe(true);
+    expect(page.eligible('two')).toBe(false);
+    expect(page.eligible('locked')).toBe(false);
+    expect(page.eligible('departed')).toBe(false);
+    expect(page.eligible('never-recorded')).toBe(false);
+    page.model.selected.set([]);
+    expect(page.eligible('two')).toBe(true);
+  });
+  it('leaves both note choices unset until deliberate selection and never converts unknown into recorded text', async () => {
+    await setup();
+    expect(page.model.departure().reported_destination.status).toBeNull();
+    expect(page.model.departure().follow_up_note.status).toBeNull();
+    const set = vi.spyOn(page.model, 'setNote');
+    page.note('reported_destination', 'not_known_or_not_provided');
+    expect(set).toHaveBeenLastCalledWith('reported_destination', 'not_known_or_not_provided', '');
+    expect(page.model.departure().follow_up_note.status).toBeNull();
+  });
+  it('requires actual Manage evacuation for every page write even if model capability appears available', async () => {
+    await setup(false);
+    const save = vi.spyOn(page.model, 'save'),
+      attest = vi.spyOn(page.model, 'attest'),
+      checkout = vi.spyOn(page.model, 'checkout');
+    page.manualSource.set('Observed departure');
+    page.physicalDeparture.set(true);
+    page.finalReviewed.set(true);
+    await page.save();
+    await page.attest();
+    await page.checkout();
+    expect(page.canManage()).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    expect(attest).not.toHaveBeenCalled();
+    expect(checkout).not.toHaveBeenCalled();
+  });
+  it('invalidates physical attestation and final review when members or note text change', async () => {
+    await setup();
+    const toggle = vi.spyOn(page.model, 'toggleMember');
+    page.manualSource.set('Observed');
+    page.physicalDeparture.set(true);
+    page.finalReviewed.set(true);
+    page.chooseMember('selected-member', true);
+    expect(toggle).toHaveBeenCalledWith('selected-member', true);
+    expect(page.manualSource()).toBe('');
+    expect(page.physicalDeparture()).toBe(false);
+    expect(page.finalReviewed()).toBe(false);
+    page.physicalDeparture.set(true);
+    page.finalReviewed.set(true);
+    page.noteDetail('follow_up_note', 'Recorded follow-up');
+    expect(page.physicalDeparture()).toBe(false);
+    expect(page.finalReviewed()).toBe(false);
+  });
+  it('will not attest without a deliberate physical checkbox and nonblank manual source', async () => {
+    await setup();
+    vi.spyOn(page.model, 'canAttest').mockReturnValue(true);
+    const attest = vi.spyOn(page.model, 'attest').mockResolvedValue();
+    page.manualSource.set('  ');
+    page.physicalDeparture.set(true);
+    await page.attest();
+    expect(attest).not.toHaveBeenCalled();
+    page.manualSource.set('Actual observation');
+    page.physicalDeparture.set(false);
+    await page.attest();
+    expect(attest).not.toHaveBeenCalled();
+    page.physicalDeparture.set(true);
+    await page.attest();
+    expect(attest).toHaveBeenCalledExactlyOnceWith('Actual observation');
+  });
+  it('rejects expired confirmation despite final review and model operation availability', async () => {
+    await setup();
+    vi.spyOn(page.model, 'canCheckout').mockReturnValue(true);
+    vi.spyOn(page.model, 'confirmation').mockReturnValue({ token_id: 'token', expires_at: '2000-01-01T00:00:00Z' });
+    const checkout = vi.spyOn(page.model, 'checkout');
+    page.finalReviewed.set(true);
+    await page.checkout();
+    expect(page.confirmationLive()).toBe(false);
+    expect(checkout).not.toHaveBeenCalled();
+  });
+  it('revoked or viewed-as identity clears page observation instead of reusing prior staff attestation', async () => {
+    await setup();
+    page.manualSource.set('Previous actual staff observation');
+    page.physicalDeparture.set(true);
+    page.finalReviewed.set(true);
+    viewingAs.set('other-person');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.actual()).toBe(false);
+    expect(page.manualSource()).toBe('');
+    expect(page.physicalDeparture()).toBe(false);
+    expect(page.finalReviewed()).toBe(false);
+  });
+  it('Final-QA L-4: shows recorded centre and room names, never their IDs, and falls back without an ID', async () => {
+    const api = await setup();
+    const c = remainingCurrent(),
+      stay = c.aggregate.state.stays[0];
+    const place = stay.placement!;
+    api.options.mockResolvedValue({
+      source: {
+        centre_id: place.centre_id,
+        room_id: place.room_id,
+        centre_label: 'Sample centre A (test only)',
+        room_label: 'Sample room 1',
+        label_source: 'recorded_snapshot',
+        inventory_status: 'current',
+        readonly: true,
+      },
+    });
+    expect(page.placeLabel(place)).toBe('Recorded centre and room (names unavailable)');
+    page.model.current.set(c);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(page.placeLabel(place)).toBe('Recorded in Sample centre A (test only) / Sample room 1'));
+    expect(api.options).toHaveBeenCalledWith(c.aggregate.id, [stay.member_id]);
+    expect(page.centreName(place.centre_id)).toBe('Sample centre A (test only)');
+    expect(page.roomName(place.centre_id, place.room_id, 0)).toBe('Sample room 1');
+    expect(page.roomName(place.centre_id, 'other-room', 1)).toBe('Room 2 (name unavailable)');
+    page.model.current.set(structuredClone(c));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(api.options).toHaveBeenCalledTimes(1);
+  });
 });

@@ -6,13 +6,29 @@ import { sourceLine } from './balita-data';
 
 /** What the phone preview shows: the post as it is being written (BALITA-SPEC §5). */
 export interface PreviewPost {
-  kind: string; title: string; body: string; official: string; author: string; barangay: string;
-  category: string; photo: string | null; comments: boolean; when: string;
+  kind: string;
+  title: string;
+  body: string;
+  official: string;
+  author: string;
+  barangay: string;
+  category: string;
+  photo: string | null;
+  comments: boolean;
+  when: string;
   /** Every photo, in order (file ids); with more than one the app shows them as a grid. */
   gallery?: string[];
 }
 export interface EarlierPost {
-  id: string; kind: string; category: string; title: string; body: string; photo: string | null; date: string; likes?: number | null; comments?: number | null;
+  id: string;
+  kind: string;
+  category: string;
+  title: string;
+  body: string;
+  photo: string | null;
+  date: string;
+  likes?: number | null;
+  comments?: number | null;
   /** FE-41: every photo of that post, in order; with more than one the app's feed shows the grid. */
   gallery?: string[];
 }
@@ -167,7 +183,9 @@ export class BalitaPhone {
   /** The photos of the post being written; one or none shows as a single picture. */
   protected readonly gallery = computed(() => this.p().gallery ?? []);
   /** Rows on the right of the large photo (up to three). */
-  protected gridRows(g: readonly string[]) { return g.length === 2 ? 1 : Math.min(g.length - 1, 3); }
+  protected gridRows(g: readonly string[]) {
+    return g.length === 2 ? 1 : Math.min(g.length - 1, 3);
+  }
   readonly mode = input<PreviewMode>('feed');
   readonly p = input.required<PreviewPost>();
   readonly earlier = input<EarlierPost[]>([]);
@@ -180,8 +198,20 @@ export class BalitaPhone {
   });
   /** The opened post's "Source", worded as the app words it. */
   protected readonly source = computed(() => sourceLine(this.p().official, this.p().author));
-  protected readonly paras = computed(() => (this.p().body || '').split(/\n+/).filter((x) => x.trim()).slice(0, 4));
+  protected readonly paras = computed(() =>
+    (this.p().body || '')
+      .split(/\n+/)
+      .filter((x) => x.trim())
+      .slice(0, 4),
+  );
   /** Today's Manila date on the lock screen: "Wednesday, 11 November". */
-  protected readonly lockDate = computed(() => { const d = new Date(); const w = d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', weekday: 'long' }); return w + ', ' + d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', day: 'numeric', month: 'long' }); });
-  protected clip(t: string, n: number) { const s = t.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n).trimEnd() + '…' : s; }
+  protected readonly lockDate = computed(() => {
+    const d = new Date();
+    const w = d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', weekday: 'long' });
+    return w + ', ' + d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', day: 'numeric', month: 'long' });
+  });
+  protected clip(t: string, n: number) {
+    const s = t.replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n).trimEnd() + '…' : s;
+  }
 }

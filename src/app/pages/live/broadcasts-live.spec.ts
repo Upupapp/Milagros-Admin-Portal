@@ -8,11 +8,38 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
-import { Broadcast, BroadcastProgress, POLL_MAX, POLL_MIN, confirmText, isActive, manilaDateTime, manilaToIso, nextDelay, phaseOf, phoneText, progressText, reachedText } from './broadcasts-live';
+import {
+  Broadcast,
+  BroadcastProgress,
+  POLL_MAX,
+  POLL_MIN,
+  confirmText,
+  isActive,
+  manilaDateTime,
+  manilaToIso,
+  nextDelay,
+  phaseOf,
+  phoneText,
+  progressText,
+  reachedText,
+} from './broadcasts-live';
 
 describe('broadcast helpers', () => {
   const b = (o: Partial<Broadcast>) => ({ status: 'Scheduled', scheduled_at: '2026-10-04T12:00:00.000Z', ...o }) as Broadcast;
-  const pr = (o: Partial<BroadcastProgress>) => ({ status: 'sending', total: 0, sent: 0, skipped: 0, failed: 0, pending: 0, chunks_total: 0, chunks_done: 0, chunks_failed: 0, percent: 0, ...o }) as BroadcastProgress;
+  const pr = (o: Partial<BroadcastProgress>) =>
+    ({
+      status: 'sending',
+      total: 0,
+      sent: 0,
+      skipped: 0,
+      failed: 0,
+      pending: 0,
+      chunks_total: 0,
+      chunks_done: 0,
+      chunks_failed: 0,
+      percent: 0,
+      ...o,
+    }) as BroadcastProgress;
   const before = Date.parse('2026-10-04T11:59:00Z');
   const after = Date.parse('2026-10-04T12:00:01Z');
   it('without progress (older replies), shows a Scheduled broadcast past its time as Sending', () => {
@@ -56,19 +83,30 @@ describe('broadcast helpers', () => {
   it('says per channel who gets it, and never that opted-out residents still see a Balita or Events notice', () => {
     for (const cat of ['balita', 'events']) {
       const s = confirmText(cat, 'Fiesta', 'Brgy. Tawad', ' now');
-      expect(s).toContain('goes now only to residents in Brgy. Tawad who turned on ' + (cat === 'balita' ? 'Balita' : 'Events') + ' notices in the app.');
+      expect(s).toContain(
+        'goes now only to residents in Brgy. Tawad who turned on ' + (cat === 'balita' ? 'Balita' : 'Events') + ' notices in the app.',
+      );
       expect(s).toContain('Everyone else is skipped: it does not appear in their app inbox and their phone is not alerted.');
       expect(s).not.toMatch(/still (see|get)/);
     }
     const a = confirmText('advisories', 'Water interruption', 'the whole LGU', ' on 5 Oct 2026, 8:00 AM');
-    expect(a).toBe('"Water interruption" goes on 5 Oct 2026, 8:00 AM to the app inbox of every resident with an app account in the whole LGU. Residents who turned off General advisories in the app still get it in their inbox, but their phone is not alerted.');
+    expect(a).toBe(
+      '"Water interruption" goes on 5 Oct 2026, 8:00 AM to the app inbox of every resident with an app account in the whole LGU. Residents who turned off General advisories in the app still get it in their inbox, but their phone is not alerted.',
+    );
   });
   it('writes Reached from the server progress: reached, skipped for the opt-in channel, failed', () => {
-    const sent = (o: Partial<Broadcast>, p: Partial<BroadcastProgress>) => b({ status: 'Sent', recipients: p.sent ?? 0, delivery: {}, progress: pr({ status: 'done', ...p }), ...o });
-    expect(reachedText(sent({ category: 'balita' }, { total: 11, sent: 1, skipped: 10 }))).toBe('1 resident reached · 10 skipped (Balita notices off)');
-    expect(reachedText(sent({ category: 'events' }, { total: 11, sent: 0, skipped: 11 }))).toBe('0 residents reached · 11 skipped (Events notices off)');
+    const sent = (o: Partial<Broadcast>, p: Partial<BroadcastProgress>) =>
+      b({ status: 'Sent', recipients: p.sent ?? 0, delivery: {}, progress: pr({ status: 'done', ...p }), ...o });
+    expect(reachedText(sent({ category: 'balita' }, { total: 11, sent: 1, skipped: 10 }))).toBe(
+      '1 resident reached · 10 skipped (Balita notices off)',
+    );
+    expect(reachedText(sent({ category: 'events' }, { total: 11, sent: 0, skipped: 11 }))).toBe(
+      '0 residents reached · 11 skipped (Events notices off)',
+    );
     expect(reachedText(sent({ category: 'advisories' }, { total: 11, sent: 11 }))).toBe('11 residents reached');
-    expect(reachedText(sent({ category: 'advisories' }, { total: 12, sent: 9, skipped: 1, failed: 2 }))).toBe('9 residents reached · 1 skipped (opted out) · 2 failed');
+    expect(reachedText(sent({ category: 'advisories' }, { total: 12, sent: 9, skipped: 1, failed: 2 }))).toBe(
+      '9 residents reached · 1 skipped (opted out) · 2 failed',
+    );
     // An older reply without progress still says how many were reached.
     expect(reachedText(b({ status: 'Sent', category: 'balita', recipients: 4, delivery: {} }))).toBe('4 residents reached');
     expect(phoneText({ sent: 3, no_device: 3, muted: 2, failed: 0 })).toBe('3 sent to a phone, 3 have no phone, 2 phone alert turned off');
@@ -103,16 +141,23 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
    * The page polls every 2 s or more. These tests run its timers on a fake clock that also moves with real time (so
    * `until` keeps working), and jump the clock a poll at a time instead of waiting seconds for it.
    */
-  const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
+  const fakeClock = () =>
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
   async function open(url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
     const settle = async (ready: () => boolean, ms?: number) => until(ready, () => harness.detectChanges(), ms);
     /** Waits for a condition, moving the fake clock one shortest poll interval at a time. */
-    const poll = async (ready: () => boolean) => until(ready, () => { vi.advanceTimersByTime(POLL_MIN); harness.detectChanges(); });
+    const poll = async (ready: () => boolean) =>
+      until(ready, () => {
+        vi.advanceTimersByTime(POLL_MIN);
+        harness.detectChanges();
+      });
     const text = () => body.textContent!.replace(/\s+/g, ' ');
     const click = (label: string, sel = 'button') => {
       const b = Array.from(body.querySelectorAll<HTMLElement>(sel)).find((x) => x.textContent!.trim() === label);
@@ -121,7 +166,9 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
       harness.detectChanges();
     };
     const type = (label: string, v: string) => {
-      const el = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.includes(label))!.querySelector<HTMLInputElement>('input, textarea')!;
+      const el = Array.from(body.querySelectorAll('label'))
+        .find((l) => l.textContent!.includes(label))!
+        .querySelector<HTMLInputElement>('input, textarea')!;
       el.value = v;
       el.dispatchEvent(new Event('input'));
       harness.detectChanges();
@@ -129,8 +176,24 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     return { body, settle, poll, text, click, type };
   }
   const gets = () => api.calls.filter((c) => c.path === '/staff/broadcasts' && c.method === 'GET').length;
-  const oneGets = (id?: string) => api.calls.filter((c) => c.method === 'GET' && (id ? c.path === '/staff/broadcasts/' + id : /^\/staff\/broadcasts\/[^/]+$/.test(c.path))).length;
-  const row = (o: Record<string, unknown>) => ({ title: 'Notice', body: 'Text.', category: 'advisories', level: 'info', audience_barangays: [], audience: 'Whole LGU', status: 'Scheduled', sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: '2026-10-04T00:00:00.000Z', delivery: {}, ...o });
+  const oneGets = (id?: string) =>
+    api.calls.filter((c) => c.method === 'GET' && (id ? c.path === '/staff/broadcasts/' + id : /^\/staff\/broadcasts\/[^/]+$/.test(c.path)))
+      .length;
+  const row = (o: Record<string, unknown>) => ({
+    title: 'Notice',
+    body: 'Text.',
+    category: 'advisories',
+    level: 'info',
+    audience_barangays: [],
+    audience: 'Whole LGU',
+    status: 'Scheduled',
+    sent_at: null,
+    recipients: 0,
+    created_by: 'Super Admin',
+    created_at: '2026-10-04T00:00:00.000Z',
+    delivery: {},
+    ...o,
+  });
 
   it('sends after the confirm, polls while it is sending, and stops once it is Sent', async () => {
     fakeClock();
@@ -142,7 +205,13 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(api.calls.some((c) => c.path === '/staff/broadcasts' && c.method === 'POST')).toBe(false);
     click('Send now', '[role=alertdialog] button');
     await settle(() => text().includes('Sending. The list shows'));
-    expect(api.calls.find((c) => c.path === '/staff/broadcasts' && c.method === 'POST')!.body).toEqual({ title: 'Water interruption', body: 'No water in Tawad from 1 to 5 PM.', category: 'advisories', level: 'info', audience_barangays: [] });
+    expect(api.calls.find((c) => c.path === '/staff/broadcasts' && c.method === 'POST')!.body).toEqual({
+      title: 'Water interruption',
+      body: 'No water in Tawad from 1 to 5 PM.',
+      category: 'advisories',
+      level: 'info',
+      audience_barangays: [],
+    });
     expect(body.querySelector('td .pill')!.textContent!.trim()).toBe('Sending');
     expect(text()).toContain('Waiting to start'); // from the create reply, without reading the list again
     expect(gets()).toBe(1);
@@ -163,7 +232,15 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     const past = new Date(Date.now() - 60_000).toISOString();
     fa.broadcasts.push(
       row({ id: 'bc-go', title: 'Going out now', scheduled_at: past }),
-      row({ id: 'bc-done', title: 'Already sent', status: 'Sent', scheduled_at: past, sent_at: past, recipients: 4, delivery: { sent: 4 } }),
+      row({
+        id: 'bc-done',
+        title: 'Already sent',
+        status: 'Sent',
+        scheduled_at: past,
+        sent_at: past,
+        recipients: 4,
+        delivery: { sent: 4 },
+      }),
       row({ id: 'bc-later', title: 'Next year', scheduled_at: '2099-01-01T00:00:00.000Z' }),
     );
     fakeClock();
@@ -185,17 +262,37 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     let dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
     expect(dialog).toContain('goes now to the app inbox of every resident with an app account in the whole LGU.');
     click('Cancel', '[role=alertdialog] button');
-    const select = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.includes('Shown under'))!.querySelector('select')!;
-    select.value = 'balita'; select.dispatchEvent(new Event('change'));
+    const select = Array.from(body.querySelectorAll('label'))
+      .find((l) => l.textContent!.includes('Shown under'))!
+      .querySelector('select')!;
+    select.value = 'balita';
+    select.dispatchEvent(new Event('change'));
     click('Send broadcast');
     dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
-    expect(dialog).toContain('goes now only to residents in the whole LGU who turned on Balita notices in the app. Everyone else is skipped');
+    expect(dialog).toContain(
+      'goes now only to residents in the whole LGU who turned on Balita notices in the app. Everyone else is skipped',
+    );
     expect(dialog).not.toContain('still see it in their app inbox');
     expect(text()).toContain('Only residents who turned on Balita notices in the app get this.');
   });
 
   it('cancels a scheduled broadcast only after the red confirm', async () => {
-    fa.broadcasts.push({ id: 'bc-s', title: 'Town fiesta', body: 'Parade at 8 AM.', category: 'events', level: 'info', audience_barangays: ['Tawad'], audience: 'Tawad', status: 'Scheduled', scheduled_at: '2099-01-01T00:00:00.000Z', sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: '2026-10-04T00:00:00.000Z', delivery: {} });
+    fa.broadcasts.push({
+      id: 'bc-s',
+      title: 'Town fiesta',
+      body: 'Parade at 8 AM.',
+      category: 'events',
+      level: 'info',
+      audience_barangays: ['Tawad'],
+      audience: 'Tawad',
+      status: 'Scheduled',
+      scheduled_at: '2099-01-01T00:00:00.000Z',
+      sent_at: null,
+      recipients: 0,
+      created_by: 'Super Admin',
+      created_at: '2026-10-04T00:00:00.000Z',
+      delivery: {},
+    });
     const { body, settle, text, click } = await open('/notifications/broadcasts');
     await settle(() => text().includes('Town fiesta'));
     expect(text()).toContain('Not sent yet');
@@ -207,7 +304,18 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
   });
 
   it('pages the delivery log ten rows at a time, and asks for more only from the last page (QA-03 M6)', async () => {
-    const row = (i: number) => ({ id: 'd' + i, at: '2026-11-17T0' + (i % 10) + ':00:00Z', status: 'sent', transport: 'push', provider: 'mock', error: null, kind: 'broadcast', title: 'Sample notice ' + i, barangay: 'Tawad', broadcast_id: null });
+    const row = (i: number) => ({
+      id: 'd' + i,
+      at: '2026-11-17T0' + (i % 10) + ':00:00Z',
+      status: 'sent',
+      transport: 'push',
+      provider: 'mock',
+      error: null,
+      kind: 'broadcast',
+      title: 'Sample notice ' + i,
+      barangay: 'Tawad',
+      broadcast_id: null,
+    });
     api.on((c) => {
       if (c.path !== '/staff/delivery-log') return undefined;
       const limit = Number(new URLSearchParams(c.search).get('limit') ?? 100);
@@ -235,7 +343,9 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     await settle(() => text().includes('Water interruption'));
     expect(text()).toContain('Showing one broadcast.');
     expect(text()).not.toContain('Released');
-    expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('broadcast_id')).toBe('bc-old');
+    expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('broadcast_id')).toBe(
+      'bc-old',
+    );
     click('Show all notifications', 'a');
     await settle(() => text().includes('Released'));
     click('No phone · 1');

@@ -9,10 +9,13 @@ import { Icon, toneOf } from '../core/ui';
 const fmt = (n: number) => n.toLocaleString('en-PH');
 /** Sample activity derived from a barangay's population, so the layout has plausible numbers. */
 const sample = (pop: number) => ({
-  residents: Math.round(pop * 0.18), verif: Math.round(pop * 0.004) + 1, dokyu: Math.round(pop * 0.006) + 1,
-  tulong: Math.round(pop * 0.003), release: Math.round(pop * 0.002), incidents: pop > 3500 ? 1 : 0,
+  residents: Math.round(pop * 0.18),
+  verif: Math.round(pop * 0.004) + 1,
+  dokyu: Math.round(pop * 0.006) + 1,
+  tulong: Math.round(pop * 0.003),
+  release: Math.round(pop * 0.002),
+  incidents: pop > 3500 ? 1 : 0,
 });
-
 
 @Component({
   selector: 'app-dashboard',
@@ -210,7 +213,15 @@ export class Dashboard {
   });
   private readonly totals = computed(() => {
     const sum = (k: keyof ReturnType<typeof sample>) => this.inScope().reduce((t, b) => t + b.s[k], 0);
-    return { pop: this.inScope().reduce((t, b) => t + b.population, 0), residents: sum('residents'), verif: sum('verif'), dokyu: sum('dokyu'), tulong: sum('tulong'), release: sum('release'), incidents: sum('incidents') };
+    return {
+      pop: this.inScope().reduce((t, b) => t + b.population, 0),
+      residents: sum('residents'),
+      verif: sum('verif'),
+      dokyu: sum('dokyu'),
+      tulong: sum('tulong'),
+      release: sum('release'),
+      incidents: sum('incidents'),
+    };
   });
 
   protected readonly title = computed(() => {
@@ -218,9 +229,18 @@ export class Dashboard {
     if (names.length === BARANGAYS.length) return 'Whole LGU';
     return names.length === 1 ? 'Barangay ' + names[0] : names.length + ' barangays';
   });
-  protected readonly subtitle = computed(() => this.inScope().length + (this.inScope().length === 1 ? ' barangay · ' : ' barangays · ') + fmt(this.totals().pop) + ' people (PSA 2020)');
+  protected readonly subtitle = computed(
+    () =>
+      this.inScope().length +
+      (this.inScope().length === 1 ? ' barangay · ' : ' barangays · ') +
+      fmt(this.totals().pop) +
+      ' people (PSA 2020)',
+  );
   protected readonly share = computed(() => (this.totals().pop ? Math.round((this.totals().residents / this.totals().pop) * 100) : 0));
-  protected readonly ring = computed(() => { const c = 2 * Math.PI * 18; return ((this.share() / 100) * c).toFixed(1) + ' ' + c.toFixed(1); });
+  protected readonly ring = computed(() => {
+    const c = 2 * Math.PI * 18;
+    return ((this.share() / 100) * c).toFixed(1) + ' ' + c.toFixed(1);
+  });
 
   /** Quick actions, limited to the tabs this person can open. */
   protected readonly actions = computed(() => {
@@ -236,33 +256,100 @@ export class Dashboard {
   protected readonly kpis = computed(() => {
     const t = this.totals();
     return [
-      { label: 'Residents on the app', value: fmt(t.residents), note: this.share() + '% of ' + fmt(t.pop) + ' people', icon: 'users', tone: 'blue', link: this.link('residents', 'resident-registry'), where: 'the resident registry' },
-      { label: 'Awaiting verification', value: fmt(t.verif), note: 'Oldest waiting 2 days', icon: 'check', tone: 'gold', link: this.link('residents', 'verification-queue'), where: 'the verification queue' },
-      { label: 'Open Dokyu requests', value: fmt(t.dokyu), note: 'Live Birth and Death Certificate copies', icon: 'doc', tone: 'blue', link: this.link('dokyu', 'request-queue'), where: 'the Dokyu request queue' },
-      { label: 'Open Tulong applications', value: fmt(t.tulong), note: 'All assistance programs', icon: 'heart', tone: 'blue', link: this.link('tulong', 'applications'), where: 'Tulong applications' },
-      { label: 'Mark to Release', value: fmt(t.release), note: 'Waiting for pickup', icon: 'box', tone: 'green', link: this.link('dokyu', 'release-and-pickup'), where: 'release and pickup' },
-      { label: 'Open incident reports', value: fmt(t.incidents), note: t.incidents ? 'Needs MDRRMO' : 'None open', icon: 'alert', tone: t.incidents ? 'rose' : 'slate', link: this.link('sakuna', 'incident-reports'), where: 'incident reports' },
+      {
+        label: 'Residents on the app',
+        value: fmt(t.residents),
+        note: this.share() + '% of ' + fmt(t.pop) + ' people',
+        icon: 'users',
+        tone: 'blue',
+        link: this.link('residents', 'resident-registry'),
+        where: 'the resident registry',
+      },
+      {
+        label: 'Awaiting verification',
+        value: fmt(t.verif),
+        note: 'Oldest waiting 2 days',
+        icon: 'check',
+        tone: 'gold',
+        link: this.link('residents', 'verification-queue'),
+        where: 'the verification queue',
+      },
+      {
+        label: 'Open Dokyu requests',
+        value: fmt(t.dokyu),
+        note: 'Live Birth and Death Certificate copies',
+        icon: 'doc',
+        tone: 'blue',
+        link: this.link('dokyu', 'request-queue'),
+        where: 'the Dokyu request queue',
+      },
+      {
+        label: 'Open Tulong applications',
+        value: fmt(t.tulong),
+        note: 'All assistance programs',
+        icon: 'heart',
+        tone: 'blue',
+        link: this.link('tulong', 'applications'),
+        where: 'Tulong applications',
+      },
+      {
+        label: 'Mark to Release',
+        value: fmt(t.release),
+        note: 'Waiting for pickup',
+        icon: 'box',
+        tone: 'green',
+        link: this.link('dokyu', 'release-and-pickup'),
+        where: 'release and pickup',
+      },
+      {
+        label: 'Open incident reports',
+        value: fmt(t.incidents),
+        note: t.incidents ? 'Needs MDRRMO' : 'None open',
+        icon: 'alert',
+        tone: t.incidents ? 'rose' : 'slate',
+        link: this.link('sakuna', 'incident-reports'),
+        where: 'incident reports',
+      },
     ];
   });
 
   /** The five records waiting longest, from the live queues, each linking to its record. */
   protected readonly queue = computed(() => {
     const icon: Record<string, string> = { residents: 'users', dokyu: 'doc', tulong: 'heart', sakuna: 'alert' };
-    return this.work().slice(0, 5).map((r) => ({ ...r, icon: icon[r.tab] ?? 'doc' }));
+    return this.work()
+      .slice(0, 5)
+      .map((r) => ({ ...r, icon: icon[r.tab] ?? 'doc' }));
   });
 
   protected readonly pipeline = computed(() => {
     const base = this.totals().dokyu + this.totals().tulong;
-    const stages: [string, number, string][] = [['Submitted', 0.22, '#8AB0FF'], ['Under Verification', 0.34, '#2F62F5'], ['Under Review', 0.12, '#B48414'], ['Approved', 0.1, '#1836A8'], ['Mark to Release', 0.14, '#047857'], ['Released this week', 0.3, '#047857']];
+    const stages: [string, number, string][] = [
+      ['Submitted', 0.22, '#8AB0FF'],
+      ['Under Verification', 0.34, '#2F62F5'],
+      ['Under Review', 0.12, '#B48414'],
+      ['Approved', 0.1, '#1836A8'],
+      ['Mark to Release', 0.14, '#047857'],
+      ['Released this week', 0.3, '#047857'],
+    ];
     const values = stages.map(([, f]) => Math.round(base * f));
     const max = Math.max(1, ...values);
     const queue = this.link('dokyu', 'request-queue');
     const pickup = this.link('dokyu', 'release-and-pickup');
     return stages.map(([label, , color], i) => ({
-      label, color, value: fmt(values[i]), pct: Math.round((values[i] / max) * 100),
+      label,
+      color,
+      value: fmt(values[i]),
+      pct: Math.round((values[i] / max) * 100),
       // The Dokyu queue's first status is Pending Review; approved work waits under Tulong applications.
       link: label === 'Released this week' ? pickup : label === 'Approved' ? (this.link('tulong', 'applications') ?? queue) : queue,
-      params: label === 'Released this week' ? { status: 'Released' } : label === 'Submitted' ? { status: 'Pending Review' } : label === 'Approved' && !this.link('tulong', 'applications') ? {} : { status: label },
+      params:
+        label === 'Released this week'
+          ? { status: 'Released' }
+          : label === 'Submitted'
+            ? { status: 'Pending Review' }
+            : label === 'Approved' && !this.link('tulong', 'applications')
+              ? {}
+              : { status: label },
     }));
   });
 
@@ -271,28 +358,60 @@ export class Dashboard {
     const dk = w.map((x, i) => this.totals().dokyu * x * (1 + (i % 2 ? 0.08 : -0.05)));
     const tl = w.map((x, i) => this.totals().tulong * x * (1 + (i % 3 ? -0.06 : 0.12)));
     const top = Math.max(1, ...dk, ...tl) * 1.15;
-    const line = (arr: number[]) => arr.map((v, i) => (i ? 'L' : 'M') + (50 + i * 100) + ' ' + (170 - (v / top) * 160).toFixed(1)).join(' ');
+    const line = (arr: number[]) =>
+      arr.map((v, i) => (i ? 'L' : 'M') + (50 + i * 100) + ' ' + (170 - (v / top) * 160).toFixed(1)).join(' ');
     return { dokyu: line(dk), tulong: line(tl), area: line(dk) + ' L650 180 L50 180 Z' };
   });
 
-  private readonly parts = computed<[string, number, string][]>(() => [['Dokyu', this.totals().dokyu, '#347800'], ['Tulong', this.totals().tulong, '#B48414'], ['Verification', this.totals().verif, '#A1C879']]);
+  private readonly parts = computed<[string, number, string][]>(() => [
+    ['Dokyu', this.totals().dokyu, '#347800'],
+    ['Tulong', this.totals().tulong, '#B48414'],
+    ['Verification', this.totals().verif, '#A1C879'],
+  ]);
   protected readonly mix = computed(() => {
     const c = 2 * Math.PI * 44;
-    const whole = Math.max(1, this.parts().reduce((t, p) => t + p[1], 0));
+    const whole = Math.max(
+      1,
+      this.parts().reduce((t, p) => t + p[1], 0),
+    );
     let acc = 0;
     return this.parts().map(([label, v, color]) => {
       const len = (v / whole) * c;
-      const to: Record<string, string[] | null> = { Dokyu: this.link('dokyu', 'request-queue'), Tulong: this.link('tulong', 'applications'), Verification: this.link('residents', 'verification-queue') };
-      const m = { label, color, link: to[label], value: fmt(v), dash: len.toFixed(1) + ' ' + (c - len).toFixed(1), offset: (-acc).toFixed(1) };
+      const to: Record<string, string[] | null> = {
+        Dokyu: this.link('dokyu', 'request-queue'),
+        Tulong: this.link('tulong', 'applications'),
+        Verification: this.link('residents', 'verification-queue'),
+      };
+      const m = {
+        label,
+        color,
+        link: to[label],
+        value: fmt(v),
+        dash: len.toFixed(1) + ' ' + (c - len).toFixed(1),
+        offset: (-acc).toFixed(1),
+      };
       acc += len;
       return m;
     });
   });
-  protected readonly mixLabel = computed(() => 'Open work: ' + this.parts().map((p) => p[0] + ' ' + p[1]).join(', '));
+  protected readonly mixLabel = computed(
+    () =>
+      'Open work: ' +
+      this.parts()
+        .map((p) => p[0] + ' ' + p[1])
+        .join(', '),
+  );
 
   protected readonly rows = computed(() => {
     const max = Math.max(...BARANGAYS.map((b) => b.population));
-    return this.inScope().map((b) => ({ name: b.name, pop: fmt(b.population), pct: Math.round((b.population / max) * 100), residents: fmt(b.s.residents), verif: fmt(b.s.verif), open: fmt(b.s.dokyu + b.s.tulong) }));
+    return this.inScope().map((b) => ({
+      name: b.name,
+      pop: fmt(b.population),
+      pct: Math.round((b.population / max) * 100),
+      residents: fmt(b.s.residents),
+      verif: fmt(b.s.verif),
+      open: fmt(b.s.dokyu + b.s.tulong),
+    }));
   });
 
   protected tone = toneOf;

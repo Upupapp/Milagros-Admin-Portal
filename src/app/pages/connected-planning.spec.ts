@@ -4,12 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { ConnectedPlanning } from './connected-planning';
-import {
-  EvacuationPlanningApi,
-  PlanningDetail,
-  PlanningResult,
-  PlanningContext,
-} from '../core/evacuation-planning-api';
+import { EvacuationPlanningApi, PlanningDetail, PlanningResult, PlanningContext } from '../core/evacuation-planning-api';
 import { CentreConfigurationApi } from '../core/centre-configuration-api';
 import { AccessService } from '../core/access';
 import { ApiError } from '../core/api-client';
@@ -57,24 +52,18 @@ describe('connected planning privacy and pure comparison', () => {
     }) as unknown as PlanningResult;
   beforeEach(() => {
     api = {
-      context: vi
-        .fn()
-        .mockResolvedValue({
-          user_id: 'actual',
-          person_id: 'person',
-          actions: ['View', 'View planning private', 'Compare evacuation plans'],
-          max_selected: 31,
-        } as PlanningContext),
-      offices: vi
-        .fn()
-        .mockResolvedValue({ items: [{ id: 'office', name: 'Assigned' }], next_cursor: null }),
-      sources: vi
-        .fn()
-        .mockResolvedValue({
-          private_fields: 'included',
-          items: [{ id: 'source', label: 'NEW SYNTHETIC' }],
-          next_cursor: null,
-        }),
+      context: vi.fn().mockResolvedValue({
+        user_id: 'actual',
+        person_id: 'person',
+        actions: ['View', 'View planning private', 'Compare evacuation plans'],
+        max_selected: 31,
+      } as PlanningContext),
+      offices: vi.fn().mockResolvedValue({ items: [{ id: 'office', name: 'Assigned' }], next_cursor: null }),
+      sources: vi.fn().mockResolvedValue({
+        private_fields: 'included',
+        items: [{ id: 'source', label: 'NEW SYNTHETIC' }],
+        next_cursor: null,
+      }),
       detail: vi.fn().mockResolvedValue(source()),
       compare: vi.fn().mockImplementation(() => Promise.resolve(result())),
     };
@@ -117,9 +106,7 @@ describe('connected planning privacy and pure comparison', () => {
     const f = TestBed.createComponent(ConnectedPlanning);
     f.detectChanges();
     expect(api.context).not.toHaveBeenCalled();
-    expect(f.nativeElement.textContent).toContain(
-      'Sample planning only — no real operations',
-    );
+    expect(f.nativeElement.textContent).toContain('Sample planning only — no real operations');
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(3);
   });
   it('sends only canonical mapping, intent, family/source and expected hash; no counts/actor/UUID', async () => {

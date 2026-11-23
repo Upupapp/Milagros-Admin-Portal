@@ -78,7 +78,9 @@ const PAGE = 50;
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
+  styles:
+    LIST_STYLES +
+    `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
     .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }`,
 })
 export class LivePayments {
@@ -115,13 +117,20 @@ export class LivePayments {
     return !!me && can(me, 'payments', 'Transactions', 'Refund');
   });
   protected readonly total = computed(() => {
-    const c = this.items().filter((p) => p.status === 'paid').reduce((n, p) => n + p.amount_centavos - p.refunded_centavos, 0);
+    const c = this.items()
+      .filter((p) => p.status === 'paid')
+      .reduce((n, p) => n + p.amount_centavos - p.refunded_centavos, 0);
     return c ? peso(c) : '';
   });
 
   constructor() {
     // The row carries the item; the catalogue names it as residents see it. Without the catalogue the item stays.
-    Promise.resolve().then(() => this.api.catalogue()).then((c) => this.names.set(new Map([...c.dokyu, ...c.tulong].map((x) => [x.item, x.name]))), () => undefined);
+    Promise.resolve()
+      .then(() => this.api.catalogue())
+      .then(
+        (c) => this.names.set(new Map([...c.dokyu, ...c.tulong].map((x) => [x.item, x.name]))),
+        () => undefined,
+      );
     effect(() => {
       this.status();
       this.method();
@@ -138,7 +147,13 @@ export class LivePayments {
     this.error.set('');
     this.noAccess.set('');
     try {
-      const r = await this.api.payments({ status: this.status() === 'All' ? undefined : this.status(), method: this.method() === 'All' ? undefined : this.method(), barangay: this.scope() || undefined, limit: PAGE, cursor: cursor ?? undefined });
+      const r = await this.api.payments({
+        status: this.status() === 'All' ? undefined : this.status(),
+        method: this.method() === 'All' ? undefined : this.method(),
+        barangay: this.scope() || undefined,
+        limit: PAGE,
+        cursor: cursor ?? undefined,
+      });
       this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
       this.count.set(typeof r.total === 'number' ? r.total : null);
       this.next.set(r.next_cursor ?? null);
@@ -165,7 +180,12 @@ export class LivePayments {
   protected readonly levelRefused = signal<ReadonlySet<string>>(new Set());
   protected canMark(p: Payment) {
     const me = this.access.current();
-    return !!me && !this.cashierRefused() && !this.levelRefused().has(p.id) && canRecordPayment(me, { handledBy: p.handled_by ?? null, barangay: p.barangay });
+    return (
+      !!me &&
+      !this.cashierRefused() &&
+      !this.levelRefused().has(p.id) &&
+      canRecordPayment(me, { handledBy: p.handled_by ?? null, barangay: p.barangay })
+    );
   }
   /** Who takes a counter payment the person cannot record. */
   protected whoRecords(p: Payment) {
@@ -204,7 +224,13 @@ export class LivePayments {
    */
   protected canRefundRow(p: Payment) {
     const me = this.access.current();
-    return this.canRefund() && !!me && !this.cashierRefused() && !this.levelRefused().has(p.id) && canRecordPayment(me, { handledBy: p.handled_by ?? null, barangay: p.barangay });
+    return (
+      this.canRefund() &&
+      !!me &&
+      !this.cashierRefused() &&
+      !this.levelRefused().has(p.id) &&
+      canRecordPayment(me, { handledBy: p.handled_by ?? null, barangay: p.barangay })
+    );
   }
   protected refund(p: Payment) {
     this.pendingId = p.id;
@@ -228,17 +254,27 @@ export class LivePayments {
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
       if (e instanceof ApiError && e.code === 'WRONG_LEVEL') {
         if (this.pendingId) this.levelRefused.update((s) => new Set([...s, this.pendingId!]));
-        this.problem.set(this.pendingAction === 'refund'
-          ? "This fee was paid at the municipal Treasurer's Office, so it cannot be refunded at the barangay."
-          : "This fee is paid at the municipal Treasurer's Office, so it cannot be recorded at the barangay.");
+        this.problem.set(
+          this.pendingAction === 'refund'
+            ? "This fee was paid at the municipal Treasurer's Office, so it cannot be refunded at the barangay."
+            : "This fee is paid at the municipal Treasurer's Office, so it cannot be recorded at the barangay.",
+        );
         return;
       }
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') {
-        this.problem.set(this.pendingAction === 'refund' ? "Only the Treasurer's office gives refunds. Ask a cashier to refund it." : "Only the Treasurer's office records payments. Ask a cashier to record it.");
+        this.problem.set(
+          this.pendingAction === 'refund'
+            ? "Only the Treasurer's office gives refunds. Ask a cashier to refund it."
+            : "Only the Treasurer's office records payments. Ask a cashier to record it.",
+        );
         return;
       }
       const said = describeError(e).replace(/([^.!?])$/, '$1.');
-      this.problem.set(isConflict(e) ? 'Someone else changed this payment. The list has been reloaded.' : said + (e instanceof ApiError && e.status === 409 ? ' The list has been reloaded.' : ''));
+      this.problem.set(
+        isConflict(e)
+          ? 'Someone else changed this payment. The list has been reloaded.'
+          : said + (e instanceof ApiError && e.status === 409 ? ' The list has been reloaded.' : ''),
+      );
       if (isConflict(e) || (e instanceof ApiError && e.status === 409)) await this.load();
     } finally {
       this.busy.set(false);

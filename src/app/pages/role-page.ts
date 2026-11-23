@@ -77,7 +77,9 @@ export class RolePage {
   /** Nobody gives a role to the Super Admin, or to themselves. */
   protected readonly people = computed(() => this.access.all().filter((p) => !p.superAdmin && p.id !== this.access.current().id));
   protected readonly chosen = computed(() => this.people().find((p) => p.id === this.person()));
-  protected readonly canApply = computed(() => can(this.access.current(), 'access', 'Permissions', 'Grant') && can(this.access.current(), 'access', 'Permissions', 'Revoke'));
+  protected readonly canApply = computed(
+    () => can(this.access.current(), 'access', 'Permissions', 'Grant') && can(this.access.current(), 'access', 'Permissions', 'Revoke'),
+  );
   protected readonly canOpenPermissions = computed(() => canOpenSub(this.access.current(), 'access', 'permissions'));
 
   protected apply() {

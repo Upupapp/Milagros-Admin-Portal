@@ -82,14 +82,19 @@ export class OverviewExport implements AfterViewInit {
   async download() {
     const f = this.format();
     this.done.set('');
-    if (!f) { this.problem.set('Choose PDF, Excel or Word.'); return; }
+    if (!f) {
+      this.problem.set('Choose PDF, Excel or Word.');
+      return;
+    }
     this.problem.set('');
     this.busy.set(EXPORT_FORMATS.find((x) => x.key === f)!.label);
     try {
       const q = await this.query()();
       delete q['compare'];
       const prepared = this.prepared().trim().slice(0, PREPARED_FOR_MAX);
-      const r = await this.api.download('/staff/overview-exports/' + this.section(), { query: { ...q, format: f, ...(prepared ? { prepared_for: prepared } : {}) } });
+      const r = await this.api.download('/staff/overview-exports/' + this.section(), {
+        query: { ...q, format: f, ...(prepared ? { prepared_for: prepared } : {}) },
+      });
       const name = fileNameOf(r.headers, exportFileName(this.section(), this.range().from, this.range().to, f));
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');

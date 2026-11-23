@@ -74,11 +74,9 @@ function viewer(hash = OWNER + '.' + NONCE) {
   };
   w.eval(js);
   // A BroadcastChannel delivers a structured clone made in the receiving page's realm: so are the bytes here.
-  const inPage = (m) =>
-    m.bytes ? { ...m, bytes: w.Uint8Array.from(new Uint8Array(m.bytes)).buffer } : m;
+  const inPage = (m) => (m.bytes ? { ...m, bytes: w.Uint8Array.from(new Uint8Array(m.bytes)).buffer } : m);
   const portal = (m) => {
-    for (const c of channels)
-      if (!c.closed && c.onmessage) c.onmessage({ data: inPage({ owner: OWNER, ...m }) });
+    for (const c of channels) if (!c.closed && c.onmessage) c.onmessage({ data: inPage({ owner: OWNER, ...m }) });
   };
   const doc = w.document;
   return {
@@ -106,14 +104,8 @@ const file = (mime, name = 'synthetic-original') => ({
 
 test('the page loads its script and styles as versioned files, with nothing inline', () => {
   const v = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
-  assert.match(
-    html,
-    new RegExp('<script src="original-viewer\\.js\\?v=' + v(js) + '" defer></script>'),
-  );
-  assert.match(
-    html,
-    new RegExp('<link rel="stylesheet" href="original-viewer\\.css\\?v=' + v(css) + '">'),
-  );
+  assert.match(html, new RegExp('<script src="original-viewer\\.js\\?v=' + v(js) + '" defer></script>'));
+  assert.match(html, new RegExp('<link rel="stylesheet" href="original-viewer\\.css\\?v=' + v(css) + '">'));
   assert.equal((html.match(/<script/g) || []).length, 1, 'one external script, no inline script');
   assert.doesNotMatch(html, /<style|\sstyle=|\son[a-z]+=/i, 'no inline style or handler');
 });
@@ -123,11 +115,7 @@ test('asks for its file, renders an image, and keeps the nonce out of the addres
   assert.equal(v.w.location.hash, '');
   assert.deepEqual(v.heard[0], { type: 'ready', owner: OWNER, nonce: NONCE });
   v.advance(2000);
-  assert.equal(
-    v.heard.filter((m) => m.type === 'ready').length,
-    3,
-    'asks again every second until answered',
-  );
+  assert.equal(v.heard.filter((m) => m.type === 'ready').length, 3, 'asks again every second until answered');
   v.portal(file('image/png', 'synthetic.png'));
   const img = v.content().querySelector('img');
   assert.equal(img.getAttribute('src'), 'blob:http://portal.test/0');
@@ -135,11 +123,7 @@ test('asks for its file, renders an image, and keeps the nonce out of the addres
   assert.equal(v.made[0].blob.type, 'image/png');
   assert.match(v.doc.title, /^synthetic\.png/);
   v.advance(5000);
-  assert.equal(
-    v.heard.filter((m) => m.type === 'ready').length,
-    3,
-    'stops asking once it has the file',
-  );
+  assert.equal(v.heard.filter((m) => m.type === 'ready').length, 3, 'stops asking once it has the file');
   v.portal(file('image/png', 'second.png'));
   assert.equal(v.content().children.length, 1, 'a second file for the same nonce is ignored');
 });
@@ -175,20 +159,17 @@ for (const [reason, words] of [
   ['signed-out', 'because you signed out'],
   ['access', 'because your access changed'],
 ]) {
-  test(
-    'on a revoke (' + reason + ') removes the file, revokes its URL, says why and tries to close',
-    () => {
-      const v = viewer();
-      v.portal(file('image/png'));
-      v.portal({ type: 'revoke', scope: reason === 'access' ? NONCE : 'all', reason });
-      assert.equal(v.content().children.length, 0);
-      assert.deepEqual(v.revoked, ['blob:http://portal.test/0']);
-      assert.match(v.status(), new RegExp(words));
-      assert.equal(v.ended(), true);
-      assert.equal(v.closes(), 1);
-      assert.equal(v.channels[0].closed, true);
-    },
-  );
+  test('on a revoke (' + reason + ') removes the file, revokes its URL, says why and tries to close', () => {
+    const v = viewer();
+    v.portal(file('image/png'));
+    v.portal({ type: 'revoke', scope: reason === 'access' ? NONCE : 'all', reason });
+    assert.equal(v.content().children.length, 0);
+    assert.deepEqual(v.revoked, ['blob:http://portal.test/0']);
+    assert.match(v.status(), new RegExp(words));
+    assert.equal(v.ended(), true);
+    assert.equal(v.closes(), 1);
+    assert.equal(v.channels[0].closed, true);
+  });
 }
 
 test('says the original is no longer available when the portal does not answer within 10 s', () => {
@@ -243,9 +224,6 @@ test('opens nothing without a well-formed owner and nonce', () => {
   for (const hash of ['', 'nope', OWNER, OWNER + '.' + 'B'.repeat(32)]) {
     const v = viewer(hash);
     assert.equal(v.channels.length, 0);
-    assert.equal(
-      v.status(),
-      'This original is no longer available. Open it again from the portal.',
-    );
+    assert.equal(v.status(), 'This original is no longer available. Open it again from the portal.');
   }
 });

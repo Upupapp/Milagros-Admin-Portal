@@ -55,9 +55,18 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
       max: REMARK_MAX,
       hint: 'You can change or clear this. Left empty, the resident sees only the new status.',
       suggestions: [
-        { name: 'Approved, wait for notice', text: 'Your {noun} for {program} is approved. We will tell you in the app when it is ready to claim.' },
-        { name: 'Requirements complete', text: 'We checked your requirements and they are complete. Your {noun} for {program} is approved.' },
-        { name: 'Keep the reference', text: 'Your {noun} {reference} is approved. Please keep this reference number for when you claim it.' },
+        {
+          name: 'Approved, wait for notice',
+          text: 'Your {noun} for {program} is approved. We will tell you in the app when it is ready to claim.',
+        },
+        {
+          name: 'Requirements complete',
+          text: 'We checked your requirements and they are complete. Your {noun} for {program} is approved.',
+        },
+        {
+          name: 'Keep the reference',
+          text: 'Your {noun} {reference} is approved. Please keep this reference number for when you claim it.',
+        },
       ],
     },
   },
@@ -82,8 +91,14 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
       max: REMARK_MAX,
       hint: 'Optional. Left empty, the resident reads: Submit a new {program} application.',
       suggestions: [
-        { name: 'Appeal or apply again', text: 'If you think this decision is wrong, you can appeal it once in the app within {days} days. You can also submit a new {program} application.' },
-        { name: 'Apply again with the document', text: 'Prepare a clear copy of [name the requirement], then submit a new {program} application.' },
+        {
+          name: 'Appeal or apply again',
+          text: 'If you think this decision is wrong, you can appeal it once in the app within {days} days. You can also submit a new {program} application.',
+        },
+        {
+          name: 'Apply again with the document',
+          text: 'Prepare a clear copy of [name the requirement], then submit a new {program} application.',
+        },
         { name: 'Apply when complete', text: 'Submit a new {program} application when you have all the requirements.' },
       ],
     },
@@ -101,7 +116,10 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
       suggestions: [
         { name: 'Hard to read', text: 'Please upload a clearer copy of your {requirement}. The current file is hard to read.' },
         { name: 'Expired', text: 'Your {requirement} has expired. Please upload a copy that is still valid.' },
-        { name: 'Name does not match', text: 'The name on your {requirement} does not match your application. Please upload the correct document.' },
+        {
+          name: 'Name does not match',
+          text: 'The name on your {requirement} does not match your application. Please upload the correct document.',
+        },
         { name: 'Could not verify', text: 'We could not verify your {requirement}. Please upload a clearer or updated copy.' },
       ],
     },
@@ -117,8 +135,14 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
       max: REMARK_MAX,
       hint: 'Required, at least 10 characters. The resident reads this.',
       suggestions: [
-        { name: 'Back to verification', text: 'We checked your appeal and the documents you sent. Your {noun} goes back to verification, and we will tell you the result in the app.' },
-        { name: 'Checked again', text: 'Your appeal is granted. We will check your {noun} for {program} again and tell you the result in the app.' },
+        {
+          name: 'Back to verification',
+          text: 'We checked your appeal and the documents you sent. Your {noun} goes back to verification, and we will tell you the result in the app.',
+        },
+        {
+          name: 'Checked again',
+          text: 'Your appeal is granted. We will check your {noun} for {program} again and tell you the result in the app.',
+        },
       ],
     },
   },
@@ -152,7 +176,13 @@ export interface DecisionContext {
 
 /** A template with the request's own words put in. `[…]` parts stay for the staff member. */
 export function fillRemark(template: string, c: DecisionContext): string {
-  const v: Record<string, string> = { program: c.program, reference: c.reference, noun: c.noun, requirement: c.requirement || '[name the requirement]', days: String(c.days) };
+  const v: Record<string, string> = {
+    program: c.program,
+    reference: c.reference,
+    noun: c.noun,
+    requirement: c.requirement || '[name the requirement]',
+    days: String(c.days),
+  };
   return template.replace(/\{(program|reference|noun|requirement|days)\}/g, (_, k: string) => v[k]);
 }
 

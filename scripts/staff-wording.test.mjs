@@ -11,12 +11,13 @@ const dir = 'src/app/pages/live';
 const pages = readdirSync(dir).filter((f) => f.endsWith('.html') && !f.startsWith('synthetic-'));
 
 /** Visible text of a template: no comments, tags, {{ bindings }} or @if/@for/@switch syntax. */
-export const visibleText = (html) => html
-  .replace(/<!--[\s\S]*?-->/g, ' ')
-  .replace(/\{\{[\s\S]*?\}\}/g, ' ')
-  .replace(/<[^>]*>/g, ' ')
-  .replace(/@(?:if|else if|for|switch|case|default|empty|else)\b[^{]*\{/g, ' ')
-  .replace(/[{}]/g, ' ');
+export const visibleText = (html) =>
+  html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/\{\{[\s\S]*?\}\}/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/@(?:if|else if|for|switch|case|default|empty|else)\b[^{]*\{/g, ' ')
+    .replace(/[{}]/g, ' ');
 
 const CODES = /\b(?:OE0\d|S0\d-[A-Z]+|(?:Q|BE|FE|MB|QA|INV)-\d+)\b/g;
 const WORDS = /\b(?:canonical|scoped|actor|allowlist|projection|denominator|noncommit|Test-stage)\b/gi;

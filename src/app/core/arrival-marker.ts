@@ -24,25 +24,12 @@ export interface ArrivalMarker {
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const roots: ArrivalCommandKind[] = ['draft_create', 'draft_edit', 'confirm', 'arrive'];
 function keys(o: unknown, wanted: string[]) {
-  return (
-    !!o &&
-    typeof o === 'object' &&
-    !Array.isArray(o) &&
-    Object.keys(o).sort().join(',') === [...wanted].sort().join(',')
-  );
+  return !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).sort().join(',') === [...wanted].sort().join(',');
 }
 export function parseRemoteArrivalMarker(raw: string): ArrivalMarker {
   const p = JSON.parse(raw) as ArrivalMarker;
   if (
-    !keys(p, [
-      'version',
-      'api',
-      'cohort_id',
-      'actor_user_id',
-      'acting_person_id',
-      'root',
-      'fences',
-    ]) ||
+    !keys(p, ['version', 'api', 'cohort_id', 'actor_user_id', 'acting_person_id', 'root', 'fences']) ||
     p.version !== 1 ||
     typeof p.api !== 'string' ||
     !/^https?:\/\/[^\s]+\/api\/v1$/.test(p.api) ||
@@ -127,8 +114,7 @@ export class ArrivalMarkerStore {
     try {
       const raw = this.storage.getItem(this.key);
       if (previous) {
-        if (raw === null || !sameMarker(parseRemoteArrivalMarker(raw), previous))
-          throw Error('RECOVERY_MARKER_CHANGED');
+        if (raw === null || !sameMarker(parseRemoteArrivalMarker(raw), previous)) throw Error('RECOVERY_MARKER_CHANGED');
       } else if (raw !== null) {
         parseRemoteArrivalMarker(raw);
         throw Error('EXISTING_MARKER_MUST_NOT_BE_REPLACED');
@@ -136,8 +122,7 @@ export class ArrivalMarkerStore {
       this.locked = structuredClone(next);
       this.storage.setItem(this.key, JSON.stringify(next));
       const saved = this.storage.getItem(this.key);
-      if (saved === null || !sameMarker(parseRemoteArrivalMarker(saved), next))
-        throw Error('MARKER_WRITE_READBACK_FAILED');
+      if (saved === null || !sameMarker(parseRemoteArrivalMarker(saved), next)) throw Error('MARKER_WRITE_READBACK_FAILED');
       return structuredClone(next);
     } catch (e) {
       this.fault = true;
@@ -148,8 +133,7 @@ export class ArrivalMarkerStore {
   clear(expected: ArrivalMarker) {
     try {
       const raw = this.storage.getItem(this.key);
-      if (raw === null || !sameMarker(parseRemoteArrivalMarker(raw), expected))
-        throw Error('RECOVERY_MARKER_CHANGED_BEFORE_ERASE');
+      if (raw === null || !sameMarker(parseRemoteArrivalMarker(raw), expected)) throw Error('RECOVERY_MARKER_CHANGED_BEFORE_ERASE');
       this.storage.removeItem(this.key);
       if (this.storage.getItem(this.key) !== null) throw Error('RECOVERY_MARKER_REMOVAL_FAILED');
       this.locked = null;

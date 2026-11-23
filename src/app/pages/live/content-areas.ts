@@ -109,15 +109,18 @@ export interface Area {
 
 export const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 export const orNot = (v: unknown, none = 'Not given') => s(v).trim() || none;
-const shown = (x: ContentItem) => ((x['draft'] ?? x['live'] ?? {}) as Record<string, unknown>);
-const live = (x: ContentItem) => ((x['live'] ?? {}) as Record<string, unknown>);
+const shown = (x: ContentItem) => (x['draft'] ?? x['live'] ?? {}) as Record<string, unknown>;
+const live = (x: ContentItem) => (x['live'] ?? {}) as Record<string, unknown>;
 export const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 export const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
 export const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
 /** The backend's advisory levels, in words. */
 const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
 const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
-const audienceOf = (x: ContentItem) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ') : 'the Whole LGU');
+const audienceOf = (x: ContentItem) =>
+  Array.isArray(x['audience_barangays']) && x['audience_barangays'].length
+    ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ')
+    : 'the Whole LGU';
 const nf = (n: unknown) => Number(n ?? 0).toLocaleString('en-PH');
 /** "Send a Warning to 1,234 residents in Brgy. Tawad?" from GET /staff/advisories/audience-count. */
 function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>): string {
@@ -143,7 +146,13 @@ const tabName = (v: unknown) => APP_TABS[s(v)] ?? cap(s(v));
  * (1 to 3); posters by tab (Home shows Park Naton at the top of the Mayor's welcome).
  */
 const BUILT_IN_BANNER: Record<string, string> = { '1': 'img/banner1.jpg', '2': 'img/banner2.jpg', '3': 'img/park.jpg' };
-const BUILT_IN_POSTER: Record<string, string> = { home: 'img/park.jpg', tulong: 'img/coast.jpg', balita: 'img/hero.jpg', events: 'img/pagdangan.jpg', dokyu: 'img/facade.jpg' };
+const BUILT_IN_POSTER: Record<string, string> = {
+  home: 'img/park.jpg',
+  tulong: 'img/coast.jpg',
+  balita: 'img/hero.jpg',
+  events: 'img/pagdangan.jpg',
+  dokyu: 'img/facade.jpg',
+};
 /** Plural of a list noun: advisory → advisories, centre → centres. */
 export const plural = (noun: string) => (/[^aeiou]y$/i.test(noun) ? noun.slice(0, -1) + 'ies' : noun + 's');
 
@@ -153,28 +162,76 @@ export function appStatus(x: ContentItem): string {
 }
 
 const publishing = (noun: string, need = 'Publish'): Action[] => [
-  { verb: 'publish', label: 'Publish', need, primary: () => true, when: (x) => x.status === 'Draft', done: `The ${noun} is published. Residents see it in the app now.` },
-  { verb: 'archive', label: 'Archive', need, when: (x) => x.status === 'Published', done: `The ${noun} is archived and no longer shown in the app.`, confirm: `Archive this ${noun}? Residents stop seeing it in the app. It stays on record here.` },
+  {
+    verb: 'publish',
+    label: 'Publish',
+    need,
+    primary: () => true,
+    when: (x) => x.status === 'Draft',
+    done: `The ${noun} is published. Residents see it in the app now.`,
+  },
+  {
+    verb: 'archive',
+    label: 'Archive',
+    need,
+    when: (x) => x.status === 'Published',
+    done: `The ${noun} is archived and no longer shown in the app.`,
+    confirm: `Archive this ${noun}? Residents stop seeing it in the app. It stays on record here.`,
+  },
 ];
 
 const appContent = (noun: string, withHide: boolean): Action[] => [
-  { verb: 'publish', label: 'Publish', need: 'Publish', primary: (x) => !!x['has_unpublished'] || x.status === 'Draft', when: (x) => x.status === 'Draft' || x.status === 'Hidden' || !!x['has_unpublished'], done: `The ${noun} is live in the app.` },
   {
-    verb: 'discard', label: 'Discard changes', need: 'Publish', danger: true, when: (x) => !!x['has_unpublished'] && !!x['live'],
+    verb: 'publish',
+    label: 'Publish',
+    need: 'Publish',
+    primary: (x) => !!x['has_unpublished'] || x.status === 'Draft',
+    when: (x) => x.status === 'Draft' || x.status === 'Hidden' || !!x['has_unpublished'],
+    done: `The ${noun} is live in the app.`,
+  },
+  {
+    verb: 'discard',
+    label: 'Discard changes',
+    need: 'Publish',
+    danger: true,
+    when: (x) => !!x['has_unpublished'] && !!x['live'],
     done: 'The unpublished changes were discarded. The live copy is unchanged.',
     confirm: `Discard the unpublished changes to this ${noun}? The app keeps showing the live copy. This cannot be undone.`,
   },
   ...(withHide
     ? [
-        { verb: 'hide', label: 'Hide', need: 'Publish', when: (x: ContentItem) => x.status === 'Live', done: `The ${noun} is hidden from the app.`, confirm: `Hide this ${noun} from the app? You can publish it again later.` },
-        { verb: 'delete', label: 'Delete', need: 'Edit', danger: true, when: (x: ContentItem) => x.status !== 'Live', done: `The ${noun} was deleted.`, confirm: `Delete this ${noun}? This cannot be undone.` },
+        {
+          verb: 'hide',
+          label: 'Hide',
+          need: 'Publish',
+          when: (x: ContentItem) => x.status === 'Live',
+          done: `The ${noun} is hidden from the app.`,
+          confirm: `Hide this ${noun} from the app? You can publish it again later.`,
+        },
+        {
+          verb: 'delete',
+          label: 'Delete',
+          need: 'Edit',
+          danger: true,
+          when: (x: ContentItem) => x.status !== 'Live',
+          done: `The ${noun} was deleted.`,
+          confirm: `Delete this ${noun}? This cannot be undone.`,
+        },
       ]
     : []),
 ];
 
 export const AREAS: Record<string, Area> = {
   posts: {
-    key: 'posts', drafts: true, tab: 'balita', sub: 'balita-posts', item: 'Balita posts', path: '/staff/posts', title: 'Balita posts', noun: 'post', search: true,
+    key: 'posts',
+    drafts: true,
+    tab: 'balita',
+    sub: 'balita-posts',
+    item: 'Balita posts',
+    path: '/staff/posts',
+    title: 'Balita posts',
+    noun: 'post',
+    search: true,
     statuses: ['All', 'Draft', 'Published', 'Archived'],
     name: (x) => s(x['title']),
     columns: [
@@ -188,7 +245,11 @@ export const AREAS: Record<string, Area> = {
       { label: 'Official', keys: ['official'], value: (x) => orNot(x['official']) },
       { label: 'Author', keys: ['author'], value: (x) => orNot(x['author']) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => orNot(x['barangay'], 'Whole LGU') },
-      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) + (x['published_by'] ? ' by ' + s(x['published_by']) : '') },
+      {
+        label: 'Published',
+        keys: ['published_at'],
+        value: (x) => when(x['published_at']) + (x['published_by'] ? ' by ' + s(x['published_by']) : ''),
+      },
       { label: 'Last change', keys: ['updated_at'], value: (x) => when(x['updated_at']) },
     ],
     fields: [
@@ -197,14 +258,48 @@ export const AREAS: Record<string, Area> = {
       { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category' },
       { key: 'barangay', label: 'Barangay', type: 'select', options: ['', ...BRGY], blank: 'Whole LGU' },
       { key: 'official', label: 'Official', type: 'text', max: 120 },
-      { key: 'author', label: 'Author', type: 'text', max: 120, hint: 'Residents see the Official, or else the Author, as the source. Name an office, not a person.' },
+      {
+        key: 'author',
+        label: 'Author',
+        type: 'text',
+        max: 120,
+        hint: 'Residents see the Official, or else the Author, as the source. Name an office, not a person.',
+      },
       { key: 'body', label: 'Text', type: 'textarea', required: true, min: 1, max: 10000 },
     ],
-    createNeed: 'Write', editNeed: 'Write',
+    createNeed: 'Write',
+    editNeed: 'Write',
     editable: () => true,
-    values: (x) => ({ title: x['title'], kind: x['kind'] ?? 'Abiso', category: x['category'] ?? '', barangay: x['barangay'] ?? '', official: x['official'] ?? '', author: x['author'] ?? '', body: x['body'] ?? '' }),
-    body: (v) => ({ title: s(v['title']).trim(), kind: v['kind'] || 'Abiso', category: nullIfBlank(v['category']), barangay: nullIfBlank(v['barangay']), official: s(v['official']).trim(), author: s(v['author']).trim() || (s(v['official']).trim() ? '' : LGU_SOURCE), body: s(v['body']).trim() }),
-    actions: [...publishing('post'), { verb: 'delete', label: 'Delete', need: 'Write', danger: true, when: (x) => x.status !== 'Published', done: 'The post was deleted.', confirm: 'Delete this post? This cannot be undone.' }],
+    values: (x) => ({
+      title: x['title'],
+      kind: x['kind'] ?? 'Abiso',
+      category: x['category'] ?? '',
+      barangay: x['barangay'] ?? '',
+      official: x['official'] ?? '',
+      author: x['author'] ?? '',
+      body: x['body'] ?? '',
+    }),
+    body: (v) => ({
+      title: s(v['title']).trim(),
+      kind: v['kind'] || 'Abiso',
+      category: nullIfBlank(v['category']),
+      barangay: nullIfBlank(v['barangay']),
+      official: s(v['official']).trim(),
+      author: s(v['author']).trim() || (s(v['official']).trim() ? '' : LGU_SOURCE),
+      body: s(v['body']).trim(),
+    }),
+    actions: [
+      ...publishing('post'),
+      {
+        verb: 'delete',
+        label: 'Delete',
+        need: 'Write',
+        danger: true,
+        when: (x) => x.status !== 'Published',
+        done: 'The post was deleted.',
+        confirm: 'Delete this post? This cannot be undone.',
+      },
+    ],
     empty: 'No posts yet. Write the first one.',
   },
   /**
@@ -212,7 +307,14 @@ export const AREAS: Record<string, Area> = {
    * chosen in their editors; the app filters by it. The server stores no tags, so this page has none (said in the note).
    */
   categories: {
-    key: 'categories', tab: 'balita', sub: 'categories-and-tags', item: 'Categories & tags', path: '/staff/categories', title: 'Categories & tags', noun: 'category', listOnly: true,
+    key: 'categories',
+    tab: 'balita',
+    sub: 'categories-and-tags',
+    item: 'Categories & tags',
+    path: '/staff/categories',
+    title: 'Categories & tags',
+    noun: 'category',
+    listOnly: true,
     note: 'Hidden categories stay on the posts that have them but are not offered for new ones.',
     name: (x) => s(x['name']),
     columns: [
@@ -230,18 +332,42 @@ export const AREAS: Record<string, Area> = {
       { key: 'used_for', label: 'Used for (a short note for staff)', type: 'text', max: 120 },
       { key: 'sort', label: 'Order in the app', type: 'number', min: 0, max: 1000 },
     ],
-    createNeed: 'Write', editNeed: 'Write',
+    createNeed: 'Write',
+    editNeed: 'Write',
     editable: () => true,
     values: (x) => ({ name: x['name'] ?? '', used_for: x['used_for'] ?? '', sort: x['sort'] ?? 0 }),
     body: (v) => ({ name: s(v['name']).trim(), used_for: s(v['used_for']).trim(), sort: Number(v['sort'] || 0) }),
     actions: [
-      { verb: 'patch', label: 'Hide', need: 'Write', when: (x) => x['status'] === 'Active', done: 'The category is hidden. It is no longer offered for new posts and events.', confirm: 'Hide this category? Posts and events that have it keep it; it is not offered for new ones.', body: () => ({ status: 'Hidden' }) },
-      { verb: 'patch', label: 'Show again', need: 'Write', when: (x) => x['status'] === 'Hidden', done: 'The category is offered again.', body: () => ({ status: 'Active' }) },
+      {
+        verb: 'patch',
+        label: 'Hide',
+        need: 'Write',
+        when: (x) => x['status'] === 'Active',
+        done: 'The category is hidden. It is no longer offered for new posts and events.',
+        confirm: 'Hide this category? Posts and events that have it keep it; it is not offered for new ones.',
+        body: () => ({ status: 'Hidden' }),
+      },
+      {
+        verb: 'patch',
+        label: 'Show again',
+        need: 'Write',
+        when: (x) => x['status'] === 'Hidden',
+        done: 'The category is offered again.',
+        body: () => ({ status: 'Active' }),
+      },
     ],
     empty: 'No categories yet. Add one so posts and events can be filtered in the app.',
   },
   events: {
-    key: 'events', drafts: true, tab: 'balita', sub: 'events', item: 'Events', path: '/staff/events', title: 'Events', noun: 'event', search: true,
+    key: 'events',
+    drafts: true,
+    tab: 'balita',
+    sub: 'events',
+    item: 'Events',
+    path: '/staff/events',
+    title: 'Events',
+    noun: 'event',
+    search: true,
     // Kim, 19 Nov 2026: staff can add a picture to an event. The server stores it as `image_file_id` (a Balita media
     // upload, `post_media`), and the app shows it on the event card once the event is published. It stays optional.
     image: {
@@ -251,24 +377,38 @@ export const AREAS: Record<string, Area> = {
       shape: 16 / 9,
       shapeName: 'a wide 16:9 picture',
       ratioLabel: '16:9',
-      guidance: 'Optional. JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px. Residents see it on the event once it is published.',
+      guidance:
+        'Optional. JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px. Residents see it on the event once it is published.',
     },
     statuses: ['All', 'Draft', 'Published', 'Archived'],
     name: (x) => s(x['title']),
     columns: [
       { label: 'Event', keys: ['title'], value: (x) => s(x['title']) },
-      { label: 'Date', keys: ['starts_on', 'ends_on'], value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : ''), nowrap: true },
+      {
+        label: 'Date',
+        keys: ['starts_on', 'ends_on'],
+        value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : ''),
+        nowrap: true,
+      },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
       { label: 'Interested', keys: [], value: (x) => s(x['interested'] ?? 0) },
     ],
     facts: [
-      { label: 'Date', keys: ['starts_on', 'ends_on'], value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : '') },
+      {
+        label: 'Date',
+        keys: ['starts_on', 'ends_on'],
+        value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : ''),
+      },
       { label: 'Time', keys: ['time_label'], value: (x) => orNot(x['time_label']) },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
       { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None'), lookup: 'categories' },
       { label: 'Free', keys: ['is_free'], value: (x) => (x['is_free'] ? 'Yes' : 'No') },
       // QA-03 L8: residents who tapped Interested in the app (the server counts them on every staff read).
-      { label: 'Interested', keys: [], value: (x) => nf(x['interested']) + (Number(x['interested'] ?? 0) === 1 ? ' resident' : ' residents') },
+      {
+        label: 'Interested',
+        keys: [],
+        value: (x) => nf(x['interested']) + (Number(x['interested'] ?? 0) === 1 ? ' resident' : ' residents'),
+      },
       { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
     ],
     fields: [
@@ -281,16 +421,61 @@ export const AREAS: Record<string, Area> = {
       { key: 'is_free', label: 'Free to attend', type: 'check' },
       { key: 'summary', label: 'Summary', type: 'textarea', max: 2000 },
     ],
-    createNeed: 'Write', editNeed: 'Write',
+    createNeed: 'Write',
+    editNeed: 'Write',
     editable: () => true,
-    values: (x) => ({ title: x['title'], starts_on: x['starts_on'] ?? '', ends_on: x['ends_on'] ?? '', time_label: x['time_label'] ?? '', venue: x['venue'] ?? '', category: x['category'] ?? '', is_free: x['is_free'] ?? true, summary: x['summary'] ?? '' }),
-    body: (v) => ({ title: s(v['title']).trim(), starts_on: v['starts_on'], ends_on: nullIfBlank(v['ends_on']), time_label: s(v['time_label']).trim(), venue: s(v['venue']).trim(), category: nullIfBlank(v['category']), is_free: !!v['is_free'], summary: nullIfBlank(v['summary']) }),
-    actions: [...publishing('event'), { verb: 'delete', label: 'Delete', need: 'Write', danger: true, when: (x) => x.status !== 'Published', done: 'The event was deleted.', confirm: 'Delete this event? This cannot be undone.' }],
+    values: (x) => ({
+      title: x['title'],
+      starts_on: x['starts_on'] ?? '',
+      ends_on: x['ends_on'] ?? '',
+      time_label: x['time_label'] ?? '',
+      venue: x['venue'] ?? '',
+      category: x['category'] ?? '',
+      is_free: x['is_free'] ?? true,
+      summary: x['summary'] ?? '',
+    }),
+    body: (v) => ({
+      title: s(v['title']).trim(),
+      starts_on: v['starts_on'],
+      ends_on: nullIfBlank(v['ends_on']),
+      time_label: s(v['time_label']).trim(),
+      venue: s(v['venue']).trim(),
+      category: nullIfBlank(v['category']),
+      is_free: !!v['is_free'],
+      summary: nullIfBlank(v['summary']),
+    }),
+    actions: [
+      ...publishing('event'),
+      {
+        verb: 'delete',
+        label: 'Delete',
+        need: 'Write',
+        danger: true,
+        when: (x) => x.status !== 'Published',
+        done: 'The event was deleted.',
+        confirm: 'Delete this event? This cannot be undone.',
+      },
+    ],
     empty: 'No events yet. Add the first one.',
   },
   banners: {
-    key: 'banners', drafts: true, tab: 'app-content', sub: 'home-banners', item: 'Home banners', path: '/staff/banners', title: 'Home banners', noun: 'banner',
-    image: { ratio: '16 / 9', purpose: 'banner', shape: 16 / 9, shapeName: 'a wide 16:9 picture', ratioLabel: '16:9', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.' },
+    key: 'banners',
+    drafts: true,
+    tab: 'app-content',
+    sub: 'home-banners',
+    item: 'Home banners',
+    path: '/staff/banners',
+    title: 'Home banners',
+    noun: 'banner',
+    image: {
+      ratio: '16 / 9',
+      purpose: 'banner',
+      shape: 16 / 9,
+      shapeName: 'a wide 16:9 picture',
+      ratioLabel: '16:9',
+      guidance:
+        'JPG, PNG or WebP, up to 10 MB. Use a wide 16:9 picture, at least 1200 × 675 px; larger ones are scaled down to 1200 px wide.',
+    },
     builtIn: (x) => BUILT_IN_BANNER[s(x['key'])] ?? null,
     name: (x) => s(shown(x)['alt']),
     columns: [
@@ -302,7 +487,11 @@ export const AREAS: Record<string, Area> = {
       { label: 'Live text', keys: [], value: (x) => orNot(live(x)['alt'], 'Not live yet') },
       { label: 'Link', keys: ['link'], value: (x) => orNot(shown(x)['link'], 'None') },
       { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
-      { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) + (x['published_by'] ? ' by ' + s(x['published_by']) : '') },
+      {
+        label: 'Published',
+        keys: ['published_at'],
+        value: (x) => when(x['published_at']) + (x['published_by'] ? ' by ' + s(x['published_by']) : ''),
+      },
     ],
     fields: [
       { key: 'alt', label: 'Description (read aloud)', type: 'text', required: true, min: 3, max: 200 },
@@ -310,16 +499,42 @@ export const AREAS: Record<string, Area> = {
       { key: 'link', label: 'Link (optional)', type: 'text', max: 300 },
       { key: 'sort', label: 'Order', type: 'number', min: 1, max: 101 },
     ],
-    createNeed: 'Edit', editNeed: 'Edit',
+    createNeed: 'Edit',
+    editNeed: 'Edit',
     editable: () => true,
-    values: (x) => ({ alt: shown(x)['alt'] ?? '', caption: shown(x)['caption'] ?? '', link: shown(x)['link'] ?? '', sort: ((x['sort'] as number) ?? 0) + 1 }),
-    body: (v) => ({ alt: s(v['alt']).trim(), caption: s(v['caption']).trim(), link: nullIfBlank(v['link']), sort: Math.max(0, Number(v['sort'] || 1) - 1) }),
+    values: (x) => ({
+      alt: shown(x)['alt'] ?? '',
+      caption: shown(x)['caption'] ?? '',
+      link: shown(x)['link'] ?? '',
+      sort: ((x['sort'] as number) ?? 0) + 1,
+    }),
+    body: (v) => ({
+      alt: s(v['alt']).trim(),
+      caption: s(v['caption']).trim(),
+      link: nullIfBlank(v['link']),
+      sort: Math.max(0, Number(v['sort'] || 1) - 1),
+    }),
     actions: appContent('banner', true),
     empty: 'No home banners yet.',
   },
   posters: {
-    key: 'posters', drafts: true, tab: 'app-content', sub: 'tab-pop-up-posters', item: 'Tab pop-up posters', path: '/staff/posters', title: 'Tab pop-up posters', noun: 'pop-up',
-    image: { ratio: '3 / 4', purpose: 'poster', shape: 3 / 4, shapeName: 'an upright 3:4 poster', ratioLabel: '3:4', guidance: 'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.' },
+    key: 'posters',
+    drafts: true,
+    tab: 'app-content',
+    sub: 'tab-pop-up-posters',
+    item: 'Tab pop-up posters',
+    path: '/staff/posters',
+    title: 'Tab pop-up posters',
+    noun: 'pop-up',
+    image: {
+      ratio: '3 / 4',
+      purpose: 'poster',
+      shape: 3 / 4,
+      shapeName: 'an upright 3:4 poster',
+      ratioLabel: '3:4',
+      guidance:
+        'JPG, PNG or WebP, up to 10 MB. Use an upright 3:4 poster, at least 900 × 1200 px; larger ones are scaled down to 1200 px tall.',
+    },
     builtIn: (x) => BUILT_IN_POSTER[s(shown(x)['tab'] ?? x['key'])] ?? null,
     name: (x) => s(shown(x)['title']),
     columns: [
@@ -335,22 +550,59 @@ export const AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 120 },
-      { key: 'tab', label: 'App tab', type: 'select', options: Object.keys(APP_TABS), optionLabel: (v) => APP_TABS[v] ?? v, required: true },
+      {
+        key: 'tab',
+        label: 'App tab',
+        type: 'select',
+        options: Object.keys(APP_TABS),
+        optionLabel: (v) => APP_TABS[v] ?? v,
+        required: true,
+      },
       { key: 'caption', label: 'Caption', type: 'text', max: 120 },
       { key: 'subtitle', label: 'Subtitle', type: 'textarea', max: 300 },
       { key: 'tagline', label: 'Tagline', type: 'text', max: 120 },
       { key: 'audience', label: 'Shown to', type: 'select', options: ['everyone', 'verified'] },
     ],
-    createNeed: 'Edit', editNeed: 'Edit',
+    createNeed: 'Edit',
+    editNeed: 'Edit',
     editable: () => true,
-    values: (x) => ({ title: shown(x)['title'] ?? '', tab: shown(x)['tab'] ?? 'home', caption: shown(x)['caption'] ?? '', subtitle: shown(x)['subtitle'] ?? '', tagline: shown(x)['tagline'] ?? '', audience: shown(x)['audience'] ?? 'everyone' }),
-    body: (v) => ({ title: s(v['title']).trim(), tab: v['tab'] || 'home', caption: s(v['caption']).trim(), subtitle: s(v['subtitle']).trim(), tagline: s(v['tagline']).trim(), audience: v['audience'] || 'everyone' }),
+    values: (x) => ({
+      title: shown(x)['title'] ?? '',
+      tab: shown(x)['tab'] ?? 'home',
+      caption: shown(x)['caption'] ?? '',
+      subtitle: shown(x)['subtitle'] ?? '',
+      tagline: shown(x)['tagline'] ?? '',
+      audience: shown(x)['audience'] ?? 'everyone',
+    }),
+    body: (v) => ({
+      title: s(v['title']).trim(),
+      tab: v['tab'] || 'home',
+      caption: s(v['caption']).trim(),
+      subtitle: s(v['subtitle']).trim(),
+      tagline: s(v['tagline']).trim(),
+      audience: v['audience'] || 'everyone',
+    }),
     actions: appContent('pop-up', true),
     empty: 'No pop-up posters yet.',
   },
   welcome: {
-    key: 'welcome', drafts: true, tab: 'app-content', sub: 'welcome-screens', item: 'Welcome screens', path: '/staff/welcome-screens', title: 'Welcome screens', noun: 'welcome screen',
-    image: { ratio: '9 / 19.5', purpose: 'welcome_screen', shape: 9 / 19.5, shapeName: 'a tall 9:19.5 phone screen', ratioLabel: '9:19.5', guidance: 'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text in the top half: the app covers about the bottom half with its words.' },
+    key: 'welcome',
+    drafts: true,
+    tab: 'app-content',
+    sub: 'welcome-screens',
+    item: 'Welcome screens',
+    path: '/staff/welcome-screens',
+    title: 'Welcome screens',
+    noun: 'welcome screen',
+    image: {
+      ratio: '9 / 19.5',
+      purpose: 'welcome_screen',
+      shape: 9 / 19.5,
+      shapeName: 'a tall 9:19.5 phone screen',
+      ratioLabel: '9:19.5',
+      guidance:
+        'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text in the top half: the app covers about the bottom half with its words.',
+    },
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
@@ -366,7 +618,8 @@ export const AREAS: Record<string, Area> = {
       { key: 'line_a', label: 'First line', type: 'text', required: true, min: 1, max: 80 },
       { key: 'line_b', label: 'Second line', type: 'text', required: true, min: 1, max: 80 },
     ],
-    createNeed: null, editNeed: 'Edit',
+    createNeed: null,
+    editNeed: 'Edit',
     editable: () => true,
     values: (x) => ({ line_a: shown(x)['line_a'] ?? '', line_b: shown(x)['line_b'] ?? '' }),
     body: (v) => ({ line_a: s(v['line_a']).trim(), line_b: s(v['line_b']).trim() }),
@@ -374,7 +627,17 @@ export const AREAS: Record<string, Area> = {
     empty: 'No welcome screens.',
   },
   incidents: {
-    key: 'incidents', tab: 'sakuna', sub: 'incident-reports', item: 'Incident reports', path: '/staff/incidents', title: 'Incident reports', noun: 'report', hasOne: true, ownVersion: true, scoped: true, search: true,
+    key: 'incidents',
+    tab: 'sakuna',
+    sub: 'incident-reports',
+    item: 'Incident reports',
+    path: '/staff/incidents',
+    title: 'Incident reports',
+    noun: 'report',
+    hasOne: true,
+    ownVersion: true,
+    scoped: true,
+    search: true,
     statuses: ['All', 'New', 'Acknowledged', 'Closed'],
     name: (x) => s(x['ref']) + ' · ' + s(x['title']),
     columns: [
@@ -394,9 +657,20 @@ export const AREAS: Record<string, Area> = {
     ],
     createNeed: null,
     actions: [
-      { verb: 'transition', label: 'Acknowledge', need: 'Respond', when: (x) => x.status === 'New', done: 'Acknowledged. The resident sees that the LGU is on it.', body: (x) => ({ to: 'Acknowledged', version: x.version }) },
       {
-        verb: 'transition', label: 'Close', need: 'Respond', when: (x) => x.status === 'New' || x.status === 'Acknowledged', done: 'The report is closed.',
+        verb: 'transition',
+        label: 'Acknowledge',
+        need: 'Respond',
+        when: (x) => x.status === 'New',
+        done: 'Acknowledged. The resident sees that the LGU is on it.',
+        body: (x) => ({ to: 'Acknowledged', version: x.version }),
+      },
+      {
+        verb: 'transition',
+        label: 'Close',
+        need: 'Respond',
+        when: (x) => x.status === 'New' || x.status === 'Acknowledged',
+        done: 'The report is closed.',
         confirm: 'Close this report? Say what was done, so the resident and the next shift can see it.',
         ask: [{ key: 'remarks', label: 'What was done', type: 'textarea', required: true, min: 5, max: 1000 }],
         body: (x, v) => ({ to: 'Closed', remarks: s(v['remarks']).trim(), version: x.version }),
@@ -405,7 +679,13 @@ export const AREAS: Record<string, Area> = {
     empty: 'No incident reports. Reports residents send from the app show up here.',
   },
   hotlines: {
-    key: 'hotlines', tab: 'sakuna', sub: 'hotlines', item: 'Hotlines', path: '/staff/hotlines', title: 'Hotlines', noun: 'hotline',
+    key: 'hotlines',
+    tab: 'sakuna',
+    sub: 'hotlines',
+    item: 'Hotlines',
+    path: '/staff/hotlines',
+    title: 'Hotlines',
+    noun: 'hotline',
     name: (x) => s(x['name']),
     columns: [
       { label: 'Hotline', keys: ['name'], value: (x) => s(x['name']) },
@@ -426,24 +706,64 @@ export const AREAS: Record<string, Area> = {
       { key: 'source', label: 'Source of the number', type: 'text', required: true, max: 300 },
       { key: 'shown', label: 'Shown in the app', type: 'check' },
     ],
-    createNeed: 'Publish', editNeed: 'Publish',
+    createNeed: 'Publish',
+    editNeed: 'Publish',
     editable: () => true,
-    values: (x) => ({ name: x['name'] ?? '', office: x['office'] ?? '', number: x['number'] ?? '', kind: x['kind'] ?? 'municipal', source: x['source'] ?? '', shown: x['shown'] ?? true }),
-    body: (v) => ({ name: s(v['name']).trim(), office: s(v['office']).trim(), number: nullIfBlank(v['number']), kind: v['kind'] || 'municipal', source: s(v['source']).trim(), shown: !!v['shown'] }),
-    actions: [{ verb: 'delete', label: 'Delete', need: 'Publish', danger: true, when: () => true, done: 'The hotline was deleted.', confirm: 'Delete this hotline? Residents stop seeing it in the app. This cannot be undone.' }],
+    values: (x) => ({
+      name: x['name'] ?? '',
+      office: x['office'] ?? '',
+      number: x['number'] ?? '',
+      kind: x['kind'] ?? 'municipal',
+      source: x['source'] ?? '',
+      shown: x['shown'] ?? true,
+    }),
+    body: (v) => ({
+      name: s(v['name']).trim(),
+      office: s(v['office']).trim(),
+      number: nullIfBlank(v['number']),
+      kind: v['kind'] || 'municipal',
+      source: s(v['source']).trim(),
+      shown: !!v['shown'],
+    }),
+    actions: [
+      {
+        verb: 'delete',
+        label: 'Delete',
+        need: 'Publish',
+        danger: true,
+        when: () => true,
+        done: 'The hotline was deleted.',
+        confirm: 'Delete this hotline? Residents stop seeing it in the app. This cannot be undone.',
+      },
+    ],
     empty: 'No hotlines yet.',
   },
   centres: {
-    key: 'centres', tab: 'sakuna', sub: 'evacuation-centres', item: 'Evacuation centres', path: '/staff/evacuation-centres', title: 'Evacuation centres', noun: 'evacuation centre', scoped: true,
+    key: 'centres',
+    tab: 'sakuna',
+    sub: 'evacuation-centres',
+    item: 'Evacuation centres',
+    path: '/staff/evacuation-centres',
+    title: 'Evacuation centres',
+    noun: 'evacuation centre',
+    scoped: true,
     name: (x) => s(x['name']),
     columns: [
       { label: 'Centre', keys: ['name'], value: (x) => s(x['name']) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
-      { label: 'People', keys: ['current_occupancy', 'total_capacity'], value: (x) => s(x['current_occupancy']) + ' of ' + s(x['total_capacity']) },
+      {
+        label: 'People',
+        keys: ['current_occupancy', 'total_capacity'],
+        value: (x) => s(x['current_occupancy']) + ' of ' + s(x['total_capacity']),
+      },
     ],
     facts: [
       { label: 'Available', keys: ['available'], value: (x) => s(x['available']) },
-      { label: 'Services', keys: ['services'], value: (x) => (Array.isArray(x['services']) && x['services'].length ? (x['services'] as string[]).join(', ') : 'None listed') },
+      {
+        label: 'Services',
+        keys: ['services'],
+        value: (x) => (Array.isArray(x['services']) && x['services'].length ? (x['services'] as string[]).join(', ') : 'None listed'),
+      },
       { label: 'Contact', keys: ['contact_number'], value: (x) => orNot(x['contact_number']) },
       { label: 'Last change', keys: ['updated_at'], value: (x) => when(x['updated_at']) },
     ],
@@ -456,22 +776,74 @@ export const AREAS: Record<string, Area> = {
       { key: 'contact_number', label: 'Contact number', type: 'text', max: 40 },
       { key: 'services', label: 'Services (one per line)', type: 'lines' },
     ],
-    createNeed: 'Publish', editNeed: 'Publish',
+    createNeed: 'Publish',
+    editNeed: 'Publish',
     editable: () => true,
-    values: (x) => ({ name: x['name'] ?? '', barangay: x['barangay'] ?? '', total_capacity: x['total_capacity'] ?? '', current_occupancy: x['current_occupancy'] ?? 0, status: x['status'] ?? 'Standby', contact_number: x['contact_number'] ?? '', services: lines(x['services'] ?? []).join('\n') }),
-    body: (v) => ({ name: s(v['name']).trim(), barangay: v['barangay'], total_capacity: Number(v['total_capacity']), current_occupancy: Number(v['current_occupancy'] || 0), status: v['status'] || 'Standby', contact_number: nullIfBlank(v['contact_number']), services: lines(v['services']) }),
-    actions: [{ verb: 'delete', label: 'Delete', need: 'Publish', danger: true, when: () => true, done: 'The evacuation centre was deleted.', confirm: 'Delete this evacuation centre? Residents stop seeing it in the app. This cannot be undone.' }],
+    values: (x) => ({
+      name: x['name'] ?? '',
+      barangay: x['barangay'] ?? '',
+      total_capacity: x['total_capacity'] ?? '',
+      current_occupancy: x['current_occupancy'] ?? 0,
+      status: x['status'] ?? 'Standby',
+      contact_number: x['contact_number'] ?? '',
+      services: lines(x['services'] ?? []).join('\n'),
+    }),
+    body: (v) => ({
+      name: s(v['name']).trim(),
+      barangay: v['barangay'],
+      total_capacity: Number(v['total_capacity']),
+      current_occupancy: Number(v['current_occupancy'] || 0),
+      status: v['status'] || 'Standby',
+      contact_number: nullIfBlank(v['contact_number']),
+      services: lines(v['services']),
+    }),
+    actions: [
+      {
+        verb: 'delete',
+        label: 'Delete',
+        need: 'Publish',
+        danger: true,
+        when: () => true,
+        done: 'The evacuation centre was deleted.',
+        confirm: 'Delete this evacuation centre? Residents stop seeing it in the app. This cannot be undone.',
+      },
+    ],
     empty: 'No evacuation centres yet.',
   },
   advisories: {
-    key: 'advisories', drafts: true, tab: 'sakuna', sub: 'advisories-and-alerts', item: 'Advisories & alerts', path: '/staff/advisories', title: 'Advisories & alerts', noun: 'advisory',
+    key: 'advisories',
+    drafts: true,
+    tab: 'sakuna',
+    sub: 'advisories-and-alerts',
+    item: 'Advisories & alerts',
+    path: '/staff/advisories',
+    title: 'Advisories & alerts',
+    noun: 'advisory',
     statuses: ['All', 'Draft', 'Published', 'Archived'],
     name: (x) => s(x['title']),
     columns: [
       { label: 'Advisory', keys: ['title'], value: (x) => s(x['title']) },
-      { label: 'Level', keys: ['level'], value: (x) => levelLabel(x), pill: (x) => ({ info: 'blue', warning: 'gold', danger: 'rose' })[s(x['level'])] ?? 'slate', nowrap: true },
-      { label: 'For', keys: ['audience_barangays'], value: (x) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? (x['audience_barangays'] as string[]).join(', ') : 'Whole LGU') },
-      { label: 'Until', keys: ['expires_at'], value: (x) => (x['expires_at'] ? manilaDate(s(x['expires_at'])) : 'No end date'), nowrap: true },
+      {
+        label: 'Level',
+        keys: ['level'],
+        value: (x) => levelLabel(x),
+        pill: (x) => ({ info: 'blue', warning: 'gold', danger: 'rose' })[s(x['level'])] ?? 'slate',
+        nowrap: true,
+      },
+      {
+        label: 'For',
+        keys: ['audience_barangays'],
+        value: (x) =>
+          Array.isArray(x['audience_barangays']) && x['audience_barangays'].length
+            ? (x['audience_barangays'] as string[]).join(', ')
+            : 'Whole LGU',
+      },
+      {
+        label: 'Until',
+        keys: ['expires_at'],
+        value: (x) => (x['expires_at'] ? manilaDate(s(x['expires_at'])) : 'No end date'),
+        nowrap: true,
+      },
     ],
     facts: [
       { label: 'Text', keys: ['body'], value: (x) => s(x['body']) },
@@ -484,17 +856,42 @@ export const AREAS: Record<string, Area> = {
       { key: 'audience_barangays', label: 'Barangays (one per line; blank for the whole LGU)', type: 'lines' },
       { key: 'body', label: 'Text', type: 'textarea', required: true, min: 10, max: 4000 },
     ],
-    createNeed: 'Publish', editNeed: 'Publish',
+    createNeed: 'Publish',
+    editNeed: 'Publish',
     editable: (x) => x.status !== 'Archived',
-    values: (x) => ({ title: x['title'] ?? '', level: x['level'] ?? 'info', expires_at: s(x['expires_at']).slice(0, 10), audience_barangays: lines(x['audience_barangays'] ?? []).join('\n'), body: x['body'] ?? '' }),
-    body: (v) => ({ title: s(v['title']).trim(), level: v['level'] || 'info', expires_at: v['expires_at'] ? s(v['expires_at']) + 'T15:59:59.000Z' : null, audience_barangays: lines(v['audience_barangays']), body: s(v['body']).trim() }),
+    values: (x) => ({
+      title: x['title'] ?? '',
+      level: x['level'] ?? 'info',
+      expires_at: s(x['expires_at']).slice(0, 10),
+      audience_barangays: lines(x['audience_barangays'] ?? []).join('\n'),
+      body: x['body'] ?? '',
+    }),
+    body: (v) => ({
+      title: s(v['title']).trim(),
+      level: v['level'] || 'info',
+      expires_at: v['expires_at'] ? s(v['expires_at']) + 'T15:59:59.000Z' : null,
+      audience_barangays: lines(v['audience_barangays']),
+      body: s(v['body']).trim(),
+    }),
     actions: [
       {
-        verb: 'publish', label: 'Publish', need: 'Publish', danger: true, primary: () => true, when: (x) => x.status === 'Draft',
+        verb: 'publish',
+        label: 'Publish',
+        need: 'Publish',
+        danger: true,
+        primary: () => true,
+        when: (x) => x.status === 'Draft',
         done: 'The advisory is published. Residents get it now.',
-        confirm: (x) => `Send ${/^[aeiou]/i.test(levelLabel(x)) ? 'an' : 'a'} ${levelLabel(x)} to every resident in ${audienceOf(x)}? Residents can't mute advisories.`,
+        confirm: (x) =>
+          `Send ${/^[aeiou]/i.test(levelLabel(x)) ? 'an' : 'a'} ${levelLabel(x)} to every resident in ${audienceOf(x)}? Residents can't mute advisories.`,
         // v1.1.4: the same audience resolution as publish, so the dialog can say how many residents get it.
-        preview: { path: '/staff/advisories/audience-count', query: (x) => ({ level: s(x['level']) || 'info', barangays: (Array.isArray(x['audience_barangays']) ? (x['audience_barangays'] as string[]) : []).join(',') }) },
+        preview: {
+          path: '/staff/advisories/audience-count',
+          query: (x) => ({
+            level: s(x['level']) || 'info',
+            barangays: (Array.isArray(x['audience_barangays']) ? (x['audience_barangays'] as string[]) : []).join(','),
+          }),
+        },
         confirmWith: (x, d) => advisoryAudienceText(x, d),
       },
       publishing('advisory')[1],
@@ -502,7 +899,16 @@ export const AREAS: Record<string, Area> = {
     empty: 'No advisories yet.',
   },
   ids: {
-    key: 'ids', tab: 'digital-id', sub: 'resident-ids', item: 'Milagros Resident ID', path: '/staff/resident-ids', title: 'Resident IDs', noun: 'Resident ID', hasOne: true, scoped: true, search: true,
+    key: 'ids',
+    tab: 'digital-id',
+    sub: 'resident-ids',
+    item: 'Milagros Resident ID',
+    path: '/staff/resident-ids',
+    title: 'Resident IDs',
+    noun: 'Resident ID',
+    hasOne: true,
+    scoped: true,
+    search: true,
     statuses: ['All', 'Active', 'Suspended', 'Expired'],
     name: (x) => s(x['number']) + ' · ' + s(x['holder_name']),
     columns: [
@@ -514,20 +920,47 @@ export const AREAS: Record<string, Area> = {
     facts: [
       { label: 'Issued', keys: ['issued_at'], value: (x) => when(x['issued_at']) },
       { label: 'Valid until', keys: ['valid_until'], value: (x) => manilaDate(s(x['valid_until'])) },
-      { label: 'Card', keys: ['generation'], value: (x) => (Number(x['generation']) > 1 ? 'Reissued (card ' + s(x['generation']) + ')' : 'First card') },
-      { label: 'Suspended', keys: ['suspended_reason'], value: (x) => (x['suspended_reason'] ? s(x['suspended_reason']) + ' (' + when(x['suspended_at']) + (x['suspended_by'] ? ', ' + s(x['suspended_by']) : '') + ')' : 'No') },
+      {
+        label: 'Card',
+        keys: ['generation'],
+        value: (x) => (Number(x['generation']) > 1 ? 'Reissued (card ' + s(x['generation']) + ')' : 'First card'),
+      },
+      {
+        label: 'Suspended',
+        keys: ['suspended_reason'],
+        value: (x) =>
+          x['suspended_reason']
+            ? s(x['suspended_reason']) + ' (' + when(x['suspended_at']) + (x['suspended_by'] ? ', ' + s(x['suspended_by']) : '') + ')'
+            : 'No',
+      },
     ],
     createNeed: null,
     actions: [
       {
-        verb: 'suspend', label: 'Suspend', need: 'Suspend', danger: true, when: (x) => x.status === 'Active', done: 'The ID is suspended. Scans show it as not valid.',
+        verb: 'suspend',
+        label: 'Suspend',
+        need: 'Suspend',
+        danger: true,
+        when: (x) => x.status === 'Active',
+        done: 'The ID is suspended. Scans show it as not valid.',
         confirm: 'Suspend this ID? Scans of the card show it as not valid until it is reinstated.',
         ask: [{ key: 'reason', label: 'Why is it suspended?', type: 'textarea', required: true, min: 5, max: 500 }],
         body: (_x, v) => ({ reason: s(v['reason']).trim() }),
       },
-      { verb: 'reinstate', label: 'Reinstate', need: 'Issue', when: (x) => x.status === 'Suspended', done: 'The ID is valid again.', confirm: 'Reinstate this ID? Scans show it as valid again.' },
       {
-        verb: 'reissue', label: 'Reissue', need: 'Issue', when: (x) => x.status !== 'Suspended', done: 'A new card was issued. The old card no longer scans as valid.',
+        verb: 'reinstate',
+        label: 'Reinstate',
+        need: 'Issue',
+        when: (x) => x.status === 'Suspended',
+        done: 'The ID is valid again.',
+        confirm: 'Reinstate this ID? Scans show it as valid again.',
+      },
+      {
+        verb: 'reissue',
+        label: 'Reissue',
+        need: 'Issue',
+        when: (x) => x.status !== 'Suspended',
+        done: 'A new card was issued. The old card no longer scans as valid.',
         confirm: 'Reissue this ID? The resident gets a new card and the old one stops scanning as valid.',
         ask: [
           { key: 'years', label: 'Valid for (years)', type: 'select', options: ['3', '1', '5'], required: true },

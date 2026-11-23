@@ -78,7 +78,9 @@ const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila'
       <p class="bempty">This page needs Relief &amp; logistics access. Ask an administrator for it.</p>
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s-2); }
     .flow li:not(.arrow) { flex: 1 1 200px; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s-0) var(--s-2); }
     .flow li b { grid-column: 1 / -1; font-size: var(--fs-3xl); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -111,7 +113,11 @@ export class ReliefBoard {
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
   protected readonly maxWarehouses = MAX_WAREHOUSES;
-  protected readonly canView = computed(() => canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') && can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'));
+  protected readonly canView = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
+      can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
+  );
 
   private readonly summary = signal<SakunaSummary | null>(null);
   protected readonly inv = signal<InventoryContext | null>(null);
@@ -124,7 +130,9 @@ export class ReliefBoard {
   protected readonly stock = computed(() => usable(this.summary()?.stock));
   protected readonly moreWarehouses = computed(() => (this.inv()?.warehouses.length ?? 0) > MAX_WAREHOUSES);
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const r = this.relief(), s = this.stock(), n = (v: number | null | undefined) => (typeof v === 'number' ? String(v) : '–');
+    const r = this.relief(),
+      s = this.stock(),
+      n = (v: number | null | undefined) => (typeof v === 'number' ? String(v) : '–');
     return [
       { value: n(r?.pending_review), label: 'requests waiting' },
       { value: n(s?.low_stock_lots), label: 'batches below line', tone: s && s.low_stock_lots > 0 ? 'warning' : undefined },
@@ -132,11 +140,15 @@ export class ReliefBoard {
     ];
   });
   protected readonly views = computed<BoardTab[]>(() => {
-    const c = this.inv()?.capabilities, s = this.stock(), r = this.relief();
+    const c = this.inv()?.capabilities,
+      s = this.stock(),
+      r = this.relief();
     return [
       { label: 'Overview', link: BASE, value: 'board' },
       { label: 'Requests', link: BASE + '/needs', count: r?.pending_review ?? null },
-      ...(c?.view_inventory ? [{ label: 'Inventory', link: BASE + '/inventory', count: s && s.low_stock_lots ? s.low_stock_lots + ' low' : null }] : []),
+      ...(c?.view_inventory
+        ? [{ label: 'Inventory', link: BASE + '/inventory', count: s && s.low_stock_lots ? s.low_stock_lots + ' low' : null }]
+        : []),
       { label: 'Handoff', link: BASE + '/distribution-lookup' },
       ...(c?.view_ledger ? [{ label: 'Ledger', link: BASE + '/stock-ledger' }] : []),
     ];
@@ -152,14 +164,22 @@ export class ReliefBoard {
 
   async load() {
     const epoch = ++this.epoch;
-    this.summary.set(null); this.inv.set(null); this.lots.set([]); this.error.set('');
+    this.summary.set(null);
+    this.inv.set(null);
+    this.lots.set([]);
+    this.error.set('');
     if (!this.canView()) return;
     this.busy.set(true);
     const now = new Date();
     const q: Record<string, string> = { from: day(new Date(now.getTime() - 6 * 86400_000)), to: day(now) };
     const errors: string[] = [];
     await Promise.all([
-      this.summaryApi.summary(q).then((s) => { if (epoch === this.epoch) this.summary.set(s); }, (e) => errors.push(describeError(e))),
+      this.summaryApi.summary(q).then(
+        (s) => {
+          if (epoch === this.epoch) this.summary.set(s);
+        },
+        (e) => errors.push(describeError(e)),
+      ),
       this.loadStock(epoch).catch((e) => errors.push(describeError(e))),
     ]);
     if (epoch !== this.epoch) return;
@@ -177,7 +197,8 @@ export class ReliefBoard {
   }
 
   protected freeShare(l: StockLot) {
-    const on = Number(l.balance.on_hand), free = Number(l.balance.available);
+    const on = Number(l.balance.on_hand),
+      free = Number(l.balance.available);
     return on > 0 && Number.isFinite(free) ? Math.max(0, Math.min(100, (free / on) * 100)) : 0;
   }
 }

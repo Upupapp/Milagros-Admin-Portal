@@ -19,7 +19,15 @@ const FORMATS = [
 ] as const;
 type Format = (typeof FORMATS)[number]['key'];
 const MAX = 120;
-interface Recent { at: string; by: string; format: string | null; period_days: number | null; from: string | null; to: string | null; prepared_for: string | null }
+interface Recent {
+  at: string;
+  by: string;
+  format: string | null;
+  period_days: number | null;
+  from: string | null;
+  to: string | null;
+  prepared_for: string | null;
+}
 
 /** The last N days ending today (Manila), as the server counts them (API-BALITA.md §9). */
 export function periodRange(days: number, today = manilaToday()): { from: string; to: string } {
@@ -144,28 +152,48 @@ export class BalitaExport implements AfterViewInit {
   protected readonly done = signal('');
   protected readonly recent = signal<Recent[]>([]);
   protected readonly recentState = signal<'loading' | 'ok' | 'error'>('loading');
-  protected readonly periodLine = computed(() => { const r = periodRange(this.days()); return 'Last ' + this.days() + ' days · ' + rangeText(r.from, r.to); });
+  protected readonly periodLine = computed(() => {
+    const r = periodRange(this.days());
+    return 'Last ' + this.days() + ' days · ' + rangeText(r.from, r.to);
+  });
 
-  constructor() { void this.readRecent(); }
-  ngAfterViewInit() { this.heading().nativeElement.focus(); }
+  constructor() {
+    void this.readRecent();
+  }
+  ngAfterViewInit() {
+    this.heading().nativeElement.focus();
+  }
 
   private async readRecent() {
     try {
       this.recent.set((await this.api.get<{ items: Recent[] }>('/staff/balita/exports')).items.slice(0, 3));
       this.recentState.set('ok');
-    } catch { this.recentState.set('error'); }
+    } catch {
+      this.recentState.set('error');
+    }
   }
-  protected tag(f: string | null) { return FORMATS.find((x) => x.key === f)?.tag ?? (f ?? '').toUpperCase(); }
-  protected day(iso: string) { return shortDate(iso); }
+  protected tag(f: string | null) {
+    return FORMATS.find((x) => x.key === f)?.tag ?? (f ?? '').toUpperCase();
+  }
+  protected day(iso: string) {
+    return shortDate(iso);
+  }
   protected toggle(k: string) {
     this.problem.set('');
-    this.include.update((v) => (v.includes(k) ? v.filter((x) => x !== k) : PARTS.map((p) => p.key).filter((x) => x === k || v.includes(x))));
+    this.include.update((v) =>
+      v.includes(k) ? v.filter((x) => x !== k) : PARTS.map((p) => p.key).filter((x) => x === k || v.includes(x)),
+    );
   }
-  close() { this.closed.emit(); }
+  close() {
+    this.closed.emit();
+  }
 
   async download() {
     this.done.set('');
-    if (!this.include().length) { this.problem.set('Choose at least one part to include.'); return; }
+    if (!this.include().length) {
+      this.problem.set('Choose at least one part to include.');
+      return;
+    }
     const f = FORMATS.find((x) => x.key === this.format())!;
     this.problem.set('');
     this.busy.set(f.label);
@@ -173,7 +201,8 @@ export class BalitaExport implements AfterViewInit {
       const prepared = this.prepared().trim().slice(0, MAX);
       const r = await this.api.request<{ blob: Blob; headers: Headers }>('POST', '/staff/balita/export', {
         body: { format: f.key, period: this.days(), include: this.include(), ...(prepared ? { prepared_for: prepared } : {}) },
-        responseType: 'download', headers: { accept: '*/*' },
+        responseType: 'download',
+        headers: { accept: '*/*' },
       });
       const range = periodRange(this.days());
       const name = fileNameOf(r.headers, 'milagros-balita-summary-' + range.from + '-to-' + range.to + '.' + f.ext);
@@ -182,6 +211,8 @@ export class BalitaExport implements AfterViewInit {
       void this.readRecent();
     } catch (e) {
       this.problem.set(exportError(e));
-    } finally { this.busy.set(''); }
+    } finally {
+      this.busy.set('');
+    }
   }
 }

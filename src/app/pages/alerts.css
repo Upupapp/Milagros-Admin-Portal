@@ -1,5 +1,25 @@
-.card, .member, .record-heading > div { min-width: 0; overflow-wrap: anywhere; }
-.preview { white-space: pre-wrap; }
-.btn { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-.kv { grid-template-columns: minmax(96px, max-content) minmax(0, 1fr); }
-@media(max-width:736px){.kv { grid-template-columns:minmax(0,1fr); }.kv dd { margin-bottom:var(--s-2); }}
+.card,
+.member,
+.record-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preview {
+  white-space: pre-wrap;
+}
+.btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.kv {
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+}
+@media (max-width: 736px) {
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kv dd {
+    margin-bottom: var(--s-2);
+  }
+}

@@ -1,24 +1,272 @@
-import {TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
-import type {CommandOverview} from '../../core/command-api';
-import type {Source,Centres,Stock,AdvisoryCoverage} from '../../core/command-overview';
-import {CommandOverviewPanel} from './command-overview';
-const stamp='2026-10-22T12:00:00Z';
-const times=()=>({oldest_source_updated_at:stamp,newest_source_updated_at:stamp,earliest_source_expires_at:null});
-const envelope=<T>(data:T,kind:string):Source<T>=>({status:'available',checked_at:stamp,scope:{kind,event_association:'not_available'},complete:true,reasons:[],can_drilldown:true,data});
-function overview():CommandOverview{return {contract:'command-operational-overview-v1',checked_at:stamp,active_incidents:2,affected_barangays:1,command_counts_complete:true,command_counts_reasons:[],phases:{responding:2},scope:{office_ids:null,barangay_ids:[],event_ids:null},resources:null,dependencies:[],centres:envelope<Centres>({assigned_centres:2,evaluated_centres:2,current_approved_centres:1,reported_open_centres:2,comparable_centres:1,unknown_centres:1,recorded_present_people:3,recorded_reserved_people:2,approved_capacity_people:20,capacity_residual_people:15,excluded:[{centre_id:'other',label:'Synthetic unknown centre',reasons:['Opening unavailable']}],source_times:times()},'assigned_visible_readiness_centres'),stock:envelope<Stock>({scoped_warehouses:1,evaluated_warehouses:1,evaluated_lots:1,groups:[{warehouse_id:'w',warehouse_label:'Synthetic warehouse',item_id:'rice',item_label:'Synthetic rice',unit_code:'kg',precision:3,lot_count:1,known_opening_lots:1,unknown_opening_lots:0,on_hand:'10.000',reserved:'2.000',quarantined:'1.000',ledger_unheld:'7.000',lots:[{lot_id:'lot',lot_code:'Synthetic lot',opening_known:true,expiry_kind:'not_applicable',expires_on:null,expired:false,unit_matches_current_item:true,references_active:true,low_buffer:'0.000',low_stock:false,reasons:[],on_hand:'10.000',reserved:'2.000',quarantined:'1.000',ledger_unheld:'7.000'}]}],source_times:times()},'assigned_visible_stock_warehouses'),advisory_coverage:envelope<AdvisoryCoverage>({visible_canonical_communities:4,current_canonical_communities:3,current_published_advisories:2,current_municipality_public_advisories:1,targeted_current_communities:2,untargeted_current_communities:1,unknown_source_communities:1,source_times:times()},'visible_canonical_communities')};}
-async function setup(o=overview()){TestBed.configureTestingModule({imports:[CommandOverviewPanel],providers:[provideRouter([])]});const f=TestBed.createComponent(CommandOverviewPanel);f.componentRef.setInput('overview',o);f.detectChanges();await f.whenStable();return {f,p:f.componentInstance,section:(id:string)=>f.nativeElement.querySelector('#'+id).closest('section') as HTMLElement};}
-describe('staff operational overview semantics',()=>{
- it('preserves exact ledger strings and distinct denominators without inventing issuable or resident coverage',async()=>{const {f,section}=await setup();expect(section('stock-title').textContent).toContain('7.000');expect(section('stock-title').textContent).toContain('Known-opening subset: 1 of 1');expect(section('stock-title').textContent).toContain('Ledger unheld,');expect(section('stock-title').textContent).not.toContain('Ledger unheld is not issuable stock');expect(section('centres-title').textContent).toContain('1 comparable centres');expect(section('advisories-title').textContent).toContain('Municipality-public advisories');expect(section('advisories-title').textContent).not.toContain('does not mark every community as covered');expect(f.nativeElement.textContent).not.toContain('%');});
- it('displays complete zero reads while leaving an absent comparable capacity unknown',async()=>{const o=overview();o.active_incidents=0;o.affected_barangays=0;Object.assign(o.centres!.data!,{assigned_centres:0,evaluated_centres:0,current_approved_centres:0,reported_open_centres:0,comparable_centres:0,unknown_centres:0,recorded_present_people:null,recorded_reserved_people:null,approved_capacity_people:null,capacity_residual_people:null,excluded:[]});const {p,section}=await setup(o);expect(p.countsCurrent()).toBe(true);expect(p.value(0)).toBe('0');expect(section('centres-title').textContent).toContain('0 of 0 centres checked');expect(section('centres-title').textContent).toContain('Unavailable');});
- it('clears earlier source data and drill-down when that source becomes denied',async()=>{const {f,p,section}=await setup();const denied=overview();denied.centres={status:'denied',checked_at:stamp,scope:null,complete:false,reasons:['Current centre-readiness access required'],can_drilldown:false,data:null};f.componentRef.setInput('overview',denied);f.detectChanges();expect(p.centres()?.data).toBeNull();expect(section('centres-title').textContent).toContain('Access required');expect(section('centres-title').textContent).not.toContain('Recorded present people');expect(section('centres-title').querySelector('a')).toBeNull();expect(p.stock()?.data?.groups[0].ledger_unheld).toBe('7.000');});
- it('rejects denied envelopes carrying data and negative residuals instead of rendering hidden or clamped counts',async()=>{const o=overview();o.centres!.status='denied';const {f,p}=await setup(o);expect(p.centres()).toBeNull();const negative=overview();negative.centres!.data!.capacity_residual_people=-1;f.componentRef.setInput('overview',negative);f.detectChanges();expect(p.centres()).toBeNull();});
- it('keeps partial reasons visible and hides incomplete incident totals',async()=>{const o=overview();o.command_counts_complete=false;o.command_counts_reasons=['Complete case aggregation unavailable'];o.stock!.status='partial';o.stock!.complete=false;o.stock!.reasons=['OVERVIEW_STOCK_LOCAL_LIMIT'];const {p,section}=await setup(o);expect(p.countsCurrent()).toBe(false);expect(section('stock-title').textContent).toContain('Partly available');expect(section('stock-title').textContent).toContain('evaluation limit');expect(p.stock()?.data?.groups[0].ledger_unheld).toBe('7.000');});
- it('does not turn a legacy null projection or malformed quantity into zero',async()=>{const o=overview();delete o.contract;const {f,p}=await setup(o);expect(p.centres()).toBeNull();expect(p.stock()).toBeNull();const bad=overview();bad.stock!.data!.groups[0].ledger_unheld='NaN';f.componentRef.setInput('overview',bad);f.detectChanges();expect(p.stock()).toBeNull();expect(p.advisories()?.data?.targeted_current_communities).toBe(2);});
- it('contains malformed nested records within their source while other valid sources remain rendered',async()=>{const o=overview();o.stock!.data!.groups=[null] as unknown as Stock['groups'];const {f,p,section}=await setup(o);expect(p.stock()).toBeNull();expect(section('centres-title').textContent).toContain('Recorded present people');expect(section('advisories-title').textContent).toContain('Current communities targeted');const badLot=overview();badLot.stock!.data!.groups[0].lots=[null] as unknown as Stock['groups'][number]['lots'];f.componentRef.setInput('overview',badLot);expect(()=>f.detectChanges()).not.toThrow();expect(p.stock()).toBeNull();expect(p.centres()?.data?.recorded_present_people).toBe(3);const badCentre=overview();badCentre.centres!.data!.excluded=[null] as unknown as Centres['excluded'];f.componentRef.setInput('overview',badCentre);expect(()=>f.detectChanges()).not.toThrow();expect(p.centres()).toBeNull();expect(section('stock-title').textContent).toContain('7.000');expect(section('advisories-title').textContent).toContain('Current communities targeted');const badScope=overview();badScope.stock!.scope={kind:42,event_association:'not_available'} as unknown as NonNullable<Source<Stock>['scope']>;f.componentRef.setInput('overview',badScope);expect(()=>f.detectChanges()).not.toThrow();expect(p.stock()).toBeNull();});
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { CommandOverview } from '../../core/command-api';
+import type { Source, Centres, Stock, AdvisoryCoverage } from '../../core/command-overview';
+import { CommandOverviewPanel } from './command-overview';
+const stamp = '2026-10-22T12:00:00Z';
+const times = () => ({ oldest_source_updated_at: stamp, newest_source_updated_at: stamp, earliest_source_expires_at: null });
+const envelope = <T>(data: T, kind: string): Source<T> => ({
+  status: 'available',
+  checked_at: stamp,
+  scope: { kind, event_association: 'not_available' },
+  complete: true,
+  reasons: [],
+  can_drilldown: true,
+  data,
+});
+function overview(): CommandOverview {
+  return {
+    contract: 'command-operational-overview-v1',
+    checked_at: stamp,
+    active_incidents: 2,
+    affected_barangays: 1,
+    command_counts_complete: true,
+    command_counts_reasons: [],
+    phases: { responding: 2 },
+    scope: { office_ids: null, barangay_ids: [], event_ids: null },
+    resources: null,
+    dependencies: [],
+    centres: envelope<Centres>(
+      {
+        assigned_centres: 2,
+        evaluated_centres: 2,
+        current_approved_centres: 1,
+        reported_open_centres: 2,
+        comparable_centres: 1,
+        unknown_centres: 1,
+        recorded_present_people: 3,
+        recorded_reserved_people: 2,
+        approved_capacity_people: 20,
+        capacity_residual_people: 15,
+        excluded: [{ centre_id: 'other', label: 'Synthetic unknown centre', reasons: ['Opening unavailable'] }],
+        source_times: times(),
+      },
+      'assigned_visible_readiness_centres',
+    ),
+    stock: envelope<Stock>(
+      {
+        scoped_warehouses: 1,
+        evaluated_warehouses: 1,
+        evaluated_lots: 1,
+        groups: [
+          {
+            warehouse_id: 'w',
+            warehouse_label: 'Synthetic warehouse',
+            item_id: 'rice',
+            item_label: 'Synthetic rice',
+            unit_code: 'kg',
+            precision: 3,
+            lot_count: 1,
+            known_opening_lots: 1,
+            unknown_opening_lots: 0,
+            on_hand: '10.000',
+            reserved: '2.000',
+            quarantined: '1.000',
+            ledger_unheld: '7.000',
+            lots: [
+              {
+                lot_id: 'lot',
+                lot_code: 'Synthetic lot',
+                opening_known: true,
+                expiry_kind: 'not_applicable',
+                expires_on: null,
+                expired: false,
+                unit_matches_current_item: true,
+                references_active: true,
+                low_buffer: '0.000',
+                low_stock: false,
+                reasons: [],
+                on_hand: '10.000',
+                reserved: '2.000',
+                quarantined: '1.000',
+                ledger_unheld: '7.000',
+              },
+            ],
+          },
+        ],
+        source_times: times(),
+      },
+      'assigned_visible_stock_warehouses',
+    ),
+    advisory_coverage: envelope<AdvisoryCoverage>(
+      {
+        visible_canonical_communities: 4,
+        current_canonical_communities: 3,
+        current_published_advisories: 2,
+        current_municipality_public_advisories: 1,
+        targeted_current_communities: 2,
+        untargeted_current_communities: 1,
+        unknown_source_communities: 1,
+        source_times: times(),
+      },
+      'visible_canonical_communities',
+    ),
+  };
+}
+async function setup(o = overview()) {
+  TestBed.configureTestingModule({ imports: [CommandOverviewPanel], providers: [provideRouter([])] });
+  const f = TestBed.createComponent(CommandOverviewPanel);
+  f.componentRef.setInput('overview', o);
+  f.detectChanges();
+  await f.whenStable();
+  return { f, p: f.componentInstance, section: (id: string) => f.nativeElement.querySelector('#' + id).closest('section') as HTMLElement };
+}
+describe('staff operational overview semantics', () => {
+  it('preserves exact ledger strings and distinct denominators without inventing issuable or resident coverage', async () => {
+    const { f, section } = await setup();
+    expect(section('stock-title').textContent).toContain('7.000');
+    expect(section('stock-title').textContent).toContain('Known-opening subset: 1 of 1');
+    expect(section('stock-title').textContent).toContain('Ledger unheld,');
+    expect(section('stock-title').textContent).not.toContain('Ledger unheld is not issuable stock');
+    expect(section('centres-title').textContent).toContain('1 comparable centres');
+    expect(section('advisories-title').textContent).toContain('Municipality-public advisories');
+    expect(section('advisories-title').textContent).not.toContain('does not mark every community as covered');
+    expect(f.nativeElement.textContent).not.toContain('%');
+  });
+  it('displays complete zero reads while leaving an absent comparable capacity unknown', async () => {
+    const o = overview();
+    o.active_incidents = 0;
+    o.affected_barangays = 0;
+    Object.assign(o.centres!.data!, {
+      assigned_centres: 0,
+      evaluated_centres: 0,
+      current_approved_centres: 0,
+      reported_open_centres: 0,
+      comparable_centres: 0,
+      unknown_centres: 0,
+      recorded_present_people: null,
+      recorded_reserved_people: null,
+      approved_capacity_people: null,
+      capacity_residual_people: null,
+      excluded: [],
+    });
+    const { p, section } = await setup(o);
+    expect(p.countsCurrent()).toBe(true);
+    expect(p.value(0)).toBe('0');
+    expect(section('centres-title').textContent).toContain('0 of 0 centres checked');
+    expect(section('centres-title').textContent).toContain('Unavailable');
+  });
+  it('clears earlier source data and drill-down when that source becomes denied', async () => {
+    const { f, p, section } = await setup();
+    const denied = overview();
+    denied.centres = {
+      status: 'denied',
+      checked_at: stamp,
+      scope: null,
+      complete: false,
+      reasons: ['Current centre-readiness access required'],
+      can_drilldown: false,
+      data: null,
+    };
+    f.componentRef.setInput('overview', denied);
+    f.detectChanges();
+    expect(p.centres()?.data).toBeNull();
+    expect(section('centres-title').textContent).toContain('Access required');
+    expect(section('centres-title').textContent).not.toContain('Recorded present people');
+    expect(section('centres-title').querySelector('a')).toBeNull();
+    expect(p.stock()?.data?.groups[0].ledger_unheld).toBe('7.000');
+  });
+  it('rejects denied envelopes carrying data and negative residuals instead of rendering hidden or clamped counts', async () => {
+    const o = overview();
+    o.centres!.status = 'denied';
+    const { f, p } = await setup(o);
+    expect(p.centres()).toBeNull();
+    const negative = overview();
+    negative.centres!.data!.capacity_residual_people = -1;
+    f.componentRef.setInput('overview', negative);
+    f.detectChanges();
+    expect(p.centres()).toBeNull();
+  });
+  it('keeps partial reasons visible and hides incomplete incident totals', async () => {
+    const o = overview();
+    o.command_counts_complete = false;
+    o.command_counts_reasons = ['Complete case aggregation unavailable'];
+    o.stock!.status = 'partial';
+    o.stock!.complete = false;
+    o.stock!.reasons = ['OVERVIEW_STOCK_LOCAL_LIMIT'];
+    const { p, section } = await setup(o);
+    expect(p.countsCurrent()).toBe(false);
+    expect(section('stock-title').textContent).toContain('Partly available');
+    expect(section('stock-title').textContent).toContain('evaluation limit');
+    expect(p.stock()?.data?.groups[0].ledger_unheld).toBe('7.000');
+  });
+  it('does not turn a legacy null projection or malformed quantity into zero', async () => {
+    const o = overview();
+    delete o.contract;
+    const { f, p } = await setup(o);
+    expect(p.centres()).toBeNull();
+    expect(p.stock()).toBeNull();
+    const bad = overview();
+    bad.stock!.data!.groups[0].ledger_unheld = 'NaN';
+    f.componentRef.setInput('overview', bad);
+    f.detectChanges();
+    expect(p.stock()).toBeNull();
+    expect(p.advisories()?.data?.targeted_current_communities).toBe(2);
+  });
+  it('contains malformed nested records within their source while other valid sources remain rendered', async () => {
+    const o = overview();
+    o.stock!.data!.groups = [null] as unknown as Stock['groups'];
+    const { f, p, section } = await setup(o);
+    expect(p.stock()).toBeNull();
+    expect(section('centres-title').textContent).toContain('Recorded present people');
+    expect(section('advisories-title').textContent).toContain('Current communities targeted');
+    const badLot = overview();
+    badLot.stock!.data!.groups[0].lots = [null] as unknown as Stock['groups'][number]['lots'];
+    f.componentRef.setInput('overview', badLot);
+    expect(() => f.detectChanges()).not.toThrow();
+    expect(p.stock()).toBeNull();
+    expect(p.centres()?.data?.recorded_present_people).toBe(3);
+    const badCentre = overview();
+    badCentre.centres!.data!.excluded = [null] as unknown as Centres['excluded'];
+    f.componentRef.setInput('overview', badCentre);
+    expect(() => f.detectChanges()).not.toThrow();
+    expect(p.centres()).toBeNull();
+    expect(section('stock-title').textContent).toContain('7.000');
+    expect(section('advisories-title').textContent).toContain('Current communities targeted');
+    const badScope = overview();
+    badScope.stock!.scope = { kind: 42, event_association: 'not_available' } as unknown as NonNullable<Source<Stock>['scope']>;
+    f.componentRef.setInput('overview', badScope);
+    expect(() => f.detectChanges()).not.toThrow();
+    expect(p.stock()).toBeNull();
+  });
 
- it('shows plain source explanations and a generic unknown-code fallback without guessing facts',async()=>{const o=overview();o.command_counts_reasons=['COMMAND_ACTIVE_LOCAL_LIMIT'];o.centres!.reasons=['READINESS_CONFIGURATION_REQUIRED','EXPLICIT_MDRRMO_APPROVAL_REQUIRED'];o.centres!.data!.excluded[0].reasons=['READINESS_CONFIGURATION_REQUIRED'];o.stock!.reasons=['OPENING_UNKNOWN','EXPIRY_UNKNOWN'];o.stock!.data!.groups[0].lots[0].reasons=['UNKNOWN_NEW_REASON'];o.advisory_coverage!.reasons=['COMMUNITY_SOURCE_UNAVAILABLE_OR_EXPIRED'];const {f,p,section}=await setup(o);expect(section('centres-title').textContent).toContain('Readiness configuration is missing');expect(section('stock-title').textContent).toContain('those lot quantities are excluded');expect(section('advisories-title').textContent).toContain('targeting totals exclude them');for(const code of ['COMMAND_ACTIVE_LOCAL_LIMIT','READINESS_CONFIGURATION_REQUIRED','EXPLICIT_MDRRMO_APPROVAL_REQUIRED','OPENING_UNKNOWN','EXPIRY_UNKNOWN','COMMUNITY_SOURCE_UNAVAILABLE_OR_EXPIRED','UNKNOWN_NEW_REASON'])expect(f.nativeElement.textContent).not.toContain(code);for(const unknown of ['UNKNOWN_NEW_REASON','constructor','__proto__'])expect(p.reasonText(unknown)).toBe('Some source details could not be evaluated. Review the source page.');});
+  it('shows plain source explanations and a generic unknown-code fallback without guessing facts', async () => {
+    const o = overview();
+    o.command_counts_reasons = ['COMMAND_ACTIVE_LOCAL_LIMIT'];
+    o.centres!.reasons = ['READINESS_CONFIGURATION_REQUIRED', 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED'];
+    o.centres!.data!.excluded[0].reasons = ['READINESS_CONFIGURATION_REQUIRED'];
+    o.stock!.reasons = ['OPENING_UNKNOWN', 'EXPIRY_UNKNOWN'];
+    o.stock!.data!.groups[0].lots[0].reasons = ['UNKNOWN_NEW_REASON'];
+    o.advisory_coverage!.reasons = ['COMMUNITY_SOURCE_UNAVAILABLE_OR_EXPIRED'];
+    const { f, p, section } = await setup(o);
+    expect(section('centres-title').textContent).toContain('Readiness configuration is missing');
+    expect(section('stock-title').textContent).toContain('those lot quantities are excluded');
+    expect(section('advisories-title').textContent).toContain('targeting totals exclude them');
+    for (const code of [
+      'COMMAND_ACTIVE_LOCAL_LIMIT',
+      'READINESS_CONFIGURATION_REQUIRED',
+      'EXPLICIT_MDRRMO_APPROVAL_REQUIRED',
+      'OPENING_UNKNOWN',
+      'EXPIRY_UNKNOWN',
+      'COMMUNITY_SOURCE_UNAVAILABLE_OR_EXPIRED',
+      'UNKNOWN_NEW_REASON',
+    ])
+      expect(f.nativeElement.textContent).not.toContain(code);
+    for (const unknown of ['UNKNOWN_NEW_REASON', 'constructor', '__proto__'])
+      expect(p.reasonText(unknown)).toBe('Some source details could not be evaluated. Review the source page.');
+  });
 
- it("marks each phase count that rose since the person looked, and nothing without a baseline (P1-PRE-05)",async()=>{const o=overview();o.phases={received:3,responding:2};const {f,p}=await setup(o);expect(p.rise("received")).toBe(0);expect(f.nativeElement.textContent).not.toContain("when you looked");f.componentRef.setInput("seen",{received:1,responding:2});f.detectChanges();expect(p.rise("received")).toBe(2);expect(p.rise("responding")).toBe(0);expect(f.nativeElement.textContent).toMatch(/Received: 3\s*\+2 more in this phase than when you looked/);expect(f.nativeElement.textContent).not.toMatch(/Responding: 2\s*\+/);});
-
+  it('marks each phase count that rose since the person looked, and nothing without a baseline (P1-PRE-05)', async () => {
+    const o = overview();
+    o.phases = { received: 3, responding: 2 };
+    const { f, p } = await setup(o);
+    expect(p.rise('received')).toBe(0);
+    expect(f.nativeElement.textContent).not.toContain('when you looked');
+    f.componentRef.setInput('seen', { received: 1, responding: 2 });
+    f.detectChanges();
+    expect(p.rise('received')).toBe(2);
+    expect(p.rise('responding')).toBe(0);
+    expect(f.nativeElement.textContent).toMatch(/Received: 3\s*\+2 more in this phase than when you looked/);
+    expect(f.nativeElement.textContent).not.toMatch(/Responding: 2\s*\+/);
+  });
 });

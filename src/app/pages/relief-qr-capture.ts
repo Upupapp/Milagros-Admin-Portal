@@ -1,7 +1,9 @@
-import {Component,DestroyRef,ElementRef,ViewChild,effect,inject,input,output,signal,untracked} from '@angular/core';
-import {QrReader} from '../core/qr-reader';
+import { Component, DestroyRef, ElementRef, ViewChild, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { QrReader } from '../core/qr-reader';
 
-@Component({selector:'app-relief-qr-capture',template:`
+@Component({
+  selector: 'app-relief-qr-capture',
+  template: `
  <section class="card stack" aria-labelledby="qr-capture-title">
   <h2 id="qr-capture-title">Scan a relief reference</h2>
   <p>Ask the citizen to show their relief request QR. Scanning only reads a reference. Staff must check its current record and confirm any physical action separately.</p>
@@ -14,38 +16,107 @@ import {QrReader} from '../core/qr-reader';
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
  </section>
- `,styleUrl:'./relief-rule-editor.css',styles:`h1,h2,h3,label,dt,dd{overflow-wrap:anywhere}.btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;min-width:0}:host{display:block;min-width:0}video{display:block;width:100%;max-height:320px;object-fit:contain;background:var(--ink);border-radius:var(--r-md)}video[hidden]{display:none}.actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}input{max-width:100%;min-width:0}p{overflow-wrap:anywhere}`})
-export class ReliefQrCapture{
- readonly disabled=input(false);readonly decoded=output<string>();
- readonly active=signal(false);readonly working=signal(false);readonly message=signal('');
- private readonly reader=inject(QrReader);private generation=0;private stream:MediaStream|null=null;private stopReader:(()=>void)|null=null;
- @ViewChild('preview',{static:true})private preview!:ElementRef<HTMLVideoElement>;
- constructor(){effect(()=>{if(this.disabled())untracked(()=>this.stop());});inject(DestroyRef).onDestroy(()=>this.stop());}
- stop(){this.generation++;this.stopReader?.();this.stopReader=null;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;if(this.preview)this.preview.nativeElement.srcObject=null;this.active.set(false);this.working.set(false);}
- async start(){
-  if(this.disabled()||this.working()||this.active())return;
-  this.stop();const generation=this.generation;this.message.set('');
-  if(!navigator.mediaDevices?.getUserMedia){this.message.set('Camera capture is unavailable. Read a QR image or enter the readable reference.');return;}
-  this.working.set(true);
-  try{
-   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-   if(generation!==this.generation||this.disabled()){stream.getTracks().forEach(t=>t.stop());return;}
-   this.stream=stream;const video=this.preview.nativeElement;video.srcObject=stream;await video.play();
-   if(generation!==this.generation)return;
-   this.active.set(true);
-   const stop=await this.reader.camera(video,text=>{if(generation===this.generation&&!this.disabled())this.accept(text);});
-   if(generation!==this.generation)stop();else this.stopReader=stop;
-  }catch(error){if(generation===this.generation){this.stop();this.message.set(error instanceof DOMException&&error.name==='NotAllowedError'?'Camera permission was denied. Read a QR image or enter the readable reference.':'Camera could not start. Read a QR image or enter the readable reference.');}}
-  finally{if(generation===this.generation)this.working.set(false);}
- }
- private accept(text:string){this.stop();if(!text||text.length>2048){this.message.set('This QR is not a supported relief reference. Enter the readable reference.');return;}this.message.set('Code read. Check the reference using the lookup form.');this.decoded.emit(text);}
- async readImage(event:Event){
-  const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
-  if(!file||this.disabled()||this.working()||this.active())return;
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>10*1024*1024){this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or enter the readable reference.');return;}
-  this.stop();const generation=this.generation;this.working.set(true);this.message.set('');
-  try{const text=await this.reader.image(file);if(generation===this.generation&&!this.disabled())this.accept(text);}
-  catch{if(generation===this.generation)this.message.set('No readable QR was found. Try a clearer image or enter the readable reference.');}
-  finally{if(generation===this.generation)this.working.set(false);}
- }
+ `,
+  styleUrl: './relief-rule-editor.css',
+  styles: `h1,h2,h3,label,dt,dd{overflow-wrap:anywhere}.btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;min-width:0}:host{display:block;min-width:0}video{display:block;width:100%;max-height:320px;object-fit:contain;background:var(--ink);border-radius:var(--r-md)}video[hidden]{display:none}.actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}input{max-width:100%;min-width:0}p{overflow-wrap:anywhere}`,
+})
+export class ReliefQrCapture {
+  readonly disabled = input(false);
+  readonly decoded = output<string>();
+  readonly active = signal(false);
+  readonly working = signal(false);
+  readonly message = signal('');
+  private readonly reader = inject(QrReader);
+  private generation = 0;
+  private stream: MediaStream | null = null;
+  private stopReader: (() => void) | null = null;
+  @ViewChild('preview', { static: true }) private preview!: ElementRef<HTMLVideoElement>;
+  constructor() {
+    effect(() => {
+      if (this.disabled()) untracked(() => this.stop());
+    });
+    inject(DestroyRef).onDestroy(() => this.stop());
+  }
+  stop() {
+    this.generation++;
+    this.stopReader?.();
+    this.stopReader = null;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    if (this.preview) this.preview.nativeElement.srcObject = null;
+    this.active.set(false);
+    this.working.set(false);
+  }
+  async start() {
+    if (this.disabled() || this.working() || this.active()) return;
+    this.stop();
+    const generation = this.generation;
+    this.message.set('');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.message.set('Camera capture is unavailable. Read a QR image or enter the readable reference.');
+      return;
+    }
+    this.working.set(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (generation !== this.generation || this.disabled()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.stream = stream;
+      const video = this.preview.nativeElement;
+      video.srcObject = stream;
+      await video.play();
+      if (generation !== this.generation) return;
+      this.active.set(true);
+      const stop = await this.reader.camera(video, (text) => {
+        if (generation === this.generation && !this.disabled()) this.accept(text);
+      });
+      if (generation !== this.generation) stop();
+      else this.stopReader = stop;
+    } catch (error) {
+      if (generation === this.generation) {
+        this.stop();
+        this.message.set(
+          error instanceof DOMException && error.name === 'NotAllowedError'
+            ? 'Camera permission was denied. Read a QR image or enter the readable reference.'
+            : 'Camera could not start. Read a QR image or enter the readable reference.',
+        );
+      }
+    } finally {
+      if (generation === this.generation) this.working.set(false);
+    }
+  }
+  private accept(text: string) {
+    this.stop();
+    if (!text || text.length > 2048) {
+      this.message.set('This QR is not a supported relief reference. Enter the readable reference.');
+      return;
+    }
+    this.message.set('Code read. Check the reference using the lookup form.');
+    this.decoded.emit(text);
+  }
+  async readImage(event: Event) {
+    const input = event.target as HTMLInputElement,
+      file = input.files?.[0];
+    input.value = '';
+    if (!file || this.disabled() || this.working() || this.active()) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+      this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or enter the readable reference.');
+      return;
+    }
+    this.stop();
+    const generation = this.generation;
+    this.working.set(true);
+    this.message.set('');
+    try {
+      const text = await this.reader.image(file);
+      if (generation === this.generation && !this.disabled()) this.accept(text);
+    } catch {
+      if (generation === this.generation)
+        this.message.set('No readable QR was found. Try a clearer image or enter the readable reference.');
+    } finally {
+      if (generation === this.generation) this.working.set(false);
+    }
+  }
 }

@@ -20,10 +20,15 @@ export function dokyuCatalogue() {
   async function load() {
     abort?.abort();
     const mine = (abort = new AbortController());
-    loading.set(true); error.set('');
+    loading.set(true);
+    error.set('');
     try {
       // A 304 (the browser's cached copy is current) comes back empty: keep what is shown.
-      const r = await api.get<{ dokyu: CatalogService[] } | undefined>('/catalog', { query: { kind: 'dokyu' }, anonymous: true, signal: mine.signal });
+      const r = await api.get<{ dokyu: CatalogService[] } | undefined>('/catalog', {
+        query: { kind: 'dokyu' },
+        anonymous: true,
+        signal: mine.signal,
+      });
       if (r?.dokyu) items.set([...r.dokyu].sort((a, b) => a.name.localeCompare(b.name)));
     } catch (e) {
       if (mine.signal.aborted) return;

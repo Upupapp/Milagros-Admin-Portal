@@ -36,10 +36,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class AuthorityReviewPage implements OnDestroy {
   readonly engine = inject(AuthorityReviewExercise);
   readonly enabled = !environment.apiBaseUrl;
-  readonly view = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'overview')),
-    { initialValue: 'overview' },
-  );
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'overview')), { initialValue: 'overview' });
   readonly roles = EXERCISE_ROLES;
   readonly tabs = [
     ['overview', 'Authority overview'],
@@ -70,12 +67,8 @@ export class AuthorityReviewPage implements OnDestroy {
   draftRevision = '';
   draftNotes = '';
   loseNext = false;
-  readonly current = computed(
-    () => this.projection()?.cases?.find((c) => c.id === this.selectedCase()) ?? null,
-  );
-  readonly privateRead = computed(
-    () => this.enabled && this.online() && this.projection()?.private_fields === 'included',
-  );
+  readonly current = computed(() => this.projection()?.cases?.find((c) => c.id === this.selectedCase()) ?? null);
+  readonly privateRead = computed(() => this.enabled && this.online() && this.projection()?.private_fields === 'included');
   readonly base = computed(() => this.privateRead() && !this.pending() && !this.corrupt());
   constructor() {
     if (this.enabled) {
@@ -93,12 +86,7 @@ export class AuthorityReviewPage implements OnDestroy {
     };
   }
   get key() {
-    return (
-      'milagros.synthetic.op.reference.v1:local-only:' +
-      this.actor().user +
-      ':' +
-      this.actor().person
-    );
+    return 'milagros.synthetic.op.reference.v1:local-only:' + this.actor().user + ':' + this.actor().person;
   }
   actorLabel() {
     return this.roles.find((r) => r.role === this.role)?.label ?? 'Unknown sample user';
@@ -107,12 +95,7 @@ export class AuthorityReviewPage implements OnDestroy {
     return this.base() && this.role === 'author' && this.engine.role(this.actor()) === 'author';
   }
   canSubmit() {
-    return (
-      this.canPrepare() &&
-      this.current()?.state === 'draft' &&
-      this.projection()!.blockers.length === 0 &&
-      this.manifestMatches()
-    );
+    return this.canPrepare() && this.current()?.state === 'draft' && this.projection()!.blockers.length === 0 && this.manifestMatches();
   }
   canDecide() {
     return (
@@ -137,10 +120,7 @@ export class AuthorityReviewPage implements OnDestroy {
     );
   }
   manifestMatches() {
-    return (
-      !!this.current() &&
-      JSON.stringify(this.current()!.bound) === JSON.stringify(this.projection()?.manifest)
-    );
+    return !!this.current() && JSON.stringify(this.current()!.bound) === JSON.stringify(this.projection()?.manifest);
   }
   applicability(c: ExerciseCase) {
     return this.engine.applicability(c.id);
@@ -160,9 +140,7 @@ export class AuthorityReviewPage implements OnDestroy {
   private fault(message: string) {
     this.corrupt.set(true);
     this.clearPrivate();
-    this.notice.set(
-      message + ' The reference is kept. Do not replace, resend or start a new action.',
-    );
+    this.notice.set(message + ' The reference is kept. Do not replace, resend or start a new action.');
   }
   private restore() {
     this.pending.set(null);
@@ -178,16 +156,7 @@ export class AuthorityReviewPage implements OnDestroy {
         p.centre_id !== EXERCISE_CENTRE ||
         p.policy_id !== EXERCISE_POLICY ||
         (p.case_id !== null && !UUID.test(p.case_id)) ||
-        ![
-          'create',
-          'capture',
-          'submit',
-          'approve',
-          'reject',
-          'revoke',
-          'replacement',
-          'policy_draft',
-        ].includes(p.kind)
+        !['create', 'capture', 'submit', 'approve', 'reject', 'revoke', 'replacement', 'policy_draft'].includes(p.kind)
       )
         throw Error('Invalid ref');
       this.pending.set(p);
@@ -212,8 +181,7 @@ export class AuthorityReviewPage implements OnDestroy {
   }
   private resolve() {
     try {
-      if (sessionStorage.getItem(this.key) !== JSON.stringify(this.pending()))
-        throw Error('Ref changed');
+      if (sessionStorage.getItem(this.key) !== JSON.stringify(this.pending())) throw Error('Ref changed');
       sessionStorage.removeItem(this.key);
       if (sessionStorage.getItem(this.key) !== null) throw Error('Remove failed');
       this.pending.set(null);
@@ -230,9 +198,7 @@ export class AuthorityReviewPage implements OnDestroy {
     const p = this.engine.project(this.actor());
     this.projection.set(p);
     if (p.private_fields === 'included') {
-      this.selectedCase.set(
-        p.cases!.some((c) => c.id === prior) ? prior : (p.cases?.at(-1)?.id ?? ''),
-      );
+      this.selectedCase.set(p.cases!.some((c) => c.id === prior) ? prior : (p.cases?.at(-1)?.id ?? ''));
       this.draftSource = p.policy!.provenance_draft.source;
       this.draftRevision = p.policy!.provenance_draft.revision;
       this.draftNotes = p.policy!.provenance_draft.notes;
@@ -305,8 +271,7 @@ export class AuthorityReviewPage implements OnDestroy {
       (['approve', 'reject'].includes(kind) && (!this.canDecide() || !decision.trim())) ||
       (kind === 'revoke' && (!this.canRevoke() || !lifecycle.trim())) ||
       (kind === 'replacement' && (!this.canPrepare() || !c?.decision || !lifecycle.trim())) ||
-      (kind === 'policy_draft' &&
-        (this.role !== 'configurer' || this.engine.role(actor) !== 'configurer'))
+      (kind === 'policy_draft' && (this.role !== 'configurer' || this.engine.role(actor) !== 'configurer'))
     )
       return;
     if (!this.keep(p)) return;
@@ -317,32 +282,20 @@ export class AuthorityReviewPage implements OnDestroy {
       else if (kind === 'capture') r = this.engine.capture(actor, uuid, c!.id, c!.version);
       else if (kind === 'submit') r = this.engine.submit(actor, uuid, c!.id, c!.version);
       else if (kind === 'approve' || kind === 'reject')
-        r = this.engine.decide(
-          actor,
-          uuid,
-          c!.id,
-          c!.version,
-          kind === 'approve' ? 'administrative_approved' : 'rejected',
-          decision,
-        );
+        r = this.engine.decide(actor, uuid, c!.id, c!.version, kind === 'approve' ? 'administrative_approved' : 'rejected', decision);
       else if (kind === 'revoke') r = this.engine.revoke(actor, uuid, c!.id, c!.version, lifecycle);
       else r = this.engine.saveProvenance(actor, uuid, { source, revision, notes });
       if (this.loseNext) {
         this.loseNext = false;
         this.lost.set(true);
-        throw new ExerciseFailure(
-          'unknown',
-          'The test action ran but its reply was lost.',
-        );
+        throw new ExerciseFailure('unknown', 'The test action ran but its reply was lost.');
       }
       this.clearPrivate();
       this.read();
       this.receipt.set(r);
       if (kind !== 'policy_draft') this.selectedCase.set(r.resource_id);
       if (this.resolve())
-        this.notice.set(
-          'Sample result recorded. The receipt is kept apart from the current status. No real authority was changed.',
-        );
+        this.notice.set('Sample result recorded. The receipt is kept apart from the current status. No real authority was changed.');
     } catch (e) {
       this.clearPrivate();
       this.notice.set(
@@ -369,10 +322,7 @@ export class AuthorityReviewPage implements OnDestroy {
       if (this.projection()?.private_fields !== 'included') throw Error('Private access changed');
       if (
         p.kind !== 'policy_draft' &&
-        !this.projection()?.cases?.some(
-          (c) =>
-            c.id === r.resource_id && (p.kind !== 'replacement' || c.replaces_id === p.case_id),
-        )
+        !this.projection()?.cases?.some((c) => c.id === r.resource_id && (p.kind !== 'replacement' || c.replaces_id === p.case_id))
       )
         throw Error('The earlier receipt is not in the current sample data');
       this.receipt.set(r);
@@ -383,9 +333,7 @@ export class AuthorityReviewPage implements OnDestroy {
         );
     } catch (e) {
       this.clearPrivate();
-      this.notice.set(
-        'Receipt unknown or denied. This does not mean it failed; replacing it stays blocked.',
-      );
+      this.notice.set('Receipt unknown or denied. This does not mean it failed; replacing it stays blocked.');
       this.error.set(e instanceof Error ? e.message : 'Recovery unavailable');
     }
   }
@@ -400,26 +348,18 @@ export class AuthorityReviewPage implements OnDestroy {
       if (sessionStorage.getItem(this.key) !== raw) throw Error('Readback');
       this.corrupt.set(false);
       this.read();
-      this.notice.set(
-        'Same minimal reference retained. Read/reconcile only; no command or replacement sent.',
-      );
+      this.notice.set('Same minimal reference retained. Read/reconcile only; no command or replacement sent.');
     } catch {
-      this.notice.set(
-        'Reference still unavailable. Preserve raw and request manual reconciliation; all new intents remain blocked.',
-      );
+      this.notice.set('Reference still unavailable. Preserve raw and request manual reconciliation; all new intents remain blocked.');
     }
   }
   reconcile() {
-    this.notice.set(
-      'Manual check requested for this sample. Nothing is deleted or replaced, and no new action is started.',
-    );
+    this.notice.set('Manual check requested for this sample. Nothing is deleted or replaced, and no new action is started.');
   }
   @HostListener('window:offline') offline() {
     this.online.set(false);
     this.clearPrivate();
-    this.notice.set(
-      'Offline: all private views, comparisons, receipts and forms cleared. Minimal unresolved identifiers retained.',
-    );
+    this.notice.set('Offline: all private views, comparisons, receipts and forms cleared. Minimal unresolved identifiers retained.');
   }
   @HostListener('window:online') connected() {
     this.online.set(true);

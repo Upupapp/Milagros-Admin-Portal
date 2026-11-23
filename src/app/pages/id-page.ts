@@ -10,7 +10,12 @@ import { NotHere } from './not-here';
 import { SampleNotice } from './sample-notice';
 
 type View = 'card' | 'wallet' | 'scans' | 'history';
-const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 'The resident asked for it after losing their phone.', 'The account is under review as a possible duplicate.', 'The resident has moved out of Milagros.'];
+const SUSPEND_REASONS = [
+  'Reported as shown by someone other than the holder.',
+  'The resident asked for it after losing their phone.',
+  'The account is under review as a possible duplicate.',
+  'The resident has moved out of Milagros.',
+];
 
 /** One Milagros Resident ID: the card as the app shows it, the wallet, its QR checks, and suspend or reinstate. */
 @Component({
@@ -108,7 +113,8 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
       <app-not-here what="ID" why="It may not be issued yet, or it may be outside your barangays." />
     }
   `,
-  styles: [`
+  styles: [
+    `
     .idcard { display: flex; flex-direction: column; gap: var(--s-3); max-width: 440px; padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); }
     /* QA9-07: a card that is not active is greyed, not faded, so its text keeps AA contrast. */
     .idcard.dim { filter: grayscale(.85); }
@@ -118,7 +124,8 @@ const SUSPEND_REASONS = ['Reported as shown by someone other than the holder.', 
     .qr { flex: none; display: flex; align-items: center; justify-content: center; width: var(--ctl-xl); height: var(--ctl-xl); border-radius: var(--r-md); background: var(--white); color: var(--brand-700); }
     .foot { font-size: var(--fs-xs); color: var(--brand-200); }
     .off { opacity: .5; pointer-events: none; }
-  `],
+  `,
+  ],
 })
 export class IdPage {
   private readonly access = inject(AccessService);
@@ -137,26 +144,39 @@ export class IdPage {
   });
   protected readonly template = inject(IdTemplateStore);
   /** Wallet access is granted per ID type. */
-  protected readonly wallet = computed(() => (this.rec()?.wallet ?? []).filter((w) => can(this.access.current(), 'digital-id', w.short, 'View')));
+  protected readonly wallet = computed(() =>
+    (this.rec()?.wallet ?? []).filter((w) => can(this.access.current(), 'digital-id', w.short, 'View')),
+  );
   protected readonly canSeeResident = computed(() => !!this.rec() && this.store.forResidents().some((r) => r.id === this.rec()!.id));
   protected opens(slug: string) {
     return canOpenSub(this.access.current(), 'digital-id', slug);
   }
   protected readonly scans = computed(() => this.store.scans().filter((s) => s.name === this.rec()?.name));
   protected readonly views = computed<{ key: View; label: string }[]>(() => [
-    { key: 'card', label: 'Card' }, { key: 'wallet', label: 'Wallet (' + this.wallet().length + ')' }, { key: 'scans', label: 'QR checks (' + this.scans().length + ')' }, { key: 'history', label: 'History' },
+    { key: 'card', label: 'Card' },
+    { key: 'wallet', label: 'Wallet (' + this.wallet().length + ')' },
+    { key: 'scans', label: 'QR checks (' + this.scans().length + ')' },
+    { key: 'history', label: 'History' },
   ]);
   protected readonly canSuspend = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Suspend'));
   protected readonly canIssue = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Issue'));
-  protected readonly missing = computed(() => [...(this.canSuspend() ? [] : ['Suspend']), ...(this.canIssue() ? [] : ['Issue'])].join(', '));
+  protected readonly missing = computed(() =>
+    [...(this.canSuspend() ? [] : ['Suspend']), ...(this.canIssue() ? [] : ['Issue'])].join(', '),
+  );
 
   protected suspend() {
     if (!this.canSuspend() || this.reason().trim().length < 10 || this.rec()!.card.status !== 'Active') return;
-    this.store.setCard(this.rec()!, { status: 'Suspended', reason: this.reason().trim() }, 'Resident ID suspended: ' + this.reason().trim(), this.access.actor());
+    this.store.setCard(
+      this.rec()!,
+      { status: 'Suspended', reason: this.reason().trim() },
+      'Resident ID suspended: ' + this.reason().trim(),
+      this.access.actor(),
+    );
     this.asking.set(false);
   }
   protected reinstate() {
-    if (this.canSuspend() && this.rec()!.card.status === 'Suspended') this.store.setCard(this.rec()!, { status: 'Active', reason: '' }, 'Resident ID reinstated', this.access.actor());
+    if (this.canSuspend() && this.rec()!.card.status === 'Suspended')
+      this.store.setCard(this.rec()!, { status: 'Active', reason: '' }, 'Resident ID reinstated', this.access.actor());
   }
   protected tone = toneOf;
   protected initialsOf = initials;

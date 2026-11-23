@@ -13,7 +13,9 @@ describe('A5 admin lists from the server (API mode)', () => {
   let fa: ReturnType<typeof fakeAdmin>;
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -24,12 +26,22 @@ describe('A5 admin lists from the server (API mode)', () => {
     const all = (sel = 'button') => Array.from(body.querySelectorAll<HTMLElement>(sel));
     const click = (label: string, sel?: string) => {
       const b = all(sel).find((x) => x.textContent!.trim() === label);
-      if (!b) throw new Error('No button ' + label + ' in: ' + all('main button').map((x) => x.textContent!.trim()).join(' | '));
+      if (!b)
+        throw new Error(
+          'No button ' +
+            label +
+            ' in: ' +
+            all('main button')
+              .map((x) => x.textContent!.trim())
+              .join(' | '),
+        );
       b.click();
       harness.detectChanges();
     };
     const type = (label: string, v: string) => {
-      const el = all('label').find((l) => l.textContent!.includes(label))?.querySelector<HTMLInputElement>('input, textarea, select');
+      const el = all('label')
+        .find((l) => l.textContent!.includes(label))
+        ?.querySelector<HTMLInputElement>('input, textarea, select');
       if (!el) throw new Error('No field ' + label);
       el.value = v;
       el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
@@ -87,7 +99,10 @@ describe('A5 admin lists from the server (API mode)', () => {
     type('Title', 'Ready for pickup: {title}');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/notification-templates/request.released', 'PATCH')[0].body).toMatchObject({ title: 'Ready for pickup: {title}', expected_version: 1 });
+    expect(calls('/staff/notification-templates/request.released', 'PATCH')[0].body).toMatchObject({
+      title: 'Ready for pickup: {title}',
+      expected_version: 1,
+    });
     expect(fa.db['templates'][0]['title']).toBe('Ready for pickup: {title}');
   });
 
@@ -99,7 +114,11 @@ describe('A5 admin lists from the server (API mode)', () => {
     type('Keep for', '3650');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/settings/retention/audit_log', 'PUT')[0].body).toMatchObject({ keep_days: 3650, action: 'archive', expected_version: 0 }); // 0 = never set (v1.1.5)
+    expect(calls('/staff/settings/retention/audit_log', 'PUT')[0].body).toMatchObject({
+      keep_days: 3650,
+      action: 'archive',
+      expected_version: 0,
+    }); // 0 = never set (v1.1.5)
   });
 
   it('edits an office with expected_version; a 409 reloads it with the single GET and tags the change (v1.1.5)', async () => {
@@ -114,7 +133,10 @@ describe('A5 admin lists from the server (API mode)', () => {
     const ones = calls('/staff/directory/offices/o1', 'GET').length;
     click('Save changes');
     await settle(() => !!body.querySelector('.note.warn'));
-    expect(calls('/staff/directory/offices/o1', 'PATCH')[0].body).toMatchObject({ head_title: 'Local Chief Executive', expected_version: 1 });
+    expect(calls('/staff/directory/offices/o1', 'PATCH')[0].body).toMatchObject({
+      head_title: 'Local Chief Executive',
+      expected_version: 1,
+    });
     expect(calls('/staff/directory/offices/o1', 'GET').length).toBe(ones + 1); // reloaded with the single GET
     const order = api.calls.slice(at).map((c) => c.method + ' ' + c.path);
     expect(order[0]).toBe('PATCH /staff/directory/offices/o1'); // straight to the write: no re-read first
@@ -157,7 +179,9 @@ describe('A5 roles (API mode)', () => {
     api.restore();
   });
   async function open(url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
@@ -171,7 +195,9 @@ describe('A5 roles (API mode)', () => {
       harness.detectChanges();
     };
     const type = (label: string, v: string) => {
-      const el = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.includes(label))!.querySelector<HTMLInputElement>('input, textarea')!;
+      const el = Array.from(body.querySelectorAll('label'))
+        .find((l) => l.textContent!.includes(label))!
+        .querySelector<HTMLInputElement>('input, textarea')!;
       el.value = v;
       el.dispatchEvent(new Event('input'));
       harness.detectChanges();

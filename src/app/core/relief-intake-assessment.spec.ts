@@ -1,30 +1,300 @@
-import {ReliefIntakeAssessmentModel,canonicalAssessmentJSON,assessmentBodyHash} from './relief-intake-assessment';
-import {ReliefIntakeApi,ASSESSMENT_CONTRACT as C} from './relief-intake-api';
-import {ApiError} from './api-client';
+import { ReliefIntakeAssessmentModel, canonicalAssessmentJSON, assessmentBodyHash } from './relief-intake-assessment';
+import { ReliefIntakeApi, ASSESSMENT_CONTRACT as C } from './relief-intake-api';
+import { ApiError } from './api-client';
 import type * as T from './relief-intake-types';
-const actor={user_id:'11111111-1111-4111-8111-111111111111',person_id:'reviewer'};
-const id='22222222-2222-4222-8222-222222222222',time='2026-10-18T08:00:00.000Z';
-const assignment:T.Assignment={id:'33333333-3333-4333-8333-333333333333',version:1,scope:{kind:'tulong_overall'}};
-function context():T.StaffContext{return {contract:C,actor,assignments:[assignment],capabilities:{view_queue:{allowed:true,reasons:[]},start_assessment:{allowed:true,reasons:[]}},server_time:time};}
-function detail():T.StaffDetail{return {contract:C,actor,intake:{contract:'S07-OWN-RELIEF-1',id,version:1,need:'SYNTHETIC water need',program:null,stage:'requested',capabilities:{edit:false,submit:false},item:null,requested_quantity:null,approved_quantity:null,released_quantity:null,received_quantity:null,variance:null,decision:null,dependency:{status:'needs_configuration',reasons:['No published ration mapping']},history_complete:true,history:[{id:'44444444-4444-4444-8444-444444444444',version:1,kind:'requested',recorded_at:time}],server_time:time},family:{family_id:'55555555-5555-4555-8555-555555555555',family_name:'Generated family',members:[]},program:null,applicable_assignment:assignment,assessment:null,capabilities:{start_assessment:{allowed:true,reasons:[]}},rules_evaluated:false,stock_effect:'none',server_time:time};}
-function fixture(){const rows=new Map<string,string>();const store={getItem:(key:string)=>rows.get(key)??null,setItem:(key:string,value:string)=>{rows.set(key,value);},removeItem:(key:string)=>{rows.delete(key);}};const api={context:vi.fn(async()=>context()),detail:vi.fn(async()=>detail()),queue:vi.fn(),start:vi.fn(),recover:vi.fn()};const model=new ReliefIntakeAssessmentModel(api as unknown as ReliefIntakeApi,store,'generated');return{rows,store,api,model};}
-function outcome(body:T.StartAssessment):T.AssessmentOutcome {const current=detail();current.intake.version=2;current.intake.stage='under_review';current.intake.history.push({id:'66666666-6666-4666-8666-666666666666',version:2,kind:'under_review',recorded_at:time});current.assessment={started_at:time,actor_user_id:actor.user_id,acting_person_id:actor.person_id,assignment_id:assignment.id,assignment_version:assignment.version};return {original:{namespace:C,client_uuid:body.client_uuid,attempt_id:body.attempt_id,kind:'start_assessment',actor_user_id:actor.user_id,acting_person_id:actor.person_id,intake_id:id,before_version:1,intake_version:2,program_key:null,assignment_id:assignment.id,assignment_version:1,stage:'under_review',rule_revision:null,stock_effect:'none',recorded_at:time},current};}
-describe('intake assessment command boundaries',()=>{
- it('unlocks only an exact first-dispatch no-commit proof, then requires current-record review',async()=>{const{model,api}=fixture();api.start.mockImplementation(async(_id,body)=>{throw new ApiError(409,'VERSION_CHANGED','Changed',{rejection:{namespace:C,client_uuid:body.client_uuid,attempt_id:body.attempt_id,kind:'start_assessment',actor_user_id:actor.user_id,acting_person_id:actor.person_id,request_hash:await assessmentBodyHash(body),invocation:'rejected_no_commit',original_uuid:'not_resolved_by_this_proof',first_dispatch_only:true}});});await model.initialize(actor.person_id,id);await model.start();expect(model.pending()).toBeNull();expect(model.conflict()).toBe(true);expect(model.canStart()).toBe(false);await model.compare(id);model.adopt();expect(model.canStart()).toBe(true);expect(api.start).toHaveBeenCalledTimes(1);});
- it('retains uncertainty for an unmatched proof rather than inferring rejection',async()=>{const{model,api}=fixture();api.start.mockRejectedValue(new ApiError(409,'CHANGED','Unverified',{rejection:{namespace:C,kind:'start_assessment',request_hash:'0'.repeat(64),invocation:'rejected_no_commit',first_dispatch_only:true}}));await model.initialize(actor.person_id,id);await model.start();expect(model.pending()).not.toBeNull();expect(model.conflict()).toBe(false);expect(model.canStart()).toBe(false);});
- it('allows an explicitly assigned reviewer to start without configured ration rules',async()=>{const{model,api}=fixture();await model.initialize(actor.person_id,id);expect(model.canStart()).toBe(true);api.start.mockImplementation(async(_id,body)=>outcome(body));await model.start();expect(api.start).toHaveBeenCalledTimes(1);expect(model.detail()?.intake.stage).toBe('under_review');expect(model.original()?.stock_effect).toBe('none');expect(model.original()?.rule_revision).toBeNull();expect(model.canStart()).toBe(false);});
- it('does not infer an assignment from broad permission capabilities',async()=>{const{model,api}=fixture();api.context.mockResolvedValue({...context(),assignments:[]});await model.initialize(actor.person_id,id);expect(model.detail()).toBeNull();expect(model.canStart()).toBe(false);});
- it('rejects a staff draft or future stock-changing response',async()=>{const{model,api}=fixture();const value=detail();value.intake.stage='draft';api.detail.mockResolvedValue(value);await model.initialize(actor.person_id,id);expect(model.detail()).toBeNull();value.intake.stage='requested';value.stock_effect='changed' as 'none';await model.initialize(actor.person_id,id);expect(model.detail()).toBeNull();});
- it('keeps unknown recovery unresolved across reload and never repeats POST',async()=>{const{model,api,rows,store}=fixture();api.start.mockRejectedValue(new Error('lost response'));await model.initialize(actor.person_id,id);await model.start();expect(model.detail()).toBeNull();expect([...rows.values()][0]).not.toContain('SYNTHETIC water');const reload=new ReliefIntakeAssessmentModel(api as unknown as ReliefIntakeApi,store,'generated');await reload.initialize(actor.person_id,id);api.recover.mockRejectedValue(new ApiError(404,'UNKNOWN','Unresolved'));await reload.recover();await reload.start();expect(reload.pending()).not.toBeNull();expect(api.start).toHaveBeenCalledTimes(1);});
- it('resolves only the original correlated GET outcome',async()=>{const{model,api}=fixture();let saved:T.AssessmentOutcome|undefined;api.start.mockImplementation(async(_id,body)=>{saved=outcome(body);throw new Error('lost');});await model.initialize(actor.person_id,id);await model.start();api.recover.mockResolvedValue(saved!);await model.recover();expect(model.pending()).toBeNull();expect(model.original()?.intake_version).toBe(2);expect(api.start).toHaveBeenCalledTimes(1);});
- it('blocks dispatch if durable recovery metadata cannot be retained',async()=>{const{model,api,store}=fixture();await model.initialize(actor.person_id,id);store.setItem=()=>{};await model.start();expect(api.start).not.toHaveBeenCalled();expect(model.storageError()).toBe(true);});
- it('rejects a context for another actual actor',async()=>{const{model,api}=fixture();api.context.mockResolvedValue({...context(),actor:{...actor,person_id:'other'}});await model.initialize(actor.person_id,id);expect(model.context()).toBeNull();expect(api.detail).not.toHaveBeenCalled();});
- it('accepts truthful later V1 stages without inventing unavailable quantities or reopening assessment',async()=>{const{model,api}=fixture();for(const stage of ['approved','reserved','released','delivery_recorded','received','declined'] as const){const value=detail();value.intake.version=5;value.intake.stage=stage;value.intake.decision={kind:stage==='declined'?'decline':'approve',recorded_at:time,citizen_reason:stage==='declined'?'SYNTHETIC safe reason':null};value.capabilities.start_assessment.allowed=false;value.intake.history.push({id:'77777777-7777-4777-8777-777777777777',version:5,kind:stage,recorded_at:time});api.detail.mockResolvedValue(value);await model.initialize(actor.person_id,id);expect(model.detail()?.intake.stage).toBe(stage);expect(model.detail()?.intake.received_quantity).toBeNull();expect(model.canStart()).toBe(false);}expect(api.start).not.toHaveBeenCalled();});
- it('recovers the historical assessment original after an independently recorded approval',async()=>{const{model,api}=fixture();let saved:T.AssessmentOutcome;api.start.mockImplementation(async(_id,body)=>{saved=outcome(body);throw new Error('lost');});await model.initialize(actor.person_id,id);await model.start();saved!.current.intake.stage='approved';saved!.current.intake.version=3;saved!.current.intake.decision={kind:'approve',recorded_at:time,citizen_reason:null};saved!.current.capabilities.start_assessment.allowed=false;api.recover.mockResolvedValue(saved!);await model.recover();expect(model.pending()).toBeNull();expect(model.original()?.intake_version).toBe(2);expect(model.detail()?.intake.stage).toBe('approved');expect(api.start).toHaveBeenCalledTimes(1);});
- it('matches V6 canonical numeric keys, nested arrays, unicode and null vectors',async()=>{
-  expect(await assessmentBodyHash({need:'SYNTHETIC water need',expected_version:1,contract:'S07-INTAKE-1',client_uuid:'00000000-0000-4000-8000-000000000001',attempt_id:'00000000-0000-4000-8000-000000000002'})).toBe('967c86f99a1487a78ee1be707179b20940007bc6b26e94996411b0af3f961ad7');
-  const numeric={'10':'ten','2':'two',b:false,a:null};expect(canonicalAssessmentJSON(numeric)).toBe('{"2":"two","10":"ten","a":null,"b":false}');expect(await assessmentBodyHash(numeric)).toBe('4ad9a49a6f07ec217eab256fd2f7da042dc9f54df5cc6d2998aff82b3908b5d4');
-  expect(await assessmentBodyHash({z:[{b:2,a:1},null,'é'],a:'SYNTHETIC'})).toBe('7ccb7b74ff0b64a77ec0866046ad30a1ec462776ffeca0137365a316289f3a32');expect(await assessmentBodyHash({a:null})).not.toBe(await assessmentBodyHash({}));
-  expect(await assessmentBodyHash({program_key:null,need:'SYNTHETIC need\nWater – tubig',catalogue_choice:null,contract:'S07-INTAKE-1',client_uuid:'00000000-0000-4000-8000-000000000003',attempt_id:'00000000-0000-4000-8000-000000000004'})).toBe('e483a1384860c83c28a1f527be0656fe84fa51b0d613abf2279e8fc6f7d01ea0');
- });
+const actor = { user_id: '11111111-1111-4111-8111-111111111111', person_id: 'reviewer' };
+const id = '22222222-2222-4222-8222-222222222222',
+  time = '2026-10-18T08:00:00.000Z';
+const assignment: T.Assignment = { id: '33333333-3333-4333-8333-333333333333', version: 1, scope: { kind: 'tulong_overall' } };
+function context(): T.StaffContext {
+  return {
+    contract: C,
+    actor,
+    assignments: [assignment],
+    capabilities: { view_queue: { allowed: true, reasons: [] }, start_assessment: { allowed: true, reasons: [] } },
+    server_time: time,
+  };
+}
+function detail(): T.StaffDetail {
+  return {
+    contract: C,
+    actor,
+    intake: {
+      contract: 'S07-OWN-RELIEF-1',
+      id,
+      version: 1,
+      need: 'SYNTHETIC water need',
+      program: null,
+      stage: 'requested',
+      capabilities: { edit: false, submit: false },
+      item: null,
+      requested_quantity: null,
+      approved_quantity: null,
+      released_quantity: null,
+      received_quantity: null,
+      variance: null,
+      decision: null,
+      dependency: { status: 'needs_configuration', reasons: ['No published ration mapping'] },
+      history_complete: true,
+      history: [{ id: '44444444-4444-4444-8444-444444444444', version: 1, kind: 'requested', recorded_at: time }],
+      server_time: time,
+    },
+    family: { family_id: '55555555-5555-4555-8555-555555555555', family_name: 'Generated family', members: [] },
+    program: null,
+    applicable_assignment: assignment,
+    assessment: null,
+    capabilities: { start_assessment: { allowed: true, reasons: [] } },
+    rules_evaluated: false,
+    stock_effect: 'none',
+    server_time: time,
+  };
+}
+function fixture() {
+  const rows = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => rows.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      rows.set(key, value);
+    },
+    removeItem: (key: string) => {
+      rows.delete(key);
+    },
+  };
+  const api = {
+    context: vi.fn(async () => context()),
+    detail: vi.fn(async () => detail()),
+    queue: vi.fn(),
+    start: vi.fn(),
+    recover: vi.fn(),
+  };
+  const model = new ReliefIntakeAssessmentModel(api as unknown as ReliefIntakeApi, store, 'generated');
+  return { rows, store, api, model };
+}
+function outcome(body: T.StartAssessment): T.AssessmentOutcome {
+  const current = detail();
+  current.intake.version = 2;
+  current.intake.stage = 'under_review';
+  current.intake.history.push({ id: '66666666-6666-4666-8666-666666666666', version: 2, kind: 'under_review', recorded_at: time });
+  current.assessment = {
+    started_at: time,
+    actor_user_id: actor.user_id,
+    acting_person_id: actor.person_id,
+    assignment_id: assignment.id,
+    assignment_version: assignment.version,
+  };
+  return {
+    original: {
+      namespace: C,
+      client_uuid: body.client_uuid,
+      attempt_id: body.attempt_id,
+      kind: 'start_assessment',
+      actor_user_id: actor.user_id,
+      acting_person_id: actor.person_id,
+      intake_id: id,
+      before_version: 1,
+      intake_version: 2,
+      program_key: null,
+      assignment_id: assignment.id,
+      assignment_version: 1,
+      stage: 'under_review',
+      rule_revision: null,
+      stock_effect: 'none',
+      recorded_at: time,
+    },
+    current,
+  };
+}
+describe('intake assessment command boundaries', () => {
+  it('unlocks only an exact first-dispatch no-commit proof, then requires current-record review', async () => {
+    const { model, api } = fixture();
+    api.start.mockImplementation(async (_id, body) => {
+      throw new ApiError(409, 'VERSION_CHANGED', 'Changed', {
+        rejection: {
+          namespace: C,
+          client_uuid: body.client_uuid,
+          attempt_id: body.attempt_id,
+          kind: 'start_assessment',
+          actor_user_id: actor.user_id,
+          acting_person_id: actor.person_id,
+          request_hash: await assessmentBodyHash(body),
+          invocation: 'rejected_no_commit',
+          original_uuid: 'not_resolved_by_this_proof',
+          first_dispatch_only: true,
+        },
+      });
+    });
+    await model.initialize(actor.person_id, id);
+    await model.start();
+    expect(model.pending()).toBeNull();
+    expect(model.conflict()).toBe(true);
+    expect(model.canStart()).toBe(false);
+    await model.compare(id);
+    model.adopt();
+    expect(model.canStart()).toBe(true);
+    expect(api.start).toHaveBeenCalledTimes(1);
+  });
+  it('retains uncertainty for an unmatched proof rather than inferring rejection', async () => {
+    const { model, api } = fixture();
+    api.start.mockRejectedValue(
+      new ApiError(409, 'CHANGED', 'Unverified', {
+        rejection: {
+          namespace: C,
+          kind: 'start_assessment',
+          request_hash: '0'.repeat(64),
+          invocation: 'rejected_no_commit',
+          first_dispatch_only: true,
+        },
+      }),
+    );
+    await model.initialize(actor.person_id, id);
+    await model.start();
+    expect(model.pending()).not.toBeNull();
+    expect(model.conflict()).toBe(false);
+    expect(model.canStart()).toBe(false);
+  });
+  it('allows an explicitly assigned reviewer to start without configured ration rules', async () => {
+    const { model, api } = fixture();
+    await model.initialize(actor.person_id, id);
+    expect(model.canStart()).toBe(true);
+    api.start.mockImplementation(async (_id, body) => outcome(body));
+    await model.start();
+    expect(api.start).toHaveBeenCalledTimes(1);
+    expect(model.detail()?.intake.stage).toBe('under_review');
+    expect(model.original()?.stock_effect).toBe('none');
+    expect(model.original()?.rule_revision).toBeNull();
+    expect(model.canStart()).toBe(false);
+  });
+  it('does not infer an assignment from broad permission capabilities', async () => {
+    const { model, api } = fixture();
+    api.context.mockResolvedValue({ ...context(), assignments: [] });
+    await model.initialize(actor.person_id, id);
+    expect(model.detail()).toBeNull();
+    expect(model.canStart()).toBe(false);
+  });
+  it('rejects a staff draft or future stock-changing response', async () => {
+    const { model, api } = fixture();
+    const value = detail();
+    value.intake.stage = 'draft';
+    api.detail.mockResolvedValue(value);
+    await model.initialize(actor.person_id, id);
+    expect(model.detail()).toBeNull();
+    value.intake.stage = 'requested';
+    value.stock_effect = 'changed' as 'none';
+    await model.initialize(actor.person_id, id);
+    expect(model.detail()).toBeNull();
+  });
+  it('keeps unknown recovery unresolved across reload and never repeats POST', async () => {
+    const { model, api, rows, store } = fixture();
+    api.start.mockRejectedValue(new Error('lost response'));
+    await model.initialize(actor.person_id, id);
+    await model.start();
+    expect(model.detail()).toBeNull();
+    expect([...rows.values()][0]).not.toContain('SYNTHETIC water');
+    const reload = new ReliefIntakeAssessmentModel(api as unknown as ReliefIntakeApi, store, 'generated');
+    await reload.initialize(actor.person_id, id);
+    api.recover.mockRejectedValue(new ApiError(404, 'UNKNOWN', 'Unresolved'));
+    await reload.recover();
+    await reload.start();
+    expect(reload.pending()).not.toBeNull();
+    expect(api.start).toHaveBeenCalledTimes(1);
+  });
+  it('resolves only the original correlated GET outcome', async () => {
+    const { model, api } = fixture();
+    let saved: T.AssessmentOutcome | undefined;
+    api.start.mockImplementation(async (_id, body) => {
+      saved = outcome(body);
+      throw new Error('lost');
+    });
+    await model.initialize(actor.person_id, id);
+    await model.start();
+    api.recover.mockResolvedValue(saved!);
+    await model.recover();
+    expect(model.pending()).toBeNull();
+    expect(model.original()?.intake_version).toBe(2);
+    expect(api.start).toHaveBeenCalledTimes(1);
+  });
+  it('blocks dispatch if durable recovery metadata cannot be retained', async () => {
+    const { model, api, store } = fixture();
+    await model.initialize(actor.person_id, id);
+    store.setItem = () => {};
+    await model.start();
+    expect(api.start).not.toHaveBeenCalled();
+    expect(model.storageError()).toBe(true);
+  });
+  it('rejects a context for another actual actor', async () => {
+    const { model, api } = fixture();
+    api.context.mockResolvedValue({ ...context(), actor: { ...actor, person_id: 'other' } });
+    await model.initialize(actor.person_id, id);
+    expect(model.context()).toBeNull();
+    expect(api.detail).not.toHaveBeenCalled();
+  });
+  it('accepts truthful later V1 stages without inventing unavailable quantities or reopening assessment', async () => {
+    const { model, api } = fixture();
+    for (const stage of ['approved', 'reserved', 'released', 'delivery_recorded', 'received', 'declined'] as const) {
+      const value = detail();
+      value.intake.version = 5;
+      value.intake.stage = stage;
+      value.intake.decision = {
+        kind: stage === 'declined' ? 'decline' : 'approve',
+        recorded_at: time,
+        citizen_reason: stage === 'declined' ? 'SYNTHETIC safe reason' : null,
+      };
+      value.capabilities.start_assessment.allowed = false;
+      value.intake.history.push({ id: '77777777-7777-4777-8777-777777777777', version: 5, kind: stage, recorded_at: time });
+      api.detail.mockResolvedValue(value);
+      await model.initialize(actor.person_id, id);
+      expect(model.detail()?.intake.stage).toBe(stage);
+      expect(model.detail()?.intake.received_quantity).toBeNull();
+      expect(model.canStart()).toBe(false);
+    }
+    expect(api.start).not.toHaveBeenCalled();
+  });
+  it('recovers the historical assessment original after an independently recorded approval', async () => {
+    const { model, api } = fixture();
+    let saved: T.AssessmentOutcome;
+    api.start.mockImplementation(async (_id, body) => {
+      saved = outcome(body);
+      throw new Error('lost');
+    });
+    await model.initialize(actor.person_id, id);
+    await model.start();
+    saved!.current.intake.stage = 'approved';
+    saved!.current.intake.version = 3;
+    saved!.current.intake.decision = { kind: 'approve', recorded_at: time, citizen_reason: null };
+    saved!.current.capabilities.start_assessment.allowed = false;
+    api.recover.mockResolvedValue(saved!);
+    await model.recover();
+    expect(model.pending()).toBeNull();
+    expect(model.original()?.intake_version).toBe(2);
+    expect(model.detail()?.intake.stage).toBe('approved');
+    expect(api.start).toHaveBeenCalledTimes(1);
+  });
+  it('matches V6 canonical numeric keys, nested arrays, unicode and null vectors', async () => {
+    expect(
+      await assessmentBodyHash({
+        need: 'SYNTHETIC water need',
+        expected_version: 1,
+        contract: 'S07-INTAKE-1',
+        client_uuid: '00000000-0000-4000-8000-000000000001',
+        attempt_id: '00000000-0000-4000-8000-000000000002',
+      }),
+    ).toBe('967c86f99a1487a78ee1be707179b20940007bc6b26e94996411b0af3f961ad7');
+    const numeric = { '10': 'ten', '2': 'two', b: false, a: null };
+    expect(canonicalAssessmentJSON(numeric)).toBe('{"2":"two","10":"ten","a":null,"b":false}');
+    expect(await assessmentBodyHash(numeric)).toBe('4ad9a49a6f07ec217eab256fd2f7da042dc9f54df5cc6d2998aff82b3908b5d4');
+    expect(await assessmentBodyHash({ z: [{ b: 2, a: 1 }, null, 'é'], a: 'SYNTHETIC' })).toBe(
+      '7ccb7b74ff0b64a77ec0866046ad30a1ec462776ffeca0137365a316289f3a32',
+    );
+    expect(await assessmentBodyHash({ a: null })).not.toBe(await assessmentBodyHash({}));
+    expect(
+      await assessmentBodyHash({
+        program_key: null,
+        need: 'SYNTHETIC need\nWater – tubig',
+        catalogue_choice: null,
+        contract: 'S07-INTAKE-1',
+        client_uuid: '00000000-0000-4000-8000-000000000003',
+        attempt_id: '00000000-0000-4000-8000-000000000004',
+      }),
+    ).toBe('e483a1384860c83c28a1f527be0656fe84fa51b0d613abf2279e8fc6f7d01ea0');
+  });
 });

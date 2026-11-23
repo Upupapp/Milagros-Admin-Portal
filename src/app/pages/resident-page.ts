@@ -212,7 +212,11 @@ export class ResidentPage {
   private readonly route = inject(ActivatedRoute);
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   protected readonly options = OPTIONS;
-  protected readonly view = signal<View>(VIEWS.includes(this.route.snapshot.queryParamMap.get('view') as View) ? (this.route.snapshot.queryParamMap.get('view') as View) : 'profile');
+  protected readonly view = signal<View>(
+    VIEWS.includes(this.route.snapshot.queryParamMap.get('view') as View)
+      ? (this.route.snapshot.queryParamMap.get('view') as View)
+      : 'profile',
+  );
   protected readonly editing = signal(false);
   protected readonly saved = signal('');
   protected readonly error = signal('');
@@ -221,15 +225,32 @@ export class ResidentPage {
   protected readonly why = signal('');
   /** Moving a resident out of a barangay takes them out of its staff's view, so it is for whole-LGU people. */
   protected readonly canMove = computed(() => this.canEdit() && visibleBarangays(this.access.current(), tabByKey('residents')) === null);
-  protected readonly draft = signal({ barangay: '', birthdate: '', sex: '', civilStatus: '', mobile: '', email: '', purok: '', occupation: '', education: '', classes: [] as string[], rsbsaNo: '', fishrNo: '' });
+  protected readonly draft = signal({
+    barangay: '',
+    birthdate: '',
+    sex: '',
+    civilStatus: '',
+    mobile: '',
+    email: '',
+    purok: '',
+    occupation: '',
+    education: '',
+    classes: [] as string[],
+    rsbsaNo: '',
+    fishrNo: '',
+  });
 
   protected readonly rec = computed(() => this.store.forResidents().find((r) => r.id === this.id()) ?? null);
   protected readonly canEdit = computed(() => can(this.access.current(), 'residents', 'Resident registry', 'Edit'));
   protected readonly canVerify = computed(() => can(this.access.current(), 'residents', 'Verification queue', 'Verify'));
   protected readonly canSeeId = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'View'));
   protected readonly views = computed<{ key: View; label: string }[]>(() => [
-    { key: 'profile', label: 'Profile' }, { key: 'verification', label: 'Verification' }, { key: 'household', label: 'Household (' + ((this.rec()?.household.members.length ?? 0) + 1) + ')' },
-    { key: 'requests', label: 'Requests (' + this.requests().length + ')' }, { key: 'id', label: 'Digital ID' }, { key: 'history', label: 'History' },
+    { key: 'profile', label: 'Profile' },
+    { key: 'verification', label: 'Verification' },
+    { key: 'household', label: 'Household (' + ((this.rec()?.household.members.length ?? 0) + 1) + ')' },
+    { key: 'requests', label: 'Requests (' + this.requests().length + ')' },
+    { key: 'id', label: 'Digital ID' },
+    { key: 'history', label: 'History' },
   ]);
   protected readonly checks = computed(() => {
     const c = this.rec()?.checks ?? [true, true, true];
@@ -245,16 +266,26 @@ export class ResidentPage {
     const r = this.rec();
     if (!r) return [];
     const me = this.access.current();
-    return ([['dokyu', 'request-queue'], ['tulong', 'applications']] as const).flatMap(([tab, slug]) => {
+    return (
+      [
+        ['dokyu', 'request-queue'],
+        ['tulong', 'applications'],
+      ] as const
+    ).flatMap(([tab, slug]) => {
       if (!canOpenSub(me, tab, slug)) return [];
       const p = pageFor(tab, slug)!;
       const col = (k: string) => p.cols!.findIndex((c) => c.key === k);
-      return this.data.rows(tab, slug).filter((x) => String(x.cells[col('resident')]) === r.name).map((x) => ({ tab, id: String(x.cells[col('ref')]), item: String(x.cells[col('item')]), status: String(x.cells[col('status')]) }));
+      return this.data
+        .rows(tab, slug)
+        .filter((x) => String(x.cells[col('resident')]) === r.name)
+        .map((x) => ({ tab, id: String(x.cells[col('ref')]), item: String(x.cells[col('item')]), status: String(x.cells[col('status')]) }));
     });
   });
   /** Only the ID types in the person's access are named. */
   protected readonly walletText = computed(() => {
-    const mine = this.rec()!.wallet.filter((w) => can(this.access.current(), 'digital-id', w.short, 'View')).map((w) => w.short);
+    const mine = this.rec()!
+      .wallet.filter((w) => can(this.access.current(), 'digital-id', w.short, 'View'))
+      .map((w) => w.short);
     return mine.length ? mine.join(', ') + ' · added by the resident, not verified' : 'None added that you can see';
   });
   protected opens(slug: string) {
@@ -270,12 +301,29 @@ export class ResidentPage {
   protected startEdit() {
     if (!this.canEdit()) return;
     const r = this.rec()!;
-    this.draft.set({ barangay: r.barangay, birthdate: r.birthdate, sex: r.sex, civilStatus: r.civilStatus, mobile: r.mobile, email: r.email, purok: r.purok, occupation: r.occupation, education: r.education, classes: [...r.classes], rsbsaNo: r.rsbsaNo, fishrNo: r.fishrNo });
+    this.draft.set({
+      barangay: r.barangay,
+      birthdate: r.birthdate,
+      sex: r.sex,
+      civilStatus: r.civilStatus,
+      mobile: r.mobile,
+      email: r.email,
+      purok: r.purok,
+      occupation: r.occupation,
+      education: r.education,
+      classes: [...r.classes],
+      rsbsaNo: r.rsbsaNo,
+      fishrNo: r.fishrNo,
+    });
     this.error.set('');
     this.saved.set('');
     this.editing.set(true);
   }
-  protected set(key: 'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'purok' | 'occupation' | 'education' | 'rsbsaNo' | 'fishrNo', value: string) {
+  protected set(
+    key:
+      'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'purok' | 'occupation' | 'education' | 'rsbsaNo' | 'fishrNo',
+    value: string,
+  ) {
     this.draft.update((d) => ({ ...d, [key]: value }));
   }
   protected toggleClass(c: string) {
@@ -286,18 +334,35 @@ export class ResidentPage {
     if (!this.canEdit()) return;
     const born = parseBirthdate(d.birthdate);
     const age = ageOf(d.birthdate);
-    if (!born || age === null || age < 0 || age > 120) return this.error.set('Please enter a real birth date as day, month and year, for example 8 Jun 1990.');
+    if (!born || age === null || age < 0 || age > 120)
+      return this.error.set('Please enter a real birth date as day, month and year, for example 8 Jun 1990.');
     // The app's own messages and its mobile number rule. Sample numbers are masked with X.
     if (!d.mobile.trim()) return this.error.set('Please enter your mobile number.');
-    if (!/^(09[\dX]{9}|\+639[\dX]{9})$/.test(d.mobile.replace(/[\s-]/g, ''))) return this.error.set('Please enter a valid mobile number (e.g. 09XX XXX XXXX).');
-    if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) return this.error.set('Please enter a valid email address, or leave it blank.');
+    if (!/^(09[\dX]{9}|\+639[\dX]{9})$/.test(d.mobile.replace(/[\s-]/g, '')))
+      return this.error.set('Please enter a valid mobile number (e.g. 09XX XXX XXXX).');
+    if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim()))
+      return this.error.set('Please enter a valid email address, or leave it blank.');
     if (!d.purok.trim()) return this.error.set('Please enter your Sitio / Purok.');
     if (!d.occupation.trim()) return this.error.set('Please enter your occupation.');
-    if (d.barangay !== this.rec()!.barangay && (!this.canMove() || !this.barangays.includes(d.barangay))) return this.error.set('Only someone who sees the whole LGU can move a resident to another barangay.');
+    if (d.barangay !== this.rec()!.barangay && (!this.canMove() || !this.barangays.includes(d.barangay)))
+      return this.error.set('Only someone who sees the whole LGU can move a resident to another barangay.');
     // A registry number is kept only while its sector is ticked.
     const rsbsaNo = d.classes.includes('Farmer') ? d.rsbsaNo.trim() : '';
     const fishrNo = d.classes.includes('Fisherfolk') ? d.fishrNo.trim() : '';
-    this.store.edit(this.rec()!, { ...d, birthdate: d.birthdate.trim(), mobile: d.mobile.trim(), purok: d.purok.trim(), occupation: d.occupation.trim(), email: d.email.trim(), rsbsaNo, fishrNo }, this.access.actor());
+    this.store.edit(
+      this.rec()!,
+      {
+        ...d,
+        birthdate: d.birthdate.trim(),
+        mobile: d.mobile.trim(),
+        purok: d.purok.trim(),
+        occupation: d.occupation.trim(),
+        email: d.email.trim(),
+        rsbsaNo,
+        fishrNo,
+      },
+      this.access.actor(),
+    );
     this.editing.set(false);
     this.saved.set('Saved. The correction is in the History tab.');
   }

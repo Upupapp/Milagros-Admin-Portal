@@ -8,9 +8,19 @@ import { roleByKey } from './roles';
 import { ImportsApi, canImportResidents, canImportSakuna, canImportTulong, canLinkImported, fileToBase64 } from './imports-api';
 
 const BASE = 'http://api.synthetic/api/v1';
-const person = (tabs: Person['tabs']): Person => ({ id: 'syn', name: 'Synthetic staff', role: 'Synthetic', superAdmin: false, scope: 'lgu', tabs });
+const person = (tabs: Person['tabs']): Person => ({
+  id: 'syn',
+  name: 'Synthetic staff',
+  role: 'Synthetic',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs,
+});
 
-function setup(reply: (url: string, init: RequestInit) => Response = () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })) {
+function setup(
+  reply: (url: string, init: RequestInit) => Response = () =>
+    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }),
+) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => {
     const url = String(u);
@@ -43,9 +53,16 @@ describe('ImportsApi (historical imports)', () => {
     await api.rows('imp-1', { outcome: 'failed', limit: 50 });
     await api.linkResident('req-1', 4, 'acc-1');
     expect(calls.map((c) => c.method + ' ' + c.url)).toEqual([
-      'POST /staff/imports/residents/parse', 'POST /staff/imports/tulong_history/check', 'POST /staff/imports/evacuees/check', 'POST /staff/imports',
-      'POST /staff/imports/imp-1/rows', 'POST /staff/imports/imp-1/finish', 'POST /staff/imports/imp-1/undo', 'GET /staff/imports?kind=residents&limit=20',
-      'GET /staff/imports/imp-1/rows?outcome=failed&limit=50', 'POST /staff/requests/req-1/link-resident',
+      'POST /staff/imports/residents/parse',
+      'POST /staff/imports/tulong_history/check',
+      'POST /staff/imports/evacuees/check',
+      'POST /staff/imports',
+      'POST /staff/imports/imp-1/rows',
+      'POST /staff/imports/imp-1/finish',
+      'POST /staff/imports/imp-1/undo',
+      'GET /staff/imports?kind=residents&limit=20',
+      'GET /staff/imports/imp-1/rows?outcome=failed&limit=50',
+      'POST /staff/requests/req-1/link-resident',
     ]);
     expect(calls[0].body).toEqual({ filename: 'synthetic.csv', content_base64: btoa('Last name\nSample\n') });
     expect(calls[1].body).toEqual({ mapping, rows: [{ row_no: 2, values: ['Sample'], choice: { link_to: 'none' } }] });
@@ -55,9 +72,14 @@ describe('ImportsApi (historical imports)', () => {
   });
 
   it('downloads the template and the failed rows as files, and reads refusals by code', async () => {
-    const { api, calls } = setup((url) => url.endsWith('/check')
-      ? new Response(JSON.stringify({ error: { code: 'MAPPING_INCOMPLETE', message: 'Choose the file’s column for Barangay.' } }), { status: 400, headers: { 'content-type': 'application/json' } })
-      : new Response('a,b\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="IMP-2026-0001-failed.csv"' } }));
+    const { api, calls } = setup((url) =>
+      url.endsWith('/check')
+        ? new Response(JSON.stringify({ error: { code: 'MAPPING_INCOMPLETE', message: 'Choose the file’s column for Barangay.' } }), {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          })
+        : new Response('a,b\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="IMP-2026-0001-failed.csv"' } }),
+    );
     const t = await api.template('tulong_history');
     const f = await api.rowsCsv('imp-1');
     expect(calls.map((c) => c.url)).toEqual(['/staff/imports/tulong_history/template', '/staff/imports/imp-1/rows.csv?outcome=failed']);
@@ -74,14 +96,28 @@ describe('ImportsApi (historical imports)', () => {
     expect([canImportResidents, canImportTulong, canImportSakuna].map((f) => f(sa))).toEqual([true, true, true]);
     const registry = person({ residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View', 'Import residents'] } } });
     expect(canImportResidents(registry)).toBe(true);
-    expect(canImportResidents(person({ residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View'] } } }))).toBe(false);
-    const mswdo = person({ tulong: { subs: ['applications'], items: { 'Medical AICS': ['View', 'Import past records'], 'Burial AICS': ['View'] } } });
+    expect(canImportResidents(person({ residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View'] } } }))).toBe(
+      false,
+    );
+    const mswdo = person({
+      tulong: { subs: ['applications'], items: { 'Medical AICS': ['View', 'Import past records'], 'Burial AICS': ['View'] } },
+    });
     expect(canImportTulong(mswdo)).toBe(true);
     expect(canLinkImported(mswdo, 'Medical AICS')).toBe(true);
     expect(canLinkImported(mswdo, 'Burial AICS')).toBe(false);
     expect(canImportTulong(person({ tulong: { subs: [], items: { 'Medical AICS': ['View', 'Import past records'] } } }))).toBe(false);
-    expect(canImportSakuna(person({ sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Manage disasters', 'Import records'] } } }))).toBe(true);
-    expect(canImportSakuna(person({ sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Manage disasters'] } } }))).toBe(false);
+    expect(
+      canImportSakuna(
+        person({
+          sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Manage disasters', 'Import records'] } },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      canImportSakuna(
+        person({ sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Manage disasters'] } } }),
+      ),
+    ).toBe(false);
   });
 
   it('adds the import actions to the catalogue and gives them to the MSWDO and MDRRMO heads only', () => {

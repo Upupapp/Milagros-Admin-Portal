@@ -15,8 +15,21 @@ async function start(as = 'sa') {
   harness.detectChanges();
   const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body.querySelectorAll<T>('main ' + sel));
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
-  return { harness, q, click, access, router: TestBed.inject(Router), go: async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); } };
+  const click = (el: Element) => {
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
+  return {
+    harness,
+    q,
+    click,
+    access,
+    router: TestBed.inject(Router),
+    go: async (u: string) => {
+      await harness.navigateByUrl(u);
+      harness.detectChanges();
+    },
+  };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -24,7 +37,12 @@ describe('the dashboard: nothing is a dead end', () => {
   it('links every key figure to the page behind it', async () => {
     const { q } = await start();
     expect(q('a.kpi').map((a) => a.getAttribute('href'))).toEqual([
-      '/residents/resident-registry', '/residents/verification-queue', '/dokyu/request-queue', '/tulong/applications', '/dokyu/release-and-pickup', '/sakuna/incident-reports',
+      '/residents/resident-registry',
+      '/residents/verification-queue',
+      '/dokyu/request-queue',
+      '/tulong/applications',
+      '/dokyu/release-and-pickup',
+      '/sakuna/incident-reports',
     ]);
   });
 
@@ -33,7 +51,9 @@ describe('the dashboard: nothing is a dead end', () => {
     const recs = q('a.rec');
     expect(recs).toHaveLength(5);
     // Each goes straight to the record's own page: a request, a resident, or an incident.
-    expect(recs.every((a) => /^\/(requests\/(dokyu|tulong)\/|residents\/resident\/|sakuna\/incident-reports\/)/.test(a.getAttribute('href')!))).toBe(true);
+    expect(
+      recs.every((a) => /^\/(requests\/(dokyu|tulong)\/|residents\/resident\/|sakuna\/incident-reports\/)/.test(a.getAttribute('href')!)),
+    ).toBe(true);
     expect(q('a.more')[0].getAttribute('href')).toBe('/dashboard/my-work-queue');
   });
 

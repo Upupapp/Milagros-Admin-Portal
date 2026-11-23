@@ -2,7 +2,14 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { CoordinationApi, CoordinationContact, CoordinationContext, CoordinationGroup, PublicCoordinationContact, noDirectoryScope } from '../../core/coordination-api';
+import {
+  CoordinationApi,
+  CoordinationContact,
+  CoordinationContext,
+  CoordinationGroup,
+  PublicCoordinationContact,
+  noDirectoryScope,
+} from '../../core/coordination-api';
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
@@ -15,7 +22,14 @@ import { PhoneFrame } from './phone-frame';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 
 /** The app's Service names for a contact group (Milagros-Mobile connected_public_directory.dart `groups`). */
-const GROUP_LABEL: Record<CoordinationGroup, string> = { MDRRMO: 'MDRRMO', Responder: 'Responders', PNP: 'PNP', BFP: 'BFP', Hospital: 'Hospitals', Agency: 'Agencies' };
+const GROUP_LABEL: Record<CoordinationGroup, string> = {
+  MDRRMO: 'MDRRMO',
+  Responder: 'Responders',
+  PNP: 'PNP',
+  BFP: 'BFP',
+  Hospital: 'Hospitals',
+  Agency: 'Agencies',
+};
 /** The editor and verification page of one contact (the Coordination directory's own page). */
 const CONTACT = '/sakuna/hotlines/verify/';
 
@@ -146,7 +160,10 @@ const CONTACT = '/sakuna/hotlines/verify/';
       </aside>
     </div>
   `,
-  styles: BOARD_STYLES + SAKUNA_BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    SAKUNA_BOARD_STYLES +
+    `
     .hsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--s-4); align-items: start; }
     @media (max-width: 1100px) { .hsplit { grid-template-columns: minmax(0, 1fr); } }
     .list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -228,7 +245,9 @@ export class SakunaHotlinesBoard {
    */
   protected readonly noScope = computed(() => noDirectoryScope(this.context()));
 
-  protected readonly chips = computed(() => groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length }));
+  protected readonly chips = computed(() =>
+    groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length }),
+  );
   private can(action: string) {
     return this.context()?.actions.includes(action) ?? false;
   }
@@ -264,23 +283,36 @@ export class SakunaHotlinesBoard {
   }
   /** The app's words (public_contacts_api.dart): a report counts only inside its checked-to-expiry window. */
   protected availabilityWords(p: PublicCoordinationContact) {
-    const at = Date.parse(p.server_time), from = Date.parse(p.availability_checked_at ?? ''), to = Date.parse(p.availability_expires_at ?? '');
+    const at = Date.parse(p.server_time),
+      from = Date.parse(p.availability_checked_at ?? ''),
+      to = Date.parse(p.availability_expires_at ?? '');
     const current = Number.isFinite(from) && Number.isFinite(to) && from <= at && to > at;
-    return !current ? 'Availability not confirmed' : p.availability === 'reported_available' ? 'Reported available' : p.availability === 'reported_unavailable' ? 'Reported unavailable' : 'Availability not confirmed';
+    return !current
+      ? 'Availability not confirmed'
+      : p.availability === 'reported_available'
+        ? 'Reported available'
+        : p.availability === 'reported_unavailable'
+          ? 'Reported unavailable'
+          : 'Availability not confirmed';
   }
 
   protected readonly desc = computed(() => {
     const n = this.publicList().length;
     const plus = !!this.national();
-    const live = this.publicLoading() ? ''
-      : n === 0 ? (plus ? ' Besides 911, no contact is live in the app right now.' : ' No contact is live in the app right now.')
-      : ' ' + (n === 1 ? '1 contact is' : n + ' contacts are') + ' live in the app' + (plus ? ', plus 911.' : '.');
+    const live = this.publicLoading()
+      ? ''
+      : n === 0
+        ? plus
+          ? ' Besides 911, no contact is live in the app right now.'
+          : ' No contact is live in the app right now.'
+        : ' ' + (n === 1 ? '1 contact is' : n + ' contacts are') + ' live in the app' + (plus ? ', plus 911.' : '.');
     return 'The emergency contacts residents see in the app, from the same list staff use to coordinate.' + live;
   });
 
   constructor() {
     effect(() => {
-      this.access.current(); this.access.signedIn();
+      this.access.current();
+      this.access.signedIn();
       untracked(() => void this.load());
     });
     inject(DestroyRef).onDestroy(() => this.epoch++);
@@ -322,7 +354,9 @@ export class SakunaHotlinesBoard {
 
   private async loadNational(epoch: number) {
     try {
-      const r = await this.client.get<{ items?: { name: string; number: string | null; kind: string }[] }>('/hotlines', { anonymous: true });
+      const r = await this.client.get<{ items?: { name: string; number: string | null; kind: string }[] }>('/hotlines', {
+        anonymous: true,
+      });
       if (epoch !== this.epoch) return;
       const n = (r?.items ?? []).find((h) => h.kind === 'emergency' && h.number === '911');
       this.national.set(n ? { name: n.name, number: '911' } : null);
@@ -358,14 +392,32 @@ export class SakunaHotlinesBoard {
     const staff = this.publicOnly() ? [] : this.items();
     const listed = new Set(staff.map((c) => c.id));
     const all: (string | number)[][] = [
-      ...staff.map((c) => { const d = c.state.data; return [d.name, this.groupLabel(d.group), d.phone ? this.phone(d.phone) : d.website ?? '', d.organization, this.stateWord(c)]; }),
-      ...this.publicList().filter((p) => !listed.has(p.id)).map((p) => [p.name, this.groupLabel(p.group), p.phone ? this.phone(p.phone) : p.website ?? '', p.organization, 'Live in the app']),
+      ...staff.map((c) => {
+        const d = c.state.data;
+        return [d.name, this.groupLabel(d.group), d.phone ? this.phone(d.phone) : (d.website ?? ''), d.organization, this.stateWord(c)];
+      }),
+      ...this.publicList()
+        .filter((p) => !listed.has(p.id))
+        .map((p) => [
+          p.name,
+          this.groupLabel(p.group),
+          p.phone ? this.phone(p.phone) : (p.website ?? ''),
+          p.organization,
+          'Live in the app',
+        ]),
     ];
     all.forEach((r, i) => rows.push([at + i, ...r]));
     printSheet({
-      title: 'Hotlines', by: this.access.current().role, empty: 'No public contact yet.',
-      lines: [rows.length + (rows.length === 1 ? ' contact' : ' contacts') + (this.more() ? '. More contacts are in the Coordination directory.' : '')],
-      heads: ['#', 'Contact', 'Service', 'Number or website', 'Office', 'In the app'], rows,
+      title: 'Hotlines',
+      by: this.access.current().role,
+      empty: 'No public contact yet.',
+      lines: [
+        rows.length +
+          (rows.length === 1 ? ' contact' : ' contacts') +
+          (this.more() ? '. More contacts are in the Coordination directory.' : ''),
+      ],
+      heads: ['#', 'Contact', 'Service', 'Number or website', 'Office', 'In the app'],
+      rows,
     });
   }
 
@@ -374,24 +426,35 @@ export class SakunaHotlinesBoard {
    * order, the two swap; otherwise the shown list is numbered 1..n, writing only the contacts whose number changes.
    */
   protected async move(i: number, dir: -1 | 1) {
-    const list = [...this.items()], a = list[i], b = list[i + dir];
+    const list = [...this.items()],
+      a = list[i],
+      b = list[i + dir];
     if (!a || !b) return;
-    const oa = a.state.order, ob = b.state.order;
+    const oa = a.state.order,
+      ob = b.state.order;
     let writes: { c: CoordinationContact; order: number }[];
-    if (typeof oa === 'number' && typeof ob === 'number' && oa !== ob) writes = [{ c: a, order: ob }, { c: b, order: oa }];
+    if (typeof oa === 'number' && typeof ob === 'number' && oa !== ob)
+      writes = [
+        { c: a, order: ob },
+        { c: b, order: oa },
+      ];
     else {
       [list[i], list[i + dir]] = [b, a];
       writes = list.map((c, k) => ({ c, order: k + 1 })).filter((w) => w.c.state.order !== w.order);
     }
     await this.write('The list changed while you were moving it. It has been reloaded; try again.', async () => {
-      for (const w of writes) await this.api.order(w.c.id, { client_uuid: crypto.randomUUID(), expected_version: w.c.version, order: w.order });
+      for (const w of writes)
+        await this.api.order(w.c.id, { client_uuid: crypto.randomUUID(), expected_version: w.c.version, order: w.order });
       return a.state.data.name + ' moved ' + (dir < 0 ? 'up.' : 'down.');
     });
   }
 
   /** On publishes a verified contact; off asks why first (withdrawing needs a reason). */
   protected flip(c: CoordinationContact, box: HTMLInputElement) {
-    if (box.checked) { void this.show(c); return; }
+    if (box.checked) {
+      void this.show(c);
+      return;
+    }
     box.checked = true; // stays on until the reason is given and the withdrawal is saved
     this.reason.set('');
     this.askingWhy.set(c.id);
@@ -416,10 +479,15 @@ export class SakunaHotlinesBoard {
 
   private async write(conflictText: string | (() => Promise<string>), maybeRun?: () => Promise<string>) {
     const run = typeof conflictText === 'function' ? conflictText : maybeRun!;
-    const changed = typeof conflictText === 'string' ? conflictText : 'Someone else changed this contact while you had it open. It has been reloaded; check it and try again.';
+    const changed =
+      typeof conflictText === 'string'
+        ? conflictText
+        : 'Someone else changed this contact while you had it open. It has been reloaded; check it and try again.';
     if (this.busy()) return;
     this.busy.set(true);
-    this.notice.set(''); this.problem.set(''); this.conflict.set('');
+    this.notice.set('');
+    this.problem.set('');
+    this.conflict.set('');
     try {
       const done = await run();
       await this.load();

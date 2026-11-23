@@ -49,12 +49,15 @@ import { Pager, pageOf } from './pager';
       <p class="muted" style="line-height: 1.5">Positions follow the Local Government Code (RA 7160, Sec. 443 for the municipality and Sec. 387 for the barangay), the special laws that created later offices, and the offices the Municipality of Milagros lists on its website. Which tabs each position opens here is a starting point for the LGU to confirm.</p>
     </section>
   `,
-  styles: [FILTER_CSS, `
+  styles: [
+    FILTER_CSS,
+    `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .search { position: relative; flex: 1 1 240px; max-width: 320px; display: flex; align-items: center; } .search app-icon { position: absolute; left: var(--s-2); color: var(--muted); }
     .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-6); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); font-size: var(--fs-sm); color: var(--ink); }
     .name { font-weight: 500; color: var(--ink); text-decoration: none; } .name:hover { text-decoration: underline; }
-  `],
+  `,
+  ],
 })
 export class Roles {
   private readonly access = inject(AccessService);
@@ -68,15 +71,22 @@ export class Roles {
   protected readonly rows = computed(() => {
     const q = this.query().trim().toLowerCase();
     const people = this.access.all();
-    return ROLES.filter((r) => (q ? (r.title + ' ' + r.office + ' ' + r.basis).toLowerCase().includes(q) : r.group === this.group()))
-      .map((r) => ({ ...r, where: r.office + (r.listed ? '' : " · not on the LGU's list of offices"), people: people.filter((p) => p.roleKey === r.key).length }));
+    return ROLES.filter((r) => (q ? (r.title + ' ' + r.office + ' ' + r.basis).toLowerCase().includes(q) : r.group === this.group())).map(
+      (r) => ({
+        ...r,
+        where: r.office + (r.listed ? '' : " · not on the LGU's list of offices"),
+        people: people.filter((p) => p.roleKey === r.key).length,
+      }),
+    );
   });
   protected readonly shown = computed(() => pageOf(this.rows(), this.page(), 8).rows);
   protected readonly stats = computed(() => {
     const people = this.access.all().filter((p) => !p.superAdmin);
     return [
-      ['Roles', String(ROLES.length), 'shield', 'blue'], ['Offices', String(new Set(ROLES.map((r) => r.office)).size), 'building', 'gold'],
-      ['People with a role', String(people.filter((p) => p.roleKey).length), 'users', 'green'], ['Custom access', String(people.filter((p) => !p.roleKey).length), 'gear', 'slate'],
+      ['Roles', String(ROLES.length), 'shield', 'blue'],
+      ['Offices', String(new Set(ROLES.map((r) => r.office)).size), 'building', 'gold'],
+      ['People with a role', String(people.filter((p) => p.roleKey).length), 'users', 'green'],
+      ['Custom access', String(people.filter((p) => !p.roleKey).length), 'gear', 'slate'],
     ];
   });
 }

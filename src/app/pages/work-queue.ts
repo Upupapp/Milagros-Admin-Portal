@@ -57,8 +57,10 @@ export class WorkQueue {
   protected readonly stats = computed(() => {
     const r = this.all();
     return [
-      ['Open records', String(r.length), 'clock', 'gold'], ['I can act on', String(r.filter((x) => x.canAct).length), 'check', 'green'],
-      ['View only', String(r.filter((x) => !x.canAct).length), 'doc', 'slate'], ['Across tabs', String(new Set(r.map((x) => x.tab)).size), 'layout', 'blue'],
+      ['Open records', String(r.length), 'clock', 'gold'],
+      ['I can act on', String(r.filter((x) => x.canAct).length), 'check', 'green'],
+      ['View only', String(r.filter((x) => !x.canAct).length), 'doc', 'slate'],
+      ['Across tabs', String(new Set(r.map((x) => x.tab)).size), 'layout', 'blue'],
     ];
   });
   protected tone = toneOf;

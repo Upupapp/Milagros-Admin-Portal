@@ -5,7 +5,12 @@ import { Change, CompareWords, ChangeKind, Kpi, Source, changeInWords } from './
  * chart series. A card's series carries its block's status; denied or unavailable has no data and draws no line. A null
  * point is a gap (its reason in `null_reasons`), never a 0.
  */
-export interface SeriesPoint { date: string; value: number | null; n?: number; part?: number }
+export interface SeriesPoint {
+  date: string;
+  value: number | null;
+  n?: number;
+  part?: number;
+}
 export interface CardSeries {
   card: string;
   kind: 'end_of_day' | 'per_day' | 'median_per_day' | 'share_per_day';
@@ -16,9 +21,31 @@ export interface CardSeries {
   value_30d_ago: number | null;
   null_reasons: string[];
 }
-export interface WeekdayWeeks { basis: string; from: string; to: string; not_filtered_by_dates: true; weekdays: string[]; weeks: { start: string; days: { date: string; weekday: number; count: number | null }[] }[] }
-export interface BudgetMonths { basis: string; range_to: string; programmes: { service_key: string; item: string; period: { from: string; to: string }; cash_released_scope: string; months: { month: string; cash_released_centavos: number | null }[] }[] }
-export interface MethodDays { basis: string; bucket: 'day'; methods: string[]; points: ({ date: string } & Record<string, number | string>)[] }
+export interface WeekdayWeeks {
+  basis: string;
+  from: string;
+  to: string;
+  not_filtered_by_dates: true;
+  weekdays: string[];
+  weeks: { start: string; days: { date: string; weekday: number; count: number | null }[] }[];
+}
+export interface BudgetMonths {
+  basis: string;
+  range_to: string;
+  programmes: {
+    service_key: string;
+    item: string;
+    period: { from: string; to: string };
+    cash_released_scope: string;
+    months: { month: string; cash_released_centavos: number | null }[];
+  }[];
+}
+export interface MethodDays {
+  basis: string;
+  bucket: 'day';
+  methods: string[];
+  points: ({ date: string } & Record<string, number | string>)[];
+}
 export interface BoardSeries {
   bucket: 'day';
   today: string;
@@ -36,7 +63,8 @@ export const seriesOf = (reply: unknown): BoardSeries | null => {
   return s && typeof s === 'object' && s.cards && typeof s.cards === 'object' ? s : null;
 };
 /** A readable source's data (available or partial), else null. */
-export const readableData = <T>(src: Source<T> | null | undefined): T | null => (src && (src.status === 'available' || src.status === 'partial') && src.data ? src.data : null);
+export const readableData = <T>(src: Source<T> | null | undefined): T | null =>
+  src && (src.status === 'available' || src.status === 'partial') && src.data ? src.data : null;
 /** One card's series when it may be drawn. */
 export const cardSeries = (s: BoardSeries | null, key: string): CardSeries | null => readableData(s?.cards?.[key]);
 
@@ -56,7 +84,8 @@ export function sparkPoints(s: BoardSeries | null, ...keys: string[]): (number |
 }
 /** Puts a card's sparkline on a tile, with the unit and days its accessible label needs (QA5-09). */
 export function withSpark(k: Kpi, s: BoardSeries | null, ...keys: string[]): void {
-  const pts = sparkPoints(s, ...keys), first = keys.map((x) => cardSeries(s, x)).find((x) => !!x);
+  const pts = sparkPoints(s, ...keys),
+    first = keys.map((x) => cardSeries(s, x)).find((x) => !!x);
   k.spark = pts;
   k.sparkUnit = first?.unit;
   k.sparkDates = first?.points.map((p) => p.date);
@@ -67,8 +96,17 @@ export const readableKeys = (s: BoardSeries | null, ...keys: string[]) => keys.f
 
 /** "vs 7 days ago" (GRAPH-FIDELITY §3): a point-in-time figure against itself at the end of the day 7 days back. */
 const WEEK_AGO: CompareWords = { on: 'since 7 days ago', than: 'than 7 days ago', same: 'Same as 7 days ago' };
-export function weekAgoChange(s: BoardSeries | null, keys: string[], current: number | null | undefined, kind: ChangeKind = 'count'): Change | null {
+export function weekAgoChange(
+  s: BoardSeries | null,
+  keys: string[],
+  current: number | null | undefined,
+  kind: ChangeKind = 'count',
+): Change | null {
   const all = keys.map((k) => cardSeries(s, k));
   if (!all.length || all.some((x) => !x || x.kind !== 'end_of_day' || x.value_7d_ago === null)) return null;
-  return changeInWords(current, all.reduce((n, x) => n + (x!.value_7d_ago ?? 0), 0), { kind, words: WEEK_AGO });
+  return changeInWords(
+    current,
+    all.reduce((n, x) => n + (x!.value_7d_ago ?? 0), 0),
+    { kind, words: WEEK_AGO },
+  );
 }

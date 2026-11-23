@@ -1,4 +1,33 @@
-:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}fieldset{min-width:0}input,textarea,select{max-width:100%;min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+fieldset {
+  min-width: 0;
+}
+input,
+textarea,
+select {
+  max-width: 100%;
+  min-width: 0;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
 /* QA-04 M8: the composer's fields in two columns; notes, lists and the community picker span both. */
-.twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s-3); }
-.twocol > :not(label) { grid-column: 1 / -1; }
+.twocol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--s-3);
+}
+.twocol > :not(label) {
+  grid-column: 1 / -1;
+}

@@ -42,7 +42,9 @@ export class ServiceStore {
 
   /** A name no other item of the tab has. */
   uniqueName(kind: string, name: string) {
-    const taken = (n: string) => TAB_ITEMS[kind].some((g) => g.items.some((i) => i.toLowerCase() === n.toLowerCase())) || this.all().some((s) => s.kind === kind && s.name.toLowerCase() === n.toLowerCase());
+    const taken = (n: string) =>
+      TAB_ITEMS[kind].some((g) => g.items.some((i) => i.toLowerCase() === n.toLowerCase())) ||
+      this.all().some((s) => s.kind === kind && s.name.toLowerCase() === n.toLowerCase());
     let out = name;
     for (let n = 2; taken(out); n++) out = name + ' ' + n;
     return out;
@@ -79,10 +81,16 @@ export class ServiceStore {
     const now = def.staff.filter((g) => g.actions.length);
     for (const id of before) {
       if (now.some((g) => g.personId === id)) continue;
-      this.access.update(id, (p) => { delete p.tabs[def.kind]?.items[def.name]; return p; });
+      this.access.update(id, (p) => {
+        delete p.tabs[def.kind]?.items[def.name];
+        return p;
+      });
     }
     for (const g of now) {
-      this.access.update(g.personId, (p) => { delete p.tabs[def.kind]?.items[def.name]; return p; });
+      this.access.update(g.personId, (p) => {
+        delete p.tabs[def.kind]?.items[def.name];
+        return p;
+      });
       this.give(g.personId, def, ['View', ...g.actions]);
     }
     return now.map((g) => g.personId);
@@ -92,11 +100,19 @@ export class ServiceStore {
   private rename(before: ServiceDefinition, name: string) {
     for (const person of this.access.all()) {
       const held = person.tabs[before.kind]?.items[before.name];
-      if (held) this.access.update(person.id, (p) => { p.tabs[before.kind].items[name] = held; delete p.tabs[before.kind].items[before.name]; return p; });
+      if (held)
+        this.access.update(person.id, (p) => {
+          p.tabs[before.kind].items[name] = held;
+          delete p.tabs[before.kind].items[before.name];
+          return p;
+        });
     }
     for (const g of TAB_ITEMS[before.kind]) g.items = g.items.filter((i) => i !== before.name);
     const page = before.kind + '/' + HOME[before.kind];
-    this.pages.setRows(page, this.pages.rows(page, pageFor(before.kind, HOME[before.kind])?.rows ?? []).filter((r) => r[0] !== before.name));
+    this.pages.setRows(
+      page,
+      this.pages.rows(page, pageFor(before.kind, HOME[before.kind])?.rows ?? []).filter((r) => r[0] !== before.name),
+    );
     this.requests.renameItem(before.key, name);
   }
 
@@ -108,7 +124,19 @@ export class ServiceStore {
   /** A copy to start a new service from. Nothing is saved until the builder saves it. */
   copyOf(key: string, by: string): ServiceDefinition | null {
     const def = this.byKey(key);
-    return def ? { ...structuredClone(def), key: '', name: this.uniqueName(def.kind, def.name + ' (copy)'), status: 'Draft', version: 1, createdBy: by, history: [], staff: [], granted: [] } : null;
+    return def
+      ? {
+          ...structuredClone(def),
+          key: '',
+          name: this.uniqueName(def.kind, def.name + ' (copy)'),
+          status: 'Draft',
+          version: 1,
+          createdBy: by,
+          history: [],
+          staff: [],
+          granted: [],
+        }
+      : null;
   }
 
   remove(key: string) {
@@ -117,9 +145,17 @@ export class ServiceStore {
     this.all.update((list) => list.filter((s) => s.key !== key));
     for (const g of TAB_ITEMS[def.kind]) g.items = g.items.filter((i) => i !== def.name);
     // Nobody keeps access to something that no longer exists; a later service of the same name starts clean.
-    for (const person of this.access.all()) if (person.tabs[def.kind]?.items[def.name]) this.access.update(person.id, (p) => { delete p.tabs[def.kind].items[def.name]; return p; });
+    for (const person of this.access.all())
+      if (person.tabs[def.kind]?.items[def.name])
+        this.access.update(person.id, (p) => {
+          delete p.tabs[def.kind].items[def.name];
+          return p;
+        });
     const page = def.kind + '/' + HOME[def.kind];
-    this.pages.setRows(page, this.pages.rows(page, pageFor(def.kind, HOME[def.kind])?.rows ?? []).filter((r) => r[0] !== def.name));
+    this.pages.setRows(
+      page,
+      this.pages.rows(page, pageFor(def.kind, HOME[def.kind])?.rows ?? []).filter((r) => r[0] !== def.name),
+    );
     this.persist();
   }
 
@@ -129,13 +165,19 @@ export class ServiceStore {
     for (const g of groups) g.items = g.items.filter((i) => i !== def.name);
     // A draft is in the catalogue for whoever can see it, but is not yet something access can be given on.
     let group = def.status === 'Draft' ? undefined : groups.find((g) => g.group.toLowerCase() === def.group.toLowerCase());
-    if (!group && def.status !== 'Draft') { group = { group: def.group, items: [] }; groups.push(group); }
+    if (!group && def.status !== 'Draft') {
+      group = { group: def.group, items: [] };
+      groups.push(group);
+    }
     group?.items.push(def.name);
 
     const page = def.kind + '/' + HOME[def.kind];
     const rows = this.pages.rows(page, pageFor(def.kind, HOME[def.kind])?.rows ?? []).filter((r) => r[0] !== def.name);
     const status = STATUS_IN_CATALOGUE[def.status];
-    const row = def.kind === 'dokyu' ? [def.name, def.group, def.fee, def.days, status] : [def.name, def.group, def.description.slice(0, 70), 0, status, 0];
+    const row =
+      def.kind === 'dokyu'
+        ? [def.name, def.group, def.fee, def.days, status]
+        : [def.name, def.group, def.description.slice(0, 70), 0, status, 0];
     this.pages.setRows(page, [row, ...rows]);
   }
 
@@ -147,5 +189,7 @@ export class ServiceStore {
 function load(): ServiceDefinition[] {
   const v = read<ServiceDefinition[]>(KEY, []);
   // Older saved services lack the newer fields; fill them from a blank one.
-  return Array.isArray(v) ? v.filter((s) => s?.key && s?.formSpec?.steps).map((s) => ({ ...blankService(s.kind, s.createdBy ?? '', s.group), ...s })) : [];
+  return Array.isArray(v)
+    ? v.filter((s) => s?.key && s?.formSpec?.steps).map((s) => ({ ...blankService(s.kind, s.createdBy ?? '', s.group), ...s }))
+    : [];
 }

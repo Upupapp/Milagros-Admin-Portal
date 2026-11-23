@@ -11,7 +11,9 @@ import { fakeContent } from '../../../testing/fake-content';
 import { until } from '../../../testing/until';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 
-const cropper = { fit: async (file: File) => ({ file, cropped: { from: [1200, 900] as [number, number], to: [1200, 675] as [number, number] } }) };
+const cropper = {
+  fit: async (file: File) => ({ file, cropped: { from: [1200, 900] as [number, number], to: [1200, 675] as [number, number] } }),
+};
 
 describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -19,7 +21,13 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
   let fb: ReturnType<typeof fakeBalita>;
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } },
+        { provide: ImageCropper, useValue: cropper },
+      ],
+    });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -29,18 +37,56 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     const text = () => body.textContent!.replace(/\s+/g, ' ');
     const q = <T extends HTMLElement = HTMLElement>(sel: string) => Array.from(body.querySelectorAll<T>(sel));
     const btn = (label: string, sel = 'button, a') => q(sel).find((x) => x.textContent!.trim() === label);
-    const click = (label: string, sel?: string) => { const b = btn(label, sel); if (!b) throw new Error('No ' + label + ' in ' + q('button').map((x) => x.textContent!.trim()).join(' | ')); b.click(); harness.detectChanges(); };
-    const type = (sel: string, v: string) => { const el = body.querySelector<HTMLInputElement | HTMLTextAreaElement>(sel)!; el.value = v; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
+    const click = (label: string, sel?: string) => {
+      const b = btn(label, sel);
+      if (!b)
+        throw new Error(
+          'No ' +
+            label +
+            ' in ' +
+            q('button')
+              .map((x) => x.textContent!.trim())
+              .join(' | '),
+        );
+      b.click();
+      harness.detectChanges();
+    };
+    const type = (sel: string, v: string) => {
+      const el = body.querySelector<HTMLInputElement | HTMLTextAreaElement>(sel)!;
+      el.value = v;
+      el.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+    };
     return { harness, body, settle, text, q, btn, click, type, router: TestBed.inject(Router) };
   }
   const calls = (path: string, method: string) => api.calls.filter((c) => c.path === path && c.method === method);
 
   // The clock is pinned: the page leaves out the year of a date in the current year.
-  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-23T04:00:00.000Z')); sessionStorage.clear(); api = fakeBackend(); fc = fakeContent(api); fb = fakeBalita(api, fc); });
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-23T04:00:00.000Z'));
+    sessionStorage.clear();
+    api = fakeBackend();
+    fc = fakeContent(api);
+    fb = fakeBalita(api, fc);
+  });
   /** A Manila date N days from today, as the date field holds it. */
-  const day = (n: number) => new Date(Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-  const field = (o: Awaited<ReturnType<typeof open>>, sel: string, v: string) => { const el = o.body.querySelector<HTMLInputElement>(sel)!; el.value = v; el.dispatchEvent(new Event('input')); o.harness.detectChanges(); };
-  afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); vi.useRealTimers(); });
+  const day = (n: number) =>
+    new Date(Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) + 'T00:00:00Z') + n * 86400000)
+      .toISOString()
+      .slice(0, 10);
+  const field = (o: Awaited<ReturnType<typeof open>>, sel: string, v: string) => {
+    const el = o.body.querySelector<HTMLInputElement>(sel)!;
+    el.value = v;
+    el.dispatchEvent(new Event('input'));
+    o.harness.detectChanges();
+  };
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
 
   it('a Write-only editor saves a draft (no Publish now) and the page opens it as Edit with the notice', async () => {
     // editor1 with Write but not Publish on Balita posts, for this test only.
@@ -57,19 +103,27 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     expect(o.text()).toContain('Save it as a draft; someone with Publish access publishes it.');
     o.click('Save as draft');
     await o.settle(() => calls('/staff/posts', 'POST').length === 1 && o.text().includes('The post was saved as a draft.'));
-    expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({ title: 'Sample water interruption (test only)', body: 'SAMPLE TEXT. Water is off from 8 to 10 AM.', kind: 'Abiso', category: null, barangay: null, media: [] });
+    expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({
+      title: 'Sample water interruption (test only)',
+      body: 'SAMPLE TEXT. Water is off from 8 to 10 AM.',
+      kind: 'Abiso',
+      category: null,
+      barangay: null,
+      media: [],
+    });
     expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({ allow_comments: true });
     await o.settle(() => o.router.url.startsWith('/balita/balita-posts/new-'));
   });
 
-  it('QA-03 M4: a new post\'s source is the writer\'s office or the LGU, never their name, and the preview words it as the app does', async () => {
+  it("QA-03 M4: a new post's source is the writer's office or the LGU, never their name, and the preview words it as the app does", async () => {
     const person = STAFF_ME.editor1.person;
     const before = person.roleKey;
     try {
       // The MIO is not an office the LGU lists, so its staff write as the LGU.
       let o = await open('editor1', '/balita/balita-posts/new');
       await o.settle(() => !!o.body.querySelector('#bl-title'));
-      const author = () => o.q<HTMLInputElement>('label.field input').find((i) => i.closest('label')!.textContent!.trim().startsWith('Author'))!;
+      const author = () =>
+        o.q<HTMLInputElement>('label.field input').find((i) => i.closest('label')!.textContent!.trim().startsWith('Author'))!;
       expect(author().value).toBe('Milagros, Masbate LGU');
       expect(author().value).not.toContain('Content Editor');
       const select = o.body.querySelector<HTMLSelectElement>('select[aria-label=Preview]')!;
@@ -88,7 +142,9 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
       o = await open('editor1', '/balita/balita-posts/new');
       await o.settle(() => !!o.body.querySelector('#bl-title'));
       expect(author().value).toBe('Municipal Health Office');
-    } finally { person.roleKey = before; }
+    } finally {
+      person.roleKey = before;
+    }
   });
 
   it('QA8-01: a Write-only editor without Categories & tags still picks a category', async () => {
@@ -99,25 +155,53 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
       const o = await open('editor1', '/balita/balita-posts/new');
       await o.settle(() => o.q('option').some((x) => x.textContent!.trim() === 'Health'));
       expect(o.text()).not.toContain('Categories could not be loaded');
-    } finally { tabs['balita'] = before; }
+    } finally {
+      tabs['balita'] = before;
+    }
   });
 
   it("QA8-02: the preview's Earlier list shows only posts the chosen audience would see", async () => {
     fc.db['posts'][0]['barangay'] = 'Tawad';
-    fc.db['posts'].push({ id: 'p9', kind: 'Abiso', title: 'Sample whole-LGU notice', body: 'SAMPLE', barangay: null, category: null, media: [], status: 'Published', published_at: '2026-10-01T00:00:00.000Z', updated_at: '2026-10-01T00:00:00.000Z', version: 1 });
+    fc.db['posts'].push({
+      id: 'p9',
+      kind: 'Abiso',
+      title: 'Sample whole-LGU notice',
+      body: 'SAMPLE',
+      barangay: null,
+      category: null,
+      media: [],
+      status: 'Published',
+      published_at: '2026-10-01T00:00:00.000Z',
+      updated_at: '2026-10-01T00:00:00.000Z',
+      version: 1,
+    });
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title') && o.text().includes('Sample whole-LGU notice'));
     const phone = () => o.body.querySelector('app-balita-phone')!.textContent!;
     expect(phone()).not.toContain('Coastal cleanup this Saturday');
     const sel = o.body.querySelector<HTMLSelectElement>('section[aria-labelledby="c-to"] select')!;
-    sel.value = 'Tawad'; sel.dispatchEvent(new Event('change')); o.harness.detectChanges();
+    sel.value = 'Tawad';
+    sel.dispatchEvent(new Event('change'));
+    o.harness.detectChanges();
     expect(phone()).toContain('Coastal cleanup this Saturday');
     expect(phone()).toContain('Sample whole-LGU notice');
   });
 
   it("FE-41: an Earlier post with several photos shows the app's grid in the preview, not only its first photo", async () => {
     const media = ['ph1', 'ph2', 'ph3', 'ph4', 'ph5'].map((file_id) => ({ file_id, type: 'image' }));
-    fc.db['posts'].push({ id: 'p9', kind: 'Abiso', title: 'Sample five-photo notice', body: 'SAMPLE', barangay: null, category: null, media, status: 'Published', published_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', version: 1 });
+    fc.db['posts'].push({
+      id: 'p9',
+      kind: 'Abiso',
+      title: 'Sample five-photo notice',
+      body: 'SAMPLE',
+      barangay: null,
+      category: null,
+      media,
+      status: 'Published',
+      published_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-01T00:00:00.000Z',
+      version: 1,
+    });
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title') && o.text().includes('Sample five-photo notice'));
     const card = o.q('app-balita-phone article.card:not(.mine)').find((c) => c.textContent!.includes('Sample five-photo notice'))!;
@@ -145,7 +229,9 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     await o.settle(() => api.calls.some((c) => /\/staff\/posts\/new-\d+\/publish$/.test(c.path)));
     expect(api.calls.find((c) => /\/publish$/.test(c.path))!.search).toContain('expected_version=1');
     // Kim, 20 Nov 2026: a publish goes back to the Balita posts list, with the notice there.
-    await o.settle(() => o.router.url === '/balita/balita-posts' && o.text().includes('The post is published. Residents see it in the app now.'));
+    await o.settle(
+      () => o.router.url === '/balita/balita-posts' && o.text().includes('The post is published. Residents see it in the app now.'),
+    );
     expect(o.body.querySelector('#bl-title')).toBeNull();
   });
 
@@ -155,13 +241,19 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     o.type('#bl-title', 'Ab');
     const main = o.btn('Publish now')!;
     expect(main.getAttribute('aria-disabled')).toBe('true');
-    main.click(); o.harness.detectChanges();
+    main.click();
+    o.harness.detectChanges();
     expect(o.text()).toContain('At least 3 characters.');
     expect(o.text()).toContain('Write the text residents will read.');
     expect(o.text()).toContain('Add a title (3 characters or more) and the text to publish.');
     expect(document.activeElement?.id).toBe('bl-title');
     expect(o.text()).not.toContain('Publish now?');
-    expect(o.q('.check .mk').map((m) => m.textContent!.trim()).slice(0, 2)).toEqual(['!', '!']);
+    expect(
+      o
+        .q('.check .mk')
+        .map((m) => m.textContent!.trim())
+        .slice(0, 2),
+    ).toEqual(['!', '!']);
   });
 
   it('a live post: Save changes asks first and sends the version; a conflict reloads with the message', async () => {
@@ -195,11 +287,18 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     o.type('#bl-text', 'SAMPLE TEXT.');
     const phone = () => o.body.querySelector('app-balita-phone')!.textContent!.replace(/\s+/g, ' ');
     // FE-02: the app's chips (balita_screen.dart): Lahat, Abiso, the My barangay chip, then Programa.
-    expect(o.q('app-balita-phone .chips span').map((s) => s.textContent!.trim()).slice(0, 4)).toEqual(['Lahat', 'Abiso', 'My barangay', 'Programa']);
+    expect(
+      o
+        .q('app-balita-phone .chips span')
+        .map((s) => s.textContent!.trim())
+        .slice(0, 4),
+    ).toEqual(['Lahat', 'Abiso', 'My barangay', 'Programa']);
     expect(phone()).toContain('Your post · preview');
     expect(o.q('app-balita-phone .bar > span').map((s) => s.textContent!.trim())).toEqual(['Home', 'Tulong', 'Balita', 'Events', 'Menu']);
     const sel = o.body.querySelector<HTMLSelectElement>('select[aria-label="Preview"]')!;
-    sel.value = 'notification'; sel.dispatchEvent(new Event('change')); o.harness.detectChanges();
+    sel.value = 'notification';
+    sel.dispatchEvent(new Event('change'));
+    o.harness.detectChanges();
     expect(phone()).toContain('Abiso: Sample advisory (test only)');
     expect(o.text()).toContain('Only residents who turned on Balita notifications get this.');
     expect(o.text()).not.toContain('next server update');
@@ -207,7 +306,8 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     expect(o.body.querySelector('app-balita-phone .stage')!.getAttribute('aria-hidden')).toBe('true');
     expect(o.text()).toContain('Preview: Abiso post "Sample advisory (test only)", Whole LGU, no photo, comments on, goes out now.');
     const cm = o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-cm-l"]')!;
-    cm.click(); o.harness.detectChanges();
+    cm.click();
+    o.harness.detectChanges();
     expect(cm.getAttribute('aria-checked')).toBe('false');
     expect(o.text()).toContain('Turned off for this post');
     o.click('Save as draft');
@@ -220,23 +320,27 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     await o.settle(() => !!o.body.querySelector('#bl-title'));
     o.type('#bl-title', 'Sample water notice (test only)');
     o.type('#bl-text', 'SAMPLE TEXT.');
-    o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!.click(); o.harness.detectChanges();
+    o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!.click();
+    o.harness.detectChanges();
     expect(o.body.querySelector<HTMLInputElement>('input[type=date]')!.min).toBe(day(0));
     // Today at midnight is in the past: too soon. The main button names the time and stays focusable.
-    field(o, 'input[type=date]', day(0)); field(o, 'input[type=time]', '00:00');
+    field(o, 'input[type=date]', day(0));
+    field(o, 'input[type=time]', '00:00');
     expect(o.q('.note.warn[role=alert]').map((x) => x.textContent!.trim())).toContain('Pick a time at least 10 minutes from now.');
     let main = o.q('.btn.main')[0];
     expect(main.textContent!.trim()).toMatch(/^Schedule for \d+ [A-Z][a-z]+, 12:00 AM$/);
     expect(main.getAttribute('aria-disabled')).toBe('true');
     field(o, 'input[type=date]', day(100));
     expect(o.text()).toContain('Pick a date within 90 days.');
-    field(o, 'input[type=date]', day(2)); field(o, 'input[type=time]', '08:00');
+    field(o, 'input[type=date]', day(2));
+    field(o, 'input[type=time]', '08:00');
     expect(o.q('.note.warn[role=alert]')).toHaveLength(0);
     main = o.q('.btn.main')[0];
     const when = main.textContent!.trim().replace('Schedule for ', '');
     expect(main.getAttribute('aria-disabled')).toBeNull();
     expect(o.text()).toContain('Residents get it on ' + when + '.');
-    main.click(); o.harness.detectChanges();
+    main.click();
+    o.harness.detectChanges();
     expect(o.text()).toContain('Schedule this post?');
     expect(o.text()).toContain('It goes live on ' + when + '. Until then it stays a draft.');
     o.click('Schedule', 'app-confirm-dialog button');
@@ -256,14 +360,16 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     const sw = o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!;
     expect(sw.getAttribute('aria-checked')).toBe('true');
     expect(o.body.querySelector<HTMLInputElement>('input[type=time]')!.value).toBe('08:00');
-    sw.click(); o.harness.detectChanges();
+    sw.click();
+    o.harness.detectChanges();
     o.click('Save as draft');
     await o.settle(() => o.text().includes('The schedule was cancelled. The post stays a draft.'));
     const del = api.calls.find((c) => c.method === 'DELETE' && c.path === '/staff/posts/p2/schedule')!;
     expect(del.search).toBe('?expected_version=2');
     // The server refuses a time (its clock may differ): the draft stays saved and the page says why.
     fb.refuseSchedule = 'SCHEDULE_TOO_SOON';
-    o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!.click(); o.harness.detectChanges();
+    o.body.querySelector<HTMLButtonElement>('button[aria-labelledby="bl-sc-l"]')!.click();
+    o.harness.detectChanges();
     o.click(o.q('.btn.main')[0].textContent!.trim());
     o.click('Schedule', 'app-confirm-dialog button');
     await o.settle(() => o.q('.note.bad').some((x) => x.textContent!.includes('Pick a time at least 10 minutes from now.')));
@@ -282,7 +388,9 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
       o.click('Save as draft');
       await o.settle(() => o.text().includes('The schedule was cancelled. The post stays a draft.'));
       expect(api.calls.some((c) => c.method === 'DELETE')).toBe(false);
-    } finally { items['Balita posts'] = before; }
+    } finally {
+      items['Balita posts'] = before;
+    }
   });
 
   it('names the page once, in its own heading: "Create post", or "Edit post" (FE-16: no shell breadcrumb)', async () => {
@@ -316,7 +424,13 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     o.type('#bl-text', 'SAMPLE TEXT.');
     const input = o.body.querySelector<HTMLInputElement>('input[type=file]')!;
     expect(input.multiple).toBe(true);
-    Object.defineProperty(input, 'files', { value: [new File(['a'], 'parade.png', { type: 'image/png' }), new File(['b'], 'plaza.png', { type: 'image/png' }), new File(['c'], 'notes.txt', { type: 'text/plain' })] });
+    Object.defineProperty(input, 'files', {
+      value: [
+        new File(['a'], 'parade.png', { type: 'image/png' }),
+        new File(['b'], 'plaza.png', { type: 'image/png' }),
+        new File(['c'], 'notes.txt', { type: 'text/plain' }),
+      ],
+    });
     input.dispatchEvent(new Event('change'));
     await o.settle(() => o.text().includes('plaza.png') && o.text().includes('notes.txt: Use a JPG, PNG or WebP picture.'));
     expect(o.text()).toContain('2 of 10 photos');
@@ -355,7 +469,8 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     api.on((c) => (c.method === 'POST' && c.path === '/staff/posts' ? envelope(403, 'MISSING_ACTION', 'Needs Write') : undefined), true);
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title'));
-    o.type('#bl-title', 'Sample notice'); o.type('#bl-text', 'SAMPLE TEXT.');
+    o.type('#bl-title', 'Sample notice');
+    o.type('#bl-text', 'SAMPLE TEXT.');
     o.click('Save as draft');
     await o.settle(() => o.text().includes('Your access does not allow this here.'));
   });

@@ -2,8 +2,12 @@ import { isStaleBuildError, reloadForNewBuild } from './stale-build';
 
 class Mem {
   private m = new Map<string, string>();
-  getItem(k: string) { return this.m.get(k) ?? null; }
-  setItem(k: string, v: string) { this.m.set(k, v); }
+  getItem(k: string) {
+    return this.m.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.m.set(k, v);
+  }
 }
 
 describe('stale build after a deploy', () => {
@@ -35,7 +39,14 @@ describe('stale build after a deploy', () => {
 
   it('still reloads when storage is blocked', () => {
     const went: string[] = [];
-    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    const blocked = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    };
     expect(reloadForNewBuild('/x', { storage: blocked, assign: (u) => went.push(u) })).toBe(true);
     expect(went).toEqual(['/x']);
   });

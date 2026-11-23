@@ -6,10 +6,25 @@ import { RegisterSource, filterQuery } from './incident-register-api';
  * Sakuna v2 §3 (API-CONTRACT §2): compact analytics from the server. Every block is one data source with its own
  * permission; a block that is denied or unavailable is shown as such, never as zero. Missing values are `null`.
  */
-export interface Trend { bucket: 'day' | 'week' | 'month'; points: { start: string; count: number }[] }
-export interface Timing { n: number; median_minutes: number | null; p90_minutes: number | null; basis: string }
-export interface AnalyticsRange { from: string; to: string; basis?: string }
-export interface NotAvailable { metric: string; reason?: string }
+export interface Trend {
+  bucket: 'day' | 'week' | 'month';
+  points: { start: string; count: number }[];
+}
+export interface Timing {
+  n: number;
+  median_minutes: number | null;
+  p90_minutes: number | null;
+  basis: string;
+}
+export interface AnalyticsRange {
+  from: string;
+  to: string;
+  basis?: string;
+}
+export interface NotAvailable {
+  metric: string;
+  reason?: string;
+}
 
 export interface IncidentAnalytics {
   contract: string;
@@ -58,7 +73,10 @@ export interface CentreAnalytics {
     total: number;
     sample: number;
     by_reported_status: Record<string, number>;
-    manual_occupancy: { label: string; items: { centre_id: string; name: string; capacity: number; reported_occupancy: number; is_sample: boolean }[] };
+    manual_occupancy: {
+      label: string;
+      items: { centre_id: string; name: string; capacity: number; reported_occupancy: number; is_sample: boolean }[];
+    };
   }>;
   /** Managed centre profiles as reported (Centre profiles View). */
   profiles: RegisterSource<{
@@ -86,10 +104,31 @@ export interface CentreAnalytics {
     reserved_people: number | null;
     approved_capacity_people: number | null;
     capacity_residual_people: number | null;
-    by_centre: { centre_id: string; name: string; barangay?: string; approved?: boolean; present: number | null; reserved: number | null; capacity: number | null; residual: number | null; families_present?: number | null }[];
+    by_centre: {
+      centre_id: string;
+      name: string;
+      barangay?: string;
+      approved?: boolean;
+      present: number | null;
+      reserved: number | null;
+      capacity: number | null;
+      residual: number | null;
+      families_present?: number | null;
+    }[];
     excluded: { centre_id: string; label: string; reasons: string[] }[];
   }>;
-  flows: RegisterSource<{ bucket: 'day' | 'week' | 'month'; basis: string; points: { start: string; arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[]; totals?: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number } }>;
+  flows: RegisterSource<{
+    bucket: 'day' | 'week' | 'month';
+    basis: string;
+    points: {
+      start: string;
+      arrived_people: number;
+      checked_out_people: number;
+      transfer_departed_people: number;
+      transfer_received_people: number;
+    }[];
+    totals?: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number };
+  }>;
   not_available: NotAvailable[];
 }
 
@@ -171,24 +210,49 @@ export function duration(min: number | null | undefined): string {
   const m = Math.round(min);
   if (m < 60) return m + ' min';
   if (m < 1440) return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
-  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  const d = Math.floor(m / 1440),
+    h = Math.floor((m % 1440) / 60);
   return d + ' d' + (h ? ' ' + h + ' h' : '');
 }
 
 /** Sorted rows for a bar list: biggest first, keys turned into labels; zero rows are kept only when `keepZero`. */
-export function barRows(counts: Record<string, number> | null | undefined, label: (k: string) => string = (k) => k, keepZero = false): { key: string; label: string; value: number }[] {
-  return Object.entries(counts ?? {}).filter(([, v]) => keepZero || v > 0).map(([key, value]) => ({ key, label: label(key), value })).sort((a, b) => b.value - a.value);
+export function barRows(
+  counts: Record<string, number> | null | undefined,
+  label: (k: string) => string = (k) => k,
+  keepZero = false,
+): { key: string; label: string; value: number }[] {
+  return Object.entries(counts ?? {})
+    .filter(([, v]) => keepZero || v > 0)
+    .map(([key, value]) => ({ key, label: label(key), value }))
+    .sort((a, b) => b.value - a.value);
 }
 
 // ---------------------------------------------------------------- Dashboard redesign (API-DASHBOARDS §0, §1), additive
 
 /** §0.3: the previous period's figures by dot path, each block with its own status. */
-export interface Compared { basis: 'previous_period'; range: { from: string; to: string }; blocks: Record<string, RegisterSource<Record<string, number | null>>> }
+export interface Compared {
+  basis: 'previous_period';
+  range: { from: string; to: string };
+  blocks: Record<string, RegisterSource<Record<string, number | null>>>;
+}
 /** §0.1 head fields every analytics reply carries from DB-04 on. */
-export interface AnalyticsHead { generated_at?: string; test_data?: boolean; test_data_reasons?: string[]; compare?: Compared | null;
+export interface AnalyticsHead {
+  generated_at?: string;
+  test_data?: boolean;
+  test_data_reasons?: string[];
+  compare?: Compared | null;
   /** v0.7: up to three fixed-template sentences from available blocks; the export prints the same (Q-51). */
-  summary?: string[] }
-export interface StepTiming { step: string; from_phase: string; to_phase: string; n: number; median_minutes: number | null; p90_minutes: number | null; basis: string }
+  summary?: string[];
+}
+export interface StepTiming {
+  step: string;
+  from_phase: string;
+  to_phase: string;
+  n: number;
+  median_minutes: number | null;
+  p90_minutes: number | null;
+  basis: string;
+}
 
 /** The previous value of one figure, or null when the previous block can't show it (never a 0). */
 export function previous(head: AnalyticsHead | null | undefined, block: string, path: string): number | null {
@@ -201,9 +265,38 @@ export function previous(head: AnalyticsHead | null | undefined, block: string, 
 export interface SakunaSummary extends AnalyticsHead {
   contract: 'sakuna-analytics-summary-v1';
   range: AnalyticsRange;
-  damage: RegisterSource<{ basis: string; barangays_assessed: number; assessments_submitted: number; barangays_in_scope: number; by_barangay: { barangay_id: string; barangay: string; submitted: number }[] }>;
-  stock: RegisterSource<{ authority: 'test_only'; lots: number; low_stock_lots: number; unknown_lots: number; items_low: { lot_id: string; lot_code: string; item_id: string; item: string; warehouse_id: string; warehouse: string; available: string | null; line: string; unit_code: string }[] }>;
-  relief: RegisterSource<{ basis: string; authority: 'test_only'; releases_in_range: number; pending_review?: number | null; pending_review_reason?: 'ANALYTICS_LOCAL_LIMIT' | 'NOT_BY_BARANGAY' | null; by_warehouse: { warehouse_id: string; warehouse: string; releases: number }[] }>;
+  damage: RegisterSource<{
+    basis: string;
+    barangays_assessed: number;
+    assessments_submitted: number;
+    barangays_in_scope: number;
+    by_barangay: { barangay_id: string; barangay: string; submitted: number }[];
+  }>;
+  stock: RegisterSource<{
+    authority: 'test_only';
+    lots: number;
+    low_stock_lots: number;
+    unknown_lots: number;
+    items_low: {
+      lot_id: string;
+      lot_code: string;
+      item_id: string;
+      item: string;
+      warehouse_id: string;
+      warehouse: string;
+      available: string | null;
+      line: string;
+      unit_code: string;
+    }[];
+  }>;
+  relief: RegisterSource<{
+    basis: string;
+    authority: 'test_only';
+    releases_in_range: number;
+    pending_review?: number | null;
+    pending_review_reason?: 'ANALYTICS_LOCAL_LIMIT' | 'NOT_BY_BARANGAY' | null;
+    by_warehouse: { warehouse_id: string; warehouse: string; releases: number }[];
+  }>;
   not_available: NotAvailable[];
 }
 

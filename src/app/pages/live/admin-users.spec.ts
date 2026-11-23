@@ -22,7 +22,9 @@ describe('A5 admin users (API mode)', () => {
     api.restore();
   });
   async function open() {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/access/admin-users');
@@ -35,7 +37,11 @@ describe('A5 admin users (API mode)', () => {
       b.click();
       harness.detectChanges();
     };
-    const confirm = () => click(body.querySelector('[role=alertdialog] .btn.danger, [role=alertdialog] .btn.primary')!.textContent!.trim(), '[role=alertdialog] button');
+    const confirm = () =>
+      click(
+        body.querySelector('[role=alertdialog] .btn.danger, [role=alertdialog] .btn.primary')!.textContent!.trim(),
+        '[role=alertdialog] button',
+      );
     return { harness, body, settle, text, click, confirm };
   }
   const calls = (path: string, method: string) => api.calls.filter((c) => c.path === path && c.method === method);
@@ -64,7 +70,11 @@ describe('A5 admin users (API mode)', () => {
     harness.detectChanges();
     confirm();
     await settle(() => text().includes('Barangays saved.'));
-    expect(calls('/staff/users/u-m2/grants', 'PUT')[0].body).toEqual({ scope: 'lgu', tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } }, expected_version: 2 });
+    expect(calls('/staff/users/u-m2/grants', 'PUT')[0].body).toEqual({
+      scope: 'lgu',
+      tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } },
+      expected_version: 2,
+    });
     expect(text()).toContain('Whole LGU');
   });
 

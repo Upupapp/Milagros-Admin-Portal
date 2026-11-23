@@ -9,10 +9,14 @@ import { FieldType, FormField, FormStep, ServiceDefinition, linkProblems } from 
 /** Removes a step. Questions that depended on its questions are shown always, and ages lose their date. */
 export function removeStep(steps: FormStep[], at: number) {
   const gone = new Set(steps.splice(at, 1)[0].fields.map((f) => f.key));
-  for (const st of steps) for (const f of st.fields) {
-    if (f.visibleWhenKey && gone.has(f.visibleWhenKey)) { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
-    if (f.derivedFromKey && gone.has(f.derivedFromKey)) delete f.derivedFromKey;
-  }
+  for (const st of steps)
+    for (const f of st.fields) {
+      if (f.visibleWhenKey && gone.has(f.visibleWhenKey)) {
+        delete f.visibleWhenKey;
+        delete f.visibleWhenValueIn;
+      }
+      if (f.derivedFromKey && gone.has(f.derivedFromKey)) delete f.derivedFromKey;
+    }
 }
 
 /** Adds a blank question to a step, with a key no other question has. */
@@ -26,14 +30,21 @@ export function addField(steps: FormStep[], at: number) {
 /** Removes a question. One shown only for an answer to it becomes always shown. */
 export function removeField(steps: FormStep[], at: number, i: number) {
   const gone = steps[at].fields.splice(i, 1)[0];
-  for (const st of steps) for (const f of st.fields) if (f.visibleWhenKey === gone.key) { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
+  for (const st of steps)
+    for (const f of st.fields)
+      if (f.visibleWhenKey === gone.key) {
+        delete f.visibleWhenKey;
+        delete f.visibleWhenValueIn;
+      }
 }
 
 /** "Show only when": each choice of every earlier "choose one" question, as "key=choice". */
 export function conditionsFor(steps: FormStep[], ownKey: string): { value: string; label: string }[] {
   const order = steps.flatMap((s) => s.fields);
   const own = order.findIndex((f) => f.key === ownKey);
-  return order.slice(0, Math.max(0, own)).filter((f) => f.type === 'select' && (f.options?.length ?? 0) > 0)
+  return order
+    .slice(0, Math.max(0, own))
+    .filter((f) => f.type === 'select' && (f.options?.length ?? 0) > 0)
     .flatMap((f) => f.options!.map((o) => ({ value: f.key + '=' + o, label: f.label + ' is ' + o })));
 }
 
@@ -46,17 +57,29 @@ export type FieldEdit = 'label' | 'type' | 'options' | 'required' | 'derivedFrom
 export function editField(f: FormField, key: FieldEdit, value: string | boolean) {
   if (key === 'label') f.label = String(value).trim() || f.label;
   else if (key === 'required') f.required = !!value;
-  else if (key === 'options') f.options = String(value).split(',').map((o) => o.trim()).filter(Boolean);
+  else if (key === 'options')
+    f.options = String(value)
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
   else if (key === 'derivedFromKey') f.derivedFromKey = String(value) || undefined;
   else if (key === 'when') {
     // Keys never hold '=', choices may: split at the first one only.
     const at = String(value).indexOf('=');
     const [k, v] = at < 0 ? ['', ''] : [String(value).slice(0, at), String(value).slice(at + 1)];
-    if (k && v) { f.visibleWhenKey = k; f.visibleWhenValueIn = [v]; } else { delete f.visibleWhenKey; delete f.visibleWhenValueIn; }
+    if (k && v) {
+      f.visibleWhenKey = k;
+      f.visibleWhenValueIn = [v];
+    } else {
+      delete f.visibleWhenKey;
+      delete f.visibleWhenValueIn;
+    }
   } else {
     f.type = value as FieldType;
-    if (f.type !== 'select' && f.type !== 'multiselect') delete f.options; else f.options ??= [];
-    if (f.type !== 'derivedAge') delete f.derivedFromKey; else f.required = false;
+    if (f.type !== 'select' && f.type !== 'multiselect') delete f.options;
+    else f.options ??= [];
+    if (f.type !== 'derivedAge') delete f.derivedFromKey;
+    else f.required = false;
   }
 }
 
@@ -70,8 +93,10 @@ export function publishIssues(d: ServiceDefinition, nameTaken: boolean): string[
   if (d.name.trim().length < 3) out.push('Give it a name.');
   if (nameTaken) out.push('That name is already in use.');
   if (!fields.length && !d.requirements.length) out.push('Add at least one question or one document to attach.');
-  if (fields.some((f) => (f.type === 'select' || f.type === 'multiselect') && (f.options?.length ?? 0) < 2)) out.push('Every "choose" question needs at least two choices.');
-  if (fields.some((f) => f.type === 'derivedAge' && !f.derivedFromKey)) out.push('Every age question needs the date it is worked out from.');
+  if (fields.some((f) => (f.type === 'select' || f.type === 'multiselect') && (f.options?.length ?? 0) < 2))
+    out.push('Every "choose" question needs at least two choices.');
+  if (fields.some((f) => f.type === 'derivedAge' && !f.derivedFromKey))
+    out.push('Every age question needs the date it is worked out from.');
   if (!d.days.trim()) out.push('Say how long processing takes.');
   if (!d.group.trim()) out.push('Choose its section or group.');
   if (d.kind === 'dokyu' && d.payment.required) {
@@ -85,7 +110,9 @@ export function publishIssues(d: ServiceDefinition, nameTaken: boolean): string[
   if (new Set(labels).size !== labels.length) out.push('Two questions have the same wording. Give each its own.');
   if (new Set(d.requirements.map((r) => r.toLowerCase())).size !== d.requirements.length) out.push('A document is listed twice.');
   out.push(...linkProblems(d.formSpec.steps));
-  if (d.eligibility.minAge !== null && d.eligibility.maxAge !== null && d.eligibility.minAge > d.eligibility.maxAge) out.push('The youngest age is above the oldest age.');
-  if (d.window.mode === 'dates' && !(d.window.from && d.window.to && d.window.from <= d.window.to)) out.push('Set the opening and closing dates.');
+  if (d.eligibility.minAge !== null && d.eligibility.maxAge !== null && d.eligibility.minAge > d.eligibility.maxAge)
+    out.push('The youngest age is above the oldest age.');
+  if (d.window.mode === 'dates' && !(d.window.from && d.window.to && d.window.from <= d.window.to))
+    out.push('Set the opening and closing dates.');
   return out;
 }

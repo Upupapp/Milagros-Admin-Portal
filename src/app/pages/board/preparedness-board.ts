@@ -108,7 +108,9 @@ const BASE = '/sakuna/barangay-preparedness';
       <p class="bempty">This page needs Barangay preparedness access. Ask an administrator for it.</p>
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .season { flex: 0 1 300px; min-width: 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--on-brand-soft); border: 1px solid var(--on-brand-line); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
     .shead { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); font-size: var(--fs-sm); color: var(--brand-100); }
     .shead b { font-size: var(--fs-xl); font-weight: 600; color: var(--white); }
@@ -148,7 +150,11 @@ export class PreparednessBoard {
     { label: 'Registry', link: BASE, value: 'registry' },
     { label: 'Planning', link: BASE + '/planning', value: 'planning' },
   ];
-  protected readonly canView = computed(() => canOpenSub(this.access.current(), 'sakuna', 'barangay-preparedness') && can(this.access.current(), 'sakuna', 'Barangay preparedness', 'View'));
+  protected readonly canView = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'barangay-preparedness') &&
+      can(this.access.current(), 'sakuna', 'Barangay preparedness', 'View'),
+  );
   protected readonly canEdit = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Barangay preparedness', 'Edit'));
 
   private readonly all = signal<PreparednessBundle[]>([]);
@@ -174,9 +180,14 @@ export class PreparednessBoard {
     ...RISK_ORDER.map((r) => ({ label: plainKey(r), value: r, count: this.rows().filter((x) => x.assessment.risk === r).length })),
   ]);
   protected readonly shown = computed(() => {
-    const s = this.state(), k = this.risk();
-    const list = this.rows().filter((r) => (s === 'all' || r.assessment.validation.state === s) && (k === 'all' || r.assessment.risk === k));
-    return this.sort() === 'name' ? [...list].sort((a, b) => a.assessment.barangay.localeCompare(b.assessment.barangay)) : [...list].sort(byRisk);
+    const s = this.state(),
+      k = this.risk();
+    const list = this.rows().filter(
+      (r) => (s === 'all' || r.assessment.validation.state === s) && (k === 'all' || r.assessment.risk === k),
+    );
+    return this.sort() === 'name'
+      ? [...list].sort((a, b) => a.assessment.barangay.localeCompare(b.assessment.barangay))
+      : [...list].sort(byRisk);
   });
   protected readonly page = signal(0);
   protected readonly pageRows = computed(() => this.shown().slice(this.page() * 10, this.page() * 10 + 10));
@@ -185,8 +196,16 @@ export class PreparednessBoard {
   protected readonly unassessed = computed(() => this.rows().filter((r) => r.assessment.risk === 'unassessed').length);
   protected readonly desc = computed(() => {
     if (!this.rows().length) return 'Each barangay’s hazards, exposed households, assets and preparedness actions for the season.';
-    return this.count('validated') + ' of ' + this.rows().length + ' barangays are validated for this season. ' + this.count('draft') + ' drafts are open and ' +
-      this.count('pending') + ' wait for validation. Start with the high-risk barangays.';
+    return (
+      this.count('validated') +
+      ' of ' +
+      this.rows().length +
+      ' barangays are validated for this season. ' +
+      this.count('draft') +
+      ' drafts are open and ' +
+      this.count('pending') +
+      ' wait for validation. Start with the high-risk barangays.'
+    );
   });
 
   constructor() {
@@ -197,7 +216,10 @@ export class PreparednessBoard {
     });
     // The panel shows the first row; a row that left the filtered list is replaced by the new first row.
     effect(() => {
-      this.state(); this.risk(); this.sort(); this.access.scopeFilter();
+      this.state();
+      this.risk();
+      this.sort();
+      this.access.scopeFilter();
       untracked(() => this.page.set(0));
     });
     effect(() => {
@@ -228,7 +250,8 @@ export class PreparednessBoard {
       }
       this.all.set(out);
     } catch (e) {
-      if (epoch === this.epoch) this.error.set(e instanceof ApiError || e instanceof Error ? preparednessError(e) : 'Could not load the barangays.');
+      if (epoch === this.epoch)
+        this.error.set(e instanceof ApiError || e instanceof Error ? preparednessError(e) : 'Could not load the barangays.');
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -247,11 +270,20 @@ export class PreparednessBoard {
   protected openLink(r: PreparednessBundle) {
     return [BASE, this.canEdit() ? 'edit' : 'profile', r.assessment.barangay_id];
   }
-  protected riskTone(r: string) { return RISK_TONE[r] ?? 'tone-slate'; }
-  protected stateTone(s: string) { return STATE_TONE[s] ?? 'tone-slate'; }
-  protected checkTone(s: string) { return CHECK_TONE[s] ?? 'tone-slate'; }
+  protected riskTone(r: string) {
+    return RISK_TONE[r] ?? 'tone-slate';
+  }
+  protected stateTone(s: string) {
+    return STATE_TONE[s] ?? 'tone-slate';
+  }
+  protected checkTone(s: string) {
+    return CHECK_TONE[s] ?? 'tone-slate';
+  }
 }
 
 function byRisk(a: PreparednessBundle, b: PreparednessBundle) {
-  return RISK_ORDER.indexOf(a.assessment.risk) - RISK_ORDER.indexOf(b.assessment.risk) || a.assessment.barangay.localeCompare(b.assessment.barangay);
+  return (
+    RISK_ORDER.indexOf(a.assessment.risk) - RISK_ORDER.indexOf(b.assessment.risk) ||
+    a.assessment.barangay.localeCompare(b.assessment.barangay)
+  );
 }

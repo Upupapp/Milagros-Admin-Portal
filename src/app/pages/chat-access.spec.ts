@@ -41,7 +41,10 @@ describe('who opens which chats (sample people)', () => {
 });
 
 describe('the sample-data build follows the person (and view-as)', () => {
-  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
 
   it('drops the chat icon and the chat pages when the Super Admin views the portal as someone with no chat', async () => {
     TestBed.resetTestingModule();
@@ -52,11 +55,17 @@ describe('the sample-data build follows the person (and view-as)', () => {
     access.signIn('sa');
     await harness.navigateByUrl('/chats');
     const icon = () => document.body.querySelector('header a[href="/chats"]');
-    await until(() => !!icon(), () => harness.detectChanges());
+    await until(
+      () => !!icon(),
+      () => harness.detectChanges(),
+    );
     for (const id of ['editor1', 'mdrrmo1']) {
       await access.viewAs(id);
       await harness.navigateByUrl('/dashboard');
-      await until(() => !icon(), () => harness.detectChanges());
+      await until(
+        () => !icon(),
+        () => harness.detectChanges(),
+      );
       await harness.navigateByUrl('/chats');
       expect(TestBed.inject(Router).url, id).toBe('/no-access');
       await harness.navigateByUrl('/chats/settings');
@@ -65,7 +74,10 @@ describe('the sample-data build follows the person (and view-as)', () => {
     // Back to someone with chats: the icon returns.
     await access.viewAs('mswdo2');
     await harness.navigateByUrl('/chats');
-    await until(() => !!icon() && document.body.querySelectorAll('main a.row').length > 0, () => harness.detectChanges());
+    await until(
+      () => !!icon() && document.body.querySelectorAll('main a.row').length > 0,
+      () => harness.detectChanges(),
+    );
   });
 
   it("offers no incident chat address in this build: the report's chat screen is not a page here", async () => {
@@ -84,8 +96,17 @@ describe('the sample-data build follows the person (and view-as)', () => {
 
 describe('API builds: each chat type follows the service, the item and the barangay', () => {
   const row = (ref: string, kind: string, type: string, barangay: string, unread: number, office = MSWDO): StaffChatRow => ({
-    request_id: 'id-' + ref, reference: ref, type_name: type, kind, status: 'Submitted', office_name: office, barangay, applicant_label: 'Synthetic Resident ' + ref.slice(-2),
-    unread_count: unread, state: { open: true, closes_at: null, closed_reason: null }, last_message: { from: 'resident', body_preview: 'Message about ' + ref, has_photo: false, at: '2026-11-23T01:00:00Z' },
+    request_id: 'id-' + ref,
+    reference: ref,
+    type_name: type,
+    kind,
+    status: 'Submitted',
+    office_name: office,
+    barangay,
+    applicant_label: 'Synthetic Resident ' + ref.slice(-2),
+    unread_count: unread,
+    state: { open: true, closes_at: null, closed_reason: null },
+    last_message: { from: 'resident', body_preview: 'Message about ' + ref, has_photo: false, at: '2026-11-23T01:00:00Z' },
   });
   const rows = [
     row('DOK-0001', 'dokyu', 'Certificate of Live Birth (Certified Copy)', 'Tawad', 1, 'Office of the Municipal Civil Registrar'),
@@ -95,27 +116,64 @@ describe('API builds: each chat type follows the service, the item and the baran
     row('IR-0001', 'incident', 'Flooding', 'Matanglad', 1, INCIDENT_OFFICE),
   ];
   const catalogue = {
-    dokyu: [{ key: 'd1', kind: 'dokyu', item: 'Live Birth copy', name: 'Certificate of Live Birth (Certified Copy)' }, { key: 'd2', kind: 'dokyu', item: 'Indigency', name: 'Certificate of Indigency' }],
+    dokyu: [
+      { key: 'd1', kind: 'dokyu', item: 'Live Birth copy', name: 'Certificate of Live Birth (Certified Copy)' },
+      { key: 'd2', kind: 'dokyu', item: 'Indigency', name: 'Certificate of Indigency' },
+    ],
     tulong: [{ key: 't1', kind: 'tulong', item: 'Burial AICS', name: 'Burial Assistance (AICS)' }],
   };
-  const mswdo: Person = { id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', superAdmin: false, scope: ['Tawad'], tabs: { dokyu: { subs: ['request-queue'], items: { 'Live Birth copy': ['View', 'Process'] } }, tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process'] } } } };
-  const mdrrmo: Person = { id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['incident-reports', 'command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } } };
-  const nobody: Person = { id: 'editor1', name: 'Content Editor 1', role: 'Content editor', superAdmin: false, scope: 'lgu', tabs: { balita: { subs: ['balita-posts'], items: { 'Balita posts': ['View', 'Write'] } } } };
+  const mswdo: Person = {
+    id: 'mswdo2',
+    name: 'MSWDO Staff 2',
+    role: 'MSWDO staff',
+    superAdmin: false,
+    scope: ['Tawad'],
+    tabs: {
+      dokyu: { subs: ['request-queue'], items: { 'Live Birth copy': ['View', 'Process'] } },
+      tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process'] } },
+    },
+  };
+  const mdrrmo: Person = {
+    id: 'mdrrmo1',
+    name: 'MDRRMO Staff 1',
+    role: 'MDRRMO staff',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: { sakuna: { subs: ['incident-reports', 'command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } },
+  };
+  const nobody: Person = {
+    id: 'editor1',
+    name: 'Content Editor 1',
+    role: 'Content editor',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: { balita: { subs: ['balita-posts'], items: { 'Balita posts': ['View', 'Write'] } } },
+  };
 
   function setup(who: Person, quickReplyOffices: { office: string; can_edit: boolean }[] = []) {
-    const get = vi.fn(async (path: string) => (path === '/catalog' ? catalogue : path === '/staff/chat-quick-replies' ? { items: [], offices: quickReplyOffices } : { items: structuredClone(rows), unread_total: 9 }));
+    const get = vi.fn(async (path: string) =>
+      path === '/catalog'
+        ? catalogue
+        : path === '/staff/chat-quick-replies'
+          ? { items: [], offices: quickReplyOffices }
+          : { items: structuredClone(rows), unread_total: 9 },
+    );
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
-        { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who), scopeFilter: signal('ALL'), tabs: signal([]) } },
+        {
+          provide: AccessService,
+          useValue: { mode: 'api', current: signal(who), signedIn: signal(who), scopeFilter: signal('ALL'), tabs: signal([]) },
+        },
         { provide: ApiClient, useValue: { enabled: true, get } },
       ],
     });
     return { get, chats: TestBed.inject(RequestChats) };
   }
-  const guard = (g: typeof chatsGuard) => TestBed.runInInjectionContext(() => g({} as never, {} as never)) as Promise<boolean | UrlTree> | boolean | UrlTree;
+  const guard = (g: typeof chatsGuard) =>
+    TestBed.runInInjectionContext(() => g({} as never, {} as never)) as Promise<boolean | UrlTree> | boolean | UrlTree;
 
   it('MSWDO staff: their Dokyu and Tulong items in their barangays only, never incident chats, and the counts leave the rest out', async () => {
     const t = setup(mswdo);
@@ -126,14 +184,24 @@ describe('API builds: each chat type follows the service, the item and the baran
     expect((await t.chats.list('unread')).unread_total).toBe(2);
     const f = TestBed.createComponent(ChatInbox);
     const el = f.nativeElement as HTMLElement;
-    await until(() => el.querySelectorAll('a.row').length === 2, () => f.detectChanges());
-    expect(Array.from(el.querySelectorAll('[role=group][aria-label=Type] button')).map(text)).toEqual(['All types', 'Dokyu (1)', 'Tulong (1)']);
+    await until(
+      () => el.querySelectorAll('a.row').length === 2,
+      () => f.detectChanges(),
+    );
+    expect(Array.from(el.querySelectorAll('[role=group][aria-label=Type] button')).map(text)).toEqual([
+      'All types',
+      'Dokyu (1)',
+      'Tulong (1)',
+    ]);
     expect(text(el)).not.toContain('Incident');
     expect(text(el)).toContain('Unread (2)');
   });
 
   it('MSWDO staff: no MDRRMO chat tools, even if a list offered them', async () => {
-    const t = setup(mswdo, [{ office: MSWDO, can_edit: true }, { office: INCIDENT_OFFICE, can_edit: true }]);
+    const t = setup(mswdo, [
+      { office: MSWDO, can_edit: true },
+      { office: INCIDENT_OFFICE, can_edit: true },
+    ]);
     expect(await t.chats.offices()).toEqual([MSWDO]);
   });
 
@@ -145,7 +213,10 @@ describe('API builds: each chat type follows the service, the item and the baran
     expect(await t.chats.offices()).toEqual([INCIDENT_OFFICE]);
     const f = TestBed.createComponent(ChatInbox);
     const el = f.nativeElement as HTMLElement;
-    await until(() => el.querySelectorAll('a.row').length === 1, () => f.detectChanges());
+    await until(
+      () => el.querySelectorAll('a.row').length === 1,
+      () => f.detectChanges(),
+    );
     expect(el.querySelector('[role=group][aria-label=Type]')).toBeNull();
     expect(text(el)).not.toContain('DOK-');
     expect(text(el)).not.toContain('TUL-');

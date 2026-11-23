@@ -28,9 +28,7 @@ describe('synthetic authority review screens and private recovery', () => {
   it('renders seven explicitly synthetic views with no operational authority', async () => {
     const f = await create();
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(7);
-    expect(f.nativeElement.textContent).toContain(
-      'Sample administrative review. It gives no real authority.',
-    );
+    expect(f.nativeElement.textContent).toContain('Sample administrative review. It gives no real authority.');
     expect(f.componentInstance.projection()?.operational_authority).toBe('unavailable');
     expect(f.componentInstance.canSubmit()).toBe(false);
   });
@@ -42,13 +40,7 @@ describe('synthetic authority review screens and private recovery', () => {
     expect(c.pending()).not.toBeNull();
     expect(c.projection()).toBeNull();
     const raw = sessionStorage.getItem(c.key)!;
-    expect(Object.keys(JSON.parse(raw)).sort()).toEqual([
-      'case_id',
-      'centre_id',
-      'kind',
-      'policy_id',
-      'uuid',
-    ]);
+    expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['case_id', 'centre_id', 'kind', 'policy_id', 'uuid']);
     expect(raw).not.toContain('source');
     const spy = vi.spyOn(c.engine, 'create');
     c.recover();
@@ -146,9 +138,7 @@ describe('synthetic authority review screens and private recovery', () => {
     expect(c.projection()?.manifest).toBeNull();
     expect(c.receipt()).toBeNull();
     expect(c.selectedCase()).toBe('');
-    expect(
-      c.decisionReason + c.lifecycleReason + c.draftSource + c.draftRevision + c.draftNotes,
-    ).toBe('');
+    expect(c.decisionReason + c.lifecycleReason + c.draftSource + c.draftRevision + c.draftNotes).toBe('');
     expect(f.nativeElement.textContent).not.toContain('SYNTHETIC private reason');
     expect(f.nativeElement.textContent).toContain('Private review details withheld');
   });

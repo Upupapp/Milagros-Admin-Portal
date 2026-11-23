@@ -3,7 +3,11 @@ import { buildSheet, printSheet, printedLine } from './print';
 
 /** FE-27: a printed Sakuna list is plain text in a table, says when and by which role, and leaves the page as it was. */
 describe('printed lists', () => {
-  afterEach(() => { document.querySelectorAll('body > .print-sheet').forEach((n) => n.remove()); document.body.classList.remove('printing'); vi.restoreAllMocks(); });
+  afterEach(() => {
+    document.querySelectorAll('body > .print-sheet').forEach((n) => n.remove());
+    document.body.classList.remove('printing');
+    vi.restoreAllMocks();
+  });
   const at = new Date('2026-11-18T05:30:00Z');
 
   it('names the time in Manila and the role, and says confidential only for personal data', () => {
@@ -12,7 +16,21 @@ describe('printed lists', () => {
   });
 
   it('builds the title, lines, sample line, header row, rows and a footer that repeats on every page', () => {
-    const el = buildSheet(document, { title: 'Evacuee roster', lines: ['Sample Centre A · Tawad', ''], heads: ['Family', 'Members present'], rows: [['Sample family', '<b>Sample head</b> (head)\nSample child']], empty: 'none', by: 'Super Admin', confidential: true, sample: true, codes: [1] }, at);
+    const el = buildSheet(
+      document,
+      {
+        title: 'Evacuee roster',
+        lines: ['Sample Centre A · Tawad', ''],
+        heads: ['Family', 'Members present'],
+        rows: [['Sample family', '<b>Sample head</b> (head)\nSample child']],
+        empty: 'none',
+        by: 'Super Admin',
+        confidential: true,
+        sample: true,
+        codes: [1],
+      },
+      at,
+    );
     expect(el.querySelector('h1')!.textContent).toBe('Evacuee roster');
     expect(Array.from(el.querySelectorAll('.ps-line')).map((p) => p.textContent)).toEqual(['Sample Centre A · Tawad']);
     expect(el.querySelector('.ps-sample')!.textContent).toBe('Sample data, not live LGU records');
@@ -28,7 +46,11 @@ describe('printed lists', () => {
   });
 
   it('says so when there is no row', () => {
-    const el = buildSheet(document, { title: 'Hotlines', heads: ['#', 'Contact', 'Number'], rows: [], empty: 'No public contact yet.', by: 'MDRRMO staff' }, at);
+    const el = buildSheet(
+      document,
+      { title: 'Hotlines', heads: ['#', 'Contact', 'Number'], rows: [], empty: 'No public contact yet.', by: 'MDRRMO staff' },
+      at,
+    );
     const td = el.querySelector('tbody td') as HTMLTableCellElement;
     expect(td.textContent).toBe('No public contact yet.');
     expect(td.colSpan).toBe(3);

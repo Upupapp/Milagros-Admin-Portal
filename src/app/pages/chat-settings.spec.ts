@@ -16,7 +16,10 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace
 const MSWDO = 'Municipal Social Welfare and Development Office';
 
 describe('chat settings (sample-data build)', () => {
-  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
 
   async function open(who: string, url: string) {
     TestBed.resetTestingModule();
@@ -28,12 +31,17 @@ describe('chat settings (sample-data build)', () => {
     await harness.navigateByUrl(url);
     const body = document.body;
     const tick = () => harness.detectChanges();
-    const button = (label: string) => Array.from(body.querySelectorAll<HTMLButtonElement>('main button')).find((b) => text(b).startsWith(label));
-    const fill = (el: HTMLInputElement | HTMLTextAreaElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input')); tick(); };
+    const button = (label: string) =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>('main button')).find((b) => text(b).startsWith(label));
+    const fill = (el: HTMLInputElement | HTMLTextAreaElement, v: string) => {
+      el.value = v;
+      el.dispatchEvent(new Event('input'));
+      tick();
+    };
     return { harness, body, tick, button, fill, router: TestBed.inject(Router) };
   }
 
-  it("adds a quick reply to an office and says the default hours are a sample until saved", async () => {
+  it('adds a quick reply to an office and says the default hours are a sample until saved', async () => {
     const t = await open('sa', '/chats/settings?office=' + encodeURIComponent(MSWDO));
     await until(() => text(t.body.querySelector('main')).includes('Bring the original'), t.tick);
     expect((t.body.querySelector('main select') as HTMLSelectElement).value).toBe(MSWDO);
@@ -54,7 +62,9 @@ describe('chat settings (sample-data build)', () => {
     sat.checked = true;
     sat.dispatchEvent(new Event('change'));
     t.tick();
-    const [opens, closes] = Array.from(t.body.querySelectorAll<HTMLElement>('main fieldset.hours .day')[5].querySelectorAll<HTMLInputElement>('input[type=time]'));
+    const [opens, closes] = Array.from(
+      t.body.querySelectorAll<HTMLElement>('main fieldset.hours .day')[5].querySelectorAll<HTMLInputElement>('input[type=time]'),
+    );
     t.fill(opens, '08:00');
     t.fill(closes, '12:00');
     t.button('Save the automatic reply')!.click();
@@ -66,12 +76,15 @@ describe('chat settings (sample-data build)', () => {
     expect(saved.replies[MSWDO].map((r: QuickReply) => r.title)).toContain('Release schedule');
   });
 
-  it('offers each person only the offices whose services they work at the office\'s own level', async () => {
+  it("offers each person only the offices whose services they work at the office's own level", async () => {
     const mswdo = await open('mswdo2', '/chats/settings');
     await until(() => text(mswdo.body.querySelector('main')).includes('Received'), mswdo.tick);
     // FE-19: the MSWDO's own tools, and the Civil Registrar's, whose two certified copies MSWDO staff process.
     await until(() => !!mswdo.body.querySelector('main select'), mswdo.tick);
-    expect(Array.from(mswdo.body.querySelectorAll('main select option')).map(text).sort()).toEqual([MSWDO, 'Office of the Municipal Civil Registrar']);
+    expect(Array.from(mswdo.body.querySelectorAll('main select option')).map(text).sort()).toEqual([
+      MSWDO,
+      'Office of the Municipal Civil Registrar',
+    ]);
     const tawad = await open('tawad1', '/chats/settings');
     await until(() => !!tawad.body.querySelector('main select'), tawad.tick);
     // The barangay documents: the Barangay Hall's, and Residency's office. Not the MSWDO's (its Indigency is worked at the barangay, but the MSWDO keeps its tools).
@@ -83,15 +96,46 @@ describe('chat settings (sample-data build)', () => {
 });
 
 describe('chat settings against the API', () => {
-  const head: Person = { id: 'head', name: 'MSWDO Head', role: 'Municipal Social Welfare and Development Officer', superAdmin: false, scope: 'lgu', tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process', 'Approve'], 'PWD Registration': ['View'] } } } };
+  const head: Person = {
+    id: 'head',
+    name: 'MSWDO Head',
+    role: 'Municipal Social Welfare and Development Officer',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process', 'Approve'], 'PWD Registration': ['View'] } } },
+  };
   const reply = (id: string, title: string, version = 1): QuickReply => ({ id, office: MSWDO, title, body: title + ' body', version });
   /** `GET /staff/chat-quick-replies`: without an office, every office the person reads, with can_edit (two here, one editable). */
   const replies = (path: string, o: { query?: { office?: string } } | undefined, items: QuickReply[]) =>
-    o?.query?.office ? { items, offices: [{ office: MSWDO, can_edit: true }] } : { items: [], offices: [{ office: MSWDO, can_edit: true }, { office: 'Persons with Disability Affairs Office', can_edit: false }] };
-  const settings = (version: number, sample: boolean): ChatSettings => ({ office: MSWDO, auto_reply: { enabled: true, message: 'The office is closed right now.', hours: { tz: 'Asia/Manila', days: [1, 2, 3, 4, 5].map((day) => ({ day, open: '08:00', close: '17:00' })) }, sample }, version });
+    o?.query?.office
+      ? { items, offices: [{ office: MSWDO, can_edit: true }] }
+      : {
+          items: [],
+          offices: [
+            { office: MSWDO, can_edit: true },
+            { office: 'Persons with Disability Affairs Office', can_edit: false },
+          ],
+        };
+  const settings = (version: number, sample: boolean): ChatSettings => ({
+    office: MSWDO,
+    auto_reply: {
+      enabled: true,
+      message: 'The office is closed right now.',
+      hours: { tz: 'Asia/Manila', days: [1, 2, 3, 4, 5].map((day) => ({ day, open: '08:00', close: '17:00' })) },
+      sample,
+    },
+    version,
+  });
 
   function setup(api: Partial<Record<'get' | 'post' | 'patch' | 'put' | 'delete', (...a: never[]) => unknown>>) {
-    const client = { enabled: true, get: vi.fn(api.get ?? (async () => ({}))), post: vi.fn(api.post ?? (async () => ({}))), patch: vi.fn(api.patch ?? (async () => ({}))), put: vi.fn(api.put ?? (async () => ({}))), delete: vi.fn(api.delete ?? (async () => undefined)) };
+    const client = {
+      enabled: true,
+      get: vi.fn(api.get ?? (async () => ({}))),
+      post: vi.fn(api.post ?? (async () => ({}))),
+      patch: vi.fn(api.patch ?? (async () => ({}))),
+      put: vi.fn(api.put ?? (async () => ({}))),
+      delete: vi.fn(api.delete ?? (async () => undefined)),
+    };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -106,14 +150,19 @@ describe('chat settings against the API', () => {
     const el = f.nativeElement as HTMLElement;
     const tick = () => f.detectChanges();
     const button = (label: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => text(b).startsWith(label));
-    const fill = (e: HTMLInputElement | HTMLTextAreaElement, v: string) => { e.value = v; e.dispatchEvent(new Event('input')); tick(); };
+    const fill = (e: HTMLInputElement | HTMLTextAreaElement, v: string) => {
+      e.value = v;
+      e.dispatchEvent(new Event('input'));
+      tick();
+    };
     return { f, el, tick, button, fill, client };
   }
 
   it('saves an edited quick reply with its version, and shows the latest one after a version conflict', async () => {
     let list = [reply('q1', 'Received', 3)];
     const t = setup({
-      get: (async (path: string, o?: { query?: { office?: string } }) => (path === '/staff/chat-quick-replies' ? replies(path, o, list) : settings(1, true))) as never,
+      get: (async (path: string, o?: { query?: { office?: string } }) =>
+        path === '/staff/chat-quick-replies' ? replies(path, o, list) : settings(1, true)) as never,
       patch: (async () => {
         list = [reply('q1', 'Received (changed elsewhere)', 4)];
         throw new ApiError(409, 'VERSION_CONFLICT', 'Version conflict');
@@ -130,7 +179,11 @@ describe('chat settings against the API', () => {
     t.fill(t.el.querySelector<HTMLInputElement>('.replies input')!, 'Received today');
     t.button('Save')!.click();
     await until(() => text(t.el).includes('Received (changed elsewhere)'), t.tick);
-    expect(t.client.patch).toHaveBeenCalledWith('/staff/chat-quick-replies/q1', { title: 'Received today', body: 'Received body', expected_version: 3 });
+    expect(t.client.patch).toHaveBeenCalledWith('/staff/chat-quick-replies/q1', {
+      title: 'Received today',
+      body: 'Received body',
+      expected_version: 3,
+    });
     expect(text(t.el.querySelector('.note.warn'))).toContain('Someone else changed this while you were editing.');
     expect(t.el.querySelector('.replies input')).toBeNull();
   });
@@ -138,20 +191,36 @@ describe('chat settings against the API', () => {
   it('deletes with the version it read, after asking', async () => {
     let list = [reply('q1', 'Received', 2), reply('q2', 'Bring the original', 5)];
     const t = setup({
-      get: (async (path: string, o?: { query?: { office?: string } }) => (path === '/staff/chat-quick-replies' ? replies(path, o, list) : settings(1, true))) as never,
-      delete: (async () => { list = list.filter((r) => r.id !== 'q2'); }) as never,
+      get: (async (path: string, o?: { query?: { office?: string } }) =>
+        path === '/staff/chat-quick-replies' ? replies(path, o, list) : settings(1, true)) as never,
+      delete: (async () => {
+        list = list.filter((r) => r.id !== 'q2');
+      }) as never,
     });
     await until(() => text(t.el).includes('Bring the original'), t.tick);
-    Array.from(t.el.querySelectorAll<HTMLButtonElement>('.replies button')).filter((b) => text(b).startsWith('Delete'))[1].click();
+    Array.from(t.el.querySelectorAll<HTMLButtonElement>('.replies button'))
+      .filter((b) => text(b).startsWith('Delete'))[1]
+      .click();
     t.tick();
     expect(text(t.el.querySelector('[role=alertdialog]'))).toContain('"Bring the original" is removed for everyone in ' + MSWDO);
-    Array.from(t.el.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find((b) => text(b) === 'Delete')!.click();
+    Array.from(t.el.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button'))
+      .find((b) => text(b) === 'Delete')!
+      .click();
     await until(() => !text(t.el).includes('Bring the original'), t.tick);
     expect(t.client.delete).toHaveBeenCalledWith('/staff/chat-quick-replies/q2', { query: { expected_version: 5 } });
   });
 
   it('stops at 30 quick replies', async () => {
-    const t = setup({ get: (async (path: string, o?: { query?: { office?: string } }) => (path === '/staff/chat-quick-replies' ? replies(path, o, Array.from({ length: 30 }, (_, i) => reply('q' + i, 'Reply ' + i))) : settings(1, true))) as never });
+    const t = setup({
+      get: (async (path: string, o?: { query?: { office?: string } }) =>
+        path === '/staff/chat-quick-replies'
+          ? replies(
+              path,
+              o,
+              Array.from({ length: 30 }, (_, i) => reply('q' + i, 'Reply ' + i)),
+            )
+          : settings(1, true)) as never,
+    });
     await until(() => text(t.el).includes('Reply 29'), t.tick);
     expect(text(t.el)).toContain('This office has 30 quick replies, the most it can have.');
     expect(t.button('Add the quick reply')).toBeUndefined();
@@ -160,8 +229,10 @@ describe('chat settings against the API', () => {
   it('saves the automatic reply with expected_version, which clears the sample flag', async () => {
     let now = settings(0, true);
     const t = setup({
-      get: (async (path: string, o?: { query?: { office?: string } }) => (path === '/staff/chat-quick-replies' ? replies(path, o, []) : now)) as never,
-      put: (async (_p: string, body: { auto_reply: ChatSettings['auto_reply'] }) => (now = { office: MSWDO, auto_reply: { ...body.auto_reply, sample: false }, version: 1 })) as never,
+      get: (async (path: string, o?: { query?: { office?: string } }) =>
+        path === '/staff/chat-quick-replies' ? replies(path, o, []) : now) as never,
+      put: (async (_p: string, body: { auto_reply: ChatSettings['auto_reply'] }) =>
+        (now = { office: MSWDO, auto_reply: { ...body.auto_reply, sample: false }, version: 1 })) as never,
     });
     await until(() => !!t.button('After-hours reply'), t.tick);
     t.button('After-hours reply')!.click();
@@ -171,7 +242,12 @@ describe('chat settings against the API', () => {
     await until(() => text(t.el).includes('Automatic reply saved.'), t.tick);
     expect(t.client.put).toHaveBeenCalledWith('/staff/chat-settings', {
       office: MSWDO,
-      auto_reply: { enabled: true, message: 'The MSWDO is closed now. Staff will answer on the next working day.', hours: { tz: 'Asia/Manila', days: [1, 2, 3, 4, 5].map((day) => ({ day, open: '08:00', close: '17:00' })) }, sample: false },
+      auto_reply: {
+        enabled: true,
+        message: 'The MSWDO is closed now. Staff will answer on the next working day.',
+        hours: { tz: 'Asia/Manila', days: [1, 2, 3, 4, 5].map((day) => ({ day, open: '08:00', close: '17:00' })) },
+        sample: false,
+      },
       expected_version: 0,
     });
     expect(text(t.el)).not.toContain('Sample hours.');
@@ -181,10 +257,16 @@ describe('chat settings against the API', () => {
     let now = settings(3, true);
     let puts = 0;
     const t = setup({
-      get: (async (path: string, o?: { query?: { office?: string } }) => (path === '/staff/chat-quick-replies' ? replies(path, o, []) : now)) as never,
+      get: (async (path: string, o?: { query?: { office?: string } }) =>
+        path === '/staff/chat-quick-replies' ? replies(path, o, []) : now) as never,
       put: (async () => {
-        if (++puts === 1) { now = { ...settings(4, false), auto_reply: { ...settings(4, false).auto_reply, message: 'Saved by someone else.' } }; throw new ApiError(409, 'VERSION_CONFLICT', 'Version conflict'); }
-        throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [{ path: '/auto_reply/hours/days/0/close', message: 'Close must be after open' }]);
+        if (++puts === 1) {
+          now = { ...settings(4, false), auto_reply: { ...settings(4, false).auto_reply, message: 'Saved by someone else.' } };
+          throw new ApiError(409, 'VERSION_CONFLICT', 'Version conflict');
+        }
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+          { path: '/auto_reply/hours/days/0/close', message: 'Close must be after open' },
+        ]);
       }) as never,
     });
     await until(() => !!t.button('After-hours reply'), t.tick);
@@ -202,27 +284,67 @@ describe('chat settings against the API', () => {
 
 describe('chat settings for the MDRRMO (incident report chats, API builds, 23 Nov 2026)', () => {
   const MDRRMO = 'Municipal Disaster Risk Reduction Management Office';
-  const responder: Person = { id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } } };
-  const reader: Person = { ...responder, id: 'reader', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } } };
+  const responder: Person = {
+    id: 'mdrrmo1',
+    name: 'MDRRMO Staff 1',
+    role: 'MDRRMO staff',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } },
+  };
+  const reader: Person = {
+    ...responder,
+    id: 'reader',
+    tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } },
+  };
 
   function providers(who: Person, get: (path: string, o?: { query?: { office?: string } }) => unknown) {
     return [
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
       { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who) } },
-      { provide: ApiClient, useValue: { enabled: true, get: vi.fn(async (p: string, o?: { query?: { office?: string } }) => get(p, o)), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() } },
+      {
+        provide: ApiClient,
+        useValue: {
+          enabled: true,
+          get: vi.fn(async (p: string, o?: { query?: { office?: string } }) => get(p, o)),
+          post: vi.fn(),
+          patch: vi.fn(),
+          put: vi.fn(),
+          delete: vi.fn(),
+        },
+      },
     ];
   }
 
   it("offers the MDRRMO's quick replies and automatic reply to someone with Respond on Command & response", async () => {
     const get = (path: string, o?: { query?: { office?: string } }) => {
-      if (path === '/staff/chat-settings') return { office: MDRRMO, auto_reply: { enabled: false, message: 'The office is closed right now.', hours: { tz: 'Asia/Manila', days: [] }, sample: true }, version: 0 };
-      return o?.query?.office ? { items: [{ id: 'q1', office: MDRRMO, title: 'Received', body: 'We received your report.', version: 1 }], offices: [{ office: MDRRMO, can_edit: true }] } : { items: [], offices: [{ office: MDRRMO, can_edit: true }] };
+      if (path === '/staff/chat-settings')
+        return {
+          office: MDRRMO,
+          auto_reply: { enabled: false, message: 'The office is closed right now.', hours: { tz: 'Asia/Manila', days: [] }, sample: true },
+          version: 0,
+        };
+      return o?.query?.office
+        ? {
+            items: [{ id: 'q1', office: MDRRMO, title: 'Received', body: 'We received your report.', version: 1 }],
+            offices: [{ office: MDRRMO, can_edit: true }],
+          }
+        : { items: [], offices: [{ office: MDRRMO, can_edit: true }] };
     };
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [provideRouter([]), ...providers(responder, get), { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) } }] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...providers(responder, get),
+        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) } },
+      ],
+    });
     const f = TestBed.createComponent(ChatSettingsPage);
     const el = f.nativeElement as HTMLElement;
-    await until(() => text(el).includes('We received your report.'), () => f.detectChanges());
+    await until(
+      () => text(el).includes('We received your report.'),
+      () => f.detectChanges(),
+    );
     expect(text(el.querySelector('.office'))).toBe(MDRRMO);
     expect(text(el)).toContain('Residents see them in their request and incident report chats.');
   });

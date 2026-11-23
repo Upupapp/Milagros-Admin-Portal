@@ -1,96 +1,242 @@
-import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
-import {DatePipe} from '@angular/common';
-import {FormsModule} from '@angular/forms';
-import {ActivatedRoute,RouterLink} from '@angular/router';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {AccessService,can,canOpenSub} from '../../core/access';
-import {API_CONFIG} from '../../core/api-config';
-import {describeError} from '../../core/api-client';
-import {NormalTransferApi} from '../../core/normal-transfer-api';
-import {NormalTransferModel} from '../../core/normal-transfer-model';
-import {counterText,physicalStageText,transferStateText} from '../../core/normal-transfer-presentation';
-import type {Phase,Kind,TransferState} from '../../core/normal-transfer-types';
-import {plainKey} from '../../core/plain-words';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { describeError } from '../../core/api-client';
+import { NormalTransferApi } from '../../core/normal-transfer-api';
+import { NormalTransferModel } from '../../core/normal-transfer-model';
+import { counterText, physicalStageText, transferStateText } from '../../core/normal-transfer-presentation';
+import type { Phase, Kind, TransferState } from '../../core/normal-transfer-types';
+import { plainKey } from '../../core/plain-words';
 
-@Component({selector:'app-normal-transfer',imports:[FormsModule,RouterLink,DatePipe],templateUrl:'./normal-transfer.html',styleUrl:'./normal-transfer.css'})
+@Component({
+  selector: 'app-normal-transfer',
+  imports: [FormsModule, RouterLink, DatePipe],
+  templateUrl: './normal-transfer.html',
+  styleUrl: './normal-transfer.css',
+})
 export class NormalTransferPage {
-  readonly w=plainKey;
-  readonly access=inject(AccessService);
-  private readonly api=inject(NormalTransferApi);
-  private readonly config=inject(API_CONFIG);
-  private readonly route=inject(ActivatedRoute);
-  private readonly params=toSignal(this.route.paramMap);
-  private readonly query=toSignal(this.route.queryParamMap);
-  readonly model:NormalTransferModel=new NormalTransferModel(this.api,{getItem:key=>sessionStorage.getItem(key),setItem:(key,value)=>sessionStorage.setItem(key,value),removeItem:key=>sessionStorage.removeItem(key)},this.config.baseUrl??'none',()=>this.actual()&&this.canView()&&this.localAction()?JSON.stringify([this.access.signedIn(),this.access.current(),this.access.scopeFilter(),this.access.viewingAs(),this.aggregateId(),this.query()?.get('transfer'),this.query()?.get('phase')]):null);
-  readonly enabled=this.config.mode==='api'&&!!this.config.baseUrl;
-  readonly aggregateId=computed(()=>this.params()?.get('id')??'');
-  readonly starting=signal(false);
-  readonly physical=signal(false);
-  readonly manualSource=signal('');
-  readonly finalReviewed=signal(false);
-  readonly now=signal(Date.now());
-  readonly actual=computed(()=>!!this.access.signedIn()&&this.access.signedIn()?.id===this.access.current().id&&!this.access.viewingAs());
-  readonly canView=computed(()=>this.actual()&&canOpenSub(this.access.current(),'sakuna','evacuee-monitoring')&&can(this.access.current(),'sakuna','Evacuee monitoring','View'));
-  readonly physicalPhase=computed(()=>this.model.phase()==='depart'||this.model.phase()==='receive');
-  readonly localAction=computed(()=>this.actual()&&can(this.access.current(),'sakuna','Evacuee monitoring',this.model.phase()==='receive'?'Receive evacuation':'Manage evacuation'));
-  readonly confirmationLive=computed(()=>{this.now();const confirmation=this.model.confirmation();return !!confirmation&&Date.parse(confirmation.expires_at)>this.now();});
-  readonly canAttest=computed(()=>this.localAction()&&this.model.canAttest()&&this.physical()&&!!this.manualSource().trim()&&Array.from(this.manualSource().trim()).length<=2000);
-  readonly canExecute=computed(()=>this.localAction()&&this.model.canExecute()&&this.confirmationLive()&&this.finalReviewed());
-  readonly pendingElsewhere=computed(()=>!!this.model.pending()&&this.model.pending()!.aggregate_id!==this.aggregateId());
-  readonly ownDrafts=computed(()=>this.model.current()?.drafts.filter(draft=>draft.actor_user_id===this.model.context()?.actor.user_id&&!draft.consumed_at)??[]);
-  private epoch=0;
+  readonly w = plainKey;
+  readonly access = inject(AccessService);
+  private readonly api = inject(NormalTransferApi);
+  private readonly config = inject(API_CONFIG);
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.paramMap);
+  private readonly query = toSignal(this.route.queryParamMap);
+  readonly model: NormalTransferModel = new NormalTransferModel(
+    this.api,
+    {
+      getItem: (key) => sessionStorage.getItem(key),
+      setItem: (key, value) => sessionStorage.setItem(key, value),
+      removeItem: (key) => sessionStorage.removeItem(key),
+    },
+    this.config.baseUrl ?? 'none',
+    () =>
+      this.actual() && this.canView() && this.localAction()
+        ? JSON.stringify([
+            this.access.signedIn(),
+            this.access.current(),
+            this.access.scopeFilter(),
+            this.access.viewingAs(),
+            this.aggregateId(),
+            this.query()?.get('transfer'),
+            this.query()?.get('phase'),
+          ])
+        : null,
+  );
+  readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
+  readonly aggregateId = computed(() => this.params()?.get('id') ?? '');
+  readonly starting = signal(false);
+  readonly physical = signal(false);
+  readonly manualSource = signal('');
+  readonly finalReviewed = signal(false);
+  readonly now = signal(Date.now());
+  readonly actual = computed(
+    () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
+  );
+  readonly canView = computed(
+    () =>
+      this.actual() &&
+      canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
+      can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'View'),
+  );
+  readonly physicalPhase = computed(() => this.model.phase() === 'depart' || this.model.phase() === 'receive');
+  readonly localAction = computed(
+    () =>
+      this.actual() &&
+      can(
+        this.access.current(),
+        'sakuna',
+        'Evacuee monitoring',
+        this.model.phase() === 'receive' ? 'Receive evacuation' : 'Manage evacuation',
+      ),
+  );
+  readonly confirmationLive = computed(() => {
+    this.now();
+    const confirmation = this.model.confirmation();
+    return !!confirmation && Date.parse(confirmation.expires_at) > this.now();
+  });
+  readonly canAttest = computed(
+    () =>
+      this.localAction() &&
+      this.model.canAttest() &&
+      this.physical() &&
+      !!this.manualSource().trim() &&
+      Array.from(this.manualSource().trim()).length <= 2000,
+  );
+  readonly canExecute = computed(() => this.localAction() && this.model.canExecute() && this.confirmationLive() && this.finalReviewed());
+  readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.aggregate_id !== this.aggregateId());
+  readonly ownDrafts = computed(
+    () =>
+      this.model.current()?.drafts.filter((draft) => draft.actor_user_id === this.model.context()?.actor.user_id && !draft.consumed_at) ??
+      [],
+  );
+  private epoch = 0;
 
-  constructor(){
-    effect(()=>{
-      const binding=JSON.stringify([this.aggregateId(),this.query()?.get('transfer'),this.query()?.get('phase'),this.access.signedIn(),this.access.current(),this.access.scopeFilter(),this.access.viewingAs()]);
-      const allowed=this.canView();untracked(()=>{void binding;void this.start(allowed);});
+  constructor() {
+    effect(() => {
+      const binding = JSON.stringify([
+        this.aggregateId(),
+        this.query()?.get('transfer'),
+        this.query()?.get('phase'),
+        this.access.signedIn(),
+        this.access.current(),
+        this.access.scopeFilter(),
+        this.access.viewingAs(),
+      ]);
+      const allowed = this.canView();
+      untracked(() => {
+        void binding;
+        void this.start(allowed);
+      });
     });
-    effect(()=>{this.model.selection();this.model.draft();this.model.pending();untracked(()=>this.clearPhysical());});
-    const timer=setInterval(()=>this.now.set(Date.now()),1000);
-    inject(DestroyRef).onDestroy(()=>{this.epoch++;clearInterval(timer);this.model.destroy();});
+    effect(() => {
+      this.model.selection();
+      this.model.draft();
+      this.model.pending();
+      untracked(() => this.clearPhysical());
+    });
+    const timer = setInterval(() => this.now.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      clearInterval(timer);
+      this.model.destroy();
+    });
   }
 
-  private async start(allowed:boolean){
-    const epoch=++this.epoch;this.model.destroy();this.clearPhysical();this.starting.set(false);
-    if(!allowed||!this.enabled||!this.aggregateId())return;
+  private async start(allowed: boolean) {
+    const epoch = ++this.epoch;
+    this.model.destroy();
+    this.clearPhysical();
+    this.starting.set(false);
+    if (!allowed || !this.enabled || !this.aggregateId()) return;
     this.starting.set(true);
-    try{
-      const context=await this.api.context();
-      if(epoch!==this.epoch)return;
-      if(!this.actual()||context.actor.person_id!==this.access.current().id)throw Error('Transfer access could not be verified for this staff account.');
-      await this.model.initialize(context.actor,this.aggregateId(),context);
-      if(epoch!==this.epoch||this.model.pending()||this.model.error())return;
-      const transferId=this.query()?.get('transfer'),phase=this.query()?.get('phase');
-      if(transferId&&['depart','receive','cancel'].includes(phase??''))await this.model.reviewTransfer(transferId,phase as 'depart'|'receive'|'cancel');
-    }catch(error){if(epoch===this.epoch)this.model.error.set(describeError(error));}
-    finally{if(epoch===this.epoch)this.starting.set(false);}
+    try {
+      const context = await this.api.context();
+      if (epoch !== this.epoch) return;
+      if (!this.actual() || context.actor.person_id !== this.access.current().id)
+        throw Error('Transfer access could not be verified for this staff account.');
+      await this.model.initialize(context.actor, this.aggregateId(), context);
+      if (epoch !== this.epoch || this.model.pending() || this.model.error()) return;
+      const transferId = this.query()?.get('transfer'),
+        phase = this.query()?.get('phase');
+      if (transferId && ['depart', 'receive', 'cancel'].includes(phase ?? ''))
+        await this.model.reviewTransfer(transferId, phase as 'depart' | 'receive' | 'cancel');
+    } catch (error) {
+      if (epoch === this.epoch) this.model.error.set(describeError(error));
+    } finally {
+      if (epoch === this.epoch) this.starting.set(false);
+    }
   }
 
-  refresh(){void this.start(this.canView());}
-  clearPhysical(){this.physical.set(false);this.manualSource.set('');this.finalReviewed.set(false);}
-  source(value:string){this.manualSource.set(value);this.model.confirmation.set(null);this.finalReviewed.set(false);}
-  physicalChanged(value:boolean){this.physical.set(value);this.model.confirmation.set(null);this.finalReviewed.set(false);}
-  chooseMember(id:string,value:boolean){this.clearPhysical();this.model.toggleMember(id,value);}
-  chooseDestination(centreId:string,roomId:string){this.clearPhysical();this.model.chooseDestination(centreId,roomId);}
-  review(transferId:string,phase:'depart'|'receive'|'cancel'){this.clearPhysical();void this.model.reviewTransfer(transferId,phase);}
-  reserve(){if(this.localAction()&&this.finalReviewed()&&this.model.canReserve())void this.model.reserve();}
-  cancel(){if(this.localAction()&&this.finalReviewed()&&this.model.canCancel())void this.model.cancel();}
-  save(){if(this.localAction()&&this.model.canSave())void this.model.save();}
-  attest(){if(this.canAttest())void this.model.attest(this.manualSource());}
-  execute(){if(this.canExecute())void this.model.execute();}
-  checked(event:Event){return(event.target as HTMLInputElement).checked;}
-  memberName(id:string){return this.model.current()?.display.members.find(member=>member.member_id===id)?.name??'Recorded member label unavailable';}
-  stateText=transferStateText;
-  count=counterText;
-  physicalText(){return physicalStageText(this.model.phase() as 'depart'|'receive');}
-  phaseName(phase:Phase){return{reserve:'Reserve destination',depart:'Record departure',receive:'Record destination receipt',cancel:'Cancel reservation'}[phase];}
-  receiptName(kind:Kind){return{reserve:'Reservation recorded',draft:'Physical-stage draft saved',confirm:'Physical attestation recorded',depart:'Departure recorded',receive:'Destination receipt recorded',cancel:'Reservation cancelled'}[kind];}
-  receiptState(state:TransferState){return transferStateText(state);}
-  centreName(id:string){
-    const selection=this.model.selection()??this.model.receipt()?.selection;
-    if(selection?.source.centre_id===id)return selection.source.centre_label;
-    if(selection?.destination.centre_id===id)return selection.destination.centre_label;
-    for(const transfer of this.model.current()?.transfers??[]){if(transfer.source.centre_id===id)return transfer.source.centre_label;if(transfer.destination.centre_id===id)return transfer.destination.centre_label;}
-    return this.model.context()?.receiving_centres.find(centre=>centre.id===id)?.label??'Recorded source centre';
+  refresh() {
+    void this.start(this.canView());
+  }
+  clearPhysical() {
+    this.physical.set(false);
+    this.manualSource.set('');
+    this.finalReviewed.set(false);
+  }
+  source(value: string) {
+    this.manualSource.set(value);
+    this.model.confirmation.set(null);
+    this.finalReviewed.set(false);
+  }
+  physicalChanged(value: boolean) {
+    this.physical.set(value);
+    this.model.confirmation.set(null);
+    this.finalReviewed.set(false);
+  }
+  chooseMember(id: string, value: boolean) {
+    this.clearPhysical();
+    this.model.toggleMember(id, value);
+  }
+  chooseDestination(centreId: string, roomId: string) {
+    this.clearPhysical();
+    this.model.chooseDestination(centreId, roomId);
+  }
+  review(transferId: string, phase: 'depart' | 'receive' | 'cancel') {
+    this.clearPhysical();
+    void this.model.reviewTransfer(transferId, phase);
+  }
+  reserve() {
+    if (this.localAction() && this.finalReviewed() && this.model.canReserve()) void this.model.reserve();
+  }
+  cancel() {
+    if (this.localAction() && this.finalReviewed() && this.model.canCancel()) void this.model.cancel();
+  }
+  save() {
+    if (this.localAction() && this.model.canSave()) void this.model.save();
+  }
+  attest() {
+    if (this.canAttest()) void this.model.attest(this.manualSource());
+  }
+  execute() {
+    if (this.canExecute()) void this.model.execute();
+  }
+  checked(event: Event) {
+    return (event.target as HTMLInputElement).checked;
+  }
+  memberName(id: string) {
+    return this.model.current()?.display.members.find((member) => member.member_id === id)?.name ?? 'Recorded member label unavailable';
+  }
+  stateText = transferStateText;
+  count = counterText;
+  physicalText() {
+    return physicalStageText(this.model.phase() as 'depart' | 'receive');
+  }
+  phaseName(phase: Phase) {
+    return {
+      reserve: 'Reserve destination',
+      depart: 'Record departure',
+      receive: 'Record destination receipt',
+      cancel: 'Cancel reservation',
+    }[phase];
+  }
+  receiptName(kind: Kind) {
+    return {
+      reserve: 'Reservation recorded',
+      draft: 'Physical-stage draft saved',
+      confirm: 'Physical attestation recorded',
+      depart: 'Departure recorded',
+      receive: 'Destination receipt recorded',
+      cancel: 'Reservation cancelled',
+    }[kind];
+  }
+  receiptState(state: TransferState) {
+    return transferStateText(state);
+  }
+  centreName(id: string) {
+    const selection = this.model.selection() ?? this.model.receipt()?.selection;
+    if (selection?.source.centre_id === id) return selection.source.centre_label;
+    if (selection?.destination.centre_id === id) return selection.destination.centre_label;
+    for (const transfer of this.model.current()?.transfers ?? []) {
+      if (transfer.source.centre_id === id) return transfer.source.centre_label;
+      if (transfer.destination.centre_id === id) return transfer.destination.centre_label;
+    }
+    return this.model.context()?.receiving_centres.find((centre) => centre.id === id)?.label ?? 'Recorded source centre';
   }
 }

@@ -7,10 +7,22 @@ import { PageFrame } from '../page-frame';
 import { AutoRefresh, LiveUpdates, newSince } from './live-refresh';
 
 export interface StaffWorkItem {
-  kind: string; id: string; ref: string; title: string; who: string | null;
-  barangay: string | null; status: string; since: string; action: string; link: string;
+  kind: string;
+  id: string;
+  ref: string;
+  title: string;
+  who: string | null;
+  barangay: string | null;
+  status: string;
+  since: string;
+  action: string;
+  link: string;
 }
-export interface StaffWorkQueue { total: number; counts: Record<string, number>; items: StaffWorkItem[] }
+export interface StaffWorkQueue {
+  total: number;
+  counts: Record<string, number>;
+  items: StaffWorkItem[];
+}
 
 const COMMAND_INCIDENT = '/sakuna/command-and-response/incident';
 
@@ -29,13 +41,16 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
   // An older-app incident report opens its own record page (Sakuna v2 §2), by id; the server's link is not followed.
   if (item.kind === 'incident' && /^[A-Za-z0-9-]+$/.test(item.id)) return { commands: ['/sakuna/incident-reports', item.id], exact: true };
   const sections: Record<string, string> = {
-    incident: '/sakuna/incident-reports', problem_report: '/support/problem-reports', privacy_request: '/support/privacy-requests',
+    incident: '/sakuna/incident-reports',
+    problem_report: '/support/problem-reports',
+    privacy_request: '/support/privacy-requests',
   };
   return sections[item.kind] ? { commands: [sections[item.kind]], exact: false } : null;
 }
 
 @Component({
-  selector: 'app-live-work-queue', imports: [PageFrame, RouterLink, LiveUpdates],
+  selector: 'app-live-work-queue',
+  imports: [PageFrame, RouterLink, LiveUpdates],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [live]="true"
       desc="Records waiting for an action from you, oldest first." />
@@ -77,7 +92,9 @@ export function workDestination(item: StaffWorkItem): { commands: string[]; exac
       }
     </section>
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.work-list{list-style:none;padding:0;margin:0}.work-item{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:var(--s-3) 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.details{gap:var(--s-1);flex:1 1 240px;min-width:0}.details .pill{align-self:flex-start}p,span,strong{overflow-wrap:anywhere}`],
+  styles: [
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.heading{justify-content:space-between;gap:var(--s-2)}.work-list{list-style:none;padding:0;margin:0}.work-item{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:var(--s-3) 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.details{gap:var(--s-1);flex:1 1 240px;min-width:0}.details .pill{align-self:flex-start}p,span,strong{overflow-wrap:anywhere}`,
+  ],
 })
 export class LiveWorkQueue {
   private readonly api = inject(ApiClient);
@@ -115,24 +132,38 @@ export class LiveWorkQueue {
   private readonly refresher = new AutoRefresh(() => this.poll());
   constructor() {
     effect(() => {
-      this.access.current(); this.access.signedIn();
+      this.access.current();
+      this.access.signedIn();
       const allowed = this.allowed();
-      untracked(() => { this.clear(); if (allowed) void this.refresh(); });
+      untracked(() => {
+        this.clear();
+        if (allowed) void this.refresh();
+      });
     });
     // Coming back to the window re-reads quietly; it no longer blanks the list first.
     const focus = () => this.refresher.nudge();
     window.addEventListener('focus', focus);
     this.refresher.start();
-    inject(DestroyRef).onDestroy(() => { this.refresher.stop(); this.clear(); window.removeEventListener('focus', focus); });
+    inject(DestroyRef).onDestroy(() => {
+      this.refresher.stop();
+      this.clear();
+      window.removeEventListener('focus', focus);
+    });
   }
   markSeen() {
     const q = this.result();
     this.seen.set({ keys: new Set(q?.items.map(workKey) ?? []), total: q?.total ?? 0 });
   }
   private clear() {
-    this.epoch++; this.abort?.abort(); this.abort = null;
-    this.result.set(null); this.error.set(''); this.denied.set(false); this.loading.set(false);
-    this.stale.set(false); this.checkedAt.set(null);
+    this.epoch++;
+    this.abort?.abort();
+    this.abort = null;
+    this.result.set(null);
+    this.error.set('');
+    this.denied.set(false);
+    this.loading.set(false);
+    this.stale.set(false);
+    this.checkedAt.set(null);
   }
   async refresh() {
     this.clear();
@@ -140,17 +171,23 @@ export class LiveWorkQueue {
     const epoch = this.epoch;
     const owner = this.access.current();
     const actor = this.access.signedIn();
-    const abort = this.abort = new AbortController();
+    const abort = (this.abort = new AbortController());
     this.loading.set(true);
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
       const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 100 }, signal: abort.signal });
-      if (current()) { this.result.set(queue); this.markSeen(); this.checkedAt.set(new Date().toISOString()); }
+      if (current()) {
+        this.result.set(queue);
+        this.markSeen();
+        this.checkedAt.set(new Date().toISOString());
+      }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       if (e instanceof ApiError && [401, 403].includes(e.status)) this.denied.set(true);
       else this.error.set(describeError(e));
-    } finally { if (epoch === this.epoch) this.loading.set(false); }
+    } finally {
+      if (epoch === this.epoch) this.loading.set(false);
+    }
   }
   /**
    * One quiet re-read: nothing is cleared first, and a good reply replaces the list in one go (rows are tracked by
@@ -159,17 +196,25 @@ export class LiveWorkQueue {
    */
   async poll(): Promise<boolean> {
     if (!this.allowed() || this.loading() || this.denied() || !this.result()) return true;
-    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn();
-    const abort = this.abort = new AbortController();
+    const epoch = this.epoch,
+      owner = this.access.current(),
+      actor = this.access.signedIn();
+    const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
       const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 100 }, signal: abort.signal });
       if (!current()) return true;
-      this.result.set(queue); this.stale.set(false); this.checkedAt.set(new Date().toISOString());
+      this.result.set(queue);
+      this.stale.set(false);
+      this.checkedAt.set(new Date().toISOString());
       return true;
     } catch (e) {
       if (!current() || abort.signal.aborted) return true;
-      if (e instanceof ApiError && [401, 403].includes(e.status)) { this.clear(); this.denied.set(true); return true; }
+      if (e instanceof ApiError && [401, 403].includes(e.status)) {
+        this.clear();
+        this.denied.set(true);
+        return true;
+      }
       this.stale.set(true);
       return false;
     }

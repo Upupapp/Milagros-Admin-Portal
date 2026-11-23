@@ -1,7 +1,19 @@
 import { Injectable, Injector, inject } from '@angular/core';
 import { AccessService, can, canOpenChatKind, canReplyIncidentChat } from './access';
 import { ApiClient } from './api-client';
-import { ChatMessage, ChatPost, ChatSettings, INCIDENT_KIND, INCIDENT_OFFICE, QuickReply, QuickReplyList, StaffChatList, StaffChatRow, StaffChatThread, isChatKind } from './chat';
+import {
+  ChatMessage,
+  ChatPost,
+  ChatSettings,
+  INCIDENT_KIND,
+  INCIDENT_OFFICE,
+  QuickReply,
+  QuickReplyList,
+  StaffChatList,
+  StaffChatRow,
+  StaffChatThread,
+  isChatKind,
+} from './chat';
 import { ChatSample } from './chat-sample';
 import { ServicesApi } from './services-api';
 
@@ -40,13 +52,17 @@ export class RequestChats {
   /** Catalogue item by service name ("Certificate of Live Birth (Certified Copy)" → Dokyu "Live Birth copy"), read once. */
   private items: Promise<Map<string, string>> | null = null;
   private itemsByName(): Promise<Map<string, string>> {
-    this.items ??= this.injector.get(ServicesApi).catalogue().then(
-      (c) => new Map([...(c?.dokyu ?? []), ...(c?.tulong ?? [])].filter((x) => x?.name && x.item).map((x) => [x.kind + '/' + x.name, x.item])),
-      () => {
-        this.items = null; // asked again next time; meanwhile the server's own list stands
-        return new Map<string, string>();
-      },
-    );
+    this.items ??= this.injector
+      .get(ServicesApi)
+      .catalogue()
+      .then(
+        (c) =>
+          new Map([...(c?.dokyu ?? []), ...(c?.tulong ?? [])].filter((x) => x?.name && x.item).map((x) => [x.kind + '/' + x.name, x.item])),
+        () => {
+          this.items = null; // asked again next time; meanwhile the server's own list stands
+          return new Map<string, string>();
+        },
+      );
     return this.items;
   }
 
@@ -72,7 +88,10 @@ export class RequestChats {
    */
   async list(filter: 'all' | 'unread' = 'all', opts: { kind?: string; office?: string } = {}): Promise<StaffChatList> {
     if (!this.live) return this.sample.list(filter);
-    const [r, items] = await Promise.all([this.api.get<StaffChatList>('/staff/request-chats', { query: { filter, kind: opts.kind, office: opts.office } }), this.itemsByName()]);
+    const [r, items] = await Promise.all([
+      this.api.get<StaffChatList>('/staff/request-chats', { query: { filter, kind: opts.kind, office: opts.office } }),
+      this.itemsByName(),
+    ]);
     const all = r.items ?? [];
     const kept = all.filter((x) => this.opens(x, items));
     if (kept.length === all.length) return r;
@@ -86,7 +105,8 @@ export class RequestChats {
    */
   async thread(id: string, after?: string | null, kind?: string): Promise<StaffChatThread> {
     if (!this.live) return this.sample.thread(id, after);
-    const get = (from: string | null | undefined) => this.api.get<StaffChatThread>(this.chatPath(id, kind), { query: { after: from ?? undefined } });
+    const get = (from: string | null | undefined) =>
+      this.api.get<StaffChatThread>(this.chatPath(id, kind), { query: { after: from ?? undefined } });
     const first = await get(after);
     let t = first;
     // A long chat comes in pages; a few at most, so a broken server cannot keep the page asking.
@@ -138,7 +158,11 @@ export class RequestChats {
   /** `PUT /staff/chat-settings` with the settings and the version they were read at. Saving clears the sample flag. */
   async saveSettings(s: SettingsWrite, expectedVersion: number): Promise<ChatSettings> {
     if (!this.live) return this.sample.saveSettings(s, expectedVersion);
-    return this.api.put<ChatSettings>('/staff/chat-settings', { office: s.office, auto_reply: { ...s.auto_reply, sample: false }, expected_version: expectedVersion });
+    return this.api.put<ChatSettings>('/staff/chat-settings', {
+      office: s.office,
+      auto_reply: { ...s.auto_reply, sample: false },
+      expected_version: expectedVersion,
+    });
   }
 
   /**
@@ -150,6 +174,9 @@ export class RequestChats {
     if (!this.live) return this.sample.offices();
     const r = await this.api.get<QuickReplyList>('/staff/chat-quick-replies');
     const incident = canReplyIncidentChat(this.access.current());
-    return (r.offices ?? []).filter((o) => o.can_edit && (incident || o.office !== INCIDENT_OFFICE)).map((o) => o.office).sort();
+    return (r.offices ?? [])
+      .filter((o) => o.can_edit && (incident || o.office !== INCIDENT_OFFICE))
+      .map((o) => o.office)
+      .sort();
   }
 }

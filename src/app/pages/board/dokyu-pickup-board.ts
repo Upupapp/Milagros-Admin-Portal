@@ -87,7 +87,9 @@ const PAGE = 10;
       </aside>
     </div>
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .t.sm { font-size: var(--fs-sm); font-weight: 400; }
     .bnote.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
   `,
@@ -126,11 +128,19 @@ export class DokyuPickupBoard {
 
   constructor() {
     effect(() => {
-      this.access.current(); this.access.scopeFilter(); this.status(); this.q();
-      untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); });
+      this.access.current();
+      this.access.scopeFilter();
+      this.status();
+      this.q();
+      untracked(() => {
+        this.trail.set([]);
+        this.cursor = null;
+        void this.load();
+      });
     });
     effect(() => {
-      this.access.current(); this.access.scopeFilter();
+      this.access.current();
+      this.access.scopeFilter();
       untracked(() => void this.loadFigures());
     });
     // The first row is shown in the panel, as on the board; a row that left the list is dropped.
@@ -138,10 +148,20 @@ export class DokyuPickupBoard {
       const rows = this.rows();
       untracked(() => {
         const p = this.picked();
-        if (!p || !rows.some((r) => r.id === p.id)) { if (rows[0]) this.choose(rows[0]); else { this.picked.set(null); this.detail.set(null); } }
+        if (!p || !rows.some((r) => r.id === p.id)) {
+          if (rows[0]) this.choose(rows[0]);
+          else {
+            this.picked.set(null);
+            this.detail.set(null);
+          }
+        }
       });
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.detailSeq++; this.abort?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.detailSeq++;
+      this.abort?.abort();
+    });
   }
 
   protected readonly chips = computed<BoardTab[]>(() => [
@@ -150,11 +170,16 @@ export class DokyuPickupBoard {
     { label: 'All', value: 'all' },
   ]);
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const all = this.waitingAll(), n = (v: number | null) => (v === null ? '–' : String(v));
+    const all = this.waitingAll(),
+      n = (v: number | null) => (v === null ? '–' : String(v));
     const oldest = all?.length ? all.reduce((a, b) => (Date.parse(a.since) <= Date.parse(b.since) ? a : b)) : null;
     return [
       { value: n(this.waitingTotal()), label: 'waiting for pickup' },
-      { value: all === null ? '–' : oldest ? waited(oldest.since) : '–', label: 'longest wait', tone: oldest && this.days(oldest.since) >= 3 ? 'danger' : undefined },
+      {
+        value: all === null ? '–' : oldest ? waited(oldest.since) : '–',
+        label: 'longest wait',
+        tone: oldest && this.days(oldest.since) >= 3 ? 'danger' : undefined,
+      },
       { value: n(this.releasedTotal()), label: 'released' },
       { value: all === null ? '–' : String(new Set(all.map((r) => r.pickup).filter(Boolean)).size), label: 'places to claim' },
     ];
@@ -166,11 +191,14 @@ export class DokyuPickupBoard {
   }
 
   private async loadFigures() {
-    const owner = this.access.current(), scope = this.access.scopeFilter();
+    const owner = this.access.current(),
+      scope = this.access.scopeFilter();
     const current = () => owner === this.access.current() && scope === this.access.scopeFilter();
     const [waiting, released] = await Promise.all([
       this.api.get<Reply>('/staff/pickup', { query: { kind: 'dokyu', status: 'waiting', barangay: this.scope() } }).catch(() => null),
-      this.api.get<Reply>('/staff/pickup', { query: { kind: 'dokyu', status: 'released', barangay: this.scope(), limit: 1 } }).catch(() => null),
+      this.api
+        .get<Reply>('/staff/pickup', { query: { kind: 'dokyu', status: 'released', barangay: this.scope(), limit: 1 } })
+        .catch(() => null),
     ]);
     if (!current()) return;
     this.waitingAll.set(Array.isArray(waiting?.items) ? waiting.items : null);
@@ -194,23 +222,40 @@ export class DokyuPickupBoard {
   }
 
   async load() {
-    this.epoch++; this.abort?.abort();
-    const epoch = this.epoch, scope = this.access.scopeFilter(), owner = this.access.current();
+    this.epoch++;
+    this.abort?.abort();
+    const epoch = this.epoch,
+      scope = this.access.scopeFilter(),
+      owner = this.access.current();
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && scope === this.access.scopeFilter() && owner === this.access.current();
-    this.loading.set(true); this.error.set(''); this.denied.set('');
+    this.loading.set(true);
+    this.error.set('');
+    this.denied.set('');
     try {
       const r = await this.api.get<Reply>('/staff/pickup', {
-        query: { kind: 'dokyu', status: this.status(), q: this.q().trim() || undefined, barangay: scope !== 'ALL' ? scope : undefined, limit: PAGE, cursor: this.cursor ?? undefined },
+        query: {
+          kind: 'dokyu',
+          status: this.status(),
+          q: this.q().trim() || undefined,
+          barangay: scope !== 'ALL' ? scope : undefined,
+          limit: PAGE,
+          cursor: this.cursor ?? undefined,
+        },
         signal: abort.signal,
       });
       if (!current()) return;
-      this.rows.set(r.items); this.next.set(r.next_cursor); this.total.set(typeof r.total === 'number' ? r.total : null);
+      this.rows.set(r.items);
+      this.next.set(r.next_cursor);
+      this.total.set(typeof r.total === 'number' ? r.total : null);
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
-      this.rows.set([]); this.total.set(null); this.next.set(null);
+      this.rows.set([]);
+      this.total.set(null);
+      this.next.set(null);
       if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.denied.set(noAccessText(scope, 'documents'));
-      else if (e instanceof ApiError && e.status === 403) this.denied.set('Your access does not include Release & pickup. No records are shown.');
+      else if (e instanceof ApiError && e.status === 403)
+        this.denied.set('Your access does not include Release & pickup. No records are shown.');
       else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);

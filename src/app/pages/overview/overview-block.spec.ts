@@ -8,7 +8,13 @@ import { OverviewBlock } from './overview-block';
 
 /** DB-02 (OVERVIEW-SPEC §2): one spec per state, with the spec's exact copy. A denied block never shows a 0. */
 const T0 = '2026-11-10T02:00:00.000Z';
-const src = (status: Source<unknown>['status'], reasons: string[] = [], data: unknown = null): Source<unknown> => ({ status, reasons, complete: status === 'available', checked_at: T0, data });
+const src = (status: Source<unknown>['status'], reasons: string[] = [], data: unknown = null): Source<unknown> => ({
+  status,
+  reasons,
+  complete: status === 'available',
+  checked_at: T0,
+  data,
+});
 
 @Component({
   imports: [OverviewBlock],
@@ -64,7 +70,9 @@ describe('DB-02 OverviewBlock: the seven states', () => {
     expect(el.querySelector('.figure')).toBeNull();
     expect(text).not.toMatch(/\b0\b/);
     TestBed.resetTestingModule();
-    expect(render('denied', src('denied', ['READINESS_CENTRE_UNASSIGNED'])).text).toContain('Evacuation centre figures are not shown: no centre is assigned to you for readiness.');
+    expect(render('denied', src('denied', ['READINESS_CENTRE_UNASSIGNED'])).text).toContain(
+      'Evacuation centre figures are not shown: no centre is assigned to you for readiness.',
+    );
   });
   it('partial: the figures, a "Partial data" chip and the lower-bound note', () => {
     const { el, text } = render('partial', src('partial', ['SOME_CENTRES_UNKNOWN'], {}));

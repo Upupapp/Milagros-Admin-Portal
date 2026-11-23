@@ -5,7 +5,15 @@ import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { EvacBundle, EvacuationApi } from '../../core/evacuation-api';
 import { formatFamilyRecordLocator } from '../../core/family-record-locator';
 import { printSheet } from '../../core/print';
-import { BANDS, DIFFERENCE_TEXT, EvacueeProfilingApi, GAP_TEXT, PROFILING_REASON, ProfilingCentre, ProfilingSummary } from '../../core/evacuee-profiling-api';
+import {
+  BANDS,
+  DIFFERENCE_TEXT,
+  EvacueeProfilingApi,
+  GAP_TEXT,
+  PROFILING_REASON,
+  ProfilingCentre,
+  ProfilingSummary,
+} from '../../core/evacuee-profiling-api';
 import { tabByKey } from '../../core/nav';
 import { manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
@@ -170,20 +178,42 @@ export class FamilyProfiling {
   readonly printError = signal('');
   readonly canExport = computed(() => can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Export reports'));
   /** No one in the person's scope is present (the server says PROFILING_EMPTY, or the file would hold no one). */
-  readonly nothingInScope = computed(() => { const s = this.summary(); return !!s && (s.people === 0 || s.export.reasons.includes('PROFILING_EMPTY')); });
+  readonly nothingInScope = computed(() => {
+    const s = this.summary();
+    return !!s && (s.people === 0 || s.export.reasons.includes('PROFILING_EMPTY'));
+  });
   /** Rooms the server names with an id (a whole-centre file is always possible). */
   readonly roomOptions = signal<{ id: string; label: string }[]>([]);
-  readonly differences = computed(() => (this.summary()?.template_differences ?? []).filter((d) => d.people > 0).map((d) => ({ ...d, text: DIFFERENCE_TEXT[d.code] ?? d.code })));
-  readonly gaps = computed(() => Object.entries(this.summary()?.data_gaps ?? {}).filter(([, v]) => v > 0).map(([key, value]) => ({ key, value, text: GAP_TEXT[key] ?? key })));
+  readonly differences = computed(() =>
+    (this.summary()?.template_differences ?? [])
+      .filter((d) => d.people > 0)
+      .map((d) => ({ ...d, text: DIFFERENCE_TEXT[d.code] ?? d.code })),
+  );
+  readonly gaps = computed(() =>
+    Object.entries(this.summary()?.data_gaps ?? {})
+      .filter(([, v]) => v > 0)
+      .map(([key, value]) => ({ key, value, text: GAP_TEXT[key] ?? key })),
+  );
 
   private sEpoch = 0;
   private sAbort: AbortController | null = null;
   private cAbort: AbortController | null = null;
 
   constructor() {
-    effect(() => { this.access.current(); untracked(() => void this.loadCentres()); });
-    effect(() => { this.centreId(); this.roomId(); untracked(() => void this.loadSummary()); });
-    inject(DestroyRef).onDestroy(() => { this.cAbort?.abort(); this.sAbort?.abort(); this.sEpoch++; });
+    effect(() => {
+      this.access.current();
+      untracked(() => void this.loadCentres());
+    });
+    effect(() => {
+      this.centreId();
+      this.roomId();
+      untracked(() => void this.loadSummary());
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.cAbort?.abort();
+      this.sAbort?.abort();
+      this.sEpoch++;
+    });
   }
 
   reasonsText(codes: string[]) {
@@ -191,41 +221,63 @@ export class FamilyProfiling {
   }
   pick(id: string) {
     if (id === this.centreId()) return;
-    this.roomId.set(null); this.roomOptions.set([]); this.centreId.set(id);
+    this.roomId.set(null);
+    this.roomOptions.set([]);
+    this.centreId.set(id);
   }
 
   async loadCentres() {
     this.cAbort?.abort();
     const abort = (this.cAbort = new AbortController());
-    this.loadingCentres.set(true); this.centresError.set('');
+    this.loadingCentres.set(true);
+    this.centresError.set('');
     try {
       const r = await this.api.centres(abort.signal);
       this.centres.set(r.items);
-      if (this.centreId() && !r.items.some((c) => c.centre_id === this.centreId())) { this.centreId.set(null); this.summary.set(null); }
+      if (this.centreId() && !r.items.some((c) => c.centre_id === this.centreId())) {
+        this.centreId.set(null);
+        this.summary.set(null);
+      }
     } catch (e) {
       if (abort.signal.aborted) return;
       this.centres.set([]);
-      this.centresError.set(e instanceof ApiError && e.status === 403 ? 'Family profiling is not available to you: ' + reason(e.code) + '.' : describeError(e));
+      this.centresError.set(
+        e instanceof ApiError && e.status === 403 ? 'Family profiling is not available to you: ' + reason(e.code) + '.' : describeError(e),
+      );
     } finally {
       if (!abort.signal.aborted) this.loadingCentres.set(false);
     }
   }
 
   async loadSummary() {
-    this.sEpoch++; this.sAbort?.abort();
-    this.summary.set(null); this.summaryError.set(''); this.done.set(''); this.downloadError.set(''); this.partialOk.set(false); this.partialAsked.set(false);
+    this.sEpoch++;
+    this.sAbort?.abort();
+    this.summary.set(null);
+    this.summaryError.set('');
+    this.done.set('');
+    this.downloadError.set('');
+    this.partialOk.set(false);
+    this.partialAsked.set(false);
     const id = this.centreId();
     if (!id) return;
-    const epoch = this.sEpoch, abort = (this.sAbort = new AbortController());
+    const epoch = this.sEpoch,
+      abort = (this.sAbort = new AbortController());
     this.loadingSummary.set(true);
     try {
       const s = await this.api.summary(id, this.roomId(), abort.signal);
       if (epoch !== this.sEpoch) return;
       this.summary.set(s);
-      if (!this.roomId()) this.roomOptions.set(s.rooms.filter((r) => !!r.room_id).map((r) => ({ id: r.room_id as string, label: (r.label || 'Room') + ' (' + r.people + ')' })));
+      if (!this.roomId())
+        this.roomOptions.set(
+          s.rooms.filter((r) => !!r.room_id).map((r) => ({ id: r.room_id as string, label: (r.label || 'Room') + ' (' + r.people + ')' })),
+        );
     } catch (e) {
       if (epoch !== this.sEpoch || abort.signal.aborted) return;
-      this.summaryError.set(e instanceof ApiError && [403, 404, 409].includes(e.status) ? 'The summary cannot be shown: ' + reason(e.code) + '.' : describeError(e));
+      this.summaryError.set(
+        e instanceof ApiError && [403, 404, 409].includes(e.status)
+          ? 'The summary cannot be shown: ' + reason(e.code) + '.'
+          : describeError(e),
+      );
     } finally {
       if (epoch === this.sEpoch) this.loadingSummary.set(false);
     }
@@ -238,9 +290,13 @@ export class FamilyProfiling {
    * scope); a family is on the roster for the members whose recorded stay is present here. No needs or birth dates.
    */
   async printRoster() {
-    const id = this.centreId(), centre = this.centres().find((c) => c.centre_id === id), s = this.summary(), room = this.roomId();
+    const id = this.centreId(),
+      centre = this.centres().find((c) => c.centre_id === id),
+      s = this.summary(),
+      room = this.roomId();
     if (!id || !centre || !s || this.printing()) return;
-    this.printing.set(true); this.printError.set('');
+    this.printing.set(true);
+    this.printError.set('');
     try {
       const all: EvacBundle[] = [];
       let cursor: string | undefined;
@@ -250,28 +306,64 @@ export class FamilyProfiling {
         if (!p.next_cursor) break;
         cursor = p.next_cursor;
       }
-      const barangays = new Map((await this.refs.barangays().catch(() => ({ items: [] as { id: string; name: string }[] }))).items.map((b) => [b.id, b.name]));
+      const barangays = new Map(
+        (await this.refs.barangays().catch(() => ({ items: [] as { id: string; name: string }[] }))).items.map((b) => [b.id, b.name]),
+      );
       const roomName = new Map(s.rooms.filter((r) => r.room_id).map((r) => [r.room_id as string, r.label || 'Room not named']));
       type Stay = { member_id: string; state: string; placement: { centre_id: string; room_id: string } | null };
       const rows: { family: string; members: string; people: number; barangay: string; room: string; ref: string }[] = [];
       for (const f of all) {
-        const here = (f.aggregate.state.stays as Stay[]).filter((st) => st.state === 'present' && st.placement?.centre_id === id && (!room || st.placement.room_id === room));
+        const here = (f.aggregate.state.stays as Stay[]).filter(
+          (st) => st.state === 'present' && st.placement?.centre_id === id && (!room || st.placement.room_id === room),
+        );
         if (!here.length) continue;
         const ids = new Set(here.map((st) => st.member_id));
         const members = f.display.members.filter((m) => ids.has(m.member_id)).sort((a, b) => Number(b.is_head) - Number(a.is_head));
         const rooms = [...new Set(here.map((st) => roomName.get(st.placement!.room_id) ?? 'Room not named'))].join(', ');
-        rows.push({ family: f.display.family_name, members: members.map((m) => m.name + (m.is_head ? ' (head)' : '')).join('\n') || here.length + ' members, names not available', people: here.length,
-          barangay: barangays.get(f.aggregate.barangay_id) ?? 'Not recorded', room: rooms, ref: formatFamilyRecordLocator(f.aggregate.family_id) ?? f.aggregate.family_id });
+        rows.push({
+          family: f.display.family_name,
+          members: members.map((m) => m.name + (m.is_head ? ' (head)' : '')).join('\n') || here.length + ' members, names not available',
+          people: here.length,
+          barangay: barangays.get(f.aggregate.barangay_id) ?? 'Not recorded',
+          room: rooms,
+          ref: formatFamilyRecordLocator(f.aggregate.family_id) ?? f.aggregate.family_id,
+        });
       }
       rows.sort((a, b) => a.room.localeCompare(b.room) || a.family.localeCompare(b.family));
       const people = rows.reduce((n, r) => n + r.people, 0);
-      const roomLabel = room ? roomName.get(room) ?? 'Room not named' : '';
-      const lines = [centre.name + ' · ' + centre.barangay + (roomLabel ? ' · ' + roomLabel : ''), rows.length + (rows.length === 1 ? ' family, ' : ' families, ') + people + (people === 1 ? ' person' : ' people') + ' recorded present'];
-      if (!room && rows.length < centre.present_families) lines.push((centre.present_families - rows.length) + ' more ' + (centre.present_families - rows.length === 1 ? 'family is' : 'families are') + ' recorded present here but could not be listed. Check the centre\'s own records.');
-      if (s.withheld_families) lines.push(s.withheld_families + (s.withheld_families === 1 ? ' family' : ' families') + ' outside your scope ' + (s.withheld_families === 1 ? 'is' : 'are') + ' not listed.');
+      const roomLabel = room ? (roomName.get(room) ?? 'Room not named') : '';
+      const lines = [
+        centre.name + ' · ' + centre.barangay + (roomLabel ? ' · ' + roomLabel : ''),
+        rows.length +
+          (rows.length === 1 ? ' family, ' : ' families, ') +
+          people +
+          (people === 1 ? ' person' : ' people') +
+          ' recorded present',
+      ];
+      if (!room && rows.length < centre.present_families)
+        lines.push(
+          centre.present_families -
+            rows.length +
+            ' more ' +
+            (centre.present_families - rows.length === 1 ? 'family is' : 'families are') +
+            " recorded present here but could not be listed. Check the centre's own records.",
+        );
+      if (s.withheld_families)
+        lines.push(
+          s.withheld_families +
+            (s.withheld_families === 1 ? ' family' : ' families') +
+            ' outside your scope ' +
+            (s.withheld_families === 1 ? 'is' : 'are') +
+            ' not listed.',
+        );
       printSheet({
-        title: 'Evacuee roster', by: this.access.current().role, confidential: true, empty: 'No family in your scope is recorded present here.', lines,
-        heads: ['Family', 'Members present', 'People', 'Barangay', 'Room', 'Family record reference'], codes: [5],
+        title: 'Evacuee roster',
+        by: this.access.current().role,
+        confidential: true,
+        empty: 'No family in your scope is recorded present here.',
+        lines,
+        heads: ['Family', 'Members present', 'People', 'Barangay', 'Room', 'Family record reference'],
+        codes: [5],
         rows: rows.map((r) => [r.family, r.members, r.people, r.barangay, r.room, r.ref]),
       });
     } catch (e) {
@@ -282,24 +374,43 @@ export class FamilyProfiling {
   }
 
   async download() {
-    const s = this.summary(), id = this.centreId();
+    const s = this.summary(),
+      id = this.centreId();
     if (!s || !id || this.busy()) return;
     const partial = (s.export.needs_partial_confirmation || this.partialAsked()) && this.partialOk();
-    this.busy.set(true); this.done.set(''); this.downloadError.set('');
+    this.busy.set(true);
+    this.done.set('');
+    this.downloadError.set('');
     try {
       const r = await this.api.export(id, this.roomId(), partial);
       const name = fileNameOf(r.headers, 'Pre-DisasterProfile.xlsx');
       saveBlob(r.blob, name);
-      const people = r.headers.get('x-export-rows'), families = r.headers.get('x-export-families'), isPartial = r.headers.get('x-export-partial') === 'true';
-      this.done.set('Downloaded ' + name + (people !== null ? ': ' + people + (people === '1' ? ' person' : ' people') : '') + (families !== null ? ' in ' + families + (families === '1' ? ' family' : ' families') : '') + (isPartial ? ', partial (families outside your scope are left out)' : '') + '.');
+      const people = r.headers.get('x-export-rows'),
+        families = r.headers.get('x-export-families'),
+        isPartial = r.headers.get('x-export-partial') === 'true';
+      this.done.set(
+        'Downloaded ' +
+          name +
+          (people !== null ? ': ' + people + (people === '1' ? ' person' : ' people') : '') +
+          (families !== null ? ' in ' + families + (families === '1' ? ' family' : ' families') : '') +
+          (isPartial ? ', partial (families outside your scope are left out)' : '') +
+          '.',
+      );
     } catch (e) {
       if (e instanceof ApiError && e.code === 'PROFILING_SCOPE_INCOMPLETE') {
         const d = (e.details ?? {}) as { withheld_families?: number; withheld_people?: number };
         this.withheld.set({ families: d.withheld_families ?? 0, people: d.withheld_people ?? 0 });
-        this.partialAsked.set(true); this.partialOk.set(false);
-        this.downloadError.set('Some families there are outside your scope. Tick the box to download a partial file, or ask for wider access.');
+        this.partialAsked.set(true);
+        this.partialOk.set(false);
+        this.downloadError.set(
+          'Some families there are outside your scope. Tick the box to download a partial file, or ask for wider access.',
+        );
       } else {
-        this.downloadError.set(e instanceof ApiError && [403, 404, 409, 503].includes(e.status) ? 'The file was not made: ' + reason(e.code) + '.' : describeError(e));
+        this.downloadError.set(
+          e instanceof ApiError && [403, 404, 409, 503].includes(e.status)
+            ? 'The file was not made: ' + reason(e.code) + '.'
+            : describeError(e),
+        );
       }
     } finally {
       this.busy.set(false);

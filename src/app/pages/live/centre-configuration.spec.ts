@@ -1,48 +1,591 @@
-import {TestBed} from '@angular/core/testing';import {signal} from '@angular/core';import {ActivatedRoute,convertToParamMap,provideRouter} from '@angular/router';import {BehaviorSubject} from 'rxjs';
-import {AccessService,Person} from '../../core/access';import {API_CONFIG} from '../../core/api-config';import {ApiError} from '../../core/api-client';import {CentreConfigurationApi,OView,OReceipt,OContext,emptyOP,emptyOE,OEvidence} from '../../core/centre-configuration-api';import {LiveCentreConfiguration} from './centre-configuration';
-const centre='f05489ff-71e8-4e29-8f51-612168bc1428',id='10000000-0000-4000-8000-000000000001',eid='20000000-0000-4000-8000-000000000002';
-const p:Person={id:'viewer',name:'Normal viewer',role:'Staff',superAdmin:false,scope:['Bacolod'],tabs:{sakuna:{subs:['centre-configuration'],items:{}}}};
-const actions=['View','Edit configuration inventory','Record configuration evidence','View private configuration evidence','Edit configuration policy','Submit configuration proposal','View configuration history'];
-export function oFixture(version=4):OView {const profile={name:'Synthetic managed centre',barangay_id:centre,address:'Synthetic address',reported_capacity:null,reported_status:'Standby'};return{id,version,centre_id:centre,profile_revision:1,profile_snapshot:profile,dependency_revision:3,inventory_revision:2,policy_revision:1,inventory:{zones:[],rooms:[]},evidence:[],policy:{...emptyOP(),proposed_receiving_offices:[]},proposal_status:'draft',private_fields:'included',current_profile:profile,current_configuration_version:version,current_dependency_revision:3,current_inventory_revision:2,current_policy_revision:1,current_profile_revision:1,profile_matches:true,server_time:'2026-10-16T12:00:00Z',freshness:'server_rechecked',approval:{available:false,policy:'unconfigured',reasons:['source_authority_unverified']},operational_authority:'unavailable',usable_capacity:null,occupancy:null,reservations:null};}
-function receipt(uuid:string,version=1,resource='configuration'):OReceipt{return{client_uuid:uuid,configuration_id:id,centre_id:centre,resource_kind:resource as 'configuration'|'evidence',resource_id:resource==='evidence'?eid:id,resource_version:resource==='evidence'?3:version,configuration_version:version,dependency_revision:3,recorded_at:'2026-10-16T12:00:00Z'};}
-async function setup(created=false,view='overview'){const actor=signal(structuredClone(p)),as=signal(false),params=new BehaviorSubject(convertToParamMap({view})),query=new BehaviorSubject(convertToParamMap({centre}));const api={context:vi.fn(async():Promise<OContext>=>({person_id:actor().id,actions,approval_available:false,operational_authority:'unavailable',server_time:'2026-10-16T12:00:00Z'})),identity:vi.fn(async()=>({user:{id:actor().id==='viewer'?'actual-owner':'other-owner'}})),centres:vi.fn(async()=>({items:[{id:centre,name:'Synthetic managed centre',barangay:'Bacolod',profile_revision:1,configuration_id:created?id:null}],next_cursor:null})),offices:vi.fn(async()=>({items:[],next_cursor:null})),get:vi.fn(async()=>oFixture()),receipt:vi.fn(async(uuid:string)=>receipt(uuid)),create:vi.fn(async(uuid:string)=>receipt(uuid)),change:vi.fn(async(_id:string,_kind:string,key:{client_uuid:string})=>receipt(key.client_uuid,5)),evidence:vi.fn(async(_id:string,key:{client_uuid:string})=>receipt(key.client_uuid,5,'evidence')),history:vi.fn(async()=>({items:[],next_cursor:null}))};TestBed.configureTestingModule({imports:[LiveCentreConfiguration],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:params,queryParamMap:query}},{provide:AccessService,useValue:{mode:'api',current:actor,viewingAs:as}},{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'/api/v1'}},{provide:CentreConfigurationApi,useValue:api}]});const f=TestBed.createComponent(LiveCentreConfiguration);f.detectChanges();await f.whenStable();f.detectChanges();await vi.waitFor(()=>expect(f.componentInstance.busy()).toBe(false));f.detectChanges();return{f,c:f.componentInstance,api,actor,as,params,query};}
-beforeEach(()=>sessionStorage.clear());
-describe('S05-O frozen API integration safety',()=>{
- it('GET-only null configuration is an honest not-created state and does not call create',async()=>{const{f,c,api}=await setup();expect(c.chosen()?.configuration_id).toBeNull();expect(c.record()).toBeNull();expect(api.create).not.toHaveBeenCalled();expect(f.nativeElement.textContent).toContain('Configuration not created');expect(c.context()?.actions).toContain('Edit configuration inventory');});
- it('persists only minimal account/environment reference before ambiguous create and recovers original versus current with GET only',async()=>{const{c,api}=await setup();api.create.mockRejectedValueOnce(new ApiError(0,'NETWORK','lost'));await c.write('create');const pending=c.pending()!;expect(pending.kind).toBe('create');const key=Object.keys(sessionStorage).find(k=>k.includes('s05-o.reference'))!;expect(Object.keys(JSON.parse(sessionStorage.getItem(key)!)).sort()).toEqual(['centre_id','kind','uuid']);expect(key).toContain('actual-owner');expect(c.writable('Edit configuration inventory')).toBe(false);await c.initialize();expect(c.pending()?.uuid).toBe(pending.uuid);await c.recover();expect(api.receipt).toHaveBeenCalledWith(pending.uuid,expect.any(AbortSignal));expect(c.receipt()?.configuration_version).toBe(1);expect(c.record()?.version).toBe(4);expect(c.pending()).toBeNull();expect(api.create).toHaveBeenCalledTimes(1);});
- it('keeps unknown/denied receipt unresolved and never resubmits or makes replacement',async()=>{const{c,api}=await setup();api.create.mockRejectedValue(new ApiError(0,'NETWORK','lost'));await c.write('create');api.receipt.mockRejectedValue(new ApiError(404,'NOT_FOUND','unknown'));await c.recover();await c.write('create');expect(c.pending()).not.toBeNull();expect(api.create).toHaveBeenCalledTimes(1);expect(c.notice()).toContain('unresolved');});
- it('blocks mutation immediately on actual actor/context change and clears private form state',async()=>{const{f,c,api,actor}=await setup(true,'assessment');c.fields.source='Private unsaved body';c.changed();actor.set({...p,id:'other'});expect(c.writable('Record configuration evidence')).toBe(false);await c.write('evidence');expect(api.evidence).not.toHaveBeenCalled();f.detectChanges();await f.whenStable();expect(c.fields.source).toBe('');expect(c.pending()).toBeNull();});
- it('uses evidence version and distinct expected configuration version without leaking returned private metadata into fields',async()=>{const{c,api}=await setup(true,'assessment');const fields={...emptyOE('assessment'),subject:'Synthetic assessment',source:'Private source'};const evidence:OEvidence={id:eid,version:2,kind:'assessment',withdrawn:false,status:'Not assessed',room_id:null,limit:null,unit:'people',recorded_at:'2026-10-16T12:00:00Z',authorization:'unverified',bindings:{profile_revision:1,inventory_revision:2,policy_revision:1},private:{subject:fields.subject,source:fields.source,claimed_assessor:'Claimed',qualification_source:'Unverified',source_revision:'r1',effective:null,expires:null,finding:'Synthetic',action:'Synthetic',recorded_by:'actual-user'},applicability:{approved:false,reasons:[]}};c.editEvidence(evidence);await c.write('evidence');const args=api.evidence.mock.calls[0] as unknown as [string,{expected_version:number;profile_revision:number},Record<string,unknown>,{id:string;configuration_version:number}];expect(args[1].expected_version).toBe(2);expect(args[3]).toEqual({id:eid,configuration_version:4});expect(args[2]['recorded_by']).toBeUndefined();expect(args[2]['private']).toBeUndefined();expect(args[2]['subject']).toBe(fields.subject);});
- it('keeps stale-conflict input until explicit current adoption and never retries',async()=>{const{c,api}=await setup(true,'rooms');c.inventory.zones=[{id:centre,name:'Retained draft',archived:false}];c.changed();api.change.mockRejectedValueOnce(new ApiError(409,'VERSION_CONFLICT','stale'));api.get.mockResolvedValueOnce(oFixture(7));await c.write('inventory');expect(c.conflict()).toBe(true);expect(c.inventory.zones[0].name).toBe('Retained draft');expect(c.record()?.version).toBe(4);expect(c.latest()?.version).toBe(7);expect(c.pending()).toBeNull();expect(api.change).toHaveBeenCalledTimes(1);});
- it('fails incomplete repeated page cursors or duplicate IDs rather than accepting partial state',async()=>{const{c}=await setup();await expect(c.pages(async()=>({items:[{id:'duplicate'}],next_cursor:'again'}))).rejects.toThrow();});
- it('withholds failed-refresh currentness and clears sensitive inputs on private grant loss',async()=>{const{c,api}=await setup(true,'assessment');c.fields.source='Private draft';c.changed();api.context.mockResolvedValueOnce({person_id:'viewer',actions:['View','View configuration history'],approval_available:false,operational_authority:'unavailable',server_time:'2026-10-16T12:00:00Z'});api.get.mockResolvedValueOnce({...oFixture(),policy:null,private_fields:'withheld'});await c.refresh();expect(c.fields.source).toBe('');expect(c.record()?.private_fields).toBe('withheld');api.get.mockRejectedValueOnce(new ApiError(503,'UNAVAILABLE','failed'));await c.refresh();expect(c.record()).toBeNull();});
- it('does not send a command when minimal reference storage cannot be guaranteed',async()=>{const{c,api}=await setup();vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(()=>{throw Error('no storage');});await c.write('create');expect(api.create).not.toHaveBeenCalled();expect(c.invalidRef()).toBe(true);});
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
+import { CentreConfigurationApi, OView, OReceipt, OContext, emptyOP, emptyOE, OEvidence } from '../../core/centre-configuration-api';
+import { LiveCentreConfiguration } from './centre-configuration';
+const centre = 'f05489ff-71e8-4e29-8f51-612168bc1428',
+  id = '10000000-0000-4000-8000-000000000001',
+  eid = '20000000-0000-4000-8000-000000000002';
+const p: Person = {
+  id: 'viewer',
+  name: 'Normal viewer',
+  role: 'Staff',
+  superAdmin: false,
+  scope: ['Bacolod'],
+  tabs: { sakuna: { subs: ['centre-configuration'], items: {} } },
+};
+const actions = [
+  'View',
+  'Edit configuration inventory',
+  'Record configuration evidence',
+  'View private configuration evidence',
+  'Edit configuration policy',
+  'Submit configuration proposal',
+  'View configuration history',
+];
+export function oFixture(version = 4): OView {
+  const profile = {
+    name: 'Synthetic managed centre',
+    barangay_id: centre,
+    address: 'Synthetic address',
+    reported_capacity: null,
+    reported_status: 'Standby',
+  };
+  return {
+    id,
+    version,
+    centre_id: centre,
+    profile_revision: 1,
+    profile_snapshot: profile,
+    dependency_revision: 3,
+    inventory_revision: 2,
+    policy_revision: 1,
+    inventory: { zones: [], rooms: [] },
+    evidence: [],
+    policy: { ...emptyOP(), proposed_receiving_offices: [] },
+    proposal_status: 'draft',
+    private_fields: 'included',
+    current_profile: profile,
+    current_configuration_version: version,
+    current_dependency_revision: 3,
+    current_inventory_revision: 2,
+    current_policy_revision: 1,
+    current_profile_revision: 1,
+    profile_matches: true,
+    server_time: '2026-10-16T12:00:00Z',
+    freshness: 'server_rechecked',
+    approval: { available: false, policy: 'unconfigured', reasons: ['source_authority_unverified'] },
+    operational_authority: 'unavailable',
+    usable_capacity: null,
+    occupancy: null,
+    reservations: null,
+  };
+}
+function receipt(uuid: string, version = 1, resource = 'configuration'): OReceipt {
+  return {
+    client_uuid: uuid,
+    configuration_id: id,
+    centre_id: centre,
+    resource_kind: resource as 'configuration' | 'evidence',
+    resource_id: resource === 'evidence' ? eid : id,
+    resource_version: resource === 'evidence' ? 3 : version,
+    configuration_version: version,
+    dependency_revision: 3,
+    recorded_at: '2026-10-16T12:00:00Z',
+  };
+}
+async function setup(created = false, view = 'overview') {
+  const actor = signal(structuredClone(p)),
+    as = signal(false),
+    params = new BehaviorSubject(convertToParamMap({ view })),
+    query = new BehaviorSubject(convertToParamMap({ centre }));
+  const api = {
+    context: vi.fn(async (): Promise<OContext> => ({
+      person_id: actor().id,
+      actions,
+      approval_available: false,
+      operational_authority: 'unavailable',
+      server_time: '2026-10-16T12:00:00Z',
+    })),
+    identity: vi.fn(async () => ({ user: { id: actor().id === 'viewer' ? 'actual-owner' : 'other-owner' } })),
+    centres: vi.fn(async () => ({
+      items: [
+        { id: centre, name: 'Synthetic managed centre', barangay: 'Bacolod', profile_revision: 1, configuration_id: created ? id : null },
+      ],
+      next_cursor: null,
+    })),
+    offices: vi.fn(async () => ({ items: [], next_cursor: null })),
+    get: vi.fn(async () => oFixture()),
+    receipt: vi.fn(async (uuid: string) => receipt(uuid)),
+    create: vi.fn(async (uuid: string) => receipt(uuid)),
+    change: vi.fn(async (_id: string, _kind: string, key: { client_uuid: string }) => receipt(key.client_uuid, 5)),
+    evidence: vi.fn(async (_id: string, key: { client_uuid: string }) => receipt(key.client_uuid, 5, 'evidence')),
+    history: vi.fn(async () => ({ items: [], next_cursor: null })),
+  };
+  TestBed.configureTestingModule({
+    imports: [LiveCentreConfiguration],
+    providers: [
+      provideRouter([]),
+      { provide: ActivatedRoute, useValue: { paramMap: params, queryParamMap: query } },
+      { provide: AccessService, useValue: { mode: 'api', current: actor, viewingAs: as } },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+      { provide: CentreConfigurationApi, useValue: api },
+    ],
+  });
+  const f = TestBed.createComponent(LiveCentreConfiguration);
+  f.detectChanges();
+  await f.whenStable();
+  f.detectChanges();
+  await vi.waitFor(() => expect(f.componentInstance.busy()).toBe(false));
+  f.detectChanges();
+  return { f, c: f.componentInstance, api, actor, as, params, query };
+}
+beforeEach(() => sessionStorage.clear());
+describe('S05-O frozen API integration safety', () => {
+  it('GET-only null configuration is an honest not-created state and does not call create', async () => {
+    const { f, c, api } = await setup();
+    expect(c.chosen()?.configuration_id).toBeNull();
+    expect(c.record()).toBeNull();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(f.nativeElement.textContent).toContain('Configuration not created');
+    expect(c.context()?.actions).toContain('Edit configuration inventory');
+  });
+  it('persists only minimal account/environment reference before ambiguous create and recovers original versus current with GET only', async () => {
+    const { c, api } = await setup();
+    api.create.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.write('create');
+    const pending = c.pending()!;
+    expect(pending.kind).toBe('create');
+    const key = Object.keys(sessionStorage).find((k) => k.includes('s05-o.reference'))!;
+    expect(Object.keys(JSON.parse(sessionStorage.getItem(key)!)).sort()).toEqual(['centre_id', 'kind', 'uuid']);
+    expect(key).toContain('actual-owner');
+    expect(c.writable('Edit configuration inventory')).toBe(false);
+    await c.initialize();
+    expect(c.pending()?.uuid).toBe(pending.uuid);
+    await c.recover();
+    expect(api.receipt).toHaveBeenCalledWith(pending.uuid, expect.any(AbortSignal));
+    expect(c.receipt()?.configuration_version).toBe(1);
+    expect(c.record()?.version).toBe(4);
+    expect(c.pending()).toBeNull();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+  it('keeps unknown/denied receipt unresolved and never resubmits or makes replacement', async () => {
+    const { c, api } = await setup();
+    api.create.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await c.write('create');
+    api.receipt.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    await c.recover();
+    await c.write('create');
+    expect(c.pending()).not.toBeNull();
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(c.notice()).toContain('unresolved');
+  });
+  it('blocks mutation immediately on actual actor/context change and clears private form state', async () => {
+    const { f, c, api, actor } = await setup(true, 'assessment');
+    c.fields.source = 'Private unsaved body';
+    c.changed();
+    actor.set({ ...p, id: 'other' });
+    expect(c.writable('Record configuration evidence')).toBe(false);
+    await c.write('evidence');
+    expect(api.evidence).not.toHaveBeenCalled();
+    f.detectChanges();
+    await f.whenStable();
+    expect(c.fields.source).toBe('');
+    expect(c.pending()).toBeNull();
+  });
+  it('uses evidence version and distinct expected configuration version without leaking returned private metadata into fields', async () => {
+    const { c, api } = await setup(true, 'assessment');
+    const fields = { ...emptyOE('assessment'), subject: 'Synthetic assessment', source: 'Private source' };
+    const evidence: OEvidence = {
+      id: eid,
+      version: 2,
+      kind: 'assessment',
+      withdrawn: false,
+      status: 'Not assessed',
+      room_id: null,
+      limit: null,
+      unit: 'people',
+      recorded_at: '2026-10-16T12:00:00Z',
+      authorization: 'unverified',
+      bindings: { profile_revision: 1, inventory_revision: 2, policy_revision: 1 },
+      private: {
+        subject: fields.subject,
+        source: fields.source,
+        claimed_assessor: 'Claimed',
+        qualification_source: 'Unverified',
+        source_revision: 'r1',
+        effective: null,
+        expires: null,
+        finding: 'Synthetic',
+        action: 'Synthetic',
+        recorded_by: 'actual-user',
+      },
+      applicability: { approved: false, reasons: [] },
+    };
+    c.editEvidence(evidence);
+    await c.write('evidence');
+    const args = api.evidence.mock.calls[0] as unknown as [
+      string,
+      { expected_version: number; profile_revision: number },
+      Record<string, unknown>,
+      { id: string; configuration_version: number },
+    ];
+    expect(args[1].expected_version).toBe(2);
+    expect(args[3]).toEqual({ id: eid, configuration_version: 4 });
+    expect(args[2]['recorded_by']).toBeUndefined();
+    expect(args[2]['private']).toBeUndefined();
+    expect(args[2]['subject']).toBe(fields.subject);
+  });
+  it('keeps stale-conflict input until explicit current adoption and never retries', async () => {
+    const { c, api } = await setup(true, 'rooms');
+    c.inventory.zones = [{ id: centre, name: 'Retained draft', archived: false }];
+    c.changed();
+    api.change.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    api.get.mockResolvedValueOnce(oFixture(7));
+    await c.write('inventory');
+    expect(c.conflict()).toBe(true);
+    expect(c.inventory.zones[0].name).toBe('Retained draft');
+    expect(c.record()?.version).toBe(4);
+    expect(c.latest()?.version).toBe(7);
+    expect(c.pending()).toBeNull();
+    expect(api.change).toHaveBeenCalledTimes(1);
+  });
+  it('fails incomplete repeated page cursors or duplicate IDs rather than accepting partial state', async () => {
+    const { c } = await setup();
+    await expect(c.pages(async () => ({ items: [{ id: 'duplicate' }], next_cursor: 'again' }))).rejects.toThrow();
+  });
+  it('withholds failed-refresh currentness and clears sensitive inputs on private grant loss', async () => {
+    const { c, api } = await setup(true, 'assessment');
+    c.fields.source = 'Private draft';
+    c.changed();
+    api.context.mockResolvedValueOnce({
+      person_id: 'viewer',
+      actions: ['View', 'View configuration history'],
+      approval_available: false,
+      operational_authority: 'unavailable',
+      server_time: '2026-10-16T12:00:00Z',
+    });
+    api.get.mockResolvedValueOnce({ ...oFixture(), policy: null, private_fields: 'withheld' });
+    await c.refresh();
+    expect(c.fields.source).toBe('');
+    expect(c.record()?.private_fields).toBe('withheld');
+    api.get.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'failed'));
+    await c.refresh();
+    expect(c.record()).toBeNull();
+  });
+  it('does not send a command when minimal reference storage cannot be guaranteed', async () => {
+    const { c, api } = await setup();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw Error('no storage');
+    });
+    await c.write('create');
+    expect(api.create).not.toHaveBeenCalled();
+    expect(c.invalidRef()).toBe(true);
+  });
 });
 
-describe('S05-O frozen nested summaries',()=>{
- it('renders private-null evidence and policy as withheld rather than empty or approved',async()=>{const{c,f}=await setup(true,'overview');const r=oFixture();r.private_fields='withheld';r.policy=null;r.evidence=[{id:eid,version:1,kind:'capacity',withdrawn:false,status:'Not assessed',room_id:null,limit:0,unit:'people',recorded_at:'2026-10-16T12:00:00Z',authorization:'unverified',bindings:{profile_revision:1,inventory_revision:1,policy_revision:1},private:null,applicability:{approved:false,reasons:['source_authority_unverified']}}];c.record.set(r);f.detectChanges();const t=f.nativeElement.textContent;expect(t).toContain('0 people');expect(t).toContain('Private evidence fields withheld');expect(t).toContain('Private policy fields withheld');expect(t).toContain('Source authority is unverified');});
- it('renders original historical versus current source/version separately with immutable room limits',async()=>{const{c,f}=await setup(true,'review');const old=oFixture(2);old.current_configuration_version=9;old.current_profile_revision=4;old.profile_matches=false;old.current_profile={...old.current_profile,name:'New current source'};old.inventory={zones:[{id:'zone',name:'Old zone',archived:false}],rooms:[{id:'room',zone_id:'zone',name:'Old room',people:0,accessible:'Unknown',restrictions:'Original restriction',archived:false}]};c.history.set([{id:'history',action:'inventory',actor_user_id:null,recorded_at:'2026-10-16T12:00:00Z',snapshot:old}]);f.detectChanges();const t=f.nativeElement.textContent;expect(t).toContain('Snapshot · Inventory');expect(t).not.toContain('Snapshot v2');expect(t).toContain('New current source');expect(t).toContain('Old zone / Old room');expect(t).toContain('proposed 0 people');expect(t).toContain('Source mismatch');expect(t).not.toContain('Withheld');});
+describe('S05-O frozen nested summaries', () => {
+  it('renders private-null evidence and policy as withheld rather than empty or approved', async () => {
+    const { c, f } = await setup(true, 'overview');
+    const r = oFixture();
+    r.private_fields = 'withheld';
+    r.policy = null;
+    r.evidence = [
+      {
+        id: eid,
+        version: 1,
+        kind: 'capacity',
+        withdrawn: false,
+        status: 'Not assessed',
+        room_id: null,
+        limit: 0,
+        unit: 'people',
+        recorded_at: '2026-10-16T12:00:00Z',
+        authorization: 'unverified',
+        bindings: { profile_revision: 1, inventory_revision: 1, policy_revision: 1 },
+        private: null,
+        applicability: { approved: false, reasons: ['source_authority_unverified'] },
+      },
+    ];
+    c.record.set(r);
+    f.detectChanges();
+    const t = f.nativeElement.textContent;
+    expect(t).toContain('0 people');
+    expect(t).toContain('Private evidence fields withheld');
+    expect(t).toContain('Private policy fields withheld');
+    expect(t).toContain('Source authority is unverified');
+  });
+  it('renders original historical versus current source/version separately with immutable room limits', async () => {
+    const { c, f } = await setup(true, 'review');
+    const old = oFixture(2);
+    old.current_configuration_version = 9;
+    old.current_profile_revision = 4;
+    old.profile_matches = false;
+    old.current_profile = { ...old.current_profile, name: 'New current source' };
+    old.inventory = {
+      zones: [{ id: 'zone', name: 'Old zone', archived: false }],
+      rooms: [
+        {
+          id: 'room',
+          zone_id: 'zone',
+          name: 'Old room',
+          people: 0,
+          accessible: 'Unknown',
+          restrictions: 'Original restriction',
+          archived: false,
+        },
+      ],
+    };
+    c.history.set([{ id: 'history', action: 'inventory', actor_user_id: null, recorded_at: '2026-10-16T12:00:00Z', snapshot: old }]);
+    f.detectChanges();
+    const t = f.nativeElement.textContent;
+    expect(t).toContain('Snapshot · Inventory');
+    expect(t).not.toContain('Snapshot v2');
+    expect(t).toContain('New current source');
+    expect(t).toContain('Old zone / Old room');
+    expect(t).toContain('proposed 0 people');
+    expect(t).toContain('Source mismatch');
+    expect(t).not.toContain('Withheld');
+  });
 });
 
-describe('S05-O recovery and draft context boundaries',()=>{
- it('clears private command bodies on reload while preserving only the owner recovery reference',async()=>{const{c,api}=await setup(true,'assessment');c.fields.subject='Synthetic proposed assessment';c.fields.source='PRIVATE UNSAVED BODY';c.changed();api.evidence.mockRejectedValueOnce(new ApiError(0,'NETWORK','ambiguous'));await c.write('evidence');expect(c.pending()?.kind).toBe('evidence');const raw=Object.keys(sessionStorage).filter(k=>k.includes('s05-o.reference')).map(k=>sessionStorage.getItem(k)).join('');expect(raw).not.toContain('PRIVATE UNSAVED BODY');const uuid=c.pending()!.uuid;await c.initialize();expect(c.pending()?.uuid).toBe(uuid);expect(c.fields.source).toBe('');expect(api.evidence).toHaveBeenCalledTimes(1);});
- it('retains dirty input and the selected centre when centre switching is cancelled',async()=>{const{c}=await setup(true,'rooms');c.inventory.zones=[{id:centre,name:'Retained zone',archived:false}];c.changed();const select=document.createElement('select');for(const value of [centre,id]){const o=document.createElement('option');o.value=value;select.add(o);}select.value=id;vi.spyOn(globalThis,'confirm').mockReturnValueOnce(false);await c.pick(id,select);expect(c.selected()).toBe(centre);expect(select.value).toBe(centre);expect(c.inventory.zones[0].name).toBe('Retained zone');});
- it('blocks corrupt recovery metadata instead of creating a replacement',async()=>{const{c,api}=await setup();sessionStorage.setItem('milagros.s05-o.reference.v1:/api/v1:actual-owner:viewer','{"uuid":"broken","body":"not permitted"}');await c.initialize();expect(c.invalidRef()).toBe(true);await c.write('create');expect(api.create).not.toHaveBeenCalled();});
- it('withholds current state if an acknowledged evidence result is missing from current GET',async()=>{const{c,api}=await setup(true,'assessment');c.fields.subject='Synthetic';await c.write('evidence');expect(c.receipt()).toBeNull();expect(c.record()).toBeNull();expect(c.pending()?.kind).toBe('evidence');expect(c.notice()).toContain('unresolved');expect(api.evidence).toHaveBeenCalledTimes(1);});
+describe('S05-O recovery and draft context boundaries', () => {
+  it('clears private command bodies on reload while preserving only the owner recovery reference', async () => {
+    const { c, api } = await setup(true, 'assessment');
+    c.fields.subject = 'Synthetic proposed assessment';
+    c.fields.source = 'PRIVATE UNSAVED BODY';
+    c.changed();
+    api.evidence.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'ambiguous'));
+    await c.write('evidence');
+    expect(c.pending()?.kind).toBe('evidence');
+    const raw = Object.keys(sessionStorage)
+      .filter((k) => k.includes('s05-o.reference'))
+      .map((k) => sessionStorage.getItem(k))
+      .join('');
+    expect(raw).not.toContain('PRIVATE UNSAVED BODY');
+    const uuid = c.pending()!.uuid;
+    await c.initialize();
+    expect(c.pending()?.uuid).toBe(uuid);
+    expect(c.fields.source).toBe('');
+    expect(api.evidence).toHaveBeenCalledTimes(1);
+  });
+  it('retains dirty input and the selected centre when centre switching is cancelled', async () => {
+    const { c } = await setup(true, 'rooms');
+    c.inventory.zones = [{ id: centre, name: 'Retained zone', archived: false }];
+    c.changed();
+    const select = document.createElement('select');
+    for (const value of [centre, id]) {
+      const o = document.createElement('option');
+      o.value = value;
+      select.add(o);
+    }
+    select.value = id;
+    vi.spyOn(globalThis, 'confirm').mockReturnValueOnce(false);
+    await c.pick(id, select);
+    expect(c.selected()).toBe(centre);
+    expect(select.value).toBe(centre);
+    expect(c.inventory.zones[0].name).toBe('Retained zone');
+  });
+  it('blocks corrupt recovery metadata instead of creating a replacement', async () => {
+    const { c, api } = await setup();
+    sessionStorage.setItem('milagros.s05-o.reference.v1:/api/v1:actual-owner:viewer', '{"uuid":"broken","body":"not permitted"}');
+    await c.initialize();
+    expect(c.invalidRef()).toBe(true);
+    await c.write('create');
+    expect(api.create).not.toHaveBeenCalled();
+  });
+  it('withholds current state if an acknowledged evidence result is missing from current GET', async () => {
+    const { c, api } = await setup(true, 'assessment');
+    c.fields.subject = 'Synthetic';
+    await c.write('evidence');
+    expect(c.receipt()).toBeNull();
+    expect(c.record()).toBeNull();
+    expect(c.pending()?.kind).toBe('evidence');
+    expect(c.notice()).toContain('unresolved');
+    expect(api.evidence).toHaveBeenCalledTimes(1);
+  });
 });
 
-describe('S05-O manually supplied original references',()=>{
- it('retains an unknown receipt kind after404 and later resolves the same evidence UUID without a replacement write',async()=>{const{c,api}=await setup(true,'review');const uuid='50000000-0000-4000-8000-000000000001';c.manual.set(uuid);api.receipt.mockRejectedValueOnce(new ApiError(404,'NOT_FOUND','not visible yet'));await c.recover();expect(c.pending()).toEqual({uuid,kind:'lookup',centre_id:centre});api.receipt.mockResolvedValueOnce(receipt(uuid,4,'evidence'));const current=oFixture();current.evidence=[{id:eid,version:3,kind:'capacity',withdrawn:false,status:'Not assessed',room_id:null,limit:0,unit:'people',recorded_at:'2026-10-16T12:00:00Z',authorization:'unverified',bindings:{profile_revision:1,inventory_revision:1,policy_revision:1},private:null,applicability:{approved:false,reasons:[]}}];api.get.mockResolvedValueOnce(current);await c.recover();expect(c.pending()).toBeNull();expect(c.receipt()?.resource_kind).toBe('evidence');expect(api.create).not.toHaveBeenCalled();expect(api.evidence).not.toHaveBeenCalled();});
+describe('S05-O manually supplied original references', () => {
+  it('retains an unknown receipt kind after404 and later resolves the same evidence UUID without a replacement write', async () => {
+    const { c, api } = await setup(true, 'review');
+    const uuid = '50000000-0000-4000-8000-000000000001';
+    c.manual.set(uuid);
+    api.receipt.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'not visible yet'));
+    await c.recover();
+    expect(c.pending()).toEqual({ uuid, kind: 'lookup', centre_id: centre });
+    api.receipt.mockResolvedValueOnce(receipt(uuid, 4, 'evidence'));
+    const current = oFixture();
+    current.evidence = [
+      {
+        id: eid,
+        version: 3,
+        kind: 'capacity',
+        withdrawn: false,
+        status: 'Not assessed',
+        room_id: null,
+        limit: 0,
+        unit: 'people',
+        recorded_at: '2026-10-16T12:00:00Z',
+        authorization: 'unverified',
+        bindings: { profile_revision: 1, inventory_revision: 1, policy_revision: 1 },
+        private: null,
+        applicability: { approved: false, reasons: [] },
+      },
+    ];
+    api.get.mockResolvedValueOnce(current);
+    await c.recover();
+    expect(c.pending()).toBeNull();
+    expect(c.receipt()?.resource_kind).toBe('evidence');
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.evidence).not.toHaveBeenCalled();
+  });
 });
 
-const privacyCanary='UX002 PRIVATE CANARY';
-function privateView(){const r=oFixture();r.policy!.source=privacyCanary+' POLICY';r.evidence=[{id:eid,version:1,kind:'assessment',withdrawn:false,status:'Not assessed',room_id:null,limit:null,unit:'people',recorded_at:'2026-10-16T12:00:00Z',authorization:'unverified',bindings:{profile_revision:1,inventory_revision:1,policy_revision:1},private:{subject:'Synthetic assessment',claimed_assessor:privacyCanary+' CLAIM',qualification_source:privacyCanary+' QUAL',source:privacyCanary+' SOURCE',source_revision:'r1',effective:null,expires:null,finding:privacyCanary+' FINDING',action:privacyCanary+' ACTION',recorded_by:'actual-owner'},applicability:{approved:false,reasons:[]}}];return r;}
-function redactedView(){const r=privateView();r.policy=null;r.private_fields='withheld';r.evidence=r.evidence.map(e=>({...e,private:null}));return r;}
-const privateLimited:OContext={person_id:'viewer',actions:['View','View configuration history'],approval_available:false,operational_authority:'unavailable',server_time:'2026-10-16T12:00:01Z'};
-function protectedState(c:LiveCentreConfiguration){return JSON.stringify({record:c.record(),latest:c.latest(),receipt:c.receipt(),history:c.history(),fields:c.fields,policy:c.policy,editing:c.editing,roles:c.roles,approvers:c.approvers,manual:c.manual(),errors:c.errors(),notice:c.notice()});}
-describe('UX-S05-O-002 same-actor private permission invalidation',()=>{
- it('purges cached full comparison/receipt/history/drafts on action delta before adopting redacted current, with no private state or DOM resurrection',async()=>{const{c,f,api}=await setup(true,'overview');c.record.set(privateView());c.fields.source=privacyCanary+' DRAFT';c.changed();api.get.mockResolvedValueOnce(privateView());await c.refresh();c.receipt.set(receipt('50000000-0000-4000-8000-000000000001'));c.history.set([{id:'history',action:'evidence',actor_user_id:'actual-owner',recorded_at:'2026-10-16T12:00:00Z',snapshot:privateView()}]);c.editing=privateView().evidence[0];c.errors.set([privacyCanary+' ERROR']);f.detectChanges();expect(c.latest()?.private_fields).toBe('included');expect(f.nativeElement.textContent).toContain(privacyCanary);api.context.mockResolvedValueOnce(privateLimited);api.get.mockResolvedValueOnce(redactedView());await c.refresh();f.detectChanges();expect(c.latest()).toBeNull();expect(c.receipt()).toBeNull();expect(c.history()).toEqual([]);expect(c.editing).toBeNull();expect(c.record()?.private_fields).toBe('withheld');expect(protectedState(c)).not.toContain(privacyCanary);expect(f.nativeElement.textContent).not.toContain(privacyCanary);expect(c.writable('Record configuration evidence')).toBe(false);await c.write('evidence');expect(api.evidence).not.toHaveBeenCalled();});
- it('purges full cached projections on denied refresh/offline, retains unresolved minimal UUID across reconnect, and never replaces it',async()=>{const{c,f,api}=await setup(true,'assessment');const pending={uuid:'50000000-0000-4000-8000-000000000009',kind:'evidence' as const,centre_id:centre};sessionStorage.setItem('milagros.s05-o.reference.v1:/api/v1:actual-owner:viewer',JSON.stringify(pending));c.pending.set(pending);c.record.set(privateView());c.latest.set(privateView());c.receipt.set(receipt(pending.uuid));c.fields.source=privacyCanary+' DRAFT';api.context.mockRejectedValueOnce(new ApiError(403,'MISSING_ACTION','revoked'));await c.refresh();f.detectChanges();expect(c.latest()).toBeNull();expect(c.receipt()).toBeNull();expect(protectedState(c)).not.toContain(privacyCanary);expect(c.pending()).toEqual(pending);c.offline();expect(c.pending()).toEqual(pending);api.context.mockResolvedValue(privateLimited);api.get.mockResolvedValue(redactedView());c.connected();await vi.waitFor(()=>expect(c.busy()).toBe(false));f.detectChanges();expect(c.pending()).toEqual(pending);expect(c.latest()).toBeNull();expect(protectedState(c)).not.toContain(privacyCanary);expect(f.nativeElement.textContent).not.toContain(privacyCanary);expect(c.writable('Edit configuration inventory')).toBe(false);expect(api.create).not.toHaveBeenCalled();expect(api.evidence).not.toHaveBeenCalled();});
- it('ignores a late full-private response after offline/reconnect establishes a redacted generation',async()=>{const{c,f,api}=await setup(true,'overview');let resolve!:(r:OView)=>void;const late=new Promise<OView>(r=>resolve=r);api.get.mockImplementationOnce(()=>late);const oldRead=c.refresh();await vi.waitFor(()=>expect(api.get).toHaveBeenCalledTimes(2));c.offline();api.context.mockResolvedValue(privateLimited);api.get.mockResolvedValue(redactedView());c.connected();await vi.waitFor(()=>expect(c.busy()).toBe(false));resolve(privateView());await oldRead;f.detectChanges();expect(c.record()?.private_fields).toBe('withheld');expect(c.latest()).toBeNull();expect(protectedState(c)).not.toContain(privacyCanary);expect(f.nativeElement.textContent).not.toContain(privacyCanary);});
- it('treats a redacted current projection as authority loss even if action-context change has not arrived yet',async()=>{const{c,f,api}=await setup(true,'assessment');c.latest.set(privateView());c.receipt.set(receipt('50000000-0000-4000-8000-000000000001'));c.fields.source=privacyCanary+' DRAFT';c.changed();api.get.mockResolvedValueOnce(redactedView());await c.refresh();f.detectChanges();expect(c.latest()).toBeNull();expect(c.receipt()).toBeNull();expect(c.writable('Record configuration evidence')).toBe(false);expect(protectedState(c)).not.toContain(privacyCanary);expect(f.nativeElement.textContent).not.toContain('Source / evidence reference · no uploads');});
+const privacyCanary = 'UX002 PRIVATE CANARY';
+function privateView() {
+  const r = oFixture();
+  r.policy!.source = privacyCanary + ' POLICY';
+  r.evidence = [
+    {
+      id: eid,
+      version: 1,
+      kind: 'assessment',
+      withdrawn: false,
+      status: 'Not assessed',
+      room_id: null,
+      limit: null,
+      unit: 'people',
+      recorded_at: '2026-10-16T12:00:00Z',
+      authorization: 'unverified',
+      bindings: { profile_revision: 1, inventory_revision: 1, policy_revision: 1 },
+      private: {
+        subject: 'Synthetic assessment',
+        claimed_assessor: privacyCanary + ' CLAIM',
+        qualification_source: privacyCanary + ' QUAL',
+        source: privacyCanary + ' SOURCE',
+        source_revision: 'r1',
+        effective: null,
+        expires: null,
+        finding: privacyCanary + ' FINDING',
+        action: privacyCanary + ' ACTION',
+        recorded_by: 'actual-owner',
+      },
+      applicability: { approved: false, reasons: [] },
+    },
+  ];
+  return r;
+}
+function redactedView() {
+  const r = privateView();
+  r.policy = null;
+  r.private_fields = 'withheld';
+  r.evidence = r.evidence.map((e) => ({ ...e, private: null }));
+  return r;
+}
+const privateLimited: OContext = {
+  person_id: 'viewer',
+  actions: ['View', 'View configuration history'],
+  approval_available: false,
+  operational_authority: 'unavailable',
+  server_time: '2026-10-16T12:00:01Z',
+};
+function protectedState(c: LiveCentreConfiguration) {
+  return JSON.stringify({
+    record: c.record(),
+    latest: c.latest(),
+    receipt: c.receipt(),
+    history: c.history(),
+    fields: c.fields,
+    policy: c.policy,
+    editing: c.editing,
+    roles: c.roles,
+    approvers: c.approvers,
+    manual: c.manual(),
+    errors: c.errors(),
+    notice: c.notice(),
+  });
+}
+describe('UX-S05-O-002 same-actor private permission invalidation', () => {
+  it('purges cached full comparison/receipt/history/drafts on action delta before adopting redacted current, with no private state or DOM resurrection', async () => {
+    const { c, f, api } = await setup(true, 'overview');
+    c.record.set(privateView());
+    c.fields.source = privacyCanary + ' DRAFT';
+    c.changed();
+    api.get.mockResolvedValueOnce(privateView());
+    await c.refresh();
+    c.receipt.set(receipt('50000000-0000-4000-8000-000000000001'));
+    c.history.set([
+      { id: 'history', action: 'evidence', actor_user_id: 'actual-owner', recorded_at: '2026-10-16T12:00:00Z', snapshot: privateView() },
+    ]);
+    c.editing = privateView().evidence[0];
+    c.errors.set([privacyCanary + ' ERROR']);
+    f.detectChanges();
+    expect(c.latest()?.private_fields).toBe('included');
+    expect(f.nativeElement.textContent).toContain(privacyCanary);
+    api.context.mockResolvedValueOnce(privateLimited);
+    api.get.mockResolvedValueOnce(redactedView());
+    await c.refresh();
+    f.detectChanges();
+    expect(c.latest()).toBeNull();
+    expect(c.receipt()).toBeNull();
+    expect(c.history()).toEqual([]);
+    expect(c.editing).toBeNull();
+    expect(c.record()?.private_fields).toBe('withheld');
+    expect(protectedState(c)).not.toContain(privacyCanary);
+    expect(f.nativeElement.textContent).not.toContain(privacyCanary);
+    expect(c.writable('Record configuration evidence')).toBe(false);
+    await c.write('evidence');
+    expect(api.evidence).not.toHaveBeenCalled();
+  });
+  it('purges full cached projections on denied refresh/offline, retains unresolved minimal UUID across reconnect, and never replaces it', async () => {
+    const { c, f, api } = await setup(true, 'assessment');
+    const pending = { uuid: '50000000-0000-4000-8000-000000000009', kind: 'evidence' as const, centre_id: centre };
+    sessionStorage.setItem('milagros.s05-o.reference.v1:/api/v1:actual-owner:viewer', JSON.stringify(pending));
+    c.pending.set(pending);
+    c.record.set(privateView());
+    c.latest.set(privateView());
+    c.receipt.set(receipt(pending.uuid));
+    c.fields.source = privacyCanary + ' DRAFT';
+    api.context.mockRejectedValueOnce(new ApiError(403, 'MISSING_ACTION', 'revoked'));
+    await c.refresh();
+    f.detectChanges();
+    expect(c.latest()).toBeNull();
+    expect(c.receipt()).toBeNull();
+    expect(protectedState(c)).not.toContain(privacyCanary);
+    expect(c.pending()).toEqual(pending);
+    c.offline();
+    expect(c.pending()).toEqual(pending);
+    api.context.mockResolvedValue(privateLimited);
+    api.get.mockResolvedValue(redactedView());
+    c.connected();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    f.detectChanges();
+    expect(c.pending()).toEqual(pending);
+    expect(c.latest()).toBeNull();
+    expect(protectedState(c)).not.toContain(privacyCanary);
+    expect(f.nativeElement.textContent).not.toContain(privacyCanary);
+    expect(c.writable('Edit configuration inventory')).toBe(false);
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.evidence).not.toHaveBeenCalled();
+  });
+  it('ignores a late full-private response after offline/reconnect establishes a redacted generation', async () => {
+    const { c, f, api } = await setup(true, 'overview');
+    let resolve!: (r: OView) => void;
+    const late = new Promise<OView>((r) => (resolve = r));
+    api.get.mockImplementationOnce(() => late);
+    const oldRead = c.refresh();
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    c.offline();
+    api.context.mockResolvedValue(privateLimited);
+    api.get.mockResolvedValue(redactedView());
+    c.connected();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    resolve(privateView());
+    await oldRead;
+    f.detectChanges();
+    expect(c.record()?.private_fields).toBe('withheld');
+    expect(c.latest()).toBeNull();
+    expect(protectedState(c)).not.toContain(privacyCanary);
+    expect(f.nativeElement.textContent).not.toContain(privacyCanary);
+  });
+  it('treats a redacted current projection as authority loss even if action-context change has not arrived yet', async () => {
+    const { c, f, api } = await setup(true, 'assessment');
+    c.latest.set(privateView());
+    c.receipt.set(receipt('50000000-0000-4000-8000-000000000001'));
+    c.fields.source = privacyCanary + ' DRAFT';
+    c.changed();
+    api.get.mockResolvedValueOnce(redactedView());
+    await c.refresh();
+    f.detectChanges();
+    expect(c.latest()).toBeNull();
+    expect(c.receipt()).toBeNull();
+    expect(c.writable('Record configuration evidence')).toBe(false);
+    expect(protectedState(c)).not.toContain(privacyCanary);
+    expect(f.nativeElement.textContent).not.toContain('Source / evidence reference · no uploads');
+  });
 });

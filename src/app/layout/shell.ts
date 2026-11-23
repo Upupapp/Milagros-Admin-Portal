@@ -219,7 +219,14 @@ export class Shell {
   private readonly shut = signal<Record<string, boolean>>({});
   protected readonly menuOpen = signal(false);
   private readonly url = toSignal(
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => { this.menuOpen.set(false); return this.router.url; }), startWith(this.router.url)),
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map(() => {
+        this.menuOpen.set(false);
+        return this.router.url;
+      }),
+      startWith(this.router.url),
+    ),
     { initialValue: this.router.url },
   );
   private readonly segments = computed(() => this.url().split('?')[0].split('/').filter(Boolean));
@@ -229,7 +236,9 @@ export class Shell {
     if (a === 'requests' && (b === 'dokyu' || b === 'tulong')) return [b, b === 'dokyu' ? 'request-queue' : 'applications'];
     if (a === 'chats') return ['chats', b ?? 'inbox'];
     if (a === 'services' && b) {
-      const [tab, cat, queue] = b.startsWith('tulong') ? ['tulong', 'programs', 'applications'] : ['dokyu', 'services-catalogue', 'request-queue'];
+      const [tab, cat, queue] = b.startsWith('tulong')
+        ? ['tulong', 'programs', 'applications']
+        : ['dokyu', 'services-catalogue', 'request-queue'];
       // Counter staff without the catalogue reach a walk-in form from the queue: it belongs there.
       return [tab, canOpenSub(this.access.current(), tab, cat) ? cat : queue];
     }
@@ -237,7 +246,15 @@ export class Shell {
     if (a === 'residents' && b === 'resident' && this.segments()[3] === 'review') return [a, 'verification-queue'];
     if (a === 'dokyu' && b === 'add-service') return [a, 'services-catalogue'];
     if (a === 'tulong' && b === 'add-program') return [a, 'programs'];
-    const inner: Record<string, string> = { 'residents/resident': 'resident-registry', 'residents/verification': 'verification-queue', 'residents/household': 'households', 'digital-id/card': 'resident-ids', 'digital-id/issue': 'resident-ids', 'digital-id/wallet': 'government-id-wallet', 'digital-id/scan': 'qr-scan-log' };
+    const inner: Record<string, string> = {
+      'residents/resident': 'resident-registry',
+      'residents/verification': 'verification-queue',
+      'residents/household': 'households',
+      'digital-id/card': 'resident-ids',
+      'digital-id/issue': 'resident-ids',
+      'digital-id/wallet': 'government-id-wallet',
+      'digital-id/scan': 'qr-scan-log',
+    };
     if (inner[a + '/' + b]) return [a, inner[a + '/' + b]];
     return [a ?? 'dashboard', b ?? 'overview'];
   });
@@ -249,23 +266,35 @@ export class Shell {
     return CLUSTERS.map((label) => ({
       label,
       open: !this.shut()[label],
-      tabs: this.access.tabs().filter((t) => t.cluster === label).map((t) => {
-        const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug));
-        // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
-        const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
-        // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).
-        const pins = this.pinnedDisasters.items().map((d) => ({ key: 'disaster:' + d.id, label: d.name, path: '/sakuna/disasters/' + d.id, pin: d.state }));
-        const withPins = sakuna.flatMap((e) => (e.key === 'disasters' ? [e, ...pins] : [e]));
-        const own: { key: string; label: string; path: string; pin?: string }[] = t.key === 'sakuna'
-          ? (withPins.length ? [...withPins, SAKUNA_FAQ_ENTRY] : [])
-          // Owner, 23 Nov 2026: Residents shows four entries (core/resident-groups.ts), not its seven sub functions.
-          : t.key === 'residents' ? residentEntries(me, this.mode, t.subs)
-          : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
-        // Q-55 (display only): API builds list "Overview" first in the five sections, and the header opens it.
-        const links = this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)
-          ? [{ key: 'overview', label: 'Overview', path: '/' + t.key + '/overview' }, ...own] : own;
-        return { key: t.key, label: t.label, icon: t.icon, links, firstPath: links[0]?.path ?? '/' + t.key + '/' + t.subs[0].slug };
-      }).filter((t) => t.links.length),
+      tabs: this.access
+        .tabs()
+        .filter((t) => t.cluster === label)
+        .map((t) => {
+          const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug));
+          // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
+          const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
+          // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).
+          const pins = this.pinnedDisasters
+            .items()
+            .map((d) => ({ key: 'disaster:' + d.id, label: d.name, path: '/sakuna/disasters/' + d.id, pin: d.state }));
+          const withPins = sakuna.flatMap((e) => (e.key === 'disasters' ? [e, ...pins] : [e]));
+          const own: { key: string; label: string; path: string; pin?: string }[] =
+            t.key === 'sakuna'
+              ? withPins.length
+                ? [...withPins, SAKUNA_FAQ_ENTRY]
+                : []
+              : // Owner, 23 Nov 2026: Residents shows four entries (core/resident-groups.ts), not its seven sub functions.
+                t.key === 'residents'
+                ? residentEntries(me, this.mode, t.subs)
+                : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
+          // Q-55 (display only): API builds list "Overview" first in the five sections, and the header opens it.
+          const links =
+            this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)
+              ? [{ key: 'overview', label: 'Overview', path: '/' + t.key + '/overview' }, ...own]
+              : own;
+          return { key: t.key, label: t.label, icon: t.icon, links, firstPath: links[0]?.path ?? '/' + t.key + '/' + t.subs[0].slug };
+        })
+        .filter((t) => t.links.length),
     })).filter((c) => c.tabs.length);
   });
 
@@ -292,7 +321,8 @@ export class Shell {
     const g = tab === 'sakuna' ? groupOfUrl(this.url()) : residentGroupOfUrl(this.url());
     if (!g) return null;
     const me = this.access.current();
-    const tabs = visibleTabs(g, me, this.mode), tools = visibleTools(g, me, this.mode);
+    const tabs = visibleTabs(g, me, this.mode),
+      tools = visibleTools(g, me, this.mode);
     if (tabs.length + tools.length < 2) return null;
     return { label: g.label, tabs, tools, current: tabOfUrl(g, this.url()) };
   });
@@ -317,7 +347,9 @@ export class Shell {
   private readonly data = inject(PageData);
   protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   // API-mode queue membership is server-owned; local sample counts are never a server badge.
-  protected readonly waiting = computed(() => this.access.mode === 'api' ? null : (this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0));
+  protected readonly waiting = computed(() =>
+    this.access.mode === 'api' ? null : this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0,
+  );
 
   /** FE-12: the chat inbox is for people who can open a request queue, and in API builds those who read Command & response (incident report chats). */
   protected readonly canSeeChats = computed(() => canOpenChats(this.access.current(), this.access.mode === 'api'));
@@ -334,18 +366,30 @@ export class Shell {
   });
   private chatsAsked = 0;
   private gone = false;
-  private readonly chatTimer = this.access.mode === 'api' && typeof window !== 'undefined' ? setInterval(() => void this.askUnread(true), 60_000) : null;
+  private readonly chatTimer =
+    this.access.mode === 'api' && typeof window !== 'undefined' ? setInterval(() => void this.askUnread(true), 60_000) : null;
 
   constructor() {
-    effect(() => { this.access.current(); untracked(() => void this.pinnedDisasters.refresh()); });
+    effect(() => {
+      this.access.current();
+      untracked(() => void this.pinnedDisasters.refresh());
+    });
     // A shell torn down before the chat code arrives (sign-out, a test) takes nothing from it.
-    if (this.access.mode === 'local') void import('../core/chat-sample').then((m) => { if (!this.gone) this.sampleChats.set(this.injector.get(m.ChatSample)); }).catch(() => {});
+    if (this.access.mode === 'local')
+      void import('../core/chat-sample')
+        .then((m) => {
+          if (!this.gone) this.sampleChats.set(this.injector.get(m.ChatSample));
+        })
+        .catch(() => {});
     effect(() => {
       this.url();
       this.access.current();
       untracked(() => void this.askUnread(false));
     });
-    inject(DestroyRef).onDestroy(() => { this.gone = true; if (this.chatTimer) clearInterval(this.chatTimer); });
+    inject(DestroyRef).onDestroy(() => {
+      this.gone = true;
+      if (this.chatTimer) clearInterval(this.chatTimer);
+    });
   }
 
   private async askUnread(force: boolean) {
@@ -391,7 +435,8 @@ export class Shell {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       this.open.set(true);
-      if (count) this.active.update((a) => (a + (event.key === 'ArrowDown' ? 1 : -1) + count + (a < 0 && event.key === 'ArrowUp' ? 1 : 0)) % count);
+      if (count)
+        this.active.update((a) => (a + (event.key === 'ArrowDown' ? 1 : -1) + count + (a < 0 && event.key === 'ArrowUp' ? 1 : 0)) % count);
     } else if (event.key === 'Escape') {
       this.open.set(false);
       this.active.set(-1);

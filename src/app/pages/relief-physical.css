@@ -1,6 +1,29 @@
 @import './relief-rule-editor.css';
-.table-wrap{max-width:100%;overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
-caption{text-align:left;line-height:1.6;padding-block:var(--s-3);color:var(--muted)}
-th,td{text-align:left;padding:var(--s-3);border-bottom:1px solid var(--line)}
-tbody th{font-weight:600}td{font-variant-numeric:tabular-nums;white-space:nowrap}
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+caption {
+  text-align: left;
+  line-height: 1.6;
+  padding-block: var(--s-3);
+  color: var(--muted);
+}
+th,
+td {
+  text-align: left;
+  padding: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+tbody th {
+  font-weight: 600;
+}
+td {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -20,9 +20,26 @@ describe('A4 content pages from the server (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let fc: ReturnType<typeof fakeContent>;
 
-
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter([{path:'_test/legacy-advisories',data:{area:'advisories'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},{path:'_test/legacy-hotlines',data:{tab:'sakuna',sub:'hotlines',area:'hotlines'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},...routes]), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: '_test/legacy-advisories',
+            data: { area: 'advisories' },
+            loadComponent: () => import('./content-board').then((m) => m.LiveContentBoard),
+          },
+          {
+            path: '_test/legacy-hotlines',
+            data: { tab: 'sakuna', sub: 'hotlines', area: 'hotlines' },
+            loadComponent: () => import('./content-board').then((m) => m.LiveContentBoard),
+          },
+          ...routes,
+        ]),
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } },
+        { provide: ImageCropper, useValue: cropper },
+      ],
+    });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -31,14 +48,26 @@ describe('A4 content pages from the server (API mode)', () => {
     const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
     const text = () => body.textContent!.replace(/\s+/g, ' ');
     const all = (sel = 'button, a.btn') => Array.from(body.querySelectorAll<HTMLElement>(sel));
-    const find = (label: string | RegExp, sel = 'button, a.btn') => all(sel).find((x) => (typeof label === 'string' ? x.textContent!.trim() === label : label.test(x.textContent!.trim())));
+    const find = (label: string | RegExp, sel = 'button, a.btn') =>
+      all(sel).find((x) => (typeof label === 'string' ? x.textContent!.trim() === label : label.test(x.textContent!.trim())));
     const click = (label: string | RegExp, sel?: string) => {
       const b = find(label, sel);
-      if (!b) throw new Error('No button ' + label + ' in: ' + all('main button').map((x) => x.textContent!.trim()).join(' | '));
+      if (!b)
+        throw new Error(
+          'No button ' +
+            label +
+            ' in: ' +
+            all('main button')
+              .map((x) => x.textContent!.trim())
+              .join(' | '),
+        );
       b.click();
       harness.detectChanges();
     };
-    const field = (label: string) => all('label').find((l) => l.textContent!.includes(label))?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
+    const field = (label: string) =>
+      all('label')
+        .find((l) => l.textContent!.includes(label))
+        ?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
     const type = (label: string, v: string) => {
       const el = field(label);
       if (!el) throw new Error('No field ' + label);
@@ -64,73 +93,203 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('refreshes support queue row and counters after one Reply', async () => {
-    let replied=false;
-    const row=()=>({id:'support-one',ref:'PR-SYNTHETIC',category:'App issue',text:'Synthetic report',name:'Synthetic resident',barangay:'Tawad',status:replied?'Replied':'New',replies:replied?[{text:'Synthetic reviewed reply',by:'Assigned staff'}]:[],created_at:'2026-10-30T01:00:00Z'});
-    api.on(c=>{
-      if(c.path==='/staff/problem-reports'&&c.method==='GET')return {status:200,body:{items:[row()],counts:{all:1,new:replied?0:1,replied:replied?1:0,closed:0}}};
-      if(c.path==='/staff/problem-reports/support-one'&&c.method==='GET')return {status:200,body:row()};
-      if(c.path==='/staff/problem-reports/support-one/reply'&&c.method==='POST'){replied=true;return {status:200,body:row()};}
+    let replied = false;
+    const row = () => ({
+      id: 'support-one',
+      ref: 'PR-SYNTHETIC',
+      category: 'App issue',
+      text: 'Synthetic report',
+      name: 'Synthetic resident',
+      barangay: 'Tawad',
+      status: replied ? 'Replied' : 'New',
+      replies: replied ? [{ text: 'Synthetic reviewed reply', by: 'Assigned staff' }] : [],
+      created_at: '2026-10-30T01:00:00Z',
+    });
+    api.on((c) => {
+      if (c.path === '/staff/problem-reports' && c.method === 'GET')
+        return { status: 200, body: { items: [row()], counts: { all: 1, new: replied ? 0 : 1, replied: replied ? 1 : 0, closed: 0 } } };
+      if (c.path === '/staff/problem-reports/support-one' && c.method === 'GET') return { status: 200, body: row() };
+      if (c.path === '/staff/problem-reports/support-one/reply' && c.method === 'POST') {
+        replied = true;
+        return { status: 200, body: row() };
+      }
       return undefined;
-    },true);
-    const ui=await open('sa','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC'));ui.click('PR-SYNTHETIC');await ui.settle(()=>!!ui.find('Reply'));ui.click('Reply');ui.type('Reply to the resident','Synthetic reviewed reply');ui.click('Reply','[role=alertdialog] button');await ui.settle(()=>ui.text().includes('Reply sent.'));
-    expect(calls('/staff/problem-reports/support-one/reply','POST')).toHaveLength(1);
-    expect(ui.body.querySelector('tbody tr')?.textContent).toContain('Replied');expect(ui.text()).toContain('New · 0');expect(ui.text()).toContain('Replied · 1');
+    }, true);
+    const ui = await open('sa', '/support/problem-reports');
+    await ui.settle(() => ui.text().includes('PR-SYNTHETIC'));
+    ui.click('PR-SYNTHETIC');
+    await ui.settle(() => !!ui.find('Reply'));
+    ui.click('Reply');
+    ui.type('Reply to the resident', 'Synthetic reviewed reply');
+    ui.click('Reply', '[role=alertdialog] button');
+    await ui.settle(() => ui.text().includes('Reply sent.'));
+    expect(calls('/staff/problem-reports/support-one/reply', 'POST')).toHaveLength(1);
+    expect(ui.body.querySelector('tbody tr')?.textContent).toContain('Replied');
+    expect(ui.text()).toContain('New · 0');
+    expect(ui.text()).toContain('Replied · 1');
   });
 
   it('FE-26: Close shows only to someone with Close, and sends the closing note', async () => {
-    let status='New';let note:string|null=null;
-    const row=()=>({id:'support-two',ref:'PR-SYNTHETIC-2',category:'App issue',text:'Synthetic report',name:'Synthetic resident',barangay:'Tawad',status,replies:status==='New'?[]:[{text:'Synthetic reviewed reply',by:'Assigned staff'}],closing_note:note,closed_by:note?'Super Admin':null,created_at:'2026-10-30T01:00:00Z'});
-    api.on(c=>{
-      if(c.path==='/staff/problem-reports'&&c.method==='GET')return {status:200,body:{items:[row()],counts:{New:status==='New'?1:0,Replied:status==='Replied'?1:0,Closed:status==='Closed'?1:0}}};
-      if(c.path==='/staff/problem-reports/support-two'&&c.method==='GET')return {status:200,body:row()};
-      if(c.path==='/staff/problem-reports/support-two/close'&&c.method==='POST'){status='Closed';note=String((c.body as {note:string}).note);return {status:200,body:row()};}
+    let status = 'New';
+    let note: string | null = null;
+    const row = () => ({
+      id: 'support-two',
+      ref: 'PR-SYNTHETIC-2',
+      category: 'App issue',
+      text: 'Synthetic report',
+      name: 'Synthetic resident',
+      barangay: 'Tawad',
+      status,
+      replies: status === 'New' ? [] : [{ text: 'Synthetic reviewed reply', by: 'Assigned staff' }],
+      closing_note: note,
+      closed_by: note ? 'Super Admin' : null,
+      created_at: '2026-10-30T01:00:00Z',
+    });
+    api.on((c) => {
+      if (c.path === '/staff/problem-reports' && c.method === 'GET')
+        return {
+          status: 200,
+          body: {
+            items: [row()],
+            counts: { New: status === 'New' ? 1 : 0, Replied: status === 'Replied' ? 1 : 0, Closed: status === 'Closed' ? 1 : 0 },
+          },
+        };
+      if (c.path === '/staff/problem-reports/support-two' && c.method === 'GET') return { status: 200, body: row() };
+      if (c.path === '/staff/problem-reports/support-two/close' && c.method === 'POST') {
+        status = 'Closed';
+        note = String((c.body as { note: string }).note);
+        return { status: 200, body: row() };
+      }
       return undefined;
-    },true);
-    status='Replied';
-    let ui:Awaited<ReturnType<typeof open>>;
+    }, true);
+    status = 'Replied';
+    let ui: Awaited<ReturnType<typeof open>>;
     // View only: Close is not shown at all (Reply stays, locked, as on every board).
-    ui=await open('viewer','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-2'));ui.click('PR-SYNTHETIC-2');await ui.settle(()=>ui.text().includes('Synthetic reviewed reply'));
-    expect(ui.find('Close')).toBeUndefined();expect(ui.find('Reply')?.hasAttribute('disabled')).toBe(true);
-    TestBed.inject(AccessService).signOut();TestBed.resetTestingModule();
-    ui=await open('sa','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-2'));ui.click('PR-SYNTHETIC-2');await ui.settle(()=>!!ui.find('Close'));
-    ui.click('Close');ui.type('Closing note for the resident','Fixed in the latest app update.');ui.click('Close','[role=alertdialog] button');await ui.settle(()=>ui.text().includes('The report is closed.'));
-    expect(calls('/staff/problem-reports/support-two/close','POST').map((c)=>c.body)).toEqual([{note:'Fixed in the latest app update.'}]);
-    await ui.settle(()=>ui.text().includes('Fixed in the latest app update. (Super Admin)'));
+    ui = await open('viewer', '/support/problem-reports');
+    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-2'));
+    ui.click('PR-SYNTHETIC-2');
+    await ui.settle(() => ui.text().includes('Synthetic reviewed reply'));
+    expect(ui.find('Close')).toBeUndefined();
+    expect(ui.find('Reply')?.hasAttribute('disabled')).toBe(true);
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    ui = await open('sa', '/support/problem-reports');
+    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-2'));
+    ui.click('PR-SYNTHETIC-2');
+    await ui.settle(() => !!ui.find('Close'));
+    ui.click('Close');
+    ui.type('Closing note for the resident', 'Fixed in the latest app update.');
+    ui.click('Close', '[role=alertdialog] button');
+    await ui.settle(() => ui.text().includes('The report is closed.'));
+    expect(calls('/staff/problem-reports/support-two/close', 'POST').map((c) => c.body)).toEqual([
+      { note: 'Fixed in the latest app update.' },
+    ]);
+    await ui.settle(() => ui.text().includes('Fixed in the latest app update. (Super Admin)'));
   });
 
   it('FE-29: a new report can be closed before anyone replied; the dialog says the note is the answer, and a refused note names the field', async () => {
-    let status='New';let note:string|null=null;let refuse=true;
-    const row=()=>({id:'support-three',ref:'PR-SYNTHETIC-3',category:'App issue',text:'Synthetic report',name:'Synthetic resident',barangay:'Tawad',status,replies:[],closing_note:note,closed_by:note?'Super Admin':null,created_at:'2026-10-30T01:00:00Z'});
-    api.on(c=>{
-      if(c.path==='/staff/problem-reports'&&c.method==='GET')return {status:200,body:{items:[row()],counts:{New:status==='New'?1:0,Replied:0,Closed:status==='Closed'?1:0}}};
-      if(c.path==='/staff/problem-reports/support-three'&&c.method==='GET')return {status:200,body:row()};
-      if(c.path==='/staff/problem-reports/support-three/close'&&c.method==='POST'){
-        if(refuse){refuse=false;return {status:400,body:{error:{code:'VALIDATION_FAILED',message:'x',details:[{path:'/note',message:'Write a closing note (5 to 500 characters); nobody has replied, so it is the answer the resident reads'}]}}};}
-        status='Closed';note=String((c.body as {note:string}).note);return {status:200,body:row()};
+    let status = 'New';
+    let note: string | null = null;
+    let refuse = true;
+    const row = () => ({
+      id: 'support-three',
+      ref: 'PR-SYNTHETIC-3',
+      category: 'App issue',
+      text: 'Synthetic report',
+      name: 'Synthetic resident',
+      barangay: 'Tawad',
+      status,
+      replies: [],
+      closing_note: note,
+      closed_by: note ? 'Super Admin' : null,
+      created_at: '2026-10-30T01:00:00Z',
+    });
+    api.on((c) => {
+      if (c.path === '/staff/problem-reports' && c.method === 'GET')
+        return {
+          status: 200,
+          body: { items: [row()], counts: { New: status === 'New' ? 1 : 0, Replied: 0, Closed: status === 'Closed' ? 1 : 0 } },
+        };
+      if (c.path === '/staff/problem-reports/support-three' && c.method === 'GET') return { status: 200, body: row() };
+      if (c.path === '/staff/problem-reports/support-three/close' && c.method === 'POST') {
+        if (refuse) {
+          refuse = false;
+          return {
+            status: 400,
+            body: {
+              error: {
+                code: 'VALIDATION_FAILED',
+                message: 'x',
+                details: [
+                  {
+                    path: '/note',
+                    message: 'Write a closing note (5 to 500 characters); nobody has replied, so it is the answer the resident reads',
+                  },
+                ],
+              },
+            },
+          };
+        }
+        status = 'Closed';
+        note = String((c.body as { note: string }).note);
+        return { status: 200, body: row() };
       }
       return undefined;
-    },true);
+    }, true);
     // View only: no Close on a new report either.
-    let ui=await open('viewer','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-3'));ui.click('PR-SYNTHETIC-3');await ui.settle(()=>!!ui.find('Reply'));
+    let ui = await open('viewer', '/support/problem-reports');
+    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-3'));
+    ui.click('PR-SYNTHETIC-3');
+    await ui.settle(() => !!ui.find('Reply'));
     expect(ui.find('Close')).toBeUndefined();
-    TestBed.inject(AccessService).signOut();TestBed.resetTestingModule();
-    ui=await open('sa','/support/problem-reports');await ui.settle(()=>ui.text().includes('PR-SYNTHETIC-3'));ui.click('PR-SYNTHETIC-3');await ui.settle(()=>!!ui.find('Close'));
-    ui.click('Close');await ui.settle(()=>!!ui.body.querySelector('[role=alertdialog]'));
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    ui = await open('sa', '/support/problem-reports');
+    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-3'));
+    ui.click('PR-SYNTHETIC-3');
+    await ui.settle(() => !!ui.find('Close'));
+    ui.click('Close');
+    await ui.settle(() => !!ui.body.querySelector('[role=alertdialog]'));
     expect(ui.body.querySelector('[role=alertdialog]')!.textContent).toContain('your note is the answer the resident reads');
-    ui.type('Closing note for the resident','Duplicate of PR-SYNTHETIC-2.');ui.click('Close','[role=alertdialog] button');
-    await ui.settle(()=>ui.text().includes('Closing note for the resident: write a closing note (5 to 500 characters); nobody has replied, so it is the answer the resident reads.'));
-    ui.click('Close');ui.type('Closing note for the resident','Duplicate of PR-SYNTHETIC-2.');ui.click('Close','[role=alertdialog] button');await ui.settle(()=>ui.text().includes('The report is closed.'));
-    expect(calls('/staff/problem-reports/support-three/close','POST').map((c)=>c.body)).toEqual([{note:'Duplicate of PR-SYNTHETIC-2.'},{note:'Duplicate of PR-SYNTHETIC-2.'}]);
-    await ui.settle(()=>ui.text().includes('Duplicate of PR-SYNTHETIC-2. (Super Admin)'));
+    ui.type('Closing note for the resident', 'Duplicate of PR-SYNTHETIC-2.');
+    ui.click('Close', '[role=alertdialog] button');
+    await ui.settle(() =>
+      ui
+        .text()
+        .includes(
+          'Closing note for the resident: write a closing note (5 to 500 characters); nobody has replied, so it is the answer the resident reads.',
+        ),
+    );
+    ui.click('Close');
+    ui.type('Closing note for the resident', 'Duplicate of PR-SYNTHETIC-2.');
+    ui.click('Close', '[role=alertdialog] button');
+    await ui.settle(() => ui.text().includes('The report is closed.'));
+    expect(calls('/staff/problem-reports/support-three/close', 'POST').map((c) => c.body)).toEqual([
+      { note: 'Duplicate of PR-SYNTHETIC-2.' },
+      { note: 'Duplicate of PR-SYNTHETIC-2.' },
+    ]);
+    await ui.settle(() => ui.text().includes('Duplicate of PR-SYNTHETIC-2. (Super Admin)'));
   });
 
   it('does not publish a delayed queue result after captured context changes', async () => {
-    const ui=await open('sa','/balita/balita-posts/manage');await ui.settle(()=>ui.text().includes('Coastal cleanup'));
-    const page=ui.harness.routeDebugElement!.query(By.directive(LiveContentBoard)).componentInstance as {load:(cursor:null,guard:()=>boolean)=>Promise<void>;items:()=>ContentItem[];counts:()=>Record<string,number>};
-    const before=JSON.stringify(page.items()),counts=JSON.stringify(page.counts());let current=true;let release!:(result:{items:ContentItem[];counts:Record<string,number>})=>void;
-    vi.spyOn(TestBed.inject(ContentApi),'list').mockImplementationOnce(()=>new Promise(resolve=>release=resolve));
-    const pending=page.load(null,()=>current);current=false;release({items:[{id:'late-private',status:'Replied'}],counts:{all:99,replied:99}});await pending;
-    expect(JSON.stringify(page.items())).toBe(before);expect(JSON.stringify(page.counts())).toBe(counts);
+    const ui = await open('sa', '/balita/balita-posts/manage');
+    await ui.settle(() => ui.text().includes('Coastal cleanup'));
+    const page = ui.harness.routeDebugElement!.query(By.directive(LiveContentBoard)).componentInstance as {
+      load: (cursor: null, guard: () => boolean) => Promise<void>;
+      items: () => ContentItem[];
+      counts: () => Record<string, number>;
+    };
+    const before = JSON.stringify(page.items()),
+      counts = JSON.stringify(page.counts());
+    let current = true;
+    let release!: (result: { items: ContentItem[]; counts: Record<string, number> }) => void;
+    vi.spyOn(TestBed.inject(ContentApi), 'list').mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const pending = page.load(null, () => current);
+    current = false;
+    release({ items: [{ id: 'late-private', status: 'Replied' }], counts: { all: 99, replied: 99 } });
+    await pending;
+    expect(JSON.stringify(page.items())).toBe(before);
+    expect(JSON.stringify(page.counts())).toBe(counts);
   });
 
   it('the Content editor (editor1) writes a draft but cannot publish it (FE-21, QA-03 L3)', async () => {
@@ -160,7 +319,13 @@ describe('A4 content pages from the server (API mode)', () => {
     type('Text', 'From 8 AM to 5 PM in Poblacion.');
     click('Save as draft');
     await settle(() => text().includes('The post was saved as a draft.'));
-    expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({ title: 'Water interruption on Monday', kind: 'Abiso', body: 'From 8 AM to 5 PM in Poblacion.', barangay: null, category: null });
+    expect(calls('/staff/posts', 'POST')[0].body).toMatchObject({
+      title: 'Water interruption on Monday',
+      kind: 'Abiso',
+      body: 'From 8 AM to 5 PM in Poblacion.',
+      barangay: null,
+      category: null,
+    });
     expect(text()).toContain('Draft');
     click('Publish');
     await settle(() => text().includes('The post is published.'));
@@ -190,7 +355,11 @@ describe('A4 content pages from the server (API mode)', () => {
     type('Title', 'Free anti-rabies shots for pets');
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/posts/p2', 'PATCH')[1].body).toMatchObject({ title: 'Free anti-rabies shots for pets', category: 'pets', expected_version: 2 });
+    expect(calls('/staff/posts/p2', 'PATCH')[1].body).toMatchObject({
+      title: 'Free anti-rabies shots for pets',
+      category: 'pets',
+      expected_version: 2,
+    });
   });
 
   it('deletes a draft only after the danger confirm', async () => {
@@ -253,13 +422,19 @@ describe('A4 content pages from the server (API mode)', () => {
     fc.touch('ids', 'r1', { valid_until: '2030-01-01' });
     click('Suspend', '[role=alertdialog] button');
     await settle(() => text().includes('Someone else changed this Resident ID'));
-    expect(calls('/staff/resident-ids/r1/suspend', 'POST')[0].body).toEqual({ reason: 'Reported lost by the holder.', expected_version: 1 }); // refused
+    expect(calls('/staff/resident-ids/r1/suspend', 'POST')[0].body).toEqual({
+      reason: 'Reported lost by the holder.',
+      expected_version: 1,
+    }); // refused
     expect(text()).toContain('1 Jan 2030');
     click('Suspend');
     type('Why is it suspended?', 'Reported lost by the holder.');
     click('Suspend', '[role=alertdialog] button');
     await settle(() => text().includes('The ID is suspended.'));
-    expect(calls('/staff/resident-ids/r1/suspend', 'POST')[1].body).toEqual({ reason: 'Reported lost by the holder.', expected_version: 2 });
+    expect(calls('/staff/resident-ids/r1/suspend', 'POST')[1].body).toEqual({
+      reason: 'Reported lost by the holder.',
+      expected_version: 2,
+    });
     expect(text()).toContain('Reinstate');
   });
 
@@ -284,21 +459,38 @@ describe('A4 review fixes (Ericson)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let fc: ReturnType<typeof fakeContent>;
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter([{path:'_test/legacy-advisories',data:{area:'advisories'},loadComponent:()=>import('./content-board').then(m=>m.LiveContentBoard)},...routes]), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: ImageCropper, useValue: cropper }] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: '_test/legacy-advisories',
+            data: { area: 'advisories' },
+            loadComponent: () => import('./content-board').then((m) => m.LiveContentBoard),
+          },
+          ...routes,
+        ]),
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } },
+        { provide: ImageCropper, useValue: cropper },
+      ],
+    });
     await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
     const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
     const text = () => body.textContent!.replace(/\s+/g, ' ');
-    const find = (label: string, sel = 'button') => Array.from(body.querySelectorAll<HTMLButtonElement>(sel)).find((x) => x.textContent!.trim() === label);
+    const find = (label: string, sel = 'button') =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>(sel)).find((x) => x.textContent!.trim() === label);
     const click = (label: string, sel?: string) => {
       const b = find(label, sel);
       if (!b) throw new Error('No button ' + label);
       b.click();
       harness.detectChanges();
     };
-    const field = (label: string) => Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.trim().startsWith(label))?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
+    const field = (label: string) =>
+      Array.from(body.querySelectorAll('label'))
+        .find((l) => l.textContent!.trim().startsWith(label))
+        ?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
     return { harness, body, settle, text, find, click, field };
   }
   const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
@@ -314,7 +506,7 @@ describe('A4 review fixes (Ericson)', () => {
     api.restore();
   });
 
-  it('shows banner thumbnails at 16:9, the app\'s built-in picture where none was uploaded, and live next to pending in the panel', async () => {
+  it("shows banner thumbnails at 16:9, the app's built-in picture where none was uploaded, and live next to pending in the panel", async () => {
     const { settle, body, click, text, find } = await open('sa', '/app-content/home-banners');
     await settle(() => body.querySelectorAll('td.pic img').length === 2);
     const thumbs = Array.from(body.querySelectorAll<HTMLElement>('td.pic app-content-thumb'));
@@ -352,11 +544,13 @@ describe('A4 review fixes (Ericson)', () => {
     fitted = { file: croppedFile, cropped: { from: [1200, 900], to: [1200, 675] } };
     Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(10)], 'b.jpg', { type: 'image/jpeg' })] });
     input.dispatchEvent(new Event('change'));
-    await settle(() => calls('/files', 'POST').length === 1 && !(find2(body, 'Save changes')!.disabled));
+    await settle(() => calls('/files', 'POST').length === 1 && !find2(body, 'Save changes')!.disabled);
     const form = calls('/files', 'POST')[0].body as FormData;
     expect(form.get('purpose')).toBe('banner');
     expect((form.get('file') as File).size).toBe(4); // the cropped file is what goes up
-    expect(body.querySelector('.note.warn')!.textContent!.trim()).toBe('This picture was 1200 × 900 px (wide). The app shows a wide 16:9 picture, so the top and bottom were trimmed to 1200 × 675 px. Check the preview.');
+    expect(body.querySelector('.note.warn')!.textContent!.trim()).toBe(
+      'This picture was 1200 × 900 px (wide). The app shows a wide 16:9 picture, so the top and bottom were trimmed to 1200 × 675 px. Check the preview.',
+    );
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
     expect(calls('/staff/banners/b1', 'PATCH')[0].body).toMatchObject({ photo_file_id: fc.files[0].id });
@@ -372,7 +566,9 @@ describe('A4 review fixes (Ericson)', () => {
     Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(10)], 'b.jpg', { type: 'image/jpeg' })] });
     input.dispatchEvent(new Event('change'));
     await settle(() => !!body.querySelector('.upload .notice.bad'));
-    expect(body.querySelector('.upload .notice.bad')!.textContent!.trim()).toBe('The server did not take this picture: it must be 16:9 (a wide 16:9 picture), and this one is 1.33:1 (1200 × 900 px). Crop it to 16:9 and upload it again.');
+    expect(body.querySelector('.upload .notice.bad')!.textContent!.trim()).toBe(
+      'The server did not take this picture: it must be 16:9 (a wide 16:9 picture), and this one is 1.33:1 (1200 × 900 px). Crop it to 16:9 and upload it again.',
+    );
     click('Save changes');
     await settle(() => text().includes('Changes saved.'));
     expect(calls('/staff/banners/b1', 'PATCH')[0].body).not.toHaveProperty('photo_file_id');
@@ -399,13 +595,30 @@ describe('A4 review fixes (Ericson)', () => {
   });
 
   it('opens canonical S04 operations from the actual sidebar entry without legacy fan-out', async () => {
-    api.on(c => c.path === '/staff/alert-context' ? {status:200,body:{offices:[],barangays:[],provider:'unavailable',server_time:new Date().toISOString(),notice:'Canonical scope'}} : ['/staff/alert-communities','/staff/alert-advisories'].includes(c.path) ? {status:200,body:{items:[],next_cursor:null}} : undefined, true);
-    const {settle,text} = await open('sa','/sakuna/advisories-and-alerts');
+    api.on(
+      (c) =>
+        c.path === '/staff/alert-context'
+          ? {
+              status: 200,
+              body: {
+                offices: [],
+                barangays: [],
+                provider: 'unavailable',
+                server_time: new Date().toISOString(),
+                notice: 'Canonical scope',
+              },
+            }
+          : ['/staff/alert-communities', '/staff/alert-advisories'].includes(c.path)
+            ? { status: 200, body: { items: [], next_cursor: null } }
+            : undefined,
+      true,
+    );
+    const { settle, text } = await open('sa', '/sakuna/advisories-and-alerts');
     // FE-01: the sidebar entry opens the advisories board; the full register is /operations (same canonical source).
     await settle(() => text().includes('No advisory is in effect') && !text().includes('Canonical'));
     expect(calls('/staff/alert-advisories').length).toBe(1);
     expect(calls('/staff/advisories/audience-count').length).toBe(0);
-    expect(calls('/staff/advisories','POST').length).toBe(0);
+    expect(calls('/staff/advisories', 'POST').length).toBe(0);
   });
   it('asks before publishing an advisory, in red, naming the level and the audience; Level is a coloured pill; chips have counts', async () => {
     const { settle, body, click, text } = await open('sa', '/_test/legacy-advisories');
@@ -415,15 +628,23 @@ describe('A4 review fixes (Ericson)', () => {
     expect(text()).toContain('1 advisory');
     click('Gale warning');
     click('Edit');
-    const level = Array.from(body.querySelectorAll('label')).find((l) => l.textContent!.trim().startsWith('Level'))!.querySelector('select')!;
-    expect(Array.from(level.options).map((o) => [o.value, o.text])).toEqual([['info', 'Information advisory'], ['warning', 'Warning'], ['danger', 'Danger alert']]);
+    const level = Array.from(body.querySelectorAll('label'))
+      .find((l) => l.textContent!.trim().startsWith('Level'))!
+      .querySelector('select')!;
+    expect(Array.from(level.options).map((o) => [o.value, o.text])).toEqual([
+      ['info', 'Information advisory'],
+      ['warning', 'Warning'],
+      ['danger', 'Danger alert'],
+    ]);
     expect(level.value).toBe('warning');
     click('Cancel');
     click('Publish');
     const dlg = body.querySelector('[role=alertdialog]')!;
     // v1.1.4: the count comes from GET /staff/advisories/audience-count (plain wording until it arrives).
     await settle(() => dlg.textContent!.includes('1,234'));
-    expect(dlg.textContent).toContain('Send a Warning to 1,234 residents in the Whole LGU? All get it in their app inbox; 1,100 also get a phone notification.');
+    expect(dlg.textContent).toContain(
+      'Send a Warning to 1,234 residents in the Whole LGU? All get it in their app inbox; 1,100 also get a phone notification.',
+    );
     expect(new URLSearchParams(fc.state.audienceQueries[0]).get('level')).toBe('warning');
     expect(new URLSearchParams(fc.state.audienceQueries[0]).get('barangays')).toBe('');
     expect(calls('/staff/advisories/a1/publish', 'POST').length).toBe(0);
@@ -437,7 +658,11 @@ describe('A4 review fixes (Ericson)', () => {
     await settle(() => text().includes('Free rabies shots'));
     click('New post');
     await settle(() => (field('Category') as unknown as HTMLSelectElement).options.length > 1);
-    expect(Array.from((field('Category') as unknown as HTMLSelectElement).options).map((o) => o.text)).toEqual(['No category', 'Health', 'Notice']);
+    expect(Array.from((field('Category') as unknown as HTMLSelectElement).options).map((o) => o.text)).toEqual([
+      'No category',
+      'Health',
+      'Notice',
+    ]);
     const brgy = field('Barangay') as unknown as HTMLSelectElement;
     expect(brgy.options[0].text).toBe('Whole LGU');
     expect(text()).not.toContain('blank for the whole LGU');
@@ -451,7 +676,18 @@ describe('A4 review fixes (Ericson)', () => {
   });
 
   it('sends expected_version in the query on bodiless verbs, pages the list, and refetches an item whose signed link expired (v1.1.3)', async () => {
-    for (let i = 0; i < 55; i++) fc.db['posts'].push({ id: 'pp' + i, kind: 'Abiso', title: 'Notice ' + i, body: 'x', category: null, barangay: null, status: 'Draft', updated_at: '2026-09-20T01:00:00.000Z', version: 1 });
+    for (let i = 0; i < 55; i++)
+      fc.db['posts'].push({
+        id: 'pp' + i,
+        kind: 'Abiso',
+        title: 'Notice ' + i,
+        body: 'x',
+        category: null,
+        barangay: null,
+        status: 'Draft',
+        updated_at: '2026-09-20T01:00:00.000Z',
+        version: 1,
+      });
     fc.expireLinks('2000-01-01T00:00:00.000Z');
     const { settle, body, click, text, harness } = await open('sa', '/balita/balita-posts/manage');
     await settle(() => text().includes('Show more'));
@@ -486,13 +722,30 @@ describe('A4 review fixes (Ericson)', () => {
     expect(confirm.disabled).toBe(false);
   });
 
-  it('shows residents\' comments on a Balita post and hides one with a reason', async () => {
+  it("shows residents' comments on a Balita post and hides one with a reason", async () => {
     let hidden = false;
-    const comment = (id: string, body: string, at: string, mine = false) => ({ id, post_id: 'p1', post_title: 'Coastal cleanup this Saturday', author: 'Synthetic resident', body, status: mine && hidden ? 'Hidden' : 'Visible', created_at: at, moderated_by: mine && hidden ? 'Super Admin' : null, moderated_at: null, moderation_reason: mine && hidden ? 'Off-topic synthetic text' : null });
-    const rows = () => [comment('c2', 'Second synthetic comment', '2026-11-08T02:00:00Z', true), comment('c1', 'First synthetic comment', '2026-11-08T01:00:00Z')];
+    const comment = (id: string, body: string, at: string, mine = false) => ({
+      id,
+      post_id: 'p1',
+      post_title: 'Coastal cleanup this Saturday',
+      author: 'Synthetic resident',
+      body,
+      status: mine && hidden ? 'Hidden' : 'Visible',
+      created_at: at,
+      moderated_by: mine && hidden ? 'Super Admin' : null,
+      moderated_at: null,
+      moderation_reason: mine && hidden ? 'Off-topic synthetic text' : null,
+    });
+    const rows = () => [
+      comment('c2', 'Second synthetic comment', '2026-11-08T02:00:00Z', true),
+      comment('c1', 'First synthetic comment', '2026-11-08T01:00:00Z'),
+    ];
     api.on((c) => {
       if (c.path === '/staff/comments' && c.method === 'GET') return { status: 200, body: { items: rows() } };
-      if (c.path === '/staff/comments/c2/moderate' && c.method === 'POST') { hidden = true; return { status: 200, body: rows()[0] }; }
+      if (c.path === '/staff/comments/c2/moderate' && c.method === 'POST') {
+        hidden = true;
+        return { status: 200, body: rows()[0] };
+      }
       return undefined;
     }, true);
     const { settle, text, click, body, harness } = await open('sa', '/balita/balita-posts/manage');
@@ -501,11 +754,15 @@ describe('A4 review fixes (Ericson)', () => {
     await settle(() => text().includes('Comments (2)'));
     // Oldest first, as residents read them.
     expect(text().indexOf('First synthetic comment')).toBeLessThan(text().indexOf('Second synthetic comment'));
-    const hide = Array.from(body.querySelectorAll<HTMLButtonElement>('app-post-comments button')).filter((b) => b.textContent!.trim().startsWith('Hide the comment by'));
+    const hide = Array.from(body.querySelectorAll<HTMLButtonElement>('app-post-comments button')).filter((b) =>
+      b.textContent!.trim().startsWith('Hide the comment by'),
+    );
     expect(hide).toHaveLength(2);
     hide[1].click();
     harness.detectChanges();
-    const confirm = Array.from(body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find((b) => b.textContent!.trim() === 'Hide')!;
+    const confirm = Array.from(body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find(
+      (b) => b.textContent!.trim() === 'Hide',
+    )!;
     expect(confirm.disabled).toBe(true); // a reason is required
     const ta = body.querySelector<HTMLTextAreaElement>('[role=alertdialog] textarea')!;
     ta.value = 'Off-topic synthetic text';
@@ -520,7 +777,8 @@ describe('A4 review fixes (Ericson)', () => {
   });
 });
 
-const find2 =(body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((x) => x.textContent!.trim() === label);
+const find2 = (body: HTMLElement, label: string) =>
+  Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((x) => x.textContent!.trim() === label);
 
 describe('content change detection', () => {
   it('compares app content on the text the editor shows (draft, else live)', () => {

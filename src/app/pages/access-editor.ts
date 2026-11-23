@@ -184,8 +184,12 @@ export class AccessEditor {
   protected readonly grant = computed(() => this.person().tabs[this.current().key]);
   protected readonly hasItems = computed(() => !!TAB_ITEMS[this.current().key]);
   /** Where a sub function sits in the sidebar when that differs from its name (Residents, owner 23 Nov 2026). */
-  protected place(slug: string) { return sidebarPlace(this.current().key, slug); }
-  protected readonly groups = computed(() => TAB_ITEMS[this.current().key] ?? [{ group: '', items: this.current().subs.map((s) => s.label) }]);
+  protected place(slug: string) {
+    return sidebarPlace(this.current().key, slug);
+  }
+  protected readonly groups = computed(
+    () => TAB_ITEMS[this.current().key] ?? [{ group: '', items: this.current().subs.map((s) => s.label) }],
+  );
 
   protected readonly clusters = computed(() => {
     const p = this.person();
@@ -201,7 +205,9 @@ export class AccessEditor {
 
   protected readonly scopeSentence = computed(() => {
     if (!this.isBrgy()) return 'Sees residents, requests and reports from all 27 barangays.';
-    return this.picked().length ? 'Sees residents, requests and reports from Brgy. ' + list(this.picked()) + ' only.' : 'Limited to barangays, but none chosen yet, so they would see no resident data.';
+    return this.picked().length
+      ? 'Sees residents, requests and reports from Brgy. ' + list(this.picked()) + ' only.'
+      : 'Limited to barangays, but none chosen yet, so they would see no resident data.';
   });
 
   protected readonly summary = computed(() => {
@@ -216,8 +222,14 @@ export class AccessEditor {
         const k = list(acts);
         byActions.set(k, [...(byActions.get(k) ?? []), item]);
       }
-      const items = Array.from(byActions, ([acts, names]) => (names.length === itemsOf(t).length ? 'all ' + names.length + ' items' : list(names)) + ' (' + acts + ')').join('; ');
-      return { tab: t.label, text: (subs.length ? 'opens ' + list(subs) : 'no sub functions yet') + '; ' + (items || 'no items yet') + '.' };
+      const items = Array.from(
+        byActions,
+        ([acts, names]) => (names.length === itemsOf(t).length ? 'all ' + names.length + ' items' : list(names)) + ' (' + acts + ')',
+      ).join('; ');
+      return {
+        tab: t.label,
+        text: (subs.length ? 'opens ' + list(subs) : 'no sub functions yet') + '; ' + (items || 'no items yet') + '.',
+      };
     });
   });
 
@@ -235,13 +247,19 @@ export class AccessEditor {
   protected rename(name: string) {
     const next = name.trim();
     if (!next || !this.canGrant()) return;
-    if (this.access.all().some((p) => p.id !== this.person().id && p.name.toLowerCase() === next.toLowerCase())) return this.notice.set('Someone is already called ' + next + '. Names must differ so the audit log is clear.');
+    if (this.access.all().some((p) => p.id !== this.person().id && p.name.toLowerCase() === next.toLowerCase()))
+      return this.notice.set('Someone is already called ' + next + '. Names must differ so the audit log is clear.');
     this.notice.set('');
-    this.change((p) => { p.name = next; });
+    this.change((p) => {
+      p.name = next;
+    });
   }
 
   protected setRole(role: string) {
-    if (role.trim() && this.canGrant()) this.change((p) => { p.role = role.trim(); });
+    if (role.trim() && this.canGrant())
+      this.change((p) => {
+        p.role = role.trim();
+      });
   }
 
   protected removePerson() {
@@ -257,7 +275,10 @@ export class AccessEditor {
   }
 
   private change(fn: (p: Person) => void) {
-    this.access.update(this.person().id, (p) => { fn(p); return p; });
+    this.access.update(this.person().id, (p) => {
+      fn(p);
+      return p;
+    });
   }
 
   /** Giving needs Grant; taking away needs Revoke. */
@@ -269,7 +290,9 @@ export class AccessEditor {
     // Choosing the card already chosen changes nothing; it must not wipe the barangays.
     if ((scope === 'lgu') === !this.isBrgy()) return;
     if (!this.may(scope === 'lgu')) return;
-    this.change((p) => { p.scope = scope; });
+    this.change((p) => {
+      p.scope = scope;
+    });
   }
 
   protected toggleBarangay(name: string) {
@@ -285,7 +308,12 @@ export class AccessEditor {
     if (!this.may(!this.person().tabs[key])) return;
     const tab = tabByKey(key)!;
     // Taking a tab away removes everything chosen inside it, so it asks first.
-    if (this.person().tabs[key] && this.confirmTab() !== key) { this.confirmTab.set(key); return void this.notice.set('Untick ' + tab.label + ' again to remove it and everything chosen inside it for ' + this.person().name + '.'); }
+    if (this.person().tabs[key] && this.confirmTab() !== key) {
+      this.confirmTab.set(key);
+      return void this.notice.set(
+        'Untick ' + tab.label + ' again to remove it and everything chosen inside it for ' + this.person().name + '.',
+      );
+    }
     this.confirmTab.set('');
     this.notice.set('');
     this.change((p) => {

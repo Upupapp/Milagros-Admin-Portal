@@ -24,21 +24,27 @@ describe('Q-50 overview export panel', () => {
     expect(document.activeElement?.id).toBe('ov-export-h');
     expect(el.textContent).toContain('Last 7 days · 4 to 10 Nov 2026 · All barangays · All incident types');
     expect(Array.from(el.querySelectorAll<HTMLInputElement>('input[type=radio]')).map((r) => r.checked)).toEqual([false, false, false]);
-    expect(Array.from(el.querySelectorAll('label.opt')).map((l) => l.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['PDF — to print or share', 'Excel — figures and tables', 'Word — to edit first']);
+    expect(Array.from(el.querySelectorAll('label.opt')).map((l) => l.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'PDF — to print or share',
+      'Excel — figures and tables',
+      'Word — to edit first',
+    ]);
   });
 
   it('asks for a format instead of downloading by accident', async () => {
     const download = vi.fn();
     const { f, el, button } = render(download);
     button('Download').click();
-    await f.whenStable(); f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
     expect(el.querySelector('[role="alert"]')?.textContent).toBe('Choose PDF, Excel or Word.');
     expect(download).not.toHaveBeenCalled();
   });
 
   it('stops "Prepared for" at 120 characters, counts it, and sends it trimmed with the page\'s filters', async () => {
     const download = vi.fn().mockResolvedValue({ blob: new Blob(['x']), headers: new Headers() });
-    URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn();
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
     const { f, el, button } = render(download);
     const input = el.querySelector<HTMLInputElement>('#ov-prepared')!;
     expect(input.maxLength).toBe(120);
@@ -46,13 +52,22 @@ describe('Q-50 overview export panel', () => {
     input.dispatchEvent(new Event('input'));
     f.detectChanges();
     expect(el.querySelector('#ov-prepared-count')?.textContent).toBe('40 of 120');
-    (el.querySelectorAll<HTMLInputElement>('input[type=radio]')[2]).dispatchEvent(new Event('change'));
+    el.querySelectorAll<HTMLInputElement>('input[type=radio]')[2].dispatchEvent(new Event('change'));
     button('Download').click();
-    await vi.waitFor(() => { f.detectChanges(); expect(el.querySelector('.note.ok')).not.toBeNull(); });
+    await vi.waitFor(() => {
+      f.detectChanges();
+      expect(el.querySelector('.note.ok')).not.toBeNull();
+    });
     f.detectChanges();
     const [path, opts] = download.mock.calls[0];
     expect(path).toBe('/staff/overview-exports/sakuna');
-    expect(opts.query).toEqual({ from: '2026-11-04', to: '2026-11-10', type: 'sos', format: 'docx', prepared_for: 'Sample provincial office (test only)' });
+    expect(opts.query).toEqual({
+      from: '2026-11-04',
+      to: '2026-11-10',
+      type: 'sos',
+      format: 'docx',
+      prepared_for: 'Sample provincial office (test only)',
+    });
     expect(el.querySelector('.note.ok')?.textContent).toBe('Downloaded milagros-sakuna-overview-2026-11-04-to-2026-11-10.docx.');
   });
 
@@ -63,7 +78,10 @@ describe('Q-50 overview export panel', () => {
     f.componentInstance.closed.subscribe(closed);
     el.querySelectorAll<HTMLInputElement>('input[type=radio]')[0].dispatchEvent(new Event('change'));
     button('Download').click();
-    await vi.waitFor(() => { f.detectChanges(); expect(el.querySelector('.note.bad')).not.toBeNull(); });
+    await vi.waitFor(() => {
+      f.detectChanges();
+      expect(el.querySelector('.note.bad')).not.toBeNull();
+    });
     expect(el.querySelector('.note.bad')?.textContent).toBe('Your access does not include these records.');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     button('Cancel').click();

@@ -3,7 +3,16 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService } from '../../core/access';
 import { BarangayIds } from '../../core/incident-register-api';
-import { AdvisoryAnalytics, CentreAnalytics, IncidentAnalytics, SakunaAnalyticsApi, barRows, duration, last90, usable } from '../../core/sakuna-analytics-api';
+import {
+  AdvisoryAnalytics,
+  CentreAnalytics,
+  IncidentAnalytics,
+  SakunaAnalyticsApi,
+  barRows,
+  duration,
+  last90,
+  usable,
+} from '../../core/sakuna-analytics-api';
 import { AdvisorySummary } from './advisory-summary';
 import { CentreSummary } from './centre-summary';
 import { IncidentSummary } from './incident-summary';
@@ -21,16 +30,42 @@ function words(el: Node): string {
 }
 const ok = <T>(data: T) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: T0, data });
 const denied = (reason: string) => ({ status: 'denied' as const, reasons: [reason], complete: false, checked_at: T0, data: null });
-const timing = (n: number, med: number | null, p90: number | null) => ({ n, median_minutes: med, p90_minutes: p90, basis: 'server_recorded_at' });
+const timing = (n: number, med: number | null, p90: number | null) => ({
+  n,
+  median_minutes: med,
+  p90_minutes: p90,
+  basis: 'server_recorded_at',
+});
 
 const INCIDENTS: IncidentAnalytics = {
-  contract: 'sakuna-analytics-incidents-v1', range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
+  contract: 'sakuna-analytics-incidents-v1',
+  range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
   command: ok({
-    total: 3, by_phase: { received: 2, closed: 1 }, by_type: { flood: 2, fire: 1 }, by_barangay: [{ barangay: 'Tawad', count: 3 }],
-    by_source: { resident_app: 2, staff_intake: 1 }, trend: { bucket: 'day', points: [{ start: '2026-11-08', count: 1 }, { start: '2026-11-09', count: 2 }] },
+    total: 3,
+    by_phase: { received: 2, closed: 1 },
+    by_type: { flood: 2, fire: 1 },
+    by_barangay: [{ barangay: 'Tawad', count: 3 }],
+    by_source: { resident_app: 2, staff_intake: 1 },
+    trend: {
+      bucket: 'day',
+      points: [
+        { start: '2026-11-08', count: 1 },
+        { start: '2026-11-09', count: 2 },
+      ],
+    },
     timings: { to_first_validation: timing(2, 42, 300), to_first_dispatch: timing(0, null, null), excluded_adopted_legacy: 0 },
   }),
-  legacy: ok({ total: 2, by_status: { New: 1, Closed: 1 }, by_type: { flood: 1, landslide: 1 }, by_barangay: [{ barangay: 'Tawad', count: 1 }, { barangay: 'Bacolod', count: 1 }], trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 2 }] }, timings: {} }),
+  legacy: ok({
+    total: 2,
+    by_status: { New: 1, Closed: 1 },
+    by_type: { flood: 1, landslide: 1 },
+    by_barangay: [
+      { barangay: 'Tawad', count: 1 },
+      { barangay: 'Bacolod', count: 1 },
+    ],
+    trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 2 }] },
+    timings: {},
+  }),
   not_available: [{ metric: 'incident_occurred_at', reason: 'Only the server receipt time is stored' }],
 };
 
@@ -48,7 +83,7 @@ describe('Sakuna v2 §3 analytics helpers', () => {
     expect(duration(null)).toBe('Not available');
     expect(barRows({ a: 1, b: 5, c: 0 }).map((r) => r.key)).toEqual(['b', 'a']);
   });
-  it('defaults to the last 90 Manila days, the register\'s own range', () => {
+  it("defaults to the last 90 Manila days, the register's own range", () => {
     expect(last90(new Date('2026-11-09T17:00:00.000Z'))).toEqual({ from: '2026-08-13', to: '2026-11-10' });
   });
 });
@@ -57,7 +92,11 @@ describe('Sakuna v2 §3 charts', () => {
   it('prints every value beside its bar, and sums the rows it does not draw', () => {
     const f = TestBed.createComponent(BarList);
     f.componentRef.setInput('caption', 'By type');
-    f.componentRef.setInput('rows', [{ key: 'a', label: 'Flooding', value: 4 }, { key: 'b', label: 'Fire', value: 2 }, { key: 'c', label: 'Other', value: 1 }]);
+    f.componentRef.setInput('rows', [
+      { key: 'a', label: 'Flooding', value: 4 },
+      { key: 'b', label: 'Fire', value: 2 },
+      { key: 'c', label: 'Other', value: 1 },
+    ]);
     f.componentRef.setInput('limit', 2);
     f.detectChanges();
     const t = words(f.nativeElement);
@@ -67,7 +106,10 @@ describe('Sakuna v2 §3 charts', () => {
   it('a trend has a hover value per column and a table view', () => {
     const f = TestBed.createComponent(TrendColumns);
     f.componentRef.setInput('caption', 'Reports received');
-    f.componentRef.setInput('points', [{ start: '2026-11-08', count: 0 }, { start: '2026-11-09', count: 3 }]);
+    f.componentRef.setInput('points', [
+      { start: '2026-11-08', count: 0 },
+      { start: '2026-11-09', count: 3 },
+    ]);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelectorAll('rect.col').length).toBe(1);
@@ -105,7 +147,8 @@ describe('Sakuna v2 §3 Incident reports summary', () => {
 });
 
 function stubs(api: Partial<SakunaAnalyticsApi>, me: object = { id: 'x', superAdmin: false, tabs: {} }) {
-  const current = signal(me), scopeFilter = signal('ALL');
+  const current = signal(me),
+    scopeFilter = signal('ALL');
   TestBed.configureTestingModule({
     providers: [
       { provide: SakunaAnalyticsApi, useValue: api },
@@ -117,12 +160,31 @@ function stubs(api: Partial<SakunaAnalyticsApi>, me: object = { id: 'x', superAd
 }
 
 const CENTRES: CentreAnalytics = {
-  contract: 'sakuna-analytics-centres-v1', range: { from: '2026-08-12', to: '2026-11-09' },
-  listing: ok({ total: 3, sample: 3, by_reported_status: { Standby: 3 }, manual_occupancy: { label: 'reported_manual_not_admissions', items: [] } }),
-  profiles: ok({ total: 3, sample_origin: 0, by_reported_status: { Open: 2, Standby: 1 }, reported_capacity: { label: 'reported_not_approved', people: null, unknown_centres: 3 } }),
-  roster: ok({ scope: 'your_evacuation_offices_and_barangays', present_people: 5, by_centre: [{ centre_id: 'c1', name: 'Sample centre A (test only)', present_people: 5, present_families: 2 }] }),
+  contract: 'sakuna-analytics-centres-v1',
+  range: { from: '2026-08-12', to: '2026-11-09' },
+  listing: ok({
+    total: 3,
+    sample: 3,
+    by_reported_status: { Standby: 3 },
+    manual_occupancy: { label: 'reported_manual_not_admissions', items: [] },
+  }),
+  profiles: ok({
+    total: 3,
+    sample_origin: 0,
+    by_reported_status: { Open: 2, Standby: 1 },
+    reported_capacity: { label: 'reported_not_approved', people: null, unknown_centres: 3 },
+  }),
+  roster: ok({
+    scope: 'your_evacuation_offices_and_barangays',
+    present_people: 5,
+    by_centre: [{ centre_id: 'c1', name: 'Sample centre A (test only)', present_people: 5, present_families: 2 }],
+  }),
   managed: denied('READINESS_CENTRE_UNASSIGNED'),
-  flows: ok({ bucket: 'day', basis: 'server_recorded_history', points: [{ start: '2026-11-09', arrived_people: 5, checked_out_people: 1, transfer_departed_people: 0, transfer_received_people: 0 }] }),
+  flows: ok({
+    bucket: 'day',
+    basis: 'server_recorded_history',
+    points: [{ start: '2026-11-09', arrived_people: 5, checked_out_people: 1, transfer_departed_people: 0, transfer_received_people: 0 }],
+  }),
   not_available: [],
 };
 
@@ -132,7 +194,10 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
     const { scopeFilter } = stubs({ centres });
     const f = TestBed.createComponent(CentreSummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
     const t = words(f.nativeElement);
     expect(t).toContain('3 Centre profiles');
     expect(t).toContain('2 Reported status Open');
@@ -143,45 +208,102 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
     expect(t).toContain('1 people checked out or transferred out');
     // The older centre list is a different dataset; it is not shown here (Q-16).
     expect(t).not.toContain('Standby 3');
-    scopeFilter.set('Tawad'); f.detectChanges();
-    await until(() => centres.mock.calls.length === 2, () => f.detectChanges());
+    scopeFilter.set('Tawad');
+    f.detectChanges();
+    await until(
+      () => centres.mock.calls.length === 2,
+      () => f.detectChanges(),
+    );
     expect(centres.mock.calls[1][0]).toMatchObject({ barangay_id: 'b-tawad' });
   });
   it('never fills "People recorded present" from another source: no roster, a dash and the reason (QA R1)', async () => {
-    const managed = { status: 'partial' as const, reasons: ['SOME_CENTRES_UNKNOWN'], complete: false, checked_at: T0, data: {
-      assigned_centres: 1, evaluated_centres: 0, reported_open_centres: 0, current_approved_centres: 0, unknown_centres: 1,
-      present_people: 0, present_families: 0, reserved_people: 0, approved_capacity_people: null, capacity_residual_people: null,
-      by_centre: [], excluded: [{ centre_id: 'c1', label: 'Sample centre A (test only)', reasons: ['READINESS_MEMBER_SCOPE'] }],
-    } };
+    const managed = {
+      status: 'partial' as const,
+      reasons: ['SOME_CENTRES_UNKNOWN'],
+      complete: false,
+      checked_at: T0,
+      data: {
+        assigned_centres: 1,
+        evaluated_centres: 0,
+        reported_open_centres: 0,
+        current_approved_centres: 0,
+        unknown_centres: 1,
+        present_people: 0,
+        present_families: 0,
+        reserved_people: 0,
+        approved_capacity_people: null,
+        capacity_residual_people: null,
+        by_centre: [],
+        excluded: [{ centre_id: 'c1', label: 'Sample centre A (test only)', reasons: ['READINESS_MEMBER_SCOPE'] }],
+      },
+    };
     stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, roster: denied('EVAC_OFFICE_UNASSIGNED'), managed }) });
     const f = TestBed.createComponent(CentreSummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
     const t = words(f.nativeElement);
     expect(t).toContain('— People recorded present: no evacuation office assigned');
     expect(t).not.toContain('0 People recorded present');
-    expect(t).toContain('Capacity counts leave out 1 assigned centre: Sample centre A (test only) (some people recorded there are outside your access).');
+    expect(t).toContain(
+      'Capacity counts leave out 1 assigned centre: Sample centre A (test only) (some people recorded there are outside your access).',
+    );
     expect(t).not.toContain('until their readiness is approved');
   });
 
   it('shows approved capacity in use as a meter (two parts are not a pie) only when every assigned centre was read, and splits profiles by status in a donut', async () => {
-    const managed = (status: 'available' | 'partial') => ({ status, reasons: status === 'partial' ? ['SOME_CENTRES_UNKNOWN'] : [], complete: status === 'available', checked_at: T0, data: {
-      assigned_centres: 2, evaluated_centres: 2, reported_open_centres: 2, current_approved_centres: 2, unknown_centres: 0,
-      present_people: 30, present_families: 9, reserved_people: 5, approved_capacity_people: 80, capacity_residual_people: 45,
-      by_centre: [], excluded: status === 'partial' ? [{ centre_id: 'c3', label: 'Sample centre C (test only)', reasons: ['READINESS_NOT_APPROVED'] }] : [],
-    } });
-    const profiles = ok({ total: 6, sample_origin: 0, by_reported_status: { Open: 3, Standby: 2, Full: 1 }, reported_capacity: { label: 'reported_not_approved', people: null, unknown_centres: 0 } });
+    const managed = (status: 'available' | 'partial') => ({
+      status,
+      reasons: status === 'partial' ? ['SOME_CENTRES_UNKNOWN'] : [],
+      complete: status === 'available',
+      checked_at: T0,
+      data: {
+        assigned_centres: 2,
+        evaluated_centres: 2,
+        reported_open_centres: 2,
+        current_approved_centres: 2,
+        unknown_centres: 0,
+        present_people: 30,
+        present_families: 9,
+        reserved_people: 5,
+        approved_capacity_people: 80,
+        capacity_residual_people: 45,
+        by_centre: [],
+        excluded:
+          status === 'partial' ? [{ centre_id: 'c3', label: 'Sample centre C (test only)', reasons: ['READINESS_NOT_APPROVED'] }] : [],
+      },
+    });
+    const profiles = ok({
+      total: 6,
+      sample_origin: 0,
+      by_reported_status: { Open: 3, Standby: 2, Full: 1 },
+      reported_capacity: { label: 'reported_not_approved', people: null, unknown_centres: 0 },
+    });
     stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, profiles, managed: managed('available') }) });
     let f = TestBed.createComponent(CentreSummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
-    expect(words(f.nativeElement.querySelector('.meter')!)).toContain('35 of 80 places in use (30 present, 5 reserved) · 45 left, 2 approved centres');
-    expect(Array.from(f.nativeElement.querySelectorAll('app-donut .legend li')).map((li) => words(li as Node))).toEqual(['Standby 2 33%', 'Open 3 50%', 'Full 1 17%']);
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
+    expect(words(f.nativeElement.querySelector('.meter')!)).toContain(
+      '35 of 80 places in use (30 present, 5 reserved) · 45 left, 2 approved centres',
+    );
+    expect(Array.from(f.nativeElement.querySelectorAll('app-donut .legend li')).map((li) => words(li as Node))).toEqual([
+      'Standby 2 33%',
+      'Open 3 50%',
+      'Full 1 17%',
+    ]);
     TestBed.resetTestingModule();
     stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, profiles, managed: managed('partial') }) });
     f = TestBed.createComponent(CentreSummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
     expect(f.nativeElement.querySelector('.meter')).toBeNull();
   });
 
@@ -190,7 +312,10 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
     stubs({ centres: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'no')) });
     const f = TestBed.createComponent(CentreSummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.error(), () => f.detectChanges());
+    await until(
+      () => !!f.componentInstance.error(),
+      () => f.detectChanges(),
+    );
     expect(f.nativeElement.textContent).toContain('Your access does not include these figures.');
     expect(f.nativeElement.querySelector('.fig')).toBeNull();
   });
@@ -199,15 +324,26 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
 describe('Sakuna v2 §3 Advisories summary', () => {
   it('counts the readable store, names the one without an advisory office, and shows no scheduled or delivery figure', async () => {
     const data: AdvisoryAnalytics = {
-      contract: 'sakuna-analytics-advisories-v1', range: { from: '2026-08-12', to: '2026-11-09' },
+      contract: 'sakuna-analytics-advisories-v1',
+      range: { from: '2026-08-12', to: '2026-11-09' },
       managed: denied('ALERT_OFFICE_UNASSIGNED'),
-      legacy: ok({ created_in_range: 0, by_status: {}, by_level: { info: 0, warning: 0, danger: 0 }, in_effect_now: 0, notices_addressed: 0, published_trend: { bucket: 'day', points: [] } }),
+      legacy: ok({
+        created_in_range: 0,
+        by_status: {},
+        by_level: { info: 0, warning: 0, danger: 0 },
+        in_effect_now: 0,
+        notices_addressed: 0,
+        published_trend: { bucket: 'day', points: [] },
+      }),
       not_available: [{ metric: 'scheduled' }, { metric: 'category' }, { metric: 'delivery' }],
     };
     stubs({ advisories: vi.fn().mockResolvedValue(data) });
     const f = TestBed.createComponent(AdvisorySummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
     const t = words(f.nativeElement);
     expect(t).toContain('— Created in range: not in your access');
     expect(t).toContain('Advisories are not shown: no advisory office is assigned to you');
@@ -216,15 +352,34 @@ describe('Sakuna v2 §3 Advisories summary', () => {
 
   it('QA-04 M3: counts the advisories the lists show, and only names the older-way ones in effect', async () => {
     const data: AdvisoryAnalytics = {
-      contract: 'sakuna-analytics-advisories-v1', range: { from: '2026-08-12', to: '2026-11-09' },
-      managed: ok({ created_in_range: 2, by_state: { Published: 1, Draft: 1 }, by_level: { info: 0, warning: 1, danger: 0 }, by_audience: { municipality_public: 1 }, in_effect_now: 1, expired_published: 0, published_trend: { bucket: 'day', points: [] } }),
-      legacy: ok({ created_in_range: 1, by_status: { Published: 1 }, by_level: { info: 1, warning: 0, danger: 0 }, in_effect_now: 1, notices_addressed: 2, published_trend: { bucket: 'day', points: [] } }),
+      contract: 'sakuna-analytics-advisories-v1',
+      range: { from: '2026-08-12', to: '2026-11-09' },
+      managed: ok({
+        created_in_range: 2,
+        by_state: { Published: 1, Draft: 1 },
+        by_level: { info: 0, warning: 1, danger: 0 },
+        by_audience: { municipality_public: 1 },
+        in_effect_now: 1,
+        expired_published: 0,
+        published_trend: { bucket: 'day', points: [] },
+      }),
+      legacy: ok({
+        created_in_range: 1,
+        by_status: { Published: 1 },
+        by_level: { info: 1, warning: 0, danger: 0 },
+        in_effect_now: 1,
+        notices_addressed: 2,
+        published_trend: { bucket: 'day', points: [] },
+      }),
       not_available: [],
     };
     stubs({ advisories: vi.fn().mockResolvedValue(data) });
     const f = TestBed.createComponent(AdvisorySummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
     const t = words(f.nativeElement);
     expect(t).toContain('2 Created in range');
     expect(t).toContain('1 Published');
@@ -237,17 +392,43 @@ describe('Sakuna v2 §3 Advisories summary', () => {
 describe('Sakuna v2 §3 Advisories by level: colours that do not suggest the wrong severity', () => {
   it('gives Info the blue, Warning the gold and Danger the darkest neutral, whatever their counts', async () => {
     const data: AdvisoryAnalytics = {
-      contract: 'sakuna-analytics-advisories-v1', range: { from: '2026-08-13', to: '2026-11-10' },
-      managed: ok({ created_in_range: 5, by_state: { Published: 5 }, by_level: { info: 1, warning: 1, danger: 3 }, by_audience: { municipality_public: 5 }, in_effect_now: 2, expired_published: 0, published_trend: { bucket: 'day', points: [] } }),
-      legacy: ok({ created_in_range: 3, by_status: { Draft: 3 }, by_level: { info: 1, warning: 0, danger: 2 }, in_effect_now: 0, notices_addressed: 0, published_trend: { bucket: 'day', points: [] } }),
+      contract: 'sakuna-analytics-advisories-v1',
+      range: { from: '2026-08-13', to: '2026-11-10' },
+      managed: ok({
+        created_in_range: 5,
+        by_state: { Published: 5 },
+        by_level: { info: 1, warning: 1, danger: 3 },
+        by_audience: { municipality_public: 5 },
+        in_effect_now: 2,
+        expired_published: 0,
+        published_trend: { bucket: 'day', points: [] },
+      }),
+      legacy: ok({
+        created_in_range: 3,
+        by_status: { Draft: 3 },
+        by_level: { info: 1, warning: 0, danger: 2 },
+        in_effect_now: 0,
+        notices_addressed: 0,
+        published_trend: { bucket: 'day', points: [] },
+      }),
       not_available: [],
     };
     stubs({ advisories: vi.fn().mockResolvedValue(data) });
     const f = TestBed.createComponent(AdvisorySummary);
     f.detectChanges();
-    await until(() => !!f.componentInstance.data(), () => f.detectChanges());
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
     const el = f.nativeElement as HTMLElement;
-    const strokes = Array.from(el.querySelectorAll('app-donut svg circle')).map((c) => [c.querySelector('title')!.textContent!.split(':')[0], c.getAttribute('stroke')]);
-    expect(strokes).toEqual([['Info', 'var(--processing)'], ['Warning', 'var(--gold-600)'], ['Danger', 'var(--slate)']]);
+    const strokes = Array.from(el.querySelectorAll('app-donut svg circle')).map((c) => [
+      c.querySelector('title')!.textContent!.split(':')[0],
+      c.getAttribute('stroke'),
+    ]);
+    expect(strokes).toEqual([
+      ['Info', 'var(--processing)'],
+      ['Warning', 'var(--gold-600)'],
+      ['Danger', 'var(--slate)'],
+    ]);
   });
 });

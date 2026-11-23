@@ -12,7 +12,10 @@ import { LIST_STYLES, ListState } from './live-bits';
 
 /** What the catalogue calls each server status (residents see Open or Closed in the app). */
 export const SERVICE_STATUS: Record<string, [string, string]> = {
-  Published: ['Open', 'green'], Paused: ['Paused', 'gold'], Draft: ['Draft', 'slate'], Archived: ['Archived', 'rose'],
+  Published: ['Open', 'green'],
+  Paused: ['Paused', 'gold'],
+  Draft: ['Draft', 'slate'],
+  Archived: ['Archived', 'rose'],
 };
 
 /** Dokyu › Services catalogue and Tulong › Programs from the server (API mode). */
@@ -97,7 +100,8 @@ export class LiveServicesCatalogue {
   protected readonly sub = computed(() => (this.kind() === 'tulong' ? 'programs' : 'services-catalogue'));
   protected readonly title = computed(() => (this.kind() === 'tulong' ? 'Programs' : 'Services catalogue'));
   protected readonly desc = computed(() => pageFor(this.kind(), this.sub())?.desc ?? 'What residents can request in the app.');
-  protected readonly statuses = this.kind() === 'dokyu' ? ['All', 'Open', 'Paused', 'Draft', 'Switched off'] : ['All', 'Open', 'Paused', 'Draft', 'Archived'];
+  protected readonly statuses =
+    this.kind() === 'dokyu' ? ['All', 'Open', 'Paused', 'Draft', 'Switched off'] : ['All', 'Open', 'Paused', 'Draft', 'Archived'];
   protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
   protected readonly status = signal('All');
   protected readonly q = signal('');
@@ -131,11 +135,17 @@ export class LiveServicesCatalogue {
   /** The whole catalogue is one short list, so search and status filter on the page. */
   protected readonly rows = computed(() => {
     const t = this.q().trim().toLowerCase();
-    return this.items().filter((s) => (this.status() === 'All' || this.label(s)[0] === this.status()) && (!t || (s.name + ' ' + s.group + ' ' + s.office).toLowerCase().includes(t)));
+    return this.items().filter(
+      (s) =>
+        (this.status() === 'All' || this.label(s)[0] === this.status()) &&
+        (!t || (s.name + ' ' + s.group + ' ' + s.office).toLowerCase().includes(t)),
+    );
   });
   /** DOKYU-TWO-SERVICES: Dokyu lists the services in the app first and the switched-off ones in their own group. */
   protected readonly inApp = computed(() => (this.kind() === 'dokyu' ? this.rows().filter((s) => !switchedOff(s)) : this.rows()));
-  protected readonly inAppTotal = computed(() => (this.kind() === 'dokyu' ? this.items().filter((s) => !switchedOff(s)).length : this.items().length));
+  protected readonly inAppTotal = computed(() =>
+    this.kind() === 'dokyu' ? this.items().filter((s) => !switchedOff(s)).length : this.items().length,
+  );
   protected readonly off = computed(() => (this.kind() === 'dokyu' ? this.rows().filter((s) => switchedOff(s)) : []));
   protected label(s: ServiceRow): [string, string] {
     if (this.kind() === 'dokyu' && switchedOff(s)) return ['Switched off', 'slate'];

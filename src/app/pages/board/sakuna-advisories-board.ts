@@ -130,7 +130,10 @@ const BASE = '/sakuna/advisories-and-alerts';
       <p class="bnote"><a [routerLink]="base + '/operations'">Open the full advisory register</a> for every advisory and its filters.</p>
     }
   `,
-  styles: BOARD_STYLES + SAKUNA_BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    SAKUNA_BOARD_STYLES +
+    `
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: var(--s-3); }
     .acard { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); text-align: left; border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--slate); box-shadow: var(--shadow-sm); cursor: pointer; font: inherit; color: inherit; min-width: 0; }
     .acard.lv-danger { border-top-color: var(--rose); } .acard.lv-warning { border-top-color: var(--gold); } .acard.lv-info { border-top-color: var(--processing); }
@@ -223,15 +226,20 @@ export class SakunaAdvisoriesBoard {
     };
   });
   protected readonly list = computed(() => {
-    const l = this.lists(), v = this.view();
+    const l = this.lists(),
+      v = this.view();
     const rows = v === 'approvals' ? l.approvals : v === 'history' ? l.history : l.live;
     const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
-    return [...rows].sort((a, b) => (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at));
+    return [...rows].sort(
+      (a, b) =>
+        (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at),
+    );
   });
   protected readonly picked = computed(() => this.list().find((a) => a.id === this.pickedId()) ?? null);
 
   protected readonly chips = computed<BoardTab[]>(() => {
-    const l = this.lists(), n = (x: unknown[]) => (this.loading() ? null : x.length);
+    const l = this.lists(),
+      n = (x: unknown[]) => (this.loading() ? null : x.length);
     return [
       { label: 'Live now', value: 'live', count: this.noOffice() ? null : n(l.live) },
       ...(this.canCompose() ? [{ label: 'Compose', link: BASE + '/compose' }] : []),
@@ -242,16 +250,35 @@ export class SakunaAdvisoriesBoard {
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
     if (this.loading() || this.error() || !this.canView() || this.noOffice()) return [];
-    const l = this.lists().live, c = (lv: string) => String(l.filter((a) => a.content.level === lv).length);
-    return [{ value: c('danger'), label: 'Danger', tone: 'danger' }, { value: c('warning'), label: 'Warning', tone: 'warning' }, { value: c('info'), label: 'Information', tone: 'info' }];
+    const l = this.lists().live,
+      c = (lv: string) => String(l.filter((a) => a.content.level === lv).length);
+    return [
+      { value: c('danger'), label: 'Danger', tone: 'danger' },
+      { value: c('warning'), label: 'Warning', tone: 'warning' },
+      { value: c('info'), label: 'Information', tone: 'info' },
+    ];
   });
   protected readonly desc = computed(() => {
     const n = this.lists().live.length;
-    const lead = this.loading() || this.error() ? '' : this.noOffice() ? 'No advisory office is assigned to you, so no advisory is listed here. '
-      : n === 0 ? 'No advisory is reaching residents right now. ' : (n === 1 ? '1 advisory is' : n + ' advisories are') + ' reaching residents right now. ';
+    const lead =
+      this.loading() || this.error()
+        ? ''
+        : this.noOffice()
+          ? 'No advisory office is assigned to you, so no advisory is listed here. '
+          : n === 0
+            ? 'No advisory is reaching residents right now. '
+            : (n === 1 ? '1 advisory is' : n + ' advisories are') + ' reaching residents right now. ';
     return lead + 'Each one shows what residents get on their lock screen and in the app before anything is sent.';
   });
-  protected readonly emptyText = computed(() => this.noOffice() ? 'No advisory office is assigned to you.' : (this.view() === 'approvals' ? 'Nothing is waiting for review or approval.' : this.view() === 'history' ? 'No advisory has ended, been withdrawn or been replaced yet.' : 'No advisory is in effect.'));
+  protected readonly emptyText = computed(() =>
+    this.noOffice()
+      ? 'No advisory office is assigned to you.'
+      : this.view() === 'approvals'
+        ? 'Nothing is waiting for review or approval.'
+        : this.view() === 'history'
+          ? 'No advisory has ended, been withdrawn or been replaced yet.'
+          : 'No advisory is in effect.',
+  );
 
   /** Notifications the provider confirmed delivered, out of the residents on the app; null when nothing proves it. */
   protected readonly delivered = computed(() => {
@@ -259,11 +286,13 @@ export class SakunaAdvisoriesBoard {
     if (!d || d.provider.state === 'unavailable') return null;
     const parts = d.audience.communities.map((c) => c.provider_delivered);
     if (!parts.length || parts.some((p) => p === null)) return null;
-    const count = parts.reduce<number>((s, p) => s + (p ?? 0), 0), of = d.audience.known_registered_eligible;
+    const count = parts.reduce<number>((s, p) => s + (p ?? 0), 0),
+      of = d.audience.known_registered_eligible;
     return { count, pct: of ? Math.round((count / of) * 100) : 0 };
   });
   protected readonly scope = computed(() => {
-    const d = this.detail(), a = this.picked();
+    const d = this.detail(),
+      a = this.picked();
     if (!a) return '';
     if (a.content.audience === 'municipality_public') return 'Whole municipality';
     const ids = d ? d.audience.communities.map((c) => c.community_id) : a.content.community_ids;
@@ -272,20 +301,29 @@ export class SakunaAdvisoriesBoard {
 
   constructor() {
     effect(() => {
-      this.access.current(); this.access.signedIn(); this.access.viewingAs();
+      this.access.current();
+      this.access.signedIn();
+      this.access.viewingAs();
       untracked(() => void this.load());
     });
     // Keep the first card of the chosen view selected; read the chosen advisory whole.
     effect(() => {
       const l = this.list();
-      untracked(() => { if (!l.some((a) => a.id === this.pickedId())) this.pickedId.set(l[0]?.id ?? ''); });
+      untracked(() => {
+        if (!l.some((a) => a.id === this.pickedId())) this.pickedId.set(l[0]?.id ?? '');
+      });
     });
     effect(() => {
       const id = this.pickedId();
       untracked(() => void this.loadDetail(id));
     });
     const tick = setInterval(() => this.now.set(Date.now()), 30_000);
-    inject(DestroyRef).onDestroy(() => { clearInterval(tick); this.epoch++; this.detailSeq++; this.abort?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(tick);
+      this.epoch++;
+      this.detailSeq++;
+      this.abort?.abort();
+    });
   }
 
   async load() {
@@ -295,10 +333,20 @@ export class SakunaAdvisoriesBoard {
     this.rows.set([]);
     this.error.set('');
     this.offices.set(null);
-    if (!this.canView()) { this.loading.set(false); return; }
+    if (!this.canView()) {
+      this.loading.set(false);
+      return;
+    }
     this.loading.set(true);
     if (!this.access.current().superAdmin) {
-      this.api.context(abort.signal).then((c) => { if (epoch === this.epoch) this.offices.set(c.offices.length); }, () => { /* unknown: the board says nothing about offices */ });
+      this.api.context(abort.signal).then(
+        (c) => {
+          if (epoch === this.epoch) this.offices.set(c.offices.length);
+        },
+        () => {
+          /* unknown: the board says nothing about offices */
+        },
+      );
     }
     try {
       const out: CanonicalAlert[] = [];
@@ -332,14 +380,19 @@ export class SakunaAdvisoriesBoard {
         cursor = r.next_cursor;
       }
       if (epoch === this.epoch) this.names.set(map);
-    } catch { /* names stay unknown; the advisory's page lists them */ }
+    } catch {
+      /* names stay unknown; the advisory's page lists them */
+    }
   }
 
   private async loadDetail(id: string) {
     const seq = ++this.detailSeq;
     this.detail.set(null);
     this.detailError.set('');
-    if (!id) { this.detailLoading.set(false); return; }
+    if (!id) {
+      this.detailLoading.set(false);
+      return;
+    }
     this.detailLoading.set(true);
     try {
       const d = await this.api.get(id, this.abort?.signal);
@@ -354,13 +407,28 @@ export class SakunaAdvisoriesBoard {
   /** FE-27: the advisories in effect now (whichever view is open), most urgent first, as an A4 list. */
   protected print() {
     const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
-    const live = [...this.lists().live].sort((a, b) => (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at));
-    const area = (a: CanonicalAlert) => a.content.audience === 'municipality_public' ? 'Whole municipality' : a.content.community_ids.map((id) => this.communityName(id)).join(', ') || 'No barangay chosen';
+    const live = [...this.lists().live].sort(
+      (a, b) =>
+        (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at),
+    );
+    const area = (a: CanonicalAlert) =>
+      a.content.audience === 'municipality_public'
+        ? 'Whole municipality'
+        : a.content.community_ids.map((id) => this.communityName(id)).join(', ') || 'No barangay chosen';
     printSheet({
-      title: 'Advisories in effect', by: this.access.current().role, empty: 'No advisory is in effect.',
+      title: 'Advisories in effect',
+      by: this.access.current().role,
+      empty: 'No advisory is in effect.',
       lines: [live.length + (live.length === 1 ? ' advisory' : ' advisories') + ' in effect'],
       heads: ['Level', 'Advisory', 'Where', 'Issued', 'Ends', 'Getting help'],
-      rows: live.map((a) => [this.level(a), a.content.title + '\n' + a.content.body, area(a), dateTime(a.content.issued_at), dateTime(a.content.expires_at), a.content.assistance || 'Not given']),
+      rows: live.map((a) => [
+        this.level(a),
+        a.content.title + '\n' + a.content.body,
+        area(a),
+        dateTime(a.content.issued_at),
+        dateTime(a.content.expires_at),
+        a.content.assistance || 'Not given',
+      ]),
     });
   }
 
@@ -380,15 +448,19 @@ export class SakunaAdvisoriesBoard {
     const left = Date.parse(a.content.expires_at) - this.now();
     if (!Number.isFinite(left)) return 'No end time';
     if (left <= 0) return 'ended ' + manilaDateTime(a.content.expires_at);
-    const m = Math.round(left / 60_000), h = Math.floor(m / 60);
+    const m = Math.round(left / 60_000),
+      h = Math.floor(m / 60);
     return 'ends in ' + (h ? h + ' h ' + (m % 60) + ' m' : m + ' m');
   }
   protected elapsed(a: CanonicalAlert) {
-    const s = Date.parse(a.content.issued_at), e = Date.parse(a.content.expires_at);
+    const s = Date.parse(a.content.issued_at),
+      e = Date.parse(a.content.expires_at);
     return Number.isFinite(s) && Number.isFinite(e) && e > s ? Math.max(0, Math.min(100, ((this.now() - s) / (e - s)) * 100)) : 0;
   }
   protected clock() {
-    return new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: false, timeZone: 'Asia/Manila' }).format(this.now());
+    return new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: false, timeZone: 'Asia/Manila' }).format(
+      this.now(),
+    );
   }
   protected today() {
     return new Intl.DateTimeFormat('en-PH', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Manila' }).format(this.now());

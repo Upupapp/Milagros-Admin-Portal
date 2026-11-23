@@ -7,27 +7,68 @@ import { ContentImages, Fitted, ImageCropper } from '../../core/content-image';
 import { clockTime, manilaToday } from '../../core/overview';
 import { Icon, toneOf } from '../../core/ui';
 import { BalitaPhone, EarlierPost, PreviewMode, PreviewPost } from './balita-phone';
-import { Audience, BARANGAY_NAMES, Category, KINDS, LGU_SOURCE, NO_WHEN, TOO_FAR, TOO_SOON, manilaAt, manilaFields, officeSource, scheduleProblem, shortDate, whenText } from './balita-data';
+import {
+  Audience,
+  BARANGAY_NAMES,
+  Category,
+  KINDS,
+  LGU_SOURCE,
+  NO_WHEN,
+  TOO_FAR,
+  TOO_SOON,
+  manilaAt,
+  manilaFields,
+  officeSource,
+  scheduleProblem,
+  shortDate,
+  whenText,
+} from './balita-data';
 import { ContentThumb } from './content-thumb';
 import { ConfirmDialog } from './live-bits';
 import { PostComments } from './post-comments';
 
 const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
-const TITLE_MAX = 200, TEXT_MAX = 10000, NAME_MAX = 120;
+const TITLE_MAX = 200,
+  TEXT_MAX = 10000,
+  NAME_MAX = 120;
 /** "2.4 MB", or "85 KB" under 1 MB (never "0.0 MB"). */
-const sizeText = (bytes: number) => (bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB');
+const sizeText = (bytes: number) =>
+  bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 /** Photos in one post: the server's limit (POST /staff/posts `media`, max 10). */
 const PHOTO_MAX = 10;
 /** FE-41: a saved post's photos in order (videos left out, as the app leaves them out of the grid). */
-const photoIds = (x: ContentItem) => (Array.isArray(x['media']) ? (x['media'] as { file_id: string; type?: string }[]).filter((m) => m.type !== 'video').map((m) => String(m.file_id)) : []);
+const photoIds = (x: ContentItem) =>
+  Array.isArray(x['media'])
+    ? (x['media'] as { file_id: string; type?: string }[]).filter((m) => m.type !== 'video').map((m) => String(m.file_id))
+    : [];
 type Ask = 'publish' | 'schedule' | 'live' | 'archive' | 'delete' | 'leave' | null;
 /** What a write did: the saved post and the notice to show. */
-interface Done { x: ContentItem; say: string }
+interface Done {
+  x: ContentItem;
+  say: string;
+}
 /** The draft was saved, but the server refused the time (SCHEDULE_TOO_SOON, SCHEDULE_TOO_FAR, NOT_DRAFT). */
 class Refused extends Error {
-  constructor(readonly saved: ContentItem, readonly date: string, readonly time: string, message: string) { super(message); }
+  constructor(
+    readonly saved: ContentItem,
+    readonly date: string,
+    readonly time: string,
+    message: string,
+  ) {
+    super(message);
+  }
 }
-interface Form { barangay: string; kind: string; category: string; title: string; body: string; official: string; author: string; photos: string[]; comments: boolean }
+interface Form {
+  barangay: string;
+  kind: string;
+  category: string;
+  title: string;
+  body: string;
+  official: string;
+  author: string;
+  photos: string[];
+  comments: boolean;
+}
 
 /**
  * Create and edit a Balita post (BALITA-SPEC §4, BL-20 to BL-22 and BL-26; Kim's approved mockups 5 to 8): the form
@@ -332,34 +373,79 @@ export class BalitaCompose {
     if (carried) this.notice.set(carried);
     void this.load();
     // QA-03 M4: a new post's source is the writer's office (or the LGU), never their own name.
-    effect(() => { this.me(); untracked(() => { if (!this.id && !this.f().author) this.set({ author: officeSource(this.me().roleKey) }, true); }); });
-    effect(() => { if (this.notice()) untracked(() => setTimeout(() => this.noticeEl()?.nativeElement.focus())); });
+    effect(() => {
+      this.me();
+      untracked(() => {
+        if (!this.id && !this.f().author) this.set({ author: officeSource(this.me().roleKey) }, true);
+      });
+    });
+    effect(() => {
+      if (this.notice()) untracked(() => setTimeout(() => this.noticeEl()?.nativeElement.focus()));
+    });
     // Who a post reaches (BL-04, Write): read again whenever the audience changes.
-    effect(() => { const b = this.f().barangay, w = this.canWrite(); untracked(() => void this.readAudience(b, w)); });
+    effect(() => {
+      const b = this.f().barangay,
+        w = this.canWrite();
+      untracked(() => void this.readAudience(b, w));
+    });
     const tick = setInterval(() => this.clock.set(Date.now()), 30000);
-    inject(DestroyRef).onDestroy(() => { this.leaving?.(true); clearInterval(tick); });
+    inject(DestroyRef).onDestroy(() => {
+      this.leaving?.(true);
+      clearInterval(tick);
+    });
   }
 
-  private blank(): Form { return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photos: [], comments: true }; }
+  private blank(): Form {
+    return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photos: [], comments: true };
+  }
   private formOf(x: ContentItem): Form {
     const m = Array.isArray(x['media']) ? (x['media'] as { file_id: string }[]).map((p) => String(p.file_id)) : [];
-    return { barangay: String(x['barangay'] ?? ''), kind: String(x['kind'] ?? 'Abiso'), category: String(x['category'] ?? ''), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), official: String(x['official'] ?? ''), author: String(x['author'] ?? ''), photos: m, comments: x['allow_comments'] !== false };
+    return {
+      barangay: String(x['barangay'] ?? ''),
+      kind: String(x['kind'] ?? 'Abiso'),
+      category: String(x['category'] ?? ''),
+      title: String(x['title'] ?? ''),
+      body: String(x['body'] ?? ''),
+      official: String(x['official'] ?? ''),
+      author: String(x['author'] ?? ''),
+      photos: m,
+      comments: x['allow_comments'] !== false,
+    };
   }
 
   private async load() {
-    const [p, c, l] = await Promise.allSettled([this.id ? this.api.one('/staff/posts', this.id) : Promise.resolve(null), this.api.list('/staff/categories'), this.api.list('/staff/posts', { status: 'Published' })]);
-    if (c.status === 'fulfilled') { this.cats.set(c.value.items.map((x) => ({ key: String(x['key']), name: String(x['name']), status: String(x['status']), sort: Number(x['sort'] ?? 0) }))); this.catState.set('ok'); } else this.catState.set('error');
+    const [p, c, l] = await Promise.allSettled([
+      this.id ? this.api.one('/staff/posts', this.id) : Promise.resolve(null),
+      this.api.list('/staff/categories'),
+      this.api.list('/staff/posts', { status: 'Published' }),
+    ]);
+    if (c.status === 'fulfilled') {
+      this.cats.set(
+        c.value.items.map((x) => ({
+          key: String(x['key']),
+          name: String(x['name']),
+          status: String(x['status']),
+          sort: Number(x['sort'] ?? 0),
+        })),
+      );
+      this.catState.set('ok');
+    } else this.catState.set('error');
     if (l.status === 'fulfilled') this.live.set(l.value.items);
     if (this.id) {
       if (p.status === 'fulfilled' && p.value) this.adopt(p.value);
-      else if (p.status === 'rejected' && p.reason instanceof ApiError && p.reason.status !== 404) this.problem.set(describeError(p.reason));
+      else if (p.status === 'rejected' && p.reason instanceof ApiError && p.reason.status !== 404)
+        this.problem.set(describeError(p.reason));
       else this.missing.set(true);
       this.loading.set(false);
     }
   }
   private async readAudience(barangay: string, may: boolean) {
     const n = ++this.audSeq;
-    if (!may) { this.audState.set('idle'); this.aud.set(null); return; }
+    if (!may) {
+      this.audState.set('idle');
+      this.aud.set(null);
+      return;
+    }
     this.audState.set('loading');
     try {
       const a = await this.api.read<Audience>('/staff/posts/audience', barangay ? { barangay } : {});
@@ -367,7 +453,10 @@ export class BalitaCompose {
       this.aud.set(a);
       this.audState.set('ok');
     } catch {
-      if (n === this.audSeq) { this.aud.set(null); this.audState.set('error'); }
+      if (n === this.audSeq) {
+        this.aud.set(null);
+        this.audState.set('error');
+      }
     }
   }
   private adopt(x: ContentItem) {
@@ -377,7 +466,11 @@ export class BalitaCompose {
     this.saved.set(JSON.stringify(form));
     const sa = x['scheduled_at'] ? String(x['scheduled_at']) : '';
     this.sched.set(!!sa);
-    if (sa) { const m = manilaFields(sa); this.sDate.set(m.date); this.sTime.set(m.time); }
+    if (sa) {
+      const m = manilaFields(sa);
+      this.sDate.set(m.date);
+      this.sTime.set(m.time);
+    }
     this.tried.set(false);
   }
 
@@ -391,9 +484,13 @@ export class BalitaCompose {
     if (st === 'Published') return !this.canPublish();
     return !this.canWrite();
   });
-  protected readonly readOnlyWhy = computed(() => (this.status() === 'Published' ? 'Editing a live post needs Publish access.' : 'Writing a post needs Write access.'));
+  protected readonly readOnlyWhy = computed(() =>
+    this.status() === 'Published' ? 'Editing a live post needs Publish access.' : 'Writing a post needs Write access.',
+  );
   /** The schedule on the server (a draft only). */
-  protected readonly scheduledAt = computed(() => (this.status() === 'Draft' && this.post()?.['scheduled_at'] ? String(this.post()!['scheduled_at']) : ''));
+  protected readonly scheduledAt = computed(() =>
+    this.status() === 'Draft' && this.post()?.['scheduled_at'] ? String(this.post()!['scheduled_at']) : '',
+  );
   /** The time picked in the Schedule card, or null. */
   protected readonly at = computed(() => (this.sched() ? manilaAt(this.sDate(), this.sTime()) : null));
   private readonly schedDirty = computed(() => {
@@ -408,10 +505,15 @@ export class BalitaCompose {
   /** The too-soon and too-far checks show as soon as they apply (mockup 8); a missing field after a try. */
   protected readonly showSchedErr = computed(() => !!this.schedErr() && (this.schedErr() !== NO_WHEN || this.tried()));
   protected readonly readyAll = computed(() => this.ready() && !this.schedErr());
-  protected readonly mainLabel = computed(() => (this.sched() ? (this.at() ? 'Schedule for ' + this.when(this.at()) : 'Schedule') : 'Publish now'));
-  protected when(iso: string | null) { return whenText(iso); }
+  protected readonly mainLabel = computed(() =>
+    this.sched() ? (this.at() ? 'Schedule for ' + this.when(this.at()) : 'Schedule') : 'Publish now',
+  );
+  protected when(iso: string | null) {
+    return whenText(iso);
+  }
   protected readonly chip = computed(() => {
-    const x = this.post(), st = this.status();
+    const x = this.post(),
+      st = this.status();
     if (!x) return 'Draft · not saved yet';
     if (st === 'Published') return 'Published ' + shortDate(String(x['published_at'] ?? '')) + ' · live in the app';
     if (st === 'Archived') return 'Archived · not shown in the app';
@@ -421,14 +523,17 @@ export class BalitaCompose {
     return 'Draft · saved ' + when;
   });
   protected readonly chipTone = computed(() => (toneOf(this.status()) === 'green' ? 'green' : 'slate'));
-  private isToday(iso: string) { return manilaToday(new Date(iso)) === manilaToday(); }
+  private isToday(iso: string) {
+    return manilaToday(new Date(iso)) === manilaToday();
+  }
 
   protected readonly titleOk = computed(() => this.f().title.trim().length >= 3);
   protected readonly textOk = computed(() => this.f().body.trim().length >= 1);
   protected readonly ready = computed(() => this.titleOk() && this.textOk());
   protected readonly showErr = computed(() => this.tried() || (this.f().title.length > 0 && !this.titleOk()));
   protected readonly nearLimit = computed(() => {
-    const t = this.f().title.length, b = this.f().body.length;
+    const t = this.f().title.length,
+      b = this.f().body.length;
     if (t >= TITLE_MAX * 0.9) return t + ' of ' + TITLE_MAX + ' characters';
     if (b >= TEXT_MAX * 0.9) return b.toLocaleString('en-PH') + ' of 10,000 characters';
     return '';
@@ -442,61 +547,158 @@ export class BalitaCompose {
     return 'Residents get it in the Balita tab right away.';
   });
 
-  protected readonly activeCats = computed(() => this.cats().filter((c) => c.status !== 'Hidden' || c.key === this.f().category).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)));
-  protected catName(k: string) { return this.cats().find((c) => c.key === k)?.name ?? k; }
-  protected hint(k: string) { return KIND_HINT[k] ?? ''; }
-  protected readonly chips = computed(() => this.cats().filter((c) => c.status !== 'Hidden').sort((a, b) => a.sort - b.sort).slice(0, 3).map((c) => c.name));
+  protected readonly activeCats = computed(() =>
+    this.cats()
+      .filter((c) => c.status !== 'Hidden' || c.key === this.f().category)
+      .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)),
+  );
+  protected catName(k: string) {
+    return this.cats().find((c) => c.key === k)?.name ?? k;
+  }
+  protected hint(k: string) {
+    return KIND_HINT[k] ?? '';
+  }
+  protected readonly chips = computed(() =>
+    this.cats()
+      .filter((c) => c.status !== 'Hidden')
+      .sort((a, b) => a.sort - b.sort)
+      .slice(0, 3)
+      .map((c) => c.name),
+  );
 
   // ------------------------------------------------------------ preview
   protected readonly preview = computed<PreviewPost>(() => {
     const f = this.f();
-    return { kind: f.kind, title: f.title.trim(), body: f.body.trim(), official: f.official.trim(), author: f.author.trim(), barangay: f.barangay, category: this.catName(f.category), photo: f.photos[0] ?? null, gallery: f.photos, comments: f.comments, when: '' };
+    return {
+      kind: f.kind,
+      title: f.title.trim(),
+      body: f.body.trim(),
+      official: f.official.trim(),
+      author: f.author.trim(),
+      barangay: f.barangay,
+      category: this.catName(f.category),
+      photo: f.photos[0] ?? null,
+      gallery: f.photos,
+      comments: f.comments,
+      when: '',
+    };
   });
   /**
    * The two newest live posts the chosen audience would see, as the app's "Earlier" (spec §5.2, QA8-02): Whole LGU
    * sees whole-LGU posts only; a barangay sees those and its own (Q-76a). None are invented.
    */
-  protected readonly earlier = computed<EarlierPost[]>(() => this.live().filter((x) => x.status === 'Published' && x.id !== this.post()?.id && (!x['barangay'] || x['barangay'] === this.f().barangay))
-    .sort((a, b) => String(b['published_at'] ?? '').localeCompare(String(a['published_at'] ?? ''))).slice(0, 2)
-    .map((x) => ({ id: x.id, kind: String(x['kind'] ?? ''), category: this.catName(String(x['category'] ?? '')), title: String(x['title'] ?? ''), body: String(x['body'] ?? ''), photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null, gallery: photoIds(x), date: shortDate(String(x['published_at'] ?? '')) })));
+  protected readonly earlier = computed<EarlierPost[]>(() =>
+    this.live()
+      .filter((x) => x.status === 'Published' && x.id !== this.post()?.id && (!x['barangay'] || x['barangay'] === this.f().barangay))
+      .sort((a, b) => String(b['published_at'] ?? '').localeCompare(String(a['published_at'] ?? '')))
+      .slice(0, 2)
+      .map((x) => ({
+        id: x.id,
+        kind: String(x['kind'] ?? ''),
+        category: this.catName(String(x['category'] ?? '')),
+        title: String(x['title'] ?? ''),
+        body: String(x['body'] ?? ''),
+        photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null,
+        gallery: photoIds(x),
+        date: shortDate(String(x['published_at'] ?? '')),
+      })),
+  );
   protected readonly summary = computed(() => {
     const p = this.preview();
-    return 'Preview: ' + p.kind + ' post "' + (p.title || 'no title yet') + '", ' + (p.barangay ? 'for ' + p.barangay : 'Whole LGU') + ', ' + ((p.gallery?.length ?? 0) > 1 ? 'with ' + p.gallery!.length + ' photos' : p.photo ? 'with a photo' : 'no photo') + ', comments ' + (p.comments ? 'on' : 'off') + ', ' + (this.sched() && this.at() && !this.schedErr() ? 'goes out on ' + this.when(this.at()) : 'goes out now') + '.';
+    return (
+      'Preview: ' +
+      p.kind +
+      ' post "' +
+      (p.title || 'no title yet') +
+      '", ' +
+      (p.barangay ? 'for ' + p.barangay : 'Whole LGU') +
+      ', ' +
+      ((p.gallery?.length ?? 0) > 1 ? 'with ' + p.gallery!.length + ' photos' : p.photo ? 'with a photo' : 'no photo') +
+      ', comments ' +
+      (p.comments ? 'on' : 'off') +
+      ', ' +
+      (this.sched() && this.at() && !this.schedErr() ? 'goes out on ' + this.when(this.at()) : 'goes out now') +
+      '.'
+    );
   });
   /** "Before you publish" (spec §4.7), with the audience counts of BL-04 when they can be read. */
   protected readonly checklist = computed(() => {
-    const f = this.f(), cat = f.category ? this.catName(f.category) : '';
+    const f = this.f(),
+      cat = f.category ? this.catName(f.category) : '';
     return [
-      { label: 'Title', mark: this.titleOk() ? 'ok' : 'need', detail: this.titleOk() ? f.title.length + ' of 200 characters' : 'At least 3 characters' },
-      { label: 'Text', mark: this.textOk() ? 'ok' : 'need', detail: this.textOk() ? f.body.length.toLocaleString('en-PH') + ' characters' : 'Write what residents need to know' },
-      { label: 'Category', mark: cat ? 'ok' : 'opt', detail: cat ? cat + ' · residents can filter by it' : 'Optional, helps residents find it' },
-      { label: 'Photos', mark: f.photos.length ? 'ok' : 'opt', detail: f.photos.length > 1 ? f.photos.length + ' photos · shown as a grid, the first one large' : f.photos.length ? 'Shown above the post' : 'Optional · posts with a photo stand out in the feed' },
+      {
+        label: 'Title',
+        mark: this.titleOk() ? 'ok' : 'need',
+        detail: this.titleOk() ? f.title.length + ' of 200 characters' : 'At least 3 characters',
+      },
+      {
+        label: 'Text',
+        mark: this.textOk() ? 'ok' : 'need',
+        detail: this.textOk() ? f.body.length.toLocaleString('en-PH') + ' characters' : 'Write what residents need to know',
+      },
+      {
+        label: 'Category',
+        mark: cat ? 'ok' : 'opt',
+        detail: cat ? cat + ' · residents can filter by it' : 'Optional, helps residents find it',
+      },
+      {
+        label: 'Photos',
+        mark: f.photos.length ? 'ok' : 'opt',
+        detail:
+          f.photos.length > 1
+            ? f.photos.length + ' photos · shown as a grid, the first one large'
+            : f.photos.length
+              ? 'Shown above the post'
+              : 'Optional · posts with a photo stand out in the feed',
+      },
       { label: 'Who sees it', mark: 'ok', detail: this.whoDetail() },
       { label: 'Comments', mark: 'ok', detail: f.comments ? 'Residents can comment' : 'Turned off for this post' },
     ];
   });
   private readonly whoDetail = computed(() => {
-    const b = this.f().barangay, a = this.aud(), n = (x: number) => x.toLocaleString('en-PH');
+    const b = this.f().barangay,
+      a = this.aud(),
+      n = (x: number) => x.toLocaleString('en-PH');
     if (this.audState() === 'loading') return 'Counting residents…';
-    if (this.audState() === 'ok' && a) return (b || 'Whole LGU') + ' · ' + n(a.registered) + (a.registered === 1 ? ' registered resident' : ' registered residents') + ' · ' + n(a.notify_on) + ' get Balita notifications';
+    if (this.audState() === 'ok' && a)
+      return (
+        (b || 'Whole LGU') +
+        ' · ' +
+        n(a.registered) +
+        (a.registered === 1 ? ' registered resident' : ' registered residents') +
+        ' · ' +
+        n(a.notify_on) +
+        ' get Balita notifications'
+      );
     return b ? 'Only residents of ' + b : 'Whole LGU';
   });
   /** The Publish confirm (spec §4.6): the notification count from BL-04, or the plain line without it. */
   protected readonly publishLine = computed(() => {
     const a = this.aud();
-    if (this.audState() !== 'ok' || !a) return 'Residents see it in the Balita tab now. Residents who turned on Balita notifications get one.';
-    return 'Residents see it in the Balita tab now. ' + (a.notify_on === 1 ? '1 resident gets a notification.' : a.notify_on.toLocaleString('en-PH') + ' residents get a notification.');
+    if (this.audState() !== 'ok' || !a)
+      return 'Residents see it in the Balita tab now. Residents who turned on Balita notifications get one.';
+    return (
+      'Residents see it in the Balita tab now. ' +
+      (a.notify_on === 1 ? '1 resident gets a notification.' : a.notify_on.toLocaleString('en-PH') + ' residents get a notification.')
+    );
   });
   protected readonly history = computed(() => {
     const h = this.post()?.['history'];
-    return Array.isArray(h) ? h.map((e) => { const x = e as Record<string, unknown>; return [x['what'], x['by'], shortDate(String(x['at'] ?? ''))].filter(Boolean).join(' · '); }) : [];
+    return Array.isArray(h)
+      ? h.map((e) => {
+          const x = e as Record<string, unknown>;
+          return [x['what'], x['by'], shortDate(String(x['at'] ?? ''))].filter(Boolean).join(' · ');
+        })
+      : [];
   });
 
   // ------------------------------------------------------------ edits
   protected set(change: Partial<Form>, quiet = false) {
     this.f.update((v) => ({ ...v, ...change }));
     if (quiet) this.saved.set(JSON.stringify(this.f()));
-    if (!quiet) { this.notice.set(''); }
+    if (!quiet) {
+      this.notice.set('');
+    }
   }
   protected focusMissing() {
     this.tried.set(true);
@@ -510,60 +712,112 @@ export class BalitaCompose {
     this.notice.set('');
     if (on && !this.sDate()) {
       const sa = this.scheduledAt();
-      const m = sa ? manilaFields(sa) : { date: new Date(Date.parse(this.today() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10), time: '08:00' };
+      const m = sa
+        ? manilaFields(sa)
+        : { date: new Date(Date.parse(this.today() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10), time: '08:00' };
       this.sDate.set(m.date);
       this.sTime.set(m.time);
     }
   }
-  protected seePreview(e: Event) { e.preventDefault(); document.getElementById('bl-prev')?.scrollIntoView({ behavior: 'smooth' }); }
+  protected seePreview(e: Event) {
+    e.preventDefault();
+    document.getElementById('bl-prev')?.scrollIntoView({ behavior: 'smooth' });
+  }
 
   /** Adds the picked pictures in order, up to the post's limit; a picture that fails is named and the rest still go in. */
   protected async pick(input: HTMLInputElement) {
     const picked = Array.from(input.files ?? []);
     input.value = '';
     if (!picked.length) return;
-    this.cropNote.set(''); this.photoError.set('');
+    this.cropNote.set('');
+    this.photoError.set('');
     const room = PHOTO_MAX - this.f().photos.length;
     const files = picked.slice(0, Math.max(room, 0));
     const problems: string[] = [];
     const left = picked.length - files.length;
-    if (left) problems.push('A post holds up to ' + PHOTO_MAX + ' photos, so ' + (left === 1 ? '1 picture was' : left + ' pictures were') + ' left out.');
+    if (left)
+      problems.push(
+        'A post holds up to ' + PHOTO_MAX + ' photos, so ' + (left === 1 ? '1 picture was' : left + ' pictures were') + ' left out.',
+      );
     const trimmed: string[] = [];
     this.uploading.set(true);
     try {
       for (const [i, file] of files.entries()) {
         this.upCount.set(files.length > 1 ? 'Uploading ' + (i + 1) + ' of ' + files.length + '…' : '');
         const named = (say: string) => problems.push(files.length > 1 ? file.name + ': ' + say : say);
-        if (file.size > 10 * 1024 * 1024) { named('That picture is over 10 MB. Choose a smaller one.'); continue; }
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { named('Use a JPG, PNG or WebP picture.'); continue; }
+        if (file.size > 10 * 1024 * 1024) {
+          named('That picture is over 10 MB. Choose a smaller one.');
+          continue;
+        }
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+          named('Use a JPG, PNG or WebP picture.');
+          continue;
+        }
         let fitted: Fitted;
-        try { fitted = await this.cropper.fit(file, 16 / 9); } catch { named('This picture could not be read. Use a JPG, PNG or WebP picture.'); continue; }
+        try {
+          fitted = await this.cropper.fit(file, 16 / 9);
+        } catch {
+          named('This picture could not be read. Use a JPG, PNG or WebP picture.');
+          continue;
+        }
         try {
           const up = await this.images.upload(fitted.file, 'post_media');
           this.set({ photos: [...this.f().photos, up.id] });
           this.meta.update((m) => ({ ...m, [up.id]: { name: file.name, size: sizeText(fitted.file.size) } }));
           if (fitted.cropped) {
-            const [w, h] = fitted.cropped.from, r = w / h;
-            trimmed.push(`This picture was ${w} × ${h} px (${Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall'}). The app shows a wide 16:9 picture, so ${r > 16 / 9 ? 'the sides were' : 'the top and bottom were'} trimmed. Check the preview.`);
+            const [w, h] = fitted.cropped.from,
+              r = w / h;
+            trimmed.push(
+              `This picture was ${w} × ${h} px (${Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall'}). The app shows a wide 16:9 picture, so ${r > 16 / 9 ? 'the sides were' : 'the top and bottom were'} trimmed. Check the preview.`,
+            );
           }
         } catch (e) {
-          named(e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is over 10 MB. Choose a smaller one.' : describeError(e));
+          named(
+            e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED'
+              ? 'Use a JPG, PNG or WebP picture.'
+              : e instanceof ApiError && e.code === 'FILE_TOO_LARGE'
+                ? 'That picture is over 10 MB. Choose a smaller one.'
+                : describeError(e),
+          );
         }
       }
-    } finally { this.uploading.set(false); this.upCount.set(''); }
-    if (trimmed.length) this.cropNote.set(files.length === 1 ? trimmed[0]! : (trimmed.length === 1 ? '1 picture was' : trimmed.length + ' pictures were') + " trimmed to the app's wide 16:9 shape. Check the preview.");
+    } finally {
+      this.uploading.set(false);
+      this.upCount.set('');
+    }
+    if (trimmed.length)
+      this.cropNote.set(
+        files.length === 1
+          ? trimmed[0]!
+          : (trimmed.length === 1 ? '1 picture was' : trimmed.length + ' pictures were') +
+              " trimmed to the app's wide 16:9 shape. Check the preview.",
+      );
     if (problems.length) this.photoError.set(problems.join(' '));
   }
-  protected removePhoto(i: number) { this.set({ photos: this.f().photos.filter((_, j) => j !== i) }); this.cropNote.set(''); this.photoError.set(''); }
+  protected removePhoto(i: number) {
+    this.set({ photos: this.f().photos.filter((_, j) => j !== i) });
+    this.cropNote.set('');
+    this.photoError.set('');
+  }
   /** The first photo leads the post in the feed. */
-  protected makeFirst(i: number) { const ps = [...this.f().photos]; const [p] = ps.splice(i, 1); this.set({ photos: [p!, ...ps] }); }
+  protected makeFirst(i: number) {
+    const ps = [...this.f().photos];
+    const [p] = ps.splice(i, 1);
+    this.set({ photos: [p!, ...ps] });
+  }
 
   // ------------------------------------------------------------ writes
   private body(): Record<string, unknown> {
     const f = this.f();
     return {
-      title: f.title.trim(), body: f.body.trim(), kind: f.kind, category: f.category || null, barangay: f.barangay || null,
-      official: f.official.trim(), author: f.author.trim() || (f.official.trim() ? '' : LGU_SOURCE), media: f.photos.map((file_id) => ({ file_id })),
+      title: f.title.trim(),
+      body: f.body.trim(),
+      kind: f.kind,
+      category: f.category || null,
+      barangay: f.barangay || null,
+      official: f.official.trim(),
+      author: f.author.trim() || (f.official.trim() ? '' : LGU_SOURCE),
+      media: f.photos.map((file_id) => ({ file_id })),
       allow_comments: f.comments,
     };
   }
@@ -575,73 +829,130 @@ export class BalitaCompose {
   }
   /** `leave`: a publish or a schedule goes back to the posts list with the notice (Kim, 20 Nov 2026). */
   private async run(kind: 'draft' | 'other', job: () => Promise<Done>, leave = false) {
-    this.busy.set(true); this.pending.set(kind); this.problem.set(''); this.conflict.set(''); this.notice.set('');
+    this.busy.set(true);
+    this.pending.set(kind);
+    this.problem.set('');
+    this.conflict.set('');
+    this.notice.set('');
     const wasNew = !this.post();
     try {
       const { x: saved, say: done } = await job();
       this.ask.set(null);
       this.adopt(saved);
       this.notice.set(done);
-      if (leave) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts'], { replaceUrl: true, state: { notice: done } }); }
-      else if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', saved.id], { replaceUrl: true, state: { notice: done } }); }
+      if (leave) {
+        this.allowLeave = true;
+        void this.router.navigate(['/balita/balita-posts'], { replaceUrl: true, state: { notice: done } });
+      } else if (wasNew) {
+        this.allowLeave = true;
+        void this.router.navigate(['/balita/balita-posts', saved.id], { replaceUrl: true, state: { notice: done } });
+      }
     } catch (e) {
       this.ask.set(null);
       if (e instanceof Refused) {
         // The draft was saved but the time was refused: keep the draft open (as Edit) with the reason shown.
         this.adopt(e.saved);
         this.sched.set(true);
-        this.sDate.set(e.date); this.sTime.set(e.time);
+        this.sDate.set(e.date);
+        this.sTime.set(e.time);
         this.problem.set(e.message);
-        if (wasNew) { this.allowLeave = true; void this.router.navigate(['/balita/balita-posts', e.saved.id], { replaceUrl: true }); }
+        if (wasNew) {
+          this.allowLeave = true;
+          void this.router.navigate(['/balita/balita-posts', e.saved.id], { replaceUrl: true });
+        }
       } else if (e instanceof StaleError) {
-        if (e.fresh) this.adopt(e.fresh); else this.missing.set(true);
-        this.conflict.set('Someone else changed this post while you had it open. It has been reloaded with their changes; check it and make your change again.');
-      } else this.problem.set(e instanceof ApiError && e.status === 403 ? 'Your access does not allow this here. ' + describeError(e) : describeError(e));
-    } finally { this.busy.set(false); this.pending.set(null); }
+        if (e.fresh) this.adopt(e.fresh);
+        else this.missing.set(true);
+        this.conflict.set(
+          'Someone else changed this post while you had it open. It has been reloaded with their changes; check it and make your change again.',
+        );
+      } else
+        this.problem.set(
+          e instanceof ApiError && e.status === 403 ? 'Your access does not allow this here. ' + describeError(e) : describeError(e),
+        );
+    } finally {
+      this.busy.set(false);
+      this.pending.set(null);
+    }
   }
   /**
    * Saves the draft. With the Schedule switch turned off on a scheduled draft, it also cancels the schedule; an edit by
    * someone without Publish clears the schedule on the server (API-BALITA.md §6), and the notice says so.
    */
   protected saveDraft() {
-    if (this.f().title.trim().length < 3 || !this.f().body.trim()) { this.focusMissing(); return; }
+    if (this.f().title.trim().length < 3 || !this.f().body.trim()) {
+      this.focusMissing();
+      return;
+    }
     const was = this.scheduledAt();
     const cancel = !!was && !this.sched() && this.canPublish();
     void this.run('draft', async () => {
       let d = await this.write();
       if (cancel && d['scheduled_at']) d = await this.unschedule(d);
-      return { x: d, say: was && !d['scheduled_at'] ? 'The schedule was cancelled. The post stays a draft.' : 'The post was saved as a draft.' };
+      return {
+        x: d,
+        say: was && !d['scheduled_at'] ? 'The schedule was cancelled. The post stays a draft.' : 'The post was saved as a draft.',
+      };
     });
   }
   protected publish() {
-    void this.run('other', async () => {
-      const d = await this.write();
-      return { x: await this.api.act('/staff/posts', d.id, 'publish', undefined, d.version), say: 'The post is published. Residents see it in the app now.' };
-    }, true);
+    void this.run(
+      'other',
+      async () => {
+        const d = await this.write();
+        return {
+          x: await this.api.act('/staff/posts', d.id, 'publish', undefined, d.version),
+          say: 'The post is published. Residents see it in the app now.',
+        };
+      },
+      true,
+    );
   }
   /** Saves, then sets the time (`POST /staff/posts/:id/schedule`). A refused time keeps the saved draft and says why. */
   protected schedule() {
     const at = this.at();
     if (!at) return;
-    const date = this.sDate(), time = this.sTime();
-    void this.run('other', async () => {
-      const d = await this.write();
-      try {
-        const s = await this.api.act('/staff/posts', d.id, 'schedule', { at }, d.version);
-        return { x: s, say: 'The post is scheduled for ' + this.when(String(s['scheduled_at'] ?? at)) + '.' };
-      } catch (e) {
-        if (!(e instanceof ApiError) || !['SCHEDULE_TOO_SOON', 'SCHEDULE_TOO_FAR', 'NOT_DRAFT'].includes(e.code)) throw e;
-        throw new Refused(d, date, time, e.code === 'SCHEDULE_TOO_SOON' ? TOO_SOON : e.code === 'SCHEDULE_TOO_FAR' ? TOO_FAR : 'Only a draft can be scheduled, and this post is no longer a draft.');
-      }
-    }, true);
+    const date = this.sDate(),
+      time = this.sTime();
+    void this.run(
+      'other',
+      async () => {
+        const d = await this.write();
+        try {
+          const s = await this.api.act('/staff/posts', d.id, 'schedule', { at }, d.version);
+          return { x: s, say: 'The post is scheduled for ' + this.when(String(s['scheduled_at'] ?? at)) + '.' };
+        } catch (e) {
+          if (!(e instanceof ApiError) || !['SCHEDULE_TOO_SOON', 'SCHEDULE_TOO_FAR', 'NOT_DRAFT'].includes(e.code)) throw e;
+          throw new Refused(
+            d,
+            date,
+            time,
+            e.code === 'SCHEDULE_TOO_SOON'
+              ? TOO_SOON
+              : e.code === 'SCHEDULE_TOO_FAR'
+                ? TOO_FAR
+                : 'Only a draft can be scheduled, and this post is no longer a draft.',
+          );
+        }
+      },
+      true,
+    );
   }
   private unschedule(d: ContentItem): Promise<ContentItem> {
-    return this.http.delete<ContentItem>('/staff/posts/' + encodeURIComponent(d.id) + '/schedule', { query: { expected_version: d.version } });
+    return this.http.delete<ContentItem>('/staff/posts/' + encodeURIComponent(d.id) + '/schedule', {
+      query: { expected_version: d.version },
+    });
   }
-  protected saveLive() { void this.run('other', async () => ({ x: await this.write(), say: 'Changes saved.' })); }
+  protected saveLive() {
+    void this.run('other', async () => ({ x: await this.write(), say: 'Changes saved.' }));
+  }
   protected archive() {
     const x = this.post();
-    if (x) void this.run('other', async () => ({ x: await this.api.guarded('/staff/posts', x, () => this.api.act('/staff/posts', x.id, 'archive', undefined, x.version)), say: 'The post is archived and no longer shown in the app.' }));
+    if (x)
+      void this.run('other', async () => ({
+        x: await this.api.guarded('/staff/posts', x, () => this.api.act('/staff/posts', x.id, 'archive', undefined, x.version)),
+        say: 'The post is archived and no longer shown in the app.',
+      }));
   }
   protected async remove() {
     const x = this.post();
@@ -651,7 +962,12 @@ export class BalitaCompose {
       await this.api.remove('/staff/posts', x.id, x.version);
       this.allowLeave = true;
       void this.router.navigate(['/balita/balita-posts']);
-    } catch (e) { this.ask.set(null); this.problem.set(describeError(e)); } finally { this.busy.set(false); }
+    } catch (e) {
+      this.ask.set(null);
+      this.problem.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   // ------------------------------------------------------------ leaving
@@ -668,5 +984,7 @@ export class BalitaCompose {
     r?.(ok);
   }
   @HostListener('window:beforeunload', ['$event'])
-  protected unload(e: BeforeUnloadEvent) { if (this.dirty() && !this.readOnly()) e.preventDefault(); }
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.dirty() && !this.readOnly()) e.preventDefault();
+  }
 }

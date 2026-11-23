@@ -220,13 +220,7 @@ export class SyntheticArrivalApi {
   }
   command(body: ArrivalServerCommand, signal?: AbortSignal) {
     if (!ARRIVAL_TARGET.commandsReleased)
-      return Promise.reject(
-        new ApiError(
-          0,
-          'ARRIVAL_COMMANDS_PAUSED',
-          'Command forwarding is paused for GET-only integration review',
-        ),
-      );
+      return Promise.reject(new ApiError(0, 'ARRIVAL_COMMANDS_PAUSED', 'Command forwarding is paused for GET-only integration review'));
     return this.api.post<ArrivalOutcome>(this.root + '/commands', body, { signal, retried: true });
   }
 }

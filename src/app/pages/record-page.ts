@@ -88,12 +88,21 @@ export class RecordPage {
   private readonly residents = inject(ResidentStore);
   private readonly pages = inject(PageStore);
   private readonly requests = inject(RequestStore);
-  protected readonly params = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', sub: '', id: '' } });
+  protected readonly params = toSignal(
+    inject(ActivatedRoute).paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '', id: p.get('id') ?? '' }))),
+    { initialValue: { tab: '', sub: '', id: '' } },
+  );
   protected readonly view = signal<'details' | 'activity'>('details');
   protected readonly asking = signal<RecordAction | null>(null);
   protected readonly answer = signal('');
 
-  protected readonly whyNot = computed(() => (this.filtered() ? 'The portal is filtered to Brgy. ' + this.filtered() + '. Choose "Whole LGU" in the top bar, or the record may be in another barangay.' : 'It may be outside your barangays or items, or the link may be wrong.'));
+  protected readonly whyNot = computed(() =>
+    this.filtered()
+      ? 'The portal is filtered to Brgy. ' +
+        this.filtered() +
+        '. Choose "Whole LGU" in the top bar, or the record may be in another barangay.'
+      : 'It may be outside your barangays or items, or the link may be wrong.',
+  );
   protected readonly filtered = computed(() => (this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter()));
 
   constructor() {
@@ -127,22 +136,52 @@ export class RecordPage {
     // sample record (a page under <app-sample-notice>) links to neither: "That resident is not here" is a dead end.
     const sampleOnly = this.access.mode === 'api';
     const who = spec.resident && !sampleOnly ? this.residents.forResidents().find((x) => x.name === spec.resident!(g)) : undefined;
-    if (who) related.push({ label: who.name, sub: 'Resident · Brgy. ' + who.barangay + ' · ' + who.status, path: ['/residents/resident', who.id] });
+    if (who)
+      related.push({
+        label: who.name,
+        sub: 'Resident · Brgy. ' + who.barangay + ' · ' + who.status,
+        path: ['/residents/resident', who.id],
+      });
     // A payment belongs to the request it paid for: a walk-in's by its reference, a sample one by the sample list.
-    const paidFor = key === 'payments/transactions' ? (this.requests.all().find((x) => x.payment.reference === id)?.id ?? Object.keys(SAMPLE_PAYMENT).find((k) => SAMPLE_PAYMENT[k] === id)) : undefined;
+    const paidFor =
+      key === 'payments/transactions'
+        ? (this.requests.all().find((x) => x.payment.reference === id)?.id ??
+          Object.keys(SAMPLE_PAYMENT).find((k) => SAMPLE_PAYMENT[k] === id))
+        : undefined;
     const req = paidFor ? (['dokyu', paidFor] as [string, string]) : spec.request?.(g);
     if (req && !sampleOnly && canOpenSub(me, req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong'])) {
       const qp = pageFor(req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong'])!;
       const ref = qp.cols!.findIndex((c) => c.key === 'ref');
-      if (this.data.rows(req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong']).some((x) => String(x.cells[ref]) === req[1])) related.push({ label: req[1], sub: 'The full request, with its requirements and history', path: ['/requests', req[0], req[1]] });
+      if (this.data.rows(req[0], QUEUE_SLUG[req[0] as 'dokyu' | 'tulong']).some((x) => String(x.cells[ref]) === req[1]))
+        related.push({ label: req[1], sub: 'The full request, with its requirements and history', path: ['/requests', req[0], req[1]] });
     }
 
     return {
-      spec, key, id, tab, sub, back: page.sub.toLowerCase(), title: spec.title(g), subtitle: spec.subtitle(g), status,
-      statusKey: spec.statusKey?.(g) ?? key + '/' + id, stage: spec.stages ? spec.stages.indexOf(status) : -1,
+      spec,
+      key,
+      id,
+      tab,
+      sub,
+      back: page.sub.toLowerCase(),
+      title: spec.title(g),
+      subtitle: spec.subtitle(g),
+      status,
+      statusKey: spec.statusKey?.(g) ?? key + '/' + id,
+      stage: spec.stages ? spec.stages.indexOf(status) : -1,
       // What was typed in the page's own form fields (an advisory's message) is part of the record.
-      facts: [...spec.facts(g), ...(page.form ?? []).map((f): [string, string] => [f.label, this.pages.extras(key, String(row.cells[0]))[f.key] || 'Not written yet'])], steps, related,
-      links: (spec.links ?? []).filter((l) => { const [, t, sl] = l.path.split('/'); return canOpenSub(me, t, sl); }),
+      facts: [
+        ...spec.facts(g),
+        ...(page.form ?? []).map((f): [string, string] => [
+          f.label,
+          this.pages.extras(key, String(row.cells[0]))[f.key] || 'Not written yet',
+        ]),
+      ],
+      steps,
+      related,
+      links: (spec.links ?? []).filter((l) => {
+        const [, t, sl] = l.path.split('/');
+        return canOpenSub(me, t, sl);
+      }),
       missing: Array.from(new Set(steps.filter((s) => !s.allowed).map((s) => s.action))).join(', '),
       activity: [{ what: spec.first(g), by: 'Sample record', at: 'Sample date' }, ...this.store.notesOf(key + '/' + id)],
     };
@@ -169,9 +208,13 @@ export class RecordPage {
     if (!this.answerOk() || !r.steps.find((s) => s.label === step.label)?.allowed) return;
     const a = step.ask?.number ? String(Math.round(Number(this.answer()))) : this.answer().trim();
     // A refund of a payment taken on a request also puts that request back to waiting for payment.
-    const paid = r.key === 'payments/transactions' && step.to === 'Refunded' ? this.requests.all().find((x) => x.payment.reference === r.id) : undefined;
+    const paid =
+      r.key === 'payments/transactions' && step.to === 'Refunded'
+        ? this.requests.all().find((x) => x.payment.reference === r.id)
+        : undefined;
     if (paid) this.requests.reversePayment(paid, a, this.access.actor());
-    if (r.key === 'payments/transactions' && step.to === 'Paid') this.requests.paidOutside(r.id, r.facts.find((f) => f[0] === 'Receipt type')?.[1] ?? 'Onsite', this.access.actor());
+    if (r.key === 'payments/transactions' && step.to === 'Paid')
+      this.requests.paidOutside(r.id, r.facts.find((f) => f[0] === 'Receipt type')?.[1] ?? 'Onsite', this.access.actor());
     this.store.act(r.key + '/' + r.id, r.statusKey, r.status, step, a, this.access.actor(), r.title);
     this.asking.set(null);
   }

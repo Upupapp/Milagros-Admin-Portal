@@ -1,7 +1,19 @@
 import { Component, computed, model, output } from '@angular/core';
 
-export interface Field { key: string; label: string; value: string; options: string[] | null; type?: 'textarea' | 'date' | 'time' | 'text'; extra?: boolean }
-export interface Editor { kind: 'row' | 'card'; idx: number; title: string; fields: Field[] }
+export interface Field {
+  key: string;
+  label: string;
+  value: string;
+  options: string[] | null;
+  type?: 'textarea' | 'date' | 'time' | 'text';
+  extra?: boolean;
+}
+export interface Editor {
+  kind: 'row' | 'card';
+  idx: number;
+  title: string;
+  fields: Field[];
+}
 
 /** The add and edit form of a list page. It holds what is typed; the page decides what saving means. */
 @Component({
@@ -66,7 +78,16 @@ export class ListEditor {
     const reader = new FileReader();
     reader.onload = () => {
       const url = String(reader.result);
-      this.editor.update((e) => (e ? { ...e, fields: e.fields.map((f) => (f.key === 'img' ? { ...f, value: url, options: [url, ...(f.options ?? []).filter((o) => !o.startsWith('data:'))] } : f)) } : e));
+      this.editor.update((e) =>
+        e
+          ? {
+              ...e,
+              fields: e.fields.map((f) =>
+                f.key === 'img' ? { ...f, value: url, options: [url, ...(f.options ?? []).filter((o) => !o.startsWith('data:'))] } : f,
+              ),
+            }
+          : e,
+      );
     };
     reader.readAsDataURL(file);
   }

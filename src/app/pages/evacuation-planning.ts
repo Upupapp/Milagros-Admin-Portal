@@ -4,13 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { environment } from '../../environments/environment';
-import {
-  EvacuationPlanning,
-  PlanningComparison,
-  PlanActor,
-  PlanIntent,
-  PlanScenario,
-} from '../core/evacuation-planning';
+import { EvacuationPlanning, PlanningComparison, PlanActor, PlanIntent, PlanScenario } from '../core/evacuation-planning';
 @Component({
   selector: 'app-evacuation-planning',
   imports: [FormsModule, RouterLink],
@@ -24,10 +18,7 @@ export class EvacuationPlanningPage implements OnDestroy {
     return p === 'SYNTHETIC receiving planning' ? 'Sample receiving plan' : p;
   }
   readonly enabled = !environment.apiBaseUrl;
-  readonly view = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'capacity')),
-    { initialValue: 'capacity' },
-  );
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'capacity')), { initialValue: 'capacity' });
   readonly tabs = [
     ['capacity', 'Capacity & room source'],
     ['eligibility', 'Selected-member comparison'],
@@ -59,9 +50,7 @@ export class EvacuationPlanningPage implements OnDestroy {
       const p = await this.readFixture();
       if (n !== this.epoch) return;
       this.projection.set(p);
-      this.notice.set(
-        'Sample data reloaded. Nothing was saved, confirmed or sent.',
-      );
+      this.notice.set('Sample data reloaded. Nothing was saved, confirmed or sent.');
     } catch {
       if (n === this.epoch) {
         this.clear();
@@ -72,12 +61,7 @@ export class EvacuationPlanningPage implements OnDestroy {
     }
   }
   privateRead() {
-    return (
-      this.enabled &&
-      this.online() &&
-      !this.busy() &&
-      this.projection()?.private_fields === 'included'
-    );
+    return this.enabled && this.online() && !this.busy() && this.projection()?.private_fields === 'included';
   }
   clear() {
     this.epoch++;
@@ -138,9 +122,7 @@ export class EvacuationPlanningPage implements OnDestroy {
     if (!this.privateRead()) return;
     this.original.set(this.model.compare());
     this.projection.set(this.model.project());
-    this.notice.set(
-      'Local comparison only; baseline counts unchanged. History is volatile and resets on reload/context loss.',
-    );
+    this.notice.set('Local comparison only; baseline counts unchanged. History is volatile and resets on reload/context loss.');
   }
   json(v: unknown) {
     return JSON.stringify(v, null, 2);

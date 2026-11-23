@@ -73,21 +73,17 @@ export class ArrivalWorkbench {
       if (raw !== null) {
         const ref = parseArrivalRef(raw, this.actor());
         const locked = this.lockedRefs.get(this.actor());
-        if (locked && JSON.stringify(locked) !== JSON.stringify(ref))
-          throw Error('REFERENCE_CHANGED');
+        if (locked && JSON.stringify(locked) !== JSON.stringify(ref)) throw Error('REFERENCE_CHANGED');
         this.pending.set(ref);
         this.lockedRefs.set(this.actor(), ref);
-      } else if (this.lockedRefs.has(this.actor()))
-        this.pending.set(this.lockedRefs.get(this.actor())!);
+      } else if (this.lockedRefs.has(this.actor())) this.pending.set(this.lockedRefs.get(this.actor())!);
       if (this.faultActors.has(this.actor())) this.storageFault.set(true);
     } catch {
       this.storageFault.set(true);
       this.faultActors.add(this.actor());
       const locked = this.lockedRefs.get(this.actor());
       if (locked) this.pending.set(locked);
-      this.notice.set(
-        'Recovery storage unavailable, corrupt or foreign. No new simulation command is allowed.',
-      );
+      this.notice.set('Recovery storage unavailable, corrupt or foreign. No new simulation command is allowed.');
     }
   }
   private clearPrivate() {
@@ -107,9 +103,7 @@ export class ArrivalWorkbench {
     try {
       const v = this.server.view(this.actor());
       this.current.set(v);
-      this.notice.set(
-        'Sample data loaded. The starting count of 0 is sample data, not a real empty centre.',
-      );
+      this.notice.set('Sample data loaded. The starting count of 0 is sample data, not a real empty centre.');
     } catch (e) {
       this.clearPrivate();
       this.notice.set(this.message(e));
@@ -128,11 +122,7 @@ export class ArrivalWorkbench {
     );
   }
   private message(e: unknown) {
-    return e instanceof FixtureProblem
-      ? e.code
-      : e instanceof Error
-        ? e.message
-        : 'LOCAL_FIXTURE_UNAVAILABLE';
+    return e instanceof FixtureProblem ? e.code : e instanceof Error ? e.message : 'LOCAL_FIXTURE_UNAVAILABLE';
   }
   private remember(ref: RecoveryRef) {
     this.pending.set(immutable(ref));
@@ -160,12 +150,7 @@ export class ArrivalWorkbench {
       const raw = this.storage.getItem(this.key());
       if (!expected || raw === null) throw Error('EXACT_PENDING_REFERENCE_REQUIRED');
       const stored = parseArrivalRef(raw, this.actor());
-      if (
-        stored.actor !== expected.actor ||
-        stored.api !== expected.api ||
-        stored.kind !== expected.kind ||
-        stored.uuid !== expected.uuid
-      )
+      if (stored.actor !== expected.actor || stored.api !== expected.api || stored.kind !== expected.kind || stored.uuid !== expected.uuid)
         throw Error('PENDING_REFERENCE_CHANGED_BEFORE_CLEANUP');
       this.storage.removeItem(this.key());
       if (this.storage.getItem(this.key()) !== null) throw Error('REFERENCE_REMOVAL_NOT_VERIFIED');
@@ -177,9 +162,7 @@ export class ArrivalWorkbench {
     } catch {
       this.storageFault.set(true);
       this.faultActors.add(this.actor());
-      this.notice.set(
-        'Original outcome known, but reference cleanup failed. It remains pending; no replacement operation or replay.',
-      );
+      this.notice.set('Original outcome known, but reference cleanup failed. It remains pending; no replacement operation or replay.');
       return false;
     }
   }
@@ -194,16 +177,14 @@ export class ArrivalWorkbench {
       if (!this.selected.includes(id)) this.selected.push(id);
     } else this.selected = this.selected.filter((v) => v !== id);
     this.observed = false;
-    this.notice.set(
-      'Unsaved selection changed; saved draft/confirmation is not silently changed. Save an explicit edit before attesting.',
-    );
+    this.notice.set('Unsaved selection changed; saved draft/confirmation is not silently changed. Save an explicit edit before attesting.');
   }
   setRoom(id: string) {
     if (!this.canAct()) return;
     this.confirmationReviewBlocked.set(true);
     this.room = id;
     this.observed = false;
-    this.notice.set('Room input changed. Save it as an edit; the original receipt can\'t be changed.');
+    this.notice.set("Room input changed. Save it as an edit; the original receipt can't be changed.");
   }
   configure(s: ArrivalScenario) {
     if (this.busy()) return;
@@ -211,9 +192,7 @@ export class ArrivalWorkbench {
     this.server.configure(s);
     this.current.set(null);
     this.observed = false;
-    this.notice.set(
-      'The sample data changed. Reload it and prepare again. Changing the values back does not restore the confirmation.',
-    );
+    this.notice.set('The sample data changed. Reload it and prepare again. Changing the values back does not restore the confirmation.');
   }
   advance(ms: number) {
     this.server.advance(ms);
@@ -251,9 +230,7 @@ export class ArrivalWorkbench {
     this.room = d.room_id;
     this.manualSource = '';
     this.observed = false;
-    this.notice.set(
-      'The saved test draft is open for review. It has not been confirmed again.',
-    );
+    this.notice.set('The saved test draft is open for review. It has not been confirmed again.');
   }
   private command(kind: ArrivalKind): FixtureCommand {
     const v = this.current();
@@ -266,12 +243,8 @@ export class ArrivalWorkbench {
       draft_id: this.activeDraft,
       expected_aggregate: v.aggregate_version,
       expected_draft: this.activeDraft && d?.id === this.activeDraft ? d.version : null,
-      ...(kind === 'draft_create' || kind === 'draft_edit'
-        ? { member_ids: [...this.selected], room_id: this.room }
-        : {}),
-      ...(kind === 'confirmation'
-        ? { observed: this.observed, manual_source: this.manualSource }
-        : {}),
+      ...(kind === 'draft_create' || kind === 'draft_edit' ? { member_ids: [...this.selected], room_id: this.room } : {}),
+      ...(kind === 'confirmation' ? { observed: this.observed, manual_source: this.manualSource } : {}),
     };
   }
   async saveDraft() {
@@ -292,12 +265,7 @@ export class ArrivalWorkbench {
     await this.send('confirmation');
   }
   async arrive() {
-    if (
-      !this.formMatches() ||
-      this.confirmationReviewBlocked() ||
-      !this.current()?.confirmation_current
-    )
-      return;
+    if (!this.formMatches() || this.confirmationReviewBlocked() || !this.current()?.confirmation_current) return;
     await this.send('arrival');
   }
   private async send(kind: ArrivalKind) {
@@ -310,9 +278,7 @@ export class ArrivalWorkbench {
       this.remember(ref);
       this.originalCommand = immutable(c);
       if (this.transport === 'drop_before_forward') {
-        this.notice.set(
-          'Dropped locally before forwarding. Outcome remains unresolved; GET404 is not nonexecution.',
-        );
+        this.notice.set('Dropped locally before forwarding. Outcome remains unresolved; GET404 is not nonexecution.');
         return;
       }
       if (this.transport === 'delay') {
@@ -325,18 +291,13 @@ export class ArrivalWorkbench {
       const r = await this.server.execute(c);
       if (n !== this.epoch) return;
       if (this.transport === 'lose_after_commit') {
-        this.notice.set(
-          'The test action was saved but the reply was lost. Recover the same request; do not send it again.',
-        );
+        this.notice.set('The test action was saved but the reply was lost. Recover the same request; do not send it again.');
         return;
       }
       this.accept(r);
     } catch (e) {
       if (n === this.epoch) {
-        this.notice.set(
-          this.message(e) +
-            '. Pending reference is not replaced. Resolve the original outcome before another command.',
-        );
+        this.notice.set(this.message(e) + '. Pending reference is not replaced. Resolve the original outcome before another command.');
         if (this.storageFault()) {
           this.current.set(null);
           this.selected = [];
@@ -352,8 +313,7 @@ export class ArrivalWorkbench {
   private accept(r: ArrivalReceipt) {
     this.original.set(immutable(r));
     this.current.set(this.server.view(this.actor()));
-    if (r.kind === 'confirmation' && r.outcome === 'committed')
-      this.confirmationReviewBlocked.set(false);
+    if (r.kind === 'confirmation' && r.outcome === 'committed') this.confirmationReviewBlocked.set(false);
     if (r.outcome === 'committed' && r.original.draft) this.activeDraft = r.original.draft.id;
     this.manualSource = '';
     this.observed = false;
@@ -371,10 +331,7 @@ export class ArrivalWorkbench {
       const r = this.server.recover(ref);
       this.accept(r);
     } catch (e) {
-      this.notice.set(
-        this.message(e) +
-          '. Still unresolved; no replacement UUID, guessed receipt or automatic retry.',
-      );
+      this.notice.set(this.message(e) + '. Still unresolved; no replacement UUID, guessed receipt or automatic retry.');
     }
   }
   async fence() {
@@ -399,17 +356,12 @@ export class ArrivalWorkbench {
       const r = await this.server.fence(ref, this.originalCommand);
       if (n !== this.epoch) return;
       if (this.transport === 'lose_after_commit') {
-        this.notice.set(
-          'Local fence response delivery lost. Same original reference remains unresolved; recover it explicitly.',
-        );
+        this.notice.set('Local fence response delivery lost. Same original reference remains unresolved; recover it explicitly.');
         return;
       }
       this.accept(r);
     } catch (e) {
-      if (n === this.epoch)
-        this.notice.set(
-          this.message(e) + '. Nonexecution is not established; pending reference retained.',
-        );
+      if (n === this.epoch) this.notice.set(this.message(e) + '. Nonexecution is not established; pending reference retained.');
     } finally {
       if (n === this.epoch) this.busy.set(false);
     }

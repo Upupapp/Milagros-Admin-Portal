@@ -135,10 +135,16 @@ export class LiveIncidentLegacy {
 
   constructor() {
     effect(() => {
-      this.id(); this.access.current(); this.access.signedIn();
+      this.id();
+      this.access.current();
+      this.access.signedIn();
       untracked(() => void this.load());
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); this.dropPhoto(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.abort?.abort();
+      this.dropPhoto();
+    });
   }
 
   private dropPhoto() {
@@ -150,32 +156,53 @@ export class LiveIncidentLegacy {
 
   async load(keepNotice = false) {
     const id = this.id();
-    this.epoch++; this.abort?.abort();
-    const epoch = this.epoch, owner = this.access.current();
+    this.epoch++;
+    this.abort?.abort();
+    const epoch = this.epoch,
+      owner = this.access.current();
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && owner === this.access.current();
-    this.error.set(''); this.missing.set(''); if (!keepNotice) this.notice.set('');
+    this.error.set('');
+    this.missing.set('');
+    if (!keepNotice) this.notice.set('');
     this.loading.set(true);
     try {
       const r = await this.api.legacy(id, abort.signal);
       if (!current()) return;
       const photoChanged = r.photo_file_id !== this.x()?.photo_file_id || r.id !== this.x()?.id;
       this.x.set(r);
-      if (photoChanged) { this.dropPhoto(); if (r.photo_file_id) void this.loadPhoto(r.id, epoch, abort.signal); }
+      if (photoChanged) {
+        this.dropPhoto();
+        if (r.photo_file_id) void this.loadPhoto(r.id, epoch, abort.signal);
+      }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       if (e instanceof ApiError && e.code === 'COMMAND_ENDPOINT_REQUIRED') {
         // Handled under Command & response: open the case there (same id). A ref (from a work-queue `?open=<ref>` link) is
         // looked up in the register first, so the person lands on the case, not on a message (QA F-a).
         const target = this.x()?.id ?? id;
-        if (/^[0-9a-f-]{36}$/i.test(target)) { void this.router.navigate(['/sakuna/command-and-response/incident', target], { replaceUrl: true }); return; }
+        if (/^[0-9a-f-]{36}$/i.test(target)) {
+          void this.router.navigate(['/sakuna/command-and-response/incident', target], { replaceUrl: true });
+          return;
+        }
         const caseId = await this.caseForRef(target, abort.signal);
         if (!current()) return;
-        if (caseId) { void this.router.navigate(['/sakuna/command-and-response/incident', caseId], { replaceUrl: true }); return; }
-        this.x.set(null); this.missing.set('This report is handled under Command & response, and your access does not include it there. Open it from the Incident reports list.');
-      } else if (e instanceof ApiError && e.status === 404) { this.x.set(null); this.missing.set('There is no such report, or it was removed.'); }
-      else if (e instanceof ApiError && e.status === 403) { this.x.set(null); this.dropPhoto(); this.missing.set('It is outside your barangays, or your access does not include Incident reports.'); }
-      else this.error.set(describeError(e));
+        if (caseId) {
+          void this.router.navigate(['/sakuna/command-and-response/incident', caseId], { replaceUrl: true });
+          return;
+        }
+        this.x.set(null);
+        this.missing.set(
+          'This report is handled under Command & response, and your access does not include it there. Open it from the Incident reports list.',
+        );
+      } else if (e instanceof ApiError && e.status === 404) {
+        this.x.set(null);
+        this.missing.set('There is no such report, or it was removed.');
+      } else if (e instanceof ApiError && e.status === 403) {
+        this.x.set(null);
+        this.dropPhoto();
+        this.missing.set('It is outside your barangays, or your access does not include Incident reports.');
+      } else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }
@@ -200,12 +227,21 @@ export class LiveIncidentLegacy {
     try {
       const blob = await this.api.legacyPhoto(id, signal);
       if (epoch !== this.epoch) return;
-      if (!/^image\//.test(blob.type)) { this.photoError.set('The photo file is not a picture the portal can show.'); return; }
+      if (!/^image\//.test(blob.type)) {
+        this.photoError.set('The photo file is not a picture the portal can show.');
+        return;
+      }
       this.photoUrl.set(URL.createObjectURL(blob));
     } catch (e) {
       if (epoch !== this.epoch || signal.aborted) return;
       const code = e instanceof ApiError ? e.code : '';
-      this.photoError.set(code === 'NO_PHOTO' ? 'No photo was sent with this report.' : code === 'EVIDENCE_UNAVAILABLE' ? 'The photo file is not available on the server.' : 'The photo could not be loaded. ' + describeError(e));
+      this.photoError.set(
+        code === 'NO_PHOTO'
+          ? 'No photo was sent with this report.'
+          : code === 'EVIDENCE_UNAVAILABLE'
+            ? 'The photo file is not available on the server.'
+            : 'The photo could not be loaded. ' + describeError(e),
+      );
     }
   }
 
@@ -220,10 +256,15 @@ export class LiveIncidentLegacy {
   private async move(body: { to: 'Acknowledged' | 'Closed'; remarks?: string }, done: string) {
     const r = this.x();
     if (!r || this.busy()) return;
-    this.busy.set(true); this.error.set(''); this.notice.set('');
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
     try {
       const next = await this.api.transition(r.id, { ...body, version: r.version });
-      this.x.set(next); this.notice.set(done); this.closing.set(false); this.remarks.set('');
+      this.x.set(next);
+      this.notice.set(done);
+      this.closing.set(false);
+      this.remarks.set('');
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.closing.set(false);

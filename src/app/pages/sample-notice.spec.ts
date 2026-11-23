@@ -14,15 +14,30 @@ import { until } from '../../testing/until';
  */
 const SAMPLE_ONLY = [
   // Sub functions with no server page yet (API_HIDDEN_SUBS; their page was the generic list, `:tab/:sub`).
-  '/dashboard/reports-and-exports', '/digital-id/government-id-wallet', '/digital-id/qr-scan-log', '/digital-id/id-card-templates', '/tulong/payouts',
-  '/payments/payment-methods', '/payments/reconciliation', '/access/scopes', '/app-content/app-text-and-labels',
+  '/dashboard/reports-and-exports',
+  '/digital-id/government-id-wallet',
+  '/digital-id/qr-scan-log',
+  '/digital-id/id-card-templates',
+  '/tulong/payouts',
+  '/payments/payment-methods',
+  '/payments/reconciliation',
+  '/access/scopes',
+  '/app-content/app-text-and-labels',
   // A sub function whose own page is a sample, while its grant opens live pages (API_HIDDEN_PAGES).
   '/access/audit-log',
   // Their own sample pages (`sampleOnly`).
-  '/dokyu/add-service', '/tulong/add-program', '/access/roles/mayor', '/residents/resident/R-0001/review',
-  '/digital-id/issue', '/digital-id/card/x', '/digital-id/wallet/philsys', '/digital-id/scan/1',
+  '/dokyu/add-service',
+  '/tulong/add-program',
+  '/access/roles/mayor',
+  '/residents/resident/R-0001/review',
+  '/digital-id/issue',
+  '/digital-id/card/x',
+  '/digital-id/wallet/philsys',
+  '/digital-id/scan/1',
   // Balita posts open live pages (BL-10, BALITA-SPEC §4); the events preview and any record address with no live page are samples.
-  '/balita/events/x', '/sakuna/hotlines/x', '/tulong/payouts/x',
+  '/balita/events/x',
+  '/sakuna/hotlines/x',
+  '/tulong/payouts/x',
 ];
 const DEAD = /^\/(not-found|no-access)/;
 
@@ -40,14 +55,19 @@ describe('the sample-data notice', () => {
     sessionStorage.clear();
     api = fakeBackend();
     fakeResidents(api);
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
     return harnessFor();
   }
   async function harnessFor() {
     const harness = await RouterTestingHarness.create();
     const body = document.body;
-    const go = async (url: string) => { await harness.navigateByUrl(url); harness.detectChanges(); };
+    const go = async (url: string) => {
+      await harness.navigateByUrl(url);
+      harness.detectChanges();
+    };
     const notice = () => body.querySelector('main .sample-notice')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
     return { harness, body, go, notice };
   }
@@ -73,7 +93,11 @@ describe('the sample-data notice', () => {
     const text = body.querySelector('main')!.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('Services and programs');
     expect(text).not.toContain('Records');
-    expect(Array.from(body.querySelectorAll('main a[href]')).map((a) => a.getAttribute('href')!).filter((h) => !h.startsWith('/search'))).toEqual(['/dokyu/services-catalogue?q=Cedula']);
+    expect(
+      Array.from(body.querySelectorAll('main a[href]'))
+        .map((a) => a.getAttribute('href')!)
+        .filter((h) => !h.startsWith('/search')),
+    ).toEqual(['/dokyu/services-catalogue?q=Cedula']);
     await go('/search?q=payouts');
     expect(body.querySelector('main')!.textContent).toContain('Nothing matches');
   });
@@ -84,7 +108,10 @@ describe('the sample-data notice', () => {
     await go('/dashboard/overview');
     // The sidebar lists the open tab's pages: open each tab to see them all.
     const side: string[] = [];
-    const sideLinks = () => Array.from(body.querySelectorAll('nav.side a[href]')).map((a) => a.getAttribute('href')!).filter((h) => !side.includes(h));
+    const sideLinks = () =>
+      Array.from(body.querySelectorAll('nav.side a[href]'))
+        .map((a) => a.getAttribute('href')!)
+        .filter((h) => !side.includes(h));
     side.push(...sideLinks());
     const links = new Map<string, string>();
     for (let i = 0; i < side.length; i++) {
@@ -112,7 +139,10 @@ describe('the sample-data notice', () => {
   it('does not show on a page that reads the server', async () => {
     const { go, notice, body, harness } = await openApi();
     await go('/residents/resident-registry');
-    await until(() => body.textContent!.includes('Nicanor Sarmiento'), () => harness.detectChanges());
+    await until(
+      () => body.textContent!.includes('Nicanor Sarmiento'),
+      () => harness.detectChanges(),
+    );
     expect(body.textContent).toContain('Live data');
     expect(notice()).toBeNull();
     // FE-24: Advisories › Audiences reads and writes the server's communities.

@@ -15,18 +15,25 @@ import { until } from '../../../testing/until';
  */
 describe('DB-03: section overview routes and the sidebar (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
-  afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+    sessionStorage.clear();
+  });
 
   async function start(who: string) {
     sessionStorage.clear();
     api = fakeBackend();
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     return { harness, router: TestBed.inject(Router), body: document.body };
   }
   const side = (body: HTMLElement) => Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim());
-  const header = (body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLAnchorElement>('nav.side a.tab')).find((a) => a.textContent!.trim() === label);
+  const header = (body: HTMLElement, label: string) =>
+    Array.from(body.querySelectorAll<HTMLAnchorElement>('nav.side a.tab')).find((a) => a.textContent!.trim() === label);
 
   it('opens all five overviews for the Super Admin, titled "<Tab> overview" and marked Overview in the sidebar', async () => {
     const { harness, router, body } = await start('sa');
@@ -42,10 +49,12 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
       expect(!!exp, tab).toBe(true);
       if (exp) {
         expect(exp.getAttribute('aria-expanded')).toBe('false');
-        exp.click(); harness.detectChanges();
+        exp.click();
+        harness.detectChanges();
         expect(exp.getAttribute('aria-expanded')).toBe('true');
         expect(document.activeElement?.id).toBe('ov-export-h');
-        body.querySelector<HTMLButtonElement>('#ov-export button.btn:not(.primary)')!.click(); harness.detectChanges();
+        body.querySelector<HTMLButtonElement>('#ov-export button.btn:not(.primary)')!.click();
+        harness.detectChanges();
         expect(body.querySelector('#ov-export')).toBeNull();
         await until(() => document.activeElement === exp);
       }
@@ -97,7 +106,10 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     const { harness, router } = await start('sa');
     await harness.navigateByUrl('/sakuna/overview?from=2026-11-01&to=2026-11-03&type=sos');
     harness.detectChanges();
-    await until(() => api.calls.some((c) => c.path.endsWith('/staff/sakuna-analytics/incidents')), () => harness.detectChanges());
+    await until(
+      () => api.calls.some((c) => c.path.endsWith('/staff/sakuna-analytics/incidents')),
+      () => harness.detectChanges(),
+    );
     const call = api.calls.find((c) => c.path.endsWith('/staff/sakuna-analytics/incidents'))!;
     expect(call.search).toContain('from=2026-11-01');
     expect(call.search).toContain('to=2026-11-03');
@@ -115,13 +127,34 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
       const before = api.calls.length;
       await harness.navigateByUrl(url);
       harness.detectChanges();
-      await until(() => api.calls.slice(before).some((c) => c.path.endsWith(path)), () => harness.detectChanges(), 4000).catch(() => { throw new Error(url + ' made: ' + api.calls.slice(before).map((c) => c.path).join(', ')); });
-      return api.calls.slice(before).filter((c) => c.path.endsWith(path)).at(-1)!.search;
+      await until(
+        () => api.calls.slice(before).some((c) => c.path.endsWith(path)),
+        () => harness.detectChanges(),
+        4000,
+      ).catch(() => {
+        throw new Error(
+          url +
+            ' made: ' +
+            api.calls
+              .slice(before)
+              .map((c) => c.path)
+              .join(', '),
+        );
+      });
+      return api.calls
+        .slice(before)
+        .filter((c) => c.path.endsWith(path))
+        .at(-1)!.search;
     };
-    const rq = await call('/dokyu/request-queue?status=Waiting%20Requirements&barangay=Tawad&from=2026-11-04&to=2026-11-10', '/staff/requests');
+    const rq = await call(
+      '/dokyu/request-queue?status=Waiting%20Requirements&barangay=Tawad&from=2026-11-04&to=2026-11-10',
+      '/staff/requests',
+    );
     expect(rq).toContain('status=Waiting+Requirements');
     expect(rq).toContain('barangay=Tawad');
-    expect(document.body.textContent).toContain('Opened from an overview for 4 to 10 Nov 2026. This list has no date filter, so it shows every matching record.');
+    expect(document.body.textContent).toContain(
+      'Opened from an overview for 4 to 10 Nov 2026. This list has no date filter, so it shows every matching record.',
+    );
     // The fake backend has no /barangays, which the incident list needs for a barangay id: go back to all barangays.
     TestBed.inject(AccessService).scopeFilter.set('ALL');
     const ir = await call('/sakuna/incident-reports?from=2026-11-04&to=2026-11-10&type=sos', '/staff/incident-register');
@@ -145,8 +178,12 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     // Kim's boards: the dates are the banner's pill; the barangay is a pill filter in the row under it.
     expect(body.querySelector('.banner select[aria-label="Dates"]')).not.toBeNull();
     const select = body.querySelector<HTMLSelectElement>('form[role="search"] select[aria-label="Barangay"]')!;
-    select.value = 'Bacolod'; select.dispatchEvent(new Event('change'));
-    await until(() => TestBed.inject(Router).url.includes('barangay=Bacolod'), () => harness.detectChanges());
+    select.value = 'Bacolod';
+    select.dispatchEvent(new Event('change'));
+    await until(
+      () => TestBed.inject(Router).url.includes('barangay=Bacolod'),
+      () => harness.detectChanges(),
+    );
     expect(access.scopeFilter()).toBe('Tawad');
     access.scopeFilter.set('ALL');
   });
@@ -155,7 +192,9 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     const { harness, body } = await start('sa');
     await harness.navigateByUrl('/sakuna/overview?from=2026-02-31&to=2026-03-05');
     harness.detectChanges();
-    expect(body.textContent).toContain("The dates in this link can't be used, so the page shows Last 7 days. Choose a start and an end date.");
+    expect(body.textContent).toContain(
+      "The dates in this link can't be used, so the page shows Last 7 days. Choose a start and an end date.",
+    );
     await harness.navigateByUrl('/dokyu');
     harness.detectChanges();
     expect(body.querySelector('.crumbs')).toBeNull();
@@ -177,7 +216,15 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
 
   it('every older deep link still opens its own page', async () => {
     const { harness, router } = await start('sa');
-    for (const url of ['/dashboard/overview', '/tulong/applications', '/dokyu/request-queue', '/residents/verification-queue', '/payments/transactions', '/sakuna/incident-reports', '/sakuna/relief-and-logistics']) {
+    for (const url of [
+      '/dashboard/overview',
+      '/tulong/applications',
+      '/dokyu/request-queue',
+      '/residents/verification-queue',
+      '/payments/transactions',
+      '/sakuna/incident-reports',
+      '/sakuna/relief-and-logistics',
+    ]) {
       await harness.navigateByUrl(url);
       expect(router.url, url).toBe(url);
     }
@@ -186,7 +233,8 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
 
 describe('DB-03: local (sample-data) builds keep their navigation', () => {
   it('has no overview route there', async () => {
-    localStorage.clear(); sessionStorage.clear();
+    localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
     const harness = await RouterTestingHarness.create();
     TestBed.inject(AccessService).signIn('sa');

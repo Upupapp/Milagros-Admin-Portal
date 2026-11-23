@@ -1,6 +1,5 @@
 /** Provisional local-only S06-C protocol. No HTTP or accepted S06-A adapter. */
-export type CheckoutRootKind =
-  'checkout_draft_create' | 'checkout_draft_edit' | 'checkout_observe' | 'checkout';
+export type CheckoutRootKind = 'checkout_draft_create' | 'checkout_draft_edit' | 'checkout_observe' | 'checkout';
 export type CheckoutKind = CheckoutRootKind | 'checkout_fence';
 export const checkoutKinds: CheckoutKind[] = [
   'checkout_draft_create',
@@ -169,8 +168,7 @@ export class CheckoutFixture {
   private ledger = new Map<string, { digest: string | null; receipt: ExitReceipt }>();
   access() {
     if (!this.online) fail('OFFLINE_PRIVATE_WITHHELD');
-    if (!this.allowed || this.actor !== EXIT_ACTOR || this.viewAs)
-      fail('ACTUAL_SCOPE_OR_ACTION_DENIED');
+    if (!this.allowed || this.actor !== EXIT_ACTOR || this.viewAs) fail('ACTUAL_SCOPE_OR_ACTION_DENIED');
   }
   private newExecution() {
     this.access();
@@ -179,20 +177,14 @@ export class CheckoutFixture {
   }
   block(): string | null {
     if (this.scenario === 'recover_revoked') return 'CURRENT_RECOVER_PERMISSION_DENIED';
-    if (
-      this.clock < Date.parse('2026-10-17T00:00:00Z') ||
-      this.clock >= Date.parse('2026-10-17T01:00:00Z')
-    )
+    if (this.clock < Date.parse('2026-10-17T00:00:00Z') || this.clock >= Date.parse('2026-10-17T01:00:00Z'))
       return 'INDEPENDENT_EXIT_POLICY_UNAVAILABLE';
-    if (
-      ['exit_policy_missing', 'exit_policy_expired', 'exit_policy_revoked'].includes(this.scenario)
-    )
+    if (['exit_policy_missing', 'exit_policy_expired', 'exit_policy_revoked'].includes(this.scenario))
       return 'INDEPENDENT_EXIT_POLICY_UNAVAILABLE';
     if (this.scenario === 'mapping_unknown') return 'RECORDED_SOURCE_MAPPING_UNKNOWN';
     if (
       this.scenario === 'baseline_drift' ||
-      this.baselinePeople + this.journal.reduce((n, e) => n + e.delta, 0) !==
-        this.members.filter((m) => m.state === 'present').length
+      this.baselinePeople + this.journal.reduce((n, e) => n + e.delta, 0) !== this.members.filter((m) => m.state === 'present').length
     )
       return 'BASELINE_RECONCILIATION_REQUIRED';
     if (this.scenario === 'active_hold') return 'ACTIVE_TRANSFER_OR_RESERVATION_HOLD';
@@ -203,16 +195,12 @@ export class CheckoutFixture {
     this.access();
     const present = this.members.filter((m) => m.state === 'present');
     const warning: Partial<Record<ExitScenario, string>> = {
-      admission_expired:
-        'Admission qualification expired. This alone does not block recording exit.',
+      admission_expired: 'Admission qualification expired. This alone does not block recording exit.',
       admission_revoked: 'Admission qualification revoked. Independent exit policy still applies.',
       room_archived: 'The source room is archived. Its recorded room placement can still be found.',
-      capacity_zero:
-        'Source capacity reduced to zero. Remaining occupants may still exceed the limit.',
-      support_unknown:
-        'Support availability unknown. Exit does not require positive admission support.',
-      needs_missing:
-        'Needs snapshot missing (revision 0 / unknown). No absence of needs is inferred.',
+      capacity_zero: 'Source capacity reduced to zero. Remaining occupants may still exceed the limit.',
+      support_unknown: 'Support availability unknown. Exit does not require positive admission support.',
+      needs_missing: 'Needs snapshot missing (revision 0 / unknown). No absence of needs is inferred.',
     };
     return exitCopy({
       exitPolicy: {
@@ -222,9 +210,7 @@ export class CheckoutFixture {
         expires: Date.parse('2026-10-17T01:00:00Z'),
         grantedActor: EXIT_ACTOR,
         available:
-          !['exit_policy_missing', 'exit_policy_expired', 'exit_policy_revoked'].includes(
-            this.scenario,
-          ) &&
+          !['exit_policy_missing', 'exit_policy_expired', 'exit_policy_revoked'].includes(this.scenario) &&
           this.clock >= Date.parse('2026-10-17T00:00:00Z') &&
           this.clock < Date.parse('2026-10-17T01:00:00Z'),
       },
@@ -268,8 +254,7 @@ export class CheckoutFixture {
   configure(s: ExitScenario) {
     // Admission warnings do not change exit trust. Revoke/missing/expiry/restore do,
     // even when the final designation matches the initially observed policy.
-    const trust = (value: ExitScenario) =>
-      value.startsWith('exit_policy_') ? value : 'current_exit_policy';
+    const trust = (value: ExitScenario) => (value.startsWith('exit_policy_') ? value : 'current_exit_policy');
     if (trust(s) !== trust(this.scenario)) {
       this.policyRevision++;
       if (this.draft) this.draft.observation = null;
@@ -291,45 +276,28 @@ export class CheckoutFixture {
     if (api !== this.api || actor !== this.actor) return null;
     const row = this.ledger.get(ref.uuid);
     if (!row) return null;
-    if (
-      row.receipt.actor !== actor ||
-      row.receipt.kind !== ref.kind ||
-      row.receipt.aggregate !== EXIT_AGGREGATE
-    )
-      return null;
+    if (row.receipt.actor !== actor || row.receipt.kind !== ref.kind || row.receipt.aggregate !== EXIT_AGGREGATE) return null;
     return exitCopy(row.receipt);
   }
   private validateSelection(s: ExitSelection) {
-    if (
-      !s ||
-      !Array.isArray(s.members) ||
-      s.members.length < 1 ||
-      s.members.length > 31 ||
-      new Set(s.members).size !== s.members.length
-    )
+    if (!s || !Array.isArray(s.members) || s.members.length < 1 || s.members.length > 31 || new Set(s.members).size !== s.members.length)
       fail('SELECT_1_TO_31_UNIQUE_MEMBERS');
     if (!EXIT_ROOMS.some((r) => r.id === s.room)) fail('RECORDED_ROOM_REQUIRED');
     for (const id of s.members) {
       const m = this.members.find((m) => m.id === id);
-      if (!m || m.family !== EXIT_FAMILY || m.state !== 'present' || m.room !== s.room)
-        fail('EXACT_PRESENT_FAMILY_ROOM_REQUIRED');
+      if (!m || m.family !== EXIT_FAMILY || m.state !== 'present' || m.room !== s.room) fail('EXACT_PRESENT_FAMILY_ROOM_REQUIRED');
     }
     for (const [status, text] of [
       [s.destinationStatus, s.destination],
       [s.followUpStatus, s.followUp],
     ]) {
-      if (
-        !['stated', 'unknown', 'refused'].includes(status) ||
-        !text.trim() ||
-        text.trim().length > 2000
-      )
+      if (!['stated', 'unknown', 'refused'].includes(status) || !text.trim() || text.trim().length > 2000)
         fail('EXPLICIT_DETAIL_OR_UNKNOWN_REFUSED_REASON_REQUIRED');
     }
   }
   apply(c: ExitCommand): ExitReceipt {
     this.access();
-    if (c.actor !== this.actor || c.aggregate !== EXIT_AGGREGATE || !checkoutKinds.includes(c.kind))
-      fail('OWN_TYPED_COMMAND_REQUIRED');
+    if (c.actor !== this.actor || c.aggregate !== EXIT_AGGREGATE || !checkoutKinds.includes(c.kind)) fail('OWN_TYPED_COMMAND_REQUIRED');
     const digest = JSON.stringify(c);
     const old = this.ledger.get(c.uuid);
     if (old) {
@@ -339,11 +307,9 @@ export class CheckoutFixture {
     }
     if (c.kind === 'checkout_fence') {
       if (this.scenario === 'recover_revoked') fail('CURRENT_RECOVER_PERMISSION_DENIED');
-      if (!c.target || c.target.uuid === c.uuid || !checkoutKinds.includes(c.target.kind))
-        fail('EXACT_TYPED_TARGET_REQUIRED');
+      if (!c.target || c.target.uuid === c.uuid || !checkoutKinds.includes(c.target.kind)) fail('EXACT_TYPED_TARGET_REQUIRED');
       const target = this.ledger.get(c.target.uuid);
-      if (target && (target.receipt.actor !== c.actor || target.receipt.kind !== c.target.kind))
-        fail('TARGET_SCOPE_CONFLICT');
+      if (target && (target.receipt.actor !== c.actor || target.receipt.kind !== c.target.kind)) fail('TARGET_SCOPE_CONFLICT');
       if (!target)
         this.ledger.set(c.target.uuid, {
           digest: null,
@@ -351,28 +317,21 @@ export class CheckoutFixture {
         });
     } else {
       this.newExecution();
-      if (
-        c.expectedAggregate !== this.aggregateVersion ||
-        c.expectedCounter !== this.counterVersion
-      )
+      if (c.expectedAggregate !== this.aggregateVersion || c.expectedCounter !== this.counterVersion)
         fail('CURRENT_AGGREGATE_COUNTER_VERSION_REQUIRED');
       if (c.kind === 'checkout_draft_create' || c.kind === 'checkout_draft_edit') {
         if (!c.selection) fail('EXPLICIT_SELECTION_REQUIRED');
         this.validateSelection(c.selection);
         if (
           c.kind === 'checkout_draft_edit' &&
-          (!this.draft ||
-            this.draft.id !== c.draftId ||
-            this.draft.version !== c.expectedDraft ||
-            this.draft.consumed)
+          (!this.draft || this.draft.id !== c.draftId || this.draft.version !== c.expectedDraft || this.draft.consumed)
         )
           fail('OWN_CURRENT_UNCONSUMED_DRAFT_REQUIRED');
         this.draft = {
           ...exitCopy(c.selection),
           id: c.kind === 'checkout_draft_create' ? crypto.randomUUID() : this.draft!.id,
           version: c.kind === 'checkout_draft_create' ? 1 : this.draft!.version + 1,
-          selectionRevision:
-            c.kind === 'checkout_draft_create' ? 1 : this.draft!.selectionRevision + 1,
+          selectionRevision: c.kind === 'checkout_draft_create' ? 1 : this.draft!.selectionRevision + 1,
           aggregateVersion: this.aggregateVersion,
           counterVersion: this.counterVersion,
           needsRevision: this.needsRevision,
@@ -407,9 +366,7 @@ export class CheckoutFixture {
           d.version++;
         } else if (c.kind === 'checkout') {
           if (!this.observationCurrent()) fail('FRESH_OWN_DEPARTURE_OBSERVATION_REQUIRED');
-          this.members = this.members.map((m) =>
-            d.members.includes(m.id) ? { ...m, state: 'departed', room: null } : m,
-          );
+          this.members = this.members.map((m) => (d.members.includes(m.id) ? { ...m, state: 'departed', room: null } : m));
           this.journal.push({ uuid: c.uuid, room: d.room, delta: -d.members.length });
           this.aggregateVersion++;
           this.counterVersion++;

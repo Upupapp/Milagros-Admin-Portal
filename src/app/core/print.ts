@@ -47,17 +47,21 @@ export function buildSheet(doc: Document, s: PrintSheet, at = new Date()): HTMLE
   root.append(head);
 
   const table = el('table', 'ps-table');
-  const thead = el('thead'), hr = el('tr');
+  const thead = el('thead'),
+    hr = el('tr');
   for (const h of s.heads) hr.append(el('th', '', h));
   thead.append(hr);
   // A table footer repeats at the foot of every printed page, so each loose page says when and by whom it was printed.
-  const tfoot = el('tfoot'), fr = el('tr'), fc = el('td', s.confidential ? 'ps-foot conf' : 'ps-foot', printedLine(s.by, s.confidential, at));
+  const tfoot = el('tfoot'),
+    fr = el('tr'),
+    fc = el('td', s.confidential ? 'ps-foot conf' : 'ps-foot', printedLine(s.by, s.confidential, at));
   fc.colSpan = Math.max(1, s.heads.length);
   fr.append(fc);
   tfoot.append(fr);
   const tbody = el('tbody');
   if (!s.rows.length) {
-    const r = el('tr'), c = el('td', 'ps-empty', s.empty);
+    const r = el('tr'),
+      c = el('td', 'ps-empty', s.empty);
     c.colSpan = Math.max(1, s.heads.length);
     r.append(c);
     tbody.append(r);

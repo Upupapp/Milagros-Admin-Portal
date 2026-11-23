@@ -77,8 +77,14 @@ export class ImportsPage {
   protected readonly kindParam = computed(() => this.query().get('kind'));
   /** `?event=`: the disaster an evacuee list is for (after Start a disaster record on the Disasters page). */
   protected readonly eventParam = computed(() => this.query().get('event'));
-  protected readonly kind = signal<ImportKind>(this.area.kinds.includes(this.route.snapshot.queryParamMap.get('kind') as ImportKind) ? (this.route.snapshot.queryParamMap.get('kind') as ImportKind) : this.area.kinds[0]);
-  protected readonly title = computed(() => (this.view() === 'new' ? 'New import' : this.view() === 'summary' ? 'Import summary' : this.area.title));
+  protected readonly kind = signal<ImportKind>(
+    this.area.kinds.includes(this.route.snapshot.queryParamMap.get('kind') as ImportKind)
+      ? (this.route.snapshot.queryParamMap.get('kind') as ImportKind)
+      : this.area.kinds[0],
+  );
+  protected readonly title = computed(() =>
+    this.view() === 'new' ? 'New import' : this.view() === 'summary' ? 'Import summary' : this.area.title,
+  );
   protected readonly backOpens = computed(() => this.area.back.opens(this.access.current()));
   protected readonly when = dateTime;
   protected readonly counts = countsText;
@@ -90,7 +96,10 @@ export class ImportsPage {
   });
 
   constructor() {
-    effect(() => { this.kind(); if (this.view() === 'list') untracked(() => void this.list.reload()); });
+    effect(() => {
+      this.kind();
+      if (this.view() === 'list') untracked(() => void this.list.reload());
+    });
   }
 
   protected again(kind: string) {

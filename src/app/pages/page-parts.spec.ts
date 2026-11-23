@@ -29,8 +29,14 @@ describe('PageParts', () => {
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     const steps = () => Array.from(el.querySelectorAll<HTMLAnchorElement>('nav.steps a')).map((a) => a.textContent!.trim());
-    const shown = () => Array.from(el.querySelectorAll<HTMLElement>('.card')).filter((c) => c.style.display !== 'none').map((c) => c.querySelector('h2')!.textContent);
-    await until(() => steps().length > 0, () => f.detectChanges());
+    const shown = () =>
+      Array.from(el.querySelectorAll<HTMLElement>('.card'))
+        .filter((c) => c.style.display !== 'none')
+        .map((c) => c.querySelector('h2')!.textContent);
+    await until(
+      () => steps().length > 0,
+      () => f.detectChanges(),
+    );
     return { f, el, steps, shown };
   };
 
@@ -49,19 +55,28 @@ describe('PageParts', () => {
     expect(el.querySelector('.pager')!.textContent).toContain('Step 2 of 3');
   });
 
-  it('opens on the page\'s main step, and an alert in a hidden step brings it forward', async () => {
+  it("opens on the page's main step, and an alert in a hidden step brings it forward", async () => {
     const { f, shown } = await setup('Validate');
-    await until(() => shown()[0] === 'Validate', () => f.detectChanges());
+    await until(
+      () => shown()[0] === 'Validate',
+      () => f.detectChanges(),
+    );
     f.componentInstance.problem.set(true);
     f.detectChanges();
-    await until(() => shown()[0] === 'History', () => f.detectChanges());
+    await until(
+      () => shown()[0] === 'History',
+      () => f.detectChanges(),
+    );
   });
 
   it('follows a step that goes away', async () => {
     const { f, el, steps } = await setup();
     f.componentInstance.third.set(false);
     f.detectChanges();
-    await until(() => steps().length === 2, () => f.detectChanges());
+    await until(
+      () => steps().length === 2,
+      () => f.detectChanges(),
+    );
     expect(el.querySelector('nav.steps')).not.toBeNull();
   });
 });

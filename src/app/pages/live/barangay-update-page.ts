@@ -3,7 +3,15 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiError } from '../../core/api-client';
-import { BarangayUpdateDetail, BarangayUpdatesApi, PROOF_LABELS, SUPPORTING_LABELS, kindLabel, subjectOf, updateProblem } from '../../core/barangay-updates-api';
+import {
+  BarangayUpdateDetail,
+  BarangayUpdatesApi,
+  PROOF_LABELS,
+  SUPPORTING_LABELS,
+  kindLabel,
+  subjectOf,
+  updateProblem,
+} from '../../core/barangay-updates-api';
 import { fileSize } from '../../core/files-api';
 import { manilaDate, statusTone } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
@@ -142,10 +150,14 @@ export class LiveBarangayUpdatePage {
     const x = this.u();
     if (!x) return '';
     switch (x.kind) {
-      case 'died': return subjectOf(x) + ' will be marked as deceased. Nothing is deleted.';
-      case 'moved_out': return subjectOf(x) + ' will be marked as moved out' + (x.moved_to ? ' to ' + x.moved_to : '') + '. Nothing is deleted.';
-      case 'born': return subjectOf(x) + ' will be added to the ' + (x.subject.family?.family_name ?? 'chosen') + ' family.';
-      default: return 'The arrival will be recorded. The family then registers through the usual resident registration.';
+      case 'died':
+        return subjectOf(x) + ' will be marked as deceased. Nothing is deleted.';
+      case 'moved_out':
+        return subjectOf(x) + ' will be marked as moved out' + (x.moved_to ? ' to ' + x.moved_to : '') + '. Nothing is deleted.';
+      case 'born':
+        return subjectOf(x) + ' will be added to the ' + (x.subject.family?.family_name ?? 'chosen') + ' family.';
+      default:
+        return 'The arrival will be recorded. The family then registers through the usual resident registration.';
     }
   });
 
@@ -155,7 +167,11 @@ export class LiveBarangayUpdatePage {
     this.busy.set(true);
     this.failed.set('');
     try {
-      const r = await this.api.decide(x.id, { expected_version: x.version, decision, ...(decision === 'reject' ? { reason: this.reason().trim() } : {}) });
+      const r = await this.api.decide(x.id, {
+        expected_version: x.version,
+        decision,
+        ...(decision === 'reject' ? { reason: this.reason().trim() } : {}),
+      });
       this.asking.set(null);
       this.reason.set('');
       this.notice.set(decision === 'approve' ? 'Approved. ' + (r.effect ?? '') : 'Rejected. Nothing in the registry changed.');

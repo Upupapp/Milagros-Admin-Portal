@@ -1,62 +1,546 @@
-import {ReliefPhysicalModel,physicalBasisChanges} from './relief-physical-model';
-import type {ReliefPhysicalApi,PhysicalFields} from './relief-physical-api';
-import {PHYSICAL_CONTRACT} from './relief-physical-api';
-import {assessmentBodyHash} from './relief-intake-assessment';
-import {reliefBPendingKey} from './relief-b-pending';
-import {ApiError} from './api-client';
-import {physicalClone as clone,physicalFixture,physicalFixtureActor as actor,physicalId as id,physicalStockFixture} from './relief-physical-fixtures';
+import { ReliefPhysicalModel, physicalBasisChanges } from './relief-physical-model';
+import type { ReliefPhysicalApi, PhysicalFields } from './relief-physical-api';
+import { PHYSICAL_CONTRACT } from './relief-physical-api';
+import { assessmentBodyHash } from './relief-intake-assessment';
+import { reliefBPendingKey } from './relief-b-pending';
+import { ApiError } from './api-client';
+import {
+  physicalClone as clone,
+  physicalFixture,
+  physicalFixtureActor as actor,
+  physicalId as id,
+  physicalStockFixture,
+} from './relief-physical-fixtures';
 import type * as T from './relief-physical-extension';
 
-function fields(c=physicalFixture(),stock=physicalStockFixture(c)):PhysicalFields<'reserve'>{const r=stock.items[0];return{expected_intake_version:c.intake.version,expected_operation_version:c.operation.version,expected_claim_id:c.current_claim.id,expected_claim_version:c.current_claim.version,expected_physical_version:c.physical.version,expected_decision_id:c.approved.decision.id,expected_decision_version:c.approved.decision.version,expected_binding:c.binding,lot_id:r.lot_id,expected_lot_version:r.lot_version,warehouse_id:r.warehouse.id,expected_warehouse_version:r.warehouse.version,expected_item_version:c.approved.unit.item_version,unit:clone(c.approved.unit),quantity:c.approved.quantity,selection_binding:r.selection_binding,source:'SYNTHETIC private reservation source'};}
-async function reserveOutcome(c:T.B2Context,b:T.B2Reserve):Promise<T.B2Outcome>{const current=clone(c),stock=physicalStockFixture(c).items[0],before={on_hand:'5.000',reserved:'0.000',quarantined:'0.000',available:'5.000'},after={on_hand:'5.000',reserved:'1.000',quarantined:'0.000',available:'4.000'};
- current.intake.stage='reserved';current.intake.version++;current.operation.version++;current.current_claim.version++;current.current_claim.state='reserved';current.physical={id:id(40),version:1};current.binding+=' reserved';current.capabilities.reserve.allowed=false;current.capabilities.release.allowed=true;
- current.reservation={id:id(41),version:1,claim_id:c.current_claim.id,lot:{lot_id:b.lot_id,lot_version:b.expected_lot_version+1,lot_label:stock.lot_label,warehouse:clone(stock.warehouse),item_id:c.approved.item_id,unit:clone(b.unit),expiry_kind:'not_applicable',expires_on:null,opening:'declared',balance:clone(after)},quantity:b.quantity,state:'active',created_at:c.server_time,expires_at:null,due:false,closed_at:null,close_reason:null,created_source:b.source,created_by:clone(c.actor),closure:null};
- return{original:{namespace:PHYSICAL_CONTRACT,kind:'reserve',client_uuid:b.client_uuid,attempt_id:b.attempt_id,actor_user_id:c.actor.user_id,acting_person_id:c.actor.person_id,intake_id:c.intake.id,claim_id:c.current_claim.id,decision_id:c.approved.decision.id,before_intake_version:c.intake.version,intake_version:current.intake.version,before_operation_version:c.operation.version,operation_version:current.operation.version,before_claim_version:c.current_claim.version,claim_version:current.current_claim.version,before_physical_version:0,physical_version:1,reservation:clone(current.reservation),release:null,delivery:null,receipt:null,variance:null,cancellation:null,stock_effect:{movement_id:id(50),lot_id:b.lot_id,lot_before_version:b.expected_lot_version,lot_after_version:b.expected_lot_version+1,before,after,unit:clone(b.unit)},recorded_at:c.server_time,request_hash:await assessmentBodyHash(b)},current};
+function fields(c = physicalFixture(), stock = physicalStockFixture(c)): PhysicalFields<'reserve'> {
+  const r = stock.items[0];
+  return {
+    expected_intake_version: c.intake.version,
+    expected_operation_version: c.operation.version,
+    expected_claim_id: c.current_claim.id,
+    expected_claim_version: c.current_claim.version,
+    expected_physical_version: c.physical.version,
+    expected_decision_id: c.approved.decision.id,
+    expected_decision_version: c.approved.decision.version,
+    expected_binding: c.binding,
+    lot_id: r.lot_id,
+    expected_lot_version: r.lot_version,
+    warehouse_id: r.warehouse.id,
+    expected_warehouse_version: r.warehouse.version,
+    expected_item_version: c.approved.unit.item_version,
+    unit: clone(c.approved.unit),
+    quantity: c.approved.quantity,
+    selection_binding: r.selection_binding,
+    source: 'SYNTHETIC private reservation source',
+  };
 }
-function fixture(c=physicalFixture()){
- const rows=new Map<string,string>(),store={getItem:(k:string)=>rows.get(k)??null,setItem:(k:string,v:string)=>{rows.set(k,v);},removeItem:(k:string)=>{rows.delete(k);}};
- const api={actor:vi.fn<ReliefPhysicalApi['actor']>(async()=>({contract:'S07-ASSESSMENT-1',actor:clone(c.actor),assignments:c.applicable_assignment?[clone(c.applicable_assignment)]:[],capabilities:{view_queue:{allowed:true,reasons:[]},start_assessment:{allowed:false,reasons:[]}},server_time:c.server_time})),context:vi.fn<ReliefPhysicalApi['context']>(async()=>clone(c)),stock:vi.fn<ReliefPhysicalApi['stock']>(async()=>physicalStockFixture(c)),history:vi.fn<ReliefPhysicalApi['history']>(),command:vi.fn<ReliefPhysicalApi['command']>(),original:vi.fn<ReliefPhysicalApi['original']>()};
- return{rows,store,api,m:new ReliefPhysicalModel(api,store,'physical-test')};
+async function reserveOutcome(c: T.B2Context, b: T.B2Reserve): Promise<T.B2Outcome> {
+  const current = clone(c),
+    stock = physicalStockFixture(c).items[0],
+    before = { on_hand: '5.000', reserved: '0.000', quarantined: '0.000', available: '5.000' },
+    after = { on_hand: '5.000', reserved: '1.000', quarantined: '0.000', available: '4.000' };
+  current.intake.stage = 'reserved';
+  current.intake.version++;
+  current.operation.version++;
+  current.current_claim.version++;
+  current.current_claim.state = 'reserved';
+  current.physical = { id: id(40), version: 1 };
+  current.binding += ' reserved';
+  current.capabilities.reserve.allowed = false;
+  current.capabilities.release.allowed = true;
+  current.reservation = {
+    id: id(41),
+    version: 1,
+    claim_id: c.current_claim.id,
+    lot: {
+      lot_id: b.lot_id,
+      lot_version: b.expected_lot_version + 1,
+      lot_label: stock.lot_label,
+      warehouse: clone(stock.warehouse),
+      item_id: c.approved.item_id,
+      unit: clone(b.unit),
+      expiry_kind: 'not_applicable',
+      expires_on: null,
+      opening: 'declared',
+      balance: clone(after),
+    },
+    quantity: b.quantity,
+    state: 'active',
+    created_at: c.server_time,
+    expires_at: null,
+    due: false,
+    closed_at: null,
+    close_reason: null,
+    created_source: b.source,
+    created_by: clone(c.actor),
+    closure: null,
+  };
+  return {
+    original: {
+      namespace: PHYSICAL_CONTRACT,
+      kind: 'reserve',
+      client_uuid: b.client_uuid,
+      attempt_id: b.attempt_id,
+      actor_user_id: c.actor.user_id,
+      acting_person_id: c.actor.person_id,
+      intake_id: c.intake.id,
+      claim_id: c.current_claim.id,
+      decision_id: c.approved.decision.id,
+      before_intake_version: c.intake.version,
+      intake_version: current.intake.version,
+      before_operation_version: c.operation.version,
+      operation_version: current.operation.version,
+      before_claim_version: c.current_claim.version,
+      claim_version: current.current_claim.version,
+      before_physical_version: 0,
+      physical_version: 1,
+      reservation: clone(current.reservation),
+      release: null,
+      delivery: null,
+      receipt: null,
+      variance: null,
+      cancellation: null,
+      stock_effect: {
+        movement_id: id(50),
+        lot_id: b.lot_id,
+        lot_before_version: b.expected_lot_version,
+        lot_after_version: b.expected_lot_version + 1,
+        before,
+        after,
+        unit: clone(b.unit),
+      },
+      recorded_at: c.server_time,
+      request_hash: await assessmentBodyHash(b),
+    },
+    current,
+  };
 }
-describe('normal physical transport and recovery boundaries',()=>{
- it('fingerprints an uncertain QR-assisted release without persisting its raw reference or retrying',async()=>{
-  const c=physicalFixture('reserved'),f=fixture(c),reference='MLG-RD1.00000000-0000-4000-8000-000000000099';
-  const b:PhysicalFields<'release'>={expected_intake_version:c.intake.version,expected_operation_version:c.operation.version,expected_claim_id:c.current_claim.id,expected_claim_version:c.current_claim.version,expected_physical_version:c.physical.version,expected_decision_id:c.approved.decision.id,expected_decision_version:c.approved.decision.version,expected_binding:c.binding,expected_reservation:{id:c.reservation!.id,version:c.reservation!.version},expected_lot_version:c.reservation!.lot.lot_version,unit:c.approved.unit,quantity:c.reservation!.quantity,physical_confirmed:true,occurred_at:new Date(Date.now()-1000).toISOString(),source:'Synthetic observed handover',distribution_reference:{reference,reference_version:1}};
-  f.api.command.mockRejectedValue(new ApiError(409,'RELIEF_QR_REVOKED','private server detail'));await f.m.initialize(actor.person_id,c.intake.id);await f.m.command('release',b);
-  expect(f.api.command).toHaveBeenCalledTimes(1);expect((f.api.command.mock.calls[0][2] as PhysicalFields<'release'>).distribution_reference).toEqual(b.distribution_reference);expect(f.m.pending()).not.toBeNull();expect([...f.rows.values()].join('')).not.toContain(reference);expect(f.m.error()).toContain('revoked');expect(f.m.error()).not.toContain('RELIEF_QR_');await f.m.command('release',b);expect(f.api.command).toHaveBeenCalledTimes(1);
- });
- it('keeps recovery pending when a fresh current snapshot disagrees with its original event',async()=>{const c=physicalFixture(),f=fixture(c);f.api.command.mockImplementation(async(_,kind,b)=>{expect(kind).toBe('reserve');const result=await reserveOutcome(c,b as T.B2Reserve);result.current.reservation!.created_source='SYNTHETIC conflicting current evidence';return result;});await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();expect(await f.m.command('reserve',fields(c))).toBe(false);expect(f.m.pending()).not.toBeNull();expect(f.m.context()?.intake.stage).toBe('approved');expect(f.api.command).toHaveBeenCalledTimes(1);});
- it('reserves only the complete reviewed quantity and verifies the real stock movement without changing the approval snapshot',async()=>{const c=physicalFixture(),{m,api}=fixture(c);api.command.mockImplementation(async(_,kind,b)=>{expect(kind).toBe('reserve');return reserveOutcome(c,b as T.B2Reserve);});await m.initialize(actor.person_id,c.intake.id);await m.loadStock();expect(await m.command('reserve',fields(c))).toBe(true);expect(m.context()?.current_claim.state).toBe('reserved');expect(m.context()?.manual_decision.claim?.state).toBe('approved');expect(m.context()?.current_claim.recorded_at).toBe(c.current_claim.recorded_at);expect(m.original()?.stock_effect?.after.reserved).toBe('1.000');expect(m.pending()).toBeNull();expect(c.current_claim.state).toBe('approved');expect(api.command).toHaveBeenCalledTimes(1);});
- it('rejects insufficient, unknown or stale stock before any POST',async()=>{for(const available of [null,'0.999']){const c=physicalFixture(),f=fixture(c),p=physicalStockFixture(c);p.items[0].recorded_available=available;f.api.stock.mockResolvedValue(p);await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();expect(await f.m.command('reserve',fields(c,p))).toBe(false);expect(f.api.command).not.toHaveBeenCalled();}const c=physicalFixture(),f=fixture(c);await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();const b=fields(c);b.expected_claim_version++;expect(await f.m.command('reserve',b)).toBe(false);expect(f.api.command).not.toHaveBeenCalled();});
- it('retains only references/fingerprint after an uncertain POST and recovers the exact original after later release on reload',async()=>{const c=physicalFixture(),f=fixture(c);let saved:T.B2Outcome;f.api.command.mockImplementation(async(_,kind,b)=>{expect(kind).toBe('reserve');saved=await reserveOutcome(c,b as T.B2Reserve);throw new ApiError(502,'UNCONFIRMED','Response unconfirmed');});await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();expect(await f.m.command('reserve',fields(c))).toBe(false);const raw=[...f.rows.values()].join('');expect(raw).not.toContain('private reservation source');expect(raw).not.toContain('SYNTHETIC family');expect(raw).toContain('request_hash');const later=physicalFixture('released');f.api.context.mockResolvedValue(later);f.api.original.mockResolvedValue({original:saved!.original,current:later});const reload=new ReliefPhysicalModel(f.api,f.store,'physical-test');await reload.initialize(actor.person_id,c.intake.id);await reload.recover();expect(reload.pending()).toBeNull();expect(reload.context()?.intake.stage).toBe('released');expect(reload.original()?.reservation?.lot.lot_version).toBe(3);expect(reload.context()?.reservation?.lot.lot_version).toBe(4);expect(f.api.command).toHaveBeenCalledTimes(1);});
- it('never treats unknown GET, denial or a mismatched receipt hash as non-commit proof',async()=>{const c=physicalFixture(),f=fixture(c);f.api.command.mockImplementation(async(_,kind,b)=>{expect(kind).toBe('reserve');const result=await reserveOutcome(c,b as T.B2Reserve);result.original.request_hash='f'.repeat(64);return result;});await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();expect(await f.m.command('reserve',fields(c))).toBe(false);expect(f.m.pending()).not.toBeNull();f.api.original.mockRejectedValue(new ApiError(404,'PHYSICAL_COMMAND_UNRESOLVED','Unknown original'));await f.m.recover();expect(f.m.pending()).not.toBeNull();f.api.original.mockRejectedValue(new ApiError(403,'DENIED','Denied'));await f.m.recover();expect(f.m.context()).toBeNull();expect(f.m.options()).toBeNull();expect(f.m.pending()).not.toBeNull();expect(f.api.command).toHaveBeenCalledTimes(1);});
- it('clears a rejected invocation only on the exact first-dispatch actor/target/body proof',async()=>{const c=physicalFixture(),f=fixture(c);f.api.command.mockImplementation(async(_,kind,b)=>{throw new ApiError(422,'REJECTED','Definite rejected invocation',{rejection:{namespace:PHYSICAL_CONTRACT,kind,client_uuid:b.client_uuid,attempt_id:b.attempt_id,actor_user_id:actor.user_id,acting_person_id:actor.person_id,target:{intake_id:c.intake.id,claim_id:c.current_claim.id},request_hash:await assessmentBodyHash(b),invocation:'rejected_no_commit',original_uuid:'not_resolved_by_this_proof',first_dispatch_only:true}});});await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();expect(await f.m.command('reserve',fields(c))).toBe(false);expect(f.m.pending()).toBeNull();expect(f.rows.size).toBe(0);expect(f.m.context()?.current_claim.state).toBe('approved');});
- it('keeps pending identity on a forged actor rejection proof',async()=>{const c=physicalFixture(),f=fixture(c);f.api.command.mockImplementation(async(_,kind,b)=>{throw new ApiError(422,'REJECTED','Unverified rejection',{rejection:{namespace:PHYSICAL_CONTRACT,kind,client_uuid:b.client_uuid,attempt_id:b.attempt_id,actor_user_id:id(99),acting_person_id:actor.person_id,target:{intake_id:c.intake.id,claim_id:c.current_claim.id},request_hash:await assessmentBodyHash(b),invocation:'rejected_no_commit',original_uuid:'not_resolved_by_this_proof',first_dispatch_only:true}});});await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();await f.m.command('reserve',fields(c));expect(f.m.pending()).not.toBeNull();expect(f.rows.size).toBe(1);});
- it('does not merge pages from changed inventory generations',async()=>{const c=physicalFixture(),f=fixture(c),first=physicalStockFixture(c),second=physicalStockFixture(c);first.next_cursor='SYNTHETIC scoped cursor';second.binding+=' changed';second.items[0].lot_id=id(70);f.api.stock.mockResolvedValueOnce(first).mockResolvedValueOnce(second);await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();await f.m.loadStock(true);expect(f.m.conflict()).toBe(true);expect(f.m.options()?.items).toHaveLength(1);expect(f.m.options()?.binding).toBe(first.binding);expect(f.api.command).not.toHaveBeenCalled();});
- it('blocks physical actions behind the same request unconfirmed manual decision',async()=>{const c=physicalFixture(),f=fixture(c);f.rows.set(reliefBPendingKey('decision','physical-test',actor),JSON.stringify({namespace:'S07-RELIEF-DECISION-1',environment:'physical-test',actor,kind:'approve',intake_id:c.intake.id,uuid:id(80),attempt_id:id(81)}));await f.m.initialize(actor.person_id,c.intake.id);expect(f.m.blockingEarlier()).toBe(true);expect(await f.m.command('reserve',fields(c))).toBe(false);expect(f.api.command).not.toHaveBeenCalled();});
+function fixture(c = physicalFixture()) {
+  const rows = new Map<string, string>(),
+    store = {
+      getItem: (k: string) => rows.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        rows.set(k, v);
+      },
+      removeItem: (k: string) => {
+        rows.delete(k);
+      },
+    };
+  const api = {
+    actor: vi.fn<ReliefPhysicalApi['actor']>(async () => ({
+      contract: 'S07-ASSESSMENT-1',
+      actor: clone(c.actor),
+      assignments: c.applicable_assignment ? [clone(c.applicable_assignment)] : [],
+      capabilities: { view_queue: { allowed: true, reasons: [] }, start_assessment: { allowed: false, reasons: [] } },
+      server_time: c.server_time,
+    })),
+    context: vi.fn<ReliefPhysicalApi['context']>(async () => clone(c)),
+    stock: vi.fn<ReliefPhysicalApi['stock']>(async () => physicalStockFixture(c)),
+    history: vi.fn<ReliefPhysicalApi['history']>(),
+    command: vi.fn<ReliefPhysicalApi['command']>(),
+    original: vi.fn<ReliefPhysicalApi['original']>(),
+  };
+  return { rows, store, api, m: new ReliefPhysicalModel(api, store, 'physical-test') };
+}
+describe('normal physical transport and recovery boundaries', () => {
+  it('fingerprints an uncertain QR-assisted release without persisting its raw reference or retrying', async () => {
+    const c = physicalFixture('reserved'),
+      f = fixture(c),
+      reference = 'MLG-RD1.00000000-0000-4000-8000-000000000099';
+    const b: PhysicalFields<'release'> = {
+      expected_intake_version: c.intake.version,
+      expected_operation_version: c.operation.version,
+      expected_claim_id: c.current_claim.id,
+      expected_claim_version: c.current_claim.version,
+      expected_physical_version: c.physical.version,
+      expected_decision_id: c.approved.decision.id,
+      expected_decision_version: c.approved.decision.version,
+      expected_binding: c.binding,
+      expected_reservation: { id: c.reservation!.id, version: c.reservation!.version },
+      expected_lot_version: c.reservation!.lot.lot_version,
+      unit: c.approved.unit,
+      quantity: c.reservation!.quantity,
+      physical_confirmed: true,
+      occurred_at: new Date(Date.now() - 1000).toISOString(),
+      source: 'Synthetic observed handover',
+      distribution_reference: { reference, reference_version: 1 },
+    };
+    f.api.command.mockRejectedValue(new ApiError(409, 'RELIEF_QR_REVOKED', 'private server detail'));
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.command('release', b);
+    expect(f.api.command).toHaveBeenCalledTimes(1);
+    expect((f.api.command.mock.calls[0][2] as PhysicalFields<'release'>).distribution_reference).toEqual(b.distribution_reference);
+    expect(f.m.pending()).not.toBeNull();
+    expect([...f.rows.values()].join('')).not.toContain(reference);
+    expect(f.m.error()).toContain('revoked');
+    expect(f.m.error()).not.toContain('RELIEF_QR_');
+    await f.m.command('release', b);
+    expect(f.api.command).toHaveBeenCalledTimes(1);
+  });
+  it('keeps recovery pending when a fresh current snapshot disagrees with its original event', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    f.api.command.mockImplementation(async (_, kind, b) => {
+      expect(kind).toBe('reserve');
+      const result = await reserveOutcome(c, b as T.B2Reserve);
+      result.current.reservation!.created_source = 'SYNTHETIC conflicting current evidence';
+      return result;
+    });
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    expect(await f.m.command('reserve', fields(c))).toBe(false);
+    expect(f.m.pending()).not.toBeNull();
+    expect(f.m.context()?.intake.stage).toBe('approved');
+    expect(f.api.command).toHaveBeenCalledTimes(1);
+  });
+  it('reserves only the complete reviewed quantity and verifies the real stock movement without changing the approval snapshot', async () => {
+    const c = physicalFixture(),
+      { m, api } = fixture(c);
+    api.command.mockImplementation(async (_, kind, b) => {
+      expect(kind).toBe('reserve');
+      return reserveOutcome(c, b as T.B2Reserve);
+    });
+    await m.initialize(actor.person_id, c.intake.id);
+    await m.loadStock();
+    expect(await m.command('reserve', fields(c))).toBe(true);
+    expect(m.context()?.current_claim.state).toBe('reserved');
+    expect(m.context()?.manual_decision.claim?.state).toBe('approved');
+    expect(m.context()?.current_claim.recorded_at).toBe(c.current_claim.recorded_at);
+    expect(m.original()?.stock_effect?.after.reserved).toBe('1.000');
+    expect(m.pending()).toBeNull();
+    expect(c.current_claim.state).toBe('approved');
+    expect(api.command).toHaveBeenCalledTimes(1);
+  });
+  it('rejects insufficient, unknown or stale stock before any POST', async () => {
+    for (const available of [null, '0.999']) {
+      const c = physicalFixture(),
+        f = fixture(c),
+        p = physicalStockFixture(c);
+      p.items[0].recorded_available = available;
+      f.api.stock.mockResolvedValue(p);
+      await f.m.initialize(actor.person_id, c.intake.id);
+      await f.m.loadStock();
+      expect(await f.m.command('reserve', fields(c, p))).toBe(false);
+      expect(f.api.command).not.toHaveBeenCalled();
+    }
+    const c = physicalFixture(),
+      f = fixture(c);
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    const b = fields(c);
+    b.expected_claim_version++;
+    expect(await f.m.command('reserve', b)).toBe(false);
+    expect(f.api.command).not.toHaveBeenCalled();
+  });
+  it('retains only references/fingerprint after an uncertain POST and recovers the exact original after later release on reload', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    let saved: T.B2Outcome;
+    f.api.command.mockImplementation(async (_, kind, b) => {
+      expect(kind).toBe('reserve');
+      saved = await reserveOutcome(c, b as T.B2Reserve);
+      throw new ApiError(502, 'UNCONFIRMED', 'Response unconfirmed');
+    });
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    expect(await f.m.command('reserve', fields(c))).toBe(false);
+    const raw = [...f.rows.values()].join('');
+    expect(raw).not.toContain('private reservation source');
+    expect(raw).not.toContain('SYNTHETIC family');
+    expect(raw).toContain('request_hash');
+    const later = physicalFixture('released');
+    f.api.context.mockResolvedValue(later);
+    f.api.original.mockResolvedValue({ original: saved!.original, current: later });
+    const reload = new ReliefPhysicalModel(f.api, f.store, 'physical-test');
+    await reload.initialize(actor.person_id, c.intake.id);
+    await reload.recover();
+    expect(reload.pending()).toBeNull();
+    expect(reload.context()?.intake.stage).toBe('released');
+    expect(reload.original()?.reservation?.lot.lot_version).toBe(3);
+    expect(reload.context()?.reservation?.lot.lot_version).toBe(4);
+    expect(f.api.command).toHaveBeenCalledTimes(1);
+  });
+  it('never treats unknown GET, denial or a mismatched receipt hash as non-commit proof', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    f.api.command.mockImplementation(async (_, kind, b) => {
+      expect(kind).toBe('reserve');
+      const result = await reserveOutcome(c, b as T.B2Reserve);
+      result.original.request_hash = 'f'.repeat(64);
+      return result;
+    });
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    expect(await f.m.command('reserve', fields(c))).toBe(false);
+    expect(f.m.pending()).not.toBeNull();
+    f.api.original.mockRejectedValue(new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'));
+    await f.m.recover();
+    expect(f.m.pending()).not.toBeNull();
+    f.api.original.mockRejectedValue(new ApiError(403, 'DENIED', 'Denied'));
+    await f.m.recover();
+    expect(f.m.context()).toBeNull();
+    expect(f.m.options()).toBeNull();
+    expect(f.m.pending()).not.toBeNull();
+    expect(f.api.command).toHaveBeenCalledTimes(1);
+  });
+  it('clears a rejected invocation only on the exact first-dispatch actor/target/body proof', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    f.api.command.mockImplementation(async (_, kind, b) => {
+      throw new ApiError(422, 'REJECTED', 'Definite rejected invocation', {
+        rejection: {
+          namespace: PHYSICAL_CONTRACT,
+          kind,
+          client_uuid: b.client_uuid,
+          attempt_id: b.attempt_id,
+          actor_user_id: actor.user_id,
+          acting_person_id: actor.person_id,
+          target: { intake_id: c.intake.id, claim_id: c.current_claim.id },
+          request_hash: await assessmentBodyHash(b),
+          invocation: 'rejected_no_commit',
+          original_uuid: 'not_resolved_by_this_proof',
+          first_dispatch_only: true,
+        },
+      });
+    });
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    expect(await f.m.command('reserve', fields(c))).toBe(false);
+    expect(f.m.pending()).toBeNull();
+    expect(f.rows.size).toBe(0);
+    expect(f.m.context()?.current_claim.state).toBe('approved');
+  });
+  it('keeps pending identity on a forged actor rejection proof', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    f.api.command.mockImplementation(async (_, kind, b) => {
+      throw new ApiError(422, 'REJECTED', 'Unverified rejection', {
+        rejection: {
+          namespace: PHYSICAL_CONTRACT,
+          kind,
+          client_uuid: b.client_uuid,
+          attempt_id: b.attempt_id,
+          actor_user_id: id(99),
+          acting_person_id: actor.person_id,
+          target: { intake_id: c.intake.id, claim_id: c.current_claim.id },
+          request_hash: await assessmentBodyHash(b),
+          invocation: 'rejected_no_commit',
+          original_uuid: 'not_resolved_by_this_proof',
+          first_dispatch_only: true,
+        },
+      });
+    });
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    await f.m.command('reserve', fields(c));
+    expect(f.m.pending()).not.toBeNull();
+    expect(f.rows.size).toBe(1);
+  });
+  it('does not merge pages from changed inventory generations', async () => {
+    const c = physicalFixture(),
+      f = fixture(c),
+      first = physicalStockFixture(c),
+      second = physicalStockFixture(c);
+    first.next_cursor = 'SYNTHETIC scoped cursor';
+    second.binding += ' changed';
+    second.items[0].lot_id = id(70);
+    f.api.stock.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    await f.m.loadStock(true);
+    expect(f.m.conflict()).toBe(true);
+    expect(f.m.options()?.items).toHaveLength(1);
+    expect(f.m.options()?.binding).toBe(first.binding);
+    expect(f.api.command).not.toHaveBeenCalled();
+  });
+  it('blocks physical actions behind the same request unconfirmed manual decision', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    f.rows.set(
+      reliefBPendingKey('decision', 'physical-test', actor),
+      JSON.stringify({
+        namespace: 'S07-RELIEF-DECISION-1',
+        environment: 'physical-test',
+        actor,
+        kind: 'approve',
+        intake_id: c.intake.id,
+        uuid: id(80),
+        attempt_id: id(81),
+      }),
+    );
+    await f.m.initialize(actor.person_id, c.intake.id);
+    expect(f.m.blockingEarlier()).toBe(true);
+    expect(await f.m.command('reserve', fields(c))).toBe(false);
+    expect(f.api.command).not.toHaveBeenCalled();
+  });
 });
-describe('Final-QA F-3b: human-paced physical records',()=>{
- // The server renews the physical binding and each stock selection binding about once a minute; nothing else changes.
- const renewed=(c:T.B2Context,n:number)=>{const r=clone(c);r.binding='SYNTHETIC physical binding '+n;r.valid_until=new Date(Date.now()+60000*(n+1)).toISOString();r.server_time=new Date(Date.now()+n).toISOString();return r;};
- const renewedStock=(c:T.B2Context,n:number)=>{const p=physicalStockFixture(c);p.binding+=' '+n;p.valid_until=c.valid_until;p.items.forEach(r=>r.selection_binding+=' renewed '+n);return p;};
- const proofOf=async(c:T.B2Context,kind:string,b:{client_uuid:string;attempt_id:string},code='PHYSICAL_CHANGED')=>new ApiError(409,code,'Refresh exact current source, versions and command binding',{rejection:{namespace:PHYSICAL_CONTRACT,kind,client_uuid:b.client_uuid,attempt_id:b.attempt_id,actor_user_id:actor.user_id,acting_person_id:actor.person_id,target:{intake_id:c.intake.id,claim_id:c.current_claim.id},request_hash:await assessmentBodyHash(b),invocation:'rejected_no_commit',original_uuid:'not_resolved_by_this_proof',first_dispatch_only:true}});
- const release=(c:T.B2Context,reference?:string):PhysicalFields<'release'>=>({expected_intake_version:c.intake.version,expected_operation_version:c.operation.version,expected_claim_id:c.current_claim.id,expected_claim_version:c.current_claim.version,expected_physical_version:c.physical.version,expected_decision_id:c.approved.decision.id,expected_decision_version:c.approved.decision.version,expected_binding:c.binding,expected_reservation:{id:c.reservation!.id,version:c.reservation!.version},expected_lot_version:c.reservation!.lot.lot_version,unit:c.approved.unit,quantity:c.reservation!.quantity,physical_confirmed:true,occurred_at:new Date(Date.now()-1000).toISOString(),source:'Synthetic observed handover',...(reference?{distribution_reference:{reference,reference_version:1}}:{})});
- it('reserves after the reviewed window has passed, with the renewed physical and selection bindings',async()=>{const c=physicalFixture();c.valid_until=new Date(Date.now()+30000).toISOString();const f=fixture(c);await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();const reviewed=fields(c);
-  const now=renewed(c,2),stock=renewedStock(now,2);f.api.context.mockResolvedValue(now);f.api.stock.mockResolvedValue(stock);f.api.command.mockImplementation(async(_,kind,b)=>reserveOutcome(now,b as T.B2Reserve));
-  const later=vi.spyOn(Date,'now').mockReturnValue(Date.parse(c.valid_until)+60000);try{const ok=await f.m.command('reserve',reviewed);expect(f.m.error()).toBe('');expect(ok).toBe(true);}finally{later.mockRestore();}
-  expect(f.api.command).toHaveBeenCalledTimes(1);const sent=f.api.command.mock.calls[0][2] as T.B2Reserve;expect(sent.expected_binding).toBe(now.binding);expect(sent.selection_binding).toBe(stock.items[0].selection_binding);expect(sent.source).toBe(reviewed.source);expect(f.m.error()).toBe('');expect(f.m.pending()).toBeNull();expect(f.m.context()?.current_claim.state).toBe('reserved');});
- it('retries a QR-linked release once, with a new command and the same reference, only on the no-commit proof',async()=>{const c=physicalFixture('reserved'),f=fixture(c),reference='MLG-RD1.00000000-0000-4000-8000-000000000099';await f.m.initialize(actor.person_id,c.intake.id);
-  f.api.context.mockResolvedValueOnce(renewed(c,2)).mockResolvedValueOnce(renewed(c,3));f.api.command.mockImplementationOnce(async(_,kind,b)=>{throw await proofOf(c,kind,b);}).mockImplementationOnce(async()=>{throw new ApiError(502,'UNCONFIRMED','Unconfirmed');});
-  expect(await f.m.command('release',release(c,reference))).toBe(false);expect(f.api.command).toHaveBeenCalledTimes(2);const[first,second]=f.api.command.mock.calls.map(call=>call[2] as PhysicalFields<'release'>&{client_uuid:string});
-  expect(first.client_uuid).not.toBe(second.client_uuid);expect(second.expected_binding).toBe('SYNTHETIC physical binding 3');expect(second.distribution_reference).toEqual({reference,reference_version:1});
-  // The second outcome is unknown: it stays pending, and nothing sends a third release.
-  expect(f.m.pending()?.uuid).toBe(second.client_uuid);expect(await f.m.command('release',release(c,reference))).toBe(false);expect(f.api.command).toHaveBeenCalledTimes(2);});
- it('does not retry without end: a second renewal in flight is shown and nothing stays pending',async()=>{const c=physicalFixture('released'),f=fixture(c);await f.m.initialize(actor.person_id,c.intake.id);f.api.context.mockResolvedValue(renewed(c,2));f.api.command.mockImplementation(async(_,kind,b)=>{throw await proofOf(c,kind,b);});
-  const b:PhysicalFields<'deliver'>={expected_intake_version:c.intake.version,expected_operation_version:c.operation.version,expected_claim_id:c.current_claim.id,expected_claim_version:c.current_claim.version,expected_physical_version:c.physical.version,expected_decision_id:c.approved.decision.id,expected_decision_version:c.approved.decision.version,expected_binding:c.binding,expected_release:{id:c.release!.id,version:c.release!.version},unit:c.approved.unit,quantity:c.release!.quantity,physical_confirmed:true,occurred_at:new Date(Date.now()-1000).toISOString(),source:'Synthetic delivery'};
-  expect(await f.m.command('deliver',b)).toBe(false);expect(f.api.command).toHaveBeenCalledTimes(2);expect(f.m.pending()).toBeNull();expect(f.m.conflict()).toBe(true);});
- it('sends nothing when the release was already recorded, so a scanned QR cannot release twice',async()=>{const c=physicalFixture('reserved'),done=physicalFixture('released'),f=fixture(c);await f.m.initialize(actor.person_id,c.intake.id);f.api.context.mockResolvedValue(done);
-  expect(await f.m.command('release',release(c,'MLG-RD1.00000000-0000-4000-8000-000000000099'))).toBe(false);expect(f.api.command).not.toHaveBeenCalled();expect(f.m.context()?.release).not.toBeNull();expect(f.m.error()).toContain('Nothing was sent. Changed since you reviewed it:');expect(f.m.error()).toContain('the physical records');expect(f.m.pending()).toBeNull();});
- it('sends nothing and names the batch when the chosen stock changed',async()=>{const c=physicalFixture(),f=fixture(c);await f.m.initialize(actor.person_id,c.intake.id);await f.m.loadStock();const reviewed=fields(c),moved=renewedStock(c,2);moved.items[0].lot_version++;f.api.stock.mockResolvedValue(moved);
-  expect(await f.m.command('reserve',reviewed)).toBe(false);expect(f.api.command).not.toHaveBeenCalled();expect(f.m.error()).toBe('Nothing was sent. Changed since you reviewed it: the selected stock batch. Your entries are kept; review the current records, then record again.');expect(f.m.options()?.items[0].lot_version).toBe(moved.items[0].lot_version);});
- it('treats a renewed binding, validity window or read time as no change',()=>{const c=physicalFixture('reserved');expect(physicalBasisChanges(c,renewed(c,4))).toEqual([]);const other=renewed(c,4);other.physical.version++;expect(physicalBasisChanges(c,other)).toEqual(['the physical records']);});
+describe('Final-QA F-3b: human-paced physical records', () => {
+  // The server renews the physical binding and each stock selection binding about once a minute; nothing else changes.
+  const renewed = (c: T.B2Context, n: number) => {
+    const r = clone(c);
+    r.binding = 'SYNTHETIC physical binding ' + n;
+    r.valid_until = new Date(Date.now() + 60000 * (n + 1)).toISOString();
+    r.server_time = new Date(Date.now() + n).toISOString();
+    return r;
+  };
+  const renewedStock = (c: T.B2Context, n: number) => {
+    const p = physicalStockFixture(c);
+    p.binding += ' ' + n;
+    p.valid_until = c.valid_until;
+    p.items.forEach((r) => (r.selection_binding += ' renewed ' + n));
+    return p;
+  };
+  const proofOf = async (c: T.B2Context, kind: string, b: { client_uuid: string; attempt_id: string }, code = 'PHYSICAL_CHANGED') =>
+    new ApiError(409, code, 'Refresh exact current source, versions and command binding', {
+      rejection: {
+        namespace: PHYSICAL_CONTRACT,
+        kind,
+        client_uuid: b.client_uuid,
+        attempt_id: b.attempt_id,
+        actor_user_id: actor.user_id,
+        acting_person_id: actor.person_id,
+        target: { intake_id: c.intake.id, claim_id: c.current_claim.id },
+        request_hash: await assessmentBodyHash(b),
+        invocation: 'rejected_no_commit',
+        original_uuid: 'not_resolved_by_this_proof',
+        first_dispatch_only: true,
+      },
+    });
+  const release = (c: T.B2Context, reference?: string): PhysicalFields<'release'> => ({
+    expected_intake_version: c.intake.version,
+    expected_operation_version: c.operation.version,
+    expected_claim_id: c.current_claim.id,
+    expected_claim_version: c.current_claim.version,
+    expected_physical_version: c.physical.version,
+    expected_decision_id: c.approved.decision.id,
+    expected_decision_version: c.approved.decision.version,
+    expected_binding: c.binding,
+    expected_reservation: { id: c.reservation!.id, version: c.reservation!.version },
+    expected_lot_version: c.reservation!.lot.lot_version,
+    unit: c.approved.unit,
+    quantity: c.reservation!.quantity,
+    physical_confirmed: true,
+    occurred_at: new Date(Date.now() - 1000).toISOString(),
+    source: 'Synthetic observed handover',
+    ...(reference ? { distribution_reference: { reference, reference_version: 1 } } : {}),
+  });
+  it('reserves after the reviewed window has passed, with the renewed physical and selection bindings', async () => {
+    const c = physicalFixture();
+    c.valid_until = new Date(Date.now() + 30000).toISOString();
+    const f = fixture(c);
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    const reviewed = fields(c);
+    const now = renewed(c, 2),
+      stock = renewedStock(now, 2);
+    f.api.context.mockResolvedValue(now);
+    f.api.stock.mockResolvedValue(stock);
+    f.api.command.mockImplementation(async (_, kind, b) => reserveOutcome(now, b as T.B2Reserve));
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(c.valid_until) + 60000);
+    try {
+      const ok = await f.m.command('reserve', reviewed);
+      expect(f.m.error()).toBe('');
+      expect(ok).toBe(true);
+    } finally {
+      later.mockRestore();
+    }
+    expect(f.api.command).toHaveBeenCalledTimes(1);
+    const sent = f.api.command.mock.calls[0][2] as T.B2Reserve;
+    expect(sent.expected_binding).toBe(now.binding);
+    expect(sent.selection_binding).toBe(stock.items[0].selection_binding);
+    expect(sent.source).toBe(reviewed.source);
+    expect(f.m.error()).toBe('');
+    expect(f.m.pending()).toBeNull();
+    expect(f.m.context()?.current_claim.state).toBe('reserved');
+  });
+  it('retries a QR-linked release once, with a new command and the same reference, only on the no-commit proof', async () => {
+    const c = physicalFixture('reserved'),
+      f = fixture(c),
+      reference = 'MLG-RD1.00000000-0000-4000-8000-000000000099';
+    await f.m.initialize(actor.person_id, c.intake.id);
+    f.api.context.mockResolvedValueOnce(renewed(c, 2)).mockResolvedValueOnce(renewed(c, 3));
+    f.api.command
+      .mockImplementationOnce(async (_, kind, b) => {
+        throw await proofOf(c, kind, b);
+      })
+      .mockImplementationOnce(async () => {
+        throw new ApiError(502, 'UNCONFIRMED', 'Unconfirmed');
+      });
+    expect(await f.m.command('release', release(c, reference))).toBe(false);
+    expect(f.api.command).toHaveBeenCalledTimes(2);
+    const [first, second] = f.api.command.mock.calls.map((call) => call[2] as PhysicalFields<'release'> & { client_uuid: string });
+    expect(first.client_uuid).not.toBe(second.client_uuid);
+    expect(second.expected_binding).toBe('SYNTHETIC physical binding 3');
+    expect(second.distribution_reference).toEqual({ reference, reference_version: 1 });
+    // The second outcome is unknown: it stays pending, and nothing sends a third release.
+    expect(f.m.pending()?.uuid).toBe(second.client_uuid);
+    expect(await f.m.command('release', release(c, reference))).toBe(false);
+    expect(f.api.command).toHaveBeenCalledTimes(2);
+  });
+  it('does not retry without end: a second renewal in flight is shown and nothing stays pending', async () => {
+    const c = physicalFixture('released'),
+      f = fixture(c);
+    await f.m.initialize(actor.person_id, c.intake.id);
+    f.api.context.mockResolvedValue(renewed(c, 2));
+    f.api.command.mockImplementation(async (_, kind, b) => {
+      throw await proofOf(c, kind, b);
+    });
+    const b: PhysicalFields<'deliver'> = {
+      expected_intake_version: c.intake.version,
+      expected_operation_version: c.operation.version,
+      expected_claim_id: c.current_claim.id,
+      expected_claim_version: c.current_claim.version,
+      expected_physical_version: c.physical.version,
+      expected_decision_id: c.approved.decision.id,
+      expected_decision_version: c.approved.decision.version,
+      expected_binding: c.binding,
+      expected_release: { id: c.release!.id, version: c.release!.version },
+      unit: c.approved.unit,
+      quantity: c.release!.quantity,
+      physical_confirmed: true,
+      occurred_at: new Date(Date.now() - 1000).toISOString(),
+      source: 'Synthetic delivery',
+    };
+    expect(await f.m.command('deliver', b)).toBe(false);
+    expect(f.api.command).toHaveBeenCalledTimes(2);
+    expect(f.m.pending()).toBeNull();
+    expect(f.m.conflict()).toBe(true);
+  });
+  it('sends nothing when the release was already recorded, so a scanned QR cannot release twice', async () => {
+    const c = physicalFixture('reserved'),
+      done = physicalFixture('released'),
+      f = fixture(c);
+    await f.m.initialize(actor.person_id, c.intake.id);
+    f.api.context.mockResolvedValue(done);
+    expect(await f.m.command('release', release(c, 'MLG-RD1.00000000-0000-4000-8000-000000000099'))).toBe(false);
+    expect(f.api.command).not.toHaveBeenCalled();
+    expect(f.m.context()?.release).not.toBeNull();
+    expect(f.m.error()).toContain('Nothing was sent. Changed since you reviewed it:');
+    expect(f.m.error()).toContain('the physical records');
+    expect(f.m.pending()).toBeNull();
+  });
+  it('sends nothing and names the batch when the chosen stock changed', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    const reviewed = fields(c),
+      moved = renewedStock(c, 2);
+    moved.items[0].lot_version++;
+    f.api.stock.mockResolvedValue(moved);
+    expect(await f.m.command('reserve', reviewed)).toBe(false);
+    expect(f.api.command).not.toHaveBeenCalled();
+    expect(f.m.error()).toBe(
+      'Nothing was sent. Changed since you reviewed it: the selected stock batch. Your entries are kept; review the current records, then record again.',
+    );
+    expect(f.m.options()?.items[0].lot_version).toBe(moved.items[0].lot_version);
+  });
+  it('treats a renewed binding, validity window or read time as no change', () => {
+    const c = physicalFixture('reserved');
+    expect(physicalBasisChanges(c, renewed(c, 4))).toEqual([]);
+    const other = renewed(c, 4);
+    other.physical.version++;
+    expect(physicalBasisChanges(c, other)).toEqual(['the physical records']);
+  });
 });

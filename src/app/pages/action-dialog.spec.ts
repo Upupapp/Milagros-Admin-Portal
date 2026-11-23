@@ -22,8 +22,12 @@ describe('FE-13 decision remarks (core/action-remarks)', () => {
   const ctx = { program: 'Medical AICS', reference: 'TUL-0001', noun: 'application' as const, requirement: 'Valid ID', days: 30 };
 
   it('fills a template from the request and leaves the [placeholders] for staff', () => {
-    expect(fillRemark(DECISION_COPY.approve.text.suggestions[0].text, ctx)).toBe('Your application for Medical AICS is approved. We will tell you in the app when it is ready to claim.');
-    expect(fillRemark(DECISION_COPY.flag.text.suggestions[0].text, ctx)).toBe('Please upload a clearer copy of your Valid ID. The current file is hard to read.');
+    expect(fillRemark(DECISION_COPY.approve.text.suggestions[0].text, ctx)).toBe(
+      'Your application for Medical AICS is approved. We will tell you in the app when it is ready to claim.',
+    );
+    expect(fillRemark(DECISION_COPY.flag.text.suggestions[0].text, ctx)).toBe(
+      'Please upload a clearer copy of your Valid ID. The current file is hard to read.',
+    );
     expect(fillRemark('{requirement}', { ...ctx, requirement: '' })).toBe('[name the requirement]');
     expect(placeholderAt('The [name the requirement] you sent')).toEqual([4, 26]);
   });
@@ -52,15 +56,30 @@ describe('FE-13 decision remarks (core/action-remarks)', () => {
 
   it('puts a server field error on its field and reads only the code', () => {
     const reason = decisionErrors(new ApiError(400, 'REASON_REQUIRED', 'Any server wording', { field: 'reason' }), 'reject', requestError);
-    expect(reason).toEqual({ message: 'Some details need fixing. Reason the resident will read: write at least 10 characters.', fields: { text: 'Write at least 10 characters.' } });
-    const long = decisionErrors(new ApiError(400, 'VALIDATION_FAILED', '', [{ path: '/guidance', message: 'Too big: expected string to have <=1000 characters' }]), 'reject', requestError);
+    expect(reason).toEqual({
+      message: 'Some details need fixing. Reason the resident will read: write at least 10 characters.',
+      fields: { text: 'Write at least 10 characters.' },
+    });
+    const long = decisionErrors(
+      new ApiError(400, 'VALIDATION_FAILED', '', [{ path: '/guidance', message: 'Too big: expected string to have <=1000 characters' }]),
+      'reject',
+      requestError,
+    );
     expect(long.message).toBe('Some details need fixing. What they can do next: use 1000 characters or fewer.');
     expect(long.fields).toEqual({ guidance: 'Use 1000 characters or fewer.' });
-    const remarks = decisionErrors(new ApiError(400, 'VALIDATION_FAILED', '', [{ path: '/remarks', message: 'Too big: expected string to have <=1000 characters' }]), 'approve', requestError);
+    const remarks = decisionErrors(
+      new ApiError(400, 'VALIDATION_FAILED', '', [{ path: '/remarks', message: 'Too big: expected string to have <=1000 characters' }]),
+      'approve',
+      requestError,
+    );
     expect(remarks.message).toContain('Remarks the resident will read (optional): use 1000 characters or fewer.');
     expect(remarks.fields).toEqual({ text: 'Use 1000 characters or fewer.' });
-    expect(decisionErrors(new ApiError(409, 'ALREADY_FLAGGED', ''), 'flag', requestError).fields).toEqual({ requirement: 'This requirement is already flagged. Choose another one.' });
-    expect(decisionErrors(new ApiError(409, 'STEP_BLOCKED', 'Tick every mandatory requirement as received first'), 'approve', requestError)).toEqual({ message: 'That step is blocked for now.', fields: {} });
+    expect(decisionErrors(new ApiError(409, 'ALREADY_FLAGGED', ''), 'flag', requestError).fields).toEqual({
+      requirement: 'This requirement is already flagged. Choose another one.',
+    });
+    expect(
+      decisionErrors(new ApiError(409, 'STEP_BLOCKED', 'Tick every mandatory requirement as received first'), 'approve', requestError),
+    ).toEqual({ message: 'That step is blocked for now.', fields: {} });
   });
 });
 
@@ -76,11 +95,35 @@ async function local() {
   const body = document.body;
   const q = <T extends Element>(sel: string) => Array.from(body.querySelectorAll<T>('main ' + sel));
   const dialog = () => body.querySelector<HTMLElement>('main [role=dialog]');
-  const button = (label: string, within = 'main') => Array.from(body.querySelectorAll<HTMLButtonElement>(within + ' button')).find((b) => text(b) === label)!;
-  const click = (el: HTMLElement) => { el.focus(); el.click(); harness.detectChanges(); };
-  const type = (el: Element, value: string) => { (el as HTMLTextAreaElement).value = value; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input')); harness.detectChanges(); };
-  const rec = requests.create({ tab: 'tulong', item: 'Educational AICS', resident: 'Sample Resident 05', barangay: 'Jamorawon', serviceKey: '', version: 1, answers: [],
-    requirements: [{ label: 'Certificate of Enrollment', received: false, flag: '' }, { label: 'Valid ID', received: false, flag: '' }], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+  const button = (label: string, within = 'main') =>
+    Array.from(body.querySelectorAll<HTMLButtonElement>(within + ' button')).find((b) => text(b) === label)!;
+  const click = (el: HTMLElement) => {
+    el.focus();
+    el.click();
+    harness.detectChanges();
+  };
+  const type = (el: Element, value: string) => {
+    (el as HTMLTextAreaElement).value = value;
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
+    harness.detectChanges();
+  };
+  const rec = requests.create(
+    {
+      tab: 'tulong',
+      item: 'Educational AICS',
+      resident: 'Sample Resident 05',
+      barangay: 'Jamorawon',
+      serviceKey: '',
+      version: 1,
+      answers: [],
+      requirements: [
+        { label: 'Certificate of Enrollment', received: false, flag: '' },
+        { label: 'Valid ID', received: false, flag: '' },
+      ],
+      payment: { required: false, fee: 'Free', method: '', reference: '' },
+    },
+    'Super Admin',
+  );
   await harness.navigateByUrl('/requests/tulong/' + rec.id);
   harness.detectChanges();
   click(button('Start verification'));
@@ -110,13 +153,19 @@ describe('FE-13 confirmation dialog, sample build', () => {
     expect(d.getAttribute('aria-modal')).toBe('true');
     expect(text(d.querySelector('#' + d.getAttribute('aria-labelledby')))).toBe('Approve this application');
     expect(text(d.querySelector('.what'))).toBe('Educational AICS · ' + t.rec.id + ' · Sample Resident 05');
-    expect(text(d.querySelector('#' + d.getAttribute('aria-describedby')))).toBe('The application moves to Approved. The resident gets a notice and reads these remarks in the app.');
+    expect(text(d.querySelector('#' + d.getAttribute('aria-describedby')))).toBe(
+      'The application moves to Approved. The resident gets a notice and reads these remarks in the app.',
+    );
     const box = d.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(box.value).toBe('Your application for Educational AICS is approved. We will tell you in the app when it is ready to claim.');
     expect(Number(box.getAttribute('rows'))).toBeGreaterThanOrEqual(6);
     expect(document.activeElement).toBe(box);
     expect(text(d.querySelector('.count'))).toBe(box.value.length + ' / 1000');
-    expect(Array.from(d.querySelectorAll('.sug')).map(text)).toEqual(['Approved, wait for notice', 'Requirements complete', 'Keep the reference']);
+    expect(Array.from(d.querySelectorAll('.sug')).map(text)).toEqual([
+      'Approved, wait for notice',
+      'Requirements complete',
+      'Keep the reference',
+    ]);
 
     t.click(t.button('Cancel', 'main [role=dialog]'));
     expect(t.dialog()).toBeNull();
@@ -158,9 +207,20 @@ describe('FE-13 confirmation dialog, sample build', () => {
     expect(reason.value).toBe('The [name the requirement] you sent cannot be accepted because [say why].');
     expect(reason.selectionStart).toBe(4); // the first placeholder is selected, ready to type over
     expect(reason.selectionEnd).toBe(26);
-    expect(guidance.value).toBe('If you think this decision is wrong, you can appeal it once in the app within 30 days. You can also submit a new Educational AICS application.');
+    expect(guidance.value).toBe(
+      'If you think this decision is wrong, you can appeal it once in the app within 30 days. You can also submit a new Educational AICS application.',
+    );
     expect(text(d)).toContain('Required, at least 10 characters.');
-    expect(Array.from(d.querySelectorAll('.sug')).map(text)).toEqual(['Requirement not accepted', 'Not eligible', 'Details do not match ID', 'Service reason 1', 'Service reason 2', 'Appeal or apply again', 'Apply again with the document', 'Apply when complete']);
+    expect(Array.from(d.querySelectorAll('.sug')).map(text)).toEqual([
+      'Requirement not accepted',
+      'Not eligible',
+      'Details do not match ID',
+      'Service reason 1',
+      'Service reason 2',
+      'Appeal or apply again',
+      'Apply again with the document',
+      'Apply when complete',
+    ]);
 
     const go = () => t.click(t.button('Reject', 'main [role=dialog]'));
     go();
@@ -183,8 +243,14 @@ describe('FE-13 confirmation dialog, sample build', () => {
     t.type(guidance, 'Prepare a copy for this school year, then submit a new Educational AICS application.');
     go();
     expect(t.dialog()).toBeNull();
-    expect(t.now()).toMatchObject({ adminRemarks: 'The Certificate of Enrollment you sent is for the last school year.', guidance: 'Prepare a copy for this school year, then submit a new Educational AICS application.' });
-    expect(t.now().history.at(-1)).toMatchObject({ status: 'Rejected', remarks: 'The Certificate of Enrollment you sent is for the last school year.' });
+    expect(t.now()).toMatchObject({
+      adminRemarks: 'The Certificate of Enrollment you sent is for the last school year.',
+      guidance: 'Prepare a copy for this school year, then submit a new Educational AICS application.',
+    });
+    expect(t.now().history.at(-1)).toMatchObject({
+      status: 'Rejected',
+      remarks: 'The Certificate of Enrollment you sent is for the last school year.',
+    });
   });
 
   it('flags the requirement it was opened from, and the suggestion follows the requirement picked', async () => {
@@ -209,10 +275,22 @@ describe('FE-13 confirmation dialog, sample build', () => {
     t.type(box, 'The photo of your Valid ID is cut off at the bottom.');
     t.click(t.button('Flag requirement', 'main [role=dialog]'));
     expect(t.dialog()).toBeNull();
-    expect(t.now().requirements[1]).toMatchObject({ label: 'Valid ID', flag: 'The photo of your Valid ID is cut off at the bottom.', received: false });
-    expect(t.now().history.at(-1)).toMatchObject({ status: 'Under Review', remarks: 'Valid ID: The photo of your Valid ID is cut off at the bottom.' });
+    expect(t.now().requirements[1]).toMatchObject({
+      label: 'Valid ID',
+      flag: 'The photo of your Valid ID is cut off at the bottom.',
+      received: false,
+    });
+    expect(t.now().history.at(-1)).toMatchObject({
+      status: 'Under Review',
+      remarks: 'Valid ID: The photo of your Valid ID is cut off at the bottom.',
+    });
     // The flagged requirement has no Flag button; the other one still does.
-    expect(t.q('.req button').map((b) => b.getAttribute('aria-label')).filter((l) => l!.startsWith('Flag'))).toEqual(['Flag Certificate of Enrollment']);
+    expect(
+      t
+        .q('.req button')
+        .map((b) => b.getAttribute('aria-label'))
+        .filter((l) => l!.startsWith('Flag')),
+    ).toEqual(['Flag Certificate of Enrollment']);
   });
 
   it('keeps Tab inside the dialog', async () => {
@@ -233,19 +311,54 @@ describe('FE-13 confirmation dialog, sample build', () => {
 
 /** The API build, with the request service mocked so every call and its body can be checked. */
 function live(over: Partial<RequestDetail> = {}) {
-  const person: Person = { id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', superAdmin: false, scope: ['Tawad'], tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View', 'Process', 'Approve'] } } } };
+  const person: Person = {
+    id: 'mswdo2',
+    name: 'MSWDO Staff 2',
+    role: 'MSWDO staff',
+    superAdmin: false,
+    scope: ['Tawad'],
+    tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View', 'Process', 'Approve'] } } },
+  };
   const step = (label: string, action: string, to: string, danger = false) => ({ label, action, to, danger, allowed: true, blocked: '' });
   const d = {
-    id: 'tul-9', reference_no: 'TA-2026-0099', kind: 'tulong', service_key: 'tulong_medical', item: 'Medical AICS', type_name: 'Medical Assistance (AICS)',
-    applicant_name: 'Synthetic Resident', barangay: 'Tawad', status: 'Under Verification', stage: 1, submitted_at: '2026-11-09T01:00:00Z', source: 'Mobile App', handled_by: 'lgu',
-    claimed_by_user_id: null, claimed_by_name: null, open_flags: 0, requires_payment: false, paid: false, appeal_state: null, can_work: true, version: 7,
-    answers: [], history: [], missing_actions: [], wrong_level: false, appeal: null, release: null, rejection: null,
+    id: 'tul-9',
+    reference_no: 'TA-2026-0099',
+    kind: 'tulong',
+    service_key: 'tulong_medical',
+    item: 'Medical AICS',
+    type_name: 'Medical Assistance (AICS)',
+    applicant_name: 'Synthetic Resident',
+    barangay: 'Tawad',
+    status: 'Under Verification',
+    stage: 1,
+    submitted_at: '2026-11-09T01:00:00Z',
+    source: 'Mobile App',
+    handled_by: 'lgu',
+    claimed_by_user_id: null,
+    claimed_by_name: null,
+    open_flags: 0,
+    requires_payment: false,
+    paid: false,
+    appeal_state: null,
+    can_work: true,
+    version: 7,
+    answers: [],
+    history: [],
+    missing_actions: [],
+    wrong_level: false,
+    appeal: null,
+    release: null,
+    rejection: null,
     payment: { required: false, fee: 'Free', needs_fee: false, paid: false, method: null, reference: null },
     requirements: [
       { label: 'Valid ID', mandatory: true, received: true, flag: null, file_ids: [] },
       { label: 'Medical certificate', mandatory: true, received: true, flag: null, file_ids: [] },
     ],
-    steps: [step('Approve', 'Approve', 'Approved'), step('Flag a requirement', 'Process', 'Under Review'), step('Reject', 'Approve', 'Rejected', true)],
+    steps: [
+      step('Approve', 'Approve', 'Approved'),
+      step('Flag a requirement', 'Process', 'Under Review'),
+      step('Reject', 'Approve', 'Rejected', true),
+    ],
     ...over,
   } as unknown as RequestDetail;
   let answer: (v: RequestDetail | Error) => void = () => {};
@@ -268,9 +381,19 @@ function live(over: Partial<RequestDetail> = {}) {
   const el = fixture.nativeElement as HTMLElement;
   const tick = () => fixture.detectChanges();
   const dialog = () => el.querySelector<HTMLElement>('[role=dialog]');
-  const button = (label: string, within: ParentNode = el) => Array.from(within.querySelectorAll<HTMLButtonElement>('button')).find((b) => text(b) === label);
-  const press = (label: string, within?: ParentNode) => { const b = button(label, within)!; b.focus(); b.click(); tick(); };
-  const type = (box: Element, v: string) => { (box as HTMLTextAreaElement).value = v; box.dispatchEvent(new Event(box.tagName === 'SELECT' ? 'change' : 'input')); tick(); };
+  const button = (label: string, within: ParentNode = el) =>
+    Array.from(within.querySelectorAll<HTMLButtonElement>('button')).find((b) => text(b) === label);
+  const press = (label: string, within?: ParentNode) => {
+    const b = button(label, within)!;
+    b.focus();
+    b.click();
+    tick();
+  };
+  const type = (box: Element, v: string) => {
+    (box as HTMLTextAreaElement).value = v;
+    box.dispatchEvent(new Event(box.tagName === 'SELECT' ? 'change' : 'input'));
+    tick();
+  };
   const done = (status: string) => answer({ ...d, status, version: d.version + 1, steps: [] } as RequestDetail);
   const fail = (e: Error) => answer(e);
   return { el, tick, dialog, button, press, type, services, done, fail, d };
@@ -294,7 +417,11 @@ describe('FE-13 confirmation dialog, API build', () => {
     t.type(t.dialog()!.querySelector('textarea')!, '  Approved. Please wait for the notice in the app.  ');
     t.press('Approve', t.dialog()!);
     expect(t.services.transition).toHaveBeenCalledTimes(1);
-    expect(t.services.transition).toHaveBeenCalledWith('tul-9', { to: 'Approved', version: 7, remarks: 'Approved. Please wait for the notice in the app.' }, expect.any(Function));
+    expect(t.services.transition).toHaveBeenCalledWith(
+      'tul-9',
+      { to: 'Approved', version: 7, remarks: 'Approved. Please wait for the notice in the app.' },
+      expect.any(Function),
+    );
     await until(() => text(t.dialog()?.querySelector('button.go')) === 'Saving…', t.tick);
     expect(t.dialog()!.getAttribute('aria-busy')).toBe('true');
     expect(t.button('Cancel', t.dialog()!)!.disabled).toBe(true);
@@ -315,7 +442,15 @@ describe('FE-13 confirmation dialog, API build', () => {
     t.type(reason, 'Your application for Medical Assistance (AICS) cannot be approved because the medical certificate is not signed.');
     t.type(guidance, '');
     t.press('Reject', t.dialog()!);
-    expect(t.services.transition).toHaveBeenCalledWith('tul-9', { to: 'Rejected', version: 7, reason: 'Your application for Medical Assistance (AICS) cannot be approved because the medical certificate is not signed.' }, expect.any(Function));
+    expect(t.services.transition).toHaveBeenCalledWith(
+      'tul-9',
+      {
+        to: 'Rejected',
+        version: 7,
+        reason: 'Your application for Medical Assistance (AICS) cannot be approved because the medical certificate is not signed.',
+      },
+      expect.any(Function),
+    );
     t.done('Rejected');
     await until(() => !t.dialog(), t.tick);
   });
@@ -325,13 +460,24 @@ describe('FE-13 confirmation dialog, API build', () => {
     // FE-15: the tab shows how many requirements were received.
     await until(() => !!t.button('Requirements 2/2'), t.tick);
     t.press('Requirements 2/2');
-    const flag = Array.from(t.el.querySelectorAll<HTMLButtonElement>('.req button')).find((b) => b.getAttribute('aria-label') === 'Flag Medical certificate')!;
+    const flag = Array.from(t.el.querySelectorAll<HTMLButtonElement>('.req button')).find(
+      (b) => b.getAttribute('aria-label') === 'Flag Medical certificate',
+    )!;
     flag.click();
     t.tick();
     expect(t.dialog()!.querySelector<HTMLSelectElement>('select')!.value).toBe('Medical certificate');
     t.press('Name does not match', t.dialog()!);
     t.press('Flag requirement', t.dialog()!);
-    expect(t.services.transition).toHaveBeenCalledWith('tul-9', { to: 'Under Review', version: 7, requirement: 'Medical certificate', reason: 'The name on your Medical certificate does not match your application. Please upload the correct document.' }, expect.any(Function));
+    expect(t.services.transition).toHaveBeenCalledWith(
+      'tul-9',
+      {
+        to: 'Under Review',
+        version: 7,
+        requirement: 'Medical certificate',
+        reason: 'The name on your Medical certificate does not match your application. Please upload the correct document.',
+      },
+      expect.any(Function),
+    );
   });
 
   it('keeps the dialog open on a server refusal and puts the error on the right field', async () => {
@@ -343,33 +489,77 @@ describe('FE-13 confirmation dialog, API build', () => {
     t.press('Reject', t.dialog()!);
     t.fail(new ApiError(400, 'REASON_REQUIRED', 'Give the reason for rejecting (at least 10 characters)', { field: 'reason' }));
     await until(() => !!t.dialog()?.querySelector('[role=alert]'), t.tick);
-    expect(text(t.dialog()!.querySelector('[role=alert]'))).toBe('Some details need fixing. Reason the resident will read: write at least 10 characters.');
+    expect(text(t.dialog()!.querySelector('[role=alert]'))).toBe(
+      'Some details need fixing. Reason the resident will read: write at least 10 characters.',
+    );
     expect(reason.getAttribute('aria-invalid')).toBe('true');
-    expect(text(t.dialog()!.querySelector('#' + reason.getAttribute('aria-describedby')!.split(' ')[1]))).toBe('Write at least 10 characters.');
+    expect(text(t.dialog()!.querySelector('#' + reason.getAttribute('aria-describedby')!.split(' ')[1]))).toBe(
+      'Write at least 10 characters.',
+    );
     await until(() => document.activeElement === reason, t.tick);
     expect(t.el.querySelector('.note.bad')).toBeNull(); // said once, in the dialog
 
     t.press('Reject', t.dialog()!);
-    t.fail(new ApiError(400, 'VALIDATION_FAILED', 'Validation failed', [{ path: '/guidance', message: 'Too big: expected string to have <=1000 characters' }]));
+    t.fail(
+      new ApiError(400, 'VALIDATION_FAILED', 'Validation failed', [
+        { path: '/guidance', message: 'Too big: expected string to have <=1000 characters' },
+      ]),
+    );
     await until(() => guidance.getAttribute('aria-invalid') === 'true', t.tick);
-    expect(text(t.dialog()!.querySelector('[role=alert]'))).toBe('Some details need fixing. What they can do next: use 1000 characters or fewer.');
+    expect(text(t.dialog()!.querySelector('[role=alert]'))).toBe(
+      'Some details need fixing. What they can do next: use 1000 characters or fewer.',
+    );
     expect(reason.getAttribute('aria-invalid')).toBe('false');
     t.type(guidance, 'Submit a new application with a signed certificate.');
     expect(guidance.getAttribute('aria-invalid')).toBe('false'); // an edit clears the server's field error
     t.press('Reject', t.dialog()!);
-    expect(t.services.transition).toHaveBeenLastCalledWith('tul-9', { to: 'Rejected', version: 7, reason: 'The medical certificate is not signed.', guidance: 'Submit a new application with a signed certificate.' }, expect.any(Function));
+    expect(t.services.transition).toHaveBeenLastCalledWith(
+      'tul-9',
+      {
+        to: 'Rejected',
+        version: 7,
+        reason: 'The medical certificate is not signed.',
+        guidance: 'Submit a new application with a signed certificate.',
+      },
+      expect.any(Function),
+    );
   });
 
   it('sends an appeal decision with its reason', async () => {
     const step = (label: string, to: string, danger = false) => ({ label, action: 'Approve', to, danger, allowed: true, blocked: '' });
-    const t = live({ status: 'Under Review', appeal_state: 'open', steps: [step('Grant the appeal', 'Under Verification'), step('Deny the appeal', 'Rejected', true)],
-      appeal: { grounds: 'The certificate was signed.', filed_at: '2026-11-10T01:00:00Z', state: 'open', decision: null, decided_at: null, decided_by: null, filed_by: 'Citizen', rejected_by: 'MSWDO Staff 1', rejected_by_user_id: null } } as Partial<RequestDetail>);
+    const t = live({
+      status: 'Under Review',
+      appeal_state: 'open',
+      steps: [step('Grant the appeal', 'Under Verification'), step('Deny the appeal', 'Rejected', true)],
+      appeal: {
+        grounds: 'The certificate was signed.',
+        filed_at: '2026-11-10T01:00:00Z',
+        state: 'open',
+        decision: null,
+        decided_at: null,
+        decided_by: null,
+        filed_by: 'Citizen',
+        rejected_by: 'MSWDO Staff 1',
+        rejected_by_user_id: null,
+      },
+    } as Partial<RequestDetail>);
     await until(() => !!t.button('Deny the appeal'), t.tick);
     t.press('Deny the appeal');
     expect(text(t.dialog()!.querySelector('h2'))).toBe('Deny the appeal');
-    t.type(t.dialog()!.querySelector('textarea')!, 'We checked your appeal again. The decision stands because the certificate is still unsigned.');
+    t.type(
+      t.dialog()!.querySelector('textarea')!,
+      'We checked your appeal again. The decision stands because the certificate is still unsigned.',
+    );
     t.press('Deny the appeal', t.dialog()!);
-    expect(t.services.transition).toHaveBeenCalledWith('tul-9', { to: 'Rejected', version: 7, reason: 'We checked your appeal again. The decision stands because the certificate is still unsigned.' }, expect.any(Function));
+    expect(t.services.transition).toHaveBeenCalledWith(
+      'tul-9',
+      {
+        to: 'Rejected',
+        version: 7,
+        reason: 'We checked your appeal again. The decision stands because the certificate is still unsigned.',
+      },
+      expect.any(Function),
+    );
   });
 });
 
@@ -379,15 +569,29 @@ describe('FE-13 flag dialog when the list changes under it', () => {
     const f = TestBed.createComponent(ActionDialog);
     const sent: unknown[] = [];
     f.componentRef.setInput('kind', 'flag');
-    f.componentRef.setInput('ctx', { noun: 'application', program: 'Medical Assistance (AICS)', reference: 'AR-2026-0001', days: 30, requirement: '' });
-    f.componentRef.setInput('requirements', [{ label: 'Valid ID', flagged: false }, { label: 'Medical certificate', flagged: false }]);
+    f.componentRef.setInput('ctx', {
+      noun: 'application',
+      program: 'Medical Assistance (AICS)',
+      reference: 'AR-2026-0001',
+      days: 30,
+      requirement: '',
+    });
+    f.componentRef.setInput('requirements', [
+      { label: 'Valid ID', flagged: false },
+      { label: 'Medical certificate', flagged: false },
+    ]);
     f.componentRef.setInput('preselect', 'Medical certificate');
     f.componentInstance.confirm.subscribe((v) => sent.push(v));
     f.detectChanges();
     // Another staff member flags it; the page reloads the list into the open dialog.
-    f.componentRef.setInput('requirements', [{ label: 'Valid ID', flagged: false }, { label: 'Medical certificate', flagged: true }]);
+    f.componentRef.setInput('requirements', [
+      { label: 'Valid ID', flagged: false },
+      { label: 'Medical certificate', flagged: true },
+    ]);
     f.detectChanges();
-    const go = Array.from(f.nativeElement.querySelectorAll('button')).find((b) => text(b as Element) === 'Flag requirement') as HTMLButtonElement;
+    const go = Array.from(f.nativeElement.querySelectorAll('button')).find(
+      (b) => text(b as Element) === 'Flag requirement',
+    ) as HTMLButtonElement;
     go.click();
     f.detectChanges();
     expect(sent).toEqual([]);

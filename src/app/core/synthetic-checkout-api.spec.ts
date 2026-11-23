@@ -3,13 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { ApiClient } from './api-client';
 import { SyntheticCheckoutApi, CheckoutServerCommand } from './synthetic-checkout-api';
 describe('checkout transport finite-stage candidate', () => {
-  for (const kind of [
-    'checkout_draft_create',
-    'checkout_draft_edit',
-    'checkout_observe',
-    'checkout',
-    'checkout_fence',
-  ] as const)
+  for (const kind of ['checkout_draft_create', 'checkout_draft_edit', 'checkout_observe', 'checkout', 'checkout_fence'] as const)
     it('uses one explicit non-retried transport call for ' + kind, async () => {
       const post = vi.fn();
       TestBed.configureTestingModule({

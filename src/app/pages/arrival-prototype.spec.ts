@@ -30,8 +30,7 @@ describe('arrival prototype presentation/private recovery', () => {
     }
   });
   beforeEach(() => {
-    for (const k of Object.keys(sessionStorage))
-      if (k.startsWith('milagros-s06a.')) sessionStorage.removeItem(k);
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith('milagros-s06a.')) sessionStorage.removeItem(k);
     TestBed.configureTestingModule({
       imports: [ArrivalPrototype],
       providers: [
@@ -51,9 +50,7 @@ describe('arrival prototype presentation/private recovery', () => {
   }
   it('renders both accessible surfaces and mandatory realmovement boundary before private read', () => {
     const f = create();
-    expect(f.nativeElement.textContent).toContain(
-      'Sample arrival — no real evacuation movement',
-    );
+    expect(f.nativeElement.textContent).toContain('Sample arrival — no real evacuation movement');
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(2);
     expect(f.componentInstance.model!.current()).toBeNull();
   });

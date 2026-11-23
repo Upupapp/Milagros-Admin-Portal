@@ -1,24 +1,236 @@
-import {TestBed} from '@angular/core/testing';
-import {ReliefDecisionEditor} from './relief-decision-editor';
-import type {DecisionDetailR2} from '../core/relief-coverage-extension';
-const id=(n:number)=>'00000000-0000-4000-8000-'+n.toString(16).padStart(12,'0'),time='2026-10-18T10:00:00Z',actor={user_id:id(1),person_id:'reviewer'},unit={unit_code:'kg',precision:3,item_version:1},program={key:'synthetic',label:'SYNTHETIC programme',label_source:'current_lookup' as const},office={id:id(8),label:'SYNTHETIC office'};
-function context():DecisionDetailR2{const cycle={id:id(6),version:1,label:'SYNTHETIC cycle',office,opens_at:time,closes_at:'2027-01-01T00:00:00Z',active:true},item={id:id(7),version:1,label:'SYNTHETIC item',office,unit,active:true};return{contract:'S07-RELIEF-DECISION-1',actor,intake:{id:id(2),version:3,stage:'under_review',need:'SYNTHETIC need',family_label:'SYNTHETIC family'},operation:{id:id(3),version:2},applicable_assignment:{id:id(4),version:1,scope:{kind:'tulong_overall'}},identity:{status:'current',source_label:'SYNTHETIC identity',fingerprint:'SYNTHETIC fingerprint',checked_at:time,reasons:[]},coverage:{scope:{id:id(5),version:1,target:{kind:'canonical_family',id:id(10),label:'SYNTHETIC family',identity_fingerprint:'SYNTHETIC fingerprint'},program,cycle:{id:cycle.id,version:1,label:cycle.label,starts_at:time,ends_at:cycle.closes_at},item:{id:item.id,version:1,label:item.label,unit}},generation:'SYNTHETIC generation',status:'needs_verification',gaps:[]},mapping:{version:1,program,publication:{id:id(11),revision:1,material_hash:'a'.repeat(64)},eligibility:{key:'synthetic',label:'SYNTHETIC source',program_key:'synthetic',service_version:1,window_version:0,source_hash:'b'.repeat(64)},cycle,line:{item,quantity:'1.000'},identity_fingerprint:'SYNTHETIC fingerprint',coverage_generation:'SYNTHETIC generation',recorded_at:time,actor,assignment_id:id(4),assignment_version:1},evaluation:null,manual_decision:null,capabilities:{approve:{allowed:false,reasons:[]},decline:{allowed:true,reasons:[]}},stock_effect:'none',server_time:time};}
-async function setup(noteAllowed=false){TestBed.configureTestingModule({imports:[ReliefDecisionEditor]});const fixture=TestBed.createComponent(ReliefDecisionEditor);fixture.componentRef.setInput('context',context());fixture.componentRef.setInput('noteAllowed',noteAllowed);fixture.detectChanges();await fixture.whenStable();return{fixture,page:fixture.componentInstance};}
-describe('manual decision private-note fine permission',()=>{
- it('hides and rejects optional private note input without its actual fine permission',async()=>{const{fixture,page}=await setup();expect(fixture.nativeElement.textContent).not.toContain('Staff note (private, optional)');page.update('note','SYNTHETIC blocked note');expect(page.form().note).toBe('');page.update('decision','decline');page.update('citizenReason','SYNTHETIC safe reason');page.reviewed.set(true);const emit=vi.spyOn(page.action,'emit');page.decide();expect(emit).toHaveBeenCalledTimes(1);expect(emit.mock.calls[0][0]).toMatchObject({kind:'decline',fields:{note:null,citizen_reason:'SYNTHETIC safe reason'}});});
- it('clears a former private note on permission loss while preserving the unsent safe reason/reference',async()=>{const{fixture,page}=await setup(true);page.update('note','SYNTHETIC former privileged note');page.update('citizenReason','SYNTHETIC safe reason');page.update('reference','SYNTHETIC source reference');page.reviewed.set(true);fixture.componentRef.setInput('noteAllowed',false);fixture.detectChanges();await fixture.whenStable();expect(page.form().note).toBe('');expect(page.form().citizenReason).toBe('SYNTHETIC safe reason');expect(page.form().reference).toBe('SYNTHETIC source reference');expect(page.reviewed()).toBe(false);expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC former privileged note');});
- it('does not dispatch a retained unauthorized private note even before a clearing effect',async()=>{const{page}=await setup();page.update('decision','decline');page.update('citizenReason','SYNTHETIC safe reason');page.form.update(f=>({...f,note:'SYNTHETIC disallowed field'}));page.reviewed.set(true);const emit=vi.spyOn(page.action,'emit');page.decide();expect(emit).not.toHaveBeenCalled();});
+import { TestBed } from '@angular/core/testing';
+import { ReliefDecisionEditor } from './relief-decision-editor';
+import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
+const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
+  time = '2026-10-18T10:00:00Z',
+  actor = { user_id: id(1), person_id: 'reviewer' },
+  unit = { unit_code: 'kg', precision: 3, item_version: 1 },
+  program = { key: 'synthetic', label: 'SYNTHETIC programme', label_source: 'current_lookup' as const },
+  office = { id: id(8), label: 'SYNTHETIC office' };
+function context(): DecisionDetailR2 {
+  const cycle = {
+      id: id(6),
+      version: 1,
+      label: 'SYNTHETIC cycle',
+      office,
+      opens_at: time,
+      closes_at: '2027-01-01T00:00:00Z',
+      active: true,
+    },
+    item = { id: id(7), version: 1, label: 'SYNTHETIC item', office, unit, active: true };
+  return {
+    contract: 'S07-RELIEF-DECISION-1',
+    actor,
+    intake: { id: id(2), version: 3, stage: 'under_review', need: 'SYNTHETIC need', family_label: 'SYNTHETIC family' },
+    operation: { id: id(3), version: 2 },
+    applicable_assignment: { id: id(4), version: 1, scope: { kind: 'tulong_overall' } },
+    identity: {
+      status: 'current',
+      source_label: 'SYNTHETIC identity',
+      fingerprint: 'SYNTHETIC fingerprint',
+      checked_at: time,
+      reasons: [],
+    },
+    coverage: {
+      scope: {
+        id: id(5),
+        version: 1,
+        target: { kind: 'canonical_family', id: id(10), label: 'SYNTHETIC family', identity_fingerprint: 'SYNTHETIC fingerprint' },
+        program,
+        cycle: { id: cycle.id, version: 1, label: cycle.label, starts_at: time, ends_at: cycle.closes_at },
+        item: { id: item.id, version: 1, label: item.label, unit },
+      },
+      generation: 'SYNTHETIC generation',
+      status: 'needs_verification',
+      gaps: [],
+    },
+    mapping: {
+      version: 1,
+      program,
+      publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
+      eligibility: {
+        key: 'synthetic',
+        label: 'SYNTHETIC source',
+        program_key: 'synthetic',
+        service_version: 1,
+        window_version: 0,
+        source_hash: 'b'.repeat(64),
+      },
+      cycle,
+      line: { item, quantity: '1.000' },
+      identity_fingerprint: 'SYNTHETIC fingerprint',
+      coverage_generation: 'SYNTHETIC generation',
+      recorded_at: time,
+      actor,
+      assignment_id: id(4),
+      assignment_version: 1,
+    },
+    evaluation: null,
+    manual_decision: null,
+    capabilities: { approve: { allowed: false, reasons: [] }, decline: { allowed: true, reasons: [] } },
+    stock_effect: 'none',
+    server_time: time,
+  };
+}
+async function setup(noteAllowed = false) {
+  TestBed.configureTestingModule({ imports: [ReliefDecisionEditor] });
+  const fixture = TestBed.createComponent(ReliefDecisionEditor);
+  fixture.componentRef.setInput('context', context());
+  fixture.componentRef.setInput('noteAllowed', noteAllowed);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  return { fixture, page: fixture.componentInstance };
+}
+describe('manual decision private-note fine permission', () => {
+  it('hides and rejects optional private note input without its actual fine permission', async () => {
+    const { fixture, page } = await setup();
+    expect(fixture.nativeElement.textContent).not.toContain('Staff note (private, optional)');
+    page.update('note', 'SYNTHETIC blocked note');
+    expect(page.form().note).toBe('');
+    page.update('decision', 'decline');
+    page.update('citizenReason', 'SYNTHETIC safe reason');
+    page.reviewed.set(true);
+    const emit = vi.spyOn(page.action, 'emit');
+    page.decide();
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit.mock.calls[0][0]).toMatchObject({ kind: 'decline', fields: { note: null, citizen_reason: 'SYNTHETIC safe reason' } });
+  });
+  it('clears a former private note on permission loss while preserving the unsent safe reason/reference', async () => {
+    const { fixture, page } = await setup(true);
+    page.update('note', 'SYNTHETIC former privileged note');
+    page.update('citizenReason', 'SYNTHETIC safe reason');
+    page.update('reference', 'SYNTHETIC source reference');
+    page.reviewed.set(true);
+    fixture.componentRef.setInput('noteAllowed', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.form().note).toBe('');
+    expect(page.form().citizenReason).toBe('SYNTHETIC safe reason');
+    expect(page.form().reference).toBe('SYNTHETIC source reference');
+    expect(page.reviewed()).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC former privileged note');
+  });
+  it('does not dispatch a retained unauthorized private note even before a clearing effect', async () => {
+    const { page } = await setup();
+    page.update('decision', 'decline');
+    page.update('citizenReason', 'SYNTHETIC safe reason');
+    page.form.update((f) => ({ ...f, note: 'SYNTHETIC disallowed field' }));
+    page.reviewed.set(true);
+    const emit = vi.spyOn(page.action, 'emit');
+    page.decide();
+    expect(emit).not.toHaveBeenCalled();
+  });
 });
 
-describe('Final-QA F-3: entries survive a renewed evaluation',()=>{
- const eligible=()=>{const c=context();c.coverage.status='current';c.capabilities.approve.allowed=true;c.evaluation={status:'eligible',intake_id:c.intake.id,intake_version:c.intake.version,operation_version:c.operation.version,mapping_version:1,publication_id:id(11),publication_revision:1,material_hash:'a'.repeat(64),identity_fingerprint:'SYNTHETIC fingerprint',coverage_generation:'SYNTHETIC generation',binding:'SYNTHETIC binding 1',reasons:[],evaluated_at:time,valid_until:'2026-10-18T10:01:00Z',manual_approval_recorded:false,stock_effect:'none'};return c;};
- async function filled(){const{fixture,page}=await setup();fixture.componentRef.setInput('context',eligible());fixture.detectChanges();await fixture.whenStable();page.update('decision','approve');page.update('quantity','1.000');page.update('citizenReason','SYNTHETIC reason');page.reviewed.set(true);return{fixture,page};}
- const show=async(fixture:Awaited<ReturnType<typeof setup>>['fixture'],c:DecisionDetailR2)=>{fixture.componentRef.setInput('context',c);fixture.detectChanges();await fixture.whenStable();};
- it('keeps the entries and the review tick when only the binding, its window and the read times renewed',async()=>{const{fixture,page}=await filled();const r=eligible();r.evaluation!.binding='SYNTHETIC binding 2';r.evaluation!.evaluated_at='2026-10-18T10:02:00Z';r.evaluation!.valid_until='2026-10-18T10:03:00Z';r.identity.checked_at=r.server_time='2026-10-18T10:02:00Z';await show(fixture,r);
-  expect(page.changed()).toBe(false);expect(page.form()).toMatchObject({decision:'approve',quantity:'1.000',citizenReason:'SYNTHETIC reason'});expect(page.reviewed()).toBe(true);expect(page.canDecide()).toBe(true);const emit=vi.spyOn(page.action,'emit');page.decide();expect(emit.mock.calls[0][0]).toMatchObject({kind:'approve',fields:{evaluation_binding:'SYNTHETIC binding 2'}});});
- it('names what changed, keeps the entries and asks for a fresh review tick',async()=>{const{fixture,page}=await filled();const r=eligible();r.intake.version=4;r.evaluation!.intake_version=4;await show(fixture,r);
-  expect(page.changed()).toBe(true);expect(page.changes()).toEqual(['the request','the eligibility result']);const text=fixture.nativeElement.textContent as string;expect(text).toContain('Changed: the request, the eligibility result.');expect(text).toContain('Your entries are kept below');expect(page.canDecide()).toBe(false);
-  page.adopt();fixture.detectChanges();expect(page.changed()).toBe(false);expect(page.form()).toMatchObject({decision:'approve',quantity:'1.000',citizenReason:'SYNTHETIC reason'});expect(page.reviewed()).toBe(false);page.reviewed.set(true);expect(page.canDecide()).toBe(true);});
- it('drops a stale changed notice once the decision is recorded',async()=>{const{fixture,page}=await filled();const r=eligible();r.intake.version=4;await show(fixture,r);expect(page.changed()).toBe(true);const done=eligible();done.intake.version=5;done.intake.stage='approved';done.capabilities.approve.allowed=false;done.capabilities.decline.allowed=false;done.evaluation=null;done.manual_decision={id:id(13),version:1,kind:'approve',actor,assignment_id:id(4),assignment_version:1,mapping_version:1,publication:{id:id(11),revision:1,material_hash:'a'.repeat(64)},identity_fingerprint:'SYNTHETIC fingerprint',coverage_generation:'SYNTHETIC generation',line:{item_id:id(7),unit,quantity:'1.000'},claim:null,citizen_reason:'SYNTHETIC reason',note:null,supporting_reference:null,recorded_at:time};await show(fixture,done);
-  expect(page.changed()).toBe(false);expect(fixture.nativeElement.textContent).not.toContain('changed since you reviewed it');});
+describe('Final-QA F-3: entries survive a renewed evaluation', () => {
+  const eligible = () => {
+    const c = context();
+    c.coverage.status = 'current';
+    c.capabilities.approve.allowed = true;
+    c.evaluation = {
+      status: 'eligible',
+      intake_id: c.intake.id,
+      intake_version: c.intake.version,
+      operation_version: c.operation.version,
+      mapping_version: 1,
+      publication_id: id(11),
+      publication_revision: 1,
+      material_hash: 'a'.repeat(64),
+      identity_fingerprint: 'SYNTHETIC fingerprint',
+      coverage_generation: 'SYNTHETIC generation',
+      binding: 'SYNTHETIC binding 1',
+      reasons: [],
+      evaluated_at: time,
+      valid_until: '2026-10-18T10:01:00Z',
+      manual_approval_recorded: false,
+      stock_effect: 'none',
+    };
+    return c;
+  };
+  async function filled() {
+    const { fixture, page } = await setup();
+    fixture.componentRef.setInput('context', eligible());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.update('decision', 'approve');
+    page.update('quantity', '1.000');
+    page.update('citizenReason', 'SYNTHETIC reason');
+    page.reviewed.set(true);
+    return { fixture, page };
+  }
+  const show = async (fixture: Awaited<ReturnType<typeof setup>>['fixture'], c: DecisionDetailR2) => {
+    fixture.componentRef.setInput('context', c);
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  it('keeps the entries and the review tick when only the binding, its window and the read times renewed', async () => {
+    const { fixture, page } = await filled();
+    const r = eligible();
+    r.evaluation!.binding = 'SYNTHETIC binding 2';
+    r.evaluation!.evaluated_at = '2026-10-18T10:02:00Z';
+    r.evaluation!.valid_until = '2026-10-18T10:03:00Z';
+    r.identity.checked_at = r.server_time = '2026-10-18T10:02:00Z';
+    await show(fixture, r);
+    expect(page.changed()).toBe(false);
+    expect(page.form()).toMatchObject({ decision: 'approve', quantity: '1.000', citizenReason: 'SYNTHETIC reason' });
+    expect(page.reviewed()).toBe(true);
+    expect(page.canDecide()).toBe(true);
+    const emit = vi.spyOn(page.action, 'emit');
+    page.decide();
+    expect(emit.mock.calls[0][0]).toMatchObject({ kind: 'approve', fields: { evaluation_binding: 'SYNTHETIC binding 2' } });
+  });
+  it('names what changed, keeps the entries and asks for a fresh review tick', async () => {
+    const { fixture, page } = await filled();
+    const r = eligible();
+    r.intake.version = 4;
+    r.evaluation!.intake_version = 4;
+    await show(fixture, r);
+    expect(page.changed()).toBe(true);
+    expect(page.changes()).toEqual(['the request', 'the eligibility result']);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Changed: the request, the eligibility result.');
+    expect(text).toContain('Your entries are kept below');
+    expect(page.canDecide()).toBe(false);
+    page.adopt();
+    fixture.detectChanges();
+    expect(page.changed()).toBe(false);
+    expect(page.form()).toMatchObject({ decision: 'approve', quantity: '1.000', citizenReason: 'SYNTHETIC reason' });
+    expect(page.reviewed()).toBe(false);
+    page.reviewed.set(true);
+    expect(page.canDecide()).toBe(true);
+  });
+  it('drops a stale changed notice once the decision is recorded', async () => {
+    const { fixture, page } = await filled();
+    const r = eligible();
+    r.intake.version = 4;
+    await show(fixture, r);
+    expect(page.changed()).toBe(true);
+    const done = eligible();
+    done.intake.version = 5;
+    done.intake.stage = 'approved';
+    done.capabilities.approve.allowed = false;
+    done.capabilities.decline.allowed = false;
+    done.evaluation = null;
+    done.manual_decision = {
+      id: id(13),
+      version: 1,
+      kind: 'approve',
+      actor,
+      assignment_id: id(4),
+      assignment_version: 1,
+      mapping_version: 1,
+      publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
+      identity_fingerprint: 'SYNTHETIC fingerprint',
+      coverage_generation: 'SYNTHETIC generation',
+      line: { item_id: id(7), unit, quantity: '1.000' },
+      claim: null,
+      citizen_reason: 'SYNTHETIC reason',
+      note: null,
+      supporting_reference: null,
+      recorded_at: time,
+    };
+    await show(fixture, done);
+    expect(page.changed()).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('changed since you reviewed it');
+  });
 });

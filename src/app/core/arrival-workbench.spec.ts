@@ -41,43 +41,34 @@ async function confirmed() {
 }
 describe('NEW local arrival and definitive outcome fixture', () => {
   for (const mode of ['different_uuid', 'empty', 'read_throws'] as const)
-    it(
-      'known receipt preserves ' +
-        mode +
-        ' stored reference and locked original without erasing or re-executing',
-      async () => {
-        const { m, storage } = make();
-        m.transport = 'lose_after_commit';
-        await m.saveDraft();
-        const expected = m.pending()!,
-          key = [...storage.data.keys()][0],
-          originalRaw = storage.data.get(key)!;
-        const raw =
-          mode === 'different_uuid'
-            ? JSON.stringify({ ...expected, uuid: crypto.randomUUID() })
-            : mode === 'empty'
-              ? ''
-              : originalRaw;
-        storage.data.set(key, raw);
-        if (mode === 'read_throws') storage.fault = 'read';
-        const calls = m.server.calls;
-        m.recover();
-        expect(m.original()?.uuid).toBe(expected.uuid);
-        expect(m.original()?.outcome).toBe('committed');
-        expect(m.pending()).toEqual(expected);
-        expect(m.storageFault()).toBe(true);
-        expect(storage.data.get(key)).toBe(raw);
-        expect(storage.removeCalls).toBe(0);
-        m.context('limited');
-        m.context('operator');
-        m.read();
-        expect(m.pending()).toEqual(expected);
-        expect(m.canAct()).toBe(false);
-        await m.saveDraft();
-        expect(m.server.calls).toBe(calls);
-        expect(storage.data.get(key)).toBe(raw);
-      },
-    );
+    it('known receipt preserves ' + mode + ' stored reference and locked original without erasing or re-executing', async () => {
+      const { m, storage } = make();
+      m.transport = 'lose_after_commit';
+      await m.saveDraft();
+      const expected = m.pending()!,
+        key = [...storage.data.keys()][0],
+        originalRaw = storage.data.get(key)!;
+      const raw =
+        mode === 'different_uuid' ? JSON.stringify({ ...expected, uuid: crypto.randomUUID() }) : mode === 'empty' ? '' : originalRaw;
+      storage.data.set(key, raw);
+      if (mode === 'read_throws') storage.fault = 'read';
+      const calls = m.server.calls;
+      m.recover();
+      expect(m.original()?.uuid).toBe(expected.uuid);
+      expect(m.original()?.outcome).toBe('committed');
+      expect(m.pending()).toEqual(expected);
+      expect(m.storageFault()).toBe(true);
+      expect(storage.data.get(key)).toBe(raw);
+      expect(storage.removeCalls).toBe(0);
+      m.context('limited');
+      m.context('operator');
+      m.read();
+      expect(m.pending()).toEqual(expected);
+      expect(m.canAct()).toBe(false);
+      await m.saveDraft();
+      expect(m.server.calls).toBe(calls);
+      expect(storage.data.get(key)).toBe(raw);
+    });
   it('empty raw on initial restore is malformed existing data, never absence', () => {
     const storage = new MemoryStorage(),
       key = 'milagros-s06a.recovery.v1:00000000-0000-4000-8000-00000000a001';
@@ -156,30 +147,20 @@ describe('NEW local arrival and definitive outcome fixture', () => {
     expect(m.current()?.present_persons).toBe(2);
     expect(m.current()?.present_families).toBe(1);
   });
-  for (const scenario of [
-    'baseline_unknown',
-    'needs_zero',
-    'room_zero',
-    'linked_active',
-    'room_archived',
-    'source_expired',
-  ] as const)
-    it(
-      'blocks ' + scenario + ' without presence or draft; rejection does not abandon pendingUUID',
-      async () => {
-        const { m } = make();
-        m.configure(scenario);
-        m.read();
-        await m.saveDraft();
-        expect(m.server.view(m.actor()).present_persons).toBe(0);
-        expect(m.server.view(m.actor()).draft).toBeNull();
-        expect(m.pending()).not.toBeNull();
-        m.transport = 'deliver';
-        await m.fence();
-        expect(m.original()?.outcome).toBe('closed_without_execution');
-        expect(m.pending()).toBeNull();
-      },
-    );
+  for (const scenario of ['baseline_unknown', 'needs_zero', 'room_zero', 'linked_active', 'room_archived', 'source_expired'] as const)
+    it('blocks ' + scenario + ' without presence or draft; rejection does not abandon pendingUUID', async () => {
+      const { m } = make();
+      m.configure(scenario);
+      m.read();
+      await m.saveDraft();
+      expect(m.server.view(m.actor()).present_persons).toBe(0);
+      expect(m.server.view(m.actor()).draft).toBeNull();
+      expect(m.pending()).not.toBeNull();
+      m.transport = 'deliver';
+      await m.fence();
+      expect(m.original()?.outcome).toBe('closed_without_execution');
+      expect(m.pending()).toBeNull();
+    });
   it('blocks selected unknown need while unselected unknown does not block', async () => {
     const { m } = make();
     m.select(m.server.members[2].id, true);
@@ -212,12 +193,7 @@ describe('NEW local arrival and definitive outcome fixture', () => {
   });
   for (const kind of ['draft_create', 'draft_edit', 'confirmation', 'arrival'] as const)
     it('recovers genuine committed lost response for ' + kind + ' without replay', async () => {
-      const f =
-          kind === 'draft_create'
-            ? make()
-            : kind === 'arrival'
-              ? await confirmed()
-              : await prepared(),
+      const f = kind === 'draft_create' ? make() : kind === 'arrival' ? await confirmed() : await prepared(),
         m = f.m;
       if (kind === 'draft_edit') m.setRoom(m.server.rooms[1].id);
       if (kind === 'confirmation') {
@@ -319,22 +295,19 @@ describe('NEW local arrival and definitive outcome fixture', () => {
     expect(reloaded.server.calls).toBe(0);
   });
   for (const fault of ['write', 'readback'] as const)
-    it(
-      'storage ' + fault + ' fault stops before forwarding and contextswitch cannot escape',
-      async () => {
-        const { m, storage } = make();
-        storage.fault = fault;
-        await m.saveDraft();
-        expect(m.server.calls).toBe(0);
-        expect(m.storageFault()).toBe(true);
-        const ref = m.pending();
-        m.context('limited');
-        m.context('operator');
-        m.read();
-        expect(m.canAct()).toBe(false);
-        expect(m.pending()).toEqual(ref);
-      },
-    );
+    it('storage ' + fault + ' fault stops before forwarding and contextswitch cannot escape', async () => {
+      const { m, storage } = make();
+      storage.fault = fault;
+      await m.saveDraft();
+      expect(m.server.calls).toBe(0);
+      expect(m.storageFault()).toBe(true);
+      const ref = m.pending();
+      m.context('limited');
+      m.context('operator');
+      m.read();
+      expect(m.canAct()).toBe(false);
+      expect(m.pending()).toEqual(ref);
+    });
   it('removefailure preservesknownreceipt+pendingreference, no replacement command', async () => {
     const { m, storage } = make();
     storage.fault = 'remove';
@@ -349,9 +322,7 @@ describe('NEW local arrival and definitive outcome fixture', () => {
   it('rejects foreign actor/extra/privatepayload storage references', () => {
     const s = new ArrivalFixture();
     const ref = { actor: s.operator, api: s.api, kind: 'arrival', uuid: crypto.randomUUID() };
-    expect(() =>
-      parseArrivalRef(JSON.stringify({ ...ref, manual_source: 'private' }), s.operator),
-    ).toThrow();
+    expect(() => parseArrivalRef(JSON.stringify({ ...ref, manual_source: 'private' }), s.operator)).toThrow();
     expect(() => parseArrivalRef(JSON.stringify(ref), s.limited)).toThrow();
   });
   it('expired confirmed receipt never renews confirmation or authorizesarrival', async () => {
@@ -467,8 +438,6 @@ describe('NEW local arrival and definitive outcome fixture', () => {
     const [a, b] = await Promise.all([m.server.execute(c), m.server.execute(c)]);
     expect(a).toEqual(b);
     expect(m.server.view(m.actor()).present_persons).toBe(1);
-    await expect(m.server.execute({ ...c, kind: 'confirmation' })).rejects.toThrow(
-      'UUID_BOUND_TO_DIFFERENT_OPERATION',
-    );
+    await expect(m.server.execute({ ...c, kind: 'confirmation' })).rejects.toThrow('UUID_BOUND_TO_DIFFERENT_OPERATION');
   });
 });

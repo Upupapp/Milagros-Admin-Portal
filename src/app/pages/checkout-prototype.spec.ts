@@ -36,9 +36,7 @@ describe('checkout local screen boundaries', () => {
   it('presents synthetic boundary and clears private RAM on blur', () => {
     const f = setup();
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain(
-      'Sample checkout — no real departure recorded',
-    );
+    expect(f.nativeElement.textContent).toContain('Sample checkout — no real departure recorded');
     const m = f.componentInstance.model!;
     m.read();
     m.details.destination = 'PRIVATE';

@@ -90,18 +90,36 @@ export class QueuePanel {
     return {
       id: id,
       // Dokyu requests and Tulong applications have their own page.
-      page: tab.key === 'dokyu' || tab.key === 'tulong' ? ['/requests', tab.key, id] : tab.key === 'residents' && this.residents.byName(get('name')) ? ['/residents/resident', this.residents.byName(get('name'))!.id] : RECORD_SPECS[tab.key + '/' + this.slug()] ? ['/', tab.key, this.slug(), id] : null,
+      page:
+        tab.key === 'dokyu' || tab.key === 'tulong'
+          ? ['/requests', tab.key, id]
+          : tab.key === 'residents' && this.residents.byName(get('name'))
+            ? ['/residents/resident', this.residents.byName(get('name'))!.id]
+            : RECORD_SPECS[tab.key + '/' + this.slug()]
+              ? ['/', tab.key, this.slug(), id]
+              : null,
       // A resident is verified through the review, never with one click.
-      review: tab.key === 'residents' && this.residents.byName(get('name')) ? ['/residents/resident', this.residents.byName(get('name'))!.id, 'review'] : null,
+      review:
+        tab.key === 'residents' && this.residents.byName(get('name'))
+          ? ['/residents/resident', this.residents.byName(get('name'))!.id, 'review']
+          : null,
       title: get('item') || get('title') || get('name'),
       meta: [get('resident'), get('barangay') && 'Brgy. ' + get('barangay'), get('place'), get('idType')].filter(Boolean).join(' · '),
       status,
       stage: tab.key === 'dokyu' || tab.key === 'tulong' ? stageOf(status) : -1,
-      checks: tab.key === 'residents'
-        ? [{ label: 'ID photo matches the selfie', ok: c[0], note: c[0] ? 'Matches' : 'Blurry photo' }, { label: 'Address is in the barangay', ok: c[1], note: c[1] ? 'Confirmed' : 'Purok unclear' }, { label: 'No duplicate account', ok: c[2], note: c[2] ? 'None found' : 'Possible duplicate' }]
-        : [],
+      checks:
+        tab.key === 'residents'
+          ? [
+              { label: 'ID photo matches the selfie', ok: c[0], note: c[0] ? 'Matches' : 'Blurry photo' },
+              { label: 'Address is in the barangay', ok: c[1], note: c[1] ? 'Confirmed' : 'Purok unclear' },
+              { label: 'No duplicate account', ok: c[2], note: c[2] ? 'None found' : 'Possible duplicate' },
+            ]
+          : [],
       steps,
-      next: steps.filter((x) => !x.danger).map((x) => x.label.toLowerCase()).join(', or '),
+      next: steps
+        .filter((x) => !x.danger)
+        .map((x) => x.label.toLowerCase())
+        .join(', or '),
       blocked: missing.length ? 'You can view this, but your access does not include: ' + missing.join(', ') + '.' : '',
     };
   });

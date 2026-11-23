@@ -1,4 +1,20 @@
-import { AfterViewInit, Component, ElementRef, Injector, OnDestroy, OnInit, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  Injector,
+  OnDestroy,
+  OnInit,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { DECISION_COPY, DecisionContext, DecisionKind, Suggestion, fillRemark, placeholderAt, remarkProblem } from '../core/action-remarks';
 import { ApiError, FieldLabels, describeError, fieldProblems, plainProblem } from '../core/api-client';
 
@@ -17,7 +33,11 @@ const REQUIREMENT_LABEL = 'Requirement to flag';
 /** The form's visible labels by the transition body's JSON pointer, for {@link describeError}. */
 function decisionLabels(kind: DecisionKind): FieldLabels {
   const c = DECISION_COPY[kind];
-  return { [kind === 'approve' ? '/remarks' : '/reason']: c.text.label, '/guidance': c.guidance?.label ?? 'What they can do next', '/requirement': REQUIREMENT_LABEL };
+  return {
+    [kind === 'approve' ? '/remarks' : '/reason']: c.text.label,
+    '/guidance': c.guidance?.label ?? 'What they can do next',
+    '/requirement': REQUIREMENT_LABEL,
+  };
 }
 
 const sentence = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/\.?$/, '.') : s);
@@ -46,8 +66,16 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
     const say = 'write at least ' + c.text.min + ' characters';
     return { message: 'Some details need fixing. ' + c.text.label + ': ' + say + '.', fields: { text: sentence(say) } };
   }
-  if (e.code === 'UNKNOWN_REQUIREMENT') return { message: 'Some details need fixing. ' + REQUIREMENT_LABEL + ': choose one of the requirements of this service.', fields: { requirement: 'Choose one of the requirements of this service.' } };
-  if (e.code === 'ALREADY_FLAGGED') return { message: 'That requirement was flagged in the meantime. Choose another one.', fields: { requirement: 'This requirement is already flagged. Choose another one.' } };
+  if (e.code === 'UNKNOWN_REQUIREMENT')
+    return {
+      message: 'Some details need fixing. ' + REQUIREMENT_LABEL + ': choose one of the requirements of this service.',
+      fields: { requirement: 'Choose one of the requirements of this service.' },
+    };
+  if (e.code === 'ALREADY_FLAGGED')
+    return {
+      message: 'That requirement was flagged in the meantime. Choose another one.',
+      fields: { requirement: 'This requirement is already flagged. Choose another one.' },
+    };
   return { message: other(e), fields: {} };
 }
 
@@ -183,9 +211,17 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   private readonly guideBox = viewChild<ElementRef<HTMLTextAreaElement>>('guideBox');
   private readonly reqBox = viewChild<ElementRef<HTMLSelectElement>>('reqBox');
 
-  private readonly filled = computed<DecisionContext>(() => ({ ...this.ctx(), requirement: this.kind() === 'flag' ? this.requirement() : '' }));
-  protected readonly textSuggestions = computed(() => [...this.copy().text.suggestions.map((s) => ({ name: s.name, text: fillRemark(s.text, this.filled()) })), ...this.extra()]);
-  protected readonly guidanceSuggestions = computed(() => (this.copy().guidance?.suggestions ?? []).map((s) => ({ name: s.name, text: fillRemark(s.text, this.filled()) })));
+  private readonly filled = computed<DecisionContext>(() => ({
+    ...this.ctx(),
+    requirement: this.kind() === 'flag' ? this.requirement() : '',
+  }));
+  protected readonly textSuggestions = computed(() => [
+    ...this.copy().text.suggestions.map((s) => ({ name: s.name, text: fillRemark(s.text, this.filled()) })),
+    ...this.extra(),
+  ]);
+  protected readonly guidanceSuggestions = computed(() =>
+    (this.copy().guidance?.suggestions ?? []).map((s) => ({ name: s.name, text: fillRemark(s.text, this.filled()) })),
+  );
 
   constructor() {
     effect(() => {
@@ -199,8 +235,10 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit() {
-    const open = this.requirements().filter((q) => !q.flagged).map((q) => q.label);
-    this.requirement.set(open.includes(this.preselect()) ? this.preselect() : open[0] ?? '');
+    const open = this.requirements()
+      .filter((q) => !q.flagged)
+      .map((q) => q.label);
+    this.requirement.set(open.includes(this.preselect()) ? this.preselect() : (open[0] ?? ''));
     this.text.set(this.textSuggestions()[0]?.text ?? '');
     this.guidance.set(this.guidanceSuggestions()[0]?.text ?? '');
   }
@@ -234,7 +272,9 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
       if (this.kind() !== 'flag') return '';
       if (!this.requirement()) return 'Choose the requirement that has a problem.';
       // The list can change under an open dialog (another person flagged it): never send a choice that is now closed.
-      return this.requirements().some((q) => q.label === this.requirement() && q.flagged) ? 'This requirement is already flagged. Choose another one.' : '';
+      return this.requirements().some((q) => q.label === this.requirement() && q.flagged)
+        ? 'This requirement is already flagged. Choose another one.'
+        : '';
     }
     if (f === 'guidance') return c.guidance ? remarkProblem(this.guidance(), { min: 0, max: c.guidance.max }) : '';
     return remarkProblem(this.text(), c.text);
@@ -273,7 +313,11 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
       this.focusField(bad);
       return;
     }
-    this.confirm.emit({ text: this.text().trim(), guidance: this.guidance().trim(), requirement: this.kind() === 'flag' ? this.requirement() : '' });
+    this.confirm.emit({
+      text: this.text().trim(),
+      guidance: this.guidance().trim(),
+      requirement: this.kind() === 'flag' ? this.requirement() : '',
+    });
   }
 
   protected close() {
@@ -299,7 +343,11 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
     }
     if (e.key !== 'Tab') return;
     const box = this.box().nativeElement;
-    const items = Array.from(box.querySelectorAll<HTMLElement>('button:not([disabled]), textarea:not([disabled]), select:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'));
+    const items = Array.from(
+      box.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), textarea:not([disabled]), select:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ),
+    );
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];

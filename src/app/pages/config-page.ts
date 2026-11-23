@@ -27,11 +27,24 @@ import { SampleNotice } from './sample-notice';
 
 type Row = (string | number)[];
 
-const PHOTOS = ['img/hero.jpg', 'img/banner1.jpg', 'img/banner2.jpg', 'img/banner3.jpg', 'img/pagdangan.jpg', 'img/parish.jpg', 'img/coast.jpg', 'img/park.jpg'];
+const PHOTOS = [
+  'img/hero.jpg',
+  'img/banner1.jpg',
+  'img/banner2.jpg',
+  'img/banner3.jpg',
+  'img/pagdangan.jpg',
+  'img/parish.jpg',
+  'img/coast.jpg',
+  'img/park.jpg',
+];
 /** A report on the Reports page, and the page whose rows it downloads. */
 const REPORT_SOURCE: Record<string, [string, string]> = {
-  'Residents by barangay': ['residents', 'resident-registry'], 'Dokyu requests': ['dokyu', 'request-queue'], 'Tulong applications': ['tulong', 'applications'],
-  'Incident reports': ['sakuna', 'incident-reports'], Payments: ['payments', 'transactions'], 'Admin activity': ['access', 'audit-log'],
+  'Residents by barangay': ['residents', 'resident-registry'],
+  'Dokyu requests': ['dokyu', 'request-queue'],
+  'Tulong applications': ['tulong', 'applications'],
+  'Incident reports': ['sakuna', 'incident-reports'],
+  Payments: ['payments', 'transactions'],
+  'Admin activity': ['access', 'audit-log'],
 };
 
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
@@ -207,7 +220,9 @@ export class ConfigPage {
   /** The row being read in the side panel, on pages that are not queues. */
   protected readonly viewing = signal<number | null>(null);
   protected readonly store = inject(WorkflowStore);
-  private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '' }))), { initialValue: { tab: '', sub: '' } });
+  private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', sub: p.get('sub') ?? '' }))), {
+    initialValue: { tab: '', sub: '' },
+  });
 
   protected readonly tab = computed(() => tabByKey(this.params().tab));
   protected readonly slug = computed(() => this.params().sub);
@@ -263,9 +278,12 @@ export class ConfigPage {
   protected readonly isReports = computed(() => this.key() === 'dashboard/reports-and-exports');
   /** The API-build notice: what on this page is not the server's. */
   protected readonly sampleDetail = computed(() =>
-    this.key() === 'access/scopes' ? 'The staff counts are live; the figures and the rest of this page are samples.'
-    : this.isReports() ? 'Reports download sample rows, not live records.'
-    : 'This page does not show live records yet.');
+    this.key() === 'access/scopes'
+      ? 'The staff counts are live; the figures and the rest of this page are samples.'
+      : this.isReports()
+        ? 'Reports download sample rows, not live records.'
+        : 'This page does not show live records yet.',
+  );
   /** Where a tab has an Export action, taking rows out needs it. */
   protected readonly canExport = computed(() => {
     const tab = this.tab();
@@ -280,7 +298,8 @@ export class ConfigPage {
     // DOKYU-TWO-SERVICES (Kim, answer 4): only the Super Admin adds a Dokyu service.
     if (this.key() === 'dokyu/services-catalogue' && !this.access.current().superAdmin) return '';
     // An advisory is written under Advisories & alerts; this button goes there.
-    if (this.key() === 'sakuna/incident-reports') return canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') ? 'Send advisory' : '';
+    if (this.key() === 'sakuna/incident-reports')
+      return canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') ? 'Send advisory' : '';
     const a = this.page()?.action ?? '';
     return /^(Export|Download|Run|Publish)/.test(a) || !a || !this.editable() ? '' : a;
   });
@@ -314,8 +333,11 @@ export class ConfigPage {
   /** DOKYU-TWO-SERVICES: switched-off Dokyu services, listed apart from the two in the app (search applies). */
   protected readonly offRows = computed(() => {
     if (this.key() !== 'dokyu/services-catalogue') return [];
-    const q = this.query().trim().toLowerCase(), i = this.col('status');
-    return this.scoped().filter(({ cells }) => String(cells[i]) === 'Switched off' && (!q || cells.slice(0, 2).some((c) => String(c).toLowerCase().includes(q))));
+    const q = this.query().trim().toLowerCase(),
+      i = this.col('status');
+    return this.scoped().filter(
+      ({ cells }) => String(cells[i]) === 'Switched off' && (!q || cells.slice(0, 2).some((c) => String(c).toLowerCase().includes(q))),
+    );
   });
   /** One scroll per page: tables show ten rows at a time. */
   protected readonly pageNo = signal(0);
@@ -329,7 +351,8 @@ export class ConfigPage {
     const p = this.page();
     if (!tab || !p?.cols) return '';
     const allowed = this.access.barangaysFor(tab);
-    if (allowed && this.col('barangay') >= 0) return allowed.length ? 'Showing only Brgy. ' + allowed.join(', ') + '.' : 'This barangay is outside your scope.';
+    if (allowed && this.col('barangay') >= 0)
+      return allowed.length ? 'Showing only Brgy. ' + allowed.join(', ') + '.' : 'This barangay is outside your scope.';
     return '';
   });
 
@@ -339,16 +362,26 @@ export class ConfigPage {
     if (!p?.cols) return;
     const n = this.rows().length;
     printSheet({
-      title: p.sub, by: this.access.current().role, sample: true, empty: 'No row in this list.',
+      title: p.sub,
+      by: this.access.current().role,
+      sample: true,
+      empty: 'No row in this list.',
       lines: [(this.status() !== 'All' ? 'Status: ' + this.status() + ' · ' : '') + n + (n === 1 ? ' row' : ' rows')],
-      heads: p.cols.map((c) => c.head), rows: this.rows().map((r) => r.cells.slice(0, p.cols!.length)),
+      heads: p.cols.map((c) => c.head),
+      rows: this.rows().map((r) => r.cells.slice(0, p.cols!.length)),
     });
   }
 
   protected exportCsv() {
     const p = this.page();
     if (!p?.cols) return;
-    download(this.key().replace('/', '-') + '.csv', toCsv(p.cols.map((c) => c.head), this.rows().map((r) => r.cells.slice(0, p.cols!.length))));
+    download(
+      this.key().replace('/', '-') + '.csv',
+      toCsv(
+        p.cols.map((c) => c.head),
+        this.rows().map((r) => r.cells.slice(0, p.cols!.length)),
+      ),
+    );
     this.saved.set('Exported ' + this.rows().length + ' rows. The file holds only what you can see here.');
   }
 
@@ -359,7 +392,8 @@ export class ConfigPage {
     // The 27 barangays are fixed by law and the census: under Settings their name cannot be changed.
     if (c.key === 'barangay' && this.key() === 'settings/barangays') return null;
     if (c.key === 'barangay') return this.access.barangaysFor(tab) ?? BARANGAYS.map((b) => b.name);
-    if (c.key === 'item' && TAB_ITEMS[tab.key]) return TAB_ITEMS[tab.key].flatMap((g) => g.items).filter((i) => can(this.access.current(), tab.key, i, 'View'));
+    if (c.key === 'item' && TAB_ITEMS[tab.key])
+      return TAB_ITEMS[tab.key].flatMap((g) => g.items).filter((i) => can(this.access.current(), tab.key, i, 'View'));
     if (c.type === 'pill') return Array.from(new Set((this.page()?.rows ?? []).map((r) => String(r[this.col(c.key)]))));
     return null;
   }
@@ -375,9 +409,25 @@ export class ConfigPage {
       const spec = RECORD_SPECS[this.key()];
       // A new record starts at its first stage; its status is moved on its own page, with that page's checks.
       const first = spec?.stages?.[0] ?? (spec ? 'Standby' : '');
-      this.editor.set({ kind: 'row', idx: -1, title: this.addLabel(), fields: [...p.cols.map((c) => { const options = c.key === 'status' && spec ? [first] : this.optionsFor(c); return { key: c.key, label: c.head, value: options?.[0] ?? '', options }; }), ...this.extraFields({})] });
+      this.editor.set({
+        kind: 'row',
+        idx: -1,
+        title: this.addLabel(),
+        fields: [
+          ...p.cols.map((c) => {
+            const options = c.key === 'status' && spec ? [first] : this.optionsFor(c);
+            return { key: c.key, label: c.head, value: options?.[0] ?? '', options };
+          }),
+          ...this.extraFields({}),
+        ],
+      });
     } else {
-      this.editor.set({ kind: 'card', idx: -1, title: this.addLabel(), fields: this.cardFields({ title: '', status: this.cards()[0]?.status }) });
+      this.editor.set({
+        kind: 'card',
+        idx: -1,
+        title: this.addLabel(),
+        fields: this.cardFields({ title: '', status: this.cards()[0]?.status }),
+      });
     }
     this.saved.set('');
   }
@@ -386,12 +436,32 @@ export class ConfigPage {
     const p = this.page()!;
     const cells = this.pages.rows(this.key(), p.rows ?? [])[idx];
     if (!cells || !p.cols) return;
-    this.editor.set({ kind: 'row', idx, title: (p.rowAction ?? 'Edit') + ': ' + cells[0], fields: [...p.cols.map((c, i) => ({ key: c.key, label: c.head, value: String(cells[i]), options: c.key === 'status' && RECORD_SPECS[this.key()] ? [String(cells[i])] : this.optionsFor(c) })), ...this.extraFields(this.pages.extras(this.key(), String(cells[0])))] });
+    this.editor.set({
+      kind: 'row',
+      idx,
+      title: (p.rowAction ?? 'Edit') + ': ' + cells[0],
+      fields: [
+        ...p.cols.map((c, i) => ({
+          key: c.key,
+          label: c.head,
+          value: String(cells[i]),
+          options: c.key === 'status' && RECORD_SPECS[this.key()] ? [String(cells[i])] : this.optionsFor(c),
+        })),
+        ...this.extraFields(this.pages.extras(this.key(), String(cells[0]))),
+      ],
+    });
     this.saved.set('');
   }
 
   private extraFields(values: Record<string, string>): Field[] {
-    return (this.page()?.form ?? []).map((f) => ({ key: f.key, label: f.label, value: values[f.key] ?? '', options: null, type: f.type, extra: true }));
+    return (this.page()?.form ?? []).map((f) => ({
+      key: f.key,
+      label: f.label,
+      value: values[f.key] ?? '',
+      options: null,
+      type: f.type,
+      extra: true,
+    }));
   }
 
   /** A row's button: download a report, or open the edit form. */
@@ -400,7 +470,8 @@ export class ConfigPage {
     if (this.isReports()) {
       if (!this.canExport()) return;
       if (!source) return void this.saved.set('"' + row.cells[0] + '" has no data behind it yet in this demo.');
-      if (!canOpenSub(this.access.current(), source[0], source[1])) return void this.saved.set('"' + row.cells[0] + '" comes from a page that is not in your access, so there is nothing to download.');
+      if (!canOpenSub(this.access.current(), source[0], source[1]))
+        return void this.saved.set('"' + row.cells[0] + '" comes from a page that is not in your access, so there is nothing to download.');
     }
     // A service or program made in the portal is changed in the builder, not in a one-line form.
     const made = this.services.byName(this.params().tab, String(row.cells[0]));
@@ -408,18 +479,34 @@ export class ConfigPage {
     if (!source) return this.startEdit(row.idx);
     const p = pageFor(source[0], source[1])!;
     const rows = this.data.rows(source[0], source[1]).map((r) => r.cells.slice(0, p.cols!.length));
-    download(source.join('-') + '.csv', toCsv(p.cols!.map((c) => c.head), rows));
+    download(
+      source.join('-') + '.csv',
+      toCsv(
+        p.cols!.map((c) => c.head),
+        rows,
+      ),
+    );
     this.saved.set('Downloaded "' + row.cells[0] + '": ' + rows.length + ' rows, limited to what you can open.');
   }
 
   private cardFields(c: Card): Field[] {
     const statuses = Array.from(new Set((this.page()?.cards ?? []).map((x) => x.status).filter((x): x is string => !!x)));
     const fields: Field[] = [{ key: 'title', label: 'Title', value: c.title, options: null }];
-    if (c.lines) c.lines.forEach((line, i) => fields.push({ key: 'line' + i, label: i === 0 ? 'Name' : 'Role or detail', value: line, options: null }));
+    if (c.lines)
+      c.lines.forEach((line, i) =>
+        fields.push({ key: 'line' + i, label: i === 0 ? 'Name' : 'Role or detail', value: line, options: null }),
+      );
     else fields.push({ key: 'sub', label: 'Caption', value: c.sub ?? '', options: null });
     if ((this.page()?.cards ?? []).some((x) => x.tag)) fields.push({ key: 'tag', label: 'Category', value: c.tag ?? '', options: null });
-    if (statuses.length) fields.push({ key: 'status', label: 'Status', value: c.status ?? statuses[0], options: Array.from(new Set([...statuses, 'Draft'])) });
-    if ((this.page()?.cards ?? []).some((x) => x.img)) fields.push({ key: 'img', label: 'Photo', value: c.img ?? PHOTOS[0], options: c.img && !PHOTOS.includes(c.img) ? [c.img, ...PHOTOS] : PHOTOS });
+    if (statuses.length)
+      fields.push({ key: 'status', label: 'Status', value: c.status ?? statuses[0], options: Array.from(new Set([...statuses, 'Draft'])) });
+    if ((this.page()?.cards ?? []).some((x) => x.img))
+      fields.push({
+        key: 'img',
+        label: 'Photo',
+        value: c.img ?? PHOTOS[0],
+        options: c.img && !PHOTOS.includes(c.img) ? [c.img, ...PHOTOS] : PHOTOS,
+      });
     return [...fields, ...this.extraFields(c.extra ?? {})];
   }
 
@@ -436,7 +523,20 @@ export class ConfigPage {
     if (e.kind === 'row' && e.idx >= 0 && !this.canEditRow({ cells: this.pages.rows(this.key(), p.rows ?? [])[e.idx] ?? [] })) return;
     // Two records on one list cannot share the name that identifies them.
     const idCol = RECORD_SPECS[this.key()] ? this.col(RECORD_SPECS[this.key()].id) : -1;
-    if (e.kind === 'row' && idCol >= 0 && this.pages.rows(this.key(), p.rows ?? []).some((r, i) => i !== e.idx && String(r[idCol]).trim().toLowerCase() === e.fields[idCol].value.trim().toLowerCase())) return void this.saved.set('There is already a ' + RECORD_SPECS[this.key()].noun.toLowerCase() + ' called "' + e.fields[idCol].value.trim() + '". Give this one a different name.');
+    if (
+      e.kind === 'row' &&
+      idCol >= 0 &&
+      this.pages
+        .rows(this.key(), p.rows ?? [])
+        .some((r, i) => i !== e.idx && String(r[idCol]).trim().toLowerCase() === e.fields[idCol].value.trim().toLowerCase())
+    )
+      return void this.saved.set(
+        'There is already a ' +
+          RECORD_SPECS[this.key()].noun.toLowerCase() +
+          ' called "' +
+          e.fields[idCol].value.trim() +
+          '". Give this one a different name.',
+      );
     const who = this.access.actor();
     const name = e.fields[0].value.trim();
     if (e.kind === 'row' && p.cols) {
@@ -449,7 +549,11 @@ export class ConfigPage {
       // A bar follows the number beside it: each is drawn against the largest in the list.
       const bar = p.cols.findIndex((c) => c.type === 'bar');
       const num = (v: string | number) => Number(String(v).replace(/[^0-9.]/g, '')) || 0;
-      if (p.hasPct && bar >= 0) { const max = Math.max(1, ...all.map((r) => num(r[bar]))); for (const r of all) r[r.length - 1] = String(r[bar]).includes('%') ? Math.min(100, num(r[bar])) : Math.round((num(r[bar]) / max) * 100); }
+      if (p.hasPct && bar >= 0) {
+        const max = Math.max(1, ...all.map((r) => num(r[bar])));
+        for (const r of all)
+          r[r.length - 1] = String(r[bar]).includes('%') ? Math.min(100, num(r[bar])) : Math.round((num(r[bar]) / max) * 100);
+      }
       this.pages.setRows(this.key(), all);
     } else {
       const all = [...this.cards()];
@@ -457,7 +561,16 @@ export class ConfigPage {
       const base: Card = e.idx >= 0 ? { ...all[e.idx] } : { title: '' };
       const lines = e.fields.filter((f) => f.key.startsWith('line')).map((f) => f.value.trim());
       const extra = Object.fromEntries(e.fields.filter((f) => f.extra).map((f) => [f.key, f.value.trim()]));
-      const card: Card = { ...base, extra: { ...base.extra, ...extra }, title: name, sub: get('sub') ?? base.sub, tag: get('tag') ?? base.tag, status: get('status') ?? base.status, img: get('img') ?? base.img, lines: lines.length ? lines : base.lines };
+      const card: Card = {
+        ...base,
+        extra: { ...base.extra, ...extra },
+        title: name,
+        sub: get('sub') ?? base.sub,
+        tag: get('tag') ?? base.tag,
+        status: get('status') ?? base.status,
+        img: get('img') ?? base.img,
+        lines: lines.length ? lines : base.lines,
+      };
       if (get('img') && get('img') !== base.img) card.alt = 'LGU photo for ' + name;
       if (e.idx >= 0) all[e.idx] = card;
       else all.unshift(card);
@@ -474,8 +587,16 @@ export class ConfigPage {
     if (!e || !p || e.idx < 0 || !this.canWrite()) return;
     if (e.kind === 'row' && !this.canEditRow({ cells: this.pages.rows(this.key(), p.rows ?? [])[e.idx] ?? [] })) return;
     const name = e.fields[0].value;
-    if (e.kind === 'row') this.pages.setRows(this.key(), this.pages.rows(this.key(), p.rows ?? []).filter((_, i) => i !== e.idx));
-    else this.pages.setCards(this.key(), this.cards().filter((_, i) => i !== e.idx));
+    if (e.kind === 'row')
+      this.pages.setRows(
+        this.key(),
+        this.pages.rows(this.key(), p.rows ?? []).filter((_, i) => i !== e.idx),
+      );
+    else
+      this.pages.setCards(
+        this.key(),
+        this.cards().filter((_, i) => i !== e.idx),
+      );
     this.store.note(this.access.actor(), 'removed ' + name + ' from ' + p.sub + '.');
     this.saved.set('Removed ' + name + '.');
     this.editor.set(null);
@@ -503,14 +624,25 @@ export class ConfigPage {
     return want && ids.includes(want) ? want : (ids[0] ?? '');
   });
   /** Said when a link asked for a record that is not in this list for this person. */
-  protected readonly notHere = computed(() => { const o = this.opened(); return o && !this.picked() && this.page()?.queue && !this.rows().some((r) => this.idOf(r.cells) === o) ? o : ''; });
+  protected readonly notHere = computed(() => {
+    const o = this.opened();
+    return o && !this.picked() && this.page()?.queue && !this.rows().some((r) => this.idOf(r.cells) === o) ? o : '';
+  });
 
   protected pick(id: string) {
     this.picked.set(id);
   }
 
   /** Pages whose rows open a page of their own. */
-  private static readonly LINKED = ['residents/resident-registry', 'residents/verification-queue', 'residents/rejected-and-appeals', 'residents/households', 'digital-id/resident-ids', 'digital-id/government-id-wallet', 'digital-id/qr-scan-log'];
+  private static readonly LINKED = [
+    'residents/resident-registry',
+    'residents/verification-queue',
+    'residents/rejected-and-appeals',
+    'residents/households',
+    'digital-id/resident-ids',
+    'digital-id/government-id-wallet',
+    'digital-id/qr-scan-log',
+  ];
   protected readonly linked = computed(() => ConfigPage.LINKED.includes(this.key()) || (!!RECORD_SPECS[this.key()] && !this.page()?.queue));
   /** Where a row of a Residents or Digital ID list leads. */
   protected linkOf(row: { cells: Row; idx: number }): { path: (string | number)[]; query?: Record<string, string> } | null {
@@ -518,7 +650,10 @@ export class ConfigPage {
     const first = String(row.cells[0]);
     const spec = RECORD_SPECS[key];
     if (spec) return { path: ['/', this.params().tab, this.params().sub, String(row.cells[this.col(spec.id)])] };
-    if (key === 'digital-id/government-id-wallet') { const t = idTypeByShort(first); return t ? { path: ['/digital-id/wallet', t.key] } : null; }
+    if (key === 'digital-id/government-id-wallet') {
+      const t = idTypeByShort(first);
+      return t ? { path: ['/digital-id/wallet', t.key] } : null;
+    }
     if (key === 'digital-id/qr-scan-log') return { path: ['/digital-id/scan', row.idx] };
     const r = this.residents.byName(first);
     if (!r) return null;
@@ -551,7 +686,9 @@ export class ConfigPage {
   });
 
   /** The row the queue's side panel shows. */
-  protected readonly selectedCells = computed(() => (this.page()?.queue ? (this.rows().find((x) => this.idOf(x.cells) === this.selectedId())?.cells ?? null) : null));
+  protected readonly selectedCells = computed(() =>
+    this.page()?.queue ? (this.rows().find((x) => this.idOf(x.cells) === this.selectedId())?.cells ?? null) : null,
+  );
 
   protected tone = (v: string | number) => toneOf(String(v));
   protected initialsOf = (v: string | number) => initials(String(v));

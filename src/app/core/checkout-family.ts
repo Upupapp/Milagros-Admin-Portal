@@ -28,9 +28,7 @@ export function validateCheckoutFamily(f: CheckoutFamily, c: CheckoutContext, ag
         id.test(m.member_id) &&
         typeof m.label === 'string' &&
         m.label.trim().length > 0 &&
-        [m.mobility, m.medical, m.assisted].every((s) =>
-          ['none', 'required', 'unknown'].includes(s),
-        ),
+        [m.mobility, m.medical, m.assisted].every((s) => ['none', 'required', 'unknown'].includes(s)),
     ) ||
     !Array.isArray(a.state?.stays) ||
     !Array.isArray(a.state.transfers) ||
@@ -40,9 +38,7 @@ export function validateCheckoutFamily(f: CheckoutFamily, c: CheckoutContext, ag
         f.members.some((m) => m.member_id === p.member_id) &&
         p.family_id === a.family_id &&
         ['present', 'departed', 'in_transit'].includes(p.state) &&
-        (p.state === 'present'
-          ? !!p.placement && id.test(p.placement.centre_id) && id.test(p.placement.room_id)
-          : p.placement === null),
+        (p.state === 'present' ? !!p.placement && id.test(p.placement.centre_id) && id.test(p.placement.room_id) : p.placement === null),
     ) ||
     !Array.isArray(f.sources)
   )
@@ -69,12 +65,7 @@ export function validateCheckoutFamily(f: CheckoutFamily, c: CheckoutContext, ag
       s.counter.reserved !== 0 ||
       !Array.isArray(s.counter.rooms) ||
       !s.counter.rooms.every(
-        (r) =>
-          id.test(r.room_id) &&
-          nonneg(r.present) &&
-          nonneg(r.present_families) &&
-          r.present_families <= r.present &&
-          r.reserved === 0,
+        (r) => id.test(r.room_id) && nonneg(r.present) && nonneg(r.present_families) && r.present_families <= r.present && r.reserved === 0,
       ) ||
       !Array.isArray(s.source.rooms) ||
       !s.source.rooms.every((r) => id.test(r.room_id)) ||

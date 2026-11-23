@@ -1,13 +1,81 @@
-import {TestBed} from '@angular/core/testing';
-import {API_CONFIG} from './api-config';
-import {ApiClient} from './api-client';
-import {DamageApi,damageContentEntries,damageMoney,emptyDamageContent} from './damage-api';
-function setup(){TestBed.configureTestingModule({providers:[{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}}]});return{client:TestBed.inject(ApiClient),api:TestBed.inject(DamageApi)};}
-describe('S08 canonical API transport',()=>{
- afterEach(()=>vi.unstubAllGlobals());
- it('keeps PHP/quantity strings exact and unknown distinct from zero',()=>{expect(damageMoney(null)).toBe('Unknown');expect(damageMoney('0')).toBe('₱0.00');expect(damageMoney('999999999999.99')).toBe('₱999,999,999,999.99');expect(damageMoney('1.1')).toBe('₱1.10');expect(damageMoney('1e8')).toBe('Invalid PHP');const d=emptyDamageContent();d.families=0;d.people=null;expect(damageContentEntries(d).join()).toContain('families 0 / people Unknown');});
- it('reads binary originals with Bearer/view-as and the existing one-refresh retry',async()=>{const{client,api}=setup();let token='old';client.token=()=>token;client.viewAs=()=> 'viewer';client.refreshSession=async()=>{token='new';return true;};const sent:RequestInit[]=[];vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{sent.push(init);return sent.length===1?new Response(JSON.stringify({error:{code:'TOKEN_EXPIRED',message:'expired'}}),{status:401}):new Response('ORIGINAL-BYTES',{headers:{'content-type':'application/pdf'}});});const bytes=await api.raw('assessment-id','file-id');expect(new TextDecoder().decode(await bytes.arrayBuffer())).toBe('ORIGINAL-BYTES');expect(bytes.type).toBe('application/pdf');expect(sent).toHaveLength(2);expect(new Headers(sent[0].headers).get('authorization')).toBe('Bearer old');expect(new Headers(sent[1].headers).get('authorization')).toBe('Bearer new');expect(new Headers(sent[1].headers).get('x-view-as')).toBe('viewer');expect(new Headers(sent[1].headers).get('accept')).toBe('application/octet-stream');});
- it('sends complete canonical content with exact decimal/null/zero values and command UUID/version',async()=>{const{api}=setup();let sent:{url:string;init:RequestInit}|null=null;vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{sent={url,init};return new Response('{}',{headers:{'content-type':'application/json'}});});const data=emptyDamageContent();data.families=0;data.people=null;data.categories[0].estimate_php='999999999999.99';data.needs=[{description:'Synthetic need',quantity:'0.10',unit:'litres',owner_person_id:'canonical-staff',proposed_resource_ref:null}];await api.save('canonical-assessment',{client_uuid:'stable-command',expected_version:7,data});expect(sent!.url).toBe('http://api.test/api/v1/staff/damage-assessments/canonical-assessment');expect(JSON.parse(sent!.init.body as string)).toEqual({client_uuid:'stable-command',expected_version:7,data});});
- it('uses multipart original upload without inventing a content-type boundary or signed URL',async()=>{const{api}=setup();let sent:{url:string;init:RequestInit}|null=null;vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{sent={url,init};return new Response('{}',{headers:{'content-type':'application/json'}});});const file=new File(['SYNTHETIC'],'synthetic.pdf',{type:'application/pdf'});await api.upload(file);expect(sent!.url).toBe('http://api.test/api/v1/files?purpose=damage_evidence');expect(new Headers(sent!.init.headers).has('content-type')).toBe(false);const uploaded=(sent!.init.body as FormData).get('file') as File;expect(uploaded.name).toBe(file.name);expect(uploaded.type).toBe(file.type);expect(uploaded.size).toBe(file.size);});
+import { TestBed } from '@angular/core/testing';
+import { API_CONFIG } from './api-config';
+import { ApiClient } from './api-client';
+import { DamageApi, damageContentEntries, damageMoney, emptyDamageContent } from './damage-api';
+function setup() {
+  TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
+  return { client: TestBed.inject(ApiClient), api: TestBed.inject(DamageApi) };
+}
+describe('S08 canonical API transport', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('keeps PHP/quantity strings exact and unknown distinct from zero', () => {
+    expect(damageMoney(null)).toBe('Unknown');
+    expect(damageMoney('0')).toBe('₱0.00');
+    expect(damageMoney('999999999999.99')).toBe('₱999,999,999,999.99');
+    expect(damageMoney('1.1')).toBe('₱1.10');
+    expect(damageMoney('1e8')).toBe('Invalid PHP');
+    const d = emptyDamageContent();
+    d.families = 0;
+    d.people = null;
+    expect(damageContentEntries(d).join()).toContain('families 0 / people Unknown');
+  });
+  it('reads binary originals with Bearer/view-as and the existing one-refresh retry', async () => {
+    const { client, api } = setup();
+    let token = 'old';
+    client.token = () => token;
+    client.viewAs = () => 'viewer';
+    client.refreshSession = async () => {
+      token = 'new';
+      return true;
+    };
+    const sent: RequestInit[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(init);
+      return sent.length === 1
+        ? new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'expired' } }), { status: 401 })
+        : new Response('ORIGINAL-BYTES', { headers: { 'content-type': 'application/pdf' } });
+    });
+    const bytes = await api.raw('assessment-id', 'file-id');
+    expect(new TextDecoder().decode(await bytes.arrayBuffer())).toBe('ORIGINAL-BYTES');
+    expect(bytes.type).toBe('application/pdf');
+    expect(sent).toHaveLength(2);
+    expect(new Headers(sent[0].headers).get('authorization')).toBe('Bearer old');
+    expect(new Headers(sent[1].headers).get('authorization')).toBe('Bearer new');
+    expect(new Headers(sent[1].headers).get('x-view-as')).toBe('viewer');
+    expect(new Headers(sent[1].headers).get('accept')).toBe('application/octet-stream');
+  });
+  it('sends complete canonical content with exact decimal/null/zero values and command UUID/version', async () => {
+    const { api } = setup();
+    let sent: { url: string; init: RequestInit } | null = null;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      sent = { url, init };
+      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+    });
+    const data = emptyDamageContent();
+    data.families = 0;
+    data.people = null;
+    data.categories[0].estimate_php = '999999999999.99';
+    data.needs = [
+      { description: 'Synthetic need', quantity: '0.10', unit: 'litres', owner_person_id: 'canonical-staff', proposed_resource_ref: null },
+    ];
+    await api.save('canonical-assessment', { client_uuid: 'stable-command', expected_version: 7, data });
+    expect(sent!.url).toBe('http://api.test/api/v1/staff/damage-assessments/canonical-assessment');
+    expect(JSON.parse(sent!.init.body as string)).toEqual({ client_uuid: 'stable-command', expected_version: 7, data });
+  });
+  it('uses multipart original upload without inventing a content-type boundary or signed URL', async () => {
+    const { api } = setup();
+    let sent: { url: string; init: RequestInit } | null = null;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      sent = { url, init };
+      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+    });
+    const file = new File(['SYNTHETIC'], 'synthetic.pdf', { type: 'application/pdf' });
+    await api.upload(file);
+    expect(sent!.url).toBe('http://api.test/api/v1/files?purpose=damage_evidence');
+    expect(new Headers(sent!.init.headers).has('content-type')).toBe(false);
+    const uploaded = (sent!.init.body as FormData).get('file') as File;
+    expect(uploaded.name).toBe(file.name);
+    expect(uploaded.type).toBe(file.type);
+    expect(uploaded.size).toBe(file.size);
+  });
 });
-

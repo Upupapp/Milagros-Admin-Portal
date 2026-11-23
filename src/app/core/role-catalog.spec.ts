@@ -9,23 +9,32 @@ describe('role defaults and explicitly assigned custom services', () => {
   let catalog: typeof TAB_ITEMS;
   beforeEach(() => {
     catalog = structuredClone(TAB_ITEMS);
-    localStorage.clear(); sessionStorage.clear();
+    localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
   });
   afterEach(() => {
     // Runs even when an assertion fails: no custom item leaks to another suite.
     for (const key of Object.keys(TAB_ITEMS)) delete TAB_ITEMS[key];
     Object.assign(TAB_ITEMS, catalog);
-    localStorage.clear(); sessionStorage.clear();
+    localStorage.clear();
+    sessionStorage.clear();
     TestBed.resetTestingModule();
   });
   it('keeps custom services explicit when roles were imported before publication', async () => {
     const { roleByKey } = await import('./roles');
     const role = roleByKey('mayor')!;
-    const access = TestBed.inject(AccessService), store = TestBed.inject(ServiceStore);
-    const person = access.all().find(p => !p.superAdmin)!;
+    const access = TestBed.inject(AccessService),
+      store = TestBed.inject(ServiceStore);
+    const person = access.all().find((p) => !p.superAdmin)!;
     access.applyRole(person.id, role);
-    const def = { ...blankService('tulong', 'sa', 'Synthetic'), key: 'qa_later_program', name: 'QA later program', status: 'Published' as const, staff: [{ personId: person.id, actions: ['Process'] }] };
+    const def = {
+      ...blankService('tulong', 'sa', 'Synthetic'),
+      key: 'qa_later_program',
+      name: 'QA later program',
+      status: 'Published' as const,
+      staff: [{ personId: person.id, actions: ['Process'] }],
+    };
     store.save(def);
     expect(can(access.person(person.id)!, 'tulong', def.name, 'View')).toBe(false);
     store.save(def, { grant: true });
@@ -37,9 +46,16 @@ describe('role defaults and explicitly assigned custom services', () => {
     expect(can(access.person(person.id)!, 'tulong', def.name, 'View')).toBe(false);
   });
   it('does not capture a published program during lazy role import or resurrect it after removal', async () => {
-    const access = TestBed.inject(AccessService), store = TestBed.inject(ServiceStore);
-    const person = access.all().find(p => !p.superAdmin)!;
-    const def = { ...blankService('tulong', 'sa', 'Synthetic'), key: 'qa_role_program', name: 'QA synthetic role program', status: 'Published' as const, staff: [{ personId: person.id, actions: ['Process'] }] };
+    const access = TestBed.inject(AccessService),
+      store = TestBed.inject(ServiceStore);
+    const person = access.all().find((p) => !p.superAdmin)!;
+    const def = {
+      ...blankService('tulong', 'sa', 'Synthetic'),
+      key: 'qa_role_program',
+      name: 'QA synthetic role program',
+      status: 'Published' as const,
+      staff: [{ personId: person.id, actions: ['Process'] }],
+    };
     store.save(def, { grant: true });
     expect(can(access.person(person.id)!, 'tulong', def.name, 'Process')).toBe(true);
     const { roleByKey } = await import('./roles');
@@ -60,6 +76,6 @@ describe('role defaults and explicitly assigned custom services', () => {
     access.applyRole(person.id, role);
     expect(can(access.person(person.id)!, 'tulong', def.name, 'View')).toBe(false);
     expect(can(access.person(person.id)!, 'tulong', 'QA renamed role program', 'View')).toBe(false);
-    expect(TAB_ITEMS['tulong'].flatMap(g => g.items)).not.toContain('QA renamed role program');
+    expect(TAB_ITEMS['tulong'].flatMap((g) => g.items)).not.toContain('QA renamed role program');
   });
 });

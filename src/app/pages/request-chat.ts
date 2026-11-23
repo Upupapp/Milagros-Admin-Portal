@@ -3,8 +3,21 @@ import { RouterLink } from '@angular/router';
 import { AccessService, canReplyChat } from '../core/access';
 import { ApiError } from '../core/api-client';
 import {
-  BODY_MAX, ChatMessage, ChatPhoto, ChatState, INCIDENT_KIND, MESSAGE_LABELS, POLL_MS, QuickReply, StaffChatThread,
-  byDay, chatError, chatTime, isRetryable, mergeMessages, newClientUuid,
+  BODY_MAX,
+  ChatMessage,
+  ChatPhoto,
+  ChatState,
+  INCIDENT_KIND,
+  MESSAGE_LABELS,
+  POLL_MS,
+  QuickReply,
+  StaffChatThread,
+  byDay,
+  chatError,
+  chatTime,
+  isRetryable,
+  mergeMessages,
+  newClientUuid,
 } from '../core/chat';
 import { RequestChats } from '../core/chat-api';
 import { SAMPLE_PHOTO } from '../core/chat-sample';
@@ -275,7 +288,10 @@ export class RequestChat {
   /** May edit this office's quick replies: the server says so with the list (`offices[].can_edit`). */
   protected readonly canManage = signal(false);
   protected readonly days = computed(() => byDay(this.messages()));
-  protected readonly ready = computed(() => { const n = this.draft().trim().length; return n > 0 && n <= BODY_MAX; });
+  protected readonly ready = computed(() => {
+    const n = this.draft().trim().length;
+    return n > 0 && n <= BODY_MAX;
+  });
   /** "Read" goes under the office's last message that the resident has read. */
   protected readonly readMark = computed(() => {
     const list = this.messages();
@@ -401,7 +417,11 @@ export class RequestChat {
     const gen = this.generation;
     this.setPending(p.client_uuid, { state: 'sending', error: '' });
     try {
-      const m = await this.chats.send(this.requestId(), { client_uuid: p.client_uuid, ...(p.body ? { body: p.body } : {}), ...(p.file_id ? { file_id: p.file_id } : {}) }, this.kind());
+      const m = await this.chats.send(
+        this.requestId(),
+        { client_uuid: p.client_uuid, ...(p.body ? { body: p.body } : {}), ...(p.file_id ? { file_id: p.file_id } : {}) },
+        this.kind(),
+      );
       if (gen !== this.generation) return;
       this.discard(p);
       this.messages.update((l) => mergeMessages(l, [m]));

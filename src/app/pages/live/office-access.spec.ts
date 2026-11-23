@@ -4,7 +4,15 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { AccessItem, DOMAINS, assignmentChanges, domainSpec, hasFunction, holdingFromItem, officeAccessGate } from '../../core/office-access-api';
+import {
+  AccessItem,
+  DOMAINS,
+  assignmentChanges,
+  domainSpec,
+  hasFunction,
+  holdingFromItem,
+  officeAccessGate,
+} from '../../core/office-access-api';
 import { Call, envelope, fakeBackend } from '../../../testing/fake-api';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
@@ -13,18 +21,41 @@ import { OfficeAssignmentHint } from './office-access';
 const spec = (k: string) => domainSpec(k)!;
 
 describe('office assignments: reading who holds what', () => {
-  it('reads each row of the function\'s list with its version and when it changed', () => {
-    const row: AccessItem = { person_id: 'p1', office_ids: ['b', 'a'], event_ids: null, version: 2, updated_at: '2026-11-09T02:00:00.000Z' };
-    expect(holdingFromItem(row, spec('command'))).toEqual({ person_id: 'p1', office_ids: ['a', 'b'], extra: null, version: 2, at: '2026-11-09T02:00:00.000Z' });
+  it("reads each row of the function's list with its version and when it changed", () => {
+    const row: AccessItem = {
+      person_id: 'p1',
+      office_ids: ['b', 'a'],
+      event_ids: null,
+      version: 2,
+      updated_at: '2026-11-09T02:00:00.000Z',
+    };
+    expect(holdingFromItem(row, spec('command'))).toEqual({
+      person_id: 'p1',
+      office_ids: ['a', 'b'],
+      extra: null,
+      version: 2,
+      at: '2026-11-09T02:00:00.000Z',
+    });
     expect(holdingFromItem({ ...row, event_ids: ['e2', 'e1'] }, spec('command')).extra).toEqual(['e1', 'e2']);
     expect(holdingFromItem({ ...row, receiving_centre_ids: ['c1'] }, spec('evacuation')).extra).toEqual(['c1']);
     expect(holdingFromItem({ ...row, warehouse_ids: ['w1'] }, spec('relief')).extra).toEqual(['w1']);
     expect(holdingFromItem(row, spec('alert')).extra).toEqual([]);
-    expect(DOMAINS.map((d) => d.listPath)).toEqual(['/staff/command-office-access', '/staff/alert-office-access', '/staff/damage-office-access', '/staff/report-office-access', '/staff/evacuation-office-access', '/staff/relief-access']);
+    expect(DOMAINS.map((d) => d.listPath)).toEqual([
+      '/staff/command-office-access',
+      '/staff/alert-office-access',
+      '/staff/damage-office-access',
+      '/staff/report-office-access',
+      '/staff/evacuation-office-access',
+      '/staff/relief-access',
+    ]);
   });
 
   it('needs Permissions (View) for the rows and Admin users for the staff list', () => {
-    const person = (subs: string[], items: Record<string, string[]>) => ({ ...STAFF_ME.editor1.person, superAdmin: false, tabs: { access: { subs, items } } });
+    const person = (subs: string[], items: Record<string, string[]>) => ({
+      ...STAFF_ME.editor1.person,
+      superAdmin: false,
+      tabs: { access: { subs, items } },
+    });
     expect(officeAccessGate(person(['admin-users', 'permissions'], { Permissions: ['View', 'Grant', 'Revoke'] }))).toBe('ok');
     expect(officeAccessGate(person(['permissions'], { Permissions: ['View', 'Grant', 'Revoke'] }))).toBe('admin-users');
     expect(officeAccessGate(person(['admin-users'], { 'Admin users': ['View'] }))).toBe('permissions');
@@ -33,14 +64,24 @@ describe('office assignments: reading who holds what', () => {
 
   it('lists what a save gives and takes away', () => {
     expect(assignmentChanges({ office_ids: ['a'], extra: null }, { office_ids: ['b'], extra: ['e1'] }, 'events')).toEqual([
-      { kind: 'office', id: 'b', give: true }, { kind: 'office', id: 'a', give: false }, { kind: 'all-events', id: '', give: false }, { kind: 'events', id: 'e1', give: true },
+      { kind: 'office', id: 'b', give: true },
+      { kind: 'office', id: 'a', give: false },
+      { kind: 'all-events', id: '', give: false },
+      { kind: 'events', id: 'e1', give: true },
     ]);
-    expect(assignmentChanges({ office_ids: ['a'], extra: ['w1'] }, { office_ids: ['a'], extra: [] }, 'warehouses')).toEqual([{ kind: 'warehouses', id: 'w1', give: false }]);
+    expect(assignmentChanges({ office_ids: ['a'], extra: ['w1'] }, { office_ids: ['a'], extra: [] }, 'warehouses')).toEqual([
+      { kind: 'warehouses', id: 'w1', give: false },
+    ]);
   });
 
   it('knows who can open a function: the sub function and View', () => {
     const d = spec('command');
-    expect(hasFunction({ superAdmin: false, tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } } }, d)).toBe(true);
+    expect(
+      hasFunction(
+        { superAdmin: false, tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } } },
+        d,
+      ),
+    ).toBe(true);
     expect(hasFunction({ superAdmin: false, tabs: { sakuna: { subs: [], items: { 'Command & response': ['View'] } } } }, d)).toBe(false);
     expect(hasFunction({ superAdmin: true, tabs: {} }, d)).toBe(true);
     expect(DOMAINS.map((x) => x.key)).toEqual(['command', 'alert', 'damage', 'report', 'evacuation', 'relief']);
@@ -49,10 +90,33 @@ describe('office assignments: reading who holds what', () => {
 
 /** A synthetic MDRRMO-type staff member with Command & response, Evacuee monitoring and Relief & logistics but no office. */
 const MDR = {
-  id: 'u-mdr', person_id: 'mdr-synthetic', name: 'Synthetic MDRRMO Staff', email: 'mdr.synthetic@milagros-admin.test', role: 'MDRRMO staff (synthetic)', super_admin: false, disabled_at: null,
-  person: { superAdmin: false, tabs: { sakuna: { subs: ['command-and-response', 'evacuee-monitoring', 'relief-and-logistics'], items: { 'Command & response': ['View'], 'Evacuee monitoring': ['View'], 'Relief & logistics': ['View'] } } } },
+  id: 'u-mdr',
+  person_id: 'mdr-synthetic',
+  name: 'Synthetic MDRRMO Staff',
+  email: 'mdr.synthetic@milagros-admin.test',
+  role: 'MDRRMO staff (synthetic)',
+  super_admin: false,
+  disabled_at: null,
+  person: {
+    superAdmin: false,
+    tabs: {
+      sakuna: {
+        subs: ['command-and-response', 'evacuee-monitoring', 'relief-and-logistics'],
+        items: { 'Command & response': ['View'], 'Evacuee monitoring': ['View'], 'Relief & logistics': ['View'] },
+      },
+    },
+  },
 };
-const SA_ROW = { id: 'u-sa', person_id: 'sa', name: 'Super Admin', email: 'sa@milagros-admin.test', role: 'Super Admin', super_admin: true, disabled_at: null, person: { superAdmin: true, tabs: {} } };
+const SA_ROW = {
+  id: 'u-sa',
+  person_id: 'sa',
+  name: 'Super Admin',
+  email: 'sa@milagros-admin.test',
+  role: 'Super Admin',
+  super_admin: true,
+  disabled_at: null,
+  person: { superAdmin: true, tabs: {} },
+};
 const OFFICE = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample office A' };
 const OFFICE_B = { id: '00000000-0000-4000-8000-000000000002', name: 'Sample office B' };
 const CENTRE = { id: '00000000-0000-4000-8000-0000000000c1', state: { profile: { name: 'Sample centre' } } };
@@ -92,33 +156,88 @@ describe('office assignments page (API mode)', () => {
     const put = (c: Call, key: string, extra: Partial<AccessItem>) => {
       const body = c.body as { expected_version: number; office_ids: string[] };
       const current = rows[key]?.version ?? 0;
-      if (conflictOnce !== null) { const actual = conflictOnce; conflictOnce = null; rows[key] = { ...(rows[key] ?? { person_id: MDR.person_id, office_ids: [], updated_at: '' }), version: actual }; return envelope(409, 'VERSION_CONFLICT', 'The record changed; reload and retry', { details: { expected: body.expected_version, actual } }); }
-      if (body.expected_version !== current) return envelope(409, 'VERSION_CONFLICT', 'The record changed; reload and retry', { details: { expected: body.expected_version, actual: current } });
-      rows[key] = { person_id: MDR.person_id, office_ids: body.office_ids, ...extra, version: current + 1, updated_at: '2026-11-09T0' + clock++ + ':07:32.000Z' };
+      if (conflictOnce !== null) {
+        const actual = conflictOnce;
+        conflictOnce = null;
+        rows[key] = { ...(rows[key] ?? { person_id: MDR.person_id, office_ids: [], updated_at: '' }), version: actual };
+        return envelope(409, 'VERSION_CONFLICT', 'The record changed; reload and retry', {
+          details: { expected: body.expected_version, actual },
+        });
+      }
+      if (body.expected_version !== current)
+        return envelope(409, 'VERSION_CONFLICT', 'The record changed; reload and retry', {
+          details: { expected: body.expected_version, actual: current },
+        });
+      rows[key] = {
+        person_id: MDR.person_id,
+        office_ids: body.office_ids,
+        ...extra,
+        version: current + 1,
+        updated_at: '2026-11-09T0' + clock++ + ':07:32.000Z',
+      };
       return { status: 200, body: { person_id: MDR.person_id, version: current + 1 } };
     };
     api.on((c) => {
-      if (c.method === 'GET' && c.path === '/staff/me' && (c.headers['authorization'] ?? '').startsWith('Bearer tok-editor1-')) return { status: 200, body: ADMIN_ME };
+      if (c.method === 'GET' && c.path === '/staff/me' && (c.headers['authorization'] ?? '').startsWith('Bearer tok-editor1-'))
+        return { status: 200, body: ADMIN_ME };
       if (c.method === 'GET' && c.path === '/staff/users') return { status: 200, body: { items: [SA_ROW, MDR], next_cursor: null } };
       // The Sakuna references are for the function's staff; the synthetic administrator has none.
-      if (c.method === 'GET' && ['/staff/command-context', '/staff/command-events', '/staff/centre-profiles', '/staff/relief-context', '/staff/evacuation-offices', '/staff/alert-context', '/staff/disaster-report-context'].includes(c.path) && !superAdmin(c)) return envelope(403, 'NO_ACCESS');
-      if (c.method === 'GET' && c.path === '/staff/command-context') return { status: 200, body: { person_id: 'sa', offices: [OFFICE, OFFICE_B], barangays: [], event_ids: null } };
-      if (c.method === 'GET' && c.path === '/staff/command-events') return { status: 200, body: { items: eventsEndless ? [{ id: 'ev-' + api.calls.length, name: 'Sample event' }] : [], next_cursor: eventsEndless ? 'more' : null } };
+      if (
+        c.method === 'GET' &&
+        [
+          '/staff/command-context',
+          '/staff/command-events',
+          '/staff/centre-profiles',
+          '/staff/relief-context',
+          '/staff/evacuation-offices',
+          '/staff/alert-context',
+          '/staff/disaster-report-context',
+        ].includes(c.path) &&
+        !superAdmin(c)
+      )
+        return envelope(403, 'NO_ACCESS');
+      if (c.method === 'GET' && c.path === '/staff/command-context')
+        return { status: 200, body: { person_id: 'sa', offices: [OFFICE, OFFICE_B], barangays: [], event_ids: null } };
+      if (c.method === 'GET' && c.path === '/staff/command-events')
+        return {
+          status: 200,
+          body: {
+            items: eventsEndless ? [{ id: 'ev-' + api.calls.length, name: 'Sample event' }] : [],
+            next_cursor: eventsEndless ? 'more' : null,
+          },
+        };
       if (c.method === 'GET' && c.path === '/staff/centre-profiles') return { status: 200, body: { items: [CENTRE], next_cursor: null } };
-      if (c.method === 'GET' && c.path === '/staff/relief-context') return { status: 200, body: { inventory: { warehouses: [WAREHOUSE] }, office_ids: null, warehouse_ids: null } };
+      if (c.method === 'GET' && c.path === '/staff/relief-context')
+        return { status: 200, body: { inventory: { warehouses: [WAREHOUSE] }, office_ids: null, warehouse_ids: null } };
       const d = DOMAINS.find((x) => x.listPath === c.path);
       if (c.method === 'GET' && d) {
-        if (readDenied || (d.superAdminOnly && !superAdmin(c))) return envelope(403, d.superAdminOnly ? 'SUPER_ADMIN_ONLY' : 'MISSING_ACTION');
+        if (readDenied || (d.superAdminOnly && !superAdmin(c)))
+          return envelope(403, d.superAdminOnly ? 'SUPER_ADMIN_ONLY' : 'MISSING_ACTION');
         return { status: 200, body: { items: rows[d.key] ? [rows[d.key]] : [], offices: [OFFICE_B, OFFICE], next_cursor: null } };
       }
       if (c.method === 'GET' && c.path === '/staff/relief-access-targets/' + MDR.person_id)
-        return { status: 200, body: { contract: 'S07-RELIEF-ACCESS-1', target: { user_id: MDR.id, person_id: MDR.person_id, profile_id: 'profile-mdr', disabled: false }, access: { id: null, ...relief }, capabilities: { assign: { allowed: true, reasons: [] } } } };
-      if (c.method === 'PUT' && c.path === '/staff/command-office-access/' + MDR.person_id) return put(c, 'command', { event_ids: (c.body as { event_ids: string[] | null }).event_ids });
+        return {
+          status: 200,
+          body: {
+            contract: 'S07-RELIEF-ACCESS-1',
+            target: { user_id: MDR.id, person_id: MDR.person_id, profile_id: 'profile-mdr', disabled: false },
+            access: { id: null, ...relief },
+            capabilities: { assign: { allowed: true, reasons: [] } },
+          },
+        };
+      if (c.method === 'PUT' && c.path === '/staff/command-office-access/' + MDR.person_id)
+        return put(c, 'command', { event_ids: (c.body as { event_ids: string[] | null }).event_ids });
       if (c.method === 'PUT' && c.path === '/staff/alert-office-access/' + MDR.person_id) return put(c, 'alert', {});
-      if (c.method === 'PUT' && c.path === '/staff/evacuation-office-access/profile-mdr') return put(c, 'evacuation', { receiving_centre_ids: (c.body as { receiving_centre_ids: string[] }).receiving_centre_ids });
+      if (c.method === 'PUT' && c.path === '/staff/evacuation-office-access/profile-mdr')
+        return put(c, 'evacuation', { receiving_centre_ids: (c.body as { receiving_centre_ids: string[] }).receiving_centre_ids });
       if (c.method === 'PUT' && c.path === '/staff/relief-access/profile-mdr') {
         const r = put(c, 'relief', { warehouse_ids: (c.body as { warehouse_ids: string[] }).warehouse_ids });
-        if (r.status === 200) relief = { version: rows['relief']!.version, office_ids: rows['relief']!.office_ids, warehouse_ids: rows['relief']!.warehouse_ids ?? [] };
+        if (r.status === 200)
+          relief = {
+            version: rows['relief']!.version,
+            office_ids: rows['relief']!.office_ids,
+            warehouse_ids: rows['relief']!.warehouse_ids ?? [],
+          };
         return r;
       }
       return undefined;
@@ -130,7 +249,9 @@ describe('office assignments page (API mode)', () => {
   });
 
   async function open(url: string, as = 'sa') {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword(as + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
@@ -142,9 +263,14 @@ describe('office assignments page (API mode)', () => {
       if (!b) throw new Error('No button ' + label);
       return b;
     };
-    const click = (label: string, sel = 'button') => { button(label, sel).click(); harness.detectChanges(); };
+    const click = (label: string, sel = 'button') => {
+      button(label, sel).click();
+      harness.detectChanges();
+    };
     const tick = (label: string) => {
-      const box = Array.from(body.querySelectorAll<HTMLLabelElement>('aside label')).find((l) => l.textContent!.trim().startsWith(label))?.querySelector('input');
+      const box = Array.from(body.querySelectorAll<HTMLLabelElement>('aside label'))
+        .find((l) => l.textContent!.trim().startsWith(label))
+        ?.querySelector('input');
       if (!box) throw new Error('No choice ' + label);
       box.click();
       harness.detectChanges();
@@ -165,10 +291,14 @@ describe('office assignments page (API mode)', () => {
     tick('Sample office A');
     expect(text()).toContain('Give Office: Sample office A');
     click('Save assignment');
-    await settle(() => text().includes('Save Synthetic MDRRMO Staff\'s Command & response assignment?'));
+    await settle(() => text().includes("Save Synthetic MDRRMO Staff's Command & response assignment?"));
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('now works in 1 office for Command & response'));
-    expect(puts('/staff/command-office-access/' + MDR.person_id)[0].body).toEqual({ expected_version: 0, office_ids: [OFFICE.id], event_ids: null });
+    expect(puts('/staff/command-office-access/' + MDR.person_id)[0].body).toEqual({
+      expected_version: 0,
+      office_ids: [OFFICE.id],
+      event_ids: null,
+    });
     await settle(() => text().includes('Sees 1 office'));
     expect(text()).toContain('Sample office A');
     // When it last changed, in Manila time (never the raw timestamp).
@@ -199,7 +329,9 @@ describe('office assignments page (API mode)', () => {
     click('Save assignment');
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('now works in 1 office'));
-    const sent = puts('/staff/command-office-access/' + MDR.person_id).map((c) => (c.body as { expected_version: number }).expected_version);
+    const sent = puts('/staff/command-office-access/' + MDR.person_id).map(
+      (c) => (c.body as { expected_version: number }).expected_version,
+    );
     expect(sent).toEqual([0, 4]);
   });
 
@@ -211,7 +343,11 @@ describe('office assignments page (API mode)', () => {
     click('Save assignment');
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('now works in 1 office for Evacuee monitoring'));
-    expect(puts('/staff/evacuation-office-access/profile-mdr')[0].body).toEqual({ expected_version: 0, office_ids: [OFFICE.id], receiving_centre_ids: [CENTRE.id] });
+    expect(puts('/staff/evacuation-office-access/profile-mdr')[0].body).toEqual({
+      expected_version: 0,
+      office_ids: [OFFICE.id],
+      receiving_centre_ids: [CENTRE.id],
+    });
     await settle(() => text().includes('Sees 1 office'));
   });
 
@@ -225,7 +361,11 @@ describe('office assignments page (API mode)', () => {
     click('Save assignment');
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('now works in 1 office for Relief & logistics'));
-    expect(puts('/staff/relief-access/profile-mdr')[0].body).toEqual({ expected_version: 0, office_ids: [OFFICE.id], warehouse_ids: [WAREHOUSE.id] });
+    expect(puts('/staff/relief-access/profile-mdr')[0].body).toEqual({
+      expected_version: 0,
+      office_ids: [OFFICE.id],
+      warehouse_ids: [WAREHOUSE.id],
+    });
   });
 
   it('says current assignments are unavailable when they cannot be read, and blocks changes', async () => {
@@ -238,7 +378,10 @@ describe('office assignments page (API mode)', () => {
   });
 
   it('lets an administrator without the Super Admin or any Sakuna function choose offices and assign them', async () => {
-    const { settle, text, click, tick, button } = await open('/access/permissions/office-access?domain=alert&person=mdr-synthetic', 'editor1');
+    const { settle, text, click, tick, button } = await open(
+      '/access/permissions/office-access?domain=alert&person=mdr-synthetic',
+      'editor1',
+    );
     await settle(() => text().includes('Advisories & alerts') && text().includes('Sample office B') && !text().includes('Loading'));
     expect(text()).not.toContain('No offices to choose from');
     // Advisories use offices only, so the unreadable Sakuna lists (events, centres, warehouses) are not mentioned.
@@ -250,7 +393,9 @@ describe('office assignments page (API mode)', () => {
     expect(puts('/staff/alert-office-access/' + MDR.person_id)[0].body).toEqual({ expected_version: 0, office_ids: [OFFICE.id] });
     // Evacuation and relief stay with the actual Super Admin, as the backend enforces.
     click('Evacuee monitoring');
-    await settle(() => text().includes('Only the Super Admin, signed in as themselves, can see and change Evacuee monitoring assignments.'));
+    await settle(() =>
+      text().includes('Only the Super Admin, signed in as themselves, can see and change Evacuee monitoring assignments.'),
+    );
     // A rule, not a failure: nothing to retry, and the panel says who may change it.
     expect(() => button('Try again')).toThrow();
     expect(text()).toContain('Only the Super Admin, signed in as themselves, can change Evacuee monitoring assignments.');
@@ -277,12 +422,17 @@ describe('office assignments page: who may open it', () => {
     api = fakeBackend();
     const me = adminMe(['permissions'], { Permissions: ['View', 'Grant', 'Revoke'] });
     api.on((c) => (c.method === 'GET' && c.path === '/staff/me' ? { status: 200, body: me } : undefined), true);
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('editor1@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/access/permissions/office-access');
     const body = harness.routeNativeElement!.ownerDocument.body;
-    await until(() => body.textContent!.includes('Admin users access required'), () => harness.detectChanges());
+    await until(
+      () => body.textContent!.includes('Admin users access required'),
+      () => harness.detectChanges(),
+    );
     expect(api.calls.some((c) => c.path === '/staff/users')).toBe(false);
   });
 });
@@ -294,14 +444,20 @@ describe('the "why is this queue empty?" hint', () => {
     sessionStorage.clear();
     offices = [];
     api = fakeBackend();
-    api.on((c) => (c.method === 'GET' && c.path === '/staff/command-context' ? { status: 200, body: { person_id: 'mswdo2', offices, barangays: [], event_ids: null } } : undefined));
+    api.on((c) =>
+      c.method === 'GET' && c.path === '/staff/command-context'
+        ? { status: 200, body: { person_id: 'mswdo2', offices, barangays: [], event_ids: null } }
+        : undefined,
+    );
   });
   afterEach(() => {
     TestBed.inject(AccessService).signOut();
     api.restore();
   });
   async function render() {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('mswdo2@milagros-admin.test', 'demo');
     const f = TestBed.createComponent(OfficeAssignmentHint);
     f.componentRef.setInput('domain', 'command');
@@ -311,7 +467,10 @@ describe('the "why is this queue empty?" hint', () => {
 
   it('explains an empty queue to staff with the function but no office', async () => {
     const { f, text } = await render();
-    await until(() => text().includes('Why is this queue empty?'), () => f.detectChanges());
+    await until(
+      () => text().includes('Why is this queue empty?'),
+      () => f.detectChanges(),
+    );
     expect(text()).toContain('shows only records from the offices assigned to you, and you have none yet');
     // mswdo2 cannot open Permissions, so no link to a page they cannot open.
     expect((f.nativeElement as HTMLElement).querySelector('a')).toBeNull();
@@ -321,7 +480,10 @@ describe('the "why is this queue empty?" hint', () => {
   it('stays hidden once an office is assigned', async () => {
     offices = [OFFICE];
     const { f, text } = await render();
-    await until(() => api.calls.some((c) => c.path === '/staff/command-context'), () => f.detectChanges());
+    await until(
+      () => api.calls.some((c) => c.path === '/staff/command-context'),
+      () => f.detectChanges(),
+    );
     f.detectChanges();
     await f.whenStable();
     f.detectChanges();
@@ -342,17 +504,32 @@ describe('office assignments page (sample mode)', () => {
     await harness.navigateByUrl('/access/permissions/office-access');
     const body = harness.routeNativeElement!.ownerDocument.body;
     const text = () => body.textContent!.replace(/\s+/g, ' ');
-    await until(() => text().includes('MSWDO Staff 2'), () => harness.detectChanges());
+    await until(
+      () => text().includes('MSWDO Staff 2'),
+      () => harness.detectChanges(),
+    );
     expect(text()).toContain('Sample data');
     expect(text()).toContain('Sample offices and assignments');
-    Array.from(body.querySelectorAll<HTMLButtonElement>('td button')).find((b) => b.textContent!.trim() === 'MSWDO Staff 2')!.click();
+    Array.from(body.querySelectorAll<HTMLButtonElement>('td button'))
+      .find((b) => b.textContent!.trim() === 'MSWDO Staff 2')!
+      .click();
     harness.detectChanges();
-    Array.from(body.querySelectorAll<HTMLLabelElement>('aside label')).find((l) => l.textContent!.includes('Sample office 1'))!.querySelector('input')!.click();
+    Array.from(body.querySelectorAll<HTMLLabelElement>('aside label'))
+      .find((l) => l.textContent!.includes('Sample office 1'))!
+      .querySelector('input')!
+      .click();
     harness.detectChanges();
-    Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Save assignment')!.click();
+    Array.from(body.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Save assignment')!
+      .click();
     harness.detectChanges();
-    Array.from(body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find((b) => b.textContent!.trim() === 'Save assignment')!.click();
-    await until(() => text().includes('Assigned, but cannot open Command & response yet'), () => harness.detectChanges());
+    Array.from(body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button'))
+      .find((b) => b.textContent!.trim() === 'Save assignment')!
+      .click();
+    await until(
+      () => text().includes('Assigned, but cannot open Command & response yet'),
+      () => harness.detectChanges(),
+    );
     expect(localStorage.length).toBeGreaterThan(0);
   });
 });

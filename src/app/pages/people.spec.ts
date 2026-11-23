@@ -16,17 +16,34 @@ async function start(as = 'sa') {
   access.signIn(as);
   const body = () => harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body().querySelectorAll<T>('main ' + sel));
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
+  const click = (el: Element) => {
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
   // Waits until the navigation the click started has finished (lazy pages load at their own pace), never a fixed time.
   const nav = async (el: Element) => {
     const before = router.url;
     click(el);
-    await until(() => router.url !== before && !router.currentNavigation(), () => harness.detectChanges());
+    await until(
+      () => router.url !== before && !router.currentNavigation(),
+      () => harness.detectChanges(),
+    );
     harness.detectChanges();
   };
-  const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
-  const pick = (el: Element, value: string) => { (el as HTMLSelectElement).value = value; el.dispatchEvent(new Event('change')); harness.detectChanges(); };
-  const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };
+  const type = (el: Element, value: string) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  };
+  const pick = (el: Element, value: string) => {
+    (el as HTMLSelectElement).value = value;
+    el.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+  };
+  const go = async (u: string) => {
+    await harness.navigateByUrl(u);
+    harness.detectChanges();
+  };
   const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
   const link = (label: string) => q<HTMLAnchorElement>('a').find((b) => text(b).startsWith(label))!;
   const row = (name: string) => q('tbody tr').find((r) => text(r).includes(name))!;
@@ -42,7 +59,14 @@ describe('a resident', () => {
     expect(t.router.url).toBe('/residents/resident/MM-RES-2024-9002');
     expect(text(t.q('.banner')[0])).toContain('Perlita Quiambao');
     expect(text(t.q('.banner .pill')[0])).toBe('Verified');
-    expect(t.q('.tabs button').map((b) => text(b).replace(/ \(\d+\)/, ''))).toEqual(['Profile', 'Verification', 'Household', 'Requests', 'Digital ID', 'History']);
+    expect(t.q('.tabs button').map((b) => text(b).replace(/ \(\d+\)/, ''))).toEqual([
+      'Profile',
+      'Verification',
+      'Household',
+      'Requests',
+      'Digital ID',
+      'History',
+    ]);
 
     // Correcting details: the name is locked, and the app's own checks apply.
     t.click(t.button('Correct details'));
@@ -89,7 +113,11 @@ describe('a resident', () => {
     t.click(t.button('Correct details'));
     const ticks = t.q<HTMLLabelElement>('label.tick');
     expect(ticks.map(text).slice(-3)).toEqual(['4Ps Beneficiary', 'Farmer', 'Fisherfolk']);
-    const field = (label: string) => t.q<HTMLLabelElement>('label.field').find((l) => text(l).startsWith(label))?.querySelector('input') ?? null;
+    const field = (label: string) =>
+      t
+        .q<HTMLLabelElement>('label.field')
+        .find((l) => text(l).startsWith(label))
+        ?.querySelector('input') ?? null;
     expect(field('RSBSA number')).toBeNull();
     t.click(ticks.find((l) => text(l) === 'Farmer')!.querySelector('input')!);
     expect(field('FishR number')).toBeNull();
@@ -114,7 +142,13 @@ describe('verifying a resident', () => {
     await t.nav(t.link('Start the review'));
     const id = t.residents.byName('Sample Resident 16')!.id;
     expect(t.router.url).toBe('/residents/resident/' + id + '/review');
-    expect(t.q('.stepper li').map((l) => text(l).replace(/^\d ?/, ''))).toEqual(['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decision']);
+    expect(t.q('.stepper li').map((l) => text(l).replace(/^\d ?/, ''))).toEqual([
+      'Personal details',
+      'Valid ID',
+      'Face check',
+      'Residency',
+      'Decision',
+    ]);
 
     // Straight to the decision without ticking: approve is closed, reject needs a reason.
     for (let i = 0; i < 4; i++) t.click(t.button('Next'));
@@ -140,11 +174,13 @@ describe('verifying a resident', () => {
     await t.nav(t.link('Start the review'));
     t.click(t.q('.tick input')[0]);
     t.click(t.button('Next'));
-    t.click(t.q('.tick input')[0]); t.click(t.q('.tick input')[1]);
+    t.click(t.q('.tick input')[0]);
+    t.click(t.q('.tick input')[1]);
     t.click(t.button('Next'));
     t.click(t.q('.tick input')[0]);
     t.click(t.button('Next'));
-    t.click(t.q('.tick input')[0]); t.click(t.q('.tick input')[1]);
+    t.click(t.q('.tick input')[0]);
+    t.click(t.q('.tick input')[1]);
     t.click(t.button('Next'));
     t.click(t.q('input[name=dec]')[0]);
     await t.nav(t.button('Approve and issue the Resident ID'));
@@ -158,7 +194,12 @@ describe('verifying a resident', () => {
     await t.go('/digital-id/resident-ids');
     expect(text(t.row('Sample Resident 16'))).toContain(id);
     expect(text(t.row('Sample Resident 16'))).toContain('Active');
-    expect(t.residents.byName('Sample Resident 16')!.history.map((h) => h.what.split(/[:.]/)[0])).toEqual(['Registered in the app and submitted for verification', 'Rejected', 'Resubmitted for verification', 'Verified']);
+    expect(t.residents.byName('Sample Resident 16')!.history.map((h) => h.what.split(/[:.]/)[0])).toEqual([
+      'Registered in the app and submitted for verification',
+      'Rejected',
+      'Resubmitted for verification',
+      'Verified',
+    ]);
   });
 
   it('is closed to someone without the Verify action', async () => {
@@ -246,7 +287,9 @@ describe('a Resident ID', () => {
     t.click(t.button('QR checks (1)'));
     await t.nav(t.q('a.line')[0]);
     expect(t.router.url).toBe('/digital-id/scan/0');
-    expect(text(t.q('.payload')[0])).toContain('DEMO ONLY - NOT A VALID GOVERNMENT ID ID: MM-RES-2024-9002 Name: Perlita Quiambao Barangay: Matanglad, Milagros, Masbate');
+    expect(text(t.q('.payload')[0])).toContain(
+      'DEMO ONLY - NOT A VALID GOVERNMENT ID ID: MM-RES-2024-9002 Name: Perlita Quiambao Barangay: Matanglad, Milagros, Masbate',
+    );
 
     // Issuing again: a stepper, with the details confirmed first.
     await t.go('/digital-id/resident-ids');
@@ -263,7 +306,12 @@ describe('a Resident ID', () => {
     await t.nav(t.button('Issue the ID'));
     expect(t.router.url).toBe('/digital-id/card/MM-RES-2023-0041');
     expect(text(t.q('.banner .pill')[0])).toBe('Active');
-    expect(text(t.q('.banner')[0])).toContain('valid until ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date().getMonth()] + ' ' + (new Date().getFullYear() + 3));
+    expect(text(t.q('.banner')[0])).toContain(
+      'valid until ' +
+        ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date().getMonth()] +
+        ' ' +
+        (new Date().getFullYear() + 3),
+    );
   });
 
   it('gives a view-only person the record but no actions, and hides IDs that are not issued', async () => {

@@ -10,23 +10,38 @@ function setup() {
 const key = { client_uuid: 'original-uuid', expected_version: 2 };
 const submit: RSubmit = { ...key, expected_material_version: 3, expected_basis_hash: 'b'.repeat(64) };
 describe('normal S05 readiness wire contract', () => {
-  it('recognizes only the two supported operation availability values',()=>{
-    expect(isReadinessPhysicalExecution('unavailable')).toBe(true);expect(isReadinessPhysicalExecution('arrival_only')).toBe(true);
-    for(const value of ['available','all_operations','test_only','',null,undefined,true,{}])expect(isReadinessPhysicalExecution(value)).toBe(false);
+  it('recognizes only the two supported operation availability values', () => {
+    expect(isReadinessPhysicalExecution('unavailable')).toBe(true);
+    expect(isReadinessPhysicalExecution('arrival_only')).toBe(true);
+    for (const value of ['available', 'all_operations', 'test_only', '', null, undefined, true, {}])
+      expect(isReadinessPhysicalExecution(value)).toBe(false);
   });
   it('reads current identity, context and centre separately with abort signals', async () => {
-    const { api, client } = setup(), signal = new AbortController().signal;client.get.mockResolvedValue({physical_execution:'arrival_only'});
-    await api.identity(signal); await api.context(signal); await api.get('centre/one', signal);
+    const { api, client } = setup(),
+      signal = new AbortController().signal;
+    client.get.mockResolvedValue({ physical_execution: 'arrival_only' });
+    await api.identity(signal);
+    await api.context(signal);
+    await api.get('centre/one', signal);
     expect(client.get.mock.calls).toEqual([
-      ['/staff/me', { signal }], ['/staff/centre-readiness/context', { signal }], ['/staff/centre-readiness/centre%2Fone', { signal }],
-    ]); expect(client.post).not.toHaveBeenCalled();
+      ['/staff/me', { signal }],
+      ['/staff/centre-readiness/context', { signal }],
+      ['/staff/centre-readiness/centre%2Fone', { signal }],
+    ]);
+    expect(client.post).not.toHaveBeenCalled();
   });
-  it('rejects unknown context capability values instead of treating them as admission authority',async()=>{
-    const {api,client}=setup();client.get.mockResolvedValue({physical_execution:'all_operations'});await expect(api.context()).rejects.toMatchObject({code:'READINESS_VIEW_MISMATCH'});expect(client.post).not.toHaveBeenCalled();
+  it('rejects unknown context capability values instead of treating them as admission authority', async () => {
+    const { api, client } = setup();
+    client.get.mockResolvedValue({ physical_execution: 'all_operations' });
+    await expect(api.context()).rejects.toMatchObject({ code: 'READINESS_VIEW_MISMATCH' });
+    expect(client.post).not.toHaveBeenCalled();
   });
   it('keeps bounded search and opaque cursors on assigned centres and history', async () => {
-    const { api, client } = setup(), signal = new AbortController().signal;
-    await api.centres('A & B', 'opaque/+cursor', signal); await api.history('centre/one', 'older/+cursor', signal); await api.centres();
+    const { api, client } = setup(),
+      signal = new AbortController().signal;
+    await api.centres('A & B', 'opaque/+cursor', signal);
+    await api.history('centre/one', 'older/+cursor', signal);
+    await api.centres();
     expect(client.get.mock.calls).toEqual([
       ['/staff/centre-readiness-centres', { query: { limit: 20, query: 'A & B', cursor: 'opaque/+cursor' }, signal }],
       ['/staff/centre-readiness/centre%2Fone/history', { query: { limit: 20, cursor: 'older/+cursor' }, signal }],
@@ -34,20 +49,52 @@ describe('normal S05 readiness wire contract', () => {
     ]);
   });
   it('recovers an original command by GET without replaying or inventing a new command', async () => {
-    const { api, client } = setup(), signal = new AbortController().signal;
-    const result = { original: { client_uuid: 'uuid/one', namespace: 'S05-READINESS-1' }, current: { server_time: 'fresh' } }; client.get.mockResolvedValue(result);
+    const { api, client } = setup(),
+      signal = new AbortController().signal;
+    const result = { original: { client_uuid: 'uuid/one', namespace: 'S05-READINESS-1' }, current: { server_time: 'fresh' } };
+    client.get.mockResolvedValue(result);
     expect(await api.receipt('uuid/one', signal)).toBe(result);
-    expect(client.get).toHaveBeenCalledWith('/staff/centre-readiness-commands/uuid%2Fone', { signal }); expect(client.post).not.toHaveBeenCalled();
+    expect(client.get).toHaveBeenCalledWith('/staff/centre-readiness-commands/uuid%2Fone', { signal });
+    expect(client.post).not.toHaveBeenCalled();
   });
   it('preserves unknown facts, explicit zero and original UUID/version/basis in material save', async () => {
-    const { api, client } = setup(); const body: RSave = { ...submit, material: { source: 'Sourced assessment', source_revision: 'R1', evidence: [{ id: 'evidence', version: 4 }], effective: '2026-10-17T00:00:00Z', expires: null, centre_limit: null, ready: 'unknown', rooms: [{ room_id: 'room', limit: 0, ready: 'no', accessible: 'unknown', medical: 'yes', assisted: 'no' }], opening: { intent: 'establish', source: 'Counted source', remaining_present: 0, remaining_reserved: null, basis_reviewed: false, non_overlap: false } } };
-    await api.save('centre/one', body); expect(client.post).toHaveBeenCalledExactlyOnceWith('/staff/centre-readiness/centre%2Fone/material', body, { retryUnauthorized: false });
-    expect(client.post.mock.calls[0][1]).toBe(body); expect(body.material.centre_limit).toBeNull(); expect(body.material.opening.remaining_present).toBe(0);
+    const { api, client } = setup();
+    const body: RSave = {
+      ...submit,
+      material: {
+        source: 'Sourced assessment',
+        source_revision: 'R1',
+        evidence: [{ id: 'evidence', version: 4 }],
+        effective: '2026-10-17T00:00:00Z',
+        expires: null,
+        centre_limit: null,
+        ready: 'unknown',
+        rooms: [{ room_id: 'room', limit: 0, ready: 'no', accessible: 'unknown', medical: 'yes', assisted: 'no' }],
+        opening: {
+          intent: 'establish',
+          source: 'Counted source',
+          remaining_present: 0,
+          remaining_reserved: null,
+          basis_reviewed: false,
+          non_overlap: false,
+        },
+      },
+    };
+    await api.save('centre/one', body);
+    expect(client.post).toHaveBeenCalledExactlyOnceWith('/staff/centre-readiness/centre%2Fone/material', body, {
+      retryUnauthorized: false,
+    });
+    expect(client.post.mock.calls[0][1]).toBe(body);
+    expect(body.material.centre_limit).toBeNull();
+    expect(body.material.opening.remaining_present).toBe(0);
   });
   it('sends distinct submit, decision and explicit assignment commands with unauthorized retry disabled', async () => {
-    const { api, client } = setup(); const decision: RDecide = { ...submit, submission_id: 'submission', decision: 'changes_requested', reason: 'Recheck source' };
+    const { api, client } = setup();
+    const decision: RDecide = { ...submit, submission_id: 'submission', decision: 'changes_requested', reason: 'Recheck source' };
     const assignment: RAssign = { ...key, expected_version: 0, manager: true, mdrrmo: false, mdrrmo_office_id: null };
-    await api.submit('centre', submit); await api.decide('centre', decision); await api.assign('centre', 'staff/one', assignment);
+    await api.submit('centre', submit);
+    await api.decide('centre', decision);
+    await api.assign('centre', 'staff/one', assignment);
     expect(client.post.mock.calls).toEqual([
       ['/staff/centre-readiness/centre/submit', submit, { retryUnauthorized: false }],
       ['/staff/centre-readiness/centre/decisions', decision, { retryUnauthorized: false }],
@@ -55,7 +102,12 @@ describe('normal S05 readiness wire contract', () => {
     ]);
   });
   it('propagates command failure without a second POST, fallback or replacement UUID', async () => {
-    const { api, client } = setup(); const denied = new Error('Unauthorized'); client.post.mockRejectedValue(denied);
-    await expect(api.submit('centre', submit)).rejects.toBe(denied); expect(client.post).toHaveBeenCalledTimes(1); expect(client.get).not.toHaveBeenCalled(); expect(client.post.mock.calls[0][1]).toBe(submit);
+    const { api, client } = setup();
+    const denied = new Error('Unauthorized');
+    client.post.mockRejectedValue(denied);
+    await expect(api.submit('centre', submit)).rejects.toBe(denied);
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(client.get).not.toHaveBeenCalled();
+    expect(client.post.mock.calls[0][1]).toBe(submit);
   });
 });

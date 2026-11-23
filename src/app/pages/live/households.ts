@@ -92,6 +92,10 @@ export class LiveHouseholds {
     const t = this.list.total();
     return t === null ? '' : t + (t === 1 ? ' household' : ' households');
   });
-  protected readonly emptyText = computed(() => (this.query() || this.access.scopeFilter() !== 'ALL' ? 'No household matches these filters.' : 'No households are recorded in your barangays yet.'));
+  protected readonly emptyText = computed(() =>
+    this.query() || this.access.scopeFilter() !== 'ALL'
+      ? 'No household matches these filters.'
+      : 'No households are recorded in your barangays yet.',
+  );
   protected date = manilaDate;
 }

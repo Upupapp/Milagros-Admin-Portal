@@ -24,7 +24,15 @@ export class PageStore {
   setCards(key: string, cards: Card[]) {
     this.cardsBy.update((m) => ({ ...m, [key]: cards }));
     // An uploaded photo is a long data address; it is left out so the saved copy stays small.
-    save('cards.v1', Object.fromEntries(Object.entries(this.cardsBy()).map(([k, list]) => [k, list.map((c) => (c.img?.startsWith('data:') ? { ...c, img: undefined } : c))])));
+    save(
+      'cards.v1',
+      Object.fromEntries(
+        Object.entries(this.cardsBy()).map(([k, list]) => [
+          k,
+          list.map((c) => (c.img?.startsWith('data:') ? { ...c, img: undefined } : c)),
+        ]),
+      ),
+    );
   }
 
   /** Extra form values for one row, named by its page and first cell. */

@@ -47,7 +47,10 @@ export class AutoRefresh {
   private stopped = true;
   private lastRun = 0;
 
-  constructor(private readonly tick: () => Promise<boolean | void>, private readonly settings: AutoRefreshSettings = AUTO_REFRESH) {
+  constructor(
+    private readonly tick: () => Promise<boolean | void>,
+    private readonly settings: AutoRefreshSettings = AUTO_REFRESH,
+  ) {
     this.delay = settings.intervalMs;
   }
 
@@ -57,9 +60,13 @@ export class AutoRefresh {
     else this.nudge();
   };
 
-  get active(): boolean { return !this.stopped; }
+  get active(): boolean {
+    return !this.stopped;
+  }
   /** The wait before the next tick: the interval, or longer while backing off. */
-  get currentDelay(): number { return this.delay; }
+  get currentDelay(): number {
+    return this.delay;
+  }
 
   start(): void {
     if (!this.stopped) return;
@@ -144,7 +151,9 @@ export function newSince(seen: ReadonlySet<string>, now: readonly string[]): str
       @if (status()) { <span class="muted">{{ status() }}</span> }
     </div>
   `,
-  styles: [`:host{display:block}.live-updates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}.live-updates:focus{outline:none}.live-updates:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.badge-slot.empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`],
+  styles: [
+    `:host{display:block}.live-updates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}.live-updates:focus{outline:none}.live-updates:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.badge-slot.empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`,
+  ],
 })
 export class LiveUpdates {
   private readonly strip = viewChild.required<ElementRef<HTMLElement>>('strip');
@@ -162,7 +171,8 @@ export class LiveUpdates {
   readonly status = computed(() => {
     const at = this.checkedAt();
     const when = at ? new Intl.DateTimeFormat('en-PH', { timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(at)) : '';
-    if (this.failing()) return 'Could not update automatically' + (when ? '; showing what was read at ' + when : '') + '. Trying again shortly.';
+    if (this.failing())
+      return 'Could not update automatically' + (when ? '; showing what was read at ' + when : '') + '. Trying again shortly.';
     // FE-16 (owner): no timing note while updates work; only a failed update is said.
     return '';
   });

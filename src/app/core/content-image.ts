@@ -40,7 +40,12 @@ export interface ImageSpec {
 const CROP_TOLERANCE = 0.01;
 
 /** The centred part of a w × h picture that has the target shape (width / height), or null when it already fits. */
-export function cropBox(w: number, h: number, shape: number, tolerance = CROP_TOLERANCE): { x: number; y: number; w: number; h: number } | null {
+export function cropBox(
+  w: number,
+  h: number,
+  shape: number,
+  tolerance = CROP_TOLERANCE,
+): { x: number; y: number; w: number; h: number } | null {
   if (!(w > 0 && h > 0 && shape > 0)) return null;
   if (Math.abs(w / h - shape) / shape <= tolerance) return null;
   if (w / h > shape) {

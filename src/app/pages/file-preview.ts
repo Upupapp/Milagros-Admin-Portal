@@ -1,4 +1,17 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { FILE_COPY, FileMeta, FilesApi, fileKind, fileName, fileProblem, fileSize, fileType } from '../core/files-api';
 import { ApiError } from '../core/api-client';
 import { OriginalViewer, ViewerHandle } from '../core/original-viewer';
@@ -179,7 +192,9 @@ export class FilePreview implements AfterViewInit {
       untracked(() => this.show(it));
     });
     // The list can lose every file (the request was reloaded): there is nothing left to show.
-    effect(() => { if (!this.items().length) untracked(() => this.closed.emit()); });
+    effect(() => {
+      if (!this.items().length) untracked(() => this.closed.emit());
+    });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.abort.abort();
@@ -276,10 +291,16 @@ export class FilePreview implements AfterViewInit {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      const t = setTimeout(() => { this.timers.delete(t); this.revoke(u); }, BLOB_KEEP_MS);
+      const t = setTimeout(() => {
+        this.timers.delete(t);
+        this.revoke(u);
+      }, BLOB_KEEP_MS);
       this.timers.add(t);
     } catch (e) {
-      if (handle) { this.handles.delete(handle); handle.fail(); }
+      if (handle) {
+        this.handles.delete(handle);
+        handle.fail();
+      }
       if (this.destroyed || (e as Error)?.name === 'AbortError' || n !== this.reads) return;
       this.problem.set(fileProblem(e));
       this.retry.set(false);

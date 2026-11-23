@@ -13,12 +13,42 @@ import { AutoRefresh } from './live-refresh';
 import type { StaffComment } from './post-comments';
 import { Sparkline } from './sakuna-charts';
 import {
-  BARANGAY_NAMES, BalitaFilters, BalitaSummary, Category, Change, KINDS, NO_CATEGORY, NO_FILTERS, SourceOf, WHOLE_LGU, age, anyFilter, change, commentWords, dots,
-  edited, postBarangay, postCategory, scopeQuery, shortDate, whenText,
+  BARANGAY_NAMES,
+  BalitaFilters,
+  BalitaSummary,
+  Category,
+  Change,
+  KINDS,
+  NO_CATEGORY,
+  NO_FILTERS,
+  SourceOf,
+  WHOLE_LGU,
+  age,
+  anyFilter,
+  change,
+  commentWords,
+  dots,
+  edited,
+  postBarangay,
+  postCategory,
+  scopeQuery,
+  shortDate,
+  whenText,
 } from './balita-data';
 
 type Load = 'loading' | 'ok' | 'error' | 'denied' | 'unavailable';
-interface Figure { key: string; label: string; icon: string; tone: string; state: Load; value: number; sub: string; chg: Change | null; daily: number[]; link: { path: string; query?: Record<string, string> } | null }
+interface Figure {
+  key: string;
+  label: string;
+  icon: string;
+  tone: string;
+  state: Load;
+  value: number;
+  sub: string;
+  chg: Change | null;
+  daily: number[];
+  link: { path: string; query?: Record<string, string> } | null;
+}
 type Counts = { Draft: number; Published: number; Archived: number };
 
 const PAGE = 20;
@@ -353,9 +383,13 @@ export class BalitaPosts {
 
   constructor() {
     if (this.done()) setTimeout(() => this.doneEl()?.nativeElement.focus());
-    effect(() => { this.me(); untracked(() => void this.read(false)); });
+    effect(() => {
+      this.me();
+      untracked(() => void this.read(false));
+    });
     const sub = this.route.queryParamMap.subscribe((m) => {
-      const next = this.fromQuery(m), cur = this.f();
+      const next = this.fromQuery(m),
+        cur = this.f();
       if (JSON.stringify(next) === JSON.stringify(cur)) return;
       const scope = next.barangay !== cur.barangay || next.kind !== cur.kind || next.category !== cur.category;
       this.f.set(next);
@@ -364,11 +398,17 @@ export class BalitaPosts {
       void this.readList(false);
     });
     this.refresher.start();
-    inject(DestroyRef).onDestroy(() => { this.refresher.stop(); clearTimeout(this.typing); sub.unsubscribe(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.refresher.stop();
+      clearTimeout(this.typing);
+      sub.unsubscribe();
+    });
   }
 
   // ------------------------------------------------------------ data
-  protected reload() { void this.read(false); }
+  protected reload() {
+    void this.read(false);
+  }
 
   /** Reads the summary, the list, the newest comments and the categories. A quiet re-read that fails keeps what is shown. */
   private async read(quiet: boolean): Promise<boolean> {
@@ -394,7 +434,14 @@ export class BalitaPosts {
   }
   private listQuery(limit: number, cursor?: string | null) {
     const f = this.f();
-    return { ...scopeQuery(f), status: f.status === 'All' ? null : f.status, q: f.q.trim() || null, sort: 'created', limit, cursor: cursor ?? null };
+    return {
+      ...scopeQuery(f),
+      status: f.status === 'All' ? null : f.status,
+      q: f.q.trim() || null,
+      sort: 'created',
+      limit,
+      cursor: cursor ?? null,
+    };
   }
   private adoptList(r: ContentList & { total?: number }) {
     const c = r.counts ?? {};
@@ -405,24 +452,36 @@ export class BalitaPosts {
   private async readList(quiet: boolean): Promise<boolean> {
     const n = ++this.seqList;
     const shown = this.rows().length;
-    if (!quiet) { this.postsState.set('loading'); this.moreError.set(''); }
+    if (!quiet) {
+      this.postsState.set('loading');
+      this.moreError.set('');
+    }
     try {
       // More rows on screen than one page can hold: re-read only the counts and keep the rows.
       const keep = quiet && shown > MAX_PAGE;
-      const r = (await this.api.list('/staff/posts', this.listQuery(keep ? 1 : quiet ? Math.max(PAGE, shown) : PAGE))) as ContentList & { total?: number };
+      const r = (await this.api.list('/staff/posts', this.listQuery(keep ? 1 : quiet ? Math.max(PAGE, shown) : PAGE))) as ContentList & {
+        total?: number;
+      };
       if (n !== this.seqList) return true;
       this.adoptList(r);
-      if (!keep) { this.rows.set(r.items); this.next.set(r.next_cursor ?? null); }
+      if (!keep) {
+        this.rows.set(r.items);
+        this.next.set(r.next_cursor ?? null);
+      }
       this.postsState.set('ok');
       return true;
     } catch (e) {
-      if (n === this.seqList && (!quiet || this.postsState() !== 'ok')) { this.postsState.set('error'); this.postsError.set(describeError(e)); }
+      if (n === this.seqList && (!quiet || this.postsState() !== 'ok')) {
+        this.postsState.set('error');
+        this.postsError.set(describeError(e));
+      }
       return false;
     }
   }
   protected async more() {
     const n = this.seqList;
-    this.moreBusy.set(true); this.moreError.set('');
+    this.moreBusy.set(true);
+    this.moreError.set('');
     try {
       const r = (await this.api.list('/staff/posts', this.listQuery(PAGE, this.next()))) as ContentList & { total?: number };
       if (n !== this.seqList) return;
@@ -430,17 +489,26 @@ export class BalitaPosts {
       this.rows.update((v) => [...v, ...r.items.filter((x) => !seen.has(x.id))]);
       this.next.set(r.next_cursor ?? null);
       this.adoptList(r);
-    } catch (e) { this.moreError.set(describeError(e)); } finally { this.moreBusy.set(false); }
+    } catch (e) {
+      this.moreError.set(describeError(e));
+    } finally {
+      this.moreBusy.set(false);
+    }
   }
   /** "New comments": the three newest visible ones, from all posts (API-BALITA.md §3). */
   private async readComments(quiet: boolean): Promise<boolean> {
     if (!quiet) this.commentsState.set('loading');
     try {
-      this.newest.set((await this.api.read<{ items: StaffComment[] }>('/staff/comments', { status: 'Visible', limit: 3 })).items.slice(0, 3));
+      this.newest.set(
+        (await this.api.read<{ items: StaffComment[] }>('/staff/comments', { status: 'Visible', limit: 3 })).items.slice(0, 3),
+      );
       this.commentsState.set('ok');
       return true;
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) { this.commentsState.set('denied'); return true; }
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        this.commentsState.set('denied');
+        return true;
+      }
       if (!quiet || this.commentsState() !== 'ok') this.commentsState.set('error');
       return false;
     }
@@ -448,22 +516,45 @@ export class BalitaPosts {
   private async readCats(): Promise<boolean> {
     try {
       const k = await this.api.list('/staff/categories');
-      this.cats.set(k.items.map((x) => ({ key: String(x['key']), name: String(x['name']), status: String(x['status']), sort: Number(x['sort'] ?? 0) })));
-    } catch { /* The select then lists "No category" only; the rows show the category key. */ }
+      this.cats.set(
+        k.items.map((x) => ({ key: String(x['key']), name: String(x['name']), status: String(x['status']), sort: Number(x['sort'] ?? 0) })),
+      );
+    } catch {
+      /* The select then lists "No category" only; the rows show the category key. */
+    }
     return true;
   }
 
   // ------------------------------------------------------------ filters
   private fromQuery(m: ParamMap): BalitaFilters {
     const st = m.get('status') ?? 'All';
-    return { barangay: m.get('barangay') ?? '', kind: KINDS.includes(m.get('kind') as never) ? m.get('kind')! : '', category: m.get('category') ?? '', status: ['All', 'Published', 'Draft', 'Archived'].includes(st) ? st : 'All', q: m.get('q') ?? '' };
+    return {
+      barangay: m.get('barangay') ?? '',
+      kind: KINDS.includes(m.get('kind') as never) ? m.get('kind')! : '',
+      category: m.get('category') ?? '',
+      status: ['All', 'Published', 'Draft', 'Archived'].includes(st) ? st : 'All',
+      q: m.get('q') ?? '',
+    };
   }
   /** Writes the filters to the address; the subscription above reads them back and asks the server. */
   protected set(change: Partial<BalitaFilters>) {
     const next = { ...this.f(), ...change };
-    void this.router.navigate([], { relativeTo: this.route, replaceUrl: true, queryParams: { barangay: next.barangay || null, kind: next.kind || null, category: next.category || null, status: next.status === 'All' ? null : next.status, q: next.q.trim() || null } });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      replaceUrl: true,
+      queryParams: {
+        barangay: next.barangay || null,
+        kind: next.kind || null,
+        category: next.category || null,
+        status: next.status === 'All' ? null : next.status,
+        q: next.q.trim() || null,
+      },
+    });
   }
-  protected clear() { this.q.set(''); this.set({ ...NO_FILTERS }); }
+  protected clear() {
+    this.q.set('');
+    this.set({ ...NO_FILTERS });
+  }
   private typing: ReturnType<typeof setTimeout> | undefined;
   /** Search runs on Enter or after 300 ms (spec §2.4). */
   protected typed(v: string) {
@@ -475,9 +566,18 @@ export class BalitaPosts {
   // ------------------------------------------------------------ what is shown
   protected readonly tabs = computed(() => {
     const c = this.counts() ?? { Draft: 0, Published: 0, Archived: 0 };
-    return [{ key: 'All', n: c.Draft + c.Published + c.Archived }, { key: 'Published', n: c.Published }, { key: 'Draft', n: c.Draft }, { key: 'Archived', n: c.Archived }];
+    return [
+      { key: 'All', n: c.Draft + c.Published + c.Archived },
+      { key: 'Published', n: c.Published },
+      { key: 'Draft', n: c.Draft },
+      { key: 'Archived', n: c.Archived },
+    ];
   });
-  protected readonly activeCats = computed(() => this.cats().filter((c) => c.status !== 'Hidden').sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)));
+  protected readonly activeCats = computed(() =>
+    this.cats()
+      .filter((c) => c.status !== 'Hidden')
+      .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)),
+  );
   protected readonly hiddenCats = computed(() => this.cats().filter((c) => c.status === 'Hidden'));
   private readonly catMap = computed(() => new Map(this.cats().map((c) => [c.key, c.name])));
 
@@ -488,19 +588,63 @@ export class BalitaPosts {
     return s.status === 'denied' ? 'denied' : 'ok';
   }
   protected readonly figures = computed<Figure[]>(() => {
-    const s = this.summary(), f = this.f();
-    const pub = s?.published.data, dr = s?.drafts.data, cm = s?.comments.data, ev = s?.upcoming_events.data;
+    const s = this.summary(),
+      f = this.f();
+    const pub = s?.published.data,
+      dr = s?.drafts.data,
+      cm = s?.comments.data,
+      ev = s?.upcoming_events.data;
     const days = (d: { daily: { value: number }[] } | null | undefined) => (d?.daily ?? []).map((x) => x.value);
     const sched = dr?.scheduled ?? 0;
     return [
-      { key: 'pub', label: 'Published posts', icon: 'news', tone: 'tone-brand-soft', state: this.stateOf(s?.published), value: pub?.now ?? 0, sub: "Live in the app's Balita tab",
-        chg: pub ? change(pub.now, pub.then_30d, true, '30 days ago') : null, daily: days(pub), link: { path: '/balita/balita-posts', query: { status: 'Published' } } },
-      { key: 'dr', label: 'Drafts', icon: 'doc', tone: 'tone-slate', state: this.stateOf(s?.drafts), value: dr?.now ?? 0, sub: sched ? 'Not published yet · ' + sched + ' scheduled' : 'Not published yet',
-        chg: dr ? change(dr.now, dr.then_30d, false, '30 days ago') : null, daily: days(dr), link: { path: '/balita/balita-posts', query: { status: 'Draft' } } },
-      { key: 'cm', label: 'New comments', icon: 'bell', tone: 'tone-gold', state: this.stateOf(s?.comments), value: cm?.last_24h ?? 0, sub: 'In the last 24 hours',
-        chg: cm ? change(cm.last_24h, cm.previous_24h, false, 'the 24 hours before') : null, daily: days(cm), link: { path: '/balita/balita-posts/comments' } },
-      { key: 'ev', label: 'Upcoming events', icon: 'calendar', tone: 'tone-gold', state: this.stateOf(s?.upcoming_events), value: ev?.now ?? 0, sub: f.kind ? 'In the Events tab · not filtered by kind' : 'In the Events tab',
-        chg: ev ? change(ev.now, ev.then_30d, true, '30 days ago') : null, daily: days(ev), link: this.canEvents() ? { path: '/balita/events' } : null },
+      {
+        key: 'pub',
+        label: 'Published posts',
+        icon: 'news',
+        tone: 'tone-brand-soft',
+        state: this.stateOf(s?.published),
+        value: pub?.now ?? 0,
+        sub: "Live in the app's Balita tab",
+        chg: pub ? change(pub.now, pub.then_30d, true, '30 days ago') : null,
+        daily: days(pub),
+        link: { path: '/balita/balita-posts', query: { status: 'Published' } },
+      },
+      {
+        key: 'dr',
+        label: 'Drafts',
+        icon: 'doc',
+        tone: 'tone-slate',
+        state: this.stateOf(s?.drafts),
+        value: dr?.now ?? 0,
+        sub: sched ? 'Not published yet · ' + sched + ' scheduled' : 'Not published yet',
+        chg: dr ? change(dr.now, dr.then_30d, false, '30 days ago') : null,
+        daily: days(dr),
+        link: { path: '/balita/balita-posts', query: { status: 'Draft' } },
+      },
+      {
+        key: 'cm',
+        label: 'New comments',
+        icon: 'bell',
+        tone: 'tone-gold',
+        state: this.stateOf(s?.comments),
+        value: cm?.last_24h ?? 0,
+        sub: 'In the last 24 hours',
+        chg: cm ? change(cm.last_24h, cm.previous_24h, false, 'the 24 hours before') : null,
+        daily: days(cm),
+        link: { path: '/balita/balita-posts/comments' },
+      },
+      {
+        key: 'ev',
+        label: 'Upcoming events',
+        icon: 'calendar',
+        tone: 'tone-gold',
+        state: this.stateOf(s?.upcoming_events),
+        value: ev?.now ?? 0,
+        sub: f.kind ? 'In the Events tab · not filtered by kind' : 'In the Events tab',
+        chg: ev ? change(ev.now, ev.then_30d, true, '30 days ago') : null,
+        daily: days(ev),
+        link: this.canEvents() ? { path: '/balita/events' } : null,
+      },
     ];
   });
 
@@ -509,7 +653,13 @@ export class BalitaPosts {
   protected readonly byCategory = computed(() => {
     const rows = (this.summary()?.by_category.data ?? []).filter((r) => r.count > 0);
     const max = Math.max(0, ...rows.map((r) => r.count));
-    return rows.map((r) => ({ key: r.key ?? NO_CATEGORY, n: r.count, dots: dots(r.count, max), name: r.key === null ? 'No category' : (r.name || this.catMap().get(r.key) || r.key) + (r.hidden ? ' (hidden)' : '') }))
+    return rows
+      .map((r) => ({
+        key: r.key ?? NO_CATEGORY,
+        n: r.count,
+        dots: dots(r.count, max),
+        name: r.key === null ? 'No category' : (r.name || this.catMap().get(r.key) || r.key) + (r.hidden ? ' (hidden)' : ''),
+      }))
       .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   });
 
@@ -519,9 +669,12 @@ export class BalitaPosts {
   protected readonly bannerText = computed(() => {
     const lead = 'News, notices and reminders residents read from the Balita disc in the middle of the app.';
     const tail = this.canWrite() ? " Write a post and see how it will look on a resident's phone before it goes out." : '';
-    const s = this.summary(), pub = s?.published.data, dr = s?.drafts.data;
+    const s = this.summary(),
+      pub = s?.published.data,
+      dr = s?.drafts.data;
     if (this.summaryState() !== 'ok' || !pub || !dr) return lead + tail;
-    const p = pub.now, d = dr.now;
+    const p = pub.now,
+      d = dr.now;
     const where = this.f().barangay && this.f().barangay !== WHOLE_LGU ? ' in ' + this.f().barangay : '';
     const live = p === 0 ? 'No posts are live' + where : p === 1 ? '1 post is live' + where : p + ' posts are live' + where;
     const drafts = d === 0 ? '.' : d === 1 ? ' and 1 draft is not published yet.' : ' and ' + d + ' drafts are not published yet.';
@@ -534,19 +687,38 @@ export class BalitaPosts {
   });
 
   // ------------------------------------------------------------ rows
-  protected title(p: ContentItem) { return String(p['title'] ?? '') || 'Untitled'; }
+  protected title(p: ContentItem) {
+    return String(p['title'] ?? '') || 'Untitled';
+  }
   protected photo(p: ContentItem): string | null {
     const m = p['media'];
-    return Array.isArray(m) && m.length && (m[0] as { type?: string }).type !== 'video' ? String((m[0] as { file_id: string }).file_id) : null;
+    return Array.isArray(m) && m.length && (m[0] as { type?: string }).type !== 'video'
+      ? String((m[0] as { file_id: string }).file_id)
+      : null;
   }
-  protected kindTone(p: ContentItem) { return String(p['kind'] ?? '').toLowerCase(); }
-  protected catName(p: ContentItem) { const k = postCategory(p); return k ? this.catMap().get(k) ?? k : ''; }
-  protected audience(p: ContentItem) { return postBarangay(p) || 'Whole LGU'; }
-  protected mayEdit(p: ContentItem) { return p.status === 'Draft' ? this.canWrite() : p.status === 'Published' ? this.canPublish() : false; }
+  protected kindTone(p: ContentItem) {
+    return String(p['kind'] ?? '').toLowerCase();
+  }
+  protected catName(p: ContentItem) {
+    const k = postCategory(p);
+    return k ? (this.catMap().get(k) ?? k) : '';
+  }
+  protected audience(p: ContentItem) {
+    return postBarangay(p) || 'Whole LGU';
+  }
+  protected mayEdit(p: ContentItem) {
+    return p.status === 'Draft' ? this.canWrite() : p.status === 'Published' ? this.canPublish() : false;
+  }
   protected meta(p: ContentItem): string {
     if (p.status === 'Published') {
       const off = p['allow_comments'] === false;
-      return 'Published ' + shortDate(String(p['published_at'] ?? '')) + (p['published_by'] ? ' by ' + p['published_by'] : '') + ' · ' + (off ? 'Comments off' : commentWords(Number(p['comment_count'] ?? 0)));
+      return (
+        'Published ' +
+        shortDate(String(p['published_at'] ?? '')) +
+        (p['published_by'] ? ' by ' + p['published_by'] : '') +
+        ' · ' +
+        (off ? 'Comments off' : commentWords(Number(p['comment_count'] ?? 0)))
+      );
     }
     if (p.status === 'Draft') {
       const sch = p['scheduled_at'] ? String(p['scheduled_at']) : '';
@@ -556,8 +728,14 @@ export class BalitaPosts {
   }
 
   // ------------------------------------------------------------ comments
-  protected ageOf(c: StaffComment) { return age(c.created_at); }
-  protected ask(c: StaffComment) { this.reason.set(''); this.cmProblem.set(''); this.hiding.set(c); }
+  protected ageOf(c: StaffComment) {
+    return age(c.created_at);
+  }
+  protected ask(c: StaffComment) {
+    this.reason.set('');
+    this.cmProblem.set('');
+    this.hiding.set(c);
+  }
   protected async hide(c: StaffComment) {
     this.busy.set(true);
     try {
@@ -570,7 +748,9 @@ export class BalitaPosts {
     } catch (e) {
       this.hiding.set(null);
       this.cmProblem.set('That did not save: ' + describeError(e));
-    } finally { this.busy.set(false); }
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   // ------------------------------------------------------------ export (BL-31)

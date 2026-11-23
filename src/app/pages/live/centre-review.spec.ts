@@ -33,14 +33,7 @@ const boundary = {
   reservations: null,
 };
 describe('connected synthetic review privacy exactness and ambiguity', () => {
-  let api: any,
-    configs: any,
-    person: any,
-    viewAs: any,
-    manifest: any,
-    policy: any,
-    current: any,
-    ctx: any;
+  let api: any, configs: any, person: any, viewAs: any, manifest: any, policy: any, current: any, ctx: any;
   const ref = {
     uuid,
     kind: 'prepare',
@@ -169,20 +162,18 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
     };
     configs = {
       identity: vi.fn().mockResolvedValue({ user: { id: user } }),
-      centres: vi
-        .fn()
-        .mockResolvedValue({
-          items: [
-            {
-              id: centre,
-              name: 'SYNTHETIC Centre',
-              barangay: 'Bacolod',
-              configuration_id: configuration,
-              profile_revision: 1,
-            },
-          ],
-          next_cursor: null,
-        }),
+      centres: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: centre,
+            name: 'SYNTHETIC Centre',
+            barangay: 'Bacolod',
+            configuration_id: configuration,
+            profile_revision: 1,
+          },
+        ],
+        next_cursor: null,
+      }),
     };
     TestBed.configureTestingModule({
       imports: [LiveCentreReview],
@@ -288,9 +279,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
     expect(api.command).not.toHaveBeenCalled();
     expect(api.fence).not.toHaveBeenCalled();
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain(
-      'Sample administrative review. It gives no real authority.',
-    );
+    expect(f.nativeElement.textContent).toContain('Sample administrative review. It gives no real authority.');
   });
   it('failed canonical manifest remains unavailable and never falls back to fixtures', async () => {
     api.manifest.mockRejectedValue(new ApiError(503, 'REVIEW_UNAVAILABLE', 'No source'));
@@ -342,13 +331,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
     c.reason = 'SYNTHETIC private reason';
     await c.command('prepare');
     const raw = sessionStorage.getItem(c.recoveryKey)!;
-    expect(Object.keys(JSON.parse(raw)).sort()).toEqual([
-      'case_id',
-      'centre_id',
-      'configuration_id',
-      'kind',
-      'uuid',
-    ]);
+    expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['case_id', 'centre_id', 'configuration_id', 'kind', 'uuid']);
     expect(raw).not.toContain('private');
     expect(c.policy()).toBeNull();
     expect(c.reason).toBe('');

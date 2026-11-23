@@ -5,7 +5,23 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
-import { CIVIL_STATUS, CLASSES, EDUCATION, QueueRow, REGISTRY_NUMBERS, ResidentDetail, ResidentPatch, ResidentsApi, SEX, historyLabel, manilaDate, mobileSourceLabel, phMobile, registryNo, statusTone } from '../../core/residents-api';
+import {
+  CIVIL_STATUS,
+  CLASSES,
+  EDUCATION,
+  QueueRow,
+  REGISTRY_NUMBERS,
+  ResidentDetail,
+  ResidentPatch,
+  ResidentsApi,
+  SEX,
+  historyLabel,
+  manilaDate,
+  mobileSourceLabel,
+  phMobile,
+  registryNo,
+  statusTone,
+} from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
@@ -194,10 +210,16 @@ export class LiveResidentPage {
   protected readonly mobile = signal('');
   protected readonly confirming = signal(false);
   protected readonly newMobile = computed(() => phMobile(this.mobile()));
-  protected readonly mobileLabel = computed(() => { const p = this.r(); return p ? mobileSourceLabel(p) : ''; });
-  protected readonly mobileTone = computed(() => this.mobileLabel() === 'Entered by staff' ? 'blue' : statusTone(this.mobileLabel()));
+  protected readonly mobileLabel = computed(() => {
+    const p = this.r();
+    return p ? mobileSourceLabel(p) : '';
+  });
+  protected readonly mobileTone = computed(() => (this.mobileLabel() === 'Entered by staff' ? 'blue' : statusTone(this.mobileLabel())));
   /** FE-31: the number is the resident's own (verified in the app): staff get Remove number only. */
-  protected readonly verifiedMobile = computed(() => { const p = this.r(); return !!p?.mobile && p.mobileSource === 'verified'; });
+  protected readonly verifiedMobile = computed(() => {
+    const p = this.r();
+    return !!p?.mobile && p.mobileSource === 'verified';
+  });
   protected readonly failed = signal('');
   protected readonly saved = signal('');
   protected readonly sexes = SEX;
@@ -231,7 +253,10 @@ export class LiveResidentPage {
   private destroyed = false;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => { this.destroyed = true; this.readSequence++; });
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.readSequence++;
+    });
     effect(() => {
       this.id();
       this.access.current();
@@ -241,11 +266,33 @@ export class LiveResidentPage {
   }
 
   async load() {
-    const read = ++this.readSequence, id = this.id(), actor = this.access.signedIn(), person = this.access.current();
-    const current = () => !this.destroyed && read === this.readSequence && id === this.id() && actor === this.access.signedIn() && person === this.access.current() && canOpenSub(person, 'residents', 'resident-registry');
-    this.r.set(null); this.verification.set(null); this.mode.set('view'); this.f.set({}); this.why.set(''); this.to.set(''); this.failed.set(''); this.saved.set(''); this.mobile.set(''); this.confirming.set(false);
-    this.error.set(''); this.missing.set('');
-    if (!actor || !canOpenSub(person, 'residents', 'resident-registry')) { this.missing.set('Your current access does not include the resident registry.'); return; }
+    const read = ++this.readSequence,
+      id = this.id(),
+      actor = this.access.signedIn(),
+      person = this.access.current();
+    const current = () =>
+      !this.destroyed &&
+      read === this.readSequence &&
+      id === this.id() &&
+      actor === this.access.signedIn() &&
+      person === this.access.current() &&
+      canOpenSub(person, 'residents', 'resident-registry');
+    this.r.set(null);
+    this.verification.set(null);
+    this.mode.set('view');
+    this.f.set({});
+    this.why.set('');
+    this.to.set('');
+    this.failed.set('');
+    this.saved.set('');
+    this.mobile.set('');
+    this.confirming.set(false);
+    this.error.set('');
+    this.missing.set('');
+    if (!actor || !canOpenSub(person, 'residents', 'resident-registry')) {
+      this.missing.set('Your current access does not include the resident registry.');
+      return;
+    }
     try {
       const r = await this.api.resident(id);
       if (!current()) return;
@@ -253,7 +300,8 @@ export class LiveResidentPage {
       void this.findVerification(r, current);
     } catch (e) {
       if (!current()) return;
-      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no resident with this link.' : describeError(e));
+      if (e instanceof ApiError && (e.status === 404 || e.status === 403))
+        this.missing.set(e.status === 404 ? 'There is no resident with this link.' : describeError(e));
       else this.error.set(describeError(e));
     }
   }
@@ -282,7 +330,19 @@ export class LiveResidentPage {
     this.mobile.set(p.mobile ?? '');
     this.confirming.set(false);
     // FE-30: the mobile number has its own form (Add/Change mobile number), so Correct details never sends it.
-    this.f.set({ birthdate: p.birthdate, sex: p.sex as Form['sex'], civilStatus: p.civilStatus, email: p.email, occupation: p.occupation, education: p.education, purok: p.purok, address: p.address, classes: [...p.classes], rsbsa_no: p.rsbsaNo ?? null, fishr_no: p.fishrNo ?? null });
+    this.f.set({
+      birthdate: p.birthdate,
+      sex: p.sex as Form['sex'],
+      civilStatus: p.civilStatus,
+      email: p.email,
+      occupation: p.occupation,
+      education: p.education,
+      purok: p.purok,
+      address: p.address,
+      classes: [...p.classes],
+      rsbsa_no: p.rsbsaNo ?? null,
+      fishr_no: p.fishrNo ?? null,
+    });
     this.mode.set(mode);
   }
   protected cancel() {
@@ -322,7 +382,13 @@ export class LiveResidentPage {
       // v1.1.1: the reply is the record with its history, so nothing is read again.
       const saved = await this.api.correct(this.id(), { ...changes, expected_version: this.r()!.version });
       this.r.update((r) => ({ ...r!, ...saved, history: saved.history ?? r!.history }));
-      return 'Saved. Changed: ' + Object.keys(changes).map((k) => SAVED_WORDS[k] ?? k).join(', ') + '.';
+      return (
+        'Saved. Changed: ' +
+        Object.keys(changes)
+          .map((k) => SAVED_WORDS[k] ?? k)
+          .join(', ') +
+        '.'
+      );
     }, CORRECT_LABELS);
   }
   /** FE-30: Save number asks first; the confirmation says the number is marked Entered by staff. */
@@ -385,17 +451,22 @@ export class LiveResidentPage {
     } catch (e) {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         // Someone saved first: load their version, and keep this person's own changes on top of it in the form.
-        const was = this.mode(), mine = was === 'correct' ? this.diff() : null, typed = this.mobile(), reason = this.why();
+        const was = this.mode(),
+          mine = was === 'correct' ? this.diff() : null,
+          typed = this.mobile(),
+          reason = this.why();
         await this.load();
         if (mine && this.r()) {
           this.start('correct');
           this.f.update((f) => ({ ...f, ...mine }));
           this.failed.set(describeError(e) + ' The form now has their changes, with yours kept. Check it and save again.');
         } else if (was === 'mobile' && this.r() && !this.verifiedMobile()) {
-          this.start('mobile'); this.mobile.set(typed);
+          this.start('mobile');
+          this.mobile.set(typed);
           this.failed.set(describeError(e) + ' The latest details are loaded. Check the number and save again.');
         } else if (was === 'unmobile' && this.r() && this.verifiedMobile()) {
-          this.start('unmobile'); this.why.set(reason);
+          this.start('unmobile');
+          this.why.set(reason);
           this.failed.set(describeError(e) + ' The latest details are loaded. Check the number and remove it again.');
         } else this.failed.set(describeError(e) + ' The latest details are loaded.');
       } else if (e instanceof ApiError && e.code === 'MOBILE_VERIFIED_BY_RESIDENT') {

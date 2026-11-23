@@ -36,12 +36,26 @@ describe('reading a form document', () => {
     expect(d.title).toBe('MUNICIPAL SCHOLARSHIP PROGRAM APPLICATION');
     expect(d.steps.map((s) => s.label)).toEqual(['School information', 'Family']);
     const school = d.steps[0].fields;
-    expect(school.map((f) => f.label)).toEqual(['Name of School', 'Course', 'Year Level', 'General Average', 'Type of school', 'Are you a 4Ps beneficiary?']);
+    expect(school.map((f) => f.label)).toEqual([
+      'Name of School',
+      'Course',
+      'Year Level',
+      'General Average',
+      'Type of school',
+      'Are you a 4Ps beneficiary?',
+    ]);
     expect(school.find((f) => f.label === 'Type of school')).toMatchObject({ type: 'select', options: ['Public', 'Private'] });
     expect(school.find((f) => f.label.startsWith('Are you'))).toMatchObject({ type: 'select', options: ['Yes', 'No'] });
     expect(school.find((f) => f.label === 'General Average')!.type).toBe('number');
-    expect(d.steps[1].fields.map((f) => [f.label, f.type])).toEqual([['Monthly Family Income', 'number'], ['Reason for applying', 'textarea']]);
-    expect(d.requirements).toEqual(['Certificate of Enrollment', 'Copy of grades from the last semester', 'Barangay Certificate of Indigency']);
+    expect(d.steps[1].fields.map((f) => [f.label, f.type])).toEqual([
+      ['Monthly Family Income', 'number'],
+      ['Reason for applying', 'textarea'],
+    ]);
+    expect(d.requirements).toEqual([
+      'Certificate of Enrollment',
+      'Copy of grades from the last semester',
+      'Barangay Certificate of Indigency',
+    ]);
   });
 
   it('leaves out what the profile already has and what the office fills, and says why', () => {
@@ -62,7 +76,8 @@ describe('reading a form document', () => {
   });
 
   it('reads text out of a Word file, stored or compressed', async () => {
-    const xml = '<w:document><w:body><w:p><w:r><w:t>Name of School:</w:t></w:r><w:r><w:t xml:space="preserve"> ____</w:t></w:r></w:p><w:p><w:r><w:t>Tom &amp; Co</w:t></w:r></w:p></w:body></w:document>';
+    const xml =
+      '<w:document><w:body><w:p><w:r><w:t>Name of School:</w:t></w:r><w:r><w:t xml:space="preserve"> ____</w:t></w:r></w:p><w:p><w:r><w:t>Tom &amp; Co</w:t></w:r></w:p></w:body></w:document>';
     expect(docxXmlToText(xml)).toBe('Name of School: ____\nTom & Co\n');
 
     // A minimal zip with one stored entry, built by hand.
@@ -70,15 +85,27 @@ describe('reading a form document', () => {
     const data = new TextEncoder().encode(xml);
     const local = new Uint8Array(30 + name.length + data.length);
     const lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true); lv.setUint16(26, name.length, true);
-    local.set(name, 30); local.set(data, 30 + name.length);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, name.length, true);
+    local.set(name, 30);
+    local.set(data, 30 + name.length);
     const central = new Uint8Array(46 + name.length);
     const cv = new DataView(central.buffer);
-    cv.setUint32(0, 0x02014b50, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true); cv.setUint16(28, name.length, true); cv.setUint32(42, 0, true);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true);
+    cv.setUint32(42, 0, true);
     central.set(name, 46);
     const end = new Uint8Array(22);
     const ev = new DataView(end.buffer);
-    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, 1, true); ev.setUint16(10, 1, true); ev.setUint32(12, central.length, true); ev.setUint32(16, local.length, true);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, 1, true);
+    ev.setUint16(10, 1, true);
+    ev.setUint32(12, central.length, true);
+    ev.setUint32(16, local.length, true);
     const zip = new Uint8Array([...local, ...central, ...end]);
     const out = await unzipEntry(zip.buffer, 'word/document.xml');
     expect(new TextDecoder().decode(out!)).toBe(xml);
@@ -89,7 +116,10 @@ describe('reading a form document', () => {
   });
 
   it('says plainly when a file type cannot be read', async () => {
-    const worker = 'file://' + (globalThis as unknown as { process: { cwd(): string } }).process.cwd() + '/node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs';
+    const worker =
+      'file://' +
+      (globalThis as unknown as { process: { cwd(): string } }).process.cwd() +
+      '/node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs';
     const pdf = await readDocument(new File([new Uint8Array([37, 80, 68, 70])], 'form.pdf', { type: 'application/pdf' }), worker);
     expect(pdf.text).toBe('');
     expect(pdf.problem).toContain('This PDF could not be opened');

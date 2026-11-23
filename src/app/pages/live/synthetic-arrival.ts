@@ -12,12 +12,7 @@ import { manilaDateTime } from '../../core/dates';
   selector: 'app-live-synthetic-arrival',
   imports: [FormsModule, RouterLink],
   templateUrl: './synthetic-arrival.html',
-  styleUrls: [
-    '../original-evidence.css',
-    '../authority-review.css',
-    '../evacuation-planning.css',
-    '../connected-planning.css',
-  ],
+  styleUrls: ['../original-evidence.css', '../authority-review.css', '../evacuation-planning.css', '../connected-planning.css'],
 })
 export class LiveSyntheticArrival implements OnDestroy {
   readonly w = plainKey;
@@ -28,10 +23,7 @@ export class LiveSyntheticArrival implements OnDestroy {
     setItem: (k, v) => sessionStorage.setItem(k, v),
     removeItem: (k) => sessionStorage.removeItem(k),
   });
-  readonly view = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'arrival')),
-    { initialValue: 'arrival' },
-  );
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'arrival')), { initialValue: 'arrival' });
   readonly armed = signal(false);
   command(kind: 'save' | 'confirm' | 'arrive' | 'fence') {
     if (this.armed()) void this.model[kind]();
@@ -39,12 +31,7 @@ export class LiveSyntheticArrival implements OnDestroy {
   private key = '';
   constructor() {
     effect(() => {
-      const k = JSON.stringify([
-        this.access.signedIn(),
-        this.access.current(),
-        this.access.viewingAs(),
-        this.access.scopeFilter(),
-      ]);
+      const k = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs(), this.access.scopeFilter()]);
       if (k !== this.key) {
         this.key = k;
         this.armed.set(false);
@@ -71,9 +58,7 @@ export class LiveSyntheticArrival implements OnDestroy {
   @HostListener('window:blur') blur() {
     this.armed.set(false);
     this.model.clear();
-    this.model.notice.set(
-      'Window context left. Private data cleared; read current access/cohort and original outcomes explicitly.',
-    );
+    this.model.notice.set('Window context left. Private data cleared; read current access/cohort and original outcomes explicitly.');
   }
   ngOnDestroy() {
     this.armed.set(false);

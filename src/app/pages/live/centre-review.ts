@@ -1,13 +1,4 @@
-import {
-  Component,
-  DestroyRef,
-  HostListener,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -109,10 +100,7 @@ export class LiveCentreReview {
   private stampValue = '';
   private identity = '';
   private key = '';
-  private seen = new Map<
-    string,
-    { caseVersion: number; headVersion: number | null; invalidated: string | null }
-  >();
+  private seen = new Map<string, { caseVersion: number; headVersion: number | null; invalidated: string | null }>();
   constructor() {
     effect(() => {
       this.access.current();
@@ -155,20 +143,10 @@ export class LiveCentreReview {
     return this.actor() && !!this.ctx()?.actions.includes(a);
   }
   privateRead() {
-    return (
-      this.online() &&
-      this.can('View review private') &&
-      this.policy()?.private_fields === 'included'
-    );
+    return this.online() && this.can('View review private') && this.policy()?.private_fields === 'included';
   }
   base() {
-    return (
-      this.privateRead() &&
-      !this.busy() &&
-      !this.pending() &&
-      !this.corrupt() &&
-      !!this.configuration()
-    );
+    return this.privateRead() && !this.busy() && !this.pending() && !this.corrupt() && !!this.configuration();
   }
   designation(role: 'preparer' | 'reviewer' | 'editor', allowExpiredPolicy = false) {
     const p = this.policy()?.policy,
@@ -180,43 +158,24 @@ export class LiveCentreReview {
     return (
       (allowExpiredPolicy || valid(p)) &&
       p.designations.some(
-        (d) =>
-          d.role === role &&
-          d.user_id === c.user_id &&
-          d.person_id === c.person_id &&
-          d.purpose === p.purpose &&
-          valid(d),
+        (d) => d.role === role && d.user_id === c.user_id && d.person_id === c.person_id && d.purpose === p.purpose && valid(d),
       )
     );
   }
   matches() {
-    return (
-      !!this.current() &&
-      !!this.manifest() &&
-      JSON.stringify(this.current()!.case.manifest) === JSON.stringify(this.manifest())
-    );
+    return !!this.current() && !!this.manifest() && JSON.stringify(this.current()!.case.manifest) === JSON.stringify(this.manifest());
   }
   separated() {
     const c = this.current()?.case,
       u = this.ctx()?.user_id;
-    return (
-      !!c &&
-      !!u &&
-      c.prepared_by !== u &&
-      c.prepared_person_id !== this.ctx()?.person_id &&
-      !c.manifest.input_authors.includes(u)
-    );
+    return !!c && !!u && c.prepared_by !== u && c.prepared_person_id !== this.ctx()?.person_id && !c.manifest.input_authors.includes(u);
   }
   canPrepare() {
-    return (
-      this.base() && this.can(ACTION.prepare) && this.designation('preparer') && !!this.manifest()
-    );
+    return this.base() && this.can(ACTION.prepare) && this.designation('preparer') && !!this.manifest();
   }
   canNew() {
     return (
-      this.canPrepare() &&
-      (this.cases().length === 0 ||
-        (!!this.current()?.lineage && this.current()?.lineage?.current_case_id === null))
+      this.canPrepare() && (this.cases().length === 0 || (!!this.current()?.lineage && this.current()?.lineage?.current_case_id === null))
     );
   }
   canCapture() {
@@ -288,11 +247,7 @@ export class LiveCentreReview {
     );
   }
   canReplace() {
-    return (
-      this.canPrepare() &&
-      !!this.current()?.decision &&
-      this.current()?.lineage?.current_case_id === this.current()?.case.id
-    );
+    return this.canPrepare() && !!this.current()?.decision && this.current()?.lineage?.current_case_id === this.current()?.case.id;
   }
   clear() {
     this.policy.set(null);
@@ -331,9 +286,7 @@ export class LiveCentreReview {
       if (
         !p ||
         Object.keys(p).sort().join(',') !== 'case_id,centre_id,configuration_id,kind,uuid' ||
-        ![p.uuid, p.centre_id, p.configuration_id].every(
-          (x) => typeof x === 'string' && UUID.test(x),
-        ) ||
+        ![p.uuid, p.centre_id, p.configuration_id].every((x) => typeof x === 'string' && UUID.test(x)) ||
         (p.case_id !== null && (typeof p.case_id !== 'string' || !UUID.test(p.case_id))) ||
         !Object.hasOwn(ACTION, p.kind)
       )
@@ -360,8 +313,7 @@ export class LiveCentreReview {
   }
   private resolve() {
     try {
-      if (sessionStorage.getItem(this.key) !== JSON.stringify(this.pending()))
-        throw Error('Changed reference');
+      if (sessionStorage.getItem(this.key) !== JSON.stringify(this.pending())) throw Error('Changed reference');
       sessionStorage.removeItem(this.key);
       if (sessionStorage.getItem(this.key) !== null) throw Error('Remove failure');
       this.pending.set(null);
@@ -381,19 +333,13 @@ export class LiveCentreReview {
       sessionStorage.setItem(this.key, raw);
       if (sessionStorage.getItem(this.key) !== raw) throw Error('Readback');
       this.corrupt.set(false);
-      this.notice.set(
-        'Same reference retained; recover by GET or explicitly fence. No command replay.',
-      );
+      this.notice.set('Same reference retained; recover by GET or explicitly fence. No command replay.');
     } catch {
-      this.notice.set(
-        'Reference still not available; a manual check is needed. Nothing is deleted and no new action is started.',
-      );
+      this.notice.set('Reference still not available; a manual check is needed. Nothing is deleted and no new action is started.');
     }
   }
   reconcile() {
-    this.notice.set(
-      'Manual check requested. Nothing is deleted, replaced or sent again.',
-    );
+    this.notice.set('Manual check requested. Nothing is deleted, replaced or sent again.');
   }
   async initialize() {
     const previous = { key: this.key, pending: this.pending() };
@@ -412,10 +358,7 @@ export class LiveCentreReview {
     this.seen.clear();
     try {
       if (!this.online()) return;
-      const [id, ctx] = await Promise.all([
-        this.configs.identity(this.reads.signal),
-        this.api.context(this.reads.signal),
-      ]);
+      const [id, ctx] = await Promise.all([this.configs.identity(this.reads.signal), this.api.context(this.reads.signal)]);
       if (!this.valid(n)) return;
       if (
         !id.user ||
@@ -427,21 +370,9 @@ export class LiveCentreReview {
         throw Error('Actual review identity unavailable');
       this.identity = id.user.id;
       this.ctx.set(ctx);
-      this.key =
-        'milagros.review.reference.v1:' +
-        location.origin +
-        ':' +
-        this.config.baseUrl +
-        ':' +
-        id.user.id +
-        ':' +
-        ctx.person_id;
+      this.key = 'milagros.review.reference.v1:' + location.origin + ':' + this.config.baseUrl + ':' + id.user.id + ':' + ctx.person_id;
       this.restore();
-      if (
-        previous.key === this.key &&
-        previous.pending &&
-        JSON.stringify(previous.pending) !== JSON.stringify(this.pending())
-      ) {
+      if (previous.key === this.key && previous.pending && JSON.stringify(previous.pending) !== JSON.stringify(this.pending())) {
         this.pending.set(previous.pending);
         this.fault('Original in-memory reference differs from storage.');
       }
@@ -456,12 +387,9 @@ export class LiveCentreReview {
       } while (cursor);
       this.centres.set(centres);
       const requested = this.pending()?.centre_id ?? this.query() ?? '';
-      const idCentre = centres.some((c) => c.id === requested)
-        ? requested
-        : (centres.find((c) => c.configuration_id)?.id ?? '');
+      const idCentre = centres.some((c) => c.id === requested) ? requested : (centres.find((c) => c.configuration_id)?.id ?? '');
       this.centre.set(idCentre);
-      if (this.pending() && this.pending()!.configuration_id !== this.configuration())
-        throw Error('Recovery target not available');
+      if (this.pending() && this.pending()!.configuration_id !== this.configuration()) throw Error('Recovery target not available');
       await this.readTarget(n);
       if (this.valid(n))
         this.notice.set(
@@ -494,10 +422,7 @@ export class LiveCentreReview {
     if (this.configuration() && c.actions.includes('View review private')) {
       const privacy = await this.api.policy(this.configuration(), this.reads.signal);
       if (!this.valid(n)) return false;
-      if (
-        privacy.configuration_id !== this.configuration() ||
-        privacy.private_fields !== 'included'
-      )
+      if (privacy.configuration_id !== this.configuration() || privacy.private_fields !== 'included')
         throw Error('Configuration private authority changed');
       this.policy.set(privacy);
     }
@@ -553,11 +478,7 @@ export class LiveCentreReview {
   private async getCurrent(caseId: string, n: number, expected?: number) {
     const r = await this.api.current(this.configuration(), caseId, this.reads.signal);
     if (!this.valid(n)) return;
-    if (
-      r.case.configuration_id !== this.configuration() ||
-      r.case.id !== caseId ||
-      (expected !== undefined && r.case.version < expected)
-    )
+    if (r.case.configuration_id !== this.configuration() || r.case.id !== caseId || (expected !== undefined && r.case.version < expected))
       throw Error('Current resource mismatch');
     const prior = this.seen.get(caseId);
     if (
@@ -566,9 +487,7 @@ export class LiveCentreReview {
         r.case.version > (expected ?? this.cases().find((c) => c.id === caseId)?.version ?? 0)) ||
       (prior && r.case.version !== prior.caseVersion && expected === undefined)
     )
-      throw Error(
-        'The case changed unexpectedly. Stop and ask the system administrator to confirm it.',
-      );
+      throw Error('The case changed unexpectedly. Stop and ask the system administrator to confirm it.');
     if (!(await this.freshContext(n))) return;
     this.seen.set(caseId, {
       caseVersion: r.case.version,
@@ -657,10 +576,7 @@ export class LiveCentreReview {
       r.kind !== p.kind ||
       !['recorded', 'closed_without_execution'].includes(r.state) ||
       (r.state === 'closed_without_execution' &&
-        (!r.definitive_no_execution ||
-          r.resource_id !== null ||
-          r.resource_version !== null ||
-          r.case_id !== null)) ||
+        (!r.definitive_no_execution || r.resource_id !== null || r.resource_version !== null || r.case_id !== null)) ||
       (r.state === 'recorded' &&
         (!r.resource_id ||
           !Number.isInteger(r.resource_version) ||
@@ -671,11 +587,7 @@ export class LiveCentreReview {
     )
       throw Error('Original receipt mismatch');
   }
-  async command(
-    kind: ReviewKind,
-    outcome?: 'administratively_approved' | 'administratively_rejected',
-    replacement = false,
-  ) {
+  async command(kind: ReviewKind, outcome?: 'administratively_approved' | 'administratively_rejected', replacement = false) {
     if (!this.base()) return;
     const c = this.current(),
       reason = this.reason.trim();
@@ -693,30 +605,14 @@ export class LiveCentreReview {
           !this.notes.trim()))
     )
       return;
-    if (
-      reason.length > 2000 ||
-      [this.source, this.sourceRevision, this.notes].some((s) => s.length > 2000)
-    )
-      return;
-    if (
-      !confirm(
-        'Record this sample decision against the versions shown? It gives no real authority.',
-      )
-    )
-      return;
+    if (reason.length > 2000 || [this.source, this.sourceRevision, this.notes].some((s) => s.length > 2000)) return;
+    if (!confirm('Record this sample decision against the versions shown? It gives no real authority.')) return;
     const p: ReviewReference = {
       uuid: crypto.randomUUID(),
       kind,
       centre_id: this.centre(),
       configuration_id: this.configuration(),
-      case_id:
-        kind === 'prepare'
-          ? replacement
-            ? c!.case.id
-            : null
-          : kind === 'provenance'
-            ? null
-            : c!.case.id,
+      case_id: kind === 'prepare' ? (replacement ? c!.case.id : null) : kind === 'provenance' ? null : c!.case.id,
     };
     let body: Record<string, unknown> = { client_uuid: p.uuid };
     if (kind === 'prepare')
@@ -776,20 +672,14 @@ export class LiveCentreReview {
     this.checkReceipt(r, p);
     await this.readTarget(n);
     if (!this.valid(n) || !this.privateRead()) throw Error('Current private authority unavailable');
-    if (r.state === 'recorded' && r.case_id)
-      await this.getCurrent(r.case_id, n, r.resource_version ?? undefined);
+    if (r.state === 'recorded' && r.case_id) await this.getCurrent(r.case_id, n, r.resource_version ?? undefined);
     if (!this.valid(n) || !this.privateRead()) return;
-    if (
-      r.state === 'recorded' &&
-      p.kind === 'prepare' &&
-      this.current()?.case.predecessor_id !== p.case_id
-    )
+    if (r.state === 'recorded' && p.kind === 'prepare' && this.current()?.case.predecessor_id !== p.case_id)
       throw Error('Prepared predecessor mismatch');
     if (
       r.state === 'recorded' &&
       p.kind === 'provenance' &&
-      (this.policy()?.provenance?.id !== r.resource_id ||
-        (this.policy()?.provenance?.version ?? 0) < (r.resource_version ?? 1))
+      (this.policy()?.provenance?.id !== r.resource_id || (this.policy()?.provenance?.version ?? 0) < (r.resource_version ?? 1))
     )
       throw Error('The source record changed; reload and check it');
     this.receipt.set(r);
@@ -801,14 +691,7 @@ export class LiveCentreReview {
       );
   }
   async recover(fence = false) {
-    if (
-      this.busy() ||
-      !this.privateRead() ||
-      this.corrupt() ||
-      !this.pending() ||
-      !this.can(ACTION[this.pending()!.kind])
-    )
-      return;
+    if (this.busy() || !this.privateRead() || this.corrupt() || !this.pending() || !this.can(ACTION[this.pending()!.kind])) return;
     const p = this.pending()!;
     if (p.configuration_id !== this.configuration() || p.centre_id !== this.centre()) return;
     if (
@@ -849,9 +732,7 @@ export class LiveCentreReview {
     this.clear();
     this.ctx.set(null);
     this.busy.set(false);
-    this.notice.set(
-      'Offline: protected data/forms cleared; minimal unresolved reference retained. No automatic retry.',
-    );
+    this.notice.set('Offline: protected data/forms cleared; minimal unresolved reference retained. No automatic retry.');
   }
   @HostListener('window:online') connected() {
     this.online.set(true);

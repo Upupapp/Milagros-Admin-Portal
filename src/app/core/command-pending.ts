@@ -14,10 +14,14 @@ export function readCommandPending(key: string): CommandPendingReference | null 
   const raw = localStorage.getItem(key);
   if (raw === null) return null;
   const value = JSON.parse(raw);
-  if (!value || typeof value.action !== 'string' ||
-      !(value.target === null || typeof value.target === 'string') ||
-      typeof value.client_uuid !== 'string' || typeof value.started_at !== 'string') {
+  if (
+    !value ||
+    typeof value.action !== 'string' ||
+    !(value.target === null || typeof value.target === 'string') ||
+    typeof value.client_uuid !== 'string' ||
+    typeof value.started_at !== 'string'
+  ) {
     throw new Error('Invalid pending command reference');
   }
-  return {action: value.action, target: value.target, client_uuid: value.client_uuid, started_at: value.started_at};
+  return { action: value.action, target: value.target, client_uuid: value.client_uuid, started_at: value.started_at };
 }

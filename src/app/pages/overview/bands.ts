@@ -4,7 +4,12 @@
  * Every band carries its word as well as its colour (never colour alone).
  */
 
-export interface Band { word: string; tone: 'green' | 'gold' | 'rose' | 'slate' | 'brand'; fill: string; pill: string }
+export interface Band {
+  word: string;
+  tone: 'green' | 'gold' | 'rose' | 'slate' | 'brand';
+  fill: string;
+  pill: string;
+}
 
 const B = {
   green: { tone: 'green', fill: 'var(--green)', pill: 'tone-green' },

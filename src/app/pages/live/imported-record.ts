@@ -73,24 +73,39 @@ export class ImportedRecord {
   protected readonly date = fmtDate;
   protected readonly canLink = computed(() => canLinkImported(this.access.current(), this.d().item));
   protected readonly canOpenImport = computed(() => canImportTulong(this.access.current()));
-  protected peso(c: number) { return '₱' + (c / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  protected peso(c: number) {
+    return '₱' + (c / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
 
   protected async search() {
     const q = this.q().trim();
     if (q.length < 2 || this.busy()) return;
-    this.busy.set(true); this.error.set('');
-    try { this.found.set((await this.residents.residents({ q, limit: 10 })).items); } catch (e) { this.error.set(describeError(e)); } finally { this.busy.set(false); }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      this.found.set((await this.residents.residents({ q, limit: 10 })).items);
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async link(r: ResidentRow) {
     if (this.busy()) return;
-    this.busy.set(true); this.error.set('');
+    this.busy.set(true);
+    this.error.set('');
     try {
       const next = await this.imports.linkResident(this.d().id, this.d().version, r.id);
-      this.found.set(null); this.q.set('');
+      this.found.set(null);
+      this.q.set('');
       this.linked.emit(next);
     } catch (e) {
-      this.error.set(e instanceof ApiError && e.code === 'NOT_IMPORTED' ? 'Only records imported from a file can be linked here.' : describeError(e));
-    } finally { this.busy.set(false); }
+      this.error.set(
+        e instanceof ApiError && e.code === 'NOT_IMPORTED' ? 'Only records imported from a file can be linked here.' : describeError(e),
+      );
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

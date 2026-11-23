@@ -108,7 +108,12 @@ export class IdIssue {
   protected issue() {
     const r = this.rec();
     if (!r || !this.allowed() || !this.checked() || !this.why().includes(this.reason()) || this.suspended()) return;
-    this.store.setCard(r, { status: 'Active', reason: '', issued: today(), until: this.until() }, 'Resident ID issued again, valid until ' + this.until() + ': ' + this.reason(), this.access.actor());
+    this.store.setCard(
+      r,
+      { status: 'Active', reason: '', issued: today(), until: this.until() },
+      'Resident ID issued again, valid until ' + this.until() + ': ' + this.reason(),
+      this.access.actor(),
+    );
     void this.router.navigate(['/digital-id/card', r.id]);
   }
 }

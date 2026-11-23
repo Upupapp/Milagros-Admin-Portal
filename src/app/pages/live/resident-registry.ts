@@ -68,7 +68,9 @@ export class LiveResidentRegistry {
   private readonly api = inject(ResidentsApi);
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc = pageFor('residents', 'resident-registry')?.desc ?? 'Every resident registered in the app.';
-  protected readonly allowed = computed(() => !!this.access.signedIn() && canOpenSub(this.access.current(), 'residents', 'resident-registry'));
+  protected readonly allowed = computed(
+    () => !!this.access.signedIn() && canOpenSub(this.access.current(), 'residents', 'resident-registry'),
+  );
   protected readonly statuses = ['All', 'Verified', 'Unverified', 'Rejected'];
   protected readonly status = signal('All');
   /** Historical imports: only the registry records staff imported from a file (`?imported=true` from an import's summary). */
@@ -79,7 +81,8 @@ export class LiveResidentRegistry {
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly list = new RemoteList<ResidentRow>(async (cursor) => {
-    const actor = this.access.signedIn(), person = this.access.current();
+    const actor = this.access.signedIn(),
+      person = this.access.current();
     if (!actor || !canOpenSub(person, 'residents', 'resident-registry')) return { items: [], total: 0 };
     const page = await this.api.residents({
       q: this.query() || undefined,
@@ -102,12 +105,19 @@ export class LiveResidentRegistry {
       this.status();
       this.imported();
       this.access.scopeFilter();
-      const person = this.access.current(), actor = this.access.signedIn();
+      const person = this.access.current(),
+        actor = this.access.signedIn();
       untracked(() => {
         if (this.owner !== person || this.actor !== actor) {
-          this.owner = person; this.actor = actor;
-          clearTimeout(this.timer); this.typed.set(''); this.query.set('');
-          this.list.items.set([]); this.list.total.set(null); this.list.error.set(''); this.list.hasNext.set(false);
+          this.owner = person;
+          this.actor = actor;
+          clearTimeout(this.timer);
+          this.typed.set('');
+          this.query.set('');
+          this.list.items.set([]);
+          this.list.total.set(null);
+          this.list.error.set('');
+          this.list.hasNext.set(false);
         }
         void this.list.reload();
       });
@@ -125,7 +135,11 @@ export class LiveResidentRegistry {
     const f = this.access.scopeFilter();
     return (t === null ? '' : t + (t === 1 ? ' resident' : ' residents')) + (f === 'ALL' ? '' : ' in Brgy. ' + f);
   });
-  protected readonly emptyText = computed(() => (this.query() || this.status() !== 'All' || this.imported() || this.access.scopeFilter() !== 'ALL' ? 'No resident matches these filters.' : 'No residents are registered in your barangays yet.'));
+  protected readonly emptyText = computed(() =>
+    this.query() || this.status() !== 'All' || this.imported() || this.access.scopeFilter() !== 'ALL'
+      ? 'No resident matches these filters.'
+      : 'No residents are registered in your barangays yet.',
+  );
   protected initialsOf = initials;
   protected label(r: ResidentRow) {
     return r.blocked ? 'Blocked' : r.status === 'Verified' ? 'Verified' : r.info_requested ? 'Info requested' : r.queue || r.status;

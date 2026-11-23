@@ -52,10 +52,7 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-const randomId = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('');
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 @Injectable({ providedIn: 'root' })
 export class OriginalViewer {
@@ -146,8 +143,7 @@ export class OriginalViewer {
 
   private receive = (e: MessageEvent) => {
     const m = e.data as Partial<ViewerMessage> | null;
-    if (!m || m.owner !== this.owner || typeof (m as { nonce?: unknown }).nonce !== 'string')
-      return;
+    if (!m || m.owner !== this.owner || typeof (m as { nonce?: unknown }).nonce !== 'string') return;
     const nonce = (m as { nonce: string }).nonce;
     if (m.type === 'closed') {
       this.drop(nonce);
@@ -193,10 +189,7 @@ export class OriginalViewer {
   private startHeartbeat() {
     if (this.heartbeat) return;
     this.post({ type: 'alive', owner: this.owner });
-    this.heartbeat = setInterval(
-      () => this.post({ type: 'alive', owner: this.owner }),
-      HEARTBEAT_MS,
-    );
+    this.heartbeat = setInterval(() => this.post({ type: 'alive', owner: this.owner }), HEARTBEAT_MS);
   }
 
   /** Stops the heartbeat once no viewer is waiting or showing. */

@@ -44,7 +44,10 @@ export interface RegisterItem {
 }
 
 /** How many rows a store matched; `excluded_by_filter` when a filter rules the whole store out (e.g. a phase rules out older-app rows). */
-export interface StoreMatch { matched: number; excluded_by_filter?: boolean }
+export interface StoreMatch {
+  matched: number;
+  excluded_by_filter?: boolean;
+}
 
 export interface RegisterPage {
   items: RegisterItem[];
@@ -95,30 +98,55 @@ export interface LegacyIncident {
 
 /** Report types (keys from the backend). Labels are the backend's own (`INCIDENT_TYPES`), plus the command-only two. */
 export const INCIDENT_TYPE_LABELS: Record<string, string> = {
-  sos: 'SOS', rescue: 'Rescue', flood: 'Flooding', fire: 'Fire', landslide: 'Landslide', medical: 'Medical emergency', road: 'Road accident', other: 'Other concern',
+  sos: 'SOS',
+  rescue: 'Rescue',
+  flood: 'Flooding',
+  fire: 'Fire',
+  landslide: 'Landslide',
+  medical: 'Medical emergency',
+  road: 'Road accident',
+  other: 'Other concern',
 };
-export const typeLabel = (key: string | null | undefined) => (key ? INCIDENT_TYPE_LABELS[key] ?? key : 'Not recorded');
+export const typeLabel = (key: string | null | undefined) => (key ? (INCIDENT_TYPE_LABELS[key] ?? key) : 'Not recorded');
 
 /**
  * Command phase wording: the words Command & response already shows (`command-overview.ts`). These are not mobile
  * status labels; final wording is Q-05, so nothing new is introduced here.
  */
 export const PHASE_LABELS: Record<string, string> = {
-  received: 'Received', validated: 'Validated', dispatched: 'Dispatched', responding: 'Responding', closure_review: 'Closure review', closed: 'Closed', legacy_closed: 'Closed before this system',
+  received: 'Received',
+  validated: 'Validated',
+  dispatched: 'Dispatched',
+  responding: 'Responding',
+  closure_review: 'Closure review',
+  closed: 'Closed',
+  legacy_closed: 'Closed before this system',
 };
 /** Legacy statuses keep the Incident reports page's existing words. */
 export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
 
 /** Where a report came from, in plain words. Residents and staff are always told apart. */
 export function sourceLabel(x: Pick<RegisterItem, 'source'>): string {
-  const staff: Record<string, string> = { hotline: 'hotline', walk_in: 'walk-in', responder: 'responder', barangay: 'barangay', other: 'other' };
+  const staff: Record<string, string> = {
+    hotline: 'hotline',
+    walk_in: 'walk-in',
+    responder: 'responder',
+    barangay: 'barangay',
+    other: 'other',
+  };
   switch (x.source.channel) {
-    case 'resident_app': return 'Resident (app)';
-    case 'staff_intake': return 'Staff' + (x.source.staff_channel ? ' · ' + (staff[x.source.staff_channel] ?? x.source.staff_channel) : '');
-    case 'legacy_resident': return 'Resident (older app)';
-    case 'legacy_adopted': return 'Older app report, adopted';
-    case 'imported': return 'Imported';
-    default: return 'Not recorded';
+    case 'resident_app':
+      return 'Resident (app)';
+    case 'staff_intake':
+      return 'Staff' + (x.source.staff_channel ? ' · ' + (staff[x.source.staff_channel] ?? x.source.staff_channel) : '');
+    case 'legacy_resident':
+      return 'Resident (older app)';
+    case 'legacy_adopted':
+      return 'Older app report, adopted';
+    case 'imported':
+      return 'Imported';
+    default:
+      return 'Not recorded';
   }
 }
 /** Residents' reports read green-soft, staff entries slate, older-app reports gold: the tone is decoration only. */
@@ -126,7 +154,7 @@ export function sourceTone(x: Pick<RegisterItem, 'source'>): string {
   return x.source.channel === 'resident_app' ? 'brand-soft' : x.source.channel === 'staff_intake' ? 'slate' : 'gold';
 }
 export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
-  if (x.kind === 'command') return x.phase ? PHASE_LABELS[x.phase] ?? x.phase : 'Not recorded';
+  if (x.kind === 'command') return x.phase ? (PHASE_LABELS[x.phase] ?? x.phase) : 'Not recorded';
   return x.legacy_status ?? 'Not recorded';
 }
 export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
@@ -176,7 +204,10 @@ export class IncidentRegisterApi {
   private readonly api = inject(ApiClient);
 
   list(filters: RegisterFilters, cursor: string | null, limit: number, signal?: AbortSignal) {
-    return this.api.get<RegisterPage>('/staff/incident-register', { query: { ...filterQuery(filters), limit, cursor: cursor ?? undefined }, signal });
+    return this.api.get<RegisterPage>('/staff/incident-register', {
+      query: { ...filterQuery(filters), limit, cursor: cursor ?? undefined },
+      signal,
+    });
   }
   legacy(idOrRef: string, signal?: AbortSignal) {
     return this.api.get<LegacyIncident>('/staff/incidents/' + encodeURIComponent(idOrRef), { signal });
@@ -200,9 +231,13 @@ export class BarangayIds {
   private cache: Promise<Map<string, string>> | null = null;
   /** Name → id. A failed read is not kept, so the next call tries again. */
   byName(): Promise<Map<string, string>> {
-    this.cache ??= this.api.get<{ items: { id: string; name: string }[] }>('/barangays', { anonymous: true })
+    this.cache ??= this.api
+      .get<{ items: { id: string; name: string }[] }>('/barangays', { anonymous: true })
       .then((r) => new Map(r.items.map((b) => [b.name, b.id])))
-      .catch((e) => { this.cache = null; throw e; });
+      .catch((e) => {
+        this.cache = null;
+        throw e;
+      });
     return this.cache;
   }
 }

@@ -1,25 +1,97 @@
-import {TestBed} from '@angular/core/testing';
-import {ReliefQrCapture} from './relief-qr-capture';
-import {QrReader} from '../core/qr-reader';
+import { TestBed } from '@angular/core/testing';
+import { ReliefQrCapture } from './relief-qr-capture';
+import { QrReader } from '../core/qr-reader';
 
-async function setup(){
- const reader={camera:vi.fn(),image:vi.fn()};
- TestBed.configureTestingModule({imports:[ReliefQrCapture],providers:[{provide:QrReader,useValue:reader}]});
- const fixture=TestBed.createComponent(ReliefQrCapture);fixture.detectChanges();
- const stop=vi.fn(),stream={getTracks:()=>[{stop}]} as unknown as MediaStream;
- const getUserMedia=vi.fn().mockResolvedValue(stream);
- Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia}});
- vi.spyOn(fixture.nativeElement.querySelector('video'),'play').mockResolvedValue(undefined);
- const decoded=vi.spyOn(fixture.componentInstance.decoded,'emit');
- return {fixture,page:fixture.componentInstance,reader,getUserMedia,stop,stream,decoded};
+async function setup() {
+  const reader = { camera: vi.fn(), image: vi.fn() };
+  TestBed.configureTestingModule({ imports: [ReliefQrCapture], providers: [{ provide: QrReader, useValue: reader }] });
+  const fixture = TestBed.createComponent(ReliefQrCapture);
+  fixture.detectChanges();
+  const stop = vi.fn(),
+    stream = { getTracks: () => [{ stop }] } as unknown as MediaStream;
+  const getUserMedia = vi.fn().mockResolvedValue(stream);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  vi.spyOn(fixture.nativeElement.querySelector('video'), 'play').mockResolvedValue(undefined);
+  const decoded = vi.spyOn(fixture.componentInstance.decoded, 'emit');
+  return { fixture, page: fixture.componentInstance, reader, getUserMedia, stop, stream, decoded };
 }
-function imageEvent(file:File){return {target:{files:[file],value:'selected'}} as unknown as Event;}
-describe('Local relief QR capture',()=>{
- afterEach(()=>{TestBed.resetTestingModule();vi.restoreAllMocks();});
- it('reports denied camera permission with a readable-code alternative',async()=>{const x=await setup();x.getUserMedia.mockRejectedValue(new DOMException('denied','NotAllowedError'));await x.page.start();expect(x.page.message()).toContain('permission was denied');expect(x.page.active()).toBe(false);expect(x.decoded).not.toHaveBeenCalled();});
- it('stops all camera tracks and decoder after a single decoded reference, without an API command',async()=>{const x=await setup(),stopReader=vi.fn();let receive:(s:string)=>void=()=>{};x.reader.camera.mockImplementation(async(_v,cb)=>{receive=cb;return stopReader;});await x.page.start();expect(x.page.active()).toBe(true);receive('untrusted reference');receive('second reference');expect(x.decoded).toHaveBeenCalledExactlyOnceWith('untrusted reference');expect(x.stop).toHaveBeenCalled();expect(stopReader).toHaveBeenCalledOnce();});
- it('closes a late camera stream after staff cancel while permission is pending',async()=>{const x=await setup();let resolve!:(s:MediaStream)=>void;x.getUserMedia.mockReturnValue(new Promise<MediaStream>(r=>resolve=r));const pending=x.page.start();x.page.stop();resolve(x.stream);await pending;expect(x.stop).toHaveBeenCalled();expect(x.reader.camera).not.toHaveBeenCalled();expect(x.page.active()).toBe(false);});
- it('drops late image results after access is disabled',async()=>{const x=await setup();let resolve!:(s:string)=>void;x.reader.image.mockReturnValue(new Promise<string>(r=>resolve=r));const pending=x.page.readImage(imageEvent(new File(['x'],'qr.png',{type:'image/png'})));x.fixture.componentRef.setInput('disabled',true);x.fixture.detectChanges();resolve('private reference');await pending;expect(x.decoded).not.toHaveBeenCalled();expect(x.page.working()).toBe(false);});
- it('keeps file decoding local and explains unreadable or unsupported files',async()=>{const x=await setup();await x.page.readImage(imageEvent(new File(['x'],'bad.svg',{type:'image/svg+xml'})));expect(x.reader.image).not.toHaveBeenCalled();expect(x.page.message()).toContain('PNG');x.reader.image.mockRejectedValue(new Error('not found'));await x.page.readImage(imageEvent(new File(['x'],'qr.png',{type:'image/png'})));expect(x.page.message()).toContain('No readable QR');expect(x.decoded).not.toHaveBeenCalled();});
- it('stops a decoder that finishes opening after its first result or destruction',async()=>{const x=await setup(),stopReader=vi.fn();x.reader.camera.mockImplementation(async(_v,cb)=>{cb('ref');return stopReader;});await x.page.start();expect(stopReader).toHaveBeenCalledOnce();expect(x.page.active()).toBe(false);expect(x.decoded).toHaveBeenCalledExactlyOnceWith('ref');x.fixture.destroy();});
+function imageEvent(file: File) {
+  return { target: { files: [file], value: 'selected' } } as unknown as Event;
+}
+describe('Local relief QR capture', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+  it('reports denied camera permission with a readable-code alternative', async () => {
+    const x = await setup();
+    x.getUserMedia.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+    await x.page.start();
+    expect(x.page.message()).toContain('permission was denied');
+    expect(x.page.active()).toBe(false);
+    expect(x.decoded).not.toHaveBeenCalled();
+  });
+  it('stops all camera tracks and decoder after a single decoded reference, without an API command', async () => {
+    const x = await setup(),
+      stopReader = vi.fn();
+    let receive: (s: string) => void = () => {};
+    x.reader.camera.mockImplementation(async (_v, cb) => {
+      receive = cb;
+      return stopReader;
+    });
+    await x.page.start();
+    expect(x.page.active()).toBe(true);
+    receive('untrusted reference');
+    receive('second reference');
+    expect(x.decoded).toHaveBeenCalledExactlyOnceWith('untrusted reference');
+    expect(x.stop).toHaveBeenCalled();
+    expect(stopReader).toHaveBeenCalledOnce();
+  });
+  it('closes a late camera stream after staff cancel while permission is pending', async () => {
+    const x = await setup();
+    let resolve!: (s: MediaStream) => void;
+    x.getUserMedia.mockReturnValue(new Promise<MediaStream>((r) => (resolve = r)));
+    const pending = x.page.start();
+    x.page.stop();
+    resolve(x.stream);
+    await pending;
+    expect(x.stop).toHaveBeenCalled();
+    expect(x.reader.camera).not.toHaveBeenCalled();
+    expect(x.page.active()).toBe(false);
+  });
+  it('drops late image results after access is disabled', async () => {
+    const x = await setup();
+    let resolve!: (s: string) => void;
+    x.reader.image.mockReturnValue(new Promise<string>((r) => (resolve = r)));
+    const pending = x.page.readImage(imageEvent(new File(['x'], 'qr.png', { type: 'image/png' })));
+    x.fixture.componentRef.setInput('disabled', true);
+    x.fixture.detectChanges();
+    resolve('private reference');
+    await pending;
+    expect(x.decoded).not.toHaveBeenCalled();
+    expect(x.page.working()).toBe(false);
+  });
+  it('keeps file decoding local and explains unreadable or unsupported files', async () => {
+    const x = await setup();
+    await x.page.readImage(imageEvent(new File(['x'], 'bad.svg', { type: 'image/svg+xml' })));
+    expect(x.reader.image).not.toHaveBeenCalled();
+    expect(x.page.message()).toContain('PNG');
+    x.reader.image.mockRejectedValue(new Error('not found'));
+    await x.page.readImage(imageEvent(new File(['x'], 'qr.png', { type: 'image/png' })));
+    expect(x.page.message()).toContain('No readable QR');
+    expect(x.decoded).not.toHaveBeenCalled();
+  });
+  it('stops a decoder that finishes opening after its first result or destruction', async () => {
+    const x = await setup(),
+      stopReader = vi.fn();
+    x.reader.camera.mockImplementation(async (_v, cb) => {
+      cb('ref');
+      return stopReader;
+    });
+    await x.page.start();
+    expect(stopReader).toHaveBeenCalledOnce();
+    expect(x.page.active()).toBe(false);
+    expect(x.decoded).toHaveBeenCalledExactlyOnceWith('ref');
+    x.fixture.destroy();
+  });
 });

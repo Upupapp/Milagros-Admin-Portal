@@ -8,7 +8,12 @@ import { BoardTab } from './board-kit';
  * chip is a link; the board's own tab is the one whose `value` matches the board's selected path. `mode` picks the tabs of
  * the sample-data build (FE-06: Command & response and Evacuee monitoring are boards in both builds).
  */
-export function groupChips(group: string, me: Person, counts: Record<string, number | string | null | undefined> = {}, mode: Mode = 'api'): BoardTab[] {
+export function groupChips(
+  group: string,
+  me: Person,
+  counts: Record<string, number | string | null | undefined> = {},
+  mode: Mode = 'api',
+): BoardTab[] {
   const g = SAKUNA_GROUPS.find((x) => x.key === group);
   return g ? visibleTabs(g, me, mode).map((t) => ({ label: t.label, link: t.path, value: t.path, count: counts[t.path] })) : [];
 }

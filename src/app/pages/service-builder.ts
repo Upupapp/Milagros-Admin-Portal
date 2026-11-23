@@ -3,7 +3,17 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
-import { Detection, FIELD_TYPES, ServiceDefinition, blankService, detectForm, readDocument, describeGets, describeWhen, describeWho } from '../core/service-def';
+import {
+  Detection,
+  FIELD_TYPES,
+  ServiceDefinition,
+  blankService,
+  detectForm,
+  readDocument,
+  describeGets,
+  describeWhen,
+  describeWho,
+} from '../core/service-def';
 import { FieldEdit, addField, conditionOf, conditionsFor, editField, publishIssues, removeField, removeStep } from '../core/form-edit';
 import { ServiceStore } from '../core/service-store';
 import { WorkflowStore } from '../core/workflow';
@@ -11,8 +21,25 @@ import { Icon } from '../core/ui';
 import { FormPreview } from './form-preview';
 import { SampleNotice } from './sample-notice';
 
-const OFFICES = ['Barangay hall', "Mayor's Office", 'Municipal Civil Registrar', 'MSWDO', 'MDRRMO', 'Municipal Health Office', "Treasurer's Office"];
-const STEPS = ['Start', 'Basics', 'Form questions', 'Requirements', 'What they get', 'Who and when', 'Staff and decisions', 'Review and publish'];
+const OFFICES = [
+  'Barangay hall',
+  "Mayor's Office",
+  'Municipal Civil Registrar',
+  'MSWDO',
+  'MDRRMO',
+  'Municipal Health Office',
+  "Treasurer's Office",
+];
+const STEPS = [
+  'Start',
+  'Basics',
+  'Form questions',
+  'Requirements',
+  'What they get',
+  'Who and when',
+  'Staff and decisions',
+  'Review and publish',
+];
 type Start = '' | 'document' | 'copy' | 'blank';
 
 /**
@@ -281,7 +308,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
       </section>
     }
   `,
-  styles: [`
+  styles: [
+    `
     .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .steps .now span { background: var(--white); color: var(--brand-700); } .steps .done span { background: var(--green-50); color: var(--green); }
     .steps button { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; display: flex; align-items: center; gap: var(--s-2); }
@@ -300,7 +328,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
     .lead { font-size: var(--fs-sm); line-height: 1.5; }
     .tag { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; } .tag.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
-  `],
+  `,
+  ],
 })
 export class ServiceBuilder {
   private readonly access = inject(AccessService);
@@ -330,7 +359,10 @@ export class ServiceBuilder {
   /** Changing something residents can already see. */
   protected readonly live = this.editing && this.original!.status !== 'Draft';
   /** `?copy=key` opens on an unsaved copy of another service of this tab. */
-  private readonly copied = !this.editing && this.store.byKey(this.asked.get('copy') ?? '')?.kind === this.kind ? this.store.copyOf(this.asked.get('copy')!, this.access.actor()) : null;
+  private readonly copied =
+    !this.editing && this.store.byKey(this.asked.get('copy') ?? '')?.kind === this.kind
+      ? this.store.copyOf(this.asked.get('copy')!, this.access.actor())
+      : null;
   protected readonly copiedFrom = signal(this.copied ? this.asked.get('copy')! : '');
 
   protected readonly step = signal(this.editing || this.copied ? 1 : 0);
@@ -340,7 +372,9 @@ export class ServiceBuilder {
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
   protected readonly found = signal<Detection | null>(null);
-  protected readonly def = signal<ServiceDefinition>(this.editing ? structuredClone(this.original!) : (this.copied ?? blankService(this.kind, this.access.actor(), this.groups[0])));
+  protected readonly def = signal<ServiceDefinition>(
+    this.editing ? structuredClone(this.original!) : (this.copied ?? blankService(this.kind, this.access.actor(), this.groups[0])),
+  );
 
   /** Adding needs Approve on something in the tab; changing needs Approve on that very service. */
   protected readonly canAdd = computed(() => {
@@ -357,27 +391,52 @@ export class ServiceBuilder {
   protected readonly sureCancel = signal(false);
   protected readonly canDraft = computed(() => this.def().name.trim().length > 2 && !!this.def().group.trim() && !this.nameTaken());
   protected readonly copies = computed(() => this.store.all().filter((s) => s.kind === this.kind));
-  protected readonly people = computed(() => this.access.all().filter((p) => !p.superAdmin && p.id !== this.access.current().id).map((p) => ({ id: p.id, name: p.name, role: p.role, scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ') })));
+  protected readonly people = computed(() =>
+    this.access
+      .all()
+      .filter((p) => !p.superAdmin && p.id !== this.access.current().id)
+      .map((p) => ({ id: p.id, name: p.name, role: p.role, scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ') })),
+  );
   protected readonly current = computed(() => this.def().formSpec.steps[Math.min(this.at(), this.def().formSpec.steps.length - 1)] ?? null);
   protected readonly fieldCount = computed(() => this.def().formSpec.steps.reduce((n, s) => n + s.fields.length, 0));
-  protected readonly dates = computed(() => this.def().formSpec.steps.flatMap((s) => s.fields).filter((f) => f.type === 'date'));
-  protected readonly feeKind = computed(() => (!this.def().payment.required ? 'free' : this.def().payment.amount === null ? 'assessed' : 'fixed'));
+  protected readonly dates = computed(() =>
+    this.def()
+      .formSpec.steps.flatMap((s) => s.fields)
+      .filter((f) => f.type === 'date'),
+  );
+  protected readonly feeKind = computed(() =>
+    !this.def().payment.required ? 'free' : this.def().payment.amount === null ? 'assessed' : 'fixed',
+  );
   protected readonly nameTaken = computed(() => {
     const name = this.def().name.trim().toLowerCase();
     if (this.editing && name === this.original!.name.toLowerCase()) return false;
     // Another service or a draft of the same name, published or not.
-    return TAB_ITEMS[this.kind].some((g) => g.items.some((i) => i.toLowerCase() === name)) || this.store.all().some((s) => s.kind === this.kind && s.key !== this.original?.key && s.name.toLowerCase() === name);
+    return (
+      TAB_ITEMS[this.kind].some((g) => g.items.some((i) => i.toLowerCase() === name)) ||
+      this.store.all().some((s) => s.kind === this.kind && s.key !== this.original?.key && s.name.toLowerCase() === name)
+    );
   });
 
   protected readonly stepValid = computed(() => {
     const d = this.def();
     switch (this.step()) {
-      case 0: return this.start() === 'blank' || (this.start() === 'document' && !!d.source && !this.busy()) || (this.start() === 'copy' && !!d.name);
-      case 1: return d.name.trim().length > 2 && !!d.group.trim() && !this.nameTaken();
-      case 4: return !!d.days.trim() && (!d.payment.required || (d.payment.methods.length > 0 && (this.feeKind() === 'assessed' || (d.payment.amount ?? 0) > 0)));
-      case 5: return d.window.mode === 'always' || (!!d.window.from && !!d.window.to && d.window.from <= d.window.to);
-      case 6: return d.process.length > 0 && d.rejectionReasons.length > 0;
-      default: return true;
+      case 0:
+        return (
+          this.start() === 'blank' || (this.start() === 'document' && !!d.source && !this.busy()) || (this.start() === 'copy' && !!d.name)
+        );
+      case 1:
+        return d.name.trim().length > 2 && !!d.group.trim() && !this.nameTaken();
+      case 4:
+        return (
+          !!d.days.trim() &&
+          (!d.payment.required || (d.payment.methods.length > 0 && (this.feeKind() === 'assessed' || (d.payment.amount ?? 0) > 0)))
+        );
+      case 5:
+        return d.window.mode === 'always' || (!!d.window.from && !!d.window.to && d.window.from <= d.window.to);
+      case 6:
+        return d.process.length > 0 && d.rejectionReasons.length > 0;
+      default:
+        return true;
     }
   });
 
@@ -387,7 +446,10 @@ export class ServiceBuilder {
   protected readonly whoText = computed(() => describeWho(this.def()));
   protected readonly whenText = computed(() => describeWhen(this.def()));
   protected readonly staffText = computed(() => {
-    const names = this.def().staff.filter((s) => s.actions.length).map((s) => this.access.person(s.personId)?.name).filter(Boolean);
+    const names = this.def()
+      .staff.filter((s) => s.actions.length)
+      .map((s) => this.access.person(s.personId)?.name)
+      .filter(Boolean);
     return names.length ? names.join(', ') : 'Super Admin only, until staff are added';
   });
 
@@ -395,7 +457,13 @@ export class ServiceBuilder {
     this.def.update((d) => ({ ...d, [key]: value }));
   }
   protected setLines(key: 'requirements' | 'process' | 'rejectionReasons', text: string) {
-    this.set(key, text.split('\n').map((l) => l.trim()).filter(Boolean));
+    this.set(
+      key,
+      text
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+    );
   }
   protected setOutput(key: 'what' | 'validity' | 'pickup', value: string) {
     this.def.update((d) => ({ ...d, output: { ...d.output, [key]: value } }));
@@ -404,22 +472,41 @@ export class ServiceBuilder {
     this.def.update((d) => ({ ...d, assistance: { ...d.assistance, [key]: value } }));
   }
   protected setElig(key: 'minAge' | 'maxAge' | 'oncePer', value: string) {
-    this.def.update((d) => ({ ...d, eligibility: { ...d.eligibility, [key]: key === 'oncePer' ? value : value === '' ? null : Math.max(0, Math.round(Number(value))) } }));
+    this.def.update((d) => ({
+      ...d,
+      eligibility: { ...d.eligibility, [key]: key === 'oncePer' ? value : value === '' ? null : Math.max(0, Math.round(Number(value))) },
+    }));
   }
   protected toggleBarangay(b: string) {
-    this.def.update((d) => ({ ...d, eligibility: { ...d.eligibility, barangays: d.eligibility.barangays.includes(b) ? d.eligibility.barangays.filter((x) => x !== b) : [...d.eligibility.barangays, b] } }));
+    this.def.update((d) => ({
+      ...d,
+      eligibility: {
+        ...d.eligibility,
+        barangays: d.eligibility.barangays.includes(b) ? d.eligibility.barangays.filter((x) => x !== b) : [...d.eligibility.barangays, b],
+      },
+    }));
   }
   protected setWindow(key: 'mode' | 'from' | 'to' | 'slots', value: string) {
-    this.def.update((d) => ({ ...d, window: { ...d.window, [key]: key === 'slots' ? (value === '' ? null : Math.max(1, Math.round(Number(value)))) : value } }));
+    this.def.update((d) => ({
+      ...d,
+      window: { ...d.window, [key]: key === 'slots' ? (value === '' ? null : Math.max(1, Math.round(Number(value)))) : value },
+    }));
   }
   protected staffHas(id: string, action: string) {
-    return this.def().staff.find((s) => s.personId === id)?.actions.includes(action) ?? false;
+    return (
+      this.def()
+        .staff.find((s) => s.personId === id)
+        ?.actions.includes(action) ?? false
+    );
   }
   protected toggleStaff(id: string, action: string) {
     this.def.update((d) => {
       const staff = structuredClone(d.staff);
       let s = staff.find((x) => x.personId === id);
-      if (!s) { s = { personId: id, actions: [] }; staff.push(s); }
+      if (!s) {
+        s = { personId: id, actions: [] };
+        staff.push(s);
+      }
       s.actions = s.actions.includes(action) ? s.actions.filter((a) => a !== action) : [...s.actions, action];
       return { ...d, staff: staff.filter((x) => x.actions.length) };
     });
@@ -459,27 +546,46 @@ export class ServiceBuilder {
     const read = await readDocument(file);
     this.busy.set(false);
     this.def.update((d) => ({ ...d, source: { fileName: file.name, readAs: read.readAs } }));
-    if (read.problem) { this.problem.set(read.problem); return; }
+    if (read.problem) {
+      this.problem.set(read.problem);
+      return;
+    }
     if (read.note) this.problem.set(read.note);
     const found = detectForm(read.text);
-    if (!found.steps.length && !found.requirements.length) { this.problem.set('The file was read, but no questions were found in it. Add them yourself in the Form questions step.'); return; }
+    if (!found.steps.length && !found.requirements.length) {
+      this.problem.set('The file was read, but no questions were found in it. Add them yourself in the Form questions step.');
+      return;
+    }
     this.found.set(found);
-    this.def.update((d) => ({ ...d, formSpec: { steps: found.steps }, requirements: found.requirements.length ? found.requirements : d.requirements, name: d.name || titleCase(found.title) }));
+    this.def.update((d) => ({
+      ...d,
+      formSpec: { steps: found.steps },
+      requirements: found.requirements.length ? found.requirements : d.requirements,
+      name: d.name || titleCase(found.title),
+    }));
     this.at.set(0);
   }
 
   private steps(change: (steps: ServiceDefinition['formSpec']['steps']) => void) {
-    this.def.update((d) => { const steps = structuredClone(d.formSpec.steps); change(steps); return { ...d, formSpec: { steps } }; });
+    this.def.update((d) => {
+      const steps = structuredClone(d.formSpec.steps);
+      change(steps);
+      return { ...d, formSpec: { steps } };
+    });
   }
   protected addStep() {
     this.steps((s) => s.push({ label: 'Step ' + (s.length + 1), fields: [] }));
     this.at.set(this.def().formSpec.steps.length - 1);
   }
   protected renameStep(label: string) {
-    this.steps((s) => { s[this.at()].label = label; });
+    this.steps((s) => {
+      s[this.at()].label = label;
+    });
   }
   protected moveStep(by: number) {
-    this.steps((s) => { [s[this.at()], s[this.at() + by]] = [s[this.at() + by], s[this.at()]]; });
+    this.steps((s) => {
+      [s[this.at()], s[this.at() + by]] = [s[this.at() + by], s[this.at()]];
+    });
     this.at.update((a) => a + by);
   }
   protected removeStep() {
@@ -493,7 +599,10 @@ export class ServiceBuilder {
     this.steps((s) => removeField(s, this.at(), i));
   }
   protected moveField(i: number, by: number) {
-    this.steps((s) => { const f = s[this.at()].fields; [f[i], f[i + by]] = [f[i + by], f[i]]; });
+    this.steps((s) => {
+      const f = s[this.at()].fields;
+      [f[i], f[i + by]] = [f[i + by], f[i]];
+    });
   }
   protected conditions(ownKey: string) {
     return conditionsFor(this.def().formSpec.steps, ownKey);
@@ -504,14 +613,24 @@ export class ServiceBuilder {
   }
 
   protected setFee(kind: 'free' | 'fixed' | 'assessed') {
-    this.def.update((d) => ({ ...d, fee: kind === 'free' ? 'Free' : kind === 'assessed' ? 'Assessed by the office' : d.payment.amount ? '₱' + d.payment.amount : '', payment: { ...d.payment, required: kind !== 'free', amount: kind === 'fixed' ? (d.payment.amount ?? 0) : null } }));
+    this.def.update((d) => ({
+      ...d,
+      fee: kind === 'free' ? 'Free' : kind === 'assessed' ? 'Assessed by the office' : d.payment.amount ? '₱' + d.payment.amount : '',
+      payment: { ...d.payment, required: kind !== 'free', amount: kind === 'fixed' ? (d.payment.amount ?? 0) : null },
+    }));
   }
   protected setAmount(v: string) {
     const amount = Math.max(0, Math.round(Number(v) || 0));
     this.def.update((d) => ({ ...d, fee: amount ? '₱' + amount.toLocaleString('en-PH') : '', payment: { ...d.payment, amount } }));
   }
   protected toggleMethod(m: string) {
-    this.def.update((d) => ({ ...d, payment: { ...d.payment, methods: d.payment.methods.includes(m) ? d.payment.methods.filter((x) => x !== m) : [...d.payment.methods, m] } }));
+    this.def.update((d) => ({
+      ...d,
+      payment: {
+        ...d.payment,
+        methods: d.payment.methods.includes(m) ? d.payment.methods.filter((x) => x !== m) : [...d.payment.methods, m],
+      },
+    }));
   }
 
   protected finish(status: 'Draft' | 'Published') {
@@ -524,18 +643,33 @@ export class ServiceBuilder {
     const version = this.live ? this.original!.version + 1 : this.editing ? this.original!.version : 1;
     const tulong = this.kind === 'tulong';
     const def: ServiceDefinition = {
-      ...d, name: d.name.trim(), group: d.group.trim(), version,
+      ...d,
+      name: d.name.trim(),
+      group: d.group.trim(),
+      version,
       // Publishing a change keeps a paused or archived service as it was; reopening it is its own step.
       status: this.live ? this.original!.status : status,
       key: this.editing ? this.original!.key : this.store.uniqueKey(this.kind, d.name),
       // Only someone who may grant access changes who works on it.
       staff: this.canGrant() ? d.staff : (this.original?.staff ?? []),
       // Residents never pay for Tulong.
-      fee: tulong ? 'Free' : d.fee, payment: tulong ? { ...d.payment, required: false, amount: null } : d.payment,
-      history: [...d.history, { version, by, note: status === 'Published' ? (this.live ? 'Published version ' + version : 'Published') : 'Saved as a draft' }],
+      fee: tulong ? 'Free' : d.fee,
+      payment: tulong ? { ...d.payment, required: false, amount: null } : d.payment,
+      history: [
+        ...d.history,
+        { version, by, note: status === 'Published' ? (this.live ? 'Published version ' + version : 'Published') : 'Saved as a draft' },
+      ],
     };
     this.store.save(def, { grant: status === 'Published' && this.canGrant(), author: this.editing ? undefined : this.access.current().id });
-    this.flow.note(by, (status === 'Published' ? 'published ' : 'saved a draft of ') + def.name + (this.live ? ' (version ' + version + ')' : '') + ' in ' + this.tab.label + '.');
+    this.flow.note(
+      by,
+      (status === 'Published' ? 'published ' : 'saved a draft of ') +
+        def.name +
+        (this.live ? ' (version ' + version + ')' : '') +
+        ' in ' +
+        this.tab.label +
+        '.',
+    );
     void this.router.navigate(['/services', def.key]);
   }
 }

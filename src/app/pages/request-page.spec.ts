@@ -18,9 +18,17 @@ async function open(who: string, url: string) {
   const q = <T extends Element = HTMLElement>(sel: string) => Array.from(body.querySelectorAll<T>('main ' + sel));
   const one = <T extends Element = HTMLElement>(sel: string) => body.querySelector<T>('main ' + sel);
   const tab = (start: string) => q<HTMLButtonElement>('[role=tab]').find((b) => text(b).startsWith(start));
-  const button = (label: string, within = 'main') => Array.from(body.querySelectorAll<HTMLButtonElement>(within + ' button')).find((b) => text(b) === label);
-  const press = (el: HTMLElement) => { el.focus(); el.click(); harness.detectChanges(); };
-  const key = (k: string) => { document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); harness.detectChanges(); };
+  const button = (label: string, within = 'main') =>
+    Array.from(body.querySelectorAll<HTMLButtonElement>(within + ' button')).find((b) => text(b) === label);
+  const press = (el: HTMLElement) => {
+    el.focus();
+    el.click();
+    harness.detectChanges();
+  };
+  const key = (k: string) => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    harness.detectChanges();
+  };
   return { harness, body, q, one, tab, button, press, key };
 }
 
@@ -28,13 +36,25 @@ async function open(who: string, url: string) {
 async function fourStates(who = 'sa') {
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   TestBed.inject(AccessService).signIn('sa');
-  const rec = TestBed.inject(RequestStore).create({ tab: 'tulong', item: 'Medical AICS', resident: 'Sample Resident 04', barangay: 'Tawad', serviceKey: '', version: 1, answers: [],
-    requirements: [
-      { label: 'Valid ID', received: true, flag: '' },
-      { label: 'Medical certificate', received: false, flag: '' },
-      { label: 'Hospital bill', received: false, flag: 'The bill is cut off at the bottom.' },
-      { label: 'Certificate of Indigency', received: true, flag: '', replaced: true },
-    ], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+  const rec = TestBed.inject(RequestStore).create(
+    {
+      tab: 'tulong',
+      item: 'Medical AICS',
+      resident: 'Sample Resident 04',
+      barangay: 'Tawad',
+      serviceKey: '',
+      version: 1,
+      answers: [],
+      requirements: [
+        { label: 'Valid ID', received: true, flag: '' },
+        { label: 'Medical certificate', received: false, flag: '' },
+        { label: 'Hospital bill', received: false, flag: 'The bill is cut off at the bottom.' },
+        { label: 'Certificate of Indigency', received: true, flag: '', replaced: true },
+      ],
+      payment: { required: false, fee: 'Free', method: '', reference: '' },
+    },
+    'Super Admin',
+  );
   TestBed.inject(AccessService).signOut();
   TestBed.resetTestingModule();
   const t = await open(who, '/requests/tulong/' + rec.id);
@@ -93,9 +113,20 @@ describe('FE-15 request page, sample build', () => {
     expect(text(t.one('.sum .how'))).toBe('Sample data: there is no real file to open.');
     // The sample build's files are placeholders, named as such.
     expect(text(rows[0].querySelector('.file'))).toBe('Sample valid-id.jpg · JPEG image · 84 KB');
-    expect(rows.map((r) => r.querySelector('input[type=checkbox]')?.getAttribute('aria-label') ?? r.querySelector('.mark')?.getAttribute('aria-label'))).toEqual(['Received: Valid ID', 'Received: Medical certificate', 'Not received', 'Received: Certificate of Indigency']);
-    expect(t.q('.req button').map((b) => b.getAttribute('aria-label'))).toEqual(['Preview Valid ID', 'Preview Medical certificate', 'Preview Hospital bill', 'Preview Certificate of Indigency']);
-    expect(text(t.one('app-request-requirements > p.muted'))).toBe('Open each file before you tick it. Requirements are ticked while the request is under verification.');
+    expect(
+      rows.map(
+        (r) => r.querySelector('input[type=checkbox]')?.getAttribute('aria-label') ?? r.querySelector('.mark')?.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Received: Valid ID', 'Received: Medical certificate', 'Not received', 'Received: Certificate of Indigency']);
+    expect(t.q('.req button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Preview Valid ID',
+      'Preview Medical certificate',
+      'Preview Hospital bill',
+      'Preview Certificate of Indigency',
+    ]);
+    expect(text(t.one('app-request-requirements > p.muted'))).toBe(
+      'Open each file before you tick it. Requirements are ticked while the request is under verification.',
+    );
 
     const box = rows[1].querySelector<HTMLInputElement>('input[type=checkbox]')!;
     box.click();
@@ -109,7 +140,11 @@ describe('FE-15 request page, sample build', () => {
     const t = await fourStates();
     t.press(t.button('Start verification')!);
     t.press(t.tab('Requirements')!);
-    expect(t.q('.req button[aria-label^="Flag"]').map((b) => b.getAttribute('aria-label'))).toEqual(['Flag Valid ID', 'Flag Medical certificate', 'Flag Certificate of Indigency']);
+    expect(t.q('.req button[aria-label^="Flag"]').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Flag Valid ID',
+      'Flag Medical certificate',
+      'Flag Certificate of Indigency',
+    ]);
     t.press(t.one<HTMLButtonElement>('.req button[aria-label="Flag Certificate of Indigency"]')!);
     const d = t.one('app-action-dialog [role=dialog]')!;
     expect(text(d.querySelector('h2'))).toBe('Flag a requirement');
@@ -164,7 +199,10 @@ describe('FE-15 request page, sample build', () => {
     const d = t.one('app-action-dialog [role=dialog]')!;
     t.press(t.button('Expired', 'main app-action-dialog')!);
     t.press(d.querySelector<HTMLButtonElement>('button.go')!);
-    await until(() => !t.one('app-action-dialog'), () => t.harness.detectChanges());
+    await until(
+      () => !t.one('app-action-dialog'),
+      () => t.harness.detectChanges(),
+    );
     expect(t.q('.req .pill.state').map(text)).toEqual(['Received', 'Flagged']);
     t.press(t.button('Resident resubmitted')!);
     t.press(t.tab('Requirements')!);

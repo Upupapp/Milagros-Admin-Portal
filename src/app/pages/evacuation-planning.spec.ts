@@ -26,9 +26,7 @@ describe('synthetic planning rendering privacy and volatile state', () => {
   it('renders3views with mandatory unavailable boundary and unknown baseline', async () => {
     const f = await create();
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(3);
-    expect(f.nativeElement.textContent).toContain(
-      'Sample planning only. Nothing here moves real people.',
-    );
+    expect(f.nativeElement.textContent).toContain('Sample planning only. Nothing here moves real people.');
     expect(f.componentInstance.projection()?.manifest?.baseline.source_present).toBeNull();
   });
   it('stores no needs/draft/body/history in browser storage', async () => {

@@ -14,7 +14,9 @@ describe('services from the server (API mode, A3)', () => {
   let svc: ReturnType<typeof fakeServices>;
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -39,7 +41,10 @@ describe('services from the server (API mode, A3)', () => {
       el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input'));
       harness.detectChanges();
     };
-    const field = (label: string) => all('label').find((l) => l.textContent!.includes(label))?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
+    const field = (label: string) =>
+      all('label')
+        .find((l) => l.textContent!.includes(label))
+        ?.querySelector<HTMLInputElement>('input, textarea, select') ?? null;
     return { access, harness, router, body, settle, text, buttons, find, click, type, field };
   }
   const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
@@ -125,7 +130,10 @@ describe('services from the server (API mode, A3)', () => {
     click('Payment');
     expect(text()).toContain('Not yet paid · to be paid at the counter (DR-2026-0002)');
     expect(text()).toContain('Record it once the resident has paid in cash');
-    api.on((c) => (c.path === '/staff/requests/req-tawad/payment' ? envelope(403, 'CASHIER_ROLE_REQUIRED', 'Cashier only') : undefined), true);
+    api.on(
+      (c) => (c.path === '/staff/requests/req-tawad/payment' ? envelope(403, 'CASHIER_ROLE_REQUIRED', 'Cashier only') : undefined),
+      true,
+    );
     click(/^Record ₱50\.00$/);
     await settle(() => text().includes("Only the Treasurer's office records payments."));
     expect(find(/^Record ₱50\.00$/)).toBeFalsy();
@@ -138,15 +146,25 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('Tick every mandatory requirement as received first.');
     click(/^Requirements/);
     for (const label of ['One (1) valid government-issued ID', 'Proof of residency']) {
-      const box = Array.from(body.querySelectorAll<HTMLInputElement>('.req input[type=checkbox]')).find((b) => b.closest('.req')!.textContent!.includes(label))!;
+      const box = Array.from(body.querySelectorAll<HTMLInputElement>('.req input[type=checkbox]')).find((b) =>
+        b.closest('.req')!.textContent!.includes(label),
+      )!;
       box.click();
-      await settle(() => calls('/staff/requests/req-tawad/requirements', 'POST').some((c) => (c.body as { requirement: string }).requirement === label) && !box.disabled);
+      await settle(
+        () =>
+          calls('/staff/requests/req-tawad/requirements', 'POST').some((c) => (c.body as { requirement: string }).requirement === label) &&
+          !box.disabled,
+      );
     }
     await settle(() => !(find('Approve') as HTMLButtonElement).disabled);
     click('Approve');
     click('Approve', '[role=dialog] button.go'); // FE-13: confirmed in a dialog, with the suggested remark
     await settle(() => text().includes('Approved. The resident sees it in the app.'));
-    expect(calls('/staff/requests/req-tawad/transition', 'POST')[0].body).toEqual({ to: 'Approved', version: 3, remarks: 'Your request for Barangay Clearance is approved. We will tell you in the app when it is ready to claim.' });
+    expect(calls('/staff/requests/req-tawad/transition', 'POST')[0].body).toEqual({
+      to: 'Approved',
+      version: 3,
+      remarks: 'Your request for Barangay Clearance is approved. We will tell you in the app when it is ready to claim.',
+    });
     expect((find('Mark to release') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('Record the payment first.');
     click('Payment');
@@ -158,7 +176,7 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => text().includes('A claim code was sent to the resident'));
     click('Release');
     expect(field('Released to')!.value).toBe('Lorna Dizon');
-    (body.querySelectorAll<HTMLInputElement>('input[name=how]')[1]).click();
+    body.querySelectorAll<HTMLInputElement>('input[name=how]')[1].click();
     await settle(() => !!field('ID shown'));
     type(field('ID shown'), 'philsys');
     expect(Array.from((field('ID shown') as unknown as HTMLSelectElement).options).length).toBe(17); // Choose one + 16 server ID types
@@ -191,14 +209,22 @@ describe('services from the server (API mode, A3)', () => {
     type(field('Why the resident says'), 'The income certificate for 2026 was attached on paper.');
     submit().click();
     await settle(() => text().includes('Under Review. The resident sees it in the app.'));
-    expect(calls('/staff/requests/req-rej/transition', 'POST')[0].body).toEqual({ to: 'Under Review', version: 1, grounds: 'The income certificate for 2026 was attached on paper.' });
+    expect(calls('/staff/requests/req-rej/transition', 'POST')[0].body).toEqual({
+      to: 'Under Review',
+      version: 1,
+      grounds: 'The income certificate for 2026 was attached on paper.',
+    });
     click('Appeal');
     expect(text()).toContain('Waiting for a decision');
     click('Grant the appeal');
     type(body.querySelector<HTMLTextAreaElement>('[role=dialog] textarea'), 'The 2026 certificate checks out.');
     click('Grant the appeal', '[role=dialog] button.go');
     await settle(() => text().includes('Under Verification. The resident sees it in the app.'));
-    expect(calls('/staff/requests/req-rej/transition', 'POST')[1].body).toEqual({ to: 'Under Verification', version: 2, reason: 'The 2026 certificate checks out.' });
+    expect(calls('/staff/requests/req-rej/transition', 'POST')[1].body).toEqual({
+      to: 'Under Verification',
+      version: 2,
+      reason: 'The 2026 certificate checks out.',
+    });
     click('Appeal');
     expect(text()).toContain('Granted by Super Admin');
   });
@@ -212,7 +238,9 @@ describe('services from the server (API mode, A3)', () => {
     expect(query('/staff/residents').get('status')).toBe('Verified');
     click(/Perlita Quiambao/, '.pick button');
     // Nothing is ticked until the person at the counter ticks it, and the form's own Purpose replaces the notes field.
-    expect(Array.from(body.querySelectorAll<HTMLInputElement>('app-live-walk-in input[type=checkbox]')).every((b) => !b.checked)).toBe(true);
+    expect(Array.from(body.querySelectorAll<HTMLInputElement>('app-live-walk-in input[type=checkbox]')).every((b) => !b.checked)).toBe(
+      true,
+    );
     expect(text()).toContain('The resident paid ₱50.00 at the counter now (cash)');
     expect(text()).not.toContain('Notes for this request');
     expect(field('Purpose *')!.tagName).toBe('SELECT');
@@ -221,12 +249,19 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('Required');
     type(field('Date of Birth'), '1990-06-08');
     type(field('Purpose *'), 'Local Employment');
-    (Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input')).find((b) => b.parentElement!.textContent!.includes('Proof of residency'))!).click();
+    Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input'))
+      .find((b) => b.parentElement!.textContent!.includes('Proof of residency'))!
+      .click();
     await settle(() => true);
     click('File the request');
     await settle(() => router.url.startsWith('/requests/dokyu/req-new'));
     const sent = calls('/staff/requests/walk-in', 'POST').pop()!.body as Record<string, unknown>;
-    expect(sent).toMatchObject({ service_key: 'dokyu_barangay_clearance', purpose: 'Local Employment', received: ['Proof of residency'], form_fields: { date_of_birth: '1990-06-08', purpose: 'Local Employment' } });
+    expect(sent).toMatchObject({
+      service_key: 'dokyu_barangay_clearance',
+      purpose: 'Local Employment',
+      received: ['Proof of residency'],
+      form_fields: { date_of_birth: '1990-06-08', purpose: 'Local Employment' },
+    });
     expect(sent['pay_now']).toBeUndefined();
   });
 
@@ -291,7 +326,25 @@ describe('services from the server (API mode, A3)', () => {
   });
 
   it('pages payments from the server and sends the top bar barangay (v1.1.2)', async () => {
-    for (let i = 0; i < 55; i++) svc.db.payments.push({ id: 'pg-' + i, ref: 'PAY-2026-1' + String(i).padStart(3, '0'), request_id: 'req-sub', request_reference: 'DR-2026-0001', method: 'Onsite', provider: 'counter', amount_centavos: 5000, amount: '₱50.00', status: 'pending', paid_at: null, refunded_centavos: 0, created_at: '2026-10-01T02:00:00.000Z', barangay: 'Matanglad', item: 'Barangay Clearance', refunds: [], version: 1 });
+    for (let i = 0; i < 55; i++)
+      svc.db.payments.push({
+        id: 'pg-' + i,
+        ref: 'PAY-2026-1' + String(i).padStart(3, '0'),
+        request_id: 'req-sub',
+        request_reference: 'DR-2026-0001',
+        method: 'Onsite',
+        provider: 'counter',
+        amount_centavos: 5000,
+        amount: '₱50.00',
+        status: 'pending',
+        paid_at: null,
+        refunded_centavos: 0,
+        created_at: '2026-10-01T02:00:00.000Z',
+        barangay: 'Matanglad',
+        item: 'Barangay Clearance',
+        refunds: [],
+        version: 1,
+      });
     const { settle, text, click, body } = await open('sa', '/payments/transactions');
     await settle(() => text().includes('Show more payments'));
     const n = body.querySelectorAll('tbody tr').length;
@@ -304,25 +357,52 @@ describe('services from the server (API mode, A3)', () => {
   });
 
   it('says plainly when the top bar barangay is outside your access (403 OUT_OF_SCOPE), not as an error', async () => {
-    api.on((c) => (c.path === '/staff/payments' && new URLSearchParams(c.search).get('barangay') === 'Tawad' ? envelope(403, 'OUT_OF_SCOPE', 'Outside your scope') : undefined), true);
+    api.on(
+      (c) =>
+        c.path === '/staff/payments' && new URLSearchParams(c.search).get('barangay') === 'Tawad'
+          ? envelope(403, 'OUT_OF_SCOPE', 'Outside your scope')
+          : undefined,
+      true,
+    );
     const { access, settle, text, body } = await open('sa', '/payments/transactions');
     await settle(() => !!body.querySelector('app-list-state'));
     access.scopeFilter.set('Tawad');
     await settle(() => text().includes("You don't have access to Brgy. Tawad"));
-    expect(text()).toContain("You don't have access to Brgy. Tawad, so there are no payments to show. Choose one of your barangays in the top bar.");
+    expect(text()).toContain(
+      "You don't have access to Brgy. Tawad, so there are no payments to show. Choose one of your barangays in the top bar.",
+    );
     expect(body.querySelector('app-list-state [role=alert]')).toBeNull();
     expect(text()).not.toContain('Try again');
   });
 
   it('refunds a payment with a reason through the dialog', async () => {
-    svc.db.payments.push({ id: 'pay-9', ref: 'PAY-2026-0009', request_id: 'req-sub', request_reference: 'DR-2026-0001', method: 'Onsite', provider: 'counter', amount_centavos: 5000, amount: '₱50.00', status: 'paid', paid_at: '2026-10-01T02:00:00.000Z', refunded_centavos: 0, created_at: '2026-10-01T02:00:00.000Z', barangay: 'Matanglad', item: 'Barangay Clearance', refunds: [], version: 1 });
+    svc.db.payments.push({
+      id: 'pay-9',
+      ref: 'PAY-2026-0009',
+      request_id: 'req-sub',
+      request_reference: 'DR-2026-0001',
+      method: 'Onsite',
+      provider: 'counter',
+      amount_centavos: 5000,
+      amount: '₱50.00',
+      status: 'paid',
+      paid_at: '2026-10-01T02:00:00.000Z',
+      refunded_centavos: 0,
+      created_at: '2026-10-01T02:00:00.000Z',
+      barangay: 'Matanglad',
+      item: 'Barangay Clearance',
+      refunds: [],
+      version: 1,
+    });
     const { settle, text, click, field, type, find } = await open('sa', '/payments/transactions');
     await settle(() => text().includes('PAY-2026-0009'));
     click('Refund');
     const confirmRefund = () => find('Refund', '[role=alertdialog] button.danger') as HTMLButtonElement;
     expect(confirmRefund().classList.contains('solid')).toBe(true);
     expect(confirmRefund().disabled).toBe(true);
-    expect(text()).toContain('A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.');
+    expect(text()).toContain(
+      'A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.',
+    );
     expect((field('Why is it refunded?') as unknown as HTMLTextAreaElement).rows).toBe(3);
     type(field('Why is it refunded?'), 'Recorded on the wrong request.');
     click('Refund', '[role=alertdialog] button.danger');
@@ -355,7 +435,9 @@ describe('services from the server (API mode, A3)', () => {
     expect((find('Start') as HTMLButtonElement).disabled).toBe(true);
     type(body.querySelector<HTMLSelectElement>('#wi-pick'), 'dokyu_barangay_clearance');
     click('Start');
-    await settle(() => router.url === '/services/dokyu_barangay_clearance/new-request' && text().includes('New walk-in request: Barangay Clearance'));
+    await settle(
+      () => router.url === '/services/dokyu_barangay_clearance/new-request' && text().includes('New walk-in request: Barangay Clearance'),
+    );
     expect(calls('/staff/services/dokyu_barangay_clearance').length).toBe(1); // access walk_in for tawad1
     expect(calls('/catalog/dokyu_barangay_clearance').length).toBe(0); // no public-catalogue fallback any more
     expect(text()).toContain('Find a verified resident');
@@ -387,7 +469,9 @@ describe('services from the server (API mode, A3)', () => {
   });
 
   // DOKYU-TWO-SERVICES (Kim, 11 Nov 2026): two Dokyu services in the app; the others switched off and kept.
-  const switchOff = (key: string) => { svc.db.services.find((s) => s.key === key)!.status = 'Archived'; };
+  const switchOff = (key: string) => {
+    svc.db.services.find((s) => s.key === key)!.status = 'Archived';
+  };
 
   it('DOKYU-TWO: the catalogue lists switched-off services in their own group, readable, with no request action', async () => {
     switchOff('dokyu_cedula');
@@ -410,23 +494,62 @@ describe('services from the server (API mode, A3)', () => {
     expect(o.buttons()).not.toContain('New walk-in request');
     o.click('Switch back on');
     expect(o.text()).toContain('Switch it back on?');
-    o.access.signOut(); TestBed.resetTestingModule();
+    o.access.signOut();
+    TestBed.resetTestingModule();
     o = await open('viewer', '/services/dokyu_cedula');
     await o.settle(() => o.text().includes('What residents see'));
     expect(o.buttons().filter((b) => /Switch|Copy|Publish|Restore/.test(b))).toEqual([]);
   });
 
   // QA6-02 (BE 1302ee2): an LGU-wide manager publishes fee, time and requirement changes; other fields need the Super Admin.
-  it('QA6-02: Publish follows the server\'s can_publish, with no access-rule note (FE-16), and a refusal names the fields', async () => {
+  it("QA6-02: Publish follows the server's can_publish, with no access-rule note (FE-16), and a refusal names the fields", async () => {
     let canPublish = true;
     api.on((c) => {
       if (c.method === 'GET' && c.path === '/staff/services/dokyu_barangay_clearance') {
         const s = svc.db.services.find((x) => x.key === 'dokyu_barangay_clearance')!;
-        const def = { key: s.key, kind: 'dokyu', name: s.name, group: s.group, office: s.office, description: '', fee: s.fee, days: s.days, requirements: ['One (1) valid government-issued ID'], process: [], handledBy: 'barangay', payment: { required: true, amount: 50, methods: ['Onsite'] } };
-        return { status: 200, body: { key: s.key, kind: 'dokyu', item: s.item, status: 'Published', published_version: 1, draft_version: 2, live: def, draft: { ...def, name: 'Barangay Clearance (renamed sample)' }, versions: [{ version: 1, published_at: '2026-09-20T01:00:00.000Z', published_by: 'Seed' }], optional_requirements: [], can_manage: true, version: 3, access: 'manage', can_publish: canPublish, can_restore: false, can_copy: false } };
+        const def = {
+          key: s.key,
+          kind: 'dokyu',
+          name: s.name,
+          group: s.group,
+          office: s.office,
+          description: '',
+          fee: s.fee,
+          days: s.days,
+          requirements: ['One (1) valid government-issued ID'],
+          process: [],
+          handledBy: 'barangay',
+          payment: { required: true, amount: 50, methods: ['Onsite'] },
+        };
+        return {
+          status: 200,
+          body: {
+            key: s.key,
+            kind: 'dokyu',
+            item: s.item,
+            status: 'Published',
+            published_version: 1,
+            draft_version: 2,
+            live: def,
+            draft: { ...def, name: 'Barangay Clearance (renamed sample)' },
+            versions: [{ version: 1, published_at: '2026-09-20T01:00:00.000Z', published_by: 'Seed' }],
+            optional_requirements: [],
+            can_manage: true,
+            version: 3,
+            access: 'manage',
+            can_publish: canPublish,
+            can_restore: false,
+            can_copy: false,
+          },
+        };
       }
       if (c.method === 'POST' && c.path === '/staff/services/dokyu_barangay_clearance/publish') {
-        return envelope(403, 'SUPER_ADMIN_ONLY', 'Only the Super Admin can publish changes to: name. An office manager publishes the fee, the processing time and the requirements.', { details: { fields: ['name'], allowed: ['fee', 'days', 'requirements'] } });
+        return envelope(
+          403,
+          'SUPER_ADMIN_ONLY',
+          'Only the Super Admin can publish changes to: name. An office manager publishes the fee, the processing time and the requirements.',
+          { details: { fields: ['name'], allowed: ['fee', 'days', 'requirements'] } },
+        );
       }
       return undefined;
     }, true);
@@ -436,9 +559,16 @@ describe('services from the server (API mode, A3)', () => {
     expect(o.text()).not.toContain('Only the Super Admin can copy, publish');
     o.click('Publish the draft');
     o.click('Publish the draft', 'app-confirm-dialog button');
-    await o.settle(() => o.text().includes('Only the Super Admin can publish changes to: name. An office manager publishes the fee, the processing time and the requirements.'));
+    await o.settle(() =>
+      o
+        .text()
+        .includes(
+          'Only the Super Admin can publish changes to: name. An office manager publishes the fee, the processing time and the requirements.',
+        ),
+    );
     expect(o.text()).not.toContain('(SUPER_ADMIN_ONLY)');
-    o.access.signOut(); TestBed.resetTestingModule();
+    o.access.signOut();
+    TestBed.resetTestingModule();
     canPublish = false;
     o = await open('viewer', '/services/dokyu_barangay_clearance');
     await o.settle(() => o.text().includes('What residents see'));
@@ -449,7 +579,8 @@ describe('services from the server (API mode, A3)', () => {
     switchOff('dokyu_barangay_clearance');
     const q = await open('sa', '/dokyu/request-queue');
     await q.settle(() => q.text().includes('DR-2026-0001') && q.text().includes('Service switched off'));
-    q.access.signOut(); TestBed.resetTestingModule();
+    q.access.signOut();
+    TestBed.resetTestingModule();
     const r = await open('sa', '/requests/dokyu/req-sub');
     await r.settle(() => r.text().includes('DR-2026-0001') && r.text().includes('This service is switched off'));
     expect(r.text()).toContain('This request carries on as usual.');

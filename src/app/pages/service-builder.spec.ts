@@ -11,12 +11,15 @@ import { blankService, closedReason, ineligibleReason, isVisible } from '../core
 import { ServiceStore } from '../core/service-store';
 
 let catalogBeforeTest: typeof TAB_ITEMS;
-beforeEach(() => { catalogBeforeTest = structuredClone(TAB_ITEMS); });
+beforeEach(() => {
+  catalogBeforeTest = structuredClone(TAB_ITEMS);
+});
 afterEach(() => {
   // Restore mutations even if a long builder flow fails before its remove step.
   for (const key of Object.keys(TAB_ITEMS)) delete TAB_ITEMS[key];
   Object.assign(TAB_ITEMS, catalogBeforeTest);
-  localStorage.clear(); sessionStorage.clear();
+  localStorage.clear();
+  sessionStorage.clear();
 });
 
 const FORM = `MUNICIPAL SCHOLARSHIP PROGRAM APPLICATION FORM
@@ -46,18 +49,51 @@ async function start(as = 'sa') {
   // (lazy pages load at their own pace), never a fixed time.
   let clickedAt = router.url;
   const settle = async () => {
-    await until(() => router.url !== clickedAt && !router.currentNavigation(), () => harness.detectChanges());
+    await until(
+      () => router.url !== clickedAt && !router.currentNavigation(),
+      () => harness.detectChanges(),
+    );
     harness.detectChanges();
   };
-  const click = (el: Element) => { clickedAt = router.url; (el as HTMLElement).click(); harness.detectChanges(); };
-  const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
-  const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };
+  const click = (el: Element) => {
+    clickedAt = router.url;
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
+  const type = (el: Element, value: string) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  };
+  const go = async (u: string) => {
+    await harness.navigateByUrl(u);
+    harness.detectChanges();
+  };
   const next = () => click(q('.nav .btn.primary')[0]);
-  const pick = (el: Element, value: string) => { (el as HTMLSelectElement).value = value; el.dispatchEvent(new Event('change')); harness.detectChanges(); };
+  const pick = (el: Element, value: string) => {
+    (el as HTMLSelectElement).value = value;
+    el.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+  };
   const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
   // FE-13: Approve, Reject and Flag a requirement are confirmed in a dialog.
   const confirm = () => click(q('[role=dialog] button.go')[0]);
-  return { harness, q, settle, click, type, go, next, pick, button, confirm, access, router, store: TestBed.inject(ServiceStore), requests: TestBed.inject(RequestStore) };
+  return {
+    harness,
+    q,
+    settle,
+    click,
+    type,
+    go,
+    next,
+    pick,
+    button,
+    confirm,
+    access,
+    router,
+    store: TestBed.inject(ServiceStore),
+    requests: TestBed.inject(RequestStore),
+  };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -77,7 +113,10 @@ describe('adding a Tulong program from its form document', () => {
     Object.defineProperty(input, 'files', { value: [new File([FORM], 'Scholarship Form.txt', { type: 'text/plain' })] });
     input.dispatchEvent(new Event('change'));
     // The document is read asynchronously: wait for the result to show.
-    await until(() => t.q('.note.ok').length > 0, () => t.harness.detectChanges());
+    await until(
+      () => t.q('.note.ok').length > 0,
+      () => t.harness.detectChanges(),
+    );
     expect(text(t.q('.note.ok')[0])).toContain('found 4 questions in 1 steps and 2 requirements');
     expect(text(t.q('main')[0] ?? document.body)).toContain('Left out on purpose');
     t.next();
@@ -92,7 +131,12 @@ describe('adding a Tulong program from its form document', () => {
     // A question can depend only on an earlier one, so "Type of school" moves to the top first.
     expect(Array.from(t.q('tbody tr')[1].querySelectorAll('select')[1].options).map((o) => o.value)).toEqual(['']);
     for (let i = 3; i > 0; i--) t.click(t.q('tbody tr')[i].querySelector('button')!); // Up
-    expect(t.q<HTMLInputElement>('tbody td:first-child input').map((i) => i.value)).toEqual(['Type of school', 'Name of School', 'Course', 'Year Level']);
+    expect(t.q<HTMLInputElement>('tbody td:first-child input').map((i) => i.value)).toEqual([
+      'Type of school',
+      'Name of School',
+      'Course',
+      'Year Level',
+    ]);
     t.pick(t.q('tbody tr')[2].querySelectorAll('select')[1], 'type_of_school=Private');
     t.next();
 
@@ -118,20 +162,35 @@ describe('adding a Tulong program from its form document', () => {
     expect(text(t.q('.facts')[0])).toContain('4 questions in 1 steps, built from Scholarship Form.txt');
     expect(text(t.q('.facts')[0])).toContain('Cash: ₱5,000 per semester');
     expect(text(t.q('.facts')[0])).toContain('MSWDO Staff 2');
-    expect(t.q('.phone .chips button').map(text)).toEqual(['1. Applicant Info', '2. School information', '3. Requirements & Attachments', '4. Review & Submit']);
+    expect(t.q('.phone .chips button').map(text)).toEqual([
+      '1. Applicant Info',
+      '2. School information',
+      '3. Requirements & Attachments',
+      '4. Review & Submit',
+    ]);
     t.click(t.button('Publish'));
     await t.settle();
     expect(t.router.url).toBe('/services/tulong_municipal_scholarship_program');
 
     const def = t.store.byKey('tulong_municipal_scholarship_program')!;
     expect(def).toMatchObject({ status: 'Published', version: 1, fee: 'Free' });
-    expect(def.formSpec.steps[0].fields.find((f) => f.label === 'Type of school')).toMatchObject({ type: 'select', options: ['Public', 'Private'] });
-    expect(def.formSpec.steps[0].fields.find((f) => f.label === 'Course')).toMatchObject({ visibleWhenKey: 'type_of_school', visibleWhenValueIn: ['Private'] });
+    expect(def.formSpec.steps[0].fields.find((f) => f.label === 'Type of school')).toMatchObject({
+      type: 'select',
+      options: ['Public', 'Private'],
+    });
+    expect(def.formSpec.steps[0].fields.find((f) => f.label === 'Course')).toMatchObject({
+      visibleWhenKey: 'type_of_school',
+      visibleWhenValueIn: ['Private'],
+    });
 
     // It is in the catalogue, searchable, and an item access can be granted on.
     await t.go('/tulong/programs');
     expect(text(t.q('tbody tr')[0])).toContain('Municipal Scholarship Program');
-    expect(TestBed.inject(SearchService).search('scholarship').some((h) => h.type === 'service')).toBe(true);
+    expect(
+      TestBed.inject(SearchService)
+        .search('scholarship')
+        .some((h) => h.type === 'service'),
+    ).toBe(true);
     expect(TAB_ITEMS['tulong'].flatMap((g) => g.items)).toContain('Municipal Scholarship Program');
 
     // Staff with no grant on it do not see it; the staff ticked in step 7 do, with those actions.
@@ -169,7 +228,13 @@ describe('adding a Tulong program from its form document', () => {
     expect(t.router.url).toBe('/requests/tulong/WALKIN-TUL-0001');
 
     // The request page: milestones as in the app, and the next step.
-    expect(t.q('.miles li').map((l) => text(l).replace(/^\d ?/, ''))).toEqual(['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released']);
+    expect(t.q('.miles li').map((l) => text(l).replace(/^\d ?/, ''))).toEqual([
+      'Submitted',
+      'Under Verification',
+      'Approved',
+      'Mark to Release',
+      'Released',
+    ]);
     expect(text(t.q('.banner')[0])).toContain('filed at the counter');
     t.click(t.button('Start verification'));
     expect(text(t.q('.banner .pill.state')[0])).toBe('Under Verification');
@@ -197,7 +262,16 @@ describe('adding a Tulong program from its form document', () => {
     t.click(t.button('Release'));
     t.click(t.button('Mark as released'));
     expect(text(t.q('.banner .pill.state')[0])).toBe('Released');
-    expect(t.requests.all()[0].history.map((h) => h.status)).toEqual(['Submitted', 'Under Verification', 'Under Review', 'Resubmitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released']);
+    expect(t.requests.all()[0].history.map((h) => h.status)).toEqual([
+      'Submitted',
+      'Under Verification',
+      'Under Review',
+      'Resubmitted',
+      'Under Verification',
+      'Approved',
+      'Mark to Release',
+      'Released',
+    ]);
 
     // It is in the queue with the other applications, and on the service's own page.
     await t.go('/tulong/applications');
@@ -214,7 +288,12 @@ describe('adding a Tulong program from its form document', () => {
     t.click(t.button('Resume'));
     t.click(t.button('Archive'));
     expect(t.button('Delete')).toBeUndefined();
-    expect(t.store.byKey(def.key)!.history.map((h) => h.note)).toEqual(['Published', 'Status set to Paused', 'Status set to Published', 'Status set to Archived']);
+    expect(t.store.byKey(def.key)!.history.map((h) => h.note)).toEqual([
+      'Published',
+      'Status set to Paused',
+      'Status set to Published',
+      'Status set to Archived',
+    ]);
 
     t.store.remove(def.key);
     expect(TAB_ITEMS['tulong'].flatMap((g) => g.items)).not.toContain('Municipal Scholarship Program');
@@ -238,7 +317,9 @@ describe('adding a Dokyu service with a fee', () => {
     t.type(t.q('.grid .field input')[2], 'Same day');
     expect(t.q<HTMLButtonElement>('.nav .btn.primary')[0].disabled).toBe(true); // needs an amount
     t.type(t.q('input[type=number]')[0], '75');
-    t.next(); t.next(); t.next();
+    t.next();
+    t.next();
+    t.next();
     expect(text(t.q('.facts')[0])).toContain('₱75 by GCash, Maya, Onsite');
     expect(t.q('.phone .chips button').map(text)).toContain('4. Payment');
 
@@ -295,8 +376,16 @@ describe('adding a Dokyu service with a fee', () => {
 
   it('sets an assessed fee on the request before payment, and can reverse a payment', async () => {
     const t = await start();
-    const def = { ...blankService('dokyu', 'Super Admin', 'Business & tax'), key: 'dokyu_sample_assessed_permit', name: 'Sample Assessed Permit', status: 'Published' as const, days: '3 days',
-      fee: 'Assessed by the office', payment: { required: true, amount: null, methods: ['GCash', 'Onsite'] }, requirements: ['One (1) valid government-issued ID'] };
+    const def = {
+      ...blankService('dokyu', 'Super Admin', 'Business & tax'),
+      key: 'dokyu_sample_assessed_permit',
+      name: 'Sample Assessed Permit',
+      status: 'Published' as const,
+      days: '3 days',
+      fee: 'Assessed by the office',
+      payment: { required: true, amount: null, methods: ['GCash', 'Onsite'] },
+      requirements: ['One (1) valid government-issued ID'],
+    };
     t.store.save(def);
     await t.go('/services/' + def.key + '/new-request');
     const resident = t.q<HTMLSelectElement>('.field select')[0];
@@ -345,7 +434,12 @@ describe('adding a Dokyu service with a fee', () => {
     t.click(t.button('Record a payment'));
     t.click(t.button('Record ₱350'));
     expect(text(t.q('.facts')[0])).toContain('WALKIN-PAY-0002');
-    expect(t.requests.all()[0].history.map((h) => h.remarks).filter((r) => /Fee|reversed/.test(r))).toEqual(['Fee assessed at ₱350.', 'Payment WALKIN-PAY-0001 reversed: Recorded on the wrong request.']);
+    expect(
+      t.requests
+        .all()[0]
+        .history.map((h) => h.remarks)
+        .filter((r) => /Fee|reversed/.test(r)),
+    ).toEqual(['Fee assessed at ₱350.', 'Payment WALKIN-PAY-0001 reversed: Recorded on the wrong request.']);
     t.store.remove(def.key);
   });
 
@@ -419,7 +513,14 @@ describe('who can apply, and when', () => {
   });
 
   it('shows a conditional question only for the chosen answer', () => {
-    const f = { key: 'course', label: 'Course', type: 'text' as const, required: true, visibleWhenKey: 'type', visibleWhenValueIn: ['Private'] };
+    const f = {
+      key: 'course',
+      label: 'Course',
+      type: 'text' as const,
+      required: true,
+      visibleWhenKey: 'type',
+      visibleWhenValueIn: ['Private'],
+    };
     expect(isVisible(f, {})).toBe(false);
     expect(isVisible(f, { type: 'Private' })).toBe(true);
   });

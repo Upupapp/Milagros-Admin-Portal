@@ -104,7 +104,9 @@ const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archi
       </aside>
     </div>
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .walkin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .walkin select { min-height: var(--ctl-sm); min-width: 0; flex: 0 1 18rem; }
     .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; }
@@ -155,9 +157,12 @@ export class DokyuQueueBoard {
     { label: 'All', value: 'all', count: this.counts()['all'] ?? null },
   ]);
   /** The chips after the open statuses: the closed ones, and a status an overview link brought. */
-  private readonly extra = [...new Set([this.fromOverview.status, 'Released', 'Rejected'])].filter((s) => s && s !== 'open' && s !== 'all' && !STATUSES.includes(s));
+  private readonly extra = [...new Set([this.fromOverview.status, 'Released', 'Rejected'])].filter(
+    (s) => s && s !== 'open' && s !== 'all' && !STATUSES.includes(s),
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const c = this.counts(), n = (k: string) => (typeof c[k] === 'number' ? String(c[k]) : '–');
+    const c = this.counts(),
+      n = (k: string) => (typeof c[k] === 'number' ? String(c[k]) : '–');
     return [
       { value: n('open'), label: 'open requests' },
       { value: n('Submitted'), label: 'waiting to be opened' },
@@ -167,10 +172,21 @@ export class DokyuQueueBoard {
   });
 
   protected readonly list = new RemoteList<RequestRow>(async (cursor) => {
-    const actor = this.access.signedIn(), person = this.access.current();
+    const actor = this.access.signedIn(),
+      person = this.access.current();
     if (!actor || !canOpenSub(person, 'dokyu', 'request-queue')) throw new ApiError(403, 'NO_ACCESS', 'Request queue access is required');
-    const page = await this.api.requests({ kind: 'dokyu', status: this.status(), q: this.query() || undefined, mine: this.mine() ? true : undefined, item: this.item() || undefined, barangay: this.barangay(), cursor, limit: 10 });
-    if (this.destroyed || actor !== this.access.signedIn() || person !== this.access.current()) throw new DOMException('Request queue context changed', 'AbortError');
+    const page = await this.api.requests({
+      kind: 'dokyu',
+      status: this.status(),
+      q: this.query() || undefined,
+      mine: this.mine() ? true : undefined,
+      item: this.item() || undefined,
+      barangay: this.barangay(),
+      cursor,
+      limit: 10,
+    });
+    if (this.destroyed || actor !== this.access.signedIn() || person !== this.access.current())
+      throw new DOMException('Request queue context changed', 'AbortError');
     return page;
   }, 10);
 
@@ -185,24 +201,37 @@ export class DokyuQueueBoard {
   protected readonly pick = signal('');
   protected readonly fileable = computed(() => {
     const me = this.access.current();
-    return me ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, 'dokyu', c.item, 'Process')) : [];
+    return me
+      ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, 'dokyu', c.item, 'Process'))
+      : [];
   });
 
   constructor() {
     void this.svc.load();
-    inject(DestroyRef).onDestroy(() => { this.destroyed = true; clearTimeout(this.timer); });
-    this.api.catalogue().then((c) => {
-      this.catalogue.set(c.dokyu);
-      const svc = this.fromOverview.service && c.dokyu.find((x) => x.key === this.fromOverview.service);
-      if (svc) this.item.set(svc.item);
-    }, () => this.catalogue.set([]));
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      clearTimeout(this.timer);
+    });
+    this.api.catalogue().then(
+      (c) => {
+        this.catalogue.set(c.dokyu);
+        const svc = this.fromOverview.service && c.dokyu.find((x) => x.key === this.fromOverview.service);
+        if (svc) this.item.set(svc.item);
+      },
+      () => this.catalogue.set([]),
+    );
     effect(() => {
       this.access.scopeFilter();
       this.access.current();
       untracked(() => void this.loadCounts());
     });
     effect(() => {
-      this.query(); this.status(); this.mine(); this.item(); this.access.scopeFilter(); this.access.current();
+      this.query();
+      this.status();
+      this.mine();
+      this.item();
+      this.access.scopeFilter();
+      this.access.current();
       untracked(() => void this.list.reload());
     });
     // The first row is shown in the panel, as on the board; a row that left the list is dropped.
@@ -210,7 +239,13 @@ export class DokyuQueueBoard {
       const rows = this.list.items();
       untracked(() => {
         const p = this.picked();
-        if (!p || !rows.some((r) => r.id === p.id)) { if (rows[0]) this.choose(rows[0]); else { this.picked.set(null); this.detail.set(null); } }
+        if (!p || !rows.some((r) => r.id === p.id)) {
+          if (rows[0]) this.choose(rows[0]);
+          else {
+            this.picked.set(null);
+            this.detail.set(null);
+          }
+        }
       });
     });
   }
@@ -223,12 +258,16 @@ export class DokyuQueueBoard {
   private async loadCounts() {
     const keys = ['open', ...STATUSES, ...this.extra, 'all'];
     const out: Record<string, number | null> = {};
-    await Promise.all(keys.map(async (s) => {
-      try {
-        const p = await this.api.requests({ kind: 'dokyu', status: s, barangay: this.barangay(), limit: 1 });
-        out[s] = typeof p.total === 'number' ? p.total : null;
-      } catch { out[s] = null; }
-    }));
+    await Promise.all(
+      keys.map(async (s) => {
+        try {
+          const p = await this.api.requests({ kind: 'dokyu', status: s, barangay: this.barangay(), limit: 1 });
+          out[s] = typeof p.total === 'number' ? p.total : null;
+        } catch {
+          out[s] = null;
+        }
+      }),
+    );
     if (!this.destroyed) this.counts.set(out);
   }
 
@@ -266,11 +305,14 @@ export class DokyuQueueBoard {
   }
 
   protected readonly shown = computed(() => {
-    const t = this.list.total(), n = this.list.items().length;
+    const t = this.list.total(),
+      n = this.list.items().length;
     return t === null ? '' : 'Showing ' + n + ' of ' + t + ' · oldest first';
   });
   protected readonly emptyText = computed(() =>
-    this.query() || this.mine() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? 'No request matches these filters.' : 'No open requests. New ones from the app and the counter show up here.',
+    this.query() || this.mine() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL'
+      ? 'No request matches these filters.'
+      : 'No open requests. New ones from the app and the counter show up here.',
   );
   protected payLine(r: RequestRow) {
     return !r.requires_payment ? 'No fee' : r.paid ? 'Paid' : CLOSED.has(r.status) ? 'Not paid' : 'To pay';

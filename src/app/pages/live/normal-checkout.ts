@@ -1,65 +1,276 @@
-import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
-import {FormsModule} from '@angular/forms';
-import {ActivatedRoute,RouterLink} from '@angular/router';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {AccessService,can,canOpenSub} from '../../core/access';
-import {API_CONFIG} from '../../core/api-config';
-import {describeError} from '../../core/api-client';
-import {NormalCheckoutApi} from '../../core/normal-checkout-api';
-import {NormalCheckoutModel} from '../../core/normal-checkout-model';
-import {plainKey} from '../../core/plain-words';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { describeError } from '../../core/api-client';
+import { NormalCheckoutApi } from '../../core/normal-checkout-api';
+import { NormalCheckoutModel } from '../../core/normal-checkout-model';
+import { plainKey } from '../../core/plain-words';
 import { manilaDateTime } from '../../core/dates';
-@Component({selector:'app-normal-checkout',imports:[FormsModule,RouterLink],templateUrl:'./normal-checkout.html',styleUrl:'./normal-checkout.css'})
-export class NormalCheckoutPage{
- readonly w=plainKey;readonly when=manilaDateTime;
- readonly access=inject(AccessService);readonly api=inject(NormalCheckoutApi);private config=inject(API_CONFIG);private params=toSignal(inject(ActivatedRoute).paramMap);private epoch=0;
- readonly model=new NormalCheckoutModel(this.api,{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},this.config.baseUrl??'none');
- readonly enabled=this.config.mode==='api'&&!!this.config.baseUrl;readonly starting=signal(false);readonly startError=signal('');readonly manualSource=signal('');readonly physicalDeparture=signal(false);readonly finalReviewed=signal(false);readonly now=signal(Date.now());
- readonly aggregateId=computed(()=>this.params()?.get('id')??'');
- readonly actual=computed(()=>!!this.access.signedIn()&&this.access.signedIn()?.id===this.access.current().id&&!this.access.viewingAs());
- readonly canView=computed(()=>canOpenSub(this.access.current(),'sakuna','evacuee-monitoring')&&can(this.access.current(),'sakuna','Evacuee monitoring','View'));
- readonly canManage=computed(()=>this.actual()&&can(this.access.current(),'sakuna','Evacuee monitoring','Manage evacuation'));
- readonly pendingElsewhere=computed(()=>!!this.model.pending()&&this.model.pending()!.aggregate_id!==this.aggregateId());
- readonly pendingFamilyRoute=computed(()=>['/sakuna/evacuee-monitoring/checkout',this.model.pending()?.aggregate_id??'']);
- readonly selectedSource=computed(()=>this.model.options()?.source??this.model.draft()?.selection.source??null);
- readonly confirmationLive=computed(()=>{this.now();const f=this.model.confirmation();return !!f&&Number.isFinite(Date.parse(f.expires_at))&&Date.parse(f.expires_at)>this.now();});
- readonly canAttest=computed(()=>this.canManage()&&this.model.canAttest()&&this.physicalDeparture()&&!!this.manualSource().trim()&&Array.from(this.manualSource()).length<=2000);
- readonly canCommit=computed(()=>this.canManage()&&this.model.canCheckout()&&this.confirmationLive()&&this.finalReviewed());
- readonly canPrepareAnother=computed(()=>{const c=this.model.current();return this.enabled&&this.canView()&&this.canManage()&&!this.starting()&&!this.model.busy()&&!this.model.pending()&&!this.model.storageError()&&!!c&&(!!this.model.draft()?.consumed_at||this.model.receipt()?.kind==='checkout')&&c.display.members.some(m=>{const s=c.aggregate.state.stays.find(s=>s.member_id===m.member_id);return s?.state==='present'&&!!s.placement&&!this.lockedMember(m.member_id);});});
- readonly knownEmptyPresentSet=computed(()=>{const c=this.model.current();return !!c&&c.authority.status==='unavailable'&&c.authority.reasons.length>0&&c.authority.reasons.every(r=>r.code==='MEMBER_NOT_PRESENT')&&c.capabilities.checkout===false&&c.counters_complete===true&&c.counter_reads.length===0&&c.counters.length===0&&!c.aggregate.state.stays.some(s=>s.state==='present')&&!c.aggregate.state.transfers.some(t=>t.state==='reserved'||t.state==='in_transit');});
- readonly knownEmptyStatus=computed(()=>this.model.receipt()?.kind==='checkout'?'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.':'No members are currently recorded present. Recorded stays and history remain available.');
- constructor(){
-  effect(()=>{const state=JSON.stringify([this.access.signedIn(),this.access.current(),this.access.viewingAs(),this.access.scopeFilter(),this.aggregateId()]);const allowed=this.canView()&&this.actual();untracked(()=>{void state;void this.start(allowed);});});
-  effect(()=>{this.model.draft();this.model.pending();this.model.options();untracked(()=>this.clearPhysical());});
-  effect(()=>{const c=this.model.current();untracked(()=>{if(c)void this.loadPlaceNames(c);});});
-  effect(()=>{const s=this.model.options()?.source;if(s)untracked(()=>this.learn(s));});
-  const timer=setInterval(()=>this.now.set(Date.now()),1000);inject(DestroyRef).onDestroy(()=>{clearInterval(timer);this.epoch++;this.model.destroy();});
- }
- private async start(allowed:boolean){const epoch=++this.epoch;this.placeNames.set({});this.model.destroy();this.starting.set(false);this.startError.set('');this.clearPhysical();if(!allowed||!this.enabled||!this.aggregateId())return;this.starting.set(true);try{const c=await this.api.context();if(epoch!==this.epoch)return;if(c.contract!=='S06-CHECKOUT-1'||c.actor.person_id!==this.access.current().id||!this.actual())throw Error('Checkout access does not match the actual signed-in staff identity.');await this.model.initialize(c.actor,this.aggregateId());}catch(e){if(epoch===this.epoch)this.startError.set(describeError(e));}finally{if(epoch===this.epoch)this.starting.set(false);}}
- /** Centre and room names by `centre_id|room_id`, so a recorded stay shows names, not IDs (Final-QA L-4). */
- readonly placeNames=signal<Record<string,string>>({});
- private placeKey(p:{centre_id:string;room_id:string}){return p.centre_id+'|'+p.room_id;}
- /** Reads each recorded room's names once, through the same source review the checkout uses. A failed read leaves the fallback text. */
- private async loadPlaceNames(c:NonNullable<ReturnType<NormalCheckoutModel['current']>>){const epoch=this.epoch,seen=new Set(Object.keys(this.placeNames()));
-  for(const stay of c.aggregate.state.stays){if(stay.state!=='present'||!stay.placement)continue;const key=this.placeKey(stay.placement);if(seen.has(key))continue;seen.add(key);
-   try{const o=await this.api.options(c.aggregate.id,[stay.member_id]);if(epoch!==this.epoch||!o.source||this.placeKey(o.source)!==key)continue;this.learn(o.source);}catch{/* the fallback text stays */}}}
- private learn(s:{centre_id:string;room_id:string;centre_label:string;room_label:string}){this.placeNames.update(all=>({...all,[this.placeKey(s)]:s.room_label,[s.centre_id]:s.centre_label}));}
- placeLabel(p:{centre_id:string;room_id:string}){const centre=this.placeNames()[p.centre_id],room=this.placeNames()[this.placeKey(p)];return centre&&room?'Recorded in '+centre+' / '+room:'Recorded centre and room (names unavailable)';}
- centreName(id:string){return this.placeNames()[id]??'Centre (name unavailable)';}
- roomName(centre:string,room:string,index:number){return this.placeNames()[centre+'|'+room]??`Room ${index+1} (name unavailable)`;}
- clearPhysical(){this.manualSource.set('');this.physicalDeparture.set(false);this.finalReviewed.set(false);}
- chooseMember(id:string,on:boolean){this.clearPhysical();this.model.toggleMember(id,on);}
- note(field:'reported_destination'|'follow_up_note',status:''|'recorded'|'not_known_or_not_provided',detail=''){this.clearPhysical();this.model.setNote(field,status||null,detail);}
- noteDetail(field:'reported_destination'|'follow_up_note',detail:string){this.clearPhysical();this.model.setNote(field,'recorded',detail);}
- memberName(id:string){return this.model.current()?.display.members.find(m=>m.member_id===id)?.name??'Member name not available';}
- stay(id:string){return this.model.current()?.aggregate.state.stays.find(s=>s.member_id===id);}
- lockedMember(id:string){return this.model.current()?.aggregate.state.transfers.some(t=>['reserved','in_transit'].includes(t.state)&&t.member_ids.includes(id))??false;}
- eligible(id:string){const stay=this.stay(id),first=this.model.selected().map(member=>this.stay(member)).find(s=>s?.placement)?.placement;return stay?.state==='present'&&!!stay.placement&&!this.lockedMember(id)&&(!first||first.centre_id===stay.placement.centre_id&&first.room_id===stay.placement.room_id);}
- state(id:string){const s=this.stay(id);return !s?'No recorded stay':s.state==='present'?'Recorded present':s.state==='in_transit'?'Recorded in transit':'Recorded departed';}
- count(n:number|null|undefined){return n===null||n===undefined?'Unknown':String(n);}
- async save(){if(this.canManage())await this.model.save();}
- async attest(){if(this.canAttest())await this.model.attest(this.manualSource());}
- async checkout(){if(this.canCommit())await this.model.checkout();}
- async recover(){if(!this.pendingElsewhere())await this.model.recover();}
- async prepareAnother(){if(!this.canPrepareAnother())return;this.clearPhysical();await this.model.refresh();}
+@Component({
+  selector: 'app-normal-checkout',
+  imports: [FormsModule, RouterLink],
+  templateUrl: './normal-checkout.html',
+  styleUrl: './normal-checkout.css',
+})
+export class NormalCheckoutPage {
+  readonly w = plainKey;
+  readonly when = manilaDateTime;
+  readonly access = inject(AccessService);
+  readonly api = inject(NormalCheckoutApi);
+  private config = inject(API_CONFIG);
+  private params = toSignal(inject(ActivatedRoute).paramMap);
+  private epoch = 0;
+  readonly model = new NormalCheckoutModel(
+    this.api,
+    {
+      getItem: (k) => sessionStorage.getItem(k),
+      setItem: (k, v) => sessionStorage.setItem(k, v),
+      removeItem: (k) => sessionStorage.removeItem(k),
+    },
+    this.config.baseUrl ?? 'none',
+  );
+  readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
+  readonly starting = signal(false);
+  readonly startError = signal('');
+  readonly manualSource = signal('');
+  readonly physicalDeparture = signal(false);
+  readonly finalReviewed = signal(false);
+  readonly now = signal(Date.now());
+  readonly aggregateId = computed(() => this.params()?.get('id') ?? '');
+  readonly actual = computed(
+    () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
+  );
+  readonly canView = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
+      can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'View'),
+  );
+  readonly canManage = computed(() => this.actual() && can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Manage evacuation'));
+  readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.aggregate_id !== this.aggregateId());
+  readonly pendingFamilyRoute = computed(() => ['/sakuna/evacuee-monitoring/checkout', this.model.pending()?.aggregate_id ?? '']);
+  readonly selectedSource = computed(() => this.model.options()?.source ?? this.model.draft()?.selection.source ?? null);
+  readonly confirmationLive = computed(() => {
+    this.now();
+    const f = this.model.confirmation();
+    return !!f && Number.isFinite(Date.parse(f.expires_at)) && Date.parse(f.expires_at) > this.now();
+  });
+  readonly canAttest = computed(
+    () =>
+      this.canManage() &&
+      this.model.canAttest() &&
+      this.physicalDeparture() &&
+      !!this.manualSource().trim() &&
+      Array.from(this.manualSource()).length <= 2000,
+  );
+  readonly canCommit = computed(() => this.canManage() && this.model.canCheckout() && this.confirmationLive() && this.finalReviewed());
+  readonly canPrepareAnother = computed(() => {
+    const c = this.model.current();
+    return (
+      this.enabled &&
+      this.canView() &&
+      this.canManage() &&
+      !this.starting() &&
+      !this.model.busy() &&
+      !this.model.pending() &&
+      !this.model.storageError() &&
+      !!c &&
+      (!!this.model.draft()?.consumed_at || this.model.receipt()?.kind === 'checkout') &&
+      c.display.members.some((m) => {
+        const s = c.aggregate.state.stays.find((s) => s.member_id === m.member_id);
+        return s?.state === 'present' && !!s.placement && !this.lockedMember(m.member_id);
+      })
+    );
+  });
+  readonly knownEmptyPresentSet = computed(() => {
+    const c = this.model.current();
+    return (
+      !!c &&
+      c.authority.status === 'unavailable' &&
+      c.authority.reasons.length > 0 &&
+      c.authority.reasons.every((r) => r.code === 'MEMBER_NOT_PRESENT') &&
+      c.capabilities.checkout === false &&
+      c.counters_complete === true &&
+      c.counter_reads.length === 0 &&
+      c.counters.length === 0 &&
+      !c.aggregate.state.stays.some((s) => s.state === 'present') &&
+      !c.aggregate.state.transfers.some((t) => t.state === 'reserved' || t.state === 'in_transit')
+    );
+  });
+  readonly knownEmptyStatus = computed(() =>
+    this.model.receipt()?.kind === 'checkout'
+      ? 'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.'
+      : 'No members are currently recorded present. Recorded stays and history remain available.',
+  );
+  constructor() {
+    effect(() => {
+      const state = JSON.stringify([
+        this.access.signedIn(),
+        this.access.current(),
+        this.access.viewingAs(),
+        this.access.scopeFilter(),
+        this.aggregateId(),
+      ]);
+      const allowed = this.canView() && this.actual();
+      untracked(() => {
+        void state;
+        void this.start(allowed);
+      });
+    });
+    effect(() => {
+      this.model.draft();
+      this.model.pending();
+      this.model.options();
+      untracked(() => this.clearPhysical());
+    });
+    effect(() => {
+      const c = this.model.current();
+      untracked(() => {
+        if (c) void this.loadPlaceNames(c);
+      });
+    });
+    effect(() => {
+      const s = this.model.options()?.source;
+      if (s) untracked(() => this.learn(s));
+    });
+    const timer = setInterval(() => this.now.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      this.epoch++;
+      this.model.destroy();
+    });
+  }
+  private async start(allowed: boolean) {
+    const epoch = ++this.epoch;
+    this.placeNames.set({});
+    this.model.destroy();
+    this.starting.set(false);
+    this.startError.set('');
+    this.clearPhysical();
+    if (!allowed || !this.enabled || !this.aggregateId()) return;
+    this.starting.set(true);
+    try {
+      const c = await this.api.context();
+      if (epoch !== this.epoch) return;
+      if (c.contract !== 'S06-CHECKOUT-1' || c.actor.person_id !== this.access.current().id || !this.actual())
+        throw Error('Checkout access does not match the actual signed-in staff identity.');
+      await this.model.initialize(c.actor, this.aggregateId());
+    } catch (e) {
+      if (epoch === this.epoch) this.startError.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.starting.set(false);
+    }
+  }
+  /** Centre and room names by `centre_id|room_id`, so a recorded stay shows names, not IDs (Final-QA L-4). */
+  readonly placeNames = signal<Record<string, string>>({});
+  private placeKey(p: { centre_id: string; room_id: string }) {
+    return p.centre_id + '|' + p.room_id;
+  }
+  /** Reads each recorded room's names once, through the same source review the checkout uses. A failed read leaves the fallback text. */
+  private async loadPlaceNames(c: NonNullable<ReturnType<NormalCheckoutModel['current']>>) {
+    const epoch = this.epoch,
+      seen = new Set(Object.keys(this.placeNames()));
+    for (const stay of c.aggregate.state.stays) {
+      if (stay.state !== 'present' || !stay.placement) continue;
+      const key = this.placeKey(stay.placement);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      try {
+        const o = await this.api.options(c.aggregate.id, [stay.member_id]);
+        if (epoch !== this.epoch || !o.source || this.placeKey(o.source) !== key) continue;
+        this.learn(o.source);
+      } catch {
+        /* the fallback text stays */
+      }
+    }
+  }
+  private learn(s: { centre_id: string; room_id: string; centre_label: string; room_label: string }) {
+    this.placeNames.update((all) => ({ ...all, [this.placeKey(s)]: s.room_label, [s.centre_id]: s.centre_label }));
+  }
+  placeLabel(p: { centre_id: string; room_id: string }) {
+    const centre = this.placeNames()[p.centre_id],
+      room = this.placeNames()[this.placeKey(p)];
+    return centre && room ? 'Recorded in ' + centre + ' / ' + room : 'Recorded centre and room (names unavailable)';
+  }
+  centreName(id: string) {
+    return this.placeNames()[id] ?? 'Centre (name unavailable)';
+  }
+  roomName(centre: string, room: string, index: number) {
+    return this.placeNames()[centre + '|' + room] ?? `Room ${index + 1} (name unavailable)`;
+  }
+  clearPhysical() {
+    this.manualSource.set('');
+    this.physicalDeparture.set(false);
+    this.finalReviewed.set(false);
+  }
+  chooseMember(id: string, on: boolean) {
+    this.clearPhysical();
+    this.model.toggleMember(id, on);
+  }
+  note(field: 'reported_destination' | 'follow_up_note', status: '' | 'recorded' | 'not_known_or_not_provided', detail = '') {
+    this.clearPhysical();
+    this.model.setNote(field, status || null, detail);
+  }
+  noteDetail(field: 'reported_destination' | 'follow_up_note', detail: string) {
+    this.clearPhysical();
+    this.model.setNote(field, 'recorded', detail);
+  }
+  memberName(id: string) {
+    return this.model.current()?.display.members.find((m) => m.member_id === id)?.name ?? 'Member name not available';
+  }
+  stay(id: string) {
+    return this.model.current()?.aggregate.state.stays.find((s) => s.member_id === id);
+  }
+  lockedMember(id: string) {
+    return (
+      this.model
+        .current()
+        ?.aggregate.state.transfers.some((t) => ['reserved', 'in_transit'].includes(t.state) && t.member_ids.includes(id)) ?? false
+    );
+  }
+  eligible(id: string) {
+    const stay = this.stay(id),
+      first = this.model
+        .selected()
+        .map((member) => this.stay(member))
+        .find((s) => s?.placement)?.placement;
+    return (
+      stay?.state === 'present' &&
+      !!stay.placement &&
+      !this.lockedMember(id) &&
+      (!first || (first.centre_id === stay.placement.centre_id && first.room_id === stay.placement.room_id))
+    );
+  }
+  state(id: string) {
+    const s = this.stay(id);
+    return !s
+      ? 'No recorded stay'
+      : s.state === 'present'
+        ? 'Recorded present'
+        : s.state === 'in_transit'
+          ? 'Recorded in transit'
+          : 'Recorded departed';
+  }
+  count(n: number | null | undefined) {
+    return n === null || n === undefined ? 'Unknown' : String(n);
+  }
+  async save() {
+    if (this.canManage()) await this.model.save();
+  }
+  async attest() {
+    if (this.canAttest()) await this.model.attest(this.manualSource());
+  }
+  async checkout() {
+    if (this.canCommit()) await this.model.checkout();
+  }
+  async recover() {
+    if (!this.pendingElsewhere()) await this.model.recover();
+  }
+  async prepareAnother() {
+    if (!this.canPrepareAnother()) return;
+    this.clearPhysical();
+    await this.model.refresh();
+  }
 }

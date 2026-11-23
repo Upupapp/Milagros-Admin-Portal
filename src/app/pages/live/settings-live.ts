@@ -7,7 +7,13 @@ import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
-export interface HoursDay { day: string; open: string | null; close: string | null; closed?: boolean; label?: string }
+export interface HoursDay {
+  day: string;
+  open: string | null;
+  close: string | null;
+  closed?: boolean;
+  label?: string;
+}
 export type Schedule = 'standard' | 'five_day';
 /** `GET /staff/directory/hours`; v1.1.5 adds each week's `versions` (sent back as `expected_version`). */
 export type Hours = Record<Schedule, HoursDay[]> & { versions?: Partial<Record<Schedule, number>> };
@@ -15,7 +21,8 @@ const SCHEDULES: { key: Schedule; name: string; hint: string }[] = [
   { key: 'standard', name: '4-day work week', hint: 'The schedule offices use now (Monday to Thursday).' },
   { key: 'five_day', name: '5-day work week', hint: 'Used when the LGU goes back to five days.' },
 ];
-const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) => JSON.stringify((a ?? []).map((d) => [d.day, d.open, d.close])) === JSON.stringify((b ?? []).map((d) => [d.day, d.open, d.close]));
+const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) =>
+  JSON.stringify((a ?? []).map((d) => [d.day, d.open, d.close])) === JSON.stringify((b ?? []).map((d) => [d.day, d.open, d.close]));
 
 /**
  * Directory › Office hours (API mode): `GET /staff/directory/hours`, `PUT /staff/directory/hours/:schedule {days}`.
@@ -67,7 +74,10 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) => JSON.
       </div>
     }
   `,
-  styles: LIST_STYLES + FIELD_STYLES + `
+  styles:
+    LIST_STYLES +
+    FIELD_STYLES +
+    `
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--s-3); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
@@ -128,10 +138,12 @@ export class LiveHours {
   }
   protected open(key: Schedule) {
     this.clear();
-    this.draft.set(DAYS.map((day) => {
-      const d = this.hours()?.[key].find((x) => x.day === day);
-      return { day, open: d?.open ?? null, close: d?.close ?? null };
-    }));
+    this.draft.set(
+      DAYS.map((day) => {
+        const d = this.hours()?.[key].find((x) => x.day === day);
+        return { day, open: d?.open ?? null, close: d?.close ?? null };
+      }),
+    );
     this.editing.set(key);
   }
   protected toggle(i: number, on: boolean) {
@@ -154,7 +166,10 @@ export class LiveHours {
     this.clear();
     try {
       // v1.1.5: the week's version goes with the PUT; a 409 VERSION_CONFLICT means someone else saved first.
-      const body = { days: this.draft().map((d) => ({ day: d.day, open: d.open, close: d.open === null ? null : d.close })), ...(typeof version === 'number' ? { expected_version: version } : {}) };
+      const body = {
+        days: this.draft().map((d) => ({ day: d.day, open: d.open, close: d.open === null ? null : d.close })),
+        ...(typeof version === 'number' ? { expected_version: version } : {}),
+      };
       const r = await this.api.put<Week>('/staff/directory/hours/' + key, body);
       this.hours.update((h) => (h ? { ...h, [key]: r.days, versions: { ...h.versions, [key]: r.version } } : h));
       this.editing.set(null);
@@ -164,8 +179,22 @@ export class LiveHours {
         const now = await this.api.get<Week>('/staff/directory/hours/' + key).catch(() => null);
         if (now) this.hours.update((h) => (h ? { ...h, [key]: now.days, versions: { ...h.versions, [key]: now.version } } : h));
         this.editing.set(null);
-        this.updated.set(new Set((now?.days ?? []).filter((d) => !sameDays([d], seen?.filter((x) => x.day === d.day))).map((d) => key + ':' + d.day)));
-        this.conflict.set('Someone else changed these hours while you had them open. Their hours are shown with the changed days tagged Updated; check them and try again.');
+        this.updated.set(
+          new Set(
+            (now?.days ?? [])
+              .filter(
+                (d) =>
+                  !sameDays(
+                    [d],
+                    seen?.filter((x) => x.day === d.day),
+                  ),
+              )
+              .map((d) => key + ':' + d.day),
+          ),
+        );
+        this.conflict.set(
+          'Someone else changed these hours while you had them open. Their hours are shown with the changed days tagged Updated; check them and try again.',
+        );
       } else this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
     } finally {
       this.busy.set(false);
@@ -174,9 +203,19 @@ export class LiveHours {
 }
 
 /** One schedule from `GET`/`PUT /staff/directory/hours/:schedule` (v1.1.5), with its week version. */
-interface Week { schedule: string; days: HoursDay[]; version: number }
+interface Week {
+  schedule: string;
+  days: HoursDay[];
+  version: number;
+}
 
-export interface Branding { app_name: string; brand_line: string; primary_color: string; seal_file_id: string | null; seal_approved: boolean }
+export interface Branding {
+  app_name: string;
+  brand_line: string;
+  primary_color: string;
+  seal_file_id: string | null;
+  seal_approved: boolean;
+}
 /** The official Milagros seal shipped with the portal (downscaled only); used while no seal file is set. */
 const DEFAULT_SEAL = 'img/seal.png';
 
@@ -229,7 +268,10 @@ const DEFAULT_SEAL = 'img/seal.png';
       </section>
     }
   `,
-  styles: LIST_STYLES + FIELD_STYLES + `
+  styles:
+    LIST_STYLES +
+    FIELD_STYLES +
+    `
     .brand { max-width: 640px; gap: var(--s-3); }
     .seal { display: flex; align-items: center; gap: var(--s-3); } .seal app-content-thumb, .seal img { width: 120px; flex: none; }
     .colour { display: flex; gap: var(--s-2); align-items: center; } .colour input[type=color] { flex: none; width: var(--ctl); height: var(--ctl); padding: 0; border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); cursor: pointer; }
@@ -314,10 +356,16 @@ export class LiveBranding {
         this.b.set(now);
         this.editing.set(false);
         this.updated.set(new Set(keys));
-        this.conflict.set('Someone else changed the branding while you had it open. Their version is shown with the changes tagged Updated; check it and try again.');
+        this.conflict.set(
+          'Someone else changed the branding while you had it open. Their version is shown with the changes tagged Updated; check it and try again.',
+        );
         return;
       }
-      const body: Record<string, unknown> = { app_name: this.name().trim(), brand_line: this.line().trim(), primary_color: this.color().trim().toUpperCase() };
+      const body: Record<string, unknown> = {
+        app_name: this.name().trim(),
+        brand_line: this.line().trim(),
+        primary_color: this.color().trim().toUpperCase(),
+      };
       // The seal is locked to the LGU's official file: seal_file_id is never sent and nothing is uploaded.
       this.b.set(await this.api.put<Branding>('/staff/settings/branding', body));
       this.editing.set(false);

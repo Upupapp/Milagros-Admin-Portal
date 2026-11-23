@@ -22,32 +22,14 @@ export interface CheckoutMarker {
   fences: CheckoutFenceRef[];
 }
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const roots: CheckoutCommandKind[] = [
-  'checkout_draft_create',
-  'checkout_draft_edit',
-  'checkout_observe',
-  'checkout',
-];
+const roots: CheckoutCommandKind[] = ['checkout_draft_create', 'checkout_draft_edit', 'checkout_observe', 'checkout'];
 function keys(o: unknown, wanted: string[]) {
-  return (
-    !!o &&
-    typeof o === 'object' &&
-    !Array.isArray(o) &&
-    Object.keys(o).sort().join(',') === [...wanted].sort().join(',')
-  );
+  return !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).sort().join(',') === [...wanted].sort().join(',');
 }
 export function parseRemoteCheckoutMarker(raw: string): CheckoutMarker {
   const p = JSON.parse(raw) as CheckoutMarker;
   if (
-    !keys(p, [
-      'version',
-      'api',
-      'cohort_id',
-      'actor_user_id',
-      'acting_person_id',
-      'root',
-      'fences',
-    ]) ||
+    !keys(p, ['version', 'api', 'cohort_id', 'actor_user_id', 'acting_person_id', 'root', 'fences']) ||
     p.version !== 1 ||
     typeof p.api !== 'string' ||
     !/^https?:\/\/[^\s]+\/api\/v1$/.test(p.api) ||
@@ -119,8 +101,7 @@ export class CheckoutMarkerStore {
       const raw = this.storage.getItem(this.key);
       if (raw === null) return this.locked;
       const p = parseRemoteCheckoutMarker(raw);
-      if (this.locked && this.raw !== null && raw !== this.raw)
-        throw Error('RECOVERY_RAW_BYTES_CHANGED');
+      if (this.locked && this.raw !== null && raw !== this.raw) throw Error('RECOVERY_RAW_BYTES_CHANGED');
       if (this.locked && !sameMarker(this.locked, p)) throw Error('RECOVERY_MARKER_CHANGED');
       this.raw = raw;
       this.locked = structuredClone(p);
@@ -136,11 +117,7 @@ export class CheckoutMarkerStore {
     try {
       const raw = this.storage.getItem(this.key);
       if (previous) {
-        if (
-          raw === null ||
-          raw !== this.raw ||
-          !sameMarker(parseRemoteCheckoutMarker(raw), previous)
-        )
+        if (raw === null || raw !== this.raw || !sameMarker(parseRemoteCheckoutMarker(raw), previous))
           throw Error('RECOVERY_MARKER_CHANGED');
       } else if (raw !== null) {
         parseRemoteCheckoutMarker(raw);

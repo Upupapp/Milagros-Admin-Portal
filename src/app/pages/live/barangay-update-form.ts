@@ -2,8 +2,19 @@ import { Component, computed, inject, output, signal } from '@angular/core';
 import { AccessService } from '../../core/access';
 import { BARANGAYS } from '../../core/barangays';
 import {
-  BarangayUpdate, BarangayUpdatesApi, ChildRelationship, PickFamily, PickPerson, ProofKind, SUBMIT_LABELS, SupportingKind, UPDATE_KINDS,
-  UpdateKind, UpdateSubmit, UploadedProof, updateProblem,
+  BarangayUpdate,
+  BarangayUpdatesApi,
+  ChildRelationship,
+  PickFamily,
+  PickPerson,
+  ProofKind,
+  SUBMIT_LABELS,
+  SupportingKind,
+  UPDATE_KINDS,
+  UpdateKind,
+  UpdateSubmit,
+  UploadedProof,
+  updateProblem,
 } from '../../core/barangay-updates-api';
 import { fileSize } from '../../core/files-api';
 import { BarangayIds } from '../../core/incident-register-api';
@@ -116,7 +127,9 @@ const uuid = () => crypto.randomUUID();
       </div>
     </form>
   `,
-  styles: FIELD_STYLES + `
+  styles:
+    FIELD_STYLES +
+    `
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-2); }
     .part { gap: var(--s-2); border: 0; padding: 0; margin: 0; }
     .part legend { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); padding: 0; margin-bottom: var(--s-1); }
@@ -176,7 +189,9 @@ export class BarangayUpdateForm {
     this.barangay.set(scope !== 'ALL' && mine.includes(scope) ? scope : mine.length === 1 ? mine[0] : '');
   }
 
-  protected readonly dateLabel = computed(() => ({ born: 'Date of birth', died: 'Date of death', moved_in: 'Date they arrived', moved_out: 'Date they left' })[this.kind()]);
+  protected readonly dateLabel = computed(
+    () => ({ born: 'Date of birth', died: 'Date of death', moved_in: 'Date they arrived', moved_out: 'Date they left' })[this.kind()],
+  );
 
   setKind(k: UpdateKind) {
     this.kind.set(k);
@@ -300,9 +315,19 @@ export class BarangayUpdateForm {
     if (k === 'moved_out') b.moved_to = this.movedTo().trim();
     if (k === 'born') {
       b.family_id = this.family()!.id;
-      b.child = { full_name: this.childName().trim(), sex: this.childSex() as 'Male' | 'Female', ...(this.relationship() ? { relationship_to_head: this.relationship() as ChildRelationship } : {}) };
+      b.child = {
+        full_name: this.childName().trim(),
+        sex: this.childSex() as 'Male' | 'Female',
+        ...(this.relationship() ? { relationship_to_head: this.relationship() as ChildRelationship } : {}),
+      };
     }
-    if (k === 'moved_in') b.arrival = { head_name: this.head().trim(), people: Number(this.people()), came_from: this.cameFrom().trim(), ...(this.purok().trim() ? { purok: this.purok().trim() } : {}) };
+    if (k === 'moved_in')
+      b.arrival = {
+        head_name: this.head().trim(),
+        people: Number(this.people()),
+        came_from: this.cameFrom().trim(),
+        ...(this.purok().trim() ? { purok: this.purok().trim() } : {}),
+      };
     if (this.proofKind()) b.proof_kind = this.proofKind()!;
     if (k === 'died' && this.proofKind() === 'barangay_certification' && this.supporting()) b.supporting_kind = this.supporting()!;
     if (this.files().length) b.proof_file_ids = this.files().map((f) => f.id);

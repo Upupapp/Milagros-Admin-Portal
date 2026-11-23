@@ -56,11 +56,7 @@ describe('connected arrival durable minimum marker', () => {
       { kind: 'fence', uuid: id(6), aggregate_id: id(4), target_uuid: id(5), target_kind: 'fence' },
     ];
     expect(parseRemoteArrivalMarker(JSON.stringify(m))).toEqual(m);
-    expect(() =>
-      parseRemoteArrivalMarker(
-        JSON.stringify({ ...m, fences: [{ ...m.fences[0], target_uuid: id(6) }] }),
-      ),
-    ).toThrow();
+    expect(() => parseRemoteArrivalMarker(JSON.stringify({ ...m, fences: [{ ...m.fences[0], target_uuid: id(6) }] }))).toThrow();
   });
   it('checks write and readback before forwarding eligibility', () => {
     const s = new Storage(),

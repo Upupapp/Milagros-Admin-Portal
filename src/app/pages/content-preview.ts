@@ -68,7 +68,8 @@ import { SampleNotice } from './sample-notice';
       <app-not-here [what]="isEvent() ? 'event' : 'post'" why="It may have been renamed or removed." [to]="['/balita', sub()]" label="Back to the list" />
     }
   `,
-  styles: [`
+  styles: [
+    `
     .none { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--paper); border-bottom: 1px dashed #cbd5e1; } .none span { font-size: var(--fs-xs); color: var(--muted); }
     .phone { flex: 0 1 340px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); overflow: hidden; display: flex; flex-direction: column; }
     .bar { padding: var(--s-2) var(--s-3); background: var(--brand-700); color: var(--white); font-size: var(--fs-sm); font-weight: 500; }
@@ -78,14 +79,18 @@ import { SampleNotice } from './sample-notice';
     .meta { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .text { font-size: var(--fs-md); line-height: 1.55; color: var(--text); white-space: pre-line; }
     .cta { align-self: flex-start; padding: var(--s-1) var(--s-3); border-radius: 999px; background: var(--gold); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
-  `],
+  `,
+  ],
 })
 export class ContentPreview {
   protected readonly retired = RETIRED;
   private readonly access = inject(AccessService);
   private readonly pages = inject(PageStore);
   private readonly flow = inject(WorkflowStore);
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => ({ sub: p.get('sub') ?? '', id: p.get('id') ?? '' }))), { initialValue: { sub: '', id: '' } });
+  private readonly params = toSignal(
+    inject(ActivatedRoute).paramMap.pipe(map((p) => ({ sub: p.get('sub') ?? '', id: p.get('id') ?? '' }))),
+    { initialValue: { sub: '', id: '' } },
+  );
   protected readonly sub = computed(() => this.params().sub);
   protected readonly isEvent = computed(() => this.sub() === 'events');
   private readonly key = computed(() => 'balita/' + this.sub());
@@ -106,7 +111,10 @@ export class ContentPreview {
     const c = this.card();
     if (!c || this.isEvent() || !this.canPublish()) return;
     const status = this.live() ? 'Draft' : 'Published';
-    this.pages.setCards(this.key(), this.cards().map((x) => (x.title === c.title ? { ...x, status } : x)));
+    this.pages.setCards(
+      this.key(),
+      this.cards().map((x) => (x.title === c.title ? { ...x, status } : x)),
+    );
     this.flow.note(this.access.actor(), (status === 'Published' ? 'published' : 'took back to draft') + ' the post "' + c.title + '".');
   }
   protected tone = toneOf;

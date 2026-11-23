@@ -4,8 +4,21 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import {
-  AssignmentDraft, DOMAINS, DomainSpec, Holding, OfficeAccessApi, OfficeRefs, OwnScope, REF_LIMIT, Ref, StaffRow,
-  assignmentChanges, domainSpec, hasFunction, noHolding, officeAccessGate,
+  AssignmentDraft,
+  DOMAINS,
+  DomainSpec,
+  Holding,
+  OfficeAccessApi,
+  OfficeRefs,
+  OwnScope,
+  REF_LIMIT,
+  Ref,
+  StaffRow,
+  assignmentChanges,
+  domainSpec,
+  hasFunction,
+  noHolding,
+  officeAccessGate,
 } from '../../core/office-access-api';
 import { load, save } from '../../core/persist';
 import { PageFrame } from '../page-frame';
@@ -17,13 +30,27 @@ import { formatPHT } from '../../core/dates';
 const OFFICE_ACCESS_PATH = '/access/permissions/office-access';
 
 type QueueState = 'empty' | 'assigned' | 'waiting' | 'none' | 'all';
-interface Row { staff: StaffRow; fn: boolean; holding: Holding; state: QueueState }
+interface Row {
+  staff: StaffRow;
+  fn: boolean;
+  holding: Holding;
+  state: QueueState;
+}
 type Filter = 'all' | 'empty' | 'assigned' | 'waiting';
-const FILTERS: [Filter, string][] = [['all', 'Everyone'], ['empty', 'Queue empty'], ['assigned', 'Assigned'], ['waiting', 'Assigned, no function yet']];
+const FILTERS: [Filter, string][] = [
+  ['all', 'Everyone'],
+  ['empty', 'Queue empty'],
+  ['assigned', 'Assigned'],
+  ['waiting', 'Assigned, no function yet'],
+];
 
 /** Sample mode (local build): synthetic references and staff assignments kept in this browser. */
 const SAMPLE_REFS: OfficeRefs = {
-  offices: [{ id: 'sample-office-1', name: 'Sample office 1' }, { id: 'sample-office-2', name: 'Sample office 2' }, { id: 'sample-office-3', name: 'Sample office 3' }],
+  offices: [
+    { id: 'sample-office-1', name: 'Sample office 1' },
+    { id: 'sample-office-2', name: 'Sample office 2' },
+    { id: 'sample-office-3', name: 'Sample office 3' },
+  ],
   events: [{ id: 'sample-event-1', name: 'Sample disaster event' }],
   centres: [{ id: 'sample-centre-1', name: 'Sample receiving centre' }],
   warehouses: [{ id: 'sample-warehouse-1', name: 'Sample warehouse', office_id: 'sample-office-1' }],
@@ -97,27 +124,53 @@ export class OfficeAccessPage {
   });
   protected readonly editReason = computed(() => {
     if (this.access.viewingAs()) return 'You are viewing as another person. Return to your own account to change assignments.';
-    if (this.domain().superAdminOnly) return 'Only the Super Admin, signed in as themselves, can change ' + this.domain().item + ' assignments.';
+    if (this.domain().superAdminOnly)
+      return 'Only the Super Admin, signed in as themselves, can change ' + this.domain().item + ' assignments.';
     return 'Changing assignments needs Grant and Revoke on Access control › Permissions.';
   });
   protected readonly mayOpenPermissions = computed(() => this.access.mode === 'api' && this.canView());
-  protected readonly mayOpenIntake = computed(() => this.access.mode === 'api' && this.actual() && canOpenSub(this.me(), 'access', 'admin-users') && can(this.me(), 'access', 'Admin users', 'View') &&
-    (can(this.me(), 'access', 'Permissions', 'Grant') || can(this.me(), 'access', 'Permissions', 'Revoke')));
+  protected readonly mayOpenIntake = computed(
+    () =>
+      this.access.mode === 'api' &&
+      this.actual() &&
+      canOpenSub(this.me(), 'access', 'admin-users') &&
+      can(this.me(), 'access', 'Admin users', 'View') &&
+      (can(this.me(), 'access', 'Permissions', 'Grant') || can(this.me(), 'access', 'Permissions', 'Revoke')),
+  );
 
   protected readonly rows = computed<Row[]>(() => {
-    const d = this.domain(), held = this.holdings();
-    return this.staff().map((s) => {
-      const holding = held?.get(s.person_id) ?? noHolding(s.person_id, d);
-      const fn = !!s.person && hasFunction(s.person, d);
-      const state: QueueState = s.super_admin ? 'all' : fn ? (holding.office_ids.length ? 'assigned' : 'empty') : holding.office_ids.length ? 'waiting' : 'none';
-      return { staff: s, fn, holding, state };
-    }).sort((a, b) => Number(b.state === 'empty') - Number(a.state === 'empty') || a.staff.name.localeCompare(b.staff.name));
+    const d = this.domain(),
+      held = this.holdings();
+    return this.staff()
+      .map((s) => {
+        const holding = held?.get(s.person_id) ?? noHolding(s.person_id, d);
+        const fn = !!s.person && hasFunction(s.person, d);
+        const state: QueueState = s.super_admin
+          ? 'all'
+          : fn
+            ? holding.office_ids.length
+              ? 'assigned'
+              : 'empty'
+            : holding.office_ids.length
+              ? 'waiting'
+              : 'none';
+        return { staff: s, fn, holding, state };
+      })
+      .sort((a, b) => Number(b.state === 'empty') - Number(a.state === 'empty') || a.staff.name.localeCompare(b.staff.name));
   });
   protected readonly counts = computed(() => {
     const r = this.rows();
-    return { all: r.length, empty: r.filter((x) => x.state === 'empty').length, assigned: r.filter((x) => x.state === 'assigned').length, waiting: r.filter((x) => x.state === 'waiting').length };
+    return {
+      all: r.length,
+      empty: r.filter((x) => x.state === 'empty').length,
+      assigned: r.filter((x) => x.state === 'assigned').length,
+      waiting: r.filter((x) => x.state === 'waiting').length,
+    };
   });
-  protected readonly shown = computed(() => { const f = this.filter(); return f === 'all' ? this.rows() : this.rows().filter((r) => r.state === f); });
+  protected readonly shown = computed(() => {
+    const f = this.filter();
+    return f === 'all' ? this.rows() : this.rows().filter((r) => r.state === f);
+  });
   protected readonly visible = computed(() => pageOf(this.shown(), this.page()).rows);
   protected readonly picked = computed(() => this.rows().find((r) => r.staff.person_id === this.pickedId()) ?? null);
   protected readonly base = computed<AssignmentDraft>(() => {
@@ -129,21 +182,30 @@ export class OfficeAccessPage {
     const p = this.picked()?.staff;
     if (!p) return '';
     if (p.super_admin) return 'The Super Admin sees every office and event. No assignment is needed.';
-    if (p.person_id === this.access.signedIn()?.id || p.person_id === this.me().id) return 'You cannot change your own assignments. Ask another administrator.';
-    if (this.holdingsError()) return this.holdingsDenied() ? this.editReason() : 'Current assignments could not be read, so changes are off until they load.';
+    if (p.person_id === this.access.signedIn()?.id || p.person_id === this.me().id)
+      return 'You cannot change your own assignments. Ask another administrator.';
+    if (this.holdingsError())
+      return this.holdingsDenied() ? this.editReason() : 'Current assignments could not be read, so changes are off until they load.';
     return '';
   });
   protected readonly profileLoading = signal(false);
-  protected readonly locked = computed(() => !this.canEdit() || !!this.lockReason() || this.saving() || this.loading() || this.profileLoading() || !this.holdings());
+  protected readonly locked = computed(
+    () => !this.canEdit() || !!this.lockReason() || this.saving() || this.loading() || this.profileLoading() || !this.holdings(),
+  );
   /** The reference lists this function uses that the account cannot read, or reads only in part. */
   private readonly uses = computed(() => {
     const x = this.domain().extra;
-    return ['offices', ...(x === 'events' ? ['events'] : x === 'centres' ? ['receiving centres'] : x === 'warehouses' ? ['warehouses'] : [])];
+    return [
+      'offices',
+      ...(x === 'events' ? ['events'] : x === 'centres' ? ['receiving centres'] : x === 'warehouses' ? ['warehouses'] : []),
+    ];
   });
   protected readonly missingHere = computed(() => (this.refs()?.missing ?? []).filter((m) => this.uses().includes(m)));
   protected readonly partialHere = computed(() => (this.refs()?.partial ?? []).filter((m) => this.uses().includes(m)));
   /** Warehouses only under the offices chosen in the draft (the backend refuses any other). */
-  protected readonly warehousesForDraft = computed(() => (this.refs()?.warehouses ?? []).filter((w) => this.draft().office_ids.includes(w.office_id ?? '')));
+  protected readonly warehousesForDraft = computed(() =>
+    (this.refs()?.warehouses ?? []).filter((w) => this.draft().office_ids.includes(w.office_id ?? '')),
+  );
 
   constructor() {
     effect(() => {
@@ -156,15 +218,28 @@ export class OfficeAccessPage {
       const person = q.get('person');
       untracked(() => {
         const changed = d.key !== this.domain().key;
-        if (changed) { this.domain.set(d); this.page.set(0); this.filter.set('all'); this.clearMessages(); }
+        if (changed) {
+          this.domain.set(d);
+          this.page.set(0);
+          this.filter.set('all');
+          this.clearMessages();
+        }
         if (person && person !== this.pickedId()) this.pick(person);
         if (changed) void this.loadHoldings();
       });
     });
-    inject(DestroyRef).onDestroy(() => { sub.unsubscribe(); this.epoch++; this.controller?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      sub.unsubscribe();
+      this.epoch++;
+      this.controller?.abort();
+    });
   }
 
-  private clearMessages() { this.notice.set(''); this.problem.set(''); this.conflict.set(''); }
+  private clearMessages() {
+    this.notice.set('');
+    this.problem.set('');
+    this.conflict.set('');
+  }
 
   async loadAll() {
     this.epoch++;
@@ -174,13 +249,25 @@ export class OfficeAccessPage {
     this.error.set('');
     if (!this.canView()) return;
     if (!this.live) {
-      this.staff.set(this.access.all().map((p) => ({ id: p.id, person_id: p.id, name: p.name, email: null, role: p.role, super_admin: p.superAdmin, disabled_at: null, person: p })));
+      this.staff.set(
+        this.access.all().map((p) => ({
+          id: p.id,
+          person_id: p.id,
+          name: p.name,
+          email: null,
+          role: p.role,
+          super_admin: p.superAdmin,
+          disabled_at: null,
+          person: p,
+        })),
+      );
       this.refs.set(SAMPLE_REFS);
       this.loadSampleHoldings();
       this.resetDraft();
       return;
     }
-    const epoch = this.epoch, signal = this.controller.signal;
+    const epoch = this.epoch,
+      signal = this.controller.signal;
     this.loading.set(true);
     try {
       const [staff, refs] = await Promise.all([this.api.staff(signal), this.api.references(signal)]);
@@ -198,8 +285,13 @@ export class OfficeAccessPage {
   /** Reads who holds what in the chosen function; a failed read is shown as unavailable, never as nobody. */
   async loadHoldings() {
     if (!this.canView()) return;
-    if (!this.live) { this.loadSampleHoldings(); this.resetDraft(); return; }
-    const epoch = this.epoch, d = this.domain();
+    if (!this.live) {
+      this.loadSampleHoldings();
+      this.resetDraft();
+      return;
+    }
+    const epoch = this.epoch,
+      d = this.domain();
     this.holdings.set(null);
     this.holdingsError.set('');
     this.holdingsDenied.set(false);
@@ -210,17 +302,24 @@ export class OfficeAccessPage {
       this.holdings.set(held);
       // The office catalogue comes with the rows; it fills the list when no other office read was allowed.
       const refs = this.refs();
-      if (refs && !refs.offices.length && offices.length) this.refs.set({ ...refs, offices: [...offices].sort((a, b) => a.name.localeCompare(b.name)), missing: refs.missing.filter((m) => m !== 'offices') });
+      if (refs && !refs.offices.length && offices.length)
+        this.refs.set({
+          ...refs,
+          offices: [...offices].sort((a, b) => a.name.localeCompare(b.name)),
+          missing: refs.missing.filter((m) => m !== 'offices'),
+        });
       await this.loadProfile();
       this.resetDraft();
     } catch (e) {
       if (epoch !== this.epoch || d.key !== this.domain().key) return;
       this.holdingsDenied.set(e instanceof ApiError && e.status === 403);
-      this.holdingsError.set(e instanceof ApiError && e.status === 403
-        ? (d.superAdminOnly
-          ? 'Only the Super Admin, signed in as themselves, can see and change ' + d.item + ' assignments.'
-          : 'Your account cannot read ' + d.item + ' assignments. Ask for View on Access control › Permissions.')
-        : describeError(e));
+      this.holdingsError.set(
+        e instanceof ApiError && e.status === 403
+          ? d.superAdminOnly
+            ? 'Only the Super Admin, signed in as themselves, can see and change ' + d.item + ' assignments.'
+            : 'Your account cannot read ' + d.item + ' assignments. Ask for View on Access control › Permissions.'
+          : describeError(e),
+      );
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }
@@ -229,22 +328,38 @@ export class OfficeAccessPage {
   private loadSampleHoldings() {
     const store = load<SampleStore>(SAMPLE_KEY, {});
     const d = this.domain();
-    this.holdings.set(new Map(Object.entries(store).filter(([k]) => k.startsWith(d.key + ':')).map(([, h]) => [h.person_id, h])));
+    this.holdings.set(
+      new Map(
+        Object.entries(store)
+          .filter(([k]) => k.startsWith(d.key + ':'))
+          .map(([, h]) => [h.person_id, h]),
+      ),
+    );
     this.holdingsError.set('');
   }
 
   /** Evacuation and relief need the staff profile id; relief also has its own current read, which wins. */
   private async loadProfile() {
-    const d = this.domain(), p = this.picked();
+    const d = this.domain(),
+      p = this.picked();
     this.profile.set(null);
     if (!this.live || !p || !d.superAdminOnly || !this.canEdit() || this.lockReason()) return;
     this.profileLoading.set(true);
     try {
       const t = await this.api.reliefTarget(p.staff.person_id, this.controller?.signal);
       if (t.target.person_id !== p.staff.person_id) throw new ApiError(409, 'TARGET_MISMATCH', 'The server returned another staff member');
-      this.profile.set({ person_id: t.target.person_id, profile_id: t.target.profile_id, version: d.key === 'relief' ? t.access.version : null });
+      this.profile.set({
+        person_id: t.target.person_id,
+        profile_id: t.target.profile_id,
+        version: d.key === 'relief' ? t.access.version : null,
+      });
       if (d.key === 'relief') {
-        const current: Holding = { ...p.holding, office_ids: [...t.access.office_ids].sort(), extra: [...t.access.warehouse_ids].sort(), version: t.access.version };
+        const current: Holding = {
+          ...p.holding,
+          office_ids: [...t.access.office_ids].sort(),
+          extra: [...t.access.warehouse_ids].sort(),
+          version: t.access.version,
+        };
         this.holdings.update((m) => new Map(m ?? []).set(p.staff.person_id, current));
       }
     } catch (e) {
@@ -255,9 +370,16 @@ export class OfficeAccessPage {
   }
 
   protected chooseDomain(key: string) {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { domain: key, person: this.pickedId() ?? undefined }, replaceUrl: true });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { domain: key, person: this.pickedId() ?? undefined },
+      replaceUrl: true,
+    });
   }
-  protected setFilter(f: Filter) { this.filter.set(f); this.page.set(0); }
+  protected setFilter(f: Filter) {
+    this.filter.set(f);
+    this.page.set(0);
+  }
 
   protected pick(personId: string) {
     if (this.saving()) return;
@@ -272,8 +394,12 @@ export class OfficeAccessPage {
     this.draft.set({ office_ids: [...b.office_ids], extra: b.extra === null ? null : [...b.extra] });
   }
 
-  protected has(id: string) { return this.draft().office_ids.includes(id); }
-  protected hasExtra(id: string) { return this.draft().extra?.includes(id) ?? false; }
+  protected has(id: string) {
+    return this.draft().office_ids.includes(id);
+  }
+  protected hasExtra(id: string) {
+    return this.draft().extra?.includes(id) ?? false;
+  }
   protected toggleOffice(id: string) {
     if (this.locked()) return;
     this.notice.set('');
@@ -281,7 +407,10 @@ export class OfficeAccessPage {
       const on = d.office_ids.includes(id);
       const office_ids = on ? d.office_ids.filter((x) => x !== id) : [...d.office_ids, id].sort();
       // Taking an office away also takes away its warehouses (the backend requires the parent office).
-      const extra = on && this.domain().extra === 'warehouses' ? (d.extra ?? []).filter((w) => this.refs()?.warehouses.find((r) => r.id === w)?.office_id !== id) : d.extra;
+      const extra =
+        on && this.domain().extra === 'warehouses'
+          ? (d.extra ?? []).filter((w) => this.refs()?.warehouses.find((r) => r.id === w)?.office_id !== id)
+          : d.extra;
       return { office_ids, extra };
     });
   }
@@ -305,7 +434,16 @@ export class OfficeAccessPage {
   protected label(kind: string, id: string): string {
     const r = this.refs();
     const find = (list: Ref[] | undefined) => list?.find((x) => x.id === id)?.name;
-    const name = kind === 'office' ? find(r?.offices) : kind === 'events' ? find(r?.events) : kind === 'centres' ? find(r?.centres) : kind === 'warehouses' ? find(r?.warehouses) : '';
+    const name =
+      kind === 'office'
+        ? find(r?.offices)
+        : kind === 'events'
+          ? find(r?.events)
+          : kind === 'centres'
+            ? find(r?.centres)
+            : kind === 'warehouses'
+              ? find(r?.warehouses)
+              : '';
     return name ?? 'Unlisted ' + (kind === 'office' ? 'office' : kind.replace(/s$/, '')) + ' ' + id.slice(0, 8);
   }
   protected changeText(c: { kind: string; id: string; give: boolean }) {
@@ -313,23 +451,37 @@ export class OfficeAccessPage {
     const what = c.kind === 'office' ? 'Office' : c.kind === 'events' ? 'Event' : c.kind === 'centres' ? 'Receiving centre' : 'Warehouse';
     return what + ': ' + this.label(c.kind, c.id);
   }
-  protected officeNames(h: Holding) { return h.office_ids.map((id) => this.label('office', id)); }
+  protected officeNames(h: Holding) {
+    return h.office_ids.map((id) => this.label('office', id));
+  }
   protected extraText(h: Holding): string {
     const d = this.domain();
-    if (d.extra === 'events') return h.extra === null ? 'Every event' : h.extra.length ? h.extra.map((id) => this.label('events', id)).join(', ') : 'Only incidents with no event';
+    if (d.extra === 'events')
+      return h.extra === null
+        ? 'Every event'
+        : h.extra.length
+          ? h.extra.map((id) => this.label('events', id)).join(', ')
+          : 'Only incidents with no event';
     if (d.extra === 'centres') return h.extra?.length ? h.extra.map((id) => this.label('centres', id)).join(', ') : 'No receiving centre';
     if (d.extra === 'warehouses') return h.extra?.length ? h.extra.map((id) => this.label('warehouses', id)).join(', ') : 'No warehouse';
     return '';
   }
-  protected extraHeading() { return { events: 'Events', centres: 'Receiving centres', warehouses: 'Warehouses' }[this.domain().extra ?? 'events']; }
+  protected extraHeading() {
+    return { events: 'Events', centres: 'Receiving centres', warehouses: 'Warehouses' }[this.domain().extra ?? 'events'];
+  }
   protected stateText(r: Row): string {
     const d = this.domain();
     switch (r.state) {
-      case 'all': return 'Sees everything (Super Admin)';
-      case 'empty': return 'Queue empty: has ' + d.item + ' but no office';
-      case 'assigned': return 'Sees ' + r.holding.office_ids.length + (r.holding.office_ids.length === 1 ? ' office' : ' offices');
-      case 'waiting': return 'Assigned, but cannot open ' + d.item + ' yet';
-      default: return 'No ' + d.item + ' access';
+      case 'all':
+        return 'Sees everything (Super Admin)';
+      case 'empty':
+        return 'Queue empty: has ' + d.item + ' but no office';
+      case 'assigned':
+        return 'Sees ' + r.holding.office_ids.length + (r.holding.office_ids.length === 1 ? ' office' : ' offices');
+      case 'waiting':
+        return 'Assigned, but cannot open ' + d.item + ' yet';
+      default:
+        return 'No ' + d.item + ' access';
     }
   }
 
@@ -340,7 +492,8 @@ export class OfficeAccessPage {
   }
 
   async run() {
-    const p = this.picked(), d = this.domain();
+    const p = this.picked(),
+      d = this.domain();
     if (!p || this.locked()) return;
     const draft = structuredClone(this.draft());
     const key = d.key + ':' + p.staff.person_id;
@@ -350,19 +503,37 @@ export class OfficeAccessPage {
       let saved: number;
       if (this.live) {
         const profile = this.profile();
-        if (d.superAdminOnly && profile?.person_id !== p.staff.person_id) throw new ApiError(0, 'PROFILE_REQUIRED', 'The staff profile has not been read yet. Choose the person again.');
+        if (d.superAdminOnly && profile?.person_id !== p.staff.person_id)
+          throw new ApiError(0, 'PROFILE_REQUIRED', 'The staff profile has not been read yet. Choose the person again.');
         saved = await this.api.save(d, p.staff.person_id, profile?.profile_id ?? null, version, draft);
       } else {
         saved = version + 1;
         const store = load<SampleStore>(SAMPLE_KEY, {});
-        store[key] = { person_id: p.staff.person_id, office_ids: draft.office_ids, extra: draft.extra, version: saved, at: new Date().toISOString() };
+        store[key] = {
+          person_id: p.staff.person_id,
+          office_ids: draft.office_ids,
+          extra: draft.extra,
+          version: saved,
+          at: new Date().toISOString(),
+        };
         save(SAMPLE_KEY, store);
       }
       this.confirming.set(false);
       this.serverVersion.set(null);
       const n = draft.office_ids.length;
-      this.notice.set((saved === version ? 'No change was needed. ' : 'Saved. ') + p.staff.name + (n ? ' now works in ' + n + (n === 1 ? ' office' : ' offices') : ' now has no office') + ' for ' + d.item + '. They see the change the next time their queue loads.');
-      if (this.live) await this.loadHoldings(); else { this.loadSampleHoldings(); this.resetDraft(); }
+      this.notice.set(
+        (saved === version ? 'No change was needed. ' : 'Saved. ') +
+          p.staff.name +
+          (n ? ' now works in ' + n + (n === 1 ? ' office' : ' offices') : ' now has no office') +
+          ' for ' +
+          d.item +
+          '. They see the change the next time their queue loads.',
+      );
+      if (this.live) await this.loadHoldings();
+      else {
+        this.loadSampleHoldings();
+        this.resetDraft();
+      }
     } catch (e) {
       this.confirming.set(false);
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
@@ -371,7 +542,13 @@ export class OfficeAccessPage {
         await this.loadHoldings();
         if (typeof actual === 'number') this.serverVersion.set({ key, version: actual });
         this.draft.set(kept);
-        this.conflict.set('Someone else changed ' + p.staff.name + "'s " + d.item + ' assignment while you had it open. The current assignment is shown above your changes; check them and save again.');
+        this.conflict.set(
+          'Someone else changed ' +
+            p.staff.name +
+            "'s " +
+            d.item +
+            ' assignment while you had it open. The current assignment is shown above your changes; check them and save again.',
+        );
       } else this.problem.set(describeError(e));
     } finally {
       this.saving.set(false);
@@ -411,10 +588,13 @@ export class OfficeAssignmentHint {
   protected readonly scope = signal<OwnScope | null>(null);
   protected readonly mayOpen = computed(() => officeAccessGate(this.access.current()) === 'ok');
   protected readonly text = computed(() => {
-    const d = domainSpec(this.domain()), s = this.scope();
+    const d = domainSpec(this.domain()),
+      s = this.scope();
     if (!d || !s || s.offices === null) return '';
-    if (s.offices === 0) return 'Your ' + d.item + ' ' + d.queue + ' shows only records from the offices assigned to you, and you have none yet.';
-    if (d.key === 'evacuation' && s.extra === 0) return 'Transfers arrive in your receiving inbox only for receiving centres assigned to you, and you have none yet.';
+    if (s.offices === 0)
+      return 'Your ' + d.item + ' ' + d.queue + ' shows only records from the offices assigned to you, and you have none yet.';
+    if (d.key === 'evacuation' && s.extra === 0)
+      return 'Transfers arrive in your receiving inbox only for receiving centres assigned to you, and you have none yet.';
     if (d.key === 'relief' && s.extra === 0) return 'Stock work shows only warehouses assigned to you, and you have none yet.';
     return '';
   });
@@ -427,7 +607,10 @@ export class OfficeAssignmentHint {
       untracked(() => {
         this.scope.set(null);
         if (!d || this.access.mode !== 'api' || this.access.current().superAdmin) return;
-        this.api.ownScope(d, controller.signal).then((s) => this.scope.set(s), () => this.scope.set(null));
+        this.api.ownScope(d, controller.signal).then(
+          (s) => this.scope.set(s),
+          () => this.scope.set(null),
+        );
       });
     });
   }

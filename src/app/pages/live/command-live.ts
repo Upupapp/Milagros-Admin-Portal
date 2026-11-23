@@ -1,375 +1,2070 @@
-import {CommandOverviewPanel} from './command-overview';
-import {AUTO_REFRESH,AutoRefresh,LiveUpdates} from './live-refresh';
-import {Component,DestroyRef,ElementRef,Injector,computed,effect,inject,signal,untracked,viewChildren} from '@angular/core';
-import {FormsModule,NgModel} from '@angular/forms';
-import {ActivatedRoute,RouterLink} from '@angular/router';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {map} from 'rxjs';
-import {AccessService,can,canOpenSub,canReadIncidentChat} from '../../core/access';
-import {API_CONFIG} from '../../core/api-config';
-import {CommandPendingReference,commandPendingKey,readCommandPending} from '../../core/command-pending';
-import {ApiError,FieldLabels,describeError} from '../../core/api-client';
-import {CommandApi,CommandAssignment,CommandBundle,CommandCase,CommandClosure,CommandContext,CommandEvidence,CommandFields,CommandHistory,CommandKey,CommandNeed,CommandOverview,CommandPhase,CommandReadiness,CommandResource,CommandResourceBundle,CommandResourceFields,CommandTriage,CommandUploaded,emptyCommandFields,emptyCommandTriage} from '../../core/command-api';
-import {typeLabel} from '../../core/incident-register-api';
-import {plainKey} from '../../core/plain-words';
-import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
-import {CommandFieldsEditor} from './command-fields';
-import {CommandOriginal} from './command-original';
-import {CommandAdmissionPanel} from './command-admission';
-import {AdmissionCommand,AdmissionReviewState} from '../../core/command-admission-api';
-import {OfficeAssignmentHint} from './office-access';
-import {PageParts} from '../page-parts';
-import {CommandClosureSummary,CommandFieldsSummary} from './command-fields';
-import {revealAlert} from '../reveal-alert';
-import {tabByKey} from '../../core/nav';
-import {Icon} from '../../core/ui';
-import {RequestChat} from '../request-chat';
-import {statusTone} from '../../core/incident-register-api';
-import {BannerFigure,PageFrame} from '../page-frame';
-import {BOARD_STYLES,BoardTab,BoardTabs} from '../board/board-kit';
-import {SAKUNA_BOARD_STYLES,groupChips} from '../board/sakuna-chips';
-import {CASE_PHASES,OPS_BOARD_STYLES,phaseAt,phaseBar,severityTone} from '../board/ops-board';
+import { CommandOverviewPanel } from './command-overview';
+import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { FormsModule, NgModel } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
+import { AccessService, can, canOpenSub, canReadIncidentChat } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { CommandPendingReference, commandPendingKey, readCommandPending } from '../../core/command-pending';
+import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import {
+  CommandApi,
+  CommandAssignment,
+  CommandBundle,
+  CommandCase,
+  CommandClosure,
+  CommandContext,
+  CommandEvidence,
+  CommandFields,
+  CommandHistory,
+  CommandKey,
+  CommandNeed,
+  CommandOverview,
+  CommandPhase,
+  CommandReadiness,
+  CommandResource,
+  CommandResourceBundle,
+  CommandResourceFields,
+  CommandTriage,
+  CommandUploaded,
+  emptyCommandFields,
+  emptyCommandTriage,
+} from '../../core/command-api';
+import { typeLabel } from '../../core/incident-register-api';
+import { plainKey } from '../../core/plain-words';
+import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { CommandFieldsEditor } from './command-fields';
+import { CommandOriginal } from './command-original';
+import { CommandAdmissionPanel } from './command-admission';
+import { AdmissionCommand, AdmissionReviewState } from '../../core/command-admission-api';
+import { OfficeAssignmentHint } from './office-access';
+import { PageParts } from '../page-parts';
+import { CommandClosureSummary, CommandFieldsSummary } from './command-fields';
+import { revealAlert } from '../reveal-alert';
+import { tabByKey } from '../../core/nav';
+import { Icon } from '../../core/ui';
+import { RequestChat } from '../request-chat';
+import { statusTone } from '../../core/incident-register-api';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
+import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
+import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { formatPHT, manilaDateTime } from '../../core/dates';
-const CR='/sakuna/command-and-response';
+const CR = '/sakuna/command-and-response';
 /** FE-06: the incident's own screens, in order (the chips above a selected incident). Chat: the report's chat with its resident (23 Nov 2026). */
-const CASE_VIEWS=['incident','validate','dispatch','response','closure','closure-review','chat'];
-type ResponseDraft=Omit<Parameters<CommandApi['response']>[1],keyof CommandKey>;
-type ClosureDraft=Omit<CommandClosure,'response_revision'|'proposed_by_user_id'|'proposed_at'>;
-type ResourceHistory=Awaited<ReturnType<CommandApi['resourceHistory']>>['items'][number];
-type Receiving=Awaited<ReturnType<CommandApi['receiving']>>['items'][number];
-interface UploadJob{id:string;file:File;stage:'assessment'|'response'|'closure';state:'pending'|'uploaded'|'failed';message:string;}
-/** The four triage review boxes, with the label each shows and errors use (Final-QA L-3). */
-export const TRIAGE_CHECKS=[['location_reviewed','Location reviewed'],['source_checked','Source checked'],['needs_reviewed','Needs reviewed'],['duplicates_checked','Duplicates checked']] as const;
-/** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
-const COMMAND_FIELD_LABELS:Record<string,FieldLabels>={
- validate:{'/triage/decision':'Triage decision','/triage/severity':'Reviewed severity','/triage/source':'Triage source','/triage/notes':'Private triage notes','/triage/duplicate_of':'Duplicate of incident',
-  '/triage/requirements':'Required capability','/triage/requirements/*/capability':'Required capability {n}','/triage/requirements/*/quantity':'Required quantity {n}','/triage/requirements/*/unit':'Required unit {n}',
-  '/triage/location_reviewed':'Location reviewed','/triage/source_checked':'Source checked','/triage/needs_reviewed':'Needs reviewed','/triage/duplicates_checked':'Duplicates checked'},
- dispatch:{'/lead_person_id':'Assignment lead from the roster','/instructions':'Dispatch instructions','/proposed_destination':'Proposed destination (unconfirmed)','/reason':'Unstarted dispatch cancellation reason'},
- response:{'/action':'Response action','/occurred_at':'Response occurred (PHT)','/people':'Response people (blank unknown)','/notes':'Private response evidence / notes','/public_message':'Citizen-safe response message (optional)',
-  '/destination_office_id':'Receiving destination office','/receiver_person_id':'Registered receiver person ID','/summary':'Private handoff summary','/reference':'Receiving coordination reference','/acknowledgement':'Receiving acknowledgement evidence'},
- closure:{'/closure/outcome':'Proposed outcome','/closure/summary':'Private closure summary','/closure/people':'Assisted people (explicit zero permitted)','/closure/exception':'Justified evidence exception (if applicable)',
-  '/closure/no_handoff_reason':'Why no receiving coordination applies','/closure/followup_owner_person_id':'Follow-up owner','/closure/followup':'Accountable follow-up action','/public_message':'Citizen-safe proposed update'},
- 'closure-review':{'/decision':'Closure review decision','/reason':'Private closure review reason','/public_message':'Citizen-safe review message'},
-};
-const responseDraft=():ResponseDraft=>({action:'update',occurred_at:'',notes:'',people:null,evidence_ids:[],public_message:''});
-const closureDraft=():ClosureDraft=>({outcome:'resolved',summary:'',people:null,evidence_ids:[],exception:'',handoff_required:false,no_handoff_reason:'',followup_owner_person_id:null,followup:''});
-const resourceDraft=():CommandResourceFields=>({name:'',kind:'team',office_id:'',barangay_ids:[],lead_person_id:'',member_person_ids:[],quantity:1,capabilities:[],notes:''});
-/** Rows per queue page (CommandApi.list asks for 25). */
-const QUEUE_PAGE=25;
-const readinessDraft=():CommandReadiness=>({state:'unavailable',source:'',checked_at:'',expires_at:'',roster_checked:false,equipment_checked:false,comms_checked:false});
-const resourceFields=(r:CommandResource):CommandResourceFields=>({name:r.name,kind:r.kind,office_id:r.office_id,barangay_ids:[...r.barangay_ids],lead_person_id:r.lead_person_id,member_person_ids:[...r.member_person_ids],quantity:r.quantity,capabilities:structuredClone(r.capabilities),notes:r.notes});
-@Component({selector:'app-live-command',imports:[FormsModule,RouterLink,PageParts,CommandFieldsSummary,CommandClosureSummary,CommandFieldsEditor,CommandOriginal,CommandAdmissionPanel,CommandOverviewPanel,LiveUpdates,OfficeAssignmentHint,PageFrame,BoardTabs,Icon,RequestChat],templateUrl:'./command-live.html',styleUrls:['../vulnerability.css','../command.css','./command-live.css'],styles:[BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES]})
-export class LiveCommandPage{
-  /** QA9-02: server keys in plain words. */
-  readonly w=plainKey;readonly when=manilaDateTime;
-  /** Says "differs" only when the reported urgency and staff triage really differ, in plain words (audit 12 Nov). */
-  triageNote(i:{intake:{reported_urgency:string};triage?:{severity?:string|null}|null;receiving_status:string}){const r=i.intake.reported_urgency,t=i.triage?.severity;const a=!t?`Reported urgency ${this.w(r)}; staff triage not reviewed yet.`:t.toLowerCase()===r.toLowerCase()?`Reported urgency and staff triage agree: ${this.w(t)}.`:`Reported urgency ${this.w(r)} differs from staff triage ${this.w(t)}.`;return `${a} Office coordination: ${this.w(i.receiving_status)}.`;}
- readonly api=inject(CommandApi);readonly access=inject(AccessService);private route=inject(ActivatedRoute);readonly view=this.route.snapshot.data['view'] as string;readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));readonly context=signal<CommandContext|null>(null);readonly events=signal<{id:string;version:number;name:string;started_on:string}[]>([]);readonly eventCursor=signal<string|null>(null);readonly eventId=signal<string|null>(null);readonly officeId=signal('');readonly barangayId=signal('');readonly reporter=signal('');readonly intakeSource=signal<'hotline'|'walk_in'|'responder'|'barangay'|'other'>('other');readonly cases=signal<CommandCase[]>([]);readonly caseCursor=signal<string|null>(null);readonly phase=signal<CommandPhase|''>('');readonly search=signal('');readonly overview=signal<CommandOverview|null>(null);readonly bundle=signal<CommandBundle|null>(null);readonly fields=signal(emptyCommandFields());readonly editReason=signal('');readonly triage=signal(emptyCommandTriage());readonly history=signal<CommandHistory[]>([]);readonly historyCursor=signal<string|null>(null);readonly assignments=signal<CommandAssignment[]>([]);readonly assignmentCursor=signal<string|null>(null);readonly resources=signal<CommandResourceBundle[]>([]);readonly resourceCursor=signal<string|null>(null);readonly selectedResources=signal<{resource_id:string;expected_version:number;quantity:number}[]>([]);readonly dispatchLead=signal('');readonly dispatchInstructions=signal('');readonly destination=signal('');readonly suitability=signal(false);readonly cancelReason=signal('');readonly response=signal(responseDraft());readonly handoff=signal<Awaited<ReturnType<CommandApi['getHandoff']>>|null>(null);readonly handoffDraft=signal({destination_office_id:'',receiver_person_id:'',summary:'',reference:''});readonly receiving=signal<Receiving[]>([]);readonly receivingCursor=signal<string|null>(null);readonly acknowledgement=signal('');readonly closure=signal(closureDraft());readonly publicMessage=signal('');readonly reviewDecision=signal<'approve'|'return'|'reopen'>('return');readonly reviewReason=signal('');readonly reviewAttested=signal(false);readonly inspected=signal<string[]>([]);readonly originalFailures=signal<string[]>([]);readonly metadataCache=signal<Record<string,CommandEvidence|CommandUploaded>>({});readonly uploads=signal<UploadJob[]>([]);readonly resource=signal<CommandResource|null>(null);readonly resourceStatus=signal<CommandResourceBundle|null>(null);readonly resourceFields=signal(resourceDraft());readonly readiness=signal(readinessDraft());readonly resourceHistory=signal<ResourceHistory[]>([]);readonly resourceHistoryCursor=signal<string|null>(null);readonly people=signal<Record<string,string>>({});readonly latest=signal<CommandBundle|null>(null);readonly latestResource=signal<CommandResourceBundle|null>(null);readonly relation=signal<Awaited<ReturnType<CommandApi['relation']>>|null>(null);readonly busy=signal(true);readonly writing=signal(false);readonly uploading=signal(false);readonly conflict=signal(false);readonly requiresReload=signal(false);readonly resourceConflict=signal(false);readonly resourceRequiresReload=signal(false);readonly error=signal('');readonly notice=signal('');readonly supportingError=signal('');private epoch=0;private listSequence=0;private resourceSequence=0;private controller:AbortController|null=null;private keys=new Map<string,{payload:string;uuid:string}>();private models=viewChildren(NgModel);
- /** FE-06 board: the Sakuna tab, the group's chips (the shell hides its own row on a board) and the chip this view is under. */
- readonly tab=tabByKey('sakuna')!;readonly caseView=CASE_VIEWS.includes(this.view);
- readonly chips=computed(()=>groupChips('incident-reports',this.access.current()));
- readonly chipPath=this.caseView?'/sakuna/incident-reports':this.view==='queue'?CR+'/queue':['resources','resource-edit'].includes(this.view)?CR+'/resources':this.view==='intake'?CR+'/intake':CR;
- caseTabs(id:string):BoardTab[]{return CASE_VIEWS.filter(v=>v!=='chat'||canReadIncidentChat(this.access.current())).map(v=>({label:this.titles[v],link:CR+'/'+v+'/'+id,value:v}));}
- /** Banner figures: the overview's totals on the overview and the queue, the case's phase and urgency on its screens. */
- readonly figures=computed<BannerFigure[]>(()=>{
-  const b=this.bundle();
-  if(this.caseView&&b)return [{label:'Phase',value:this.w(b.incident.phase)},{label:'Reported urgency',value:this.w(b.incident.intake.reported_urgency)},{label:'Staff triage',value:this.w(b.incident.triage?.severity)||'Not reviewed',tone:b.incident.triage?'info':'warning'}];
-  const o=this.overview();if(!o||!['command','queue'].includes(this.view))return [];
-  const current=o.command_counts_complete===true&&Number.isSafeInteger(o.active_incidents);
-  return [{label:'Active incidents',value:current?String(o.active_incidents):'Unavailable'},{label:'Received',value:String(o.phases?.['received']??0),tone:'warning'},{label:'Responding',value:String(o.phases?.['responding']??0),tone:'info'},{label:'Closure review',value:String(o.phases?.['closure_review']??0)}];
- });
- readonly casePhases=CASE_PHASES;readonly at=phaseAt;readonly sevTone=severityTone;
- bar(phase:string){return phaseBar(phaseAt(phase));}
- phaseTone(phase:string){return statusTone({kind:'command',phase,legacy_status:null});}
- /** The queue's selected row (the first until one is picked); a row that left the list falls back to the first. */
- readonly pickedId=signal('');readonly picked=computed(()=>this.filteredCases().find(c=>c.id===this.pickedId())??this.filteredCases()[0]??null);
- readonly pickedResourceId=signal('');readonly pickedResource=computed(()=>this.resources().find(r=>r.resource.id===this.pickedResourceId())??this.resources()[0]??null);
- /** The queue panel's next step: the case's own screen for its phase, when the person holds that step's action. */
- nextStep(c:CommandCase):string|null{const p=c.phase;if(p==='received'&&this.permission('Verify'))return 'validate';if(p==='validated'&&this.permission('Dispatch'))return 'dispatch';if((p==='dispatched'||p==='responding')&&this.permission('Respond'))return 'response';if(p==='closure_review'&&this.permission('Close'))return 'closure-review';return null;}
- /** A phase chip's count from the overview's totals; none while an event narrows the list or before the totals arrive. */
- phaseCount(p:string):number|null{const o=this.overview();if(!o?.phases||this.eventId())return null;return p?o.phases[p]??0:Object.values(o.phases).reduce((a,n)=>a+(n||0),0);}
- setPhase(p:CommandPhase|''){this.phase.set(p);this.caseCursor.set(null);void this.loadCases();}
- /** The queue's phase chips and banner use the overview's totals; a failed read only leaves the counts out. */
- private async phaseTotals(){const epoch=this.epoch;try{const o=await this.api.overview(this.controller?.signal);if(epoch===this.epoch&&o&&typeof o==='object'&&o.phases&&typeof o.phases==='object')this.overview.set(o);}catch{/* the queue itself is unaffected */}}
- readonly admissionReview=signal<AdmissionReviewState|null>(null);readonly admissionAttested=signal(false);
- readonly pending=signal<CommandPendingReference|null>(null);readonly pendingStorageError=signal(false);readonly retryAvailable=signal(false);
- private config=inject(API_CONFIG);private retryTask:(()=>Promise<void>)|null=null;private readonly host=inject<ElementRef<HTMLElement>>(ElementRef);private readonly injector=inject(Injector);readonly triageChecks=TRIAGE_CHECKS;
- private pendingKey(){return commandPendingKey(this.config.baseUrl??'local',(this.access.signedIn?.()?.id)||this.access.current().id,this.access.current().id);}
- private readPending(){try{this.pending.set(readCommandPending(this.pendingKey()));this.pendingStorageError.set(false);}catch{this.pending.set(null);this.pendingStorageError.set(true);}}
- private dropPending(client_uuid:string){if(readCommandPending(this.pendingKey())?.client_uuid!==client_uuid)throw new Error('Pending reference changed');localStorage.removeItem(this.pendingKey());this.pending.set(null);this.retryTask=null;this.retryAvailable.set(false);}
- /** One frozen command; retries deliberately use the exact submitted body and key. */
- private async command<T>(action:string,target:string|null,client_uuid:string,task:()=>Promise<T>,apply:(result:T)=>void|Promise<void>,conflict?:()=>void){
-  this.readPending();if(this.pending()||this.pendingStorageError()){this.error.set('An earlier command needs recovery. No replacement command was sent.');return;}
-  const reference:CommandPendingReference={action,target,client_uuid,started_at:new Date().toISOString()},storageKey=this.pendingKey(),epoch=this.epoch;
-  try{localStorage.setItem(storageKey,JSON.stringify(reference));if(readCommandPending(storageKey)?.client_uuid!==client_uuid)throw new Error('Reference not retained');}catch{this.pendingStorageError.set(true);this.error.set('Cannot retain a safe command reference. No command was sent; keep this input and restore browser storage.');return;}
-  this.pending.set(reference);let uncertain=false;
-  const run=async()=>{
-   if(epoch!==this.epoch||storageKey!==this.pendingKey()||this.writing()||this.busy())return;
-   try{if(readCommandPending(storageKey)?.client_uuid!==client_uuid)throw new Error('Pending reference changed');}catch{this.pendingStorageError.set(true);this.retryTask=null;this.retryAvailable.set(false);return;}
-   this.writing.set(true);this.retryAvailable.set(false);this.error.set('');let result:T;
-   try{result=await task();const value=result as unknown as {incident?:{id?:string;version?:number};id?:string;version?:number;incident_version?:number};
-    const valid=action==='acknowledge'?Number.isInteger(value?.incident_version):['resource-create','resource-edit','readiness'].includes(action)?typeof value?.id==='string'&&Number.isInteger(value.version):typeof value?.incident?.id==='string'&&Number.isInteger(value.incident.version);
-    if(!valid)throw new Error('Command result unavailable');}
-   catch(e){
-    if(epoch!==this.epoch)return;
-    // Only a first, definite validation/version rejection releases this reference.
-    // After an unknown outcome, a later error cannot establish non-commit.
-    const rejected=e instanceof ApiError&&[400,409,413,415,422,429].includes(e.status);
-    if(!uncertain&&rejected){try{this.dropPending(client_uuid);}catch{this.pendingStorageError.set(true);}this.handle(e);if(e instanceof ApiError&&e.status===409)conflict?.();}
-    else{uncertain=true;this.retryTask=run;this.retryAvailable.set(true);this.handle(e);}
-    this.reveal();
-    if(epoch===this.epoch)this.writing.set(false);return;
-   }
-   if(epoch!==this.epoch)return;
-   try{this.dropPending(client_uuid);}catch{this.pendingStorageError.set(true);this.retryTask=null;this.retryAvailable.set(false);this.error.set('The action was saved, but this page could not clear its pending reference. Further actions stay blocked; reload the page.');}
-   try{await apply(result);}catch(e){this.handle(e);}finally{if(epoch===this.epoch)this.writing.set(false);}
-  };
-  this.retryTask=run;await run();
- }
- async retryPending(){if(!this.retryAvailable()||!this.retryTask||this.busy()||this.writing()||!this.canView())return;await this.retryTask();}
- readonly actor=computed(()=>JSON.stringify([this.access.signedIn?.()?.id,this.access.current().id,this.access.current().scope,this.access.current().superAdmin,this.access.current().tabs]));readonly canView=computed(()=>canOpenSub(this.access.current(),'sakuna','command-and-response')&&can(this.access.current(),'sakuna','Command & response','View'));readonly filteredCases=computed(()=>this.cases().filter(c=>`${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase())));readonly time=formatPHT;
- /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
- readonly typeLabel=typeLabel;
- /** Sakuna v2 (contract v1.1): a resident reporter's name and mobile, read only on request and refused while the LGU decides (Q-17). */
- readonly reporterContact=signal<{id:string;name:string;mobile:string|null}|null>(null);readonly reporterNote=signal('');readonly reporterBusy=signal(false);
- /** Sakuna step 6: the disaster chosen in the report's Disaster section (kept apart from the queue and edit choice), and the note after saving it. */
- readonly linkTo=signal<string|null>(null);readonly disasterNote=signal('');
- /** A disaster's name from the loaded list; one not in the list is still said to be linked, never shown by its id. */
- disasterName(id:string|null){if(!id)return 'Not linked to a disaster';return this.events().find(e=>e.id===id)?.name??'Linked to a disaster not in your list';}
- knownDisaster(id:string|null){return !!id&&this.events().some(e=>e.id===id);}
- canRespondCase(){return can(this.access.current(),'sakuna','Command & response','Respond');}
- async loadReporter(id:string){this.reporterBusy.set(true);this.reporterNote.set('');this.reporterContact.set(null);try{const r=await this.api.reporter(id);this.reporterContact.set({id,name:r.name,mobile:r.mobile});}catch(e){this.reporterNote.set(e instanceof ApiError&&e.code==='POLICY_PENDING'?'Reporter contact is not available. The LGU has not yet decided who may see it.':e instanceof ApiError&&e.code==='NO_RESIDENT_REPORTER'?'This report has no resident account to contact.':describeError(e));}finally{this.reporterBusy.set(false);}}
- intakeSourceLabel(s:string){const staff:Record<string,string>={hotline:'Staff · hotline',walk_in:'Staff · walk-in',responder:'Staff · responder',barangay:'Staff · barangay',other:'Staff · other'};return s==='citizen'?'Resident (app)':s.startsWith('legacy')?'Older app report, adopted':staff[s]??s;}
- locationModeLabel(m:string){return ({manual:'manually reported, unconfirmed',device_approximate:'approximate device location, as reported',denied:'device location refused',unavailable:'device location unavailable'} as Record<string,string>)[m]??m;}readonly localTime=reliefLocalTime;readonly json=(v:unknown)=>JSON.stringify(v,null,2);readonly phases:CommandPhase[]=['received','validated','dispatched','responding','closure_review','closed','legacy_closed'];readonly capabilities:CommandNeed['capability'][]=['rescue','medical','transport','fire','assessment','communications','general'];readonly views=[['command','Command overview'],['queue','Incident queue'],['intake','Staff intake'],['resources','Response resources'],['resource-edit','New resource']];readonly titles:Record<string,string>={command:'Command overview',queue:'Incident & SOS queue',intake:'Receive incident / SOS',incident:'Incident details',validate:'Validate incident evidence',dispatch:'Assign response resources',resources:'Response teams & assets','resource-edit':'Resource roster & readiness',response:'Response timeline & handoff',closure:'Propose incident closure','closure-review':'Independent closure review',chat:'Chat'};readonly relevantOriginals=computed(()=>{const b=this.bundle();if(!b)return[];const ids=b.incident.closure?.evidence_ids.length?b.incident.closure.evidence_ids:b.incident.response_evidence_ids;return b.evidence.filter(e=>ids.includes(e.id));});readonly evidenceReady=computed(()=>{const b=this.bundle();if(!b)return false;if(b.incident.closure?.exception.trim())return true;return this.relevantOriginals().length>0&&this.relevantOriginals().every(e=>e.available&&e.representation==='original'&&this.inspected().includes(e.id)&&!this.originalFailures().includes(e.id));});
- // P1-PRE-05 (IG-40): the queue and the overview re-read themselves quietly (interval and backoff in AUTO_REFRESH).
- // Nothing is cleared first, filters, search and drafts stay, and new incidents are marked until Mark as seen.
- /** Queue case ids the person has looked at (the loaded list and the rest of the queue then, or Mark as seen). */
- private seenCases=new Set<string>();
- /** Cases that arrived since the person looked, oldest first. Past the loaded pages they get their own block. */
- readonly arrivals=signal<CommandCase[]>([]);
- readonly arrivalIds=computed(()=>new Set(this.arrivals().map(c=>c.id)));
- readonly arrivalsBeyond=computed(()=>{const loaded=new Set(this.cases().map(c=>c.id));return this.arrivals().filter(c=>!loaded.has(c.id));});
- /** Overview phase counts when the person looked; a rise in their sum is new incidents (cases are never deleted). */
- readonly seenPhases=signal<Record<string,number>|null>(null);
- readonly newOnOverview=computed(()=>{const o=this.overview(),s=this.seenPhases();if(!o||!s)return 0;const sum=(p:Record<string,number>)=>Object.values(p).reduce((a,n)=>a+(n||0),0);return Math.max(0,sum(o.phases)-sum(s));});
- readonly freshText=computed(()=>{const n=this.view==='queue'?this.arrivals().length:this.view==='command'?this.newOnOverview():0;return n?(n===1?'1 new incident since you looked':n+' new incidents since you looked'):'';});
- readonly liveCheckedAt=signal<string|null>(null);readonly liveFailing=signal(false);
- /** The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. */
- private tail:{cursor:string|undefined}|null=null;
- /** The queue is longer than AUTO_REFRESH.maxPages pages, so it is not watched. */
- readonly tailTooLong=signal(false);
- /** Rows in the queue (current filters) at the last complete read; null while unknown. */
- private queueSize:number|null=null;
- /** Refresh cycles since the last full re-read of a longer queue. */
- private queueCycle=0;
- /** The queue read in flight (the look's baseline or a refresh); only one runs at a time. */
- private queueRead:object|null=null;
- private readonly refresher=new AutoRefresh(()=>this.poll());
- markSeen(){for(const c of this.arrivals())this.seenCases.add(c.id);this.arrivals.set([]);const o=this.overview();if(o)this.seenPhases.set({...o.phases});}
- /** One quiet re-read for the view on screen; skipped while the page is loading or sending a command, or just read. */
- async poll():Promise<boolean>{
-  if(!this.canView()||this.busy()||this.writing()||this.uploading()||!this.context())return true;
-  const last=this.liveCheckedAt();if(last&&Date.now()-Date.parse(last)<AUTO_REFRESH.minGapMs)return true;
-  if(this.view==='command')return this.pollOverview();
-  if(this.view==='queue')return this.pollQueue();
-  return true;
- }
- private liveOk(){this.liveFailing.set(false);this.liveCheckedAt.set(new Date().toISOString());return true;}
- /** Lost access clears the page as any read does; other failures keep what is shown and back off. */
- private liveFailed(e:unknown,epoch:number){if(epoch!==this.epoch||(e as Error)?.name==='AbortError')return true;if(e instanceof ApiError&&[401,403].includes(e.status)){this.handle(e);return true;}this.liveFailing.set(true);return false;}
- private async pollOverview(){const epoch=this.epoch;try{const o=await this.api.overview(this.controller?.signal);if(epoch!==this.epoch||this.busy())return true;this.overview.set(o);return this.liveOk();}catch(e){return this.liveFailed(e,epoch);}}
- /** Reads the queue (current filters) from `cursor` to its end, at most AUTO_REFRESH.maxPages pages; null when overtaken. */
- private async walk(cursor:string|undefined,live:()=>boolean):Promise<{rows:CommandCase[];last:string|undefined;complete:boolean}|null>{
-  const rows:CommandCase[]=[];let at=cursor;
-  for(let page=0;page<AUTO_REFRESH.maxPages;page++){
-   const r=await this.api.list({phase:this.phase()||undefined,event_id:this.eventId()||undefined,cursor:at},this.controller?.signal);
-   if(!live())return null;
-   rows.push(...r.items);
-   if(!r.next_cursor)return {rows,last:at,complete:true};
-   at=r.next_cursor;
-  }
-  return {rows,last:at,complete:false};
- }
- /** After a look that did not reach the end: the rest of the queue then is not new; find where it ends. Supersedes any refresh in flight. */
- private async baseline(){
-  const epoch=this.epoch,seq=this.listSequence,from=this.caseCursor();if(!from)return;
-  const token={};this.queueRead=token;
-  try{const w=await this.walk(from,()=>epoch===this.epoch&&seq===this.listSequence);if(!w)return;for(const c of w.rows)this.seenCases.add(c.id);this.tail=w.complete?{cursor:w.last}:null;this.tailTooLong.set(!w.complete);this.queueSize=w.complete?this.cases().length+w.rows.length:null;}
-  catch(e){if(epoch===this.epoch&&e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);}
-  finally{if(this.queueRead===token)this.queueRead=null;}
- }
- /**
-  * The queue is oldest first by when a case was received, so a brand-new incident comes at its end, but a case that
-  * moves back into a filtered phase (returned for information, edited, dispatch cancelled, reopened) keeps its place
-  * mid-list. So a short queue (AUTO_REFRESH.fullReadPages pages) is re-read whole every cycle; a longer one has its
-  * last page read every cycle and is re-read whole every AUTO_REFRESH.fullReadEvery cycles. One read at a time.
-  */
- private async pollQueue(){
-  if(this.queueRead||this.tailTooLong())return true;
-  const token={};this.queueRead=token;
-  const epoch=this.epoch,seq=this.listSequence,live=()=>epoch===this.epoch&&seq===this.listSequence&&!this.busy();
-  try{
-   const small=this.queueSize!==null&&this.queueSize<=AUTO_REFRESH.fullReadPages*QUEUE_PAGE;
-   this.queueCycle++;
-   if(!this.tail||small||this.queueCycle>=AUTO_REFRESH.fullReadEvery){
-    const w=await this.walk(undefined,live);if(!w)return true;
-    this.queueCycle=0;
-    if(!w.complete){this.tail=null;this.queueSize=null;this.tailTooLong.set(true);return this.liveOk();}
-    this.tail={cursor:w.last};this.queueSize=w.rows.length;this.applyFullRead(w.rows);
-   }else{
-    const w=await this.walk(this.tail.cursor,live);if(!w)return true;
-    this.tail=w.complete?{cursor:w.last}:null;this.applyTailRead(w.rows);
-   }
-   return this.liveOk();
-  }catch(e){return this.liveFailed(e,epoch);}
-  finally{if(this.queueRead===token)this.queueRead=null;}
- }
- /**
-  * The whole queue, freshly read. A case that left the list and is in it again counts as new. The loaded part keeps
-  * the server's order and current rows (phase changes show; cases that left the filter go), up to the last loaded case
-  * still in the list, or all of it when the list was loaded to the end; new cases past that show in their own block.
-  */
- private applyFullRead(rows:CommandCase[]){
-  const present=new Set(rows.map(c=>c.id));
-  for(const id of [...this.seenCases])if(!present.has(id))this.seenCases.delete(id);
-  this.arrivals.set(rows.filter(c=>!this.seenCases.has(c.id)));
-  if(!this.caseCursor()){this.cases.set(rows);return;}
-  const loaded=new Set(this.cases().map(c=>c.id));let end=-1;rows.forEach((c,i)=>{if(loaded.has(c.id))end=i;});
-  this.cases.set(rows.slice(0,end+1));
- }
- /** The last page(s) only: rows on screen are updated in place; new ones join the list when it is loaded to the end. */
- private applyTailRead(rows:CommandCase[]){
-  const byId=new Map(rows.map(c=>[c.id,c])),known=this.arrivalIds(),fresh=rows.filter(c=>!this.seenCases.has(c.id)&&!known.has(c.id));
-  const toEnd=!this.caseCursor();
-  this.cases.update(list=>{const ids=new Set(list.map(c=>c.id)),next=list.map(c=>byId.get(c.id)??c);if(toEnd)for(const c of rows)if(!ids.has(c.id))next.push(c);return next;});
-  this.arrivals.update(a=>[...a.map(c=>byId.get(c.id)??c),...fresh]);
-  if(toEnd&&this.queueSize!==null)this.queueSize=this.cases().length;
- }
- constructor(){effect(()=>{this.actor();this.id();untracked(()=>{this.clear();if(this.canView())void this.load();else this.busy.set(false);});});
-  if(this.view==='queue'||this.view==='command'){const focus=()=>this.refresher.nudge();window.addEventListener('focus',focus);this.refresher.start();inject(DestroyRef).onDestroy(()=>{this.refresher.stop();window.removeEventListener('focus',focus);});}
-  inject(DestroyRef).onDestroy(()=>{this.retryTask=null;this.retryAvailable.set(false);this.epoch++;this.controller?.abort();});}
- permission(action:string){return this.canView()&&can(this.access.current(),'sakuna','Command & response',action);}
- casePhase(...phases:CommandPhase[]){return !!this.bundle()&&phases.includes(this.bundle()!.incident.phase);}
- editEligible(){return this.bundle()?this.casePhase('received','validated'):this.view==='intake';}
- triageEligible(){return this.casePhase('received','validated');}
- dispatchEligible(){const i=this.bundle()?.incident;return !!i&&i.phase==='validated'&&i.verified_revision===i.content_revision;}
- cancelEligible(){return this.casePhase('dispatched')&&this.bundle()!.incident.response_revision===0;}
- responseEligible(){return this.casePhase('dispatched','responding');}
- /** Why a command form is locked, in plain words, or '' when it is open (Final-QA L-6). Mirrors the fieldset's lock. */
- formLock(action:string){if(this.pending())return 'An earlier command is still unconfirmed; resolve it at the top of this page first.';if(this.pendingStorageError())return 'This browser cannot keep a safe command reference; restore browser storage first.';if(!this.permission(action))return `Your access does not include ${action} for Command & response.`;if(this.conflict())return 'The incident changed since it was loaded; load the latest version first.';if(this.requiresReload())return 'Reload the current incident before another command.';if(this.uploading())return 'Wait for the uploads to finish.';if(this.busy()||this.writing())return 'Wait for the current request to finish.';return '';}
- /** Why closure cannot be proposed yet, when the form is open but the proposal button is not. */
- closureWait(){const i=this.bundle()?.incident;if(!i||this.closureEligible())return '';if(i.evacuees_transported&&!this.admissionReview()?.ready)return 'Proposing closure for a transport needs a current complete admission confirmation (read it above).';return 'Closure can be proposed once the response has started, or for a received report triaged as a duplicate or not actionable.';}
- /** Why a closure decision cannot be recorded yet, when the review form is open but its button is not (QA follow-up). */
- reviewWait(){const i=this.bundle()?.incident;if(!i||this.reviewEligible())return '';const a=this.admissionReview();
-  if(i.evacuees_transported&&!a?.can_review)return 'Reviewing the closure of a transport needs a current MDRRMO review assignment for this incident.';
-  if(this.reviewDecision()==='reopen')return 'Reopening is available once the incident is closed.';
-  if(!['closure_review'].includes(i.phase))return 'A closure decision can be recorded once a closure has been proposed for independent review.';
-  return 'Approving a transport closure needs the current complete admission evidence and your attestation above.';}
- closureEligible(){const i=this.bundle()?.incident;return !!i&&(!i.evacuees_transported||!!this.admissionReview()?.ready)&&(i.phase==='responding'||i.phase==='received'&&['duplicate','not_actionable'].includes(i.triage?.decision||''));}
- reviewEligible(){if(this.bundle()?.incident.evacuees_transported&&(!this.admissionReview()?.can_review||this.reviewDecision()==='approve'&&(!this.admissionReview()?.ready||this.bundle()?.incident.closure?.admission_revision!==this.admissionReview()?.revision||!this.admissionAttested())))return false;return this.reviewDecision()==='reopen'?this.casePhase('closed','legacy_closed'):this.casePhase('closure_review');}
- municipal(){return this.access.current().superAdmin||this.access.current().scope==='lgu';}
- readonly legacyRows=signal<Awaited<ReturnType<CommandApi['legacy']>>['items']>([]);readonly legacyCursor=signal<string|null>(null);readonly legacyReason=signal('');
- async loadLegacy(more=false){if(this.busy()||this.writing())return;const epoch=this.epoch;this.busy.set(true);try{const r=await this.api.legacy(more?this.legacyCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch){this.legacyRows.set(more?[...this.legacyRows(),...r.items]:r.items);this.legacyCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async adoptLegacy(row:Awaited<ReturnType<CommandApi['legacy']>>['items'][number]){if(!this.canWrite('Edit'))return;const payload={expected_version:row.version,office_id:this.officeId(),event_id:this.eventId(),reason:this.legacyReason()},client_uuid=this.uuid('adopt:'+row.id,payload);await this.command('adopt',row.id,client_uuid,()=>this.api.adopt(row.id,{...payload,client_uuid}),result=>{this.applyCase(result);this.requiresReload.set(true);this.legacyRows.set([]);this.legacyCursor.set(null);this.notice.set('Older-app incident adopted under the same incident number. Its old status does not count as validation or a reviewed closure. Reload before you continue.');this.error.set('');});}
- link(view:string,id?:string){return ['/sakuna/command-and-response',view,...(id?[id]:[])];}
- officeName(id:string){return this.context()?.offices.find(o=>o.id===id)?.name||id;}
- barangayName(id:string){return this.context()?.barangays.find(b=>b.id===id)?.name||id;}
- private resetChecks(prefix:string){for(const m of this.models())if((prefix&&String(m.name).startsWith(prefix))||(!prefix&&typeof m.model==='boolean'))m.control.setValue(false);}
- private clear(){this.queueRead=null;this.queueCycle=0;this.queueSize=null;this.seenCases=new Set();this.arrivals.set([]);this.seenPhases.set(null);this.tail=null;this.tailTooLong.set(false);this.liveCheckedAt.set(null);this.liveFailing.set(false);this.admissionReview.set(null);this.admissionAttested.set(false);this.retryTask=null;this.retryAvailable.set(false);this.readPending();this.epoch++;this.listSequence++;this.resourceSequence++;this.controller?.abort();this.controller=new AbortController();this.keys.clear();this.legacyRows.set([]);this.legacyCursor.set(null);this.legacyReason.set('');this.context.set(null);this.events.set([]);this.eventCursor.set(null);this.eventId.set(null);this.officeId.set('');this.barangayId.set('');this.reporter.set('');this.intakeSource.set('other');this.cases.set([]);this.caseCursor.set(null);this.phase.set('');this.search.set('');this.overview.set(null);this.bundle.set(null);this.fields.set(emptyCommandFields());this.editReason.set('');this.triage.set(emptyCommandTriage());this.history.set([]);this.historyCursor.set(null);this.assignments.set([]);this.assignmentCursor.set(null);this.resources.set([]);this.resourceCursor.set(null);this.selectedResources.set([]);this.dispatchLead.set('');this.dispatchInstructions.set('');this.destination.set('');this.suitability.set(false);this.cancelReason.set('');this.response.set(responseDraft());this.handoff.set(null);this.handoffDraft.set({destination_office_id:'',receiver_person_id:'',summary:'',reference:''});this.receiving.set([]);this.receivingCursor.set(null);this.acknowledgement.set('');this.closure.set(closureDraft());this.publicMessage.set('');this.reviewDecision.set('return');this.reviewReason.set('');this.reviewAttested.set(false);this.inspected.set([]);this.originalFailures.set([]);this.metadataCache.set({});this.uploads.set([]);this.resource.set(null);this.resourceStatus.set(null);this.resourceFields.set(resourceDraft());this.readiness.set(readinessDraft());this.resourceHistory.set([]);this.resourceHistoryCursor.set(null);this.people.set({});this.latest.set(null);this.latestResource.set(null);this.relation.set(null);this.conflict.set(false);this.requiresReload.set(false);this.resourceConflict.set(false);this.resourceRequiresReload.set(false);this.error.set('');this.notice.set('');this.supportingError.set('');this.writing.set(false);this.uploading.set(false);this.busy.set(true);this.resetChecks('');}
- /** Moves the reader to the message an action produced (Final-QA L-1). */
- private reveal(){revealAlert(this.host,this.injector);}
- private handle(e:unknown){if(e instanceof ApiError&&[401,403].includes(e.status)){this.clear();this.busy.set(false);this.error.set(describeError(e));return;}this.error.set(describeError(e,COMMAND_FIELD_LABELS[this.view]));}
- private uuid(action:string,payload:unknown){const data=JSON.stringify(payload),old=this.keys.get(action);if(old?.payload===data)return old.uuid;const uuid=crypto.randomUUID();this.keys.set(action,{payload:data,uuid});return uuid;}
- private canWrite(action:string,resource=false){this.readPending();if(this.pending()||this.pendingStorageError()){this.error.set('An earlier command is unresolved. Use its exact retry if available; a reload or changed draft does not prove it was not recorded.');return false;}if((resource&&!this.municipal())||!this.permission(action)||this.busy()||this.writing()||this.uploading()||(resource?this.resourceConflict()||this.resourceRequiresReload():this.conflict()||this.requiresReload())){this.error.set('Required action is unavailable or a request/version is pending. Input retained; explicitly reload or compare before further writes.');return false;}return true;}
- async load(){const epoch=this.epoch;if(this.view==='command')this.overview.set(null);this.error.set('');this.busy.set(true);try{const[context,events]=await Promise.all([this.api.context(this.controller?.signal),this.api.events(undefined,this.controller?.signal)]);if(epoch!==this.epoch)return;this.context.set(context);this.events.set(events.items);this.eventCursor.set(events.next_cursor);this.officeId.set(context.offices[0]?.id||'');this.barangayId.set(context.barangays[0]?.id||'');this.resourceFields.update(r=>({...r,office_id:this.officeId(),barangay_ids:this.barangayId()?[this.barangayId()]:[]}));if(this.id()){if(this.view==='resource-edit'){const r=await this.api.getResource(this.id()!,this.controller?.signal);if(epoch!==this.epoch)return;this.applyResource(r.resource,r);await this.loadResourceHistory();}else{const b=await this.api.get(this.id()!,this.controller?.signal);if(epoch!==this.epoch)return;this.applyCase(b);if(this.view!=='chat')await this.supporting();}}else if(this.view==='command'){const overview=await this.api.overview(this.controller?.signal);if(epoch===this.epoch){this.overview.set(overview);this.seenPhases.set({...overview.phases});this.liveOk();}}else if(this.view==='queue'){void this.phaseTotals();await this.loadCases();}else if(this.view==='resources')await this.loadResources();}catch(e){if(epoch===this.epoch&&(e as Error)?.name!=='AbortError')this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- private applyCase(b:CommandBundle){this.admissionReview.set(null);this.admissionAttested.set(false);this.resourceSequence++;this.bundle.set(structuredClone(b));this.fields.set(structuredClone(b.incident.assessment));this.officeId.set(b.incident.office_id);this.barangayId.set(b.incident.barangay_id);this.eventId.set(b.incident.event_id);this.linkTo.set(b.incident.event_id);this.disasterNote.set('');this.editReason.set('');this.triage.set(b.incident.triage?Object.fromEntries(Object.keys(emptyCommandTriage()).map(k=>[k,structuredClone(b.incident.triage![k as keyof CommandTriage])])) as unknown as CommandTriage:emptyCommandTriage());this.response.set(responseDraft());const c=b.incident.closure;this.closure.set(c?{outcome:c.outcome,summary:c.summary,people:c.people,evidence_ids:[...c.evidence_ids],exception:c.exception,handoff_required:c.handoff_required,no_handoff_reason:c.no_handoff_reason,followup_owner_person_id:c.followup_owner_person_id,followup:c.followup}:closureDraft());this.metadataCache.update(all=>({...all,...Object.fromEntries(b.evidence.map(e=>[e.id,e]))}));this.inspected.set([]);this.originalFailures.set([]);this.reviewAttested.set(false);this.suitability.set(false);this.resetChecks('review-');this.resetChecks('dispatch-');this.latest.set(null);this.conflict.set(false);this.selectedResources.set([]);this.resources.set([]);this.resourceCursor.set(null);this.relation.set(null);this.handoff.set(null);this.reviewReason.set('');this.reviewDecision.set(['closed','legacy_closed'].includes(b.incident.phase)?'reopen':'return');this.publicMessage.set('');}
- async supporting(){const epoch=this.epoch;this.supportingError.set('');try{await Promise.all([this.loadHistory(),this.loadAssignments(),this.loadHandoff(),...(['resources','dispatch'].includes(this.view)?[this.loadResources()]:[])]);}catch(e){if(epoch===this.epoch)this.supportingError.set(describeError(e));}}
- async moreEvents(){const cursor=this.eventCursor();if(!cursor||this.busy())return;const epoch=this.epoch;this.busy.set(true);try{const r=await this.api.events(cursor,this.controller?.signal);if(epoch===this.epoch){this.events.update(rows=>[...rows,...r.items]);this.eventCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async loadCases(more=false){const epoch=this.epoch,sequence=++this.listSequence;this.busy.set(true);const cursor=more?this.caseCursor()??undefined:undefined;let look=false;try{const r=await this.api.list({phase:this.phase()||undefined,event_id:this.eventId()||undefined,cursor},this.controller?.signal);if(epoch===this.epoch&&sequence===this.listSequence){this.cases.set(more?[...this.cases(),...r.items]:r.items);this.caseCursor.set(r.next_cursor);
-   // A first page (load, filter change or Reload queue) is a fresh look: nothing is new, and the end is found again.
-   if(!more){this.seenCases=new Set(r.items.map(c=>c.id));this.arrivals.set([]);this.tail=null;this.tailTooLong.set(false);this.queueCycle=0;this.queueSize=r.next_cursor?null:r.items.length;this.liveOk();look=!!r.next_cursor;}
-   else for(const c of r.items)if(!this.arrivalIds().has(c.id))this.seenCases.add(c.id);
-   if(!r.next_cursor){this.tail={cursor};this.tailTooLong.set(false);this.queueSize=this.cases().length;}}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch&&sequence===this.listSequence)this.busy.set(false);}
-  if(look)void this.baseline();}
- async loadResources(more=false){const epoch=this.epoch,sequence=++this.resourceSequence;if(!this.barangayId())return;this.busy.set(true);try{const r=await this.api.resources(this.barangayId(),more?this.resourceCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&sequence===this.resourceSequence){this.resources.set(more?[...this.resources(),...r.items]:r.items);this.resourceCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch&&sequence===this.resourceSequence)this.busy.set(false);}}
- changeResourceBarangay(id:string){this.barangayId.set(id);this.resources.set([]);this.resourceCursor.set(null);this.selectedResources.set([]);this.dispatchLead.set('');void this.loadResources();}
- async loadHistory(more=false){const id=this.bundle()?.incident.id,epoch=this.epoch,version=this.bundle()?.incident.version;if(!id)return;try{const r=await this.api.history(id,more?this.historyCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&this.bundle()?.incident.version===version){this.history.set(more?[...this.history(),...r.items]:r.items);this.historyCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);else this.supportingError.set('History unavailable: '+describeError(e));}}}
- async loadAssignments(more=false){const id=this.bundle()?.incident.id,epoch=this.epoch,version=this.bundle()?.incident.version;if(!id)return;try{const r=await this.api.assignments(id,more?this.assignmentCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&this.bundle()?.incident.version===version){this.assignments.set(more?[...this.assignments(),...r.items]:r.items);this.assignmentCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);else this.supportingError.set('Assignment history unavailable: '+describeError(e));}}}
- async loadHandoff(){const id=this.bundle()?.incident.id,epoch=this.epoch,version=this.bundle()?.incident.version;if(!id)return;try{const r=await this.api.getHandoff(id,this.controller?.signal);if(epoch===this.epoch&&this.bundle()?.incident.version===version)this.handoff.set(r);}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);else this.supportingError.set('Handoff unavailable: '+describeError(e));}}}
- async executeCase(kind:string,action:string,payload:object,task:(key:CommandKey)=>Promise<CommandBundle>){const b=this.bundle();if(!b||!this.canWrite(action))return;const key={expected_version:b.incident.version,client_uuid:this.uuid(kind,{expected_version:b.incident.version,...payload})};await this.command(kind,b.incident.id,key.client_uuid,()=>task(key),async result=>{this.applyCase(result);this.requiresReload.set(true);this.overview.set(null);this.notice.set('Action saved. Reload before another change; repeating the same action can show the earlier result.');await this.loadHistory();},()=>this.conflict.set(true));}
- async create(){if(this.bundle()||!this.canWrite('Edit'))return;const body={office_id:this.officeId(),barangay_id:this.barangayId(),event_id:this.eventId(),reporter:this.reporter(),source:this.intakeSource(),data:structuredClone(this.fields())},client_uuid=this.uuid('create',body);await this.command('create',null,client_uuid,()=>this.api.create({...body,client_uuid}),r=>{this.applyCase(r);this.requiresReload.set(true);this.notice.set('Staff intake saved. This is not a dispatch. Reload, then use the incident links for the next steps.');this.error.set('');});}
- newIntake(){this.readPending();if(this.pending()||this.pendingStorageError()||this.busy()||this.writing())return;this.bundle.set(null);this.fields.set(emptyCommandFields());this.uploads.set([]);this.metadataCache.set({});this.eventId.set(null);this.reporter.set('');this.history.set([]);this.assignments.set([]);this.handoff.set(null);this.requiresReload.set(false);this.conflict.set(false);this.keys.clear();this.error.set('');this.notice.set('New staff intake started. The earlier saved record is unchanged.');}
- saveFields(){const b=this.bundle();if(!b)return;const payload={data:structuredClone(this.fields()),reason:this.editReason(),event_id:this.eventId()};void this.executeCase('edit','Edit',payload,key=>this.api.edit(b.incident.id,{...key,...payload}));}
- /** Sakuna step 6: link the report to the chosen disaster, or unlink it, at any phase (closed too). Its phase and the resident's updates stay as they are. */
- async saveDisaster(){const b=this.bundle();if(!b)return;const event_id=this.linkTo();const name=this.disasterName(event_id);this.disasterNote.set('');await this.executeCase('disaster','Edit',{event_id},key=>this.api.linkDisaster(b.incident.id,{...key,event_id}));const now=this.bundle();if(now&&now!==b&&now.incident.id===b.incident.id&&now.incident.event_id===event_id)this.disasterNote.set(event_id?'Linked to '+name+'.':'No longer linked to a disaster.');}
- setFields(fields:CommandFields){this.fields.set(fields);this.resetChecks('triage-');this.triage.update(t=>({...t,location_reviewed:false,source_checked:false,needs_reviewed:false,duplicates_checked:false}));}
- // The review boxes attest to the saved assessment, so triage choices and requirements keep them (Final-QA L-3);
- // a change to the assessment itself (setFields) still clears them.
- setTriage<K extends keyof CommandTriage>(key:K,value:CommandTriage[K]){this.triage.update(t=>({...t,[key]:value,...(key==='decision'&&value!=='duplicate'?{duplicate_of:null}:{})}));}
- private invalidateChecks(target:'triage'|'resource'){if(target==='resource'){this.resetChecks('resource-check-');this.readiness.update(r=>({...r,roster_checked:false,equipment_checked:false,comms_checked:false}));}}
- addNeed(target:'triage'|'resource'){this.invalidateChecks(target);const need:CommandNeed={capability:'general',quantity:1,unit:'persons'};if(target==='triage')this.triage.update(t=>({...t,requirements:[...t.requirements,need]}));else this.resourceFields.update(r=>({...r,capabilities:[...r.capabilities,need]}));}
- setNeed(target:'triage'|'resource',index:number,key:keyof CommandNeed,value:string|number){this.invalidateChecks(target);if(target==='triage')this.triage.update(t=>({...t,requirements:t.requirements.map((r,i)=>i===index?{...r,[key]:value}:r)}));else this.resourceFields.update(t=>({...t,capabilities:t.capabilities.map((r,i)=>i===index?{...r,[key]:value}:r)}));}
- removeNeed(target:'triage'|'resource',index:number){this.invalidateChecks(target);if(target==='triage')this.triage.update(t=>({...t,requirements:t.requirements.filter((_,i)=>i!==index)}));else this.resourceFields.update(t=>({...t,capabilities:t.capabilities.filter((_,i)=>i!==index)}));}
- /** What the server would refuse in this triage, by label, so one message names all of it (Final-QA L-3). */
- triageProblems(){const t=this.triage(),out:string[]=[];if(!t.duplicates_checked)out.push('Duplicates checked: tick this box.');
-  if(t.decision==='validate'){for(const[key,label]of TRIAGE_CHECKS)if(key!=='duplicates_checked'&&!t[key])out.push(label+': tick this box.');if(t.severity==='unknown')out.push('Reviewed severity: choose a severity other than unknown.');if(!t.requirements.length)out.push('Required capability: add at least one capability requirement.');}
-  return out;}
- verify(){const b=this.bundle();if(!b)return;const problems=this.triageProblems();if(problems.length){this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.',...problems].join(' '));this.reveal();return;}const triage=structuredClone(this.triage());void this.executeCase('verify','Verify',{triage},key=>this.api.verify(b.incident.id,{...key,triage}));}
- selectResource(r:CommandResourceBundle,value:boolean){this.selectedResources.update(rows=>value?[...rows.filter(x=>x.resource_id!==r.resource.id),{resource_id:r.resource.id,expected_version:r.resource.version,quantity:1}]:rows.filter(x=>x.resource_id!==r.resource.id));this.dispatchLead.set('');this.suitability.set(false);this.resetChecks('dispatch-');if(value)void this.resolveRoster(r);}
- /** Loads the names of a selected resource's people for the lead picker (Final-QA L-4). A failed name read is not an error: the picker says the name is unavailable. */
- private async resolveRoster(r:CommandResourceBundle){const epoch=this.epoch,office=r.resource.office_id;for(const id of new Set([r.resource.lead_person_id,...r.resource.member_person_ids])){if(!id||this.people()[office+'|'+id])continue;try{const p=await this.api.person(id,office,this.controller?.signal);if(epoch===this.epoch)this.people.update(all=>({...all,[office+'|'+p.person_id]:p.name}));}catch{/* the picker shows the name as unavailable */}}}
- /** The lead picker's text for a person: their name, never their ID (Final-QA L-4). */
- dispatchPersonLabel(id:string,index:number){const r=this.resources().find(r=>this.resourceSelected(r.resource.id)&&[r.resource.lead_person_id,...r.resource.member_person_ids].includes(id)),name=r?this.people()[r.resource.office_id+'|'+id]:undefined;return name??`Roster person ${index+1} (name unavailable)`;}
- resourceQuantity(id:string,value:number){this.selectedResources.update(rows=>rows.map(r=>r.resource_id===id?{...r,quantity:value}:r));this.suitability.set(false);this.resetChecks('dispatch-');}
- resourceSelected(id:string){return this.selectedResources().find(r=>r.resource_id===id);}
- setDispatch(key:'lead'|'instructions'|'destination',value:string){if(key==='lead')this.dispatchLead.set(value);else if(key==='instructions')this.dispatchInstructions.set(value);else this.destination.set(value);this.suitability.set(false);this.resetChecks('dispatch-');}
- dispatchPeople(){return [...new Set(this.resources().filter(r=>this.resourceSelected(r.resource.id)).flatMap(r=>[r.resource.lead_person_id,...r.resource.member_person_ids]))];}
- dispatch(){const b=this.bundle();if(!b)return;if(!this.suitability()){this.error.set('Explicitly attest suitability of the selected current resource versions.');return;}const payload={resources:structuredClone(this.selectedResources()),lead_person_id:this.dispatchLead(),instructions:this.dispatchInstructions(),proposed_destination:this.destination(),suitability_attested:true as const};void this.executeCase('dispatch','Dispatch',payload,key=>this.api.dispatch(b.incident.id,{...key,...payload}));}
- cancel(){const b=this.bundle();if(!b)return;const a=this.assignments().find(a=>a.id===b.incident.active_assignment_id),versions:Record<string,number>={};if(!a||a.resources.some(r=>!this.resources().some(x=>x.resource.id===r.resource_id))){this.error.set('Load all assigned resource pages/current versions before cancelling; no partial release is attempted.');return;}for(const r of a.resources)versions[r.resource_id]=this.resources().find(x=>x.resource.id===r.resource_id)!.resource.version;const payload={reason:this.cancelReason(),resource_versions:versions};void this.executeCase('cancel','Dispatch',payload,key=>this.api.cancel(b.incident.id,{...key,...payload}));}
- setResponse<K extends keyof ResponseDraft>(key:K,value:ResponseDraft[K]){this.response.update(r=>({...r,[key]:value}));}
- setResponseTime(value:string){this.setResponse('occurred_at',reliefTimeFromPHT(value));}
- recordResponse(){const b=this.bundle();if(!b)return;const payload=structuredClone(this.response());void this.executeCase('response','Respond',payload,key=>this.api.response(b.incident.id,{...key,...payload}));}
- setHandoff(key:keyof ReturnType<typeof this.handoffDraft>,value:string){this.handoffDraft.update(h=>({...h,[key]:value}));}
- requestHandoff(){const b=this.bundle();if(!b)return;const payload=structuredClone(this.handoffDraft());void this.executeCase('handoff','Respond',payload,key=>this.api.handoff(b.incident.id,{...key,...payload}));}
- async loadReceiving(more=false){if(!this.permission('Respond')||this.busy())return;const epoch=this.epoch;this.busy.set(true);try{const r=await this.api.receiving(more?this.receivingCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch){this.receiving.set(more?[...this.receiving(),...r.items]:r.items);this.receivingCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async acknowledge(r:Receiving){if(!this.canWrite('Respond'))return;const payload={expected_version:r.incident_version,handoff_expected_version:r.version,acknowledgement:this.acknowledgement()},client_uuid=this.uuid('ack:'+r.id,payload);await this.command('acknowledge',r.id,client_uuid,()=>this.api.acknowledge(r.id,{...payload,client_uuid}),result=>{this.receiving.set([]);this.receivingCursor.set(null);if(this.bundle()?.incident.id===r.incident_id)this.requiresReload.set(true);this.notice.set('Actual receiving acknowledgement recorded at incident v'+result.incident_version+'. Reload inbox/current case; this is office coordination, not centre admission.');this.error.set('');});}
- runAdmission(command:AdmissionCommand){void this.executeCase(command.kind,command.action,command.payload,command.submit);}
- setAdmissionReview(state:AdmissionReviewState|null){this.admissionReview.set(state);this.admissionAttested.set(false);}
- admissionDenied(error:unknown){this.handle(error);}
- setClosure<K extends keyof ClosureDraft>(key:K,value:ClosureDraft[K]){this.closure.update(c=>({...c,[key]:value}));this.reviewAttested.set(false);this.resetChecks('review-');}
- proposeClosure(){const b=this.bundle();if(!b)return;if(b.incident.evacuees_transported&&!this.closureEligible()){this.error.set('A current complete admission confirmation is required before proposing transported closure.');return;}const payload={closure:structuredClone(this.closure()),public_message:this.publicMessage(),...(b.incident.evacuees_transported?{expected_admission_revision:this.admissionReview()!.revision}:{})};void this.executeCase('closure','Respond',payload,key=>this.api.closure(b.incident.id,{...key,...payload}));}
- review(){const b=this.bundle();if(!b)return;if(b.incident.evacuees_transported&&!this.reviewEligible()){this.error.set('Current MDRRMO review authority and complete admission evidence are required.');return;}if(this.reviewDecision()==='approve'&&(!this.evidenceReady()||!this.reviewAttested())){this.error.set('Open the current original files, or record why evidence is not available, then confirm you checked them.');return;}const payload={decision:this.reviewDecision(),reason:this.reviewReason(),evidence_attested:this.reviewAttested(),evidence_digest:b.evidence_digest,public_message:this.publicMessage(),...(b.incident.evacuees_transported?{expected_admission_revision:this.admissionReview()!.revision,admission_review_attested:this.admissionAttested()}: {})};void this.executeCase('review','Close',payload,key=>this.api.review(b.incident.id,{...key,...payload}));}
- async reload(){this.readPending();if(this.pending()||this.pendingStorageError()){this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');return;}const id=this.bundle()?.incident.id??this.id(),epoch=this.epoch;if(!id||this.busy()||this.writing()||this.uploading())return;this.busy.set(true);try{const b=await this.api.get(id,this.controller?.signal);if(epoch!==this.epoch)return;this.applyCase(b);this.requiresReload.set(false);this.keys.clear();this.error.set('');this.notice.set('Current saved case loaded. Your earlier draft was replaced.');await this.supporting();}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async compare(){const id=this.bundle()?.incident.id??this.id(),epoch=this.epoch;if(!id||this.busy()||this.writing())return;this.busy.set(true);try{const r=await this.api.get(id,this.controller?.signal);if(epoch===this.epoch)this.latest.set(r);}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async adopt(){this.readPending();if(this.pending()||this.pendingStorageError())return;const b=this.latest();if(!b)return;this.applyCase(b);this.requiresReload.set(false);this.keys.clear();this.error.set('');this.notice.set('Latest saved case loaded without saving yours. Your kept input was replaced.');await this.supporting();}
- async resolveRelation(){const b=this.bundle(),epoch=this.epoch;if(!b||this.busy())return;this.busy.set(true);try{const r=await this.api.relation(b.incident.id,this.controller?.signal);if(epoch===this.epoch)this.relation.set(r);}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- metadata(id:string){return this.bundle()?.evidence.find(e=>e.id===id)??this.metadataCache()[id]??null;}
- originalInspected(e:{id:string;sha256:string}){const file=this.bundle()?.evidence.find(f=>f.id===e.id);if(!file||file.sha256!==e.sha256)return;this.inspected.update(ids=>[...new Set([...ids,e.id])]);this.originalFailures.update(ids=>ids.filter(id=>id!==e.id));this.error.set('');}
- originalFailed(error:unknown,id:string){this.inspected.update(ids=>ids.filter(old=>old!==id));this.originalFailures.update(ids=>[...new Set([...ids,id])]);this.reviewAttested.set(false);this.resetChecks('review-');this.handle(error);}
- stageIds(stage:UploadJob['stage']){return stage==='assessment'?this.fields().evidence_ids:stage==='response'?this.response().evidence_ids:this.closure().evidence_ids;}
- setStageIds(stage:UploadJob['stage'],ids:string[]){if(stage==='assessment')this.setFields({...this.fields(),evidence_ids:ids});else if(stage==='response')this.setResponse('evidence_ids',ids);else this.setClosure('evidence_ids',ids);}
- removeEvidence(stage:UploadJob['stage'],id:string){this.setStageIds(stage,this.stageIds(stage).filter(old=>old!==id));}
- async chooseFiles(event:Event,stage:UploadJob['stage']){const files=Array.from((event.target as HTMLInputElement).files??[]);this.uploads.update(rows=>[...rows,...files.map(file=>({id:crypto.randomUUID(),file,stage,state:'pending' as const,message:''}))]);await this.uploadPending();}
- async uploadPending(){const action=this.view==='response'?'Respond':this.view==='closure'?'Respond':'Edit';if(!this.canWrite(action))return;const epoch=this.epoch;this.uploading.set(true);try{for(const job of this.uploads().filter(j=>j.state!=='uploaded')){try{const policy=this.context()!.media.staff,ids=this.stageIds(job.stage);if(job.file.size>policy.per_file_bytes||ids.length>=policy.count||!policy.mimes.includes(job.file.type))throw new Error('This file is not allowed: check the file type, the size limit and the number of files.');const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await job.file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');const duplicate=ids.find(id=>this.metadata(id)?.sha256===hash);if(duplicate){this.uploads.update(rows=>rows.map(j=>j.id===job.id?{...j,state:'uploaded',message:'Exact original already selected; no duplicate upload.'}:j));continue;}const file=await this.api.upload(job.file);if(epoch!==this.epoch)return;if(file.sha256!==hash)throw new Error('The uploaded file did not match the one you selected. It was not attached; try again.');this.metadataCache.update(all=>({...all,[file.id]:file}));this.setStageIds(job.stage,[...this.stageIds(job.stage),file.id]);this.uploads.update(rows=>rows.map(j=>j.id===job.id?{...j,state:'uploaded',message:'Original uploaded; explicit stage save required to attach. Scan '+file.scan_status}:j));}catch(e){if(epoch!==this.epoch)return;if(e instanceof ApiError&&[401,403].includes(e.status)){this.handle(e);return;}this.uploads.update(rows=>rows.map(j=>j.id===job.id?{...j,state:'failed',message:e instanceof ApiError?describeError(e):e instanceof Error?e.message:describeError(e)}:j));}}}finally{if(epoch===this.epoch)this.uploading.set(false);}}
- private applyResource(r:CommandResource,status:CommandResourceBundle|null){this.resource.set(structuredClone(r));this.resourceStatus.set(status);this.resourceFields.set(resourceFields(r));this.readiness.set(r.readiness?Object.fromEntries(Object.keys(readinessDraft()).map(k=>[k,r.readiness![k as keyof CommandReadiness]])) as unknown as CommandReadiness:readinessDraft());this.latestResource.set(null);this.resourceConflict.set(false);this.resetChecks('resource-check-');this.readiness.update(d=>({...d,roster_checked:false,equipment_checked:false,comms_checked:false}));}
- setResource<K extends keyof CommandResourceFields>(key:K,value:CommandResourceFields[K]){this.resourceFields.update(r=>({...r,[key]:value}));this.readiness.update(r=>({...r,roster_checked:false,equipment_checked:false,comms_checked:false}));this.resetChecks('resource-check-');}
- toggleResourceBarangay(id:string,value:boolean){const ids=this.resourceFields().barangay_ids;this.setResource('barangay_ids',value?[...new Set([...ids,id])]:ids.filter(old=>old!==id));}
- setRoster(value:string){this.setResource('member_person_ids',value.split(',').map(id=>id.trim()).filter(Boolean));}
- setReadiness<K extends keyof CommandReadiness>(key:K,value:CommandReadiness[K]){if(!['roster_checked','equipment_checked','comms_checked'].includes(key)){this.resetChecks('resource-check-');this.readiness.update(r=>({...r,roster_checked:false,equipment_checked:false,comms_checked:false}));}this.readiness.update(r=>({...r,[key]:value}));}
- setReadinessTime(key:'checked_at'|'expires_at',value:string){this.setReadiness(key,reliefTimeFromPHT(value));}
- async resolvePerson(id:string,office_id=this.resourceFields().office_id){const epoch=this.epoch;if(!id||!office_id)return;try{const p=await this.api.person(id,office_id,this.controller?.signal);if(epoch===this.epoch)this.people.update(all=>({...all,[office_id+'|'+p.person_id]:p.name}));}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);else this.error.set('Person not found in the selected office: '+describeError(e));}}}
- personName(id:string,office=this.resourceFields().office_id){return this.people()[office+'|'+id]||'Not resolved in this office';}
- async useActingLead(){const id=this.context()?.person_id;if(id){this.setResource('lead_person_id',id);if(this.resourceFields().kind==='team')this.setResource('member_person_ids',[...new Set([...this.resourceFields().member_person_ids,id])]);await this.resolvePerson(id);}}
- async saveResource(check=false){if(!this.canWrite(check?'Verify':'Edit',true))return;const r=this.resource(),data=structuredClone(this.resourceFields()),readiness=structuredClone(this.readiness());if(this.id()&&!r){this.error.set('Resource unavailable; return to the registry. No replacement resource is created.');return;}if(check&&!r)return;if(check&&JSON.stringify(resourceFields(r!))!==JSON.stringify(data)){this.error.set('Save and reload changed resource fields before checking readiness separately.');return;}if(!check&&[data.lead_person_id,...data.member_person_ids].some(id=>!this.people()[data.office_id+'|'+id])){this.error.set('Find each lead and roster person in this office before saving.');return;}const payload=check?{expected_version:r!.version,readiness}:r?{expected_version:r.version,data}:data,kind=check?'readiness':r?'resource-edit':'resource-create',client_uuid=this.uuid(kind,payload);await this.command(kind,r?.id??null,client_uuid,()=>check?this.api.readiness(r!.id,{client_uuid,expected_version:r!.version,readiness}):r?this.api.editResource(r.id,{client_uuid,expected_version:r.version,data}):this.api.createResource({...data,client_uuid}),async saved=>{this.applyResource(saved,null);this.resourceRequiresReload.set(true);this.notice.set('Returned resource command snapshot v'+saved.version+'. Reload the resource before editing it, checking readiness or relying on its availability; repeating an action can show an earlier result.');this.error.set('');await this.loadResourceHistory();},()=>this.resourceConflict.set(true));}
- async reloadResource(compare=false){this.readPending();if(!compare&&(this.pending()||this.pendingStorageError())){this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');return;}const id=this.resource()?.id??this.id(),epoch=this.epoch;if(!id||this.busy()||this.writing())return;this.busy.set(true);try{const r=await this.api.getResource(id,this.controller?.signal);if(epoch!==this.epoch)return;if(compare)this.latestResource.set(r);else{this.applyResource(r.resource,r);this.resourceRequiresReload.set(false);this.keys.clear();this.error.set('');await this.loadResourceHistory();}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async adoptResource(){this.readPending();if(this.pending()||this.pendingStorageError())return;const r=this.latestResource();if(r){this.applyResource(r.resource,r);this.resourceRequiresReload.set(false);this.keys.clear();this.error.set('');await this.loadResourceHistory();}}
- async loadResourceHistory(more=false){const id=this.resource()?.id,epoch=this.epoch;if(!id)return;try{const r=await this.api.resourceHistory(id,more?this.resourceHistoryCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch){this.resourceHistory.set(more?[...this.resourceHistory(),...r.items]:r.items);this.resourceHistoryCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403].includes(e.status))this.handle(e);else this.supportingError.set('Resource history unavailable: '+describeError(e));}}}
+const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review', 'chat'];
+type ResponseDraft = Omit<Parameters<CommandApi['response']>[1], keyof CommandKey>;
+type ClosureDraft = Omit<CommandClosure, 'response_revision' | 'proposed_by_user_id' | 'proposed_at'>;
+type ResourceHistory = Awaited<ReturnType<CommandApi['resourceHistory']>>['items'][number];
+type Receiving = Awaited<ReturnType<CommandApi['receiving']>>['items'][number];
+interface UploadJob {
+  id: string;
+  file: File;
+  stage: 'assessment' | 'response' | 'closure';
+  state: 'pending' | 'uploaded' | 'failed';
+  message: string;
 }
-
-
-
-
-
-
-
+/** The four triage review boxes, with the label each shows and errors use (Final-QA L-3). */
+export const TRIAGE_CHECKS = [
+  ['location_reviewed', 'Location reviewed'],
+  ['source_checked', 'Source checked'],
+  ['needs_reviewed', 'Needs reviewed'],
+  ['duplicates_checked', 'Duplicates checked'],
+] as const;
+/** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
+const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
+  validate: {
+    '/triage/decision': 'Triage decision',
+    '/triage/severity': 'Reviewed severity',
+    '/triage/source': 'Triage source',
+    '/triage/notes': 'Private triage notes',
+    '/triage/duplicate_of': 'Duplicate of incident',
+    '/triage/requirements': 'Required capability',
+    '/triage/requirements/*/capability': 'Required capability {n}',
+    '/triage/requirements/*/quantity': 'Required quantity {n}',
+    '/triage/requirements/*/unit': 'Required unit {n}',
+    '/triage/location_reviewed': 'Location reviewed',
+    '/triage/source_checked': 'Source checked',
+    '/triage/needs_reviewed': 'Needs reviewed',
+    '/triage/duplicates_checked': 'Duplicates checked',
+  },
+  dispatch: {
+    '/lead_person_id': 'Assignment lead from the roster',
+    '/instructions': 'Dispatch instructions',
+    '/proposed_destination': 'Proposed destination (unconfirmed)',
+    '/reason': 'Unstarted dispatch cancellation reason',
+  },
+  response: {
+    '/action': 'Response action',
+    '/occurred_at': 'Response occurred (PHT)',
+    '/people': 'Response people (blank unknown)',
+    '/notes': 'Private response evidence / notes',
+    '/public_message': 'Citizen-safe response message (optional)',
+    '/destination_office_id': 'Receiving destination office',
+    '/receiver_person_id': 'Registered receiver person ID',
+    '/summary': 'Private handoff summary',
+    '/reference': 'Receiving coordination reference',
+    '/acknowledgement': 'Receiving acknowledgement evidence',
+  },
+  closure: {
+    '/closure/outcome': 'Proposed outcome',
+    '/closure/summary': 'Private closure summary',
+    '/closure/people': 'Assisted people (explicit zero permitted)',
+    '/closure/exception': 'Justified evidence exception (if applicable)',
+    '/closure/no_handoff_reason': 'Why no receiving coordination applies',
+    '/closure/followup_owner_person_id': 'Follow-up owner',
+    '/closure/followup': 'Accountable follow-up action',
+    '/public_message': 'Citizen-safe proposed update',
+  },
+  'closure-review': {
+    '/decision': 'Closure review decision',
+    '/reason': 'Private closure review reason',
+    '/public_message': 'Citizen-safe review message',
+  },
+};
+const responseDraft = (): ResponseDraft => ({
+  action: 'update',
+  occurred_at: '',
+  notes: '',
+  people: null,
+  evidence_ids: [],
+  public_message: '',
+});
+const closureDraft = (): ClosureDraft => ({
+  outcome: 'resolved',
+  summary: '',
+  people: null,
+  evidence_ids: [],
+  exception: '',
+  handoff_required: false,
+  no_handoff_reason: '',
+  followup_owner_person_id: null,
+  followup: '',
+});
+const resourceDraft = (): CommandResourceFields => ({
+  name: '',
+  kind: 'team',
+  office_id: '',
+  barangay_ids: [],
+  lead_person_id: '',
+  member_person_ids: [],
+  quantity: 1,
+  capabilities: [],
+  notes: '',
+});
+/** Rows per queue page (CommandApi.list asks for 25). */
+const QUEUE_PAGE = 25;
+const readinessDraft = (): CommandReadiness => ({
+  state: 'unavailable',
+  source: '',
+  checked_at: '',
+  expires_at: '',
+  roster_checked: false,
+  equipment_checked: false,
+  comms_checked: false,
+});
+const resourceFields = (r: CommandResource): CommandResourceFields => ({
+  name: r.name,
+  kind: r.kind,
+  office_id: r.office_id,
+  barangay_ids: [...r.barangay_ids],
+  lead_person_id: r.lead_person_id,
+  member_person_ids: [...r.member_person_ids],
+  quantity: r.quantity,
+  capabilities: structuredClone(r.capabilities),
+  notes: r.notes,
+});
+@Component({
+  selector: 'app-live-command',
+  imports: [
+    FormsModule,
+    RouterLink,
+    PageParts,
+    CommandFieldsSummary,
+    CommandClosureSummary,
+    CommandFieldsEditor,
+    CommandOriginal,
+    CommandAdmissionPanel,
+    CommandOverviewPanel,
+    LiveUpdates,
+    OfficeAssignmentHint,
+    PageFrame,
+    BoardTabs,
+    Icon,
+    RequestChat,
+  ],
+  templateUrl: './command-live.html',
+  styleUrls: ['../vulnerability.css', '../command.css', './command-live.css'],
+  styles: [BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES],
+})
+export class LiveCommandPage {
+  /** QA9-02: server keys in plain words. */
+  readonly w = plainKey;
+  readonly when = manilaDateTime;
+  /** Says "differs" only when the reported urgency and staff triage really differ, in plain words (audit 12 Nov). */
+  triageNote(i: { intake: { reported_urgency: string }; triage?: { severity?: string | null } | null; receiving_status: string }) {
+    const r = i.intake.reported_urgency,
+      t = i.triage?.severity;
+    const a = !t
+      ? `Reported urgency ${this.w(r)}; staff triage not reviewed yet.`
+      : t.toLowerCase() === r.toLowerCase()
+        ? `Reported urgency and staff triage agree: ${this.w(t)}.`
+        : `Reported urgency ${this.w(r)} differs from staff triage ${this.w(t)}.`;
+    return `${a} Office coordination: ${this.w(i.receiving_status)}.`;
+  }
+  readonly api = inject(CommandApi);
+  readonly access = inject(AccessService);
+  private route = inject(ActivatedRoute);
+  readonly view = this.route.snapshot.data['view'] as string;
+  readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
+  readonly context = signal<CommandContext | null>(null);
+  readonly events = signal<{ id: string; version: number; name: string; started_on: string }[]>([]);
+  readonly eventCursor = signal<string | null>(null);
+  readonly eventId = signal<string | null>(null);
+  readonly officeId = signal('');
+  readonly barangayId = signal('');
+  readonly reporter = signal('');
+  readonly intakeSource = signal<'hotline' | 'walk_in' | 'responder' | 'barangay' | 'other'>('other');
+  readonly cases = signal<CommandCase[]>([]);
+  readonly caseCursor = signal<string | null>(null);
+  readonly phase = signal<CommandPhase | ''>('');
+  readonly search = signal('');
+  readonly overview = signal<CommandOverview | null>(null);
+  readonly bundle = signal<CommandBundle | null>(null);
+  readonly fields = signal(emptyCommandFields());
+  readonly editReason = signal('');
+  readonly triage = signal(emptyCommandTriage());
+  readonly history = signal<CommandHistory[]>([]);
+  readonly historyCursor = signal<string | null>(null);
+  readonly assignments = signal<CommandAssignment[]>([]);
+  readonly assignmentCursor = signal<string | null>(null);
+  readonly resources = signal<CommandResourceBundle[]>([]);
+  readonly resourceCursor = signal<string | null>(null);
+  readonly selectedResources = signal<{ resource_id: string; expected_version: number; quantity: number }[]>([]);
+  readonly dispatchLead = signal('');
+  readonly dispatchInstructions = signal('');
+  readonly destination = signal('');
+  readonly suitability = signal(false);
+  readonly cancelReason = signal('');
+  readonly response = signal(responseDraft());
+  readonly handoff = signal<Awaited<ReturnType<CommandApi['getHandoff']>> | null>(null);
+  readonly handoffDraft = signal({ destination_office_id: '', receiver_person_id: '', summary: '', reference: '' });
+  readonly receiving = signal<Receiving[]>([]);
+  readonly receivingCursor = signal<string | null>(null);
+  readonly acknowledgement = signal('');
+  readonly closure = signal(closureDraft());
+  readonly publicMessage = signal('');
+  readonly reviewDecision = signal<'approve' | 'return' | 'reopen'>('return');
+  readonly reviewReason = signal('');
+  readonly reviewAttested = signal(false);
+  readonly inspected = signal<string[]>([]);
+  readonly originalFailures = signal<string[]>([]);
+  readonly metadataCache = signal<Record<string, CommandEvidence | CommandUploaded>>({});
+  readonly uploads = signal<UploadJob[]>([]);
+  readonly resource = signal<CommandResource | null>(null);
+  readonly resourceStatus = signal<CommandResourceBundle | null>(null);
+  readonly resourceFields = signal(resourceDraft());
+  readonly readiness = signal(readinessDraft());
+  readonly resourceHistory = signal<ResourceHistory[]>([]);
+  readonly resourceHistoryCursor = signal<string | null>(null);
+  readonly people = signal<Record<string, string>>({});
+  readonly latest = signal<CommandBundle | null>(null);
+  readonly latestResource = signal<CommandResourceBundle | null>(null);
+  readonly relation = signal<Awaited<ReturnType<CommandApi['relation']>> | null>(null);
+  readonly busy = signal(true);
+  readonly writing = signal(false);
+  readonly uploading = signal(false);
+  readonly conflict = signal(false);
+  readonly requiresReload = signal(false);
+  readonly resourceConflict = signal(false);
+  readonly resourceRequiresReload = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly supportingError = signal('');
+  private epoch = 0;
+  private listSequence = 0;
+  private resourceSequence = 0;
+  private controller: AbortController | null = null;
+  private keys = new Map<string, { payload: string; uuid: string }>();
+  private models = viewChildren(NgModel);
+  /** FE-06 board: the Sakuna tab, the group's chips (the shell hides its own row on a board) and the chip this view is under. */
+  readonly tab = tabByKey('sakuna')!;
+  readonly caseView = CASE_VIEWS.includes(this.view);
+  readonly chips = computed(() => groupChips('incident-reports', this.access.current()));
+  readonly chipPath = this.caseView
+    ? '/sakuna/incident-reports'
+    : this.view === 'queue'
+      ? CR + '/queue'
+      : ['resources', 'resource-edit'].includes(this.view)
+        ? CR + '/resources'
+        : this.view === 'intake'
+          ? CR + '/intake'
+          : CR;
+  caseTabs(id: string): BoardTab[] {
+    return CASE_VIEWS.filter((v) => v !== 'chat' || canReadIncidentChat(this.access.current())).map((v) => ({
+      label: this.titles[v],
+      link: CR + '/' + v + '/' + id,
+      value: v,
+    }));
+  }
+  /** Banner figures: the overview's totals on the overview and the queue, the case's phase and urgency on its screens. */
+  readonly figures = computed<BannerFigure[]>(() => {
+    const b = this.bundle();
+    if (this.caseView && b)
+      return [
+        { label: 'Phase', value: this.w(b.incident.phase) },
+        { label: 'Reported urgency', value: this.w(b.incident.intake.reported_urgency) },
+        {
+          label: 'Staff triage',
+          value: this.w(b.incident.triage?.severity) || 'Not reviewed',
+          tone: b.incident.triage ? 'info' : 'warning',
+        },
+      ];
+    const o = this.overview();
+    if (!o || !['command', 'queue'].includes(this.view)) return [];
+    const current = o.command_counts_complete === true && Number.isSafeInteger(o.active_incidents);
+    return [
+      { label: 'Active incidents', value: current ? String(o.active_incidents) : 'Unavailable' },
+      { label: 'Received', value: String(o.phases?.['received'] ?? 0), tone: 'warning' },
+      { label: 'Responding', value: String(o.phases?.['responding'] ?? 0), tone: 'info' },
+      { label: 'Closure review', value: String(o.phases?.['closure_review'] ?? 0) },
+    ];
+  });
+  readonly casePhases = CASE_PHASES;
+  readonly at = phaseAt;
+  readonly sevTone = severityTone;
+  bar(phase: string) {
+    return phaseBar(phaseAt(phase));
+  }
+  phaseTone(phase: string) {
+    return statusTone({ kind: 'command', phase, legacy_status: null });
+  }
+  /** The queue's selected row (the first until one is picked); a row that left the list falls back to the first. */
+  readonly pickedId = signal('');
+  readonly picked = computed(() => this.filteredCases().find((c) => c.id === this.pickedId()) ?? this.filteredCases()[0] ?? null);
+  readonly pickedResourceId = signal('');
+  readonly pickedResource = computed(
+    () => this.resources().find((r) => r.resource.id === this.pickedResourceId()) ?? this.resources()[0] ?? null,
+  );
+  /** The queue panel's next step: the case's own screen for its phase, when the person holds that step's action. */
+  nextStep(c: CommandCase): string | null {
+    const p = c.phase;
+    if (p === 'received' && this.permission('Verify')) return 'validate';
+    if (p === 'validated' && this.permission('Dispatch')) return 'dispatch';
+    if ((p === 'dispatched' || p === 'responding') && this.permission('Respond')) return 'response';
+    if (p === 'closure_review' && this.permission('Close')) return 'closure-review';
+    return null;
+  }
+  /** A phase chip's count from the overview's totals; none while an event narrows the list or before the totals arrive. */
+  phaseCount(p: string): number | null {
+    const o = this.overview();
+    if (!o?.phases || this.eventId()) return null;
+    return p ? (o.phases[p] ?? 0) : Object.values(o.phases).reduce((a, n) => a + (n || 0), 0);
+  }
+  setPhase(p: CommandPhase | '') {
+    this.phase.set(p);
+    this.caseCursor.set(null);
+    void this.loadCases();
+  }
+  /** The queue's phase chips and banner use the overview's totals; a failed read only leaves the counts out. */
+  private async phaseTotals() {
+    const epoch = this.epoch;
+    try {
+      const o = await this.api.overview(this.controller?.signal);
+      if (epoch === this.epoch && o && typeof o === 'object' && o.phases && typeof o.phases === 'object') this.overview.set(o);
+    } catch {
+      /* the queue itself is unaffected */
+    }
+  }
+  readonly admissionReview = signal<AdmissionReviewState | null>(null);
+  readonly admissionAttested = signal(false);
+  readonly pending = signal<CommandPendingReference | null>(null);
+  readonly pendingStorageError = signal(false);
+  readonly retryAvailable = signal(false);
+  private config = inject(API_CONFIG);
+  private retryTask: (() => Promise<void>) | null = null;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  readonly triageChecks = TRIAGE_CHECKS;
+  private pendingKey() {
+    return commandPendingKey(
+      this.config.baseUrl ?? 'local',
+      this.access.signedIn?.()?.id || this.access.current().id,
+      this.access.current().id,
+    );
+  }
+  private readPending() {
+    try {
+      this.pending.set(readCommandPending(this.pendingKey()));
+      this.pendingStorageError.set(false);
+    } catch {
+      this.pending.set(null);
+      this.pendingStorageError.set(true);
+    }
+  }
+  private dropPending(client_uuid: string) {
+    if (readCommandPending(this.pendingKey())?.client_uuid !== client_uuid) throw new Error('Pending reference changed');
+    localStorage.removeItem(this.pendingKey());
+    this.pending.set(null);
+    this.retryTask = null;
+    this.retryAvailable.set(false);
+  }
+  /** One frozen command; retries deliberately use the exact submitted body and key. */
+  private async command<T>(
+    action: string,
+    target: string | null,
+    client_uuid: string,
+    task: () => Promise<T>,
+    apply: (result: T) => void | Promise<void>,
+    conflict?: () => void,
+  ) {
+    this.readPending();
+    if (this.pending() || this.pendingStorageError()) {
+      this.error.set('An earlier command needs recovery. No replacement command was sent.');
+      return;
+    }
+    const reference: CommandPendingReference = { action, target, client_uuid, started_at: new Date().toISOString() },
+      storageKey = this.pendingKey(),
+      epoch = this.epoch;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(reference));
+      if (readCommandPending(storageKey)?.client_uuid !== client_uuid) throw new Error('Reference not retained');
+    } catch {
+      this.pendingStorageError.set(true);
+      this.error.set('Cannot retain a safe command reference. No command was sent; keep this input and restore browser storage.');
+      return;
+    }
+    this.pending.set(reference);
+    let uncertain = false;
+    const run = async () => {
+      if (epoch !== this.epoch || storageKey !== this.pendingKey() || this.writing() || this.busy()) return;
+      try {
+        if (readCommandPending(storageKey)?.client_uuid !== client_uuid) throw new Error('Pending reference changed');
+      } catch {
+        this.pendingStorageError.set(true);
+        this.retryTask = null;
+        this.retryAvailable.set(false);
+        return;
+      }
+      this.writing.set(true);
+      this.retryAvailable.set(false);
+      this.error.set('');
+      let result: T;
+      try {
+        result = await task();
+        const value = result as unknown as {
+          incident?: { id?: string; version?: number };
+          id?: string;
+          version?: number;
+          incident_version?: number;
+        };
+        const valid =
+          action === 'acknowledge'
+            ? Number.isInteger(value?.incident_version)
+            : ['resource-create', 'resource-edit', 'readiness'].includes(action)
+              ? typeof value?.id === 'string' && Number.isInteger(value.version)
+              : typeof value?.incident?.id === 'string' && Number.isInteger(value.incident.version);
+        if (!valid) throw new Error('Command result unavailable');
+      } catch (e) {
+        if (epoch !== this.epoch) return;
+        // Only a first, definite validation/version rejection releases this reference.
+        // After an unknown outcome, a later error cannot establish non-commit.
+        const rejected = e instanceof ApiError && [400, 409, 413, 415, 422, 429].includes(e.status);
+        if (!uncertain && rejected) {
+          try {
+            this.dropPending(client_uuid);
+          } catch {
+            this.pendingStorageError.set(true);
+          }
+          this.handle(e);
+          if (e instanceof ApiError && e.status === 409) conflict?.();
+        } else {
+          uncertain = true;
+          this.retryTask = run;
+          this.retryAvailable.set(true);
+          this.handle(e);
+        }
+        this.reveal();
+        if (epoch === this.epoch) this.writing.set(false);
+        return;
+      }
+      if (epoch !== this.epoch) return;
+      try {
+        this.dropPending(client_uuid);
+      } catch {
+        this.pendingStorageError.set(true);
+        this.retryTask = null;
+        this.retryAvailable.set(false);
+        this.error.set(
+          'The action was saved, but this page could not clear its pending reference. Further actions stay blocked; reload the page.',
+        );
+      }
+      try {
+        await apply(result);
+      } catch (e) {
+        this.handle(e);
+      } finally {
+        if (epoch === this.epoch) this.writing.set(false);
+      }
+    };
+    this.retryTask = run;
+    await run();
+  }
+  async retryPending() {
+    if (!this.retryAvailable() || !this.retryTask || this.busy() || this.writing() || !this.canView()) return;
+    await this.retryTask();
+  }
+  readonly actor = computed(() =>
+    JSON.stringify([
+      this.access.signedIn?.()?.id,
+      this.access.current().id,
+      this.access.current().scope,
+      this.access.current().superAdmin,
+      this.access.current().tabs,
+    ]),
+  );
+  readonly canView = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'command-and-response') &&
+      can(this.access.current(), 'sakuna', 'Command & response', 'View'),
+  );
+  readonly filteredCases = computed(() =>
+    this.cases().filter((c) => `${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase())),
+  );
+  readonly time = formatPHT;
+  /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
+  readonly typeLabel = typeLabel;
+  /** Sakuna v2 (contract v1.1): a resident reporter's name and mobile, read only on request and refused while the LGU decides (Q-17). */
+  readonly reporterContact = signal<{ id: string; name: string; mobile: string | null } | null>(null);
+  readonly reporterNote = signal('');
+  readonly reporterBusy = signal(false);
+  /** Sakuna step 6: the disaster chosen in the report's Disaster section (kept apart from the queue and edit choice), and the note after saving it. */
+  readonly linkTo = signal<string | null>(null);
+  readonly disasterNote = signal('');
+  /** A disaster's name from the loaded list; one not in the list is still said to be linked, never shown by its id. */
+  disasterName(id: string | null) {
+    if (!id) return 'Not linked to a disaster';
+    return this.events().find((e) => e.id === id)?.name ?? 'Linked to a disaster not in your list';
+  }
+  knownDisaster(id: string | null) {
+    return !!id && this.events().some((e) => e.id === id);
+  }
+  canRespondCase() {
+    return can(this.access.current(), 'sakuna', 'Command & response', 'Respond');
+  }
+  async loadReporter(id: string) {
+    this.reporterBusy.set(true);
+    this.reporterNote.set('');
+    this.reporterContact.set(null);
+    try {
+      const r = await this.api.reporter(id);
+      this.reporterContact.set({ id, name: r.name, mobile: r.mobile });
+    } catch (e) {
+      this.reporterNote.set(
+        e instanceof ApiError && e.code === 'POLICY_PENDING'
+          ? 'Reporter contact is not available. The LGU has not yet decided who may see it.'
+          : e instanceof ApiError && e.code === 'NO_RESIDENT_REPORTER'
+            ? 'This report has no resident account to contact.'
+            : describeError(e),
+      );
+    } finally {
+      this.reporterBusy.set(false);
+    }
+  }
+  intakeSourceLabel(s: string) {
+    const staff: Record<string, string> = {
+      hotline: 'Staff · hotline',
+      walk_in: 'Staff · walk-in',
+      responder: 'Staff · responder',
+      barangay: 'Staff · barangay',
+      other: 'Staff · other',
+    };
+    return s === 'citizen' ? 'Resident (app)' : s.startsWith('legacy') ? 'Older app report, adopted' : (staff[s] ?? s);
+  }
+  locationModeLabel(m: string) {
+    return (
+      (
+        {
+          manual: 'manually reported, unconfirmed',
+          device_approximate: 'approximate device location, as reported',
+          denied: 'device location refused',
+          unavailable: 'device location unavailable',
+        } as Record<string, string>
+      )[m] ?? m
+    );
+  }
+  readonly localTime = reliefLocalTime;
+  readonly json = (v: unknown) => JSON.stringify(v, null, 2);
+  readonly phases: CommandPhase[] = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed', 'legacy_closed'];
+  readonly capabilities: CommandNeed['capability'][] = [
+    'rescue',
+    'medical',
+    'transport',
+    'fire',
+    'assessment',
+    'communications',
+    'general',
+  ];
+  readonly views = [
+    ['command', 'Command overview'],
+    ['queue', 'Incident queue'],
+    ['intake', 'Staff intake'],
+    ['resources', 'Response resources'],
+    ['resource-edit', 'New resource'],
+  ];
+  readonly titles: Record<string, string> = {
+    command: 'Command overview',
+    queue: 'Incident & SOS queue',
+    intake: 'Receive incident / SOS',
+    incident: 'Incident details',
+    validate: 'Validate incident evidence',
+    dispatch: 'Assign response resources',
+    resources: 'Response teams & assets',
+    'resource-edit': 'Resource roster & readiness',
+    response: 'Response timeline & handoff',
+    closure: 'Propose incident closure',
+    'closure-review': 'Independent closure review',
+    chat: 'Chat',
+  };
+  readonly relevantOriginals = computed(() => {
+    const b = this.bundle();
+    if (!b) return [];
+    const ids = b.incident.closure?.evidence_ids.length ? b.incident.closure.evidence_ids : b.incident.response_evidence_ids;
+    return b.evidence.filter((e) => ids.includes(e.id));
+  });
+  readonly evidenceReady = computed(() => {
+    const b = this.bundle();
+    if (!b) return false;
+    if (b.incident.closure?.exception.trim()) return true;
+    return (
+      this.relevantOriginals().length > 0 &&
+      this.relevantOriginals().every(
+        (e) => e.available && e.representation === 'original' && this.inspected().includes(e.id) && !this.originalFailures().includes(e.id),
+      )
+    );
+  });
+  // P1-PRE-05 (IG-40): the queue and the overview re-read themselves quietly (interval and backoff in AUTO_REFRESH).
+  // Nothing is cleared first, filters, search and drafts stay, and new incidents are marked until Mark as seen.
+  /** Queue case ids the person has looked at (the loaded list and the rest of the queue then, or Mark as seen). */
+  private seenCases = new Set<string>();
+  /** Cases that arrived since the person looked, oldest first. Past the loaded pages they get their own block. */
+  readonly arrivals = signal<CommandCase[]>([]);
+  readonly arrivalIds = computed(() => new Set(this.arrivals().map((c) => c.id)));
+  readonly arrivalsBeyond = computed(() => {
+    const loaded = new Set(this.cases().map((c) => c.id));
+    return this.arrivals().filter((c) => !loaded.has(c.id));
+  });
+  /** Overview phase counts when the person looked; a rise in their sum is new incidents (cases are never deleted). */
+  readonly seenPhases = signal<Record<string, number> | null>(null);
+  readonly newOnOverview = computed(() => {
+    const o = this.overview(),
+      s = this.seenPhases();
+    if (!o || !s) return 0;
+    const sum = (p: Record<string, number>) => Object.values(p).reduce((a, n) => a + (n || 0), 0);
+    return Math.max(0, sum(o.phases) - sum(s));
+  });
+  readonly freshText = computed(() => {
+    const n = this.view === 'queue' ? this.arrivals().length : this.view === 'command' ? this.newOnOverview() : 0;
+    return n ? (n === 1 ? '1 new incident since you looked' : n + ' new incidents since you looked') : '';
+  });
+  readonly liveCheckedAt = signal<string | null>(null);
+  readonly liveFailing = signal(false);
+  /** The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. */
+  private tail: { cursor: string | undefined } | null = null;
+  /** The queue is longer than AUTO_REFRESH.maxPages pages, so it is not watched. */
+  readonly tailTooLong = signal(false);
+  /** Rows in the queue (current filters) at the last complete read; null while unknown. */
+  private queueSize: number | null = null;
+  /** Refresh cycles since the last full re-read of a longer queue. */
+  private queueCycle = 0;
+  /** The queue read in flight (the look's baseline or a refresh); only one runs at a time. */
+  private queueRead: object | null = null;
+  private readonly refresher = new AutoRefresh(() => this.poll());
+  markSeen() {
+    for (const c of this.arrivals()) this.seenCases.add(c.id);
+    this.arrivals.set([]);
+    const o = this.overview();
+    if (o) this.seenPhases.set({ ...o.phases });
+  }
+  /** One quiet re-read for the view on screen; skipped while the page is loading or sending a command, or just read. */
+  async poll(): Promise<boolean> {
+    if (!this.canView() || this.busy() || this.writing() || this.uploading() || !this.context()) return true;
+    const last = this.liveCheckedAt();
+    if (last && Date.now() - Date.parse(last) < AUTO_REFRESH.minGapMs) return true;
+    if (this.view === 'command') return this.pollOverview();
+    if (this.view === 'queue') return this.pollQueue();
+    return true;
+  }
+  private liveOk() {
+    this.liveFailing.set(false);
+    this.liveCheckedAt.set(new Date().toISOString());
+    return true;
+  }
+  /** Lost access clears the page as any read does; other failures keep what is shown and back off. */
+  private liveFailed(e: unknown, epoch: number) {
+    if (epoch !== this.epoch || (e as Error)?.name === 'AbortError') return true;
+    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+      this.handle(e);
+      return true;
+    }
+    this.liveFailing.set(true);
+    return false;
+  }
+  private async pollOverview() {
+    const epoch = this.epoch;
+    try {
+      const o = await this.api.overview(this.controller?.signal);
+      if (epoch !== this.epoch || this.busy()) return true;
+      this.overview.set(o);
+      return this.liveOk();
+    } catch (e) {
+      return this.liveFailed(e, epoch);
+    }
+  }
+  /** Reads the queue (current filters) from `cursor` to its end, at most AUTO_REFRESH.maxPages pages; null when overtaken. */
+  private async walk(
+    cursor: string | undefined,
+    live: () => boolean,
+  ): Promise<{ rows: CommandCase[]; last: string | undefined; complete: boolean } | null> {
+    const rows: CommandCase[] = [];
+    let at = cursor;
+    for (let page = 0; page < AUTO_REFRESH.maxPages; page++) {
+      const r = await this.api.list(
+        { phase: this.phase() || undefined, event_id: this.eventId() || undefined, cursor: at },
+        this.controller?.signal,
+      );
+      if (!live()) return null;
+      rows.push(...r.items);
+      if (!r.next_cursor) return { rows, last: at, complete: true };
+      at = r.next_cursor;
+    }
+    return { rows, last: at, complete: false };
+  }
+  /** After a look that did not reach the end: the rest of the queue then is not new; find where it ends. Supersedes any refresh in flight. */
+  private async baseline() {
+    const epoch = this.epoch,
+      seq = this.listSequence,
+      from = this.caseCursor();
+    if (!from) return;
+    const token = {};
+    this.queueRead = token;
+    try {
+      const w = await this.walk(from, () => epoch === this.epoch && seq === this.listSequence);
+      if (!w) return;
+      for (const c of w.rows) this.seenCases.add(c.id);
+      this.tail = w.complete ? { cursor: w.last } : null;
+      this.tailTooLong.set(!w.complete);
+      this.queueSize = w.complete ? this.cases().length + w.rows.length : null;
+    } catch (e) {
+      if (epoch === this.epoch && e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+    } finally {
+      if (this.queueRead === token) this.queueRead = null;
+    }
+  }
+  /**
+   * The queue is oldest first by when a case was received, so a brand-new incident comes at its end, but a case that
+   * moves back into a filtered phase (returned for information, edited, dispatch cancelled, reopened) keeps its place
+   * mid-list. So a short queue (AUTO_REFRESH.fullReadPages pages) is re-read whole every cycle; a longer one has its
+   * last page read every cycle and is re-read whole every AUTO_REFRESH.fullReadEvery cycles. One read at a time.
+   */
+  private async pollQueue() {
+    if (this.queueRead || this.tailTooLong()) return true;
+    const token = {};
+    this.queueRead = token;
+    const epoch = this.epoch,
+      seq = this.listSequence,
+      live = () => epoch === this.epoch && seq === this.listSequence && !this.busy();
+    try {
+      const small = this.queueSize !== null && this.queueSize <= AUTO_REFRESH.fullReadPages * QUEUE_PAGE;
+      this.queueCycle++;
+      if (!this.tail || small || this.queueCycle >= AUTO_REFRESH.fullReadEvery) {
+        const w = await this.walk(undefined, live);
+        if (!w) return true;
+        this.queueCycle = 0;
+        if (!w.complete) {
+          this.tail = null;
+          this.queueSize = null;
+          this.tailTooLong.set(true);
+          return this.liveOk();
+        }
+        this.tail = { cursor: w.last };
+        this.queueSize = w.rows.length;
+        this.applyFullRead(w.rows);
+      } else {
+        const w = await this.walk(this.tail.cursor, live);
+        if (!w) return true;
+        this.tail = w.complete ? { cursor: w.last } : null;
+        this.applyTailRead(w.rows);
+      }
+      return this.liveOk();
+    } catch (e) {
+      return this.liveFailed(e, epoch);
+    } finally {
+      if (this.queueRead === token) this.queueRead = null;
+    }
+  }
+  /**
+   * The whole queue, freshly read. A case that left the list and is in it again counts as new. The loaded part keeps
+   * the server's order and current rows (phase changes show; cases that left the filter go), up to the last loaded case
+   * still in the list, or all of it when the list was loaded to the end; new cases past that show in their own block.
+   */
+  private applyFullRead(rows: CommandCase[]) {
+    const present = new Set(rows.map((c) => c.id));
+    for (const id of [...this.seenCases]) if (!present.has(id)) this.seenCases.delete(id);
+    this.arrivals.set(rows.filter((c) => !this.seenCases.has(c.id)));
+    if (!this.caseCursor()) {
+      this.cases.set(rows);
+      return;
+    }
+    const loaded = new Set(this.cases().map((c) => c.id));
+    let end = -1;
+    rows.forEach((c, i) => {
+      if (loaded.has(c.id)) end = i;
+    });
+    this.cases.set(rows.slice(0, end + 1));
+  }
+  /** The last page(s) only: rows on screen are updated in place; new ones join the list when it is loaded to the end. */
+  private applyTailRead(rows: CommandCase[]) {
+    const byId = new Map(rows.map((c) => [c.id, c])),
+      known = this.arrivalIds(),
+      fresh = rows.filter((c) => !this.seenCases.has(c.id) && !known.has(c.id));
+    const toEnd = !this.caseCursor();
+    this.cases.update((list) => {
+      const ids = new Set(list.map((c) => c.id)),
+        next = list.map((c) => byId.get(c.id) ?? c);
+      if (toEnd) for (const c of rows) if (!ids.has(c.id)) next.push(c);
+      return next;
+    });
+    this.arrivals.update((a) => [...a.map((c) => byId.get(c.id) ?? c), ...fresh]);
+    if (toEnd && this.queueSize !== null) this.queueSize = this.cases().length;
+  }
+  constructor() {
+    effect(() => {
+      this.actor();
+      this.id();
+      untracked(() => {
+        this.clear();
+        if (this.canView()) void this.load();
+        else this.busy.set(false);
+      });
+    });
+    if (this.view === 'queue' || this.view === 'command') {
+      const focus = () => this.refresher.nudge();
+      window.addEventListener('focus', focus);
+      this.refresher.start();
+      inject(DestroyRef).onDestroy(() => {
+        this.refresher.stop();
+        window.removeEventListener('focus', focus);
+      });
+    }
+    inject(DestroyRef).onDestroy(() => {
+      this.retryTask = null;
+      this.retryAvailable.set(false);
+      this.epoch++;
+      this.controller?.abort();
+    });
+  }
+  permission(action: string) {
+    return this.canView() && can(this.access.current(), 'sakuna', 'Command & response', action);
+  }
+  casePhase(...phases: CommandPhase[]) {
+    return !!this.bundle() && phases.includes(this.bundle()!.incident.phase);
+  }
+  editEligible() {
+    return this.bundle() ? this.casePhase('received', 'validated') : this.view === 'intake';
+  }
+  triageEligible() {
+    return this.casePhase('received', 'validated');
+  }
+  dispatchEligible() {
+    const i = this.bundle()?.incident;
+    return !!i && i.phase === 'validated' && i.verified_revision === i.content_revision;
+  }
+  cancelEligible() {
+    return this.casePhase('dispatched') && this.bundle()!.incident.response_revision === 0;
+  }
+  responseEligible() {
+    return this.casePhase('dispatched', 'responding');
+  }
+  /** Why a command form is locked, in plain words, or '' when it is open (Final-QA L-6). Mirrors the fieldset's lock. */
+  formLock(action: string) {
+    if (this.pending()) return 'An earlier command is still unconfirmed; resolve it at the top of this page first.';
+    if (this.pendingStorageError()) return 'This browser cannot keep a safe command reference; restore browser storage first.';
+    if (!this.permission(action)) return `Your access does not include ${action} for Command & response.`;
+    if (this.conflict()) return 'The incident changed since it was loaded; load the latest version first.';
+    if (this.requiresReload()) return 'Reload the current incident before another command.';
+    if (this.uploading()) return 'Wait for the uploads to finish.';
+    if (this.busy() || this.writing()) return 'Wait for the current request to finish.';
+    return '';
+  }
+  /** Why closure cannot be proposed yet, when the form is open but the proposal button is not. */
+  closureWait() {
+    const i = this.bundle()?.incident;
+    if (!i || this.closureEligible()) return '';
+    if (i.evacuees_transported && !this.admissionReview()?.ready)
+      return 'Proposing closure for a transport needs a current complete admission confirmation (read it above).';
+    return 'Closure can be proposed once the response has started, or for a received report triaged as a duplicate or not actionable.';
+  }
+  /** Why a closure decision cannot be recorded yet, when the review form is open but its button is not (QA follow-up). */
+  reviewWait() {
+    const i = this.bundle()?.incident;
+    if (!i || this.reviewEligible()) return '';
+    const a = this.admissionReview();
+    if (i.evacuees_transported && !a?.can_review)
+      return 'Reviewing the closure of a transport needs a current MDRRMO review assignment for this incident.';
+    if (this.reviewDecision() === 'reopen') return 'Reopening is available once the incident is closed.';
+    if (!['closure_review'].includes(i.phase))
+      return 'A closure decision can be recorded once a closure has been proposed for independent review.';
+    return 'Approving a transport closure needs the current complete admission evidence and your attestation above.';
+  }
+  closureEligible() {
+    const i = this.bundle()?.incident;
+    return (
+      !!i &&
+      (!i.evacuees_transported || !!this.admissionReview()?.ready) &&
+      (i.phase === 'responding' || (i.phase === 'received' && ['duplicate', 'not_actionable'].includes(i.triage?.decision || '')))
+    );
+  }
+  reviewEligible() {
+    if (
+      this.bundle()?.incident.evacuees_transported &&
+      (!this.admissionReview()?.can_review ||
+        (this.reviewDecision() === 'approve' &&
+          (!this.admissionReview()?.ready ||
+            this.bundle()?.incident.closure?.admission_revision !== this.admissionReview()?.revision ||
+            !this.admissionAttested())))
+    )
+      return false;
+    return this.reviewDecision() === 'reopen' ? this.casePhase('closed', 'legacy_closed') : this.casePhase('closure_review');
+  }
+  municipal() {
+    return this.access.current().superAdmin || this.access.current().scope === 'lgu';
+  }
+  readonly legacyRows = signal<Awaited<ReturnType<CommandApi['legacy']>>['items']>([]);
+  readonly legacyCursor = signal<string | null>(null);
+  readonly legacyReason = signal('');
+  async loadLegacy(more = false) {
+    if (this.busy() || this.writing()) return;
+    const epoch = this.epoch;
+    this.busy.set(true);
+    try {
+      const r = await this.api.legacy(more ? (this.legacyCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch) {
+        this.legacyRows.set(more ? [...this.legacyRows(), ...r.items] : r.items);
+        this.legacyCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async adoptLegacy(row: Awaited<ReturnType<CommandApi['legacy']>>['items'][number]) {
+    if (!this.canWrite('Edit')) return;
+    const payload = { expected_version: row.version, office_id: this.officeId(), event_id: this.eventId(), reason: this.legacyReason() },
+      client_uuid = this.uuid('adopt:' + row.id, payload);
+    await this.command(
+      'adopt',
+      row.id,
+      client_uuid,
+      () => this.api.adopt(row.id, { ...payload, client_uuid }),
+      (result) => {
+        this.applyCase(result);
+        this.requiresReload.set(true);
+        this.legacyRows.set([]);
+        this.legacyCursor.set(null);
+        this.notice.set(
+          'Older-app incident adopted under the same incident number. Its old status does not count as validation or a reviewed closure. Reload before you continue.',
+        );
+        this.error.set('');
+      },
+    );
+  }
+  link(view: string, id?: string) {
+    return ['/sakuna/command-and-response', view, ...(id ? [id] : [])];
+  }
+  officeName(id: string) {
+    return this.context()?.offices.find((o) => o.id === id)?.name || id;
+  }
+  barangayName(id: string) {
+    return this.context()?.barangays.find((b) => b.id === id)?.name || id;
+  }
+  private resetChecks(prefix: string) {
+    for (const m of this.models())
+      if ((prefix && String(m.name).startsWith(prefix)) || (!prefix && typeof m.model === 'boolean')) m.control.setValue(false);
+  }
+  private clear() {
+    this.queueRead = null;
+    this.queueCycle = 0;
+    this.queueSize = null;
+    this.seenCases = new Set();
+    this.arrivals.set([]);
+    this.seenPhases.set(null);
+    this.tail = null;
+    this.tailTooLong.set(false);
+    this.liveCheckedAt.set(null);
+    this.liveFailing.set(false);
+    this.admissionReview.set(null);
+    this.admissionAttested.set(false);
+    this.retryTask = null;
+    this.retryAvailable.set(false);
+    this.readPending();
+    this.epoch++;
+    this.listSequence++;
+    this.resourceSequence++;
+    this.controller?.abort();
+    this.controller = new AbortController();
+    this.keys.clear();
+    this.legacyRows.set([]);
+    this.legacyCursor.set(null);
+    this.legacyReason.set('');
+    this.context.set(null);
+    this.events.set([]);
+    this.eventCursor.set(null);
+    this.eventId.set(null);
+    this.officeId.set('');
+    this.barangayId.set('');
+    this.reporter.set('');
+    this.intakeSource.set('other');
+    this.cases.set([]);
+    this.caseCursor.set(null);
+    this.phase.set('');
+    this.search.set('');
+    this.overview.set(null);
+    this.bundle.set(null);
+    this.fields.set(emptyCommandFields());
+    this.editReason.set('');
+    this.triage.set(emptyCommandTriage());
+    this.history.set([]);
+    this.historyCursor.set(null);
+    this.assignments.set([]);
+    this.assignmentCursor.set(null);
+    this.resources.set([]);
+    this.resourceCursor.set(null);
+    this.selectedResources.set([]);
+    this.dispatchLead.set('');
+    this.dispatchInstructions.set('');
+    this.destination.set('');
+    this.suitability.set(false);
+    this.cancelReason.set('');
+    this.response.set(responseDraft());
+    this.handoff.set(null);
+    this.handoffDraft.set({ destination_office_id: '', receiver_person_id: '', summary: '', reference: '' });
+    this.receiving.set([]);
+    this.receivingCursor.set(null);
+    this.acknowledgement.set('');
+    this.closure.set(closureDraft());
+    this.publicMessage.set('');
+    this.reviewDecision.set('return');
+    this.reviewReason.set('');
+    this.reviewAttested.set(false);
+    this.inspected.set([]);
+    this.originalFailures.set([]);
+    this.metadataCache.set({});
+    this.uploads.set([]);
+    this.resource.set(null);
+    this.resourceStatus.set(null);
+    this.resourceFields.set(resourceDraft());
+    this.readiness.set(readinessDraft());
+    this.resourceHistory.set([]);
+    this.resourceHistoryCursor.set(null);
+    this.people.set({});
+    this.latest.set(null);
+    this.latestResource.set(null);
+    this.relation.set(null);
+    this.conflict.set(false);
+    this.requiresReload.set(false);
+    this.resourceConflict.set(false);
+    this.resourceRequiresReload.set(false);
+    this.error.set('');
+    this.notice.set('');
+    this.supportingError.set('');
+    this.writing.set(false);
+    this.uploading.set(false);
+    this.busy.set(true);
+    this.resetChecks('');
+  }
+  /** Moves the reader to the message an action produced (Final-QA L-1). */
+  private reveal() {
+    revealAlert(this.host, this.injector);
+  }
+  private handle(e: unknown) {
+    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+      this.clear();
+      this.busy.set(false);
+      this.error.set(describeError(e));
+      return;
+    }
+    this.error.set(describeError(e, COMMAND_FIELD_LABELS[this.view]));
+  }
+  private uuid(action: string, payload: unknown) {
+    const data = JSON.stringify(payload),
+      old = this.keys.get(action);
+    if (old?.payload === data) return old.uuid;
+    const uuid = crypto.randomUUID();
+    this.keys.set(action, { payload: data, uuid });
+    return uuid;
+  }
+  private canWrite(action: string, resource = false) {
+    this.readPending();
+    if (this.pending() || this.pendingStorageError()) {
+      this.error.set(
+        'An earlier command is unresolved. Use its exact retry if available; a reload or changed draft does not prove it was not recorded.',
+      );
+      return false;
+    }
+    if (
+      (resource && !this.municipal()) ||
+      !this.permission(action) ||
+      this.busy() ||
+      this.writing() ||
+      this.uploading() ||
+      (resource ? this.resourceConflict() || this.resourceRequiresReload() : this.conflict() || this.requiresReload())
+    ) {
+      this.error.set(
+        'Required action is unavailable or a request/version is pending. Input retained; explicitly reload or compare before further writes.',
+      );
+      return false;
+    }
+    return true;
+  }
+  async load() {
+    const epoch = this.epoch;
+    if (this.view === 'command') this.overview.set(null);
+    this.error.set('');
+    this.busy.set(true);
+    try {
+      const [context, events] = await Promise.all([
+        this.api.context(this.controller?.signal),
+        this.api.events(undefined, this.controller?.signal),
+      ]);
+      if (epoch !== this.epoch) return;
+      this.context.set(context);
+      this.events.set(events.items);
+      this.eventCursor.set(events.next_cursor);
+      this.officeId.set(context.offices[0]?.id || '');
+      this.barangayId.set(context.barangays[0]?.id || '');
+      this.resourceFields.update((r) => ({ ...r, office_id: this.officeId(), barangay_ids: this.barangayId() ? [this.barangayId()] : [] }));
+      if (this.id()) {
+        if (this.view === 'resource-edit') {
+          const r = await this.api.getResource(this.id()!, this.controller?.signal);
+          if (epoch !== this.epoch) return;
+          this.applyResource(r.resource, r);
+          await this.loadResourceHistory();
+        } else {
+          const b = await this.api.get(this.id()!, this.controller?.signal);
+          if (epoch !== this.epoch) return;
+          this.applyCase(b);
+          if (this.view !== 'chat') await this.supporting();
+        }
+      } else if (this.view === 'command') {
+        const overview = await this.api.overview(this.controller?.signal);
+        if (epoch === this.epoch) {
+          this.overview.set(overview);
+          this.seenPhases.set({ ...overview.phases });
+          this.liveOk();
+        }
+      } else if (this.view === 'queue') {
+        void this.phaseTotals();
+        await this.loadCases();
+      } else if (this.view === 'resources') await this.loadResources();
+    } catch (e) {
+      if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  private applyCase(b: CommandBundle) {
+    this.admissionReview.set(null);
+    this.admissionAttested.set(false);
+    this.resourceSequence++;
+    this.bundle.set(structuredClone(b));
+    this.fields.set(structuredClone(b.incident.assessment));
+    this.officeId.set(b.incident.office_id);
+    this.barangayId.set(b.incident.barangay_id);
+    this.eventId.set(b.incident.event_id);
+    this.linkTo.set(b.incident.event_id);
+    this.disasterNote.set('');
+    this.editReason.set('');
+    this.triage.set(
+      b.incident.triage
+        ? (Object.fromEntries(
+            Object.keys(emptyCommandTriage()).map((k) => [k, structuredClone(b.incident.triage![k as keyof CommandTriage])]),
+          ) as unknown as CommandTriage)
+        : emptyCommandTriage(),
+    );
+    this.response.set(responseDraft());
+    const c = b.incident.closure;
+    this.closure.set(
+      c
+        ? {
+            outcome: c.outcome,
+            summary: c.summary,
+            people: c.people,
+            evidence_ids: [...c.evidence_ids],
+            exception: c.exception,
+            handoff_required: c.handoff_required,
+            no_handoff_reason: c.no_handoff_reason,
+            followup_owner_person_id: c.followup_owner_person_id,
+            followup: c.followup,
+          }
+        : closureDraft(),
+    );
+    this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
+    this.inspected.set([]);
+    this.originalFailures.set([]);
+    this.reviewAttested.set(false);
+    this.suitability.set(false);
+    this.resetChecks('review-');
+    this.resetChecks('dispatch-');
+    this.latest.set(null);
+    this.conflict.set(false);
+    this.selectedResources.set([]);
+    this.resources.set([]);
+    this.resourceCursor.set(null);
+    this.relation.set(null);
+    this.handoff.set(null);
+    this.reviewReason.set('');
+    this.reviewDecision.set(['closed', 'legacy_closed'].includes(b.incident.phase) ? 'reopen' : 'return');
+    this.publicMessage.set('');
+  }
+  async supporting() {
+    const epoch = this.epoch;
+    this.supportingError.set('');
+    try {
+      await Promise.all([
+        this.loadHistory(),
+        this.loadAssignments(),
+        this.loadHandoff(),
+        ...(['resources', 'dispatch'].includes(this.view) ? [this.loadResources()] : []),
+      ]);
+    } catch (e) {
+      if (epoch === this.epoch) this.supportingError.set(describeError(e));
+    }
+  }
+  async moreEvents() {
+    const cursor = this.eventCursor();
+    if (!cursor || this.busy()) return;
+    const epoch = this.epoch;
+    this.busy.set(true);
+    try {
+      const r = await this.api.events(cursor, this.controller?.signal);
+      if (epoch === this.epoch) {
+        this.events.update((rows) => [...rows, ...r.items]);
+        this.eventCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async loadCases(more = false) {
+    const epoch = this.epoch,
+      sequence = ++this.listSequence;
+    this.busy.set(true);
+    const cursor = more ? (this.caseCursor() ?? undefined) : undefined;
+    let look = false;
+    try {
+      const r = await this.api.list(
+        { phase: this.phase() || undefined, event_id: this.eventId() || undefined, cursor },
+        this.controller?.signal,
+      );
+      if (epoch === this.epoch && sequence === this.listSequence) {
+        this.cases.set(more ? [...this.cases(), ...r.items] : r.items);
+        this.caseCursor.set(r.next_cursor);
+        // A first page (load, filter change or Reload queue) is a fresh look: nothing is new, and the end is found again.
+        if (!more) {
+          this.seenCases = new Set(r.items.map((c) => c.id));
+          this.arrivals.set([]);
+          this.tail = null;
+          this.tailTooLong.set(false);
+          this.queueCycle = 0;
+          this.queueSize = r.next_cursor ? null : r.items.length;
+          this.liveOk();
+          look = !!r.next_cursor;
+        } else for (const c of r.items) if (!this.arrivalIds().has(c.id)) this.seenCases.add(c.id);
+        if (!r.next_cursor) {
+          this.tail = { cursor };
+          this.tailTooLong.set(false);
+          this.queueSize = this.cases().length;
+        }
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch && sequence === this.listSequence) this.busy.set(false);
+    }
+    if (look) void this.baseline();
+  }
+  async loadResources(more = false) {
+    const epoch = this.epoch,
+      sequence = ++this.resourceSequence;
+    if (!this.barangayId()) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.resources(
+        this.barangayId(),
+        more ? (this.resourceCursor() ?? undefined) : undefined,
+        this.controller?.signal,
+      );
+      if (epoch === this.epoch && sequence === this.resourceSequence) {
+        this.resources.set(more ? [...this.resources(), ...r.items] : r.items);
+        this.resourceCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch && sequence === this.resourceSequence) this.busy.set(false);
+    }
+  }
+  changeResourceBarangay(id: string) {
+    this.barangayId.set(id);
+    this.resources.set([]);
+    this.resourceCursor.set(null);
+    this.selectedResources.set([]);
+    this.dispatchLead.set('');
+    void this.loadResources();
+  }
+  async loadHistory(more = false) {
+    const id = this.bundle()?.incident.id,
+      epoch = this.epoch,
+      version = this.bundle()?.incident.version;
+    if (!id) return;
+    try {
+      const r = await this.api.history(id, more ? (this.historyCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch && this.bundle()?.incident.version === version) {
+        this.history.set(more ? [...this.history(), ...r.items] : r.items);
+        this.historyCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+        else this.supportingError.set('History unavailable: ' + describeError(e));
+      }
+    }
+  }
+  async loadAssignments(more = false) {
+    const id = this.bundle()?.incident.id,
+      epoch = this.epoch,
+      version = this.bundle()?.incident.version;
+    if (!id) return;
+    try {
+      const r = await this.api.assignments(id, more ? (this.assignmentCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch && this.bundle()?.incident.version === version) {
+        this.assignments.set(more ? [...this.assignments(), ...r.items] : r.items);
+        this.assignmentCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+        else this.supportingError.set('Assignment history unavailable: ' + describeError(e));
+      }
+    }
+  }
+  async loadHandoff() {
+    const id = this.bundle()?.incident.id,
+      epoch = this.epoch,
+      version = this.bundle()?.incident.version;
+    if (!id) return;
+    try {
+      const r = await this.api.getHandoff(id, this.controller?.signal);
+      if (epoch === this.epoch && this.bundle()?.incident.version === version) this.handoff.set(r);
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+        else this.supportingError.set('Handoff unavailable: ' + describeError(e));
+      }
+    }
+  }
+  async executeCase(kind: string, action: string, payload: object, task: (key: CommandKey) => Promise<CommandBundle>) {
+    const b = this.bundle();
+    if (!b || !this.canWrite(action)) return;
+    const key = {
+      expected_version: b.incident.version,
+      client_uuid: this.uuid(kind, { expected_version: b.incident.version, ...payload }),
+    };
+    await this.command(
+      kind,
+      b.incident.id,
+      key.client_uuid,
+      () => task(key),
+      async (result) => {
+        this.applyCase(result);
+        this.requiresReload.set(true);
+        this.overview.set(null);
+        this.notice.set('Action saved. Reload before another change; repeating the same action can show the earlier result.');
+        await this.loadHistory();
+      },
+      () => this.conflict.set(true),
+    );
+  }
+  async create() {
+    if (this.bundle() || !this.canWrite('Edit')) return;
+    const body = {
+        office_id: this.officeId(),
+        barangay_id: this.barangayId(),
+        event_id: this.eventId(),
+        reporter: this.reporter(),
+        source: this.intakeSource(),
+        data: structuredClone(this.fields()),
+      },
+      client_uuid = this.uuid('create', body);
+    await this.command(
+      'create',
+      null,
+      client_uuid,
+      () => this.api.create({ ...body, client_uuid }),
+      (r) => {
+        this.applyCase(r);
+        this.requiresReload.set(true);
+        this.notice.set('Staff intake saved. This is not a dispatch. Reload, then use the incident links for the next steps.');
+        this.error.set('');
+      },
+    );
+  }
+  newIntake() {
+    this.readPending();
+    if (this.pending() || this.pendingStorageError() || this.busy() || this.writing()) return;
+    this.bundle.set(null);
+    this.fields.set(emptyCommandFields());
+    this.uploads.set([]);
+    this.metadataCache.set({});
+    this.eventId.set(null);
+    this.reporter.set('');
+    this.history.set([]);
+    this.assignments.set([]);
+    this.handoff.set(null);
+    this.requiresReload.set(false);
+    this.conflict.set(false);
+    this.keys.clear();
+    this.error.set('');
+    this.notice.set('New staff intake started. The earlier saved record is unchanged.');
+  }
+  saveFields() {
+    const b = this.bundle();
+    if (!b) return;
+    const payload = { data: structuredClone(this.fields()), reason: this.editReason(), event_id: this.eventId() };
+    void this.executeCase('edit', 'Edit', payload, (key) => this.api.edit(b.incident.id, { ...key, ...payload }));
+  }
+  /** Sakuna step 6: link the report to the chosen disaster, or unlink it, at any phase (closed too). Its phase and the resident's updates stay as they are. */
+  async saveDisaster() {
+    const b = this.bundle();
+    if (!b) return;
+    const event_id = this.linkTo();
+    const name = this.disasterName(event_id);
+    this.disasterNote.set('');
+    await this.executeCase('disaster', 'Edit', { event_id }, (key) => this.api.linkDisaster(b.incident.id, { ...key, event_id }));
+    const now = this.bundle();
+    if (now && now !== b && now.incident.id === b.incident.id && now.incident.event_id === event_id)
+      this.disasterNote.set(event_id ? 'Linked to ' + name + '.' : 'No longer linked to a disaster.');
+  }
+  setFields(fields: CommandFields) {
+    this.fields.set(fields);
+    this.resetChecks('triage-');
+    this.triage.update((t) => ({
+      ...t,
+      location_reviewed: false,
+      source_checked: false,
+      needs_reviewed: false,
+      duplicates_checked: false,
+    }));
+  }
+  // The review boxes attest to the saved assessment, so triage choices and requirements keep them (Final-QA L-3);
+  // a change to the assessment itself (setFields) still clears them.
+  setTriage<K extends keyof CommandTriage>(key: K, value: CommandTriage[K]) {
+    this.triage.update((t) => ({ ...t, [key]: value, ...(key === 'decision' && value !== 'duplicate' ? { duplicate_of: null } : {}) }));
+  }
+  private invalidateChecks(target: 'triage' | 'resource') {
+    if (target === 'resource') {
+      this.resetChecks('resource-check-');
+      this.readiness.update((r) => ({ ...r, roster_checked: false, equipment_checked: false, comms_checked: false }));
+    }
+  }
+  addNeed(target: 'triage' | 'resource') {
+    this.invalidateChecks(target);
+    const need: CommandNeed = { capability: 'general', quantity: 1, unit: 'persons' };
+    if (target === 'triage') this.triage.update((t) => ({ ...t, requirements: [...t.requirements, need] }));
+    else this.resourceFields.update((r) => ({ ...r, capabilities: [...r.capabilities, need] }));
+  }
+  setNeed(target: 'triage' | 'resource', index: number, key: keyof CommandNeed, value: string | number) {
+    this.invalidateChecks(target);
+    if (target === 'triage')
+      this.triage.update((t) => ({ ...t, requirements: t.requirements.map((r, i) => (i === index ? { ...r, [key]: value } : r)) }));
+    else
+      this.resourceFields.update((t) => ({ ...t, capabilities: t.capabilities.map((r, i) => (i === index ? { ...r, [key]: value } : r)) }));
+  }
+  removeNeed(target: 'triage' | 'resource', index: number) {
+    this.invalidateChecks(target);
+    if (target === 'triage') this.triage.update((t) => ({ ...t, requirements: t.requirements.filter((_, i) => i !== index) }));
+    else this.resourceFields.update((t) => ({ ...t, capabilities: t.capabilities.filter((_, i) => i !== index) }));
+  }
+  /** What the server would refuse in this triage, by label, so one message names all of it (Final-QA L-3). */
+  triageProblems() {
+    const t = this.triage(),
+      out: string[] = [];
+    if (!t.duplicates_checked) out.push('Duplicates checked: tick this box.');
+    if (t.decision === 'validate') {
+      for (const [key, label] of TRIAGE_CHECKS) if (key !== 'duplicates_checked' && !t[key]) out.push(label + ': tick this box.');
+      if (t.severity === 'unknown') out.push('Reviewed severity: choose a severity other than unknown.');
+      if (!t.requirements.length) out.push('Required capability: add at least one capability requirement.');
+    }
+    return out;
+  }
+  verify() {
+    const b = this.bundle();
+    if (!b) return;
+    const problems = this.triageProblems();
+    if (problems.length) {
+      this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...problems].join(' '));
+      this.reveal();
+      return;
+    }
+    const triage = structuredClone(this.triage());
+    void this.executeCase('verify', 'Verify', { triage }, (key) => this.api.verify(b.incident.id, { ...key, triage }));
+  }
+  selectResource(r: CommandResourceBundle, value: boolean) {
+    this.selectedResources.update((rows) =>
+      value
+        ? [
+            ...rows.filter((x) => x.resource_id !== r.resource.id),
+            { resource_id: r.resource.id, expected_version: r.resource.version, quantity: 1 },
+          ]
+        : rows.filter((x) => x.resource_id !== r.resource.id),
+    );
+    this.dispatchLead.set('');
+    this.suitability.set(false);
+    this.resetChecks('dispatch-');
+    if (value) void this.resolveRoster(r);
+  }
+  /** Loads the names of a selected resource's people for the lead picker (Final-QA L-4). A failed name read is not an error: the picker says the name is unavailable. */
+  private async resolveRoster(r: CommandResourceBundle) {
+    const epoch = this.epoch,
+      office = r.resource.office_id;
+    for (const id of new Set([r.resource.lead_person_id, ...r.resource.member_person_ids])) {
+      if (!id || this.people()[office + '|' + id]) continue;
+      try {
+        const p = await this.api.person(id, office, this.controller?.signal);
+        if (epoch === this.epoch) this.people.update((all) => ({ ...all, [office + '|' + p.person_id]: p.name }));
+      } catch {
+        /* the picker shows the name as unavailable */
+      }
+    }
+  }
+  /** The lead picker's text for a person: their name, never their ID (Final-QA L-4). */
+  dispatchPersonLabel(id: string, index: number) {
+    const r = this.resources().find(
+        (r) => this.resourceSelected(r.resource.id) && [r.resource.lead_person_id, ...r.resource.member_person_ids].includes(id),
+      ),
+      name = r ? this.people()[r.resource.office_id + '|' + id] : undefined;
+    return name ?? `Roster person ${index + 1} (name unavailable)`;
+  }
+  resourceQuantity(id: string, value: number) {
+    this.selectedResources.update((rows) => rows.map((r) => (r.resource_id === id ? { ...r, quantity: value } : r)));
+    this.suitability.set(false);
+    this.resetChecks('dispatch-');
+  }
+  resourceSelected(id: string) {
+    return this.selectedResources().find((r) => r.resource_id === id);
+  }
+  setDispatch(key: 'lead' | 'instructions' | 'destination', value: string) {
+    if (key === 'lead') this.dispatchLead.set(value);
+    else if (key === 'instructions') this.dispatchInstructions.set(value);
+    else this.destination.set(value);
+    this.suitability.set(false);
+    this.resetChecks('dispatch-');
+  }
+  dispatchPeople() {
+    return [
+      ...new Set(
+        this.resources()
+          .filter((r) => this.resourceSelected(r.resource.id))
+          .flatMap((r) => [r.resource.lead_person_id, ...r.resource.member_person_ids]),
+      ),
+    ];
+  }
+  dispatch() {
+    const b = this.bundle();
+    if (!b) return;
+    if (!this.suitability()) {
+      this.error.set('Explicitly attest suitability of the selected current resource versions.');
+      return;
+    }
+    const payload = {
+      resources: structuredClone(this.selectedResources()),
+      lead_person_id: this.dispatchLead(),
+      instructions: this.dispatchInstructions(),
+      proposed_destination: this.destination(),
+      suitability_attested: true as const,
+    };
+    void this.executeCase('dispatch', 'Dispatch', payload, (key) => this.api.dispatch(b.incident.id, { ...key, ...payload }));
+  }
+  cancel() {
+    const b = this.bundle();
+    if (!b) return;
+    const a = this.assignments().find((a) => a.id === b.incident.active_assignment_id),
+      versions: Record<string, number> = {};
+    if (!a || a.resources.some((r) => !this.resources().some((x) => x.resource.id === r.resource_id))) {
+      this.error.set('Load all assigned resource pages/current versions before cancelling; no partial release is attempted.');
+      return;
+    }
+    for (const r of a.resources) versions[r.resource_id] = this.resources().find((x) => x.resource.id === r.resource_id)!.resource.version;
+    const payload = { reason: this.cancelReason(), resource_versions: versions };
+    void this.executeCase('cancel', 'Dispatch', payload, (key) => this.api.cancel(b.incident.id, { ...key, ...payload }));
+  }
+  setResponse<K extends keyof ResponseDraft>(key: K, value: ResponseDraft[K]) {
+    this.response.update((r) => ({ ...r, [key]: value }));
+  }
+  setResponseTime(value: string) {
+    this.setResponse('occurred_at', reliefTimeFromPHT(value));
+  }
+  recordResponse() {
+    const b = this.bundle();
+    if (!b) return;
+    const payload = structuredClone(this.response());
+    void this.executeCase('response', 'Respond', payload, (key) => this.api.response(b.incident.id, { ...key, ...payload }));
+  }
+  setHandoff(key: keyof ReturnType<typeof this.handoffDraft>, value: string) {
+    this.handoffDraft.update((h) => ({ ...h, [key]: value }));
+  }
+  requestHandoff() {
+    const b = this.bundle();
+    if (!b) return;
+    const payload = structuredClone(this.handoffDraft());
+    void this.executeCase('handoff', 'Respond', payload, (key) => this.api.handoff(b.incident.id, { ...key, ...payload }));
+  }
+  async loadReceiving(more = false) {
+    if (!this.permission('Respond') || this.busy()) return;
+    const epoch = this.epoch;
+    this.busy.set(true);
+    try {
+      const r = await this.api.receiving(more ? (this.receivingCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch) {
+        this.receiving.set(more ? [...this.receiving(), ...r.items] : r.items);
+        this.receivingCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async acknowledge(r: Receiving) {
+    if (!this.canWrite('Respond')) return;
+    const payload = { expected_version: r.incident_version, handoff_expected_version: r.version, acknowledgement: this.acknowledgement() },
+      client_uuid = this.uuid('ack:' + r.id, payload);
+    await this.command(
+      'acknowledge',
+      r.id,
+      client_uuid,
+      () => this.api.acknowledge(r.id, { ...payload, client_uuid }),
+      (result) => {
+        this.receiving.set([]);
+        this.receivingCursor.set(null);
+        if (this.bundle()?.incident.id === r.incident_id) this.requiresReload.set(true);
+        this.notice.set(
+          'Actual receiving acknowledgement recorded at incident v' +
+            result.incident_version +
+            '. Reload inbox/current case; this is office coordination, not centre admission.',
+        );
+        this.error.set('');
+      },
+    );
+  }
+  runAdmission(command: AdmissionCommand) {
+    void this.executeCase(command.kind, command.action, command.payload, command.submit);
+  }
+  setAdmissionReview(state: AdmissionReviewState | null) {
+    this.admissionReview.set(state);
+    this.admissionAttested.set(false);
+  }
+  admissionDenied(error: unknown) {
+    this.handle(error);
+  }
+  setClosure<K extends keyof ClosureDraft>(key: K, value: ClosureDraft[K]) {
+    this.closure.update((c) => ({ ...c, [key]: value }));
+    this.reviewAttested.set(false);
+    this.resetChecks('review-');
+  }
+  proposeClosure() {
+    const b = this.bundle();
+    if (!b) return;
+    if (b.incident.evacuees_transported && !this.closureEligible()) {
+      this.error.set('A current complete admission confirmation is required before proposing transported closure.');
+      return;
+    }
+    const payload = {
+      closure: structuredClone(this.closure()),
+      public_message: this.publicMessage(),
+      ...(b.incident.evacuees_transported ? { expected_admission_revision: this.admissionReview()!.revision } : {}),
+    };
+    void this.executeCase('closure', 'Respond', payload, (key) => this.api.closure(b.incident.id, { ...key, ...payload }));
+  }
+  review() {
+    const b = this.bundle();
+    if (!b) return;
+    if (b.incident.evacuees_transported && !this.reviewEligible()) {
+      this.error.set('Current MDRRMO review authority and complete admission evidence are required.');
+      return;
+    }
+    if (this.reviewDecision() === 'approve' && (!this.evidenceReady() || !this.reviewAttested())) {
+      this.error.set('Open the current original files, or record why evidence is not available, then confirm you checked them.');
+      return;
+    }
+    const payload = {
+      decision: this.reviewDecision(),
+      reason: this.reviewReason(),
+      evidence_attested: this.reviewAttested(),
+      evidence_digest: b.evidence_digest,
+      public_message: this.publicMessage(),
+      ...(b.incident.evacuees_transported
+        ? { expected_admission_revision: this.admissionReview()!.revision, admission_review_attested: this.admissionAttested() }
+        : {}),
+    };
+    void this.executeCase('review', 'Close', payload, (key) => this.api.review(b.incident.id, { ...key, ...payload }));
+  }
+  async reload() {
+    this.readPending();
+    if (this.pending() || this.pendingStorageError()) {
+      this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');
+      return;
+    }
+    const id = this.bundle()?.incident.id ?? this.id(),
+      epoch = this.epoch;
+    if (!id || this.busy() || this.writing() || this.uploading()) return;
+    this.busy.set(true);
+    try {
+      const b = await this.api.get(id, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      this.applyCase(b);
+      this.requiresReload.set(false);
+      this.keys.clear();
+      this.error.set('');
+      this.notice.set('Current saved case loaded. Your earlier draft was replaced.');
+      await this.supporting();
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async compare() {
+    const id = this.bundle()?.incident.id ?? this.id(),
+      epoch = this.epoch;
+    if (!id || this.busy() || this.writing()) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.get(id, this.controller?.signal);
+      if (epoch === this.epoch) this.latest.set(r);
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async adopt() {
+    this.readPending();
+    if (this.pending() || this.pendingStorageError()) return;
+    const b = this.latest();
+    if (!b) return;
+    this.applyCase(b);
+    this.requiresReload.set(false);
+    this.keys.clear();
+    this.error.set('');
+    this.notice.set('Latest saved case loaded without saving yours. Your kept input was replaced.');
+    await this.supporting();
+  }
+  async resolveRelation() {
+    const b = this.bundle(),
+      epoch = this.epoch;
+    if (!b || this.busy()) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.relation(b.incident.id, this.controller?.signal);
+      if (epoch === this.epoch) this.relation.set(r);
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  metadata(id: string) {
+    return this.bundle()?.evidence.find((e) => e.id === id) ?? this.metadataCache()[id] ?? null;
+  }
+  originalInspected(e: { id: string; sha256: string }) {
+    const file = this.bundle()?.evidence.find((f) => f.id === e.id);
+    if (!file || file.sha256 !== e.sha256) return;
+    this.inspected.update((ids) => [...new Set([...ids, e.id])]);
+    this.originalFailures.update((ids) => ids.filter((id) => id !== e.id));
+    this.error.set('');
+  }
+  originalFailed(error: unknown, id: string) {
+    this.inspected.update((ids) => ids.filter((old) => old !== id));
+    this.originalFailures.update((ids) => [...new Set([...ids, id])]);
+    this.reviewAttested.set(false);
+    this.resetChecks('review-');
+    this.handle(error);
+  }
+  stageIds(stage: UploadJob['stage']) {
+    return stage === 'assessment'
+      ? this.fields().evidence_ids
+      : stage === 'response'
+        ? this.response().evidence_ids
+        : this.closure().evidence_ids;
+  }
+  setStageIds(stage: UploadJob['stage'], ids: string[]) {
+    if (stage === 'assessment') this.setFields({ ...this.fields(), evidence_ids: ids });
+    else if (stage === 'response') this.setResponse('evidence_ids', ids);
+    else this.setClosure('evidence_ids', ids);
+  }
+  removeEvidence(stage: UploadJob['stage'], id: string) {
+    this.setStageIds(
+      stage,
+      this.stageIds(stage).filter((old) => old !== id),
+    );
+  }
+  async chooseFiles(event: Event, stage: UploadJob['stage']) {
+    const files = Array.from((event.target as HTMLInputElement).files ?? []);
+    this.uploads.update((rows) => [
+      ...rows,
+      ...files.map((file) => ({ id: crypto.randomUUID(), file, stage, state: 'pending' as const, message: '' })),
+    ]);
+    await this.uploadPending();
+  }
+  async uploadPending() {
+    const action = this.view === 'response' ? 'Respond' : this.view === 'closure' ? 'Respond' : 'Edit';
+    if (!this.canWrite(action)) return;
+    const epoch = this.epoch;
+    this.uploading.set(true);
+    try {
+      for (const job of this.uploads().filter((j) => j.state !== 'uploaded')) {
+        try {
+          const policy = this.context()!.media.staff,
+            ids = this.stageIds(job.stage);
+          if (job.file.size > policy.per_file_bytes || ids.length >= policy.count || !policy.mimes.includes(job.file.type))
+            throw new Error('This file is not allowed: check the file type, the size limit and the number of files.');
+          const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await job.file.arrayBuffer())))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
+          const duplicate = ids.find((id) => this.metadata(id)?.sha256 === hash);
+          if (duplicate) {
+            this.uploads.update((rows) =>
+              rows.map((j) =>
+                j.id === job.id ? { ...j, state: 'uploaded', message: 'Exact original already selected; no duplicate upload.' } : j,
+              ),
+            );
+            continue;
+          }
+          const file = await this.api.upload(job.file);
+          if (epoch !== this.epoch) return;
+          if (file.sha256 !== hash)
+            throw new Error('The uploaded file did not match the one you selected. It was not attached; try again.');
+          this.metadataCache.update((all) => ({ ...all, [file.id]: file }));
+          this.setStageIds(job.stage, [...this.stageIds(job.stage), file.id]);
+          this.uploads.update((rows) =>
+            rows.map((j) =>
+              j.id === job.id
+                ? {
+                    ...j,
+                    state: 'uploaded',
+                    message: 'Original uploaded; explicit stage save required to attach. Scan ' + file.scan_status,
+                  }
+                : j,
+            ),
+          );
+        } catch (e) {
+          if (epoch !== this.epoch) return;
+          if (e instanceof ApiError && [401, 403].includes(e.status)) {
+            this.handle(e);
+            return;
+          }
+          this.uploads.update((rows) =>
+            rows.map((j) =>
+              j.id === job.id
+                ? {
+                    ...j,
+                    state: 'failed',
+                    message: e instanceof ApiError ? describeError(e) : e instanceof Error ? e.message : describeError(e),
+                  }
+                : j,
+            ),
+          );
+        }
+      }
+    } finally {
+      if (epoch === this.epoch) this.uploading.set(false);
+    }
+  }
+  private applyResource(r: CommandResource, status: CommandResourceBundle | null) {
+    this.resource.set(structuredClone(r));
+    this.resourceStatus.set(status);
+    this.resourceFields.set(resourceFields(r));
+    this.readiness.set(
+      r.readiness
+        ? (Object.fromEntries(
+            Object.keys(readinessDraft()).map((k) => [k, r.readiness![k as keyof CommandReadiness]]),
+          ) as unknown as CommandReadiness)
+        : readinessDraft(),
+    );
+    this.latestResource.set(null);
+    this.resourceConflict.set(false);
+    this.resetChecks('resource-check-');
+    this.readiness.update((d) => ({ ...d, roster_checked: false, equipment_checked: false, comms_checked: false }));
+  }
+  setResource<K extends keyof CommandResourceFields>(key: K, value: CommandResourceFields[K]) {
+    this.resourceFields.update((r) => ({ ...r, [key]: value }));
+    this.readiness.update((r) => ({ ...r, roster_checked: false, equipment_checked: false, comms_checked: false }));
+    this.resetChecks('resource-check-');
+  }
+  toggleResourceBarangay(id: string, value: boolean) {
+    const ids = this.resourceFields().barangay_ids;
+    this.setResource('barangay_ids', value ? [...new Set([...ids, id])] : ids.filter((old) => old !== id));
+  }
+  setRoster(value: string) {
+    this.setResource(
+      'member_person_ids',
+      value
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean),
+    );
+  }
+  setReadiness<K extends keyof CommandReadiness>(key: K, value: CommandReadiness[K]) {
+    if (!['roster_checked', 'equipment_checked', 'comms_checked'].includes(key)) {
+      this.resetChecks('resource-check-');
+      this.readiness.update((r) => ({ ...r, roster_checked: false, equipment_checked: false, comms_checked: false }));
+    }
+    this.readiness.update((r) => ({ ...r, [key]: value }));
+  }
+  setReadinessTime(key: 'checked_at' | 'expires_at', value: string) {
+    this.setReadiness(key, reliefTimeFromPHT(value));
+  }
+  async resolvePerson(id: string, office_id = this.resourceFields().office_id) {
+    const epoch = this.epoch;
+    if (!id || !office_id) return;
+    try {
+      const p = await this.api.person(id, office_id, this.controller?.signal);
+      if (epoch === this.epoch) this.people.update((all) => ({ ...all, [office_id + '|' + p.person_id]: p.name }));
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+        else this.error.set('Person not found in the selected office: ' + describeError(e));
+      }
+    }
+  }
+  personName(id: string, office = this.resourceFields().office_id) {
+    return this.people()[office + '|' + id] || 'Not resolved in this office';
+  }
+  async useActingLead() {
+    const id = this.context()?.person_id;
+    if (id) {
+      this.setResource('lead_person_id', id);
+      if (this.resourceFields().kind === 'team')
+        this.setResource('member_person_ids', [...new Set([...this.resourceFields().member_person_ids, id])]);
+      await this.resolvePerson(id);
+    }
+  }
+  async saveResource(check = false) {
+    if (!this.canWrite(check ? 'Verify' : 'Edit', true)) return;
+    const r = this.resource(),
+      data = structuredClone(this.resourceFields()),
+      readiness = structuredClone(this.readiness());
+    if (this.id() && !r) {
+      this.error.set('Resource unavailable; return to the registry. No replacement resource is created.');
+      return;
+    }
+    if (check && !r) return;
+    if (check && JSON.stringify(resourceFields(r!)) !== JSON.stringify(data)) {
+      this.error.set('Save and reload changed resource fields before checking readiness separately.');
+      return;
+    }
+    if (!check && [data.lead_person_id, ...data.member_person_ids].some((id) => !this.people()[data.office_id + '|' + id])) {
+      this.error.set('Find each lead and roster person in this office before saving.');
+      return;
+    }
+    const payload = check ? { expected_version: r!.version, readiness } : r ? { expected_version: r.version, data } : data,
+      kind = check ? 'readiness' : r ? 'resource-edit' : 'resource-create',
+      client_uuid = this.uuid(kind, payload);
+    await this.command(
+      kind,
+      r?.id ?? null,
+      client_uuid,
+      () =>
+        check
+          ? this.api.readiness(r!.id, { client_uuid, expected_version: r!.version, readiness })
+          : r
+            ? this.api.editResource(r.id, { client_uuid, expected_version: r.version, data })
+            : this.api.createResource({ ...data, client_uuid }),
+      async (saved) => {
+        this.applyResource(saved, null);
+        this.resourceRequiresReload.set(true);
+        this.notice.set(
+          'Returned resource command snapshot v' +
+            saved.version +
+            '. Reload the resource before editing it, checking readiness or relying on its availability; repeating an action can show an earlier result.',
+        );
+        this.error.set('');
+        await this.loadResourceHistory();
+      },
+      () => this.resourceConflict.set(true),
+    );
+  }
+  async reloadResource(compare = false) {
+    this.readPending();
+    if (!compare && (this.pending() || this.pendingStorageError())) {
+      this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');
+      return;
+    }
+    const id = this.resource()?.id ?? this.id(),
+      epoch = this.epoch;
+    if (!id || this.busy() || this.writing()) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.getResource(id, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      if (compare) this.latestResource.set(r);
+      else {
+        this.applyResource(r.resource, r);
+        this.resourceRequiresReload.set(false);
+        this.keys.clear();
+        this.error.set('');
+        await this.loadResourceHistory();
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async adoptResource() {
+    this.readPending();
+    if (this.pending() || this.pendingStorageError()) return;
+    const r = this.latestResource();
+    if (r) {
+      this.applyResource(r.resource, r);
+      this.resourceRequiresReload.set(false);
+      this.keys.clear();
+      this.error.set('');
+      await this.loadResourceHistory();
+    }
+  }
+  async loadResourceHistory(more = false) {
+    const id = this.resource()?.id,
+      epoch = this.epoch;
+    if (!id) return;
+    try {
+      const r = await this.api.resourceHistory(id, more ? (this.resourceHistoryCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch) {
+        this.resourceHistory.set(more ? [...this.resourceHistory(), ...r.items] : r.items);
+        this.resourceHistoryCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+        else this.supportingError.set('Resource history unavailable: ' + describeError(e));
+      }
+    }
+  }
+}

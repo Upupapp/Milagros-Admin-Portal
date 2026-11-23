@@ -10,9 +10,21 @@ const toml = readFileSync('netlify.toml', 'utf8');
 function siteHeaders() {
   const block = toml.split('[[headers]]').find((b) => /for\s*=\s*"\/\*"/.test(b));
   assert.ok(block, 'netlify.toml has a [[headers]] block for "/*"');
-  return Object.fromEntries([...block.matchAll(/^\s*([A-Za-z-]+)\s*=\s*"(.*)"\s*$/gm)].filter((m) => m[1] !== 'for').map((m) => [m[1], m[2]]));
+  return Object.fromEntries(
+    [...block.matchAll(/^\s*([A-Za-z-]+)\s*=\s*"(.*)"\s*$/gm)].filter((m) => m[1] !== 'for').map((m) => [m[1], m[2]]),
+  );
 }
-const directives = (csp) => Object.fromEntries(csp.split(';').map((d) => d.trim()).filter(Boolean).map((d) => { const [k, ...v] = d.split(/\s+/); return [k, v]; }));
+const directives = (csp) =>
+  Object.fromEntries(
+    csp
+      .split(';')
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .map((d) => {
+        const [k, ...v] = d.split(/\s+/);
+        return [k, v];
+      }),
+  );
 
 test('every page gets the CSP, HSTS, Permissions-Policy and the older headers', () => {
   const h = siteHeaders();

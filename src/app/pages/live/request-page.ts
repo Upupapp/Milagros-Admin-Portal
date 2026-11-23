@@ -8,7 +8,16 @@ import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { dateTime } from '../../core/dates';
 import { humanDates, manilaDate } from '../../core/residents-api';
-import { RELEASE_ID_TYPES, REQUEST_COPY, RequestDetail, ServicesApi, Step, Transition, isConflict, requestTone } from '../../core/services-api';
+import {
+  RELEASE_ID_TYPES,
+  REQUEST_COPY,
+  RequestDetail,
+  ServicesApi,
+  Step,
+  Transition,
+  isConflict,
+  requestTone,
+} from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { RequestHead, stepDone } from '../request-head';
@@ -33,10 +42,12 @@ function requestChanges(a: RequestDetail | null, b: RequestDetail | null): { key
   if (!a || !b) return [];
   const out: { key: string; text: string }[] = [];
   if (a.status !== b.status) out.push({ key: 'status', text: 'Status is now ' + b.status });
-  if (a.claimed_by_name !== b.claimed_by_name) out.push({ key: 'claimed', text: b.claimed_by_name ? 'Now handled by ' + b.claimed_by_name : 'No one is working on it now' });
+  if (a.claimed_by_name !== b.claimed_by_name)
+    out.push({ key: 'claimed', text: b.claimed_by_name ? 'Now handled by ' + b.claimed_by_name : 'No one is working on it now' });
   if (a.payment?.fee !== b.payment?.fee) out.push({ key: 'fee', text: 'Fee is now ' + (b.payment?.fee || 'not set') });
   if (a.paid !== b.paid) out.push({ key: 'paid', text: b.paid ? 'Payment recorded' : 'Payment no longer recorded' });
-  if (a.open_flags !== b.open_flags) out.push({ key: 'flags', text: b.open_flags + ' open requirement flag' + (b.open_flags === 1 ? '' : 's') });
+  if (a.open_flags !== b.open_flags)
+    out.push({ key: 'flags', text: b.open_flags + ' open requirement flag' + (b.open_flags === 1 ? '' : 's') });
   if (!out.length && a.version !== b.version) out.push({ key: 'other', text: 'Details or history' });
   return out;
 }
@@ -46,7 +57,8 @@ function resolvedFlags(d: RequestDetail): Set<string> {
   const list = (d.request as { flaggedRequirements?: unknown } | undefined)?.flaggedRequirements;
   const out = new Set<string>();
   if (!Array.isArray(list)) return out;
-  for (const f of list as { requirementLabel?: unknown; resolvedAt?: unknown }[]) if (typeof f?.requirementLabel === 'string' && f.resolvedAt) out.add(f.requirementLabel);
+  for (const f of list as { requirementLabel?: unknown; resolvedAt?: unknown }[])
+    if (typeof f?.requirementLabel === 'string' && f.resolvedAt) out.add(f.requirementLabel);
   return out;
 }
 
@@ -57,7 +69,12 @@ const RECORD_LOST = new Set(['NO_ACCESS', 'OUT_OF_SCOPE', 'SESSION_REVOKED']);
 /** Why a request cannot be opened: the item it is for is not in the person's access (E2E2-15). */
 function requestAccessText(e: ApiError): string {
   const item = (e.details as { item?: string } | undefined)?.item;
-  return (item ? 'This request is for ' + item + ', which your access does not include.' : 'This request is for an item your access does not include.') + ' Requests for it are handled by its own office. If you should handle them, ask the person who manages Access control.';
+  return (
+    (item
+      ? 'This request is for ' + item + ', which your access does not include.'
+      : 'This request is for an item your access does not include.') +
+    ' Requests for it are handled by its own office. If you should handle them, ask the person who manages Access control.'
+  );
 }
 
 export function requestError(e: unknown): string {
@@ -249,14 +266,16 @@ export function requestError(e: unknown): string {
     }
   `,
   styleUrl: '../request-page.css',
-  styles: [`
+  styles: [
+    `
     .upd-list { list-style: none; margin: var(--s-1) 0 0; padding: 0; display: grid; gap: var(--s-0); }
     input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .refund { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
     .note { background: var(--brand-50); color: var(--brand-700); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .btn.step { display: inline-flex; align-items: center; gap: var(--s-1); } .btn.step.off { background: var(--slate-50); color: var(--muted); border-color: var(--line); cursor: not-allowed; opacity: 1; }
     .how { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .how legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); } .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
-  `],
+  `,
+  ],
 })
 export class LiveRequestPage {
   /** DOKYU-TWO-SERVICES: the note on a request whose service is switched off. */
@@ -267,7 +286,9 @@ export class LiveRequestPage {
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   readonly tabKey = toSignal(this.route.paramMap.pipe(map((p) => p.get('tab') ?? 'dokyu')), { initialValue: 'dokyu' });
   /** `?panel=chat` (a chat inbox row) opens the request on its Chat tab. */
-  private readonly askedPanel = toSignal((this.route.queryParamMap ?? of(convertToParamMap({}))).pipe(map((q) => q.get('panel') ?? '')), { initialValue: '' });
+  private readonly askedPanel = toSignal((this.route.queryParamMap ?? of(convertToParamMap({}))).pipe(map((q) => q.get('panel') ?? '')), {
+    initialValue: '',
+  });
   protected readonly r = signal<RequestDetail | null>(null);
   protected readonly error = signal('');
   protected readonly missing = signal('');
@@ -281,10 +302,27 @@ export class LiveRequestPage {
   private destroyed = false;
 
   private currentContext() {
-    const generation=this.generation,id=this.id(),tab=this.tabKey(),actor=this.access.signedIn(),person=this.access.current();
-    return () => !this.destroyed && generation===this.generation && id===this.id() && tab===this.tabKey() && actor===this.access.signedIn() && person===this.access.current();
+    const generation = this.generation,
+      id = this.id(),
+      tab = this.tabKey(),
+      actor = this.access.signedIn(),
+      person = this.access.current();
+    return () =>
+      !this.destroyed &&
+      generation === this.generation &&
+      id === this.id() &&
+      tab === this.tabKey() &&
+      actor === this.access.signedIn() &&
+      person === this.access.current();
   }
-  protected reviewUncertain(){if(this.uncertainRead()&&this.r()&&!this.busy()){this.uncertain.set(false);this.uncertainRead.set(false);this.step.set(null);this.problem.set('Current state reviewed. Any later action is a new deliberate action, not a retry of the earlier transition.');}}
+  protected reviewUncertain() {
+    if (this.uncertainRead() && this.r() && !this.busy()) {
+      this.uncertain.set(false);
+      this.uncertainRead.set(false);
+      this.step.set(null);
+      this.problem.set('Current state reviewed. Any later action is a new deliberate action, not a retry of the earlier transition.');
+    }
+  }
   protected readonly panel = signal<Panel>('details');
   protected readonly step = signal<Step | null>(null);
   protected readonly text = signal('');
@@ -301,7 +339,11 @@ export class LiveRequestPage {
 
   constructor() {
     void this.svc.load();
-    inject(DestroyRef).onDestroy(()=>{this.destroyed=true;this.generation++;this.readSequence++;});
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.generation++;
+      this.readSequence++;
+    });
     effect(() => {
       this.id();
       this.tabKey();
@@ -310,8 +352,21 @@ export class LiveRequestPage {
       untracked(() => {
         this.generation++;
         this.busy.set(false);
-        this.uncertain.set(false);this.uncertainRead.set(false);
-        this.text.set('');this.code.set('');this.releasedTo.set('');this.idType.set('');this.last4.set('');this.last4Trimmed.set(false);this.idChecked.set(false);this.amount.set('');this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');this.cashierRefused.set(false);this.conflict.set('');this.changed.set([]);this.changedKeys.set(new Set());
+        this.uncertain.set(false);
+        this.uncertainRead.set(false);
+        this.text.set('');
+        this.code.set('');
+        this.releasedTo.set('');
+        this.idType.set('');
+        this.last4.set('');
+        this.last4Trimmed.set(false);
+        this.idChecked.set(false);
+        this.amount.set('');
+        this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');
+        this.cashierRefused.set(false);
+        this.conflict.set('');
+        this.changed.set([]);
+        this.changedKeys.set(new Set());
         this.r.set(null);
         this.notice.set('');
         this.problem.set('');
@@ -323,22 +378,37 @@ export class LiveRequestPage {
   }
 
   async load() {
-    const current=this.currentContext(),sequence=++this.readSequence;
-    this.r.set(null);this.step.set(null);this.uncertainRead.set(false);
+    const current = this.currentContext(),
+      sequence = ++this.readSequence;
+    this.r.set(null);
+    this.step.set(null);
+    this.uncertainRead.set(false);
     this.error.set('');
     this.missing.set('');
-    const person=this.access.current(),tab=this.tabKey();
-    if(!this.access.signedIn()||!['dokyu','tulong'].includes(tab)||!canOpenSub(person,tab,tab==='tulong'?'applications':'request-queue')){this.missing.set('Your current access does not include this request queue.');return null;}
+    const person = this.access.current(),
+      tab = this.tabKey();
+    if (
+      !this.access.signedIn() ||
+      !['dokyu', 'tulong'].includes(tab) ||
+      !canOpenSub(person, tab, tab === 'tulong' ? 'applications' : 'request-queue')
+    ) {
+      this.missing.set('Your current access does not include this request queue.');
+      return null;
+    }
     try {
       const d = await this.api.request(this.id());
-      if(!current()||sequence!==this.readSequence)return null;
-      if(d.kind!==tab||!can(this.access.current(),d.kind,d.item,'View')){this.missing.set('Your current access does not include this request item.');return null;}
+      if (!current() || sequence !== this.readSequence) return null;
+      if (d.kind !== tab || !can(this.access.current(), d.kind, d.item, 'View')) {
+        this.missing.set('Your current access does not include this request item.');
+        return null;
+      }
       this.r.set(d);
-      if(this.uncertain())this.uncertainRead.set(true);
+      if (this.uncertain()) this.uncertainRead.set(true);
       return d;
     } catch (e) {
-      if(!current()||sequence!==this.readSequence)return null;
-      if (e instanceof ApiError && (e.status === 404 || e.code === 'OUT_OF_SCOPE' || e.code === 'NO_ACCESS')) this.missing.set('It may be outside your barangays or items, or the reference may be wrong.');
+      if (!current() || sequence !== this.readSequence) return null;
+      if (e instanceof ApiError && (e.status === 404 || e.code === 'OUT_OF_SCOPE' || e.code === 'NO_ACCESS'))
+        this.missing.set('It may be outside your barangays or items, or the reference may be wrong.');
       // E2E2-15: another office's request (403 MISSING_ACTION on View) is an access boundary, not a failed action.
       else if (e instanceof ApiError && e.status === 403) this.missing.set(requestAccessText(e));
       else this.error.set(describeError(e));
@@ -351,7 +421,10 @@ export class LiveRequestPage {
   protected readonly tabIcon = computed(() => tabByKey(this.tabKey())?.icon ?? 'doc');
   protected readonly panels = computed(() => {
     const d = this.r();
-    const out: { key: Panel; label: string; count?: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements', count: d?.requirements.length ? receivedCount(d.requirements) : '' }];
+    const out: { key: Panel; label: string; count?: string }[] = [
+      { key: 'details', label: 'Details' },
+      { key: 'requirements', label: 'Requirements', count: d?.requirements.length ? receivedCount(d.requirements) : '' },
+    ];
     if (d?.payment.required) out.push({ key: 'payment', label: 'Payment' });
     if (d?.appeal) out.push({ key: 'appeal', label: 'Appeal' });
     out.push({ key: 'history', label: 'History' });
@@ -368,14 +441,23 @@ export class LiveRequestPage {
     const d = this.r();
     if (!d) return [];
     const replaced = resolvedFlags(d);
-    return d.requirements.map((q) => ({ label: q.label, optional: !q.mandatory, received: q.received, state: reqState(q.received, !!q.flag, replaced.has(q.label)), reason: q.flag?.reason ?? '', fileIds: q.file_ids ?? [] }));
+    return d.requirements.map((q) => ({
+      label: q.label,
+      optional: !q.mandatory,
+      received: q.received,
+      state: reqState(q.received, !!q.flag, replaced.has(q.label)),
+      reason: q.flag?.reason ?? '',
+      fileIds: q.file_ids ?? [],
+    }));
   });
   /** Under the list: how ticking works while it applies, otherwise why it does not. */
   protected readonly tickNote = computed(() => {
     const d = this.r();
     if (!d?.requirements.length) return '';
     if (this.canTick()) return TICK_NOTE;
-    return CLOSED.has(d.status) || !TICKABLE.has(d.status) ? 'Requirements are ticked while the request is being checked.' : 'Your access does not include ticking requirements here.';
+    return CLOSED.has(d.status) || !TICKABLE.has(d.status)
+      ? 'Requirements are ticked while the request is being checked.'
+      : 'Your access does not include ticking requirements here.';
   });
   /** Ticking needs Process on the item, which the server reports as a working "Flag a requirement" step. */
   protected readonly canTick = computed(() => {
@@ -389,11 +471,17 @@ export class LiveRequestPage {
   protected readonly cashierText = computed(() => {
     const d = this.r();
     const m = d?.payment.method;
-    if (m === 'GCash' || m === 'Maya') return 'The resident chose ' + m + '. It shows as paid here once their ' + m + ' payment goes through in the app.';
-    return d?.handled_by === 'barangay' ? 'The Barangay Treasurer, or the municipal Treasurer\'s Office, records this payment at the counter.' : 'The municipal Treasurer\'s Office records this payment at the counter.';
+    if (m === 'GCash' || m === 'Maya')
+      return 'The resident chose ' + m + '. It shows as paid here once their ' + m + ' payment goes through in the app.';
+    return d?.handled_by === 'barangay'
+      ? "The Barangay Treasurer, or the municipal Treasurer's Office, records this payment at the counter."
+      : "The municipal Treasurer's Office records this payment at the counter.";
   });
   /** BE-11: a refund due links to Transactions only for someone who can open it. */
-  protected readonly canOpenTransactions = computed(() => { const me = this.access.current(); return !!me && canOpenSub(me, 'payments', 'transactions'); });
+  protected readonly canOpenTransactions = computed(() => {
+    const me = this.access.current();
+    return !!me && canOpenSub(me, 'payments', 'transactions');
+  });
   /** The Payment tab's status line, by how the resident chose to pay; a closed request is not waiting for money. */
   protected readonly payStatus = computed(() => {
     const d = this.r();
@@ -410,13 +498,23 @@ export class LiveRequestPage {
   protected readonly canSetFee = computed(() => {
     const d = this.r();
     const me = this.access.current();
-    return !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !d.wrong_level && can(me, d.kind, d.item, 'Process');
+    return (
+      !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !d.wrong_level && can(me, d.kind, d.item, 'Process')
+    );
   });
   protected readonly canPay = computed(() => {
     const d = this.r();
     const me = this.access.current();
     // Onsite requests arrive unpaid; the Treasurer's office records the payment (the server's cashier rule, E2E2-02).
-    return !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !this.cashierRefused() && canRecordPayment(me, { handledBy: d.handled_by, barangay: d.barangay });
+    return (
+      !!d &&
+      !!me &&
+      d.payment.required &&
+      !d.payment.paid &&
+      !CLOSED.has(d.status) &&
+      !this.cashierRefused() &&
+      canRecordPayment(me, { handledBy: d.handled_by, barangay: d.barangay })
+    );
   });
   /** The server said no (403 CASHIER_ROLE_REQUIRED): hide the counter action for this person. */
   protected readonly cashierRefused = signal(false);
@@ -433,14 +531,20 @@ export class LiveRequestPage {
   protected readonly ready = computed(() => {
     const t = this.text().trim().length;
     switch (this.form()) {
-      case 'appeal': return t >= 10;
-      case 'release': return this.releasedTo().trim().length >= 3 && (this.idChecked() ? !!this.idType() && /^\d{4}$/.test(this.last4().trim()) : this.code().replace(/[^a-z0-9]/gi, '').length >= 8);
-      default: return true;
+      case 'appeal':
+        return t >= 10;
+      case 'release':
+        return (
+          this.releasedTo().trim().length >= 3 &&
+          (this.idChecked() ? !!this.idType() && /^\d{4}$/.test(this.last4().trim()) : this.code().replace(/[^a-z0-9]/gi, '').length >= 8)
+        );
+      default:
+        return true;
     }
   });
 
   protected choose(s: Step) {
-    if(this.busy()||this.uncertain()||!s.allowed||s.blocked)return;
+    if (this.busy() || this.uncertain() || !s.allowed || s.blocked) return;
     if (this.decisionOf(s)) return this.openDecision(s);
     this.notice.set('');
     this.problem.set('');
@@ -457,18 +561,34 @@ export class LiveRequestPage {
   protected async submit() {
     const s = this.step();
     const d = this.r();
-    if (!s || !d || this.busy() || this.uncertain() || !s.allowed || s.blocked || !this.ready() || !can(this.access.current(),d.kind,d.item,s.action)) return;
-    const current=this.currentContext();
+    if (
+      !s ||
+      !d ||
+      this.busy() ||
+      this.uncertain() ||
+      !s.allowed ||
+      s.blocked ||
+      !this.ready() ||
+      !can(this.access.current(), d.kind, d.item, s.action)
+    )
+      return;
+    const current = this.currentContext();
     const t = this.text().trim();
     const body: Transition = { to: s.to, version: d.version };
     switch (this.form()) {
-      case 'appeal': body.grounds = t; break;
+      case 'appeal':
+        body.grounds = t;
+        break;
       case 'release':
         body.released_to = this.releasedTo().trim();
         // v1.1.3: the ID type and only its last 4 digits (the server stores nothing more).
-        if (this.idChecked()) { body.id_type = this.idType(); body.last4 = this.last4().trim(); } else body.claim_code = this.code().trim();
+        if (this.idChecked()) {
+          body.id_type = this.idType();
+          body.last4 = this.last4().trim();
+        } else body.claim_code = this.code().trim();
         break;
-      default: if (t) body.remarks = t;
+      default:
+        if (t) body.remarks = t;
     }
     await this.write(() => this.api.transition(d.id, body, current), stepDone(s.label, s.to), false, true);
   }
@@ -479,7 +599,12 @@ export class LiveRequestPage {
   }
   protected claim(on: boolean) {
     const d = this.r();
-    if (d) void this.write(() => (on ? this.api.claim(d.id) : this.api.unclaim(d.id)), on ? 'You claimed this request.' : 'You stopped working on this request.', true);
+    if (d)
+      void this.write(
+        () => (on ? this.api.claim(d.id) : this.api.unclaim(d.id)),
+        on ? 'You claimed this request.' : 'You stopped working on this request.',
+        true,
+      );
   }
   protected setFee() {
     const d = this.r();
@@ -487,14 +612,26 @@ export class LiveRequestPage {
   }
   protected pay() {
     const d = this.r();
-    if (d) void this.write(() => this.api.pay(d.id, this.method()), this.method() === 'Onsite' ? 'Payment recorded at the counter. The resident\'s receipt was issued.' : 'Test payment recorded. A receipt was issued.', true);
+    if (d)
+      void this.write(
+        () => this.api.pay(d.id, this.method()),
+        this.method() === 'Onsite'
+          ? "Payment recorded at the counter. The resident's receipt was issued."
+          : 'Test payment recorded. A receipt was issued.',
+        true,
+      );
   }
   /** E2E2-14: a new claim code replaces the resident's current one, so it is asked once before it is sent. */
   protected readonly confirmReissue = signal(false);
   protected reissue() {
     const d = this.r();
     this.confirmReissue.set(false);
-    if (d) void this.write(() => this.api.reissueClaimCode(d.id), 'A new claim code was sent to the resident. The old one no longer works.', true);
+    if (d)
+      void this.write(
+        () => this.api.reissueClaimCode(d.id),
+        'A new claim code was sent to the resident. The old one no longer works.',
+        true,
+      );
   }
 
   /** Yellow warning after a 409 VERSION_CONFLICT (STALE before v1.1.5) on a request write, and what changed. */
@@ -503,9 +640,15 @@ export class LiveRequestPage {
   protected readonly changedKeys = signal(new Set<string>());
 
   /** Runs a write; on success shows its reply, on a conflict reloads and says so, otherwise explains the error. */
-  private async write(run: () => Promise<RequestDetail>, done: string, keepStep = false, transition = false): Promise<{ ok: true } | { ok: false; error: unknown } | null> {
-    if(this.busy()||this.uncertain()||!this.r())return null;
-    const current=this.currentContext(),sequence=++this.readSequence;
+  private async write(
+    run: () => Promise<RequestDetail>,
+    done: string,
+    keepStep = false,
+    transition = false,
+  ): Promise<{ ok: true } | { ok: false; error: unknown } | null> {
+    if (this.busy() || this.uncertain() || !this.r()) return null;
+    const current = this.currentContext(),
+      sequence = ++this.readSequence;
     this.busy.set(true);
     this.notice.set('');
     this.problem.set('');
@@ -515,23 +658,41 @@ export class LiveRequestPage {
     const before = this.r();
     try {
       const d = await run();
-      if(!current()||sequence!==this.readSequence)return null;
+      if (!current() || sequence !== this.readSequence) return null;
       this.r.set(d);
       if (!keepStep) this.step.set(null);
       this.notice.set(done);
       return { ok: true };
     } catch (e) {
-      if(!current()||sequence!==this.readSequence)return null;
+      if (!current() || sequence !== this.readSequence) return null;
       // E2E2-03: a refused action (not the cashier, wrong level, a missing action) keeps the request on screen and says why.
       // Only a lost session, or the record itself falling out of the person's access, clears the page.
-      if(e instanceof ApiError&&(e.status===401||(e.status===403&&RECORD_LOST.has(e.code)))){this.r.set(null);this.step.set(null);this.missing.set(requestError(e));return { ok: false, error: e };}
-      if(e instanceof ApiError&&e.status===403){if(e.code==='CASHIER_ROLE_REQUIRED')this.cashierRefused.set(true);this.step.set(null);this.problem.set(requestError(e));return { ok: false, error: e };}
-      if(transition&&(!(e instanceof ApiError)||e.status===0||e.status>=500)){this.uncertain.set(true);this.uncertainRead.set(false);this.step.set(null);this.problem.set('The transition outcome is unknown. No automatic retry was sent. Read the current request and review its history.');return { ok: false, error: e };}
+      if (e instanceof ApiError && (e.status === 401 || (e.status === 403 && RECORD_LOST.has(e.code)))) {
+        this.r.set(null);
+        this.step.set(null);
+        this.missing.set(requestError(e));
+        return { ok: false, error: e };
+      }
+      if (e instanceof ApiError && e.status === 403) {
+        if (e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
+        this.step.set(null);
+        this.problem.set(requestError(e));
+        return { ok: false, error: e };
+      }
+      if (transition && (!(e instanceof ApiError) || e.status === 0 || e.status >= 500)) {
+        this.uncertain.set(true);
+        this.uncertainRead.set(false);
+        this.step.set(null);
+        this.problem.set(
+          'The transition outcome is unknown. No automatic retry was sent. Read the current request and review its history.',
+        );
+        return { ok: false, error: e };
+      }
       if (isConflict(e)) {
         // v1.1.5: 409 VERSION_CONFLICT (details.legacy_code STALE until 1.2.0). Reload and show what moved, in yellow.
         this.step.set(null);
         await this.load();
-        if(!current())return null;
+        if (!current()) return null;
         const diff = requestChanges(before, this.r());
         this.changed.set(diff.map((x) => x.text));
         this.changedKeys.set(new Set(diff.map((x) => x.key)));
@@ -546,7 +707,7 @@ export class LiveRequestPage {
       }
       return { ok: false, error: e };
     } finally {
-      if(current())this.busy.set(false);
+      if (current()) this.busy.set(false);
     }
   }
 
@@ -556,7 +717,9 @@ export class LiveRequestPage {
   protected readonly decisionFields = signal<FieldErrors>({});
   protected readonly flaggable = computed(() => (this.r()?.requirements ?? []).map((q) => ({ label: q.label, flagged: !!q.flag })));
   /** The server's "Flag a requirement" step when this person can take it now: the Requirements tab offers it per requirement. */
-  protected readonly flagStep = computed(() => this.r()?.steps.find((s) => this.decisionOf(s) === 'flag' && s.allowed && !s.blocked) ?? null);
+  protected readonly flagStep = computed(
+    () => this.r()?.steps.find((s) => this.decisionOf(s) === 'flag' && s.allowed && !s.blocked) ?? null,
+  );
 
   /** Which decision a server step is, or null for a step without one (verification, release, recording an appeal). */
   protected decisionOf(s: Step): DecisionKind | null {
@@ -581,7 +744,13 @@ export class LiveRequestPage {
     this.step.set(null);
     this.decisionError.set('');
     this.decisionFields.set({});
-    this.decision.set({ kind, step: s, preselect, ctx: { program: d.type_name, reference: d.reference_no, noun: d.kind === 'tulong' ? 'application' : 'request', days: APPEAL_DAYS }, resident: d.applicant_name });
+    this.decision.set({
+      kind,
+      step: s,
+      preselect,
+      ctx: { program: d.type_name, reference: d.reference_no, noun: d.kind === 'tulong' ? 'application' : 'request', days: APPEAL_DAYS },
+      resident: d.applicant_name,
+    });
   }
   protected closeDecision() {
     if (this.busy() && this.decision()) return;
@@ -599,10 +768,19 @@ export class LiveRequestPage {
     if (!s || !can(this.access.current(), d.kind, d.item, s.action)) return this.closeDecision();
     const body: Transition = { to: s.to, version: d.version };
     switch (c.kind) {
-      case 'approve': if (v.text) body.remarks = v.text; break;
-      case 'reject': body.reason = v.text; if (v.guidance) body.guidance = v.guidance; break;
-      case 'flag': body.requirement = v.requirement; body.reason = v.text; break;
-      default: body.reason = v.text;
+      case 'approve':
+        if (v.text) body.remarks = v.text;
+        break;
+      case 'reject':
+        body.reason = v.text;
+        if (v.guidance) body.guidance = v.guidance;
+        break;
+      case 'flag':
+        body.requirement = v.requirement;
+        body.reason = v.text;
+        break;
+      default:
+        body.reason = v.text;
     }
     this.decisionError.set('');
     this.decisionFields.set({});

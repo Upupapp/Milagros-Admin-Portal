@@ -7,21 +7,38 @@ import { AccessService } from '../core/access';
 async function open(url: string, keepStorage = false) {
   // These cases assert built-in sample grants, not another suite's saved role edits.
   TestBed.resetTestingModule();
-  if (!keepStorage) { localStorage.clear(); sessionStorage.clear(); }
+  if (!keepStorage) {
+    localStorage.clear();
+    sessionStorage.clear();
+  }
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   const harness = await RouterTestingHarness.create();
   TestBed.inject(AccessService).signIn('sa');
-  return { harness, router: TestBed.inject(Router), access: TestBed.inject(AccessService), go: (u: string) => harness.navigateByUrl(u), start: await harness.navigateByUrl(url) };
+  return {
+    harness,
+    router: TestBed.inject(Router),
+    access: TestBed.inject(AccessService),
+    go: (u: string) => harness.navigateByUrl(u),
+    start: await harness.navigateByUrl(url),
+  };
 }
 const tabs = (el: HTMLElement) => Array.from(el.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim());
 
 describe('the portal shell', () => {
-  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
   it('starts a fresh fixture after a previous fixture saved a different staff landing grant', async () => {
     const prior = await open('/');
-    prior.access.update('mswdo2', p => { p.tabs['dashboard'] = {subs:['overview'],items:{Overview:['View']}}; return p; });
+    prior.access.update('mswdo2', (p) => {
+      p.tabs['dashboard'] = { subs: ['overview'], items: { Overview: ['View'] } };
+      return p;
+    });
     localStorage.setItem('milagros-admin.people.v1', JSON.stringify(prior.access.all()));
-    expect(JSON.parse(localStorage.getItem('milagros-admin.people.v1')!).find((p: {id:string})=>p.id==='mswdo2').tabs.dashboard.subs).toEqual(['overview']);
+    expect(
+      JSON.parse(localStorage.getItem('milagros-admin.people.v1')!).find((p: { id: string }) => p.id === 'mswdo2').tabs.dashboard.subs,
+    ).toEqual(['overview']);
     const fresh = await open('/');
     fresh.access.signIn('mswdo2');
     await fresh.go('/');
@@ -107,7 +124,12 @@ describe('working a request', () => {
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
     const buttons = () => Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
-    const press = (label: string) => { buttons().find((b) => b.textContent!.trim().startsWith(label))!.click(); harness.detectChanges(); };
+    const press = (label: string) => {
+      buttons()
+        .find((b) => b.textContent!.trim().startsWith(label))!
+        .click();
+      harness.detectChanges();
+    };
     expect(body.querySelector('main .banner h1')!.textContent).toContain('Burial AICS');
     expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Start verification', 'Reject']);
     expect(buttons().every((b) => !b.disabled)).toBe(true);
@@ -125,7 +147,9 @@ describe('working a request', () => {
     // The queue shows the same status.
     await go('/tulong/applications');
     harness.detectChanges();
-    expect(Array.from(body.querySelectorAll('main tbody tr')).find((r) => r.textContent!.includes('TUL-0236'))!.textContent).toContain('Mark to Release');
+    expect(Array.from(body.querySelectorAll('main tbody tr')).find((r) => r.textContent!.includes('TUL-0236'))!.textContent).toContain(
+      'Mark to Release',
+    );
   });
 
   it('keeps access edits after a reload, and can reset them', async () => {

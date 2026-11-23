@@ -14,14 +14,20 @@ import { day, disasterViews, shown } from './disasters';
 import { CursorPager, ListState } from './live-bits';
 
 const SECTOR_FIGS: { key: keyof EvacueeTotals['sectors']; label: string }[] = [
-  { key: 'pwd', label: 'PWD' }, { key: 'solo_parents', label: 'Solo parents' }, { key: 'four_ps', label: '4Ps' },
-  { key: 'pregnant', label: 'Pregnant' }, { key: 'lactating', label: 'Lactating' }, { key: 'seniors', label: 'Senior citizens' },
+  { key: 'pwd', label: 'PWD' },
+  { key: 'solo_parents', label: 'Solo parents' },
+  { key: 'four_ps', label: '4Ps' },
+  { key: 'pregnant', label: 'Pregnant' },
+  { key: 'lactating', label: 'Lactating' },
+  { key: 'seniors', label: 'Senior citizens' },
 ];
 /** A centre as staff read it; "" is a row with no centre named. */
 const centreName = (c: string) => c || 'No centre named';
 /** The short tags of one person: PWD · Solo parent · 4Ps · Pregnant · Lactating. */
 const notesOf = (r: EvacueeRecord) =>
-  [r.pwd && 'PWD', r.solo_parent && 'Solo parent', r.four_ps && '4Ps', r.pregnant && 'Pregnant', r.lactating && 'Lactating'].filter((t): t is string => !!t);
+  [r.pwd && 'PWD', r.solo_parent && 'Solo parent', r.four_ps && '4Ps', r.pregnant && 'Pregnant', r.lactating && 'Lactating'].filter(
+    (t): t is string => !!t,
+  );
 
 /**
  * Sakuna history imports (Kim, 20 Nov 2026): the past evacuee lists imported for a disaster from the Pre-Disaster
@@ -87,7 +93,9 @@ const notesOf = (r: EvacueeRecord) =>
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="0" what="evacuee lists" empty="" (retry)="list.retry()" />
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .bempty p { margin: 0 0 var(--s-1); }
     .kvs.six { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
     .kvs.six dd { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -121,17 +129,30 @@ export class DisasterEvacueeListsPage {
   protected readonly canImport = computed(() => canImportSakuna(this.access.current()));
   protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const t = this.totals(); if (!t || !t.people) return [];
-    return [{ value: shown(t.families), label: t.families === 1 ? 'family' : 'families' }, { value: shown(t.people), label: 'people' }, { value: shown(t.by_centre.length), label: t.by_centre.length === 1 ? 'centre' : 'centres' }];
+    const t = this.totals();
+    if (!t || !t.people) return [];
+    return [
+      { value: shown(t.families), label: t.families === 1 ? 'family' : 'families' },
+      { value: shown(t.people), label: 'people' },
+      { value: shown(t.by_centre.length), label: t.by_centre.length === 1 ? 'centre' : 'centres' },
+    ];
   });
 
   protected readonly list = new RemoteList<EvacueeRecord>(async (cursor) => {
     try {
-      const r = await this.api.evacueeRecords(this.id(), { centre: this.centre() ?? undefined, q: this.query() || undefined, cursor, limit: 50 });
+      const r = await this.api.evacueeRecords(this.id(), {
+        centre: this.centre() ?? undefined,
+        q: this.query() || undefined,
+        cursor,
+        limit: 50,
+      });
       this.totals.set(r.totals);
       return { items: r.items, next_cursor: r.next_cursor };
     } catch (e) {
-      if (e instanceof ApiError && e.status === 403) { this.denied.set(true); return { items: [], next_cursor: null }; }
+      if (e instanceof ApiError && e.status === 403) {
+        this.denied.set(true);
+        return { items: [], next_cursor: null };
+      }
       throw e;
     }
   }, 50);
@@ -139,17 +160,30 @@ export class DisasterEvacueeListsPage {
   constructor() {
     const destroy = inject(DestroyRef);
     destroy.onDestroy(() => clearTimeout(this.timer));
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(destroy)).subscribe((p) => {
-      this.id.set(p.get('id') ?? ''); this.totals.set(null); this.denied.set(false); this.centre.set(null); this.typed.set(''); this.query.set('');
-      if (this.id()) void this.list.reload();
-    });
+    inject(ActivatedRoute)
+      .paramMap.pipe(takeUntilDestroyed(destroy))
+      .subscribe((p) => {
+        this.id.set(p.get('id') ?? '');
+        this.totals.set(null);
+        this.denied.set(false);
+        this.centre.set(null);
+        this.typed.set('');
+        this.query.set('');
+        if (this.id()) void this.list.reload();
+      });
   }
   protected type(v: string) {
-    this.typed.set(v); clearTimeout(this.timer);
-    this.timer = setTimeout(() => { if (this.query() !== v.trim()) { this.query.set(v.trim()); void this.list.reload(); } }, 300);
+    this.typed.set(v);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (this.query() !== v.trim()) {
+        this.query.set(v.trim());
+        void this.list.reload();
+      }
+    }, 300);
   }
   protected pickCentre(v: string) {
-    this.centre.set(v === 'all' ? null : this.totals()?.by_centre[Number(v)]?.centre ?? null);
+    this.centre.set(v === 'all' ? null : (this.totals()?.by_centre[Number(v)]?.centre ?? null));
     void this.list.reload();
   }
 }

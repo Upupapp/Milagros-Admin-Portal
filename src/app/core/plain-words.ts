@@ -25,4 +25,3 @@ export function plainKey(k: string | null | undefined): string {
   const w = k.replace(/_/g, ' ');
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
-

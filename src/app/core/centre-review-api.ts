@@ -207,19 +207,11 @@ export class CentreReviewApi {
     });
   }
   fence(id: string, uuid: string, kind: ReviewKind) {
-    return this.api.post<ReviewReceipt>(
-      this.root(id) + '/commands/' + encodeURIComponent(uuid) + '/fence',
-      { kind },
-      { retried: true },
-    );
+    return this.api.post<ReviewReceipt>(this.root(id) + '/commands/' + encodeURIComponent(uuid) + '/fence', { kind }, { retried: true });
   }
   command(id: string, kind: ReviewKind, body: Record<string, unknown>, caseId?: string) {
     const suffix =
-      kind === 'provenance'
-        ? '/provenance'
-        : kind === 'prepare'
-          ? '/cases'
-          : '/cases/' + encodeURIComponent(caseId ?? '') + '/' + kind;
+      kind === 'provenance' ? '/provenance' : kind === 'prepare' ? '/cases' : '/cases/' + encodeURIComponent(caseId ?? '') + '/' + kind;
     return this.api.post<ReviewReceipt>(this.root(id) + suffix, body, { retried: true });
   }
 }

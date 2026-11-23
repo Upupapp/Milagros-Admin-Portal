@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  AuthorityReviewExercise,
-  exerciseActor,
-  ExerciseScenario,
-} from './authority-review-exercise';
+import { AuthorityReviewExercise, exerciseActor, ExerciseScenario } from './authority-review-exercise';
 const A = exerciseActor('author'),
   B = exerciseActor('reviewer'),
   C = exerciseActor('configurer'),
@@ -18,14 +14,7 @@ function submitted() {
 }
 function decided() {
   const { e, id } = submitted();
-  const r = e.decide(
-    B,
-    uid(),
-    id,
-    2,
-    'administrative_approved',
-    'SYNTHETIC administrative decision reason',
-  );
+  const r = e.decide(B, uid(), id, 2, 'administrative_approved', 'SYNTHETIC administrative decision reason');
   return { e, id, r };
 }
 describe('synthetic authority review invariants — no operational adapter', () => {
@@ -101,20 +90,14 @@ describe('synthetic authority review invariants — no operational adapter', () 
   });
   it('requires exact expected case version and reason', () => {
     const { e, id } = submitted();
-    expect(() => e.decide(B, uid(), id, 1, 'administrative_approved', 'Synthetic')).toThrow(
-      /version/,
-    );
+    expect(() => e.decide(B, uid(), id, 1, 'administrative_approved', 'Synthetic')).toThrow(/version/);
     expect(() => e.decide(B, uid(), id, 2, 'rejected', ' ')).toThrow(/reason/);
   });
   it('stale material changes block decisions without silent rebind', () => {
     const { e, id } = submitted();
     e.changeRoom();
-    expect(() => e.decide(B, uid(), id, 2, 'administrative_approved', 'Synthetic')).toThrow(
-      /manifest/,
-    );
-    expect(e.project(A).cases![0].bound.inventory_revision).not.toBe(
-      e.manifest().inventory_revision,
-    );
+    expect(() => e.decide(B, uid(), id, 2, 'administrative_approved', 'Synthetic')).toThrow(/manifest/);
+    expect(e.project(A).cases![0].bound.inventory_revision).not.toBe(e.manifest().inventory_revision);
   });
   it('explicit recapture only applies to a preparer draft', () => {
     const e = new AuthorityReviewExercise();
@@ -171,14 +154,7 @@ describe('synthetic authority review invariants — no operational adapter', () 
     const r = e.create(A, uid(), id, 'Synthetic replacement');
     expect(e.applicability(id)).not.toContain('Superseded');
     e.submit(A, uid(), r.resource_id, 1);
-    e.decide(
-      B,
-      uid(),
-      r.resource_id,
-      2,
-      'administrative_approved',
-      'Synthetic replacement decision',
-    );
+    e.decide(B, uid(), r.resource_id, 2, 'administrative_approved', 'Synthetic replacement decision');
     expect(e.applicability(id)).toContain('Superseded');
     expect(e.project(B).cases!.find((c) => c.id === id)!.decision).toEqual(old);
     expect(e.project(B).cases!.find((c) => c.id === r.resource_id)!.replaces_id).toBe(id);
@@ -225,9 +201,7 @@ describe('synthetic authority review invariants — no operational adapter', () 
     p.cases![0].decision!.reason = 'Changed outside';
     p.events![0].reason = 'Changed outside';
     p.policy!.reviewers[0] = { ...p.policy!.reviewers[0], label: 'Changed' } as any;
-    expect(e.project(B).cases![0].decision!.reason).toBe(
-      'SYNTHETIC administrative decision reason',
-    );
+    expect(e.project(B).cases![0].decision!.reason).toBe('SYNTHETIC administrative decision reason');
     expect(e.project(B).events![0].reason).not.toBe('Changed outside');
     expect(e.policyView().reviewers[0].label).toBe('Sample reviewer B');
   });

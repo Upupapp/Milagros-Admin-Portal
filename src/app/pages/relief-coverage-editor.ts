@@ -1,52 +1,355 @@
-import {Component,computed,effect,input,output,signal,untracked} from '@angular/core';
-import {DatePipe} from '@angular/common';import {FormsModule} from '@angular/forms';
-import {coverageHasKnownRecords} from '../core/relief-coverage-records';
-import {exactDecimalValid} from '../core/relief-stock-api';
+import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { coverageHasKnownRecords } from '../core/relief-coverage-records';
+import { exactDecimalValid } from '../core/relief-stock-api';
 import type * as T from '../core/relief-coverage-types';
-import type {AddCoverageEntryR2,CorrectCoverageEntryR2} from '../core/relief-coverage-extension';
-import type {CoverageContextR3} from '../core/relief-coverage-read-types';
-import {distributionPhaseLabel} from '../core/relief-distribution-view';
-type CommandKeys='contract'|'client_uuid'|'attempt_id';
-export type CoverageEditorIntent={kind:'add_entry';fields:Omit<AddCoverageEntryR2,CommandKeys>}|{kind:'correct_entry';entry_id:string;fields:Omit<CorrectCoverageEntryR2,CommandKeys>}|{kind:'review';fields:Omit<T.ReviewCoverage,CommandKeys>}|{kind:'refresh'|'compare'|'recover'|'sources'|'entries'};
-type FactForm={source:string;externalKey:string;link:''|'new'|'existing';assistanceKey:string;quantity:string;stage:''|'issued'|'received';occurredAt:string;effectiveAt:string;reference:string};
-const blankFact=():FactForm=>({source:'',externalKey:'',link:'',assistanceKey:'',quantity:'',stage:'',occurredAt:'',effectiveAt:'',reference:''});
+import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
+import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
+import { distributionPhaseLabel } from '../core/relief-distribution-view';
+type CommandKeys = 'contract' | 'client_uuid' | 'attempt_id';
+export type CoverageEditorIntent =
+  | { kind: 'add_entry'; fields: Omit<AddCoverageEntryR2, CommandKeys> }
+  | { kind: 'correct_entry'; entry_id: string; fields: Omit<CorrectCoverageEntryR2, CommandKeys> }
+  | { kind: 'review'; fields: Omit<T.ReviewCoverage, CommandKeys> }
+  | { kind: 'refresh' | 'compare' | 'recover' | 'sources' | 'entries' };
+type FactForm = {
+  source: string;
+  externalKey: string;
+  link: '' | 'new' | 'existing';
+  assistanceKey: string;
+  quantity: string;
+  stage: '' | 'issued' | 'received';
+  occurredAt: string;
+  effectiveAt: string;
+  reference: string;
+};
+const blankFact = (): FactForm => ({
+  source: '',
+  externalKey: '',
+  link: '',
+  assistanceKey: '',
+  quantity: '',
+  stage: '',
+  occurredAt: '',
+  effectiveAt: '',
+  reference: '',
+});
 /** Explicit local date/time, rejecting calendar rollover and nonexistent local times. */
-function coverageLocalTime(value:string):string|null {const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);if(!m)return null;const d=new Date(value),p=m.slice(1).map(x=>Number(x??0));return Number.isFinite(d.valueOf())&&d.getFullYear()===p[0]&&d.getMonth()+1===p[1]&&d.getDate()===p[2]&&d.getHours()===p[3]&&d.getMinutes()===p[4]&&d.getSeconds()===p[5]?d.toISOString():null;}
-@Component({selector:'app-relief-coverage-editor',imports:[DatePipe,FormsModule],templateUrl:'./relief-coverage-editor.html',styleUrl:'./relief-rule-editor.css'})
+function coverageLocalTime(value: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if (!m) return null;
+  const d = new Date(value),
+    p = m.slice(1).map((x) => Number(x ?? 0));
+  return Number.isFinite(d.valueOf()) &&
+    d.getFullYear() === p[0] &&
+    d.getMonth() + 1 === p[1] &&
+    d.getDate() === p[2] &&
+    d.getHours() === p[3] &&
+    d.getMinutes() === p[4] &&
+    d.getSeconds() === p[5]
+    ? d.toISOString()
+    : null;
+}
+@Component({
+  selector: 'app-relief-coverage-editor',
+  imports: [DatePipe, FormsModule],
+  templateUrl: './relief-coverage-editor.html',
+  styleUrl: './relief-rule-editor.css',
+})
 export class ReliefCoverageEditor {
- readonly context=input.required<CoverageContextR3>();readonly sources=input<T.CoverageSource[]>([]);readonly entries=input<T.CoverageEntry[]>([]);readonly sourcesComplete=input(false);readonly entriesComplete=input(false);
- readonly busy=input(false);readonly blocked=input(false);readonly conflict=input(false);readonly uncertain=input('');readonly error=input('');readonly action=output<CoverageEditorIntent>();
- readonly form=signal<FactForm>(blankFact());readonly mode=signal<'add'|'correct'>('add');readonly targetId=signal('');readonly correctionKind=signal<''|'replace'|'void'>('');readonly correctionReason=signal('');
- readonly voidSource=signal('');readonly voidReference=signal('');readonly voidEffectiveAt=signal('');readonly reviewResult=signal<''|'confirmed_no_records'|'reconciled_records'>('');readonly reviewReference=signal('');
- readonly reviewedFact=signal(false);readonly reviewedRegister=signal(false);readonly dirty=signal(false);readonly changed=signal(false);private baseline='';
- readonly locked=computed(()=>this.busy()||this.blocked()||this.conflict()||!!this.uncertain()||this.changed()||!this.context().applicable_assignment||this.context().intake_stage!=='under_review');
- readonly source=computed(()=>this.sources().find(x=>x.source_id===this.form().source)??null);readonly target=computed(()=>this.entries().find(x=>x.id===this.targetId())??null);
- readonly sourcePagesComplete=computed(()=>this.sourcesComplete()&&this.sources().length===this.context().source_count);
- readonly entryPagesComplete=computed(()=>this.entriesComplete()&&this.entries().length===this.context().entry_count);
- readonly hasCurrentEntries=computed(()=>this.entries().some(x=>x.state==='current'));readonly hasKnownRecords=computed(()=>coverageHasKnownRecords(this.entries(),this.sources()));
- readonly existingKeys=computed(()=>[...new Map(this.entries().filter(x=>x.state==='current').map(x=>[x.assistance_key,x])).values()]);
- readonly factValid=computed(()=>{const f=this.form(),effective=coverageLocalTime(f.effectiveAt),source=this.source();return !!source&&source.kind!=='authoritative_system'&&source.status!=='unavailable'&&!!effective&&this.withinSource(effective,source)&&!!f.externalKey.trim()&&f.externalKey.length<=2000&&!!f.reference.trim()&&f.reference.length<=2000&&['issued','received'].includes(f.stage)&&!!coverageLocalTime(f.occurredAt)&&exactDecimalValid(f.quantity,this.context().scope.item.unit.precision)&&(f.link==='new'||f.link==='existing'&&this.existingKeys().some(x=>x.assistance_key===f.assistanceKey));});
- readonly voidProvenance=computed<T.Provenance|null>(()=>{const source=this.sources().find(x=>x.source_id===this.voidSource()),effective=coverageLocalTime(this.voidEffectiveAt()),reference=this.voidReference().trim();return source&&source.status!=='unavailable'&&effective&&this.withinSource(effective,source)&&reference&&reference.length<=2000?{source:{source_id:source.source_id,source_version:source.source_version},reference,effective_at:effective}:null;});
- readonly canSubmitFact=computed(()=>!this.locked()&&this.reviewedFact()&&(this.mode()==='add'?this.context().capabilities.add_entry.allowed&&this.factValid():!!this.target()&&this.canCorrect(this.target()!)&&!!this.correctionReason().trim()&&this.correctionReason().length<=2000&&(this.correctionKind()==='replace'&&this.factValid()||this.correctionKind()==='void'&&!!this.voidProvenance())));
- readonly canReview=computed(()=>!this.locked()&&this.context().capabilities.review.allowed&&this.context().gaps_complete===true&&this.sourcePagesComplete()&&this.entryPagesComplete()&&this.sources().every(x=>x.status!=='unavailable')&&this.context().gaps.every(x=>x.resolution==='review_source')&&!!this.reviewResult()&&!!this.reviewReference().trim()&&this.reviewReference().length<=2000&&this.reviewedRegister()&&(this.reviewResult()!=='confirmed_no_records'||!this.hasKnownRecords()));
- private stamp(c:CoverageContextR3){return JSON.stringify([c.actor,c.intake_id,c.intake_stage,c.intake_version,c.operation_version,c.scope,c.generation,c.source_inventory_hash,c.capabilities]);}
- constructor(){effect(()=>{const stamp=this.stamp(this.context());untracked(()=>{if(stamp===this.baseline)return;this.reviewedFact.set(false);this.reviewedRegister.set(false);if(this.baseline&&this.dirty()){this.changed.set(true);return;}this.baseline=stamp;this.clearForm();});});effect(()=>{this.busy();this.uncertain();this.conflict();untracked(()=>{this.reviewedFact.set(false);this.reviewedRegister.set(false);});});}
- private clearForm(){this.form.set(blankFact());this.targetId.set('');this.correctionKind.set('');this.correctionReason.set('');this.voidSource.set('');this.voidReference.set('');this.voidEffectiveAt.set('');this.reviewResult.set('');this.reviewReference.set('');this.reviewedFact.set(false);this.reviewedRegister.set(false);this.dirty.set(false);this.changed.set(false);}
- adopt(){if(this.busy()||this.uncertain()||this.conflict())return;this.baseline=this.stamp(this.context());this.clearForm();this.mode.set('add');}
- acknowledgeRecorded(c:CoverageContextR3){if(c.intake_id!==this.context().intake_id)return;this.baseline=this.stamp(c);this.clearForm();this.mode.set('add');}
- update(key:keyof FactForm,value:string){if(this.locked())return;this.form.update(f=>({...f,[key]:value,...(key==='link'?{assistanceKey:''}:{})}));this.dirty.set(true);this.reviewedFact.set(false);this.reviewedRegister.set(false);}
- updateText(key:'correctionReason'|'voidSource'|'voidReference'|'voidEffectiveAt'|'reviewResult'|'reviewReference',value:string){if(this.locked())return;if(key==='reviewResult'){if(!['','confirmed_no_records','reconciled_records'].includes(value))return;this.reviewResult.set(value as ''|'confirmed_no_records'|'reconciled_records');}else this[key].set(value);this.dirty.set(true);this.reviewedFact.set(false);this.reviewedRegister.set(false);}
- startAdd(){if(this.locked())return;this.clearForm();this.mode.set('add');}
- startCorrection(entry:T.CoverageEntry){if(this.locked()||!this.canCorrect(entry))return;this.clearForm();this.mode.set('correct');this.targetId.set(entry.id);}
- chooseCorrection(value:string){if(this.locked()||!['','replace','void'].includes(value))return;this.correctionKind.set(value as ''|'replace'|'void');this.dirty.set(true);this.reviewedFact.set(false);}
- canCorrect(entry:T.CoverageEntry){const source=this.sources().find(x=>x.source_id===entry.provenance.source.source_id);return this.context().capabilities.correct_entry.allowed&&entry.state==='current'&&!!source&&source.kind!=='authoritative_system';}
- private expected(){const c=this.context();return{expected_intake_version:c.intake_version,expected_operation_version:c.operation_version,scope_id:c.scope.id,expected_scope_version:c.scope.version,expected_identity_fingerprint:c.scope.target.identity_fingerprint,expected_generation:c.generation};}
- private withinSource(iso:string,source:T.CoverageSource){return Date.parse(iso)>=Date.parse(source.interval.starts_at)&&Date.parse(iso)<=Date.parse(source.interval.ends_at);}
- private fact():AddCoverageEntryR2['fact'] {const f=this.form(),source=this.source()!;return{source:{source_id:source.source_id,source_version:source.source_version},external_record_key:f.externalKey.trim(),assistance_key:f.link==='new'?null:f.assistanceKey,reference:f.reference.trim(),quantity:f.quantity,unit:structuredClone(this.context().scope.item.unit),stage:f.stage as 'issued'|'received',occurred_at:coverageLocalTime(f.occurredAt)!,effective_at:coverageLocalTime(f.effectiveAt)!};}
- submitFact(){if(!this.canSubmitFact())return;if(this.mode()==='add'){this.action.emit({kind:'add_entry',fields:{...this.expected(),fact:this.fact()}});return;}const target=this.target()!;this.action.emit({kind:'correct_entry',entry_id:target.id,fields:{...this.expected(),expected_entry_version:target.version,reason:this.correctionReason().trim(),correction:this.correctionKind()==='replace'?{kind:'replace',fact:this.fact()}:{kind:'void',provenance:this.voidProvenance()!}}});}
- review(){if(!this.canReview())return;this.action.emit({kind:'review',fields:{...this.expected(),expected_source_inventory_hash:this.context().source_inventory_hash,reviewed_sources:this.sources().map(x=>({source_id:x.source_id,source_version:x.source_version})),result:this.reviewResult() as 'confirmed_no_records'|'reconciled_records',reference:this.reviewReference().trim()}});}
- sourceKind(kind:T.CoverageSource['kind']){return{authoritative_system:'Authoritative system',reviewed_family_register:'Reviewed family register',reviewed_centre_register:'Reviewed centre register'}[kind];}
- sourceStatus(status:T.CoverageSource['status']){return{available:'Available',unavailable:'Unavailable',unreviewed:'Review required'}[status];}
- readonly stageLabel=distributionPhaseLabel;
- checked(event:Event){return(event.target as HTMLInputElement).checked;}
+  readonly context = input.required<CoverageContextR3>();
+  readonly sources = input<T.CoverageSource[]>([]);
+  readonly entries = input<T.CoverageEntry[]>([]);
+  readonly sourcesComplete = input(false);
+  readonly entriesComplete = input(false);
+  readonly busy = input(false);
+  readonly blocked = input(false);
+  readonly conflict = input(false);
+  readonly uncertain = input('');
+  readonly error = input('');
+  readonly action = output<CoverageEditorIntent>();
+  readonly form = signal<FactForm>(blankFact());
+  readonly mode = signal<'add' | 'correct'>('add');
+  readonly targetId = signal('');
+  readonly correctionKind = signal<'' | 'replace' | 'void'>('');
+  readonly correctionReason = signal('');
+  readonly voidSource = signal('');
+  readonly voidReference = signal('');
+  readonly voidEffectiveAt = signal('');
+  readonly reviewResult = signal<'' | 'confirmed_no_records' | 'reconciled_records'>('');
+  readonly reviewReference = signal('');
+  readonly reviewedFact = signal(false);
+  readonly reviewedRegister = signal(false);
+  readonly dirty = signal(false);
+  readonly changed = signal(false);
+  private baseline = '';
+  readonly locked = computed(
+    () =>
+      this.busy() ||
+      this.blocked() ||
+      this.conflict() ||
+      !!this.uncertain() ||
+      this.changed() ||
+      !this.context().applicable_assignment ||
+      this.context().intake_stage !== 'under_review',
+  );
+  readonly source = computed(() => this.sources().find((x) => x.source_id === this.form().source) ?? null);
+  readonly target = computed(() => this.entries().find((x) => x.id === this.targetId()) ?? null);
+  readonly sourcePagesComplete = computed(() => this.sourcesComplete() && this.sources().length === this.context().source_count);
+  readonly entryPagesComplete = computed(() => this.entriesComplete() && this.entries().length === this.context().entry_count);
+  readonly hasCurrentEntries = computed(() => this.entries().some((x) => x.state === 'current'));
+  readonly hasKnownRecords = computed(() => coverageHasKnownRecords(this.entries(), this.sources()));
+  readonly existingKeys = computed(() => [
+    ...new Map(
+      this.entries()
+        .filter((x) => x.state === 'current')
+        .map((x) => [x.assistance_key, x]),
+    ).values(),
+  ]);
+  readonly factValid = computed(() => {
+    const f = this.form(),
+      effective = coverageLocalTime(f.effectiveAt),
+      source = this.source();
+    return (
+      !!source &&
+      source.kind !== 'authoritative_system' &&
+      source.status !== 'unavailable' &&
+      !!effective &&
+      this.withinSource(effective, source) &&
+      !!f.externalKey.trim() &&
+      f.externalKey.length <= 2000 &&
+      !!f.reference.trim() &&
+      f.reference.length <= 2000 &&
+      ['issued', 'received'].includes(f.stage) &&
+      !!coverageLocalTime(f.occurredAt) &&
+      exactDecimalValid(f.quantity, this.context().scope.item.unit.precision) &&
+      (f.link === 'new' || (f.link === 'existing' && this.existingKeys().some((x) => x.assistance_key === f.assistanceKey)))
+    );
+  });
+  readonly voidProvenance = computed<T.Provenance | null>(() => {
+    const source = this.sources().find((x) => x.source_id === this.voidSource()),
+      effective = coverageLocalTime(this.voidEffectiveAt()),
+      reference = this.voidReference().trim();
+    return source &&
+      source.status !== 'unavailable' &&
+      effective &&
+      this.withinSource(effective, source) &&
+      reference &&
+      reference.length <= 2000
+      ? { source: { source_id: source.source_id, source_version: source.source_version }, reference, effective_at: effective }
+      : null;
+  });
+  readonly canSubmitFact = computed(
+    () =>
+      !this.locked() &&
+      this.reviewedFact() &&
+      (this.mode() === 'add'
+        ? this.context().capabilities.add_entry.allowed && this.factValid()
+        : !!this.target() &&
+          this.canCorrect(this.target()!) &&
+          !!this.correctionReason().trim() &&
+          this.correctionReason().length <= 2000 &&
+          ((this.correctionKind() === 'replace' && this.factValid()) || (this.correctionKind() === 'void' && !!this.voidProvenance()))),
+  );
+  readonly canReview = computed(
+    () =>
+      !this.locked() &&
+      this.context().capabilities.review.allowed &&
+      this.context().gaps_complete === true &&
+      this.sourcePagesComplete() &&
+      this.entryPagesComplete() &&
+      this.sources().every((x) => x.status !== 'unavailable') &&
+      this.context().gaps.every((x) => x.resolution === 'review_source') &&
+      !!this.reviewResult() &&
+      !!this.reviewReference().trim() &&
+      this.reviewReference().length <= 2000 &&
+      this.reviewedRegister() &&
+      (this.reviewResult() !== 'confirmed_no_records' || !this.hasKnownRecords()),
+  );
+  private stamp(c: CoverageContextR3) {
+    return JSON.stringify([
+      c.actor,
+      c.intake_id,
+      c.intake_stage,
+      c.intake_version,
+      c.operation_version,
+      c.scope,
+      c.generation,
+      c.source_inventory_hash,
+      c.capabilities,
+    ]);
+  }
+  constructor() {
+    effect(() => {
+      const stamp = this.stamp(this.context());
+      untracked(() => {
+        if (stamp === this.baseline) return;
+        this.reviewedFact.set(false);
+        this.reviewedRegister.set(false);
+        if (this.baseline && this.dirty()) {
+          this.changed.set(true);
+          return;
+        }
+        this.baseline = stamp;
+        this.clearForm();
+      });
+    });
+    effect(() => {
+      this.busy();
+      this.uncertain();
+      this.conflict();
+      untracked(() => {
+        this.reviewedFact.set(false);
+        this.reviewedRegister.set(false);
+      });
+    });
+  }
+  private clearForm() {
+    this.form.set(blankFact());
+    this.targetId.set('');
+    this.correctionKind.set('');
+    this.correctionReason.set('');
+    this.voidSource.set('');
+    this.voidReference.set('');
+    this.voidEffectiveAt.set('');
+    this.reviewResult.set('');
+    this.reviewReference.set('');
+    this.reviewedFact.set(false);
+    this.reviewedRegister.set(false);
+    this.dirty.set(false);
+    this.changed.set(false);
+  }
+  adopt() {
+    if (this.busy() || this.uncertain() || this.conflict()) return;
+    this.baseline = this.stamp(this.context());
+    this.clearForm();
+    this.mode.set('add');
+  }
+  acknowledgeRecorded(c: CoverageContextR3) {
+    if (c.intake_id !== this.context().intake_id) return;
+    this.baseline = this.stamp(c);
+    this.clearForm();
+    this.mode.set('add');
+  }
+  update(key: keyof FactForm, value: string) {
+    if (this.locked()) return;
+    this.form.update((f) => ({ ...f, [key]: value, ...(key === 'link' ? { assistanceKey: '' } : {}) }));
+    this.dirty.set(true);
+    this.reviewedFact.set(false);
+    this.reviewedRegister.set(false);
+  }
+  updateText(
+    key: 'correctionReason' | 'voidSource' | 'voidReference' | 'voidEffectiveAt' | 'reviewResult' | 'reviewReference',
+    value: string,
+  ) {
+    if (this.locked()) return;
+    if (key === 'reviewResult') {
+      if (!['', 'confirmed_no_records', 'reconciled_records'].includes(value)) return;
+      this.reviewResult.set(value as '' | 'confirmed_no_records' | 'reconciled_records');
+    } else this[key].set(value);
+    this.dirty.set(true);
+    this.reviewedFact.set(false);
+    this.reviewedRegister.set(false);
+  }
+  startAdd() {
+    if (this.locked()) return;
+    this.clearForm();
+    this.mode.set('add');
+  }
+  startCorrection(entry: T.CoverageEntry) {
+    if (this.locked() || !this.canCorrect(entry)) return;
+    this.clearForm();
+    this.mode.set('correct');
+    this.targetId.set(entry.id);
+  }
+  chooseCorrection(value: string) {
+    if (this.locked() || !['', 'replace', 'void'].includes(value)) return;
+    this.correctionKind.set(value as '' | 'replace' | 'void');
+    this.dirty.set(true);
+    this.reviewedFact.set(false);
+  }
+  canCorrect(entry: T.CoverageEntry) {
+    const source = this.sources().find((x) => x.source_id === entry.provenance.source.source_id);
+    return (
+      this.context().capabilities.correct_entry.allowed && entry.state === 'current' && !!source && source.kind !== 'authoritative_system'
+    );
+  }
+  private expected() {
+    const c = this.context();
+    return {
+      expected_intake_version: c.intake_version,
+      expected_operation_version: c.operation_version,
+      scope_id: c.scope.id,
+      expected_scope_version: c.scope.version,
+      expected_identity_fingerprint: c.scope.target.identity_fingerprint,
+      expected_generation: c.generation,
+    };
+  }
+  private withinSource(iso: string, source: T.CoverageSource) {
+    return Date.parse(iso) >= Date.parse(source.interval.starts_at) && Date.parse(iso) <= Date.parse(source.interval.ends_at);
+  }
+  private fact(): AddCoverageEntryR2['fact'] {
+    const f = this.form(),
+      source = this.source()!;
+    return {
+      source: { source_id: source.source_id, source_version: source.source_version },
+      external_record_key: f.externalKey.trim(),
+      assistance_key: f.link === 'new' ? null : f.assistanceKey,
+      reference: f.reference.trim(),
+      quantity: f.quantity,
+      unit: structuredClone(this.context().scope.item.unit),
+      stage: f.stage as 'issued' | 'received',
+      occurred_at: coverageLocalTime(f.occurredAt)!,
+      effective_at: coverageLocalTime(f.effectiveAt)!,
+    };
+  }
+  submitFact() {
+    if (!this.canSubmitFact()) return;
+    if (this.mode() === 'add') {
+      this.action.emit({ kind: 'add_entry', fields: { ...this.expected(), fact: this.fact() } });
+      return;
+    }
+    const target = this.target()!;
+    this.action.emit({
+      kind: 'correct_entry',
+      entry_id: target.id,
+      fields: {
+        ...this.expected(),
+        expected_entry_version: target.version,
+        reason: this.correctionReason().trim(),
+        correction:
+          this.correctionKind() === 'replace'
+            ? { kind: 'replace', fact: this.fact() }
+            : { kind: 'void', provenance: this.voidProvenance()! },
+      },
+    });
+  }
+  review() {
+    if (!this.canReview()) return;
+    this.action.emit({
+      kind: 'review',
+      fields: {
+        ...this.expected(),
+        expected_source_inventory_hash: this.context().source_inventory_hash,
+        reviewed_sources: this.sources().map((x) => ({ source_id: x.source_id, source_version: x.source_version })),
+        result: this.reviewResult() as 'confirmed_no_records' | 'reconciled_records',
+        reference: this.reviewReference().trim(),
+      },
+    });
+  }
+  sourceKind(kind: T.CoverageSource['kind']) {
+    return {
+      authoritative_system: 'Authoritative system',
+      reviewed_family_register: 'Reviewed family register',
+      reviewed_centre_register: 'Reviewed centre register',
+    }[kind];
+  }
+  sourceStatus(status: T.CoverageSource['status']) {
+    return { available: 'Available', unavailable: 'Unavailable', unreviewed: 'Review required' }[status];
+  }
+  readonly stageLabel = distributionPhaseLabel;
+  checked(event: Event) {
+    return (event.target as HTMLInputElement).checked;
+  }
 }

@@ -1,13 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { AccessService, Person } from './access';
-import {
-  HEARTBEAT_MS,
-  ORIGINALS_CHANNEL,
-  OriginalViewer,
-  PENDING_MS,
-  ViewerMessage,
-} from './original-viewer';
+import { HEARTBEAT_MS, ORIGINALS_CHANNEL, OriginalViewer, PENDING_MS, ViewerMessage } from './original-viewer';
 
 /** Same-origin BroadcastChannels in one test: a post reaches every other open channel of that name. */
 class FakeChannel {
@@ -18,8 +12,7 @@ class FakeChannel {
     FakeChannel.all.push(this);
   }
   postMessage(data: unknown) {
-    for (const c of FakeChannel.all)
-      if (c !== this && !c.closed && c.name === this.name) c.onmessage?.({ data } as MessageEvent);
+    for (const c of FakeChannel.all) if (c !== this && !c.closed && c.name === this.name) c.onmessage?.({ data } as MessageEvent);
   }
   close() {
     this.closed = true;
@@ -48,9 +41,7 @@ function setup() {
   FakeChannel.all = [];
   vi.stubGlobal('BroadcastChannel', FakeChannel);
   const clicked: HTMLAnchorElement[] = [];
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     clicked.push(this);
   });
   const me = signal<Person | null>(person()),
@@ -64,8 +55,7 @@ function setup() {
   const page = new FakeChannel(ORIGINALS_CHANNEL),
     heard: ViewerMessage[] = [];
   page.onmessage = (e) => heard.push(e.data as ViewerMessage);
-  const ask = (nonce: string, owner = viewer.owner) =>
-    page.postMessage({ type: 'ready', owner, nonce });
+  const ask = (nonce: string, owner = viewer.owner) => page.postMessage({ type: 'ready', owner, nonce });
   const of = (type: string) => heard.filter((m) => m.type === type);
   return { viewer, me, current, clicked, page, heard, ask, of };
 }
@@ -147,9 +137,7 @@ describe('original viewer: the portal side of the handshake (I-15)', () => {
     waiting.deliver(file);
     me.set(null);
     TestBed.tick();
-    expect(of('revoke')).toEqual([
-      { type: 'revoke', owner: viewer.owner, scope: 'all', reason: 'signed-out' },
-    ]);
+    expect(of('revoke')).toEqual([{ type: 'revoke', owner: viewer.owner, scope: 'all', reason: 'signed-out' }]);
     ask(waiting.nonce);
     expect(of('file')).toHaveLength(1);
   });
@@ -164,9 +152,7 @@ describe('original viewer: the portal side of the handshake (I-15)', () => {
     expect(of('revoke')).toEqual([]);
     current.set(person({}));
     TestBed.tick();
-    expect(of('revoke')).toEqual([
-      { type: 'revoke', owner: viewer.owner, scope: 'all', reason: 'access' },
-    ]);
+    expect(of('revoke')).toEqual([{ type: 'revoke', owner: viewer.owner, scope: 'all', reason: 'access' }]);
   });
 
   it('closes one viewer by its nonce', () => {
@@ -178,9 +164,7 @@ describe('original viewer: the portal side of the handshake (I-15)', () => {
     ask(b.nonce);
     b.deliver(file);
     viewer.revoke(a.nonce, 'access');
-    expect(of('revoke')).toEqual([
-      { type: 'revoke', owner: viewer.owner, scope: a.nonce, reason: 'access' },
-    ]);
+    expect(of('revoke')).toEqual([{ type: 'revoke', owner: viewer.owner, scope: a.nonce, reason: 'access' }]);
     viewer.revoke('f'.repeat(32), 'access');
     expect(of('revoke')).toHaveLength(1);
   });

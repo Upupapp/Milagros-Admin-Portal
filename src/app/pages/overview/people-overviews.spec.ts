@@ -13,40 +13,157 @@ import { ResidentsOverview } from './residents-overview';
 const T0 = '2026-11-10T06:41:00.000Z';
 const ok = <T>(data: T) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: T0, data });
 const denied = (r = 'NO_ACCESS') => ({ status: 'denied' as const, reasons: [r], complete: false, checked_at: T0, data: null });
-const cell = (v: number | null, d?: string) => ({ value: v, display: d ?? String(v), suppressed: d === '<5' ? 'under_5' : d === 'hidden' ? 'complementary' : null });
-const head = { generated_at: T0, test_data: true, test_data_reasons: ['NON_PRODUCTION'], range: { from: '2026-10-12', to: '2026-11-10' }, not_available: [] };
-const cmp = (b: Record<string, Record<string, number | null>>) => ({ basis: 'previous_period', range: { from: '2026-09-12', to: '2026-10-11' }, blocks: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, ok(v)])) });
+const cell = (v: number | null, d?: string) => ({
+  value: v,
+  display: d ?? String(v),
+  suppressed: d === '<5' ? 'under_5' : d === 'hidden' ? 'complementary' : null,
+});
+const head = {
+  generated_at: T0,
+  test_data: true,
+  test_data_reasons: ['NON_PRODUCTION'],
+  range: { from: '2026-10-12', to: '2026-11-10' },
+  not_available: [],
+};
+const cmp = (b: Record<string, Record<string, number | null>>) => ({
+  basis: 'previous_period',
+  range: { from: '2026-09-12', to: '2026-10-11' },
+  blocks: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, ok(v)])),
+});
 const RESIDENTS = {
-  ...head, contract: 'resident-analytics-v1',
-  registrations: ok({ registered: 10359, registered_in_range: 120, by_week: { bucket: 'week', points: [{ start: '2026-11-09', count: 31 }] },
-    by_barangay: [{ barangay_id: 'a', barangay: 'Tawad', registered: 412 }, { barangay_id: 'b', barangay: 'Bacolod', registered: 300 }], note: 'counts_only_no_population' }),
-  verification: ok({ waiting: 256, by_status: { 'Pending Review': 230, Resubmitted: 26 }, oldest_waiting_days: 2.4,
-    waiting_by_age: [{ band: 'under_1_day', count: 80 }, { band: '1_to_2_days', count: 150 }, { band: '3_to_6_days', count: 26 }, { band: '7_days_or_more', count: 0 }],
-    verified_in_range: 300, rejected_in_range: 12, time_to_verify: { basis: 'submitted_to_approved', n: 300, median_days: 1.4, p90_days: 3 } }),
-  funnel: ok({ basis: 'accounts_created_in_range', signed_up: 120, submitted_verification: 101, verified: 87, id_issued: 85, id_claimed: 40, id_issued_reason: null, id_claimed_reason: null, id_claimed_recorded_since: '2026-11-11T06:00:00.000Z' }),
-  digital_id: ok({ issued: 931, by_status: { Active: 925 }, claimed: 678, not_claimed: 120, not_recorded: 133, recorded_since: '2026-11-11T06:00:00.000Z', claimed_basis: 'x', verified_without_id: 3 }),
-  channels: ok({ resident_accounts: { app: 10359, basis: 'x' }, staff_entered_people: { walk_in: 12, outreach: 4, not_recorded: 230, basis: 'x', reason: null }, recorded_since: '2026-11-11T06:00:00.000Z',
+  ...head,
+  contract: 'resident-analytics-v1',
+  registrations: ok({
+    registered: 10359,
+    registered_in_range: 120,
+    by_week: { bucket: 'week', points: [{ start: '2026-11-09', count: 31 }] },
+    by_barangay: [
+      { barangay_id: 'a', barangay: 'Tawad', registered: 412 },
+      { barangay_id: 'b', barangay: 'Bacolod', registered: 300 },
+    ],
+    note: 'counts_only_no_population',
+  }),
+  verification: ok({
+    waiting: 256,
+    by_status: { 'Pending Review': 230, Resubmitted: 26 },
+    oldest_waiting_days: 2.4,
+    waiting_by_age: [
+      { band: 'under_1_day', count: 80 },
+      { band: '1_to_2_days', count: 150 },
+      { band: '3_to_6_days', count: 26 },
+      { band: '7_days_or_more', count: 0 },
+    ],
+    verified_in_range: 300,
+    rejected_in_range: 12,
+    time_to_verify: { basis: 'submitted_to_approved', n: 300, median_days: 1.4, p90_days: 3 },
+  }),
+  funnel: ok({
+    basis: 'accounts_created_in_range',
+    signed_up: 120,
+    submitted_verification: 101,
+    verified: 87,
+    id_issued: 85,
+    id_claimed: 40,
+    id_issued_reason: null,
+    id_claimed_reason: null,
+    id_claimed_recorded_since: '2026-11-11T06:00:00.000Z',
+  }),
+  digital_id: ok({
+    issued: 931,
+    by_status: { Active: 925 },
+    claimed: 678,
+    not_claimed: 120,
+    not_recorded: 133,
+    recorded_since: '2026-11-11T06:00:00.000Z',
+    claimed_basis: 'x',
+    verified_without_id: 3,
+  }),
+  channels: ok({
+    resident_accounts: { app: 10359, basis: 'x' },
+    staff_entered_people: { walk_in: 12, outreach: 4, not_recorded: 230, basis: 'x', reason: null },
+    recorded_since: '2026-11-11T06:00:00.000Z',
     groups: [
-      { key: 'resident_accounts', label: 'Resident accounts · created in the app', rows: [{ channel: 'app', count: 10359 }], recorded_since: null },
-      { key: 'staff_entered_people', label: 'Household members added by staff', rows: [{ channel: 'walk_in', count: 12 }, { channel: 'outreach', count: 4 }, { channel: 'not_recorded', count: 230 }], recorded_since: '2026-11-11T06:00:00.000Z' },
-    ], not_summable: true }),
+      {
+        key: 'resident_accounts',
+        label: 'Resident accounts · created in the app',
+        rows: [{ channel: 'app', count: 10359 }],
+        recorded_since: null,
+      },
+      {
+        key: 'staff_entered_people',
+        label: 'Household members added by staff',
+        rows: [
+          { channel: 'walk_in', count: 12 },
+          { channel: 'outreach', count: 4 },
+          { channel: 'not_recorded', count: 230 },
+        ],
+        recorded_since: '2026-11-11T06:00:00.000Z',
+      },
+    ],
+    not_summable: true,
+  }),
   households: ok({ households: 2915, with_another_member_on_the_app: 1982, note: 'x' }),
-  demographics: ok({ basis: 'registered_residents_age_today', age_by_sex: {
-    rows: ['18-29', '30-44'], columns: ['Male', 'Female'],
-    cells: [[cell(12), cell(null, '<5')], [cell(30), cell(null, 'hidden')]],
-    row_totals: [cell(15), cell(null, 'hidden')], column_totals: [cell(42), cell(null, '<5')], total: 50, rule: { primary: 'x', complementary: 'y' },
-  } }),
-  summary: ['10,359 residents are registered.', '256 residents are waiting for verification now; the oldest has waited 2 days.', '300 residents were verified in this range.'],
+  demographics: ok({
+    basis: 'registered_residents_age_today',
+    age_by_sex: {
+      rows: ['18-29', '30-44'],
+      columns: ['Male', 'Female'],
+      cells: [
+        [cell(12), cell(null, '<5')],
+        [cell(30), cell(null, 'hidden')],
+      ],
+      row_totals: [cell(15), cell(null, 'hidden')],
+      column_totals: [cell(42), cell(null, '<5')],
+      total: 50,
+      rule: { primary: 'x', complementary: 'y' },
+    },
+  }),
+  summary: [
+    '10,359 residents are registered.',
+    '256 residents are waiting for verification now; the oldest has waited 2 days.',
+    '300 residents were verified in this range.',
+  ],
   compare: cmp({ verification: { verified_in_range: 280 } }),
 };
-const row = (ref: string, status: string, amount: number) => ({ ref, request_ref: 'SAMPLE-DOK-' + ref, item: 'Barangay Clearance', barangay: 'Tawad', method: 'GCash', amount_centavos: amount, refunded_centavos: 0, status, created_at: T0, paid_at: status === 'paid' ? T0 : null });
+const row = (ref: string, status: string, amount: number) => ({
+  ref,
+  request_ref: 'SAMPLE-DOK-' + ref,
+  item: 'Barangay Clearance',
+  barangay: 'Tawad',
+  method: 'GCash',
+  amount_centavos: amount,
+  refunded_centavos: 0,
+  status,
+  created_at: T0,
+  paid_at: status === 'paid' ? T0 : null,
+});
 const PAYMENTS = {
-  ...head, contract: 'payment-analytics-v1', test_payments_only: true, test_data_reasons: ['NON_PRODUCTION', 'MOCK_PAYMENTS'],
-  collections: ok({ basis: 'paid_at', payments: 3, gross_centavos: 150_00, refunded_centavos: 50_00, net_centavos: 100_00, average_centavos: 3333,
-    by_method: [{ method: 'GCash', payments: 2, net_centavos: 80_00 }, { method: 'Onsite', payments: 1, net_centavos: 20_00 }],
-    e_wallet_share: { e_wallet_net_centavos: 80_00, of_net_centavos: 100_00 }, by_service: [{ item: 'Barangay Clearance', payments: 3, net_centavos: 100_00 }],
-    net_by_day: { bucket: 'day', points: [] }, recent: [row('P-1', 'paid', 50_00)] }),
-  states: ok({ basis: 'created_at', started: 6, by_status: { pending: 1, paid: 3, failed: 1, expired: 1, refunded: 0 }, problems: { failed: 1, expired: 1, refunded: 0 } }),
+  ...head,
+  contract: 'payment-analytics-v1',
+  test_payments_only: true,
+  test_data_reasons: ['NON_PRODUCTION', 'MOCK_PAYMENTS'],
+  collections: ok({
+    basis: 'paid_at',
+    payments: 3,
+    gross_centavos: 150_00,
+    refunded_centavos: 50_00,
+    net_centavos: 100_00,
+    average_centavos: 3333,
+    by_method: [
+      { method: 'GCash', payments: 2, net_centavos: 80_00 },
+      { method: 'Onsite', payments: 1, net_centavos: 20_00 },
+    ],
+    e_wallet_share: { e_wallet_net_centavos: 80_00, of_net_centavos: 100_00 },
+    by_service: [{ item: 'Barangay Clearance', payments: 3, net_centavos: 100_00 }],
+    net_by_day: { bucket: 'day', points: [] },
+    recent: [row('P-1', 'paid', 50_00)],
+  }),
+  states: ok({
+    basis: 'created_at',
+    started: 6,
+    by_status: { pending: 1, paid: 3, failed: 1, expired: 1, refunded: 0 },
+    problems: { failed: 1, expired: 1, refunded: 0 },
+  }),
   pending: ok({ meaning: 'started_not_yet_paid', pending: 1, oldest: [row('P-2', 'pending', 30_00)] }),
   reconciliation: denied('LGU_SCOPE_REQUIRED'),
   compare: cmp({ collections: { net_centavos: 0, payments: 0 }, states: { 'problems.failed': 0, 'problems.expired': 3 } }),
@@ -70,20 +187,32 @@ async function render(page: typeof ResidentsOverview | typeof PaymentsOverview, 
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: PeopleAnalyticsApi, useValue: { residents: vi.fn().mockResolvedValue(reply), payments: vi.fn().mockResolvedValue(reply) } },
-      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL'), mode: 'api', tabs: signal([]) } },
+      {
+        provide: PeopleAnalyticsApi,
+        useValue: { residents: vi.fn().mockResolvedValue(reply), payments: vi.fn().mockResolvedValue(reply) },
+      },
+      {
+        provide: AccessService,
+        useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL'), mode: 'api', tabs: signal([]) },
+      },
       { provide: BarangayIds, useValue: { byName: async () => new Map([['Tawad', 'b-tawad']]) } },
     ],
   });
   const f = TestBed.createComponent(page as typeof ResidentsOverview);
   f.detectChanges();
-  await until(() => !f.nativeElement.querySelector('[aria-busy="true"]'), () => f.detectChanges());
+  await until(
+    () => !f.nativeElement.querySelector('[aria-busy="true"]'),
+    () => f.detectChanges(),
+  );
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;
   return {
-    el, text: words(el),
-    tile: (label: string) => words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!),
-    block: (h: string) => words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!),
+    el,
+    text: words(el),
+    tile: (label: string) =>
+      words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!),
+    block: (h: string) =>
+      words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!),
   };
 }
 
@@ -100,13 +229,19 @@ describe('DB-31 Residents overview', () => {
 
   it('carries "Recorded since" for Digital IDs claimed, counting the older ones as not recorded (Q-53)', async () => {
     const { tile, block } = await render(ResidentsOverview, RESIDENTS);
-    expect(tile('Digital IDs claimed')).toBe('Digital IDs claimed 678 Opened by the resident at least once · Recorded since 11 Nov 2026 · 133 not recorded');
+    expect(tile('Digital IDs claimed')).toBe(
+      'Digital IDs claimed 678 Opened by the resident at least once · Recorded since 11 Nov 2026 · 133 not recorded',
+    );
     // The range starts before recording did, so the claimed step has no share.
-    expect(block('From sign-up to Digital ID')).toContain('ID issued 85 98% of the step before Claimed 40 Recorded since 11 Nov 2026 Claimed: recorded since 11 Nov 2026, so no share is shown.');
+    expect(block('From sign-up to Digital ID')).toContain(
+      'ID issued 85 98% of the step before Claimed 40 Recorded since 11 Nov 2026 Claimed: recorded since 11 Nov 2026, so no share is shown.',
+    );
     // UX-42: accounts and household members are two lists.
     // GF-10 (R-6): each list's rows with their share of that list (UX-42 words).
     expect(block('How residents registered')).toContain('Resident accounts · created in the app App 10,359 100%');
-    expect(block('How residents registered')).toContain('Household members added by staff · recorded since 11 Nov 2026 Walk-in 12 5% Outreach 4 2% Not recorded 230 93%');
+    expect(block('How residents registered')).toContain(
+      'Household members added by staff · recorded since 11 Nov 2026 Walk-in 12 5% Outreach 4 2% Not recorded 230 93%',
+    );
     expect(block('How residents registered')).toContain('recorded since 11 Nov 2026');
   });
 
@@ -118,7 +253,9 @@ describe('DB-31 Residents overview', () => {
     expect(t).toContain('30–44 30 hidden hidden');
     expect(t).toContain('All ages 42 <5 50');
     // QA3-P07, UX-41b
-    expect(t).toContain("Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.");
+    expect(t).toContain(
+      "Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.",
+    );
     expect(t).not.toMatch(/\b3\b/);
     expect(t).not.toMatch(/\b8\b/);
   });
@@ -132,14 +269,19 @@ describe('DB-31 Residents overview', () => {
     expect(block('Waiting for verification')).toContain('Part Count Under 1 day 80 1 to 2 days 150 3 days or more 26');
     expect(tile('Verified')).toBe('Verified 300 In range ↑ 7% Up 7% on the previous 30 days');
     expect(tile('Median time to verify')).toBe('Median time to verify 1.4 days Submitted to verified · n=300');
-    expect(words(el.querySelector('.banner p')!)).toBe('10,359 residents are registered. 256 residents are waiting for verification now; the oldest has waited 2 days. 300 residents were verified in this range.');
+    expect(words(el.querySelector('.banner p')!)).toBe(
+      '10,359 residents are registered. 256 residents are waiting for verification now; the oldest has waited 2 days. 300 residents were verified in this range.',
+    );
   });
 
   it('a person without the verification queue sees that block denied, never 0', async () => {
     const { block, el, text } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
     expect(block('Waiting for verification')).toContain('Residents waiting for verification are not in your access.');
     // UX-20: three tiles out of access fold into one line under the readable ones; none reads 0.
-    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual(['Registered residents', 'Digital IDs claimed']);
+    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual([
+      'Registered residents',
+      'Digital IDs claimed',
+    ]);
     expect(text).toContain('4 more figures are not in your access.');
   });
 });
@@ -152,7 +294,9 @@ describe('DB-33 Payments overview', () => {
     const bar = el.querySelector('[role="note"]')!;
     expect(el.querySelector('.banner')!.nextElementSibling).toBe(bar);
     expect(el.querySelector('nav.subtabs')).toBeNull();
-    expect(words(el.querySelector('[role="note"]')!)).toBe('Test payments only. Live payments are not switched on, so every figure here comes from test payments.');
+    expect(words(el.querySelector('[role="note"]')!)).toBe(
+      'Test payments only. Live payments are not switched on, so every figure here comes from test payments.',
+    );
     expect(text).not.toMatch(/bank transfer|deposit|treasury confirm|confirmed by treasury|Confirm with/i);
   });
 
@@ -180,34 +324,61 @@ describe('DB-33 Payments overview', () => {
   });
 
   it('QA2-01: with reconciliation out of access, "no discrepancies" is never said', async () => {
-    const quiet = { ...PAYMENTS, states: ok({ basis: 'created_at', started: 2, by_status: { paid: 2 }, problems: { failed: 0, expired: 0, refunded: 0 } }), reconciliation: denied() };
+    const quiet = {
+      ...PAYMENTS,
+      states: ok({ basis: 'created_at', started: 2, by_status: { paid: 2 }, problems: { failed: 0, expired: 0, refunded: 0 } }),
+      reconciliation: denied(),
+    };
     const { block } = await render(PaymentsOverview, quiet);
     expect(block('Problems')).toContain('No failed, expired or refunded payments in this range.');
     expect(block('Problems')).toContain('Reconciliation discrepancies are not in your access.');
     expect(block('Problems')).not.toContain('no discrepancies');
   });
   it('QA2-04, QA3-P02: a block without its figures fails only itself; the others stay', async () => {
-    const bad = { ...PAYMENTS, collections: ok({}), states: ok({}), pending: ok({}), reconciliation: ok({ basis: 'x', days_in_range: 7, days_reconciled: 2, matched: 4, discrepancies: 0 }) };
+    const bad = {
+      ...PAYMENTS,
+      collections: ok({}),
+      states: ok({}),
+      pending: ok({}),
+      reconciliation: ok({ basis: 'x', days_in_range: 7, days_reconciled: 2, matched: 4, discrepancies: 0 }),
+    };
     const { text, block } = await render(PaymentsOverview, bad);
-    expect(block('Collections by method')).toContain('Payment figures are not available: the figures arrived in an unexpected form; try again.');
+    expect(block('Collections by method')).toContain(
+      'Payment figures are not available: the figures arrived in an unexpected form; try again.',
+    );
     expect(block('Reconciliation')).toContain('Days reconciled 2 of 7');
     expect(text).not.toContain('Loading');
   });
 
   it('v0.7: with a method chosen, reconciliation is "not by method", in words', async () => {
-    const { block } = await render(PaymentsOverview, { ...PAYMENTS, reconciliation: { status: 'unavailable', reasons: ['NOT_BY_METHOD'], complete: false, checked_at: T0, data: null } });
-    expect(block('Reconciliation')).toContain('Reconciliation figures are not available: reconciliation covers every payment method together, so it is not shown for one method.');
+    const { block } = await render(PaymentsOverview, {
+      ...PAYMENTS,
+      reconciliation: { status: 'unavailable', reasons: ['NOT_BY_METHOD'], complete: false, checked_at: T0, data: null },
+    });
+    expect(block('Reconciliation')).toContain(
+      'Reconciliation figures are not available: reconciliation covers every payment method together, so it is not shown for one method.',
+    );
     expect(block('Problems')).toContain('Reconciliation discrepancies Not by method');
   });
   it('v0.8 (UX-41, QA3-P10): the server decides what is hidden; the page shows its table or its sentence, as the export does', async () => {
     const r = (min: number, max: number) => ({ value: null, display: min + '–' + max, suppressed: 'range', range: { min, max } });
-    const ranges = { ...RESIDENTS.demographics.data.age_by_sex, total: 11, cells: [[r(0, 11), r(0, 11)], [r(0, 11), r(0, 11)]] };
+    const ranges = {
+      ...RESIDENTS.demographics.data.age_by_sex,
+      total: 11,
+      cells: [
+        [r(0, 11), r(0, 11)],
+        [r(0, 11), r(0, 11)],
+      ],
+    };
     let x = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, age_by_sex: ranges }) });
     // A table the server sent is drawn as sent; the page no longer hides it on its own rule.
     expect(x.block('Who is on the app')).toContain('0–11');
     TestBed.resetTestingModule();
     const hidden = { ...ranges, hidden_table: true, sentence: 'Too few residents in this selection to show safely' };
-    x = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok({ ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 27, hidden_barangays: 4, age_by_sex: hidden }) });
+    x = await render(ResidentsOverview, {
+      ...RESIDENTS,
+      demographics: ok({ ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 27, hidden_barangays: 4, age_by_sex: hidden }),
+    });
     expect(x.block('Who is on the app')).toContain('Too few residents in this selection to show safely. Registered residents: 11.');
     expect(x.block('Who is on the app')).not.toContain('0–11');
     // QA4-P04: no range caption over a hidden table.
@@ -215,43 +386,89 @@ describe('DB-33 Payments overview', () => {
   });
   it('v0.8 (UX-42, QA3-B08): the two lists come from groups[] in the server’s words, never added; past the bound the staff list says so', async () => {
     const c = RESIDENTS.channels.data;
-    const over = { ...c, staff_entered_people: { walk_in: null, outreach: null, not_recorded: null, basis: 'x', reason: 'ANALYTICS_LOCAL_LIMIT' },
-      groups: [c.groups[0], { ...c.groups[1], rows: c.groups[1].rows.map((r) => ({ ...r, count: null })) }] };
-    const { block } = await render(ResidentsOverview, { ...RESIDENTS, channels: { status: 'partial', reasons: ['ANALYTICS_LOCAL_LIMIT'], complete: false, data: over } });
+    const over = {
+      ...c,
+      staff_entered_people: { walk_in: null, outreach: null, not_recorded: null, basis: 'x', reason: 'ANALYTICS_LOCAL_LIMIT' },
+      groups: [c.groups[0], { ...c.groups[1], rows: c.groups[1].rows.map((r) => ({ ...r, count: null })) }],
+    };
+    const { block } = await render(ResidentsOverview, {
+      ...RESIDENTS,
+      channels: { status: 'partial', reasons: ['ANALYTICS_LOCAL_LIMIT'], complete: false, data: over },
+    });
     const b = block('How residents registered');
     expect(b).toContain('Resident accounts · created in the app App 10,359');
-    expect(b).toContain('Household members added by staff · recorded since 11 Nov 2026: too many household records to count here, so they are not shown');
+    expect(b).toContain(
+      'Household members added by staff · recorded since 11 Nov 2026: too many household records to count here, so they are not shown',
+    );
     expect(b).not.toContain('Walk-in 0');
     expect(b).not.toContain('lower bounds');
     expect(b).not.toMatch(/10,6dd/);
   });
   it('QA3-P02: contract-allowed nulls read "Not recorded" and fail nothing else', async () => {
-    const { tile, block } = await render(ResidentsOverview, { ...RESIDENTS, digital_id: ok({ ...RESIDENTS.digital_id.data, claimed: null, recorded_since: null }), channels: ok({ ...RESIDENTS.channels.data, recorded_since: null, groups: RESIDENTS.channels.data.groups.map((g) => ({ ...g, recorded_since: null })) }) });
+    const { tile, block } = await render(ResidentsOverview, {
+      ...RESIDENTS,
+      digital_id: ok({ ...RESIDENTS.digital_id.data, claimed: null, recorded_since: null }),
+      channels: ok({
+        ...RESIDENTS.channels.data,
+        recorded_since: null,
+        groups: RESIDENTS.channels.data.groups.map((g) => ({ ...g, recorded_since: null })),
+      }),
+    });
     expect(tile('Digital IDs claimed')).toContain('Not recorded');
     expect(tile('Registered residents')).toContain('10,359');
     expect(block('How residents registered')).toContain('Household members added by staff Walk-in 12');
   });
   it('v0.7: a table too small to show safely shows the server sentence; a narrower Digital ID scope is said', async () => {
-    const hidden = { ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 1, hidden_barangays: 1, age_by_sex: { ...RESIDENTS.demographics.data.age_by_sex, cells: [], hidden_table: true, sentence: 'Too few residents in this selection to show safely' } };
-    const { block } = await render(ResidentsOverview, { ...RESIDENTS, demographics: ok(hidden), funnel: ok({ ...RESIDENTS.funnel.data, id_issued: null, id_issued_reason: 'DIGITAL_ID_SCOPE_NARROWER' }) });
+    const hidden = {
+      ...RESIDENTS.demographics.data,
+      unit: 'barangay',
+      barangays: 1,
+      hidden_barangays: 1,
+      age_by_sex: {
+        ...RESIDENTS.demographics.data.age_by_sex,
+        cells: [],
+        hidden_table: true,
+        sentence: 'Too few residents in this selection to show safely',
+      },
+    };
+    const { block } = await render(ResidentsOverview, {
+      ...RESIDENTS,
+      demographics: ok(hidden),
+      funnel: ok({ ...RESIDENTS.funnel.data, id_issued: null, id_issued_reason: 'DIGITAL_ID_SCOPE_NARROWER' }),
+    });
     expect(block('Who is on the app')).toContain('Too few residents in this selection to show safely');
     expect(block('Who is on the app')).not.toContain('18–29');
     expect(block('From sign-up to Digital ID')).toContain('ID issued Not shown: your Digital ID access covers fewer barangays');
   });
 
   it('P-k6 (Kim-approved mock-up 1b): matched with the provider records on reconciled days; no deposit words; no fake sparkline', async () => {
-    const withRecon = { ...PAYMENTS, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 5, matched: 2, discrepancies: 1, by_kind: { amount_mismatch: 1 } }),
-      compare: cmp({ collections: { net_centavos: 0, payments: 4 }, reconciliation: { matched: 2, discrepancies: 2, days_reconciled: 3 } }) };
+    const withRecon = {
+      ...PAYMENTS,
+      reconciliation: ok({
+        basis: 'reconciled_days',
+        days_in_range: 7,
+        days_reconciled: 5,
+        matched: 2,
+        discrepancies: 1,
+        by_kind: { amount_mismatch: 1 },
+      }),
+      compare: cmp({ collections: { net_centavos: 0, payments: 4 }, reconciliation: { matched: 2, discrepancies: 2, days_reconciled: 3 } }),
+    };
     const { tile, el, text } = await render(PaymentsOverview, withRecon);
     // The same basis as the Reconciliation gauge: matched ÷ (matched + discrepancies), on reconciled days.
-    expect(tile("Matched with provider's records")).toBe("Matched with provider's records 67% 2 of 3 payments checked · 5 days reconciled ↑ 17 pts Up 17 points on the previous 7 days");
+    expect(tile("Matched with provider's records")).toBe(
+      "Matched with provider's records 67% 2 of 3 payments checked · 5 days reconciled ↑ 17 pts Up 17 points on the previous 7 days",
+    );
     const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
     expect(card.querySelector('app-sparkline svg')).toBeNull();
     expect(card.textContent).not.toMatch(/deposit|treasury/i);
     expect(text).not.toMatch(/deposit/i);
     expect(Array.from(el.querySelectorAll('.tile .lab')).some((l) => l.textContent?.includes('Refunded'))).toBe(false);
     TestBed.resetTestingModule();
-    const none = await render(PaymentsOverview, { ...PAYMENTS, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 0, matched: 0, discrepancies: 0, by_kind: {} }) });
+    const none = await render(PaymentsOverview, {
+      ...PAYMENTS,
+      reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 0, matched: 0, discrepancies: 0, by_kind: {} }),
+    });
     expect(none.tile("Matched with provider's records")).toBe("Matched with provider's records No days reconciled in this range");
     // QA5-12: the gauge says there was nothing to measure, with no arc and no percent.
     expect(none.block('Reconciliation')).toContain("Matched with the provider's records None to measure");
@@ -259,18 +476,45 @@ describe('DB-33 Payments overview', () => {
   });
 
   it('P-k6 (BE 854733d): the daily matched share on the card\u2019s basis, a day not reconciled a gap', async () => {
-    const pts = [{ date: '2026-11-09', value: 98, share: 98 }, { date: '2026-11-10', value: null, share: null }, { date: '2026-11-11', value: 100, share: 100 }];
-    const matched_share = ok({ card: 'P-k6', kind: 'share_per_day', unit: 'percent', basis: 'x', points: pts, value_7d_ago: null, value_30d_ago: null, null_reasons: ['NOT_RECONCILED'] });
-    const withRecon = { ...PAYMENTS, series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { matched_share } }, reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 2, matched: 9, discrepancies: 1, by_kind: {} }) };
+    const pts = [
+      { date: '2026-11-09', value: 98, share: 98 },
+      { date: '2026-11-10', value: null, share: null },
+      { date: '2026-11-11', value: 100, share: 100 },
+    ];
+    const matched_share = ok({
+      card: 'P-k6',
+      kind: 'share_per_day',
+      unit: 'percent',
+      basis: 'x',
+      points: pts,
+      value_7d_ago: null,
+      value_30d_ago: null,
+      null_reasons: ['NOT_RECONCILED'],
+    });
+    const withRecon = {
+      ...PAYMENTS,
+      series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { matched_share } },
+      reconciliation: ok({ basis: 'reconciled_days', days_in_range: 7, days_reconciled: 2, matched: 9, discrepancies: 1, by_kind: {} }),
+    };
     const { el } = await render(PaymentsOverview, withRecon);
     const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
     const svg = card.querySelector('app-sparkline svg')!;
-    expect(svg.getAttribute('aria-label')).toBe("Matched with provider's records, day by day: 98% on 9 Nov to 100% on 11 Nov, highest 100%; 1 day with no figure");
+    expect(svg.getAttribute('aria-label')).toBe(
+      "Matched with provider's records, day by day: 98% on 9 Nov to 100% on 11 Nov, highest 100%; 1 day with no figure",
+    );
     expect(svg.querySelectorAll('circle').length).toBe(2); // the lone first day is a dot, then the end dot
   });
 
   it('QA5-04 (R-6): "Added in this range" as one stacked bar per kind of record, never summed', async () => {
-    const ch = { ...RESIDENTS.channels.data, added_in_range: [{ group: 'resident_accounts', channel: 'app', count: 9 }, { group: 'staff_entered_people', channel: 'walk_in', count: 3 }, { group: 'staff_entered_people', channel: 'outreach', count: 1 }, { group: 'staff_entered_people', channel: 'not_recorded', count: 0 }] };
+    const ch = {
+      ...RESIDENTS.channels.data,
+      added_in_range: [
+        { group: 'resident_accounts', channel: 'app', count: 9 },
+        { group: 'staff_entered_people', channel: 'walk_in', count: 3 },
+        { group: 'staff_entered_people', channel: 'outreach', count: 1 },
+        { group: 'staff_entered_people', channel: 'not_recorded', count: 0 },
+      ],
+    };
     const { block, el } = await render(ResidentsOverview, { ...RESIDENTS, channels: ok(ch) });
     const b = block('How residents registered');
     expect(b).toContain('Added in this range Resident accounts · created in the app');
@@ -282,6 +526,8 @@ describe('DB-33 Payments overview', () => {
 
   it('a barangay-scoped treasurer sees reconciliation denied, in words', async () => {
     const { block } = await render(PaymentsOverview, PAYMENTS);
-    expect(block('Reconciliation')).toContain('Reconciliation figures are not shown: reconciliation covers the whole LGU, and your access covers only some barangays.');
+    expect(block('Reconciliation')).toContain(
+      'Reconciliation figures are not shown: reconciliation covers the whole LGU, and your access covers only some barangays.',
+    );
   });
 });

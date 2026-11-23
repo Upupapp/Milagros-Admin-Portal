@@ -17,7 +17,10 @@ async function start(as: string | null, url = '/') {
   harness.detectChanges();
   const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body.querySelectorAll<T>(sel));
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
+  const click = (el: Element) => {
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
   // Waits for a navigation to finish rather than a fixed time: lazy pages load at their own pace.
   const settle = async () => {
     const nav = TestBed.inject(Router);
@@ -25,7 +28,19 @@ async function start(as: string | null, url = '/') {
     for (let i = 0; i < 800 && nav.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
     harness.detectChanges();
   };
-  return { harness, body, q, click, settle, access, router: TestBed.inject(Router), go: async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); } };
+  return {
+    harness,
+    body,
+    q,
+    click,
+    settle,
+    access,
+    router: TestBed.inject(Router),
+    go: async (u: string) => {
+      await harness.navigateByUrl(u);
+      harness.detectChanges();
+    },
+  };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -134,7 +149,10 @@ describe('alerts and uploads', () => {
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
     // The photo is read asynchronously: wait for it to be in the form, however long that takes.
-    await until(() => q<HTMLSelectElement>('main .editor select').some((sel) => sel.value.startsWith('data:image/png')), () => harness.detectChanges());
+    await until(
+      () => q<HTMLSelectElement>('main .editor select').some((sel) => sel.value.startsWith('data:image/png')),
+      () => harness.detectChanges(),
+    );
     click(q('main .editor .btn.primary')[0]);
     expect(q<HTMLImageElement>('main .tile img')[0].getAttribute('src')).toMatch(/^data:image\/png/);
   });

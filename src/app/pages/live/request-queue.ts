@@ -3,7 +3,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import {ApiError} from '../../core/api-client';
+import { ApiError } from '../../core/api-client';
 import { canImportTulong } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
@@ -83,7 +83,9 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" [label]="'Pages of ' + noun() + 's'" (prev)="list.prev()" (next)="list.next()" />
     </section>
   `,
-  styles: LIST_STYLES + `
+  styles:
+    LIST_STYLES +
+    `
     .request-reference { display: inline-block; white-space: nowrap; }
     .walkin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; font-size: var(--fs-sm); max-width: 100%; }
     .walkin label { color: var(--slate); font-weight: 500; white-space: nowrap; } .walkin select { min-height: var(--ctl-sm); min-width: 0; max-width: 100%; flex: 1 1 12rem; }
@@ -103,8 +105,15 @@ export class LiveRequestQueue {
   protected readonly noun = computed(() => (this.kind() === 'tulong' ? 'application' : 'request'));
   protected readonly desc = computed(() => pageFor(this.kind(), this.sub())?.desc ?? 'Requests from residents, oldest first.');
   protected readonly statuses: [string, string][] = [
-    ['open', 'Open'], ['Submitted', 'Submitted'], ['Under Verification', 'Under Verification'], ['Under Review', 'Under Review'],
-    ['Approved', 'Approved'], ['Mark to Release', 'Mark to Release'], ['Released', 'Released'], ['Rejected', 'Rejected'], ['all', 'All'],
+    ['open', 'Open'],
+    ['Submitted', 'Submitted'],
+    ['Under Verification', 'Under Verification'],
+    ['Under Review', 'Under Review'],
+    ['Approved', 'Approved'],
+    ['Mark to Release', 'Mark to Release'],
+    ['Released', 'Released'],
+    ['Rejected', 'Rejected'],
+    ['all', 'All'],
   ];
   /** §9: arriving from an overview tile, the list takes its status, service and barangay from the address. */
   private readonly fromOverview = readOverviewQuery(this.route, this.access, this.kind());
@@ -125,11 +134,13 @@ export class LiveRequestQueue {
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  private destroyed=false;
-  protected readonly list = new RemoteList<RequestRow>(async(cursor) => {
-    const actor=this.access.signedIn(),person=this.access.current();
-    if(!actor||!canOpenSub(person,this.kind(),this.sub()))throw new ApiError(403,'NO_ACCESS','Current request queue access is required');
-    const page=await this.api.requests({
+  private destroyed = false;
+  protected readonly list = new RemoteList<RequestRow>(async (cursor) => {
+    const actor = this.access.signedIn(),
+      person = this.access.current();
+    if (!actor || !canOpenSub(person, this.kind(), this.sub()))
+      throw new ApiError(403, 'NO_ACCESS', 'Current request queue access is required');
+    const page = await this.api.requests({
       kind: this.kind(),
       status: this.status(),
       q: this.query() || undefined,
@@ -140,7 +151,8 @@ export class LiveRequestQueue {
       cursor,
       limit: 20,
     });
-    if(this.destroyed||actor!==this.access.signedIn()||person!==this.access.current())throw new DOMException('Request queue context changed','AbortError');
+    if (this.destroyed || actor !== this.access.signedIn() || person !== this.access.current())
+      throw new DOMException('Request queue context changed', 'AbortError');
     return page;
   });
 
@@ -149,7 +161,9 @@ export class LiveRequestQueue {
   protected readonly pick = signal('');
   protected readonly fileable = computed(() => {
     const me = this.access.current();
-    return me ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, c.kind, c.item, 'Process')) : [];
+    return me
+      ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, c.kind, c.item, 'Process'))
+      : [];
   });
   protected startWalkIn() {
     if (this.pick()) void this.router.navigate(['/services', this.pick(), 'new-request']);
@@ -158,18 +172,27 @@ export class LiveRequestQueue {
   constructor() {
     void this.svc.load();
     if (this.imported() && this.status() === 'open') this.status.set('all');
-    inject(DestroyRef).onDestroy(()=>{this.destroyed=true;clearTimeout(this.timer);});
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      clearTimeout(this.timer);
+    });
     // A stored status the pills do not list (e.g. Waiting Requirements, from an overview) gets its own pill.
-    if (!this.statuses.some((x) => x[0] === this.status())) this.statuses.splice(this.statuses.length - 1, 0, [this.status(), this.status()]);
-    this.api.catalogue().then((c) => {
-      const list = this.kind() === 'tulong' ? c.tulong : c.dokyu;
-      this.catalogue.set(list);
-      const svc = this.fromOverview.service && list.find((x) => x.key === this.fromOverview.service);
-      if (svc) this.item.set(svc.item);
-    }, () => this.catalogue.set([]));
-    let lastActor=this.access.signedIn(),lastPerson=this.access.current();
+    if (!this.statuses.some((x) => x[0] === this.status()))
+      this.statuses.splice(this.statuses.length - 1, 0, [this.status(), this.status()]);
+    this.api.catalogue().then(
+      (c) => {
+        const list = this.kind() === 'tulong' ? c.tulong : c.dokyu;
+        this.catalogue.set(list);
+        const svc = this.fromOverview.service && list.find((x) => x.key === this.fromOverview.service);
+        if (svc) this.item.set(svc.item);
+      },
+      () => this.catalogue.set([]),
+    );
+    let lastActor = this.access.signedIn(),
+      lastPerson = this.access.current();
     effect(() => {
-      const actor=this.access.signedIn(),person=this.access.current();
+      const actor = this.access.signedIn(),
+        person = this.access.current();
       this.query();
       this.status();
       this.mine();
@@ -178,7 +201,17 @@ export class LiveRequestQueue {
       this.access.scopeFilter();
       this.access.current();
       untracked(() => {
-        if(actor!==lastActor||person!==lastPerson){clearTimeout(this.timer);this.typed.set('');this.query.set('');this.list.items.set([]);this.list.total.set(null);this.list.hasNext.set(false);this.list.loaded.set(false);lastActor=actor;lastPerson=person;}
+        if (actor !== lastActor || person !== lastPerson) {
+          clearTimeout(this.timer);
+          this.typed.set('');
+          this.query.set('');
+          this.list.items.set([]);
+          this.list.total.set(null);
+          this.list.hasNext.set(false);
+          this.list.loaded.set(false);
+          lastActor = actor;
+          lastPerson = person;
+        }
         void this.list.reload();
       });
     });
@@ -196,7 +229,9 @@ export class LiveRequestQueue {
     return (t === null ? '' : t + ' ' + this.noun() + (t === 1 ? '' : 's')) + (f === 'ALL' ? '' : ' in Brgy. ' + f);
   });
   protected readonly emptyText = computed(() =>
-    this.query() || this.mine() || this.imported() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL' ? `No ${this.noun()} matches these filters.` : `No open ${this.noun()}s. New ones from the app and the counter show up here.`,
+    this.query() || this.mine() || this.imported() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL'
+      ? `No ${this.noun()} matches these filters.`
+      : `No open ${this.noun()}s. New ones from the app and the counter show up here.`,
   );
   protected date = manilaDate;
   protected tone = requestTone;

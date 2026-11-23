@@ -2,7 +2,17 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiError } from '../../core/api-client';
-import { BarangayUpdate, BarangayUpdatesApi, UPDATE_KINDS, UPDATE_STATUSES, UpdateCounts, UpdateKind, UpdateStatus, kindLabel, subjectOf } from '../../core/barangay-updates-api';
+import {
+  BarangayUpdate,
+  BarangayUpdatesApi,
+  UPDATE_KINDS,
+  UPDATE_STATUSES,
+  UpdateCounts,
+  UpdateKind,
+  UpdateStatus,
+  kindLabel,
+  subjectOf,
+} from '../../core/barangay-updates-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
@@ -65,7 +75,9 @@ const DESC = 'Births, deaths and moves the barangays send. The registry changes 
       <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="null" [size]="list.size" [busy]="list.loading()" label="Pages of updates" (prev)="list.prev()" (next)="list.next()" />
     </section>
   `,
-  styles: LIST_STYLES + `
+  styles:
+    LIST_STYLES +
+    `
     .status { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .status select { min-height: var(--ctl-sm); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; padding: 0 var(--s-1); }
   `,
@@ -89,7 +101,13 @@ export class LiveBarangayUpdates {
     const scope = this.access.scopeFilter();
     const barangay_id = scope === 'ALL' ? undefined : (await this.ids.byName()).get(scope);
     if (scope !== 'ALL' && !barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'That barangay is not on the server’s list.');
-    const r = await this.api.list({ status: this.status() ?? undefined, kind: this.kind() ?? undefined, barangay_id, cursor, limit: LIMIT });
+    const r = await this.api.list({
+      status: this.status() ?? undefined,
+      kind: this.kind() ?? undefined,
+      barangay_id,
+      cursor,
+      limit: LIMIT,
+    });
     this.counts.set(r.counts);
     return r;
   }, LIMIT);
@@ -108,7 +126,9 @@ export class LiveBarangayUpdates {
     const c = this.counts();
     return c ? ' (' + c[k] + ')' : '';
   }
-  protected readonly emptyText = computed(() => (this.kind() || this.status() || this.access.scopeFilter() !== 'ALL' ? 'No update matches these filters.' : 'No barangay updates yet.'));
+  protected readonly emptyText = computed(() =>
+    this.kind() || this.status() || this.access.scopeFilter() !== 'ALL' ? 'No update matches these filters.' : 'No barangay updates yet.',
+  );
   sent(u: BarangayUpdate) {
     this.sending.set(false);
     this.notice.set(kindLabel(u.kind) + ' sent for Brgy. ' + u.barangay + '. It is waiting for review.');

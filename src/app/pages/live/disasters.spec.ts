@@ -9,23 +9,77 @@ import { Disasters, day, disasterViews } from './disasters';
 
 // Sakuna step 2 (Kim, 19 Nov 2026): the Disasters dashboard and one disaster's Overview. Sample data only.
 const person = (items: Record<string, string[]>, extra: Partial<Person> = {}): Person => ({
-  id: 'staff-person', name: 'Sample MDRRMO staff', role: 'Test', superAdmin: false, scope: 'lgu',
-  tabs: { sakuna: { subs: Object.keys(items).map((s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-')), items } }, ...extra,
+  id: 'staff-person',
+  name: 'Sample MDRRMO staff',
+  role: 'Test',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: {
+    sakuna: {
+      subs: Object.keys(items).map((s) =>
+        s
+          .toLowerCase()
+          .replace(/&/g, 'and')
+          .replace(/[^a-z0-9]+/g, '-'),
+      ),
+      items,
+    },
+  },
+  ...extra,
 });
 const disaster = (over: Partial<Disaster> = {}): Disaster => ({
-  id: 'd1', version: 1, client_uuid: 'c1', name: 'Sample typhoon', started_on: '2026-09-24', ended_on: null, source: 'Sample bulletin',
-  hazard: 'typhoon', level: 'signal_3', state: 'active', created_at: '2026-09-24T00:00:00Z', updated_at: '2026-09-24T00:00:00Z', ...over,
+  id: 'd1',
+  version: 1,
+  client_uuid: 'c1',
+  name: 'Sample typhoon',
+  started_on: '2026-09-24',
+  ended_on: null,
+  source: 'Sample bulletin',
+  hazard: 'typhoon',
+  level: 'signal_3',
+  state: 'active',
+  created_at: '2026-09-24T00:00:00Z',
+  updated_at: '2026-09-24T00:00:00Z',
+  ...over,
 });
 const due = (ms: number) => new Date(Date.now() + ms).toISOString();
 const sitrep = (over: Partial<DisasterSitrep> = {}): DisasterSitrep => ({
-  tier: 'highest', every_hours: 1, count: 2, last_at: '2026-09-24T03:00:00Z', next_due_at: due(35 * 60_000), overdue: false,
-  reports: [{ id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z', kind: 'sitrep' }, { id: 'r1', number: 1, created_at: '2026-09-24T02:00:00Z', kind: 'report' }], ...over,
+  tier: 'highest',
+  every_hours: 1,
+  count: 2,
+  last_at: '2026-09-24T03:00:00Z',
+  next_due_at: due(35 * 60_000),
+  overdue: false,
+  reports: [
+    { id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z', kind: 'sitrep' },
+    { id: 'r1', number: 1, created_at: '2026-09-24T02:00:00Z', kind: 'report' },
+  ],
+  ...over,
 });
 const item = (d: Disaster, families: number | null = 120, sr: DisasterSitrep | null = sitrep()): DisasterItem => ({
-  disaster: d, sitrep: sr,
+  disaster: d,
+  sitrep: sr,
   figures: {
-    incidents: { total: 3, open: 2, by_barangay: [{ barangay: 'Bangad', total: 2, open: 2 }, { barangay: 'Bara', total: 1, open: 0 }] },
-    damage: { assessments: 4, validated: 2, families, people: 410, houses_total: 5, houses_partial: 9, by_barangay: [{ barangay: 'Jamorawon', families: 80, people: 300 }, { barangay: 'Bangad', families: 40, people: 110 }] },
+    incidents: {
+      total: 3,
+      open: 2,
+      by_barangay: [
+        { barangay: 'Bangad', total: 2, open: 2 },
+        { barangay: 'Bara', total: 1, open: 0 },
+      ],
+    },
+    damage: {
+      assessments: 4,
+      validated: 2,
+      families,
+      people: 410,
+      houses_total: 5,
+      houses_partial: 9,
+      by_barangay: [
+        { barangay: 'Jamorawon', families: 80, people: 300 },
+        { barangay: 'Bangad', families: 40, people: 110 },
+      ],
+    },
     relief: null,
   },
 });
@@ -37,15 +91,41 @@ async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; 
     get: vi.fn().mockResolvedValue(opts.one ?? item(disaster())),
     create: vi.fn().mockResolvedValue(disaster({ id: 'new-one' })),
     createSitrep: vi.fn().mockResolvedValue({ id: 'new-sitrep' }),
-    schedule: vi.fn().mockResolvedValue({ highest_hours: 1, middle_hours: 6, monitoring_hours: 12, version: 0, levels: { highest: ['signal_3', 'signal_4', 'signal_5'], middle: ['signal_1', 'signal_2'], monitoring: ['none'] } }),
-    setSchedule: vi.fn().mockImplementation(async (b: { highest_hours: number; middle_hours: number; monitoring_hours: number }) => ({ ...b, version: 1, levels: { highest: [], middle: [], monitoring: [] } })),
-    update: vi.fn().mockImplementation(async (_id: string, b: { level?: string; state?: string }) => disaster({ version: 2, ...(b as Partial<Disaster>), ended_on: b.state === 'completed' ? '2026-09-25' : null })),
+    schedule: vi.fn().mockResolvedValue({
+      highest_hours: 1,
+      middle_hours: 6,
+      monitoring_hours: 12,
+      version: 0,
+      levels: { highest: ['signal_3', 'signal_4', 'signal_5'], middle: ['signal_1', 'signal_2'], monitoring: ['none'] },
+    }),
+    setSchedule: vi.fn().mockImplementation(async (b: { highest_hours: number; middle_hours: number; monitoring_hours: number }) => ({
+      ...b,
+      version: 1,
+      levels: { highest: [], middle: [], monitoring: [] },
+    })),
+    update: vi
+      .fn()
+      .mockImplementation(async (_id: string, b: { level?: string; state?: string }) =>
+        disaster({ version: 2, ...(b as Partial<Disaster>), ended_on: b.state === 'completed' ? '2026-09-25' : null }),
+      ),
   };
   const pinned = { items: signal<Disaster[]>([]), set: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined) };
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'sakuna/disasters', component: Disasters }, { path: 'sakuna/disasters/:id', component: Disasters }]),
-      { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: who.id }), viewingAs: signal(null), scopeFilter: signal(null), mode: 'api' } },
+      provideRouter([
+        { path: 'sakuna/disasters', component: Disasters },
+        { path: 'sakuna/disasters/:id', component: Disasters },
+      ]),
+      {
+        provide: AccessService,
+        useValue: {
+          current: signal(who),
+          signedIn: signal({ id: who.id }),
+          viewingAs: signal(null),
+          scopeFilter: signal(null),
+          mode: 'api',
+        },
+      },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: DisastersApi, useValue: api },
       { provide: PinnedDisasters, useValue: pinned },
@@ -54,7 +134,10 @@ async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; 
   const harness = await RouterTestingHarness.create();
   const page = await harness.navigateByUrl(opts.url ?? '/sakuna/disasters', Disasters);
   await new Promise((r) => setTimeout(r));
-  const el = () => { harness.fixture.detectChanges(); return harness.routeNativeElement as HTMLElement; };
+  const el = () => {
+    harness.fixture.detectChanges();
+    return harness.routeNativeElement as HTMLElement;
+  };
   const text = () => el().textContent?.replace(/\s+/g, ' ') ?? '';
   return { harness, page, api, pinned, el, text };
 }
@@ -63,36 +146,52 @@ describe('Sakuna step 2: Disasters', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('formats dates the way staff read them', () => {
-    expect(day('2026-09-24')).toBe('24 Sep 2026'); expect(day(null)).toBe('');
+    expect(day('2026-09-24')).toBe('24 Sep 2026');
+    expect(day(null)).toBe('');
   });
 
   it('shows active and monitoring disasters as cards and completed ones in a table, and pins the open ones', async () => {
-    const list = [item(disaster()), item(disaster({ id: 'd2', name: 'Sample flood', hazard: 'flood', level: 'none', state: 'monitoring' }), null), item(disaster({ id: 'd3', name: 'Old typhoon', state: 'completed', started_on: '2026-08-01', ended_on: '2026-08-04' }))];
+    const list = [
+      item(disaster()),
+      item(disaster({ id: 'd2', name: 'Sample flood', hazard: 'flood', level: 'none', state: 'monitoring' }), null),
+      item(disaster({ id: 'd3', name: 'Old typhoon', state: 'completed', started_on: '2026-08-01', ended_on: '2026-08-04' })),
+    ];
     const { text, el, pinned } = await setup({ list });
     const t = text();
     expect(t).toContain('1 active, 1 monitoring');
     expect(Array.from(el().querySelectorAll('.dcard h2')).map((h) => h.textContent!.trim())).toEqual(['Sample typhoon', 'Sample flood']);
-    expect(t).toContain('Signal no. 3'); expect(t).toContain('Monitoring'); expect(t).toContain('2 of 4');
-    expect(t).toContain('Completed disasters'); expect(t).toContain('1 Aug 2026 to 4 Aug 2026');
+    expect(t).toContain('Signal no. 3');
+    expect(t).toContain('Monitoring');
+    expect(t).toContain('2 of 4');
+    expect(t).toContain('Completed disasters');
+    expect(t).toContain('1 Aug 2026 to 4 Aug 2026');
     expect(pinned.set).toHaveBeenCalledWith(list.map((i) => i.disaster));
   });
 
   it('lets a manager start a disaster with trimmed details and opens it; others see no button', async () => {
     const s = await setup();
-    const router = TestBed.inject(Router); const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const button = Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.includes('Start a disaster record'))!;
-    button.click(); s.el();
+    button.click();
+    s.el();
     // Owner, 23 Nov 2026: no Source on the start form; State is a labelled group like the other fields.
     expect(s.el().querySelector('#dz-source')).toBeNull();
     expect(s.el().querySelector('#dz-form')!.textContent).not.toContain('Source');
     const states = s.el().querySelector('#dz-form [role=radiogroup]')!;
     expect(states.getAttribute('aria-labelledby')).toBe('dz-state-l');
     expect(Array.from(states.querySelectorAll('label')).map((l) => l.textContent!.trim())).toEqual(['Active', 'Monitoring']);
-    const type = (id: string, v: string) => { const i = s.el().querySelector<HTMLInputElement>('#' + id)!; i.value = v; i.dispatchEvent(new Event('input')); };
+    const type = (id: string, v: string) => {
+      const i = s.el().querySelector<HTMLInputElement>('#' + id)!;
+      i.value = v;
+      i.dispatchEvent(new Event('input'));
+    };
     type('dz-name', '  Bagyong Sample  ');
     s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
     await vi.waitFor(() => expect(s.api.create).toHaveBeenCalled());
-    expect(s.api.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bagyong Sample', hazard: 'typhoon', level: 'none', state: 'active' }));
+    expect(s.api.create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Bagyong Sample', hazard: 'typhoon', level: 'none', state: 'active' }),
+    );
     expect(s.api.create.mock.calls[0][0]).not.toHaveProperty('source');
     expect(s.pinned.refresh).toHaveBeenCalledWith(true);
     expect(go).toHaveBeenCalledWith(['/sakuna/disasters', 'new-one']);
@@ -109,20 +208,30 @@ describe('Sakuna step 2: Disasters', () => {
     expect(Array.from(s.el().querySelectorAll('.bars .bn')).map((b) => b.textContent!.trim())).toEqual(['Jamorawon', 'Bangad']);
     expect(t).toContain('2 open · 2 in all');
     expect(t).toContain('People in centres are counted for the whole municipality, not per disaster.');
-    const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!; select.value = 'signal_4'; select.dispatchEvent(new Event('change'));
+    const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!;
+    select.value = 'signal_4';
+    select.dispatchEvent(new Event('change'));
     await new Promise((r) => setTimeout(r));
     expect(s.api.update).toHaveBeenCalledWith('d1', { expected_version: 1, level: 'signal_4' });
     const complete = Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.includes('Mark as completed'))!;
-    complete.click(); await new Promise((r) => setTimeout(r));
+    complete.click();
+    await new Promise((r) => setTimeout(r));
     expect(s.api.update).toHaveBeenLastCalledWith('d1', { expected_version: 2, state: 'completed' });
     expect(s.text()).toContain('Completed');
   });
 
   it('FE-40: a new signal level reads the disaster again, so the SitRep line follows it without a reload', async () => {
-    const s = await setup({ url: '/sakuna/disasters/d1', one: item(disaster({ level: 'signal_2' }), 120, sitrep({ tier: 'middle', every_hours: 6, next_due_at: due(6 * 3_600_000) })) });
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      one: item(disaster({ level: 'signal_2' }), 120, sitrep({ tier: 'middle', every_hours: 6, next_due_at: due(6 * 3_600_000) })),
+    });
     expect(s.text()).toContain('Every 6 hours at Signal no. 2');
-    s.api.get.mockResolvedValue(item(disaster({ version: 2, level: 'signal_3' }), 120, sitrep({ every_hours: 1, next_due_at: due(3_600_000) })));
-    const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!; select.value = 'signal_3'; select.dispatchEvent(new Event('change'));
+    s.api.get.mockResolvedValue(
+      item(disaster({ version: 2, level: 'signal_3' }), 120, sitrep({ every_hours: 1, next_due_at: due(3_600_000) })),
+    );
+    const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!;
+    select.value = 'signal_3';
+    select.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(s.text()).toContain('Every 1 hour at Signal no. 3'));
     expect(s.text()).not.toContain('Every 6 hours');
   });
@@ -133,7 +242,11 @@ describe('Sakuna step 2: Disasters', () => {
     expect(tab.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
     expect(tab.textContent).toContain('3');
     // Without a disaster id the tab is the plain list.
-    expect(disasterViews('', () => true).find((t) => t.label === 'Incidents')).toEqual({ label: 'Incidents', link: '/sakuna/incident-reports', count: null });
+    expect(disasterViews('', () => true).find((t) => t.label === 'Incidents')).toEqual({
+      label: 'Incidents',
+      link: '/sakuna/incident-reports',
+      count: null,
+    });
   });
 
   it('shows the Evacuee lists tab after Affected people to those who open Evacuee monitoring, Damage & needs or Reports & executive', () => {
@@ -141,26 +254,41 @@ describe('Sakuna step 2: Disasters', () => {
     expect(labels(['damage-and-needs']).slice(0, 4)).toEqual(['Overview', 'Affected people', 'Evacuee lists', 'Centre teams']);
     for (const sub of ['evacuee-monitoring', 'reports-and-executive']) expect(labels([sub])).toContain('Evacuee lists');
     expect(labels(['incident-reports'])).not.toContain('Evacuee lists');
-    expect(disasterViews('d1', () => true).find((t) => t.label === 'Evacuee lists')).toEqual({ label: 'Evacuee lists', link: '/sakuna/disasters/d1/evacuee-lists', value: 'evacuee-lists' });
+    expect(disasterViews('d1', () => true).find((t) => t.label === 'Evacuee lists')).toEqual({
+      label: 'Evacuee lists',
+      link: '/sakuna/disasters/d1/evacuee-lists',
+      value: 'evacuee-lists',
+    });
   });
 
   it('shows the evacuees on record from imported lists on the Overview, linked to the lists, only when there are some', async () => {
-    const one = item(disaster()); one.figures.evacuees_recorded = { families: 12, people: 1234 };
+    const one = item(disaster());
+    one.figures.evacuees_recorded = { families: 12, people: 1234 };
     const s = await setup({ url: '/sakuna/disasters/d1', one });
     expect(s.text()).toContain('Evacuees on record');
-    expect(s.el().querySelector('.recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('12 families · 1,234 people on imported evacuee lists');
-    expect(Array.from(s.el().querySelectorAll('.bfig')).map((f) => f.textContent!.replace(/\s+/g, ' ').trim())).toContain('families on imported evacuee lists12');
-    expect(Array.from(s.el().querySelectorAll<HTMLAnchorElement>('.recorded a'))[0].getAttribute('href')).toBe('/sakuna/disasters/d1/evacuee-lists');
+    expect(s.el().querySelector('.recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      '12 families · 1,234 people on imported evacuee lists',
+    );
+    expect(Array.from(s.el().querySelectorAll('.bfig')).map((f) => f.textContent!.replace(/\s+/g, ' ').trim())).toContain(
+      'families on imported evacuee lists12',
+    );
+    expect(Array.from(s.el().querySelectorAll<HTMLAnchorElement>('.recorded a'))[0].getAttribute('href')).toBe(
+      '/sakuna/disasters/d1/evacuee-lists',
+    );
     TestBed.resetTestingModule();
-    const none = item(disaster()); none.figures.evacuees_recorded = { families: 0, people: 0 };
+    const none = item(disaster());
+    none.figures.evacuees_recorded = { families: 0, people: 0 };
     expect((await setup({ url: '/sakuna/disasters/d1', one: none })).text()).not.toContain('Evacuees on record');
     TestBed.resetTestingModule();
-    const hidden = item(disaster()); hidden.figures.evacuees_recorded = null;
+    const hidden = item(disaster());
+    hidden.figures.evacuees_recorded = null;
     expect((await setup({ url: '/sakuna/disasters/d1', one: hidden })).text()).not.toContain('Evacuees on record');
   });
 
   it('says what is missing when the person cannot see damage or incidents', async () => {
-    const one = item(disaster()); one.figures.damage = null; one.figures.incidents = null;
+    const one = item(disaster());
+    one.figures.damage = null;
+    one.figures.incidents = null;
     const s = await setup({ url: '/sakuna/disasters/d1', one, who: person({ 'Reports & executive': ['View'] }) });
     expect(s.text()).toContain('Damage figures need Damage & needs access.');
     expect(s.text()).toContain('Incident figures need Incident reports access.');
@@ -168,7 +296,14 @@ describe('Sakuna step 2: Disasters', () => {
   });
 
   it('says when the next SitRep of each open disaster is due, and when it is overdue', async () => {
-    const list = [item(disaster()), item(disaster({ id: 'd2', name: 'Sample flood', state: 'monitoring', level: 'none' }), 30, sitrep({ tier: 'monitoring', every_hours: 12, next_due_at: due(-20 * 60_000), overdue: true }))];
+    const list = [
+      item(disaster()),
+      item(
+        disaster({ id: 'd2', name: 'Sample flood', state: 'monitoring', level: 'none' }),
+        30,
+        sitrep({ tier: 'monitoring', every_hours: 12, next_due_at: due(-20 * 60_000), overdue: true }),
+      ),
+    ];
     const { el } = await setup({ list });
     const lines = Array.from(el().querySelectorAll('.dcard .due')).map((p) => p.textContent!.replace(/\s+/g, ' ').trim());
     expect(lines[0]).toMatch(/^Next SitRep in 3[45] min, at .+ · every 1 hour$/);
@@ -179,8 +314,10 @@ describe('Sakuna step 2: Disasters', () => {
   it('lets the MDRRMO head or Super Admin change the SitRep schedule; others read it', async () => {
     const s = await setup({ list: [item(disaster())] });
     const hours = s.el().querySelector<HTMLInputElement>('#dz-h-highest')!;
-    expect(hours.value).toBe('1'); expect(hours.disabled).toBe(false);
-    hours.value = '2'; hours.dispatchEvent(new Event('input'));
+    expect(hours.value).toBe('1');
+    expect(hours.disabled).toBe(false);
+    hours.value = '2';
+    hours.dispatchEvent(new Event('input'));
     s.el().querySelector<HTMLFormElement>('form.sched')!.dispatchEvent(new Event('submit'));
     await new Promise((r) => setTimeout(r));
     expect(s.api.setSchedule).toHaveBeenCalledWith({ expected_version: 0, highest_hours: 2, middle_hours: 6, monitoring_hours: 12 });
@@ -192,7 +329,10 @@ describe('Sakuna step 2: Disasters', () => {
   });
 
   it('shows the SitReps on a disaster, generates one in a click, and still links the full situation report', async () => {
-    const s = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }) });
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
+    });
     expect(s.text()).toContain('Every 1 hour at Signal no. 3');
     expect(s.text()).toMatch(/SitRep 3 is due in 3[45] min/);
     const links = Array.from(s.el().querySelectorAll('.timeline a'));
@@ -201,13 +341,20 @@ describe('Sakuna step 2: Disasters', () => {
     expect(links[1]!.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?snapshot=r1');
     const builder = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'build a situation report')!;
     expect(builder.getAttribute('href')).toBe('/sakuna/reports-and-executive/situation?event=d1&from=2026-09-24T03:00:00Z');
-    const router = TestBed.inject(Router); const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Generate SitRep')!.click();
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    Array.from(s.el().querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Generate SitRep')!
+      .click();
     await new Promise((r) => setTimeout(r));
     expect(s.api.createSitrep).toHaveBeenCalledWith('d1', expect.any(String));
     expect(go).toHaveBeenCalledWith(['/sakuna/disasters', 'd1', 'sitreps', 'new-sitrep']);
     TestBed.resetTestingModule();
-    const none = await setup({ url: '/sakuna/disasters/d1', one: item(disaster(), 120, null), who: person({ 'Incident reports': ['View'] }) });
+    const none = await setup({
+      url: '/sakuna/disasters/d1',
+      one: item(disaster(), 120, null),
+      who: person({ 'Incident reports': ['View'] }),
+    });
     expect(none.text()).not.toContain('SitReps');
   });
 
@@ -221,10 +368,14 @@ describe('Sakuna step 2: Disasters', () => {
   });
 
   it('shows the families on imported evacuee lists on the card and in the completed table, linked to the lists', async () => {
-    const open = item(disaster()); open.figures.evacuees_recorded = { families: 1, people: 4 };
-    const past = item(disaster({ id: 'd3', name: 'Old typhoon', state: 'completed', started_on: '2022-08-01', ended_on: '2022-08-04' })); past.figures.evacuees_recorded = { families: 35, people: 140 };
+    const open = item(disaster());
+    open.figures.evacuees_recorded = { families: 1, people: 4 };
+    const past = item(disaster({ id: 'd3', name: 'Old typhoon', state: 'completed', started_on: '2022-08-01', ended_on: '2022-08-04' }));
+    past.figures.evacuees_recorded = { families: 35, people: 140 };
     const s = await setup({ list: [open, past] });
-    expect(s.el().querySelector('.dcard .recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 family · 4 people on imported evacuee lists');
+    expect(s.el().querySelector('.dcard .recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      '1 family · 4 people on imported evacuee lists',
+    );
     expect(s.el().querySelector('.dcard .recorded a')!.getAttribute('href')).toBe('/sakuna/disasters/d1/evacuee-lists');
     expect(s.text()).toContain('Families on imported evacuee lists');
     const cell = Array.from(s.el().querySelectorAll<HTMLAnchorElement>('table a')).find((a) => a.textContent!.trim() === '35')!;
@@ -237,12 +388,20 @@ describe('Sakuna step 2: Disasters', () => {
   });
 
   it('opens the start form from the evacuee list import and goes back to that import with the new disaster', async () => {
-    const s = await setup({ url: '/sakuna/disasters?start=1&then=evacuees', who: person({ 'Reports & executive': ['View', 'Manage disasters', 'Import records'] }) });
+    const s = await setup({
+      url: '/sakuna/disasters?start=1&then=evacuees',
+      who: person({ 'Reports & executive': ['View', 'Manage disasters', 'Import records'] }),
+    });
     expect(s.el().querySelector('#dz-form')).not.toBeNull();
-    const router = TestBed.inject(Router); const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    const i = s.el().querySelector<HTMLInputElement>('#dz-name')!; i.value = 'Bagyong Sample'; i.dispatchEvent(new Event('input'));
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const i = s.el().querySelector<HTMLInputElement>('#dz-name')!;
+    i.value = 'Bagyong Sample';
+    i.dispatchEvent(new Event('input'));
     s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
-    await vi.waitFor(() => expect(go).toHaveBeenCalledWith(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: 'new-one' } }));
+    await vi.waitFor(() =>
+      expect(go).toHaveBeenCalledWith(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: 'new-one' } }),
+    );
     TestBed.resetTestingModule();
     // Someone who cannot start one gets the list without the form.
     const reader = await setup({ url: '/sakuna/disasters?start=1', who: person({ 'Reports & executive': ['View'] }) });

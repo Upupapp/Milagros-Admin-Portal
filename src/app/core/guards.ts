@@ -55,15 +55,30 @@ export const subGuard: CanActivateFn = (route) => {
   const router = inject(Router);
   const tab = route.paramMap.get('tab') ?? (route.data['tab'] as string);
   const sub = route.paramMap.get('sub') ?? (route.data['sub'] as string);
-  const known = tabByKey(tab)?.subs.some((s) => s.slug === sub)
-    || (access.mode === 'api' && tab === 'sakuna' && ['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(sub));
+  const known =
+    tabByKey(tab)?.subs.some((s) => s.slug === sub) ||
+    (access.mode === 'api' &&
+      tab === 'sakuna' &&
+      [
+        'centre-profiles',
+        'centre-configuration',
+        'centre-administrative-review',
+        'evacuation-planning',
+        'synthetic-arrival',
+        'synthetic-checkout',
+        'evacuee-monitoring',
+        'centre-readiness',
+        'coordination-directory',
+      ].includes(sub));
   // A sub function an API build does not show (API_HIDDEN_SUBS) is not there at all, for everyone; nor is the sub
   // function's own page when only that page is hidden (API_HIDDEN_PAGES: the route is `:tab/:sub`).
   const ownPage = route.paramMap.has('sub') && !route.paramMap.has('id');
-  if (!known || (access.mode === 'api' && (apiHidden(tab, sub) || (ownPage && apiHiddenPage(tab, sub))))) return router.createUrlTree(['/not-found']);
+  if (!known || (access.mode === 'api' && (apiHidden(tab, sub) || (ownPage && apiHiddenPage(tab, sub)))))
+    return router.createUrlTree(['/not-found']);
   if (!canOpenSub(access.current(), tab, sub)) return router.createUrlTree(['/no-access']);
   // QA-04 L7: a page that only does one action (data.action on data.item, API builds) needs it, even by typed address.
-  const action = route.data['action'] as string | undefined, item = route.data['item'] as string | undefined;
+  const action = route.data['action'] as string | undefined,
+    item = route.data['item'] as string | undefined;
   if (action && item && access.mode === 'api' && !can(access.current(), tab, item, action)) return router.createUrlTree(['/no-access']);
   return true;
 };
@@ -102,7 +117,9 @@ export const centresEntryGuard: CanActivateFn = () => {
 export const sakunaFaqGuard: CanActivateFn = () => {
   const access = inject(AccessService);
   const subs = access.tabs().find((t) => t.key === 'sakuna')?.subs ?? [];
-  return canOpenSakunaFaq(access.current(), access.mode === 'local' ? 'local' : 'api', subs) ? true : inject(Router).createUrlTree(['/no-access']);
+  return canOpenSakunaFaq(access.current(), access.mode === 'local' ? 'local' : 'api', subs)
+    ? true
+    : inject(Router).createUrlTree(['/no-access']);
 };
 
 /**
@@ -124,6 +141,7 @@ export const chatSettingsGuard: CanActivateFn = async () => {
   const router = inject(Router);
   const me = access.current();
   // The sample store comes with the chat code, so it is not part of the first download.
-  const ok = access.mode === 'api' ? canManageChats(me, true) : injector.get((await import('./chat-sample')).ChatSample).offices(me).length > 0;
+  const ok =
+    access.mode === 'api' ? canManageChats(me, true) : injector.get((await import('./chat-sample')).ChatSample).offices(me).length > 0;
   return ok ? true : router.createUrlTree(['/no-access']);
 };

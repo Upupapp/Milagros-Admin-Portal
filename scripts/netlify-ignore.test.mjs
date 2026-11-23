@@ -20,5 +20,9 @@ test('skips only when every path is documentation', () => {
 
 test('every skippable pattern matches a committed file, so none is misspelt', () => {
   const files = execSync('git ls-files', { encoding: 'utf8' }).split('\n').filter(Boolean);
-  for (const re of SKIPPABLE) assert.ok(files.some((f) => re.test(f)), 'no committed file matches ' + re);
+  for (const re of SKIPPABLE)
+    assert.ok(
+      files.some((f) => re.test(f)),
+      'no committed file matches ' + re,
+    );
 });

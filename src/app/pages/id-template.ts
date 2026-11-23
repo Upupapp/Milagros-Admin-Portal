@@ -70,8 +70,15 @@ export class IdTemplate {
   protected readonly fields = this.template.fields;
 
   protected readonly canEdit = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'Issue'));
-  protected readonly shownLabels = computed(() => this.fields().filter((f) => f.on).map((f) => f.label.toLowerCase()).join(', '));
-  protected readonly stats = computed(() => this.config.stats.map((s) => (s[0] === 'Fields shown' ? [s[0], String(this.fields().filter((f) => f.on).length), s[2], s[3]] : s)));
+  protected readonly shownLabels = computed(() =>
+    this.fields()
+      .filter((f) => f.on)
+      .map((f) => f.label.toLowerCase())
+      .join(', '),
+  );
+  protected readonly stats = computed(() =>
+    this.config.stats.map((s) => (s[0] === 'Fields shown' ? [s[0], String(this.fields().filter((f) => f.on).length), s[2], s[3]] : s)),
+  );
 
   protected on(key: string) {
     return this.template.on(key);

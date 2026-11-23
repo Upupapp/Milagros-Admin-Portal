@@ -1,9 +1,4 @@
-import type {
-  CheckoutContext,
-  CheckoutOutcome,
-  CheckoutServerDraft,
-  CheckoutCounter,
-} from './synthetic-checkout-api';
+import type { CheckoutContext, CheckoutOutcome, CheckoutServerDraft, CheckoutCounter } from './synthetic-checkout-api';
 import type { CheckoutRef, CheckoutFenceRef } from './checkout-marker';
 const id = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i,
   hash = /^[a-f0-9]{64}$/i;
@@ -40,12 +35,7 @@ function counter(v: CheckoutCounter) {
       Array.isArray(v.rooms) &&
       new Set(v.rooms.map((r) => r.room_id)).size === v.rooms.length &&
       v.rooms.every(
-        (r) =>
-          id.test(r.room_id) &&
-          nonneg(r.present) &&
-          nonneg(r.present_families) &&
-          r.present_families <= r.present &&
-          r.reserved === 0,
+        (r) => id.test(r.room_id) && nonneg(r.present) && nonneg(r.present_families) && r.present_families <= r.present && r.reserved === 0,
       ),
   );
 }
@@ -131,25 +121,16 @@ export function validateBoundCheckoutOutcome(
       );
     } else requireShape(d.observation === null);
   };
-  if (o.state === 'closed_without_execution')
-    requireShape(o.definitive_no_execution === true && o.result === null);
+  if (o.state === 'closed_without_execution') requireShape(o.definitive_no_execution === true && o.result === null);
   else {
     requireShape(o.state === 'recorded' && o.definitive_no_execution === false && o.result);
     const result = o.result!;
-    const expected =
-      ref.kind === 'checkout_fence'
-        ? 'checkout_fence'
-        : ref.kind === 'checkout'
-          ? 'checkout'
-          : 'checkout_draft';
+    const expected = ref.kind === 'checkout_fence' ? 'checkout_fence' : ref.kind === 'checkout' ? 'checkout' : 'checkout_draft';
     requireShape(result.kind === expected);
     if (result.kind === 'checkout_draft') draft(result.draft);
     else if (result.kind === 'checkout') {
       requireShape(
-        pos(result.aggregate_version) &&
-          members(result.member_ids) &&
-          placement(result.source_placement) &&
-          id.test(result.observation_id),
+        pos(result.aggregate_version) && members(result.member_ids) && placement(result.source_placement) && id.test(result.observation_id),
       );
       counter(result.counter);
     } else if (result.kind === 'checkout_fence') {

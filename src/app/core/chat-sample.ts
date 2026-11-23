@@ -2,8 +2,25 @@ import { Injectable, inject, signal } from '@angular/core';
 import { AccessService, Person, can, canOpenSub, canReplyChat, worksItem } from './access';
 import { ApiError } from './api-client';
 import {
-  BODY_MAX, CHAT_QUEUES, CLOSE_AFTER_DAYS, ChatKind, ChatMessage, ChatPost, ChatSettings, ChatState,
-  MAX_QUICK_REPLIES, QuickReply, QuickReplyList, StaffChatList, StaffChatRow, StaffChatThread, TITLE_MAX, defaultHours, isTime, looksLikeFullId, newClientUuid,
+  BODY_MAX,
+  CHAT_QUEUES,
+  CLOSE_AFTER_DAYS,
+  ChatKind,
+  ChatMessage,
+  ChatPost,
+  ChatSettings,
+  ChatState,
+  MAX_QUICK_REPLIES,
+  QuickReply,
+  QuickReplyList,
+  StaffChatList,
+  StaffChatRow,
+  StaffChatThread,
+  TITLE_MAX,
+  defaultHours,
+  isTime,
+  looksLikeFullId,
+  newClientUuid,
 } from './chat';
 import { TAB_ITEMS } from './nav';
 import { PageData } from './page-data';
@@ -21,20 +38,38 @@ import { ServiceStore } from './service-store';
 
 /** Each Dokyu and Tulong item's office, as the mobile app's catalogue names it (Milagros-Mobile `lib/services/mock_catalog.dart`). */
 const OFFICE_OF_ITEM: Record<string, string> = {
-  'Barangay Clearance': 'Barangay Hall', 'Brgy Business Clearance': 'Barangay Hall', 'Brgy Certification': 'Barangay Hall',
-  'First Time Job Seeker': 'Barangay Hall', 'Late Birth brgy cert': 'Barangay Hall', 'Death registration brgy cert': 'Barangay Hall',
-  Residency: 'Civil Registrar', Indigency: 'Municipal Social Welfare and Development Office',
-  'Live Birth copy': 'Office of the Municipal Civil Registrar', 'Death Certificate copy': 'Office of the Municipal Civil Registrar',
-  'Marriage License': 'Office of the Municipal Civil Registrar', 'Marriage Certificate copy': 'Office of the Municipal Civil Registrar',
-  'Delayed Birth': 'Office of the Municipal Civil Registrar', 'Delayed Death': 'Office of the Municipal Civil Registrar', 'Fetal Death': 'Office of the Municipal Civil Registrar',
-  Cedula: "Treasurer's Office", 'RPT Clearance': "Treasurer's Office", 'Business Permit (New)': 'Business Permits and Licensing Office',
-  'Locational Clearance': 'Municipal Planning & Development Office (MPDO)', 'Senior Citizen ID': 'Office for Senior Citizens Affairs',
+  'Barangay Clearance': 'Barangay Hall',
+  'Brgy Business Clearance': 'Barangay Hall',
+  'Brgy Certification': 'Barangay Hall',
+  'First Time Job Seeker': 'Barangay Hall',
+  'Late Birth brgy cert': 'Barangay Hall',
+  'Death registration brgy cert': 'Barangay Hall',
+  Residency: 'Civil Registrar',
+  Indigency: 'Municipal Social Welfare and Development Office',
+  'Live Birth copy': 'Office of the Municipal Civil Registrar',
+  'Death Certificate copy': 'Office of the Municipal Civil Registrar',
+  'Marriage License': 'Office of the Municipal Civil Registrar',
+  'Marriage Certificate copy': 'Office of the Municipal Civil Registrar',
+  'Delayed Birth': 'Office of the Municipal Civil Registrar',
+  'Delayed Death': 'Office of the Municipal Civil Registrar',
+  'Fetal Death': 'Office of the Municipal Civil Registrar',
+  Cedula: "Treasurer's Office",
+  'RPT Clearance': "Treasurer's Office",
+  'Business Permit (New)': 'Business Permits and Licensing Office',
+  'Locational Clearance': 'Municipal Planning & Development Office (MPDO)',
+  'Senior Citizen ID': 'Office for Senior Citizens Affairs',
   'Pet Registration': 'Municipal Agriculture Office',
-  'Medical AICS': 'Municipal Social Welfare and Development Office', 'Burial AICS': 'Municipal Social Welfare and Development Office',
-  'Financial AICS': 'Municipal Social Welfare and Development Office', 'Educational AICS': 'Office of the Municipal Mayor',
-  'Food AICS': 'Municipal Disaster Risk Reduction and Management Office', 'Social Pension': 'Office for Senior Citizens Affairs',
-  'Solo Parent': 'Municipal Social Welfare and Development Office', ERPAT: 'Municipal Social Welfare and Development Office',
-  'PWD Registration': 'Persons with Disability Affairs Office', TUPAD: 'Municipal Public Employment Service Office', TESDA: 'Municipal Public Employment Service Office',
+  'Medical AICS': 'Municipal Social Welfare and Development Office',
+  'Burial AICS': 'Municipal Social Welfare and Development Office',
+  'Financial AICS': 'Municipal Social Welfare and Development Office',
+  'Educational AICS': 'Office of the Municipal Mayor',
+  'Food AICS': 'Municipal Disaster Risk Reduction and Management Office',
+  'Social Pension': 'Office for Senior Citizens Affairs',
+  'Solo Parent': 'Municipal Social Welfare and Development Office',
+  ERPAT: 'Municipal Social Welfare and Development Office',
+  'PWD Registration': 'Persons with Disability Affairs Office',
+  TUPAD: 'Municipal Public Employment Service Office',
+  TESDA: 'Municipal Public Employment Service Office',
 };
 
 const MSWDO = 'Municipal Social Welfare and Development Office';
@@ -84,42 +119,108 @@ export const SAMPLE_PHOTO = 'sample-photo';
 export function sampleChats(now = Date.now()): Saved {
   let n = 0;
   const msg = (ref: string, from: ChatMessage['from'], author: string, at: string, body: string | null, photo = false): ChatMessage => ({
-    id: 'sample-msg-' + ++n, request_id: ref, from, author_label: author, body, at, client_uuid: from === 'auto' ? null : 'sample-uuid-' + n,
+    id: 'sample-msg-' + ++n,
+    request_id: ref,
+    from,
+    author_label: author,
+    body,
+    at,
+    client_uuid: from === 'auto' ? null : 'sample-uuid-' + n,
     photo: photo ? { file_id: SAMPLE_PHOTO + '-' + n, url: '', width: 640, height: 480 } : null,
   });
-  const r8 = 'Sample Resident 08', r9 = 'Sample Resident 09', r4 = 'Sample Resident 04';
+  const r8 = 'Sample Resident 08',
+    r9 = 'Sample Resident 09',
+    r4 = 'Sample Resident 04';
   const t236 = [
-    msg('TUL-0236', 'resident', r8, manilaAt(2, 19, 42, now), 'Good evening po. I applied for Burial AICS for my father. Do I need to bring the original death certificate?'),
+    msg(
+      'TUL-0236',
+      'resident',
+      r8,
+      manilaAt(2, 19, 42, now),
+      'Good evening po. I applied for Burial AICS for my father. Do I need to bring the original death certificate?',
+    ),
     msg('TUL-0236', 'auto', 'Automatic reply', manilaAt(2, 19, 42, now), DEFAULT_MESSAGE),
-    msg('TUL-0236', 'staff', 'MSWDO Staff 2', manilaAt(1, 9, 12, now), 'Good morning po. Yes, please bring the original when you claim the assistance. The copy you uploaded is enough for checking.'),
+    msg(
+      'TUL-0236',
+      'staff',
+      'MSWDO Staff 2',
+      manilaAt(1, 9, 12, now),
+      'Good morning po. Yes, please bring the original when you claim the assistance. The copy you uploaded is enough for checking.',
+    ),
     msg('TUL-0236', 'resident', r8, manilaAt(1, 9, 31, now), 'Here is a clearer photo of the funeral contract po.', true),
-    msg('TUL-0236', 'staff', 'MSWDO Staff 2', manilaAt(1, 9, 40, now), 'Thank you. A photo sent in the chat is not added to your requirements. If a requirement needs replacing, use Replace on your request in the app.'),
+    msg(
+      'TUL-0236',
+      'staff',
+      'MSWDO Staff 2',
+      manilaAt(1, 9, 40, now),
+      'Thank you. A photo sent in the chat is not added to your requirements. If a requirement needs replacing, use Replace on your request in the app.',
+    ),
     msg('TUL-0236', 'resident', r8, minutesAgo(40, now), 'Salamat po. How many days before it is released?'),
   ];
   const t241 = [
-    msg('TUL-0241', 'resident', r9, minutesAgo(95, now), 'Hello po. Is a medical certificate from the RHU okay, or does it have to be from the hospital?'),
+    msg(
+      'TUL-0241',
+      'resident',
+      r9,
+      minutesAgo(95, now),
+      'Hello po. Is a medical certificate from the RHU okay, or does it have to be from the hospital?',
+    ),
     msg('TUL-0241', 'resident', r9, minutesAgo(94, now), null, true),
   ];
   const t231 = [
-    msg('TUL-0231', 'staff', 'MSWDO Staff 1', manilaAt(3, 14, 5, now), 'Good afternoon. The hospital bill in your upload is hard to read. Please use Replace on that requirement in the app.'),
+    msg(
+      'TUL-0231',
+      'staff',
+      'MSWDO Staff 1',
+      manilaAt(3, 14, 5, now),
+      'Good afternoon. The hospital bill in your upload is hard to read. Please use Replace on that requirement in the app.',
+    ),
     msg('TUL-0231', 'resident', r4, manilaAt(3, 15, 20, now), 'Okay po, I will upload it again tonight.'),
   ];
   const d192 = [
     msg('DOK-1192', 'resident', r8, manilaAt(1, 16, 10, now), 'Good afternoon po. What purpose should I write for a scholarship?'),
-    msg('DOK-1192', 'staff', 'MSWDO Staff 2', manilaAt(1, 16, 25, now), 'Good afternoon. Write "Scholarship application" as the purpose. We will check your request tomorrow morning.'),
+    msg(
+      'DOK-1192',
+      'staff',
+      'MSWDO Staff 2',
+      manilaAt(1, 16, 25, now),
+      'Good afternoon. Write "Scholarship application" as the purpose. We will check your request tomorrow morning.',
+    ),
   ];
-  const d188 = [
-    msg('DOK-1188', 'resident', r9, minutesAgo(250, now), 'Hi po, my request says Under Review. What do I need to fix?'),
-  ];
+  const d188 = [msg('DOK-1188', 'resident', r9, minutesAgo(250, now), 'Hi po, my request says Under Review. What do I need to fix?')];
   const t198 = [
     msg('TUL-0198', 'resident', r9, manilaAt(46, 10, 0, now), 'Good morning po. Is my burial assistance ready?'),
-    msg('TUL-0198', 'staff', 'MSWDO Staff 2', manilaAt(46, 10, 20, now), 'Good morning. Yes, it is ready for release. Please bring a valid ID when you come to the office.'),
+    msg(
+      'TUL-0198',
+      'staff',
+      'MSWDO Staff 2',
+      manilaAt(46, 10, 20, now),
+      'Good morning. Yes, it is ready for release. Please bring a valid ID when you come to the office.',
+    ),
     msg('TUL-0198', 'resident', r9, manilaAt(41, 11, 0, now), 'Received po. Thank you very much.'),
   ];
-  const thread = (kind: ChatKind, ref: string, messages: ChatMessage[], staffRead: number, residentRead: number, closedAt?: string): Thread => ({
-    kind, ref, messages, staffReadUpTo: staffRead >= 0 ? messages[staffRead].id : null, residentReadUpTo: residentRead >= 0 ? messages[residentRead].id : null, ...(closedAt ? { closedAt } : {}),
+  const thread = (
+    kind: ChatKind,
+    ref: string,
+    messages: ChatMessage[],
+    staffRead: number,
+    residentRead: number,
+    closedAt?: string,
+  ): Thread => ({
+    kind,
+    ref,
+    messages,
+    staffReadUpTo: staffRead >= 0 ? messages[staffRead].id : null,
+    residentReadUpTo: residentRead >= 0 ? messages[residentRead].id : null,
+    ...(closedAt ? { closedAt } : {}),
   });
-  const reply = (id: number, office: string, title: string, body: string): QuickReply => ({ id: 'sample-qr-' + id, office, title, body, version: 1 });
+  const reply = (id: number, office: string, title: string, body: string): QuickReply => ({
+    id: 'sample-qr-' + id,
+    office,
+    title,
+    body,
+    version: 1,
+  });
   return {
     threads: {
       'tulong/TUL-0236': thread('tulong', 'TUL-0236', t236, 4, 4),
@@ -133,12 +234,27 @@ export function sampleChats(now = Date.now()): Saved {
       [MSWDO]: [
         reply(1, MSWDO, 'Received', 'Thank you. We received your message and will check your application today.'),
         reply(2, MSWDO, 'Bring the original', 'Please bring the original document when you come to the office so we can check it.'),
-        reply(3, MSWDO, 'Replacing a requirement', 'To replace a requirement, open your request in the app and use Replace on that requirement. A photo sent in this chat is not added to your requirements.'),
-        reply(4, MSWDO, 'Still being checked', 'Your request is still being checked. You will get a notice in the app when its status changes.'),
+        reply(
+          3,
+          MSWDO,
+          'Replacing a requirement',
+          'To replace a requirement, open your request in the app and use Replace on that requirement. A photo sent in this chat is not added to your requirements.',
+        ),
+        reply(
+          4,
+          MSWDO,
+          'Still being checked',
+          'Your request is still being checked. You will get a notice in the app when its status changes.',
+        ),
       ],
       'Barangay Hall': [
         reply(5, 'Barangay Hall', 'Received', 'Thank you. We received your message and will check your request today.'),
-        reply(6, 'Barangay Hall', 'Ready for pickup', 'Your document is ready. Please bring a valid ID when you pick it up at the barangay hall.'),
+        reply(
+          6,
+          'Barangay Hall',
+          'Ready for pickup',
+          'Your document is ready. Please bring a valid ID when you pick it up at the barangay hall.',
+        ),
       ],
     },
     settings: {
@@ -248,8 +364,17 @@ export class ChatSample {
       }
       const last = t.messages[t.messages.length - 1];
       items.push({
-        request_id: t.ref, reference: t.ref, type_name: o.item, kind: o.kind, status: o.status, office_name: o.office, barangay: o.barangay, applicant_label: o.resident,
-        last_message: { from: last.from, body_preview: last.body ? last.body.slice(0, 120) : null, has_photo: !!last.photo, at: last.at }, unread_count: this.unread(t), state: o.state,
+        request_id: t.ref,
+        reference: t.ref,
+        type_name: o.item,
+        kind: o.kind,
+        status: o.status,
+        office_name: o.office,
+        barangay: o.barangay,
+        applicant_label: o.resident,
+        last_message: { from: last.from, body_preview: last.body ? last.body.slice(0, 120) : null, has_photo: !!last.photo, at: last.at },
+        unread_count: this.unread(t),
+        state: o.state,
         can_reply: this.replies(o.kind, o.item),
       });
     }
@@ -264,7 +389,10 @@ export class ChatSample {
     const from = after ? all.findIndex((m) => m.id === after) + 1 : 0;
     return {
       request: { request_id: ref, reference: ref, type_name: o.item, kind: o.kind, status: o.status, office_name: o.office },
-      state: o.state, messages: structuredClone(all.slice(from)), has_more: false, resident_read_up_to: o.thread?.residentReadUpTo ?? null,
+      state: o.state,
+      messages: structuredClone(all.slice(from)),
+      has_more: false,
+      resident_read_up_to: o.thread?.residentReadUpTo ?? null,
       can_reply: this.replies(o.kind, o.item),
     };
   }
@@ -284,9 +412,21 @@ export class ChatSample {
     if (same) return structuredClone(same);
     const body = (post.body ?? '').trim();
     if (!body) throw refuse(400, 'VALIDATION_FAILED', [{ path: '/body', message: 'Write a message or add a photo' }]);
-    if (body.length > BODY_MAX) throw refuse(400, 'VALIDATION_FAILED', [{ path: '/body', message: 'Too big: expected string to have <=' + BODY_MAX + ' characters' }]);
+    if (body.length > BODY_MAX)
+      throw refuse(400, 'VALIDATION_FAILED', [
+        { path: '/body', message: 'Too big: expected string to have <=' + BODY_MAX + ' characters' },
+      ]);
     if (looksLikeFullId(body)) throw refuse(400, 'FULL_ID_NOT_ALLOWED');
-    const m: ChatMessage = { id: 'local-' + newClientUuid(), request_id: ref, from: 'staff', author_label: me.name, body, photo: null, at: new Date().toISOString(), client_uuid: post.client_uuid };
+    const m: ChatMessage = {
+      id: 'local-' + newClientUuid(),
+      request_id: ref,
+      from: 'staff',
+      author_label: me.name,
+      body,
+      photo: null,
+      at: new Date().toISOString(),
+      client_uuid: post.client_uuid,
+    };
     const thread: Thread = o.thread ?? { kind: o.kind, ref, messages: [], staffReadUpTo: null, residentReadUpTo: null };
     this.put({ ...thread, messages: [...thread.messages, m], staffReadUpTo: m.id });
     return structuredClone(m);
@@ -323,7 +463,10 @@ export class ChatSample {
     const own = items.some((i) => i.handled === 'lgu') ? items.filter((i) => i.handled === 'lgu') : items;
     // Only items in a queue the person opens count (owner, 23 Nov 2026: no access to a service, no chats of it).
     const opens = (i: { kind: ChatKind }) => canOpenSub(me, i.kind, CHAT_QUEUES[i.kind]);
-    return { view: items.some((i) => opens(i) && can(me, i.kind, i.item, 'View')), edit: own.some((i) => opens(i) && worksItem(me, i.kind, i.item)) };
+    return {
+      view: items.some((i) => opens(i) && can(me, i.kind, i.item, 'View')),
+      edit: own.some((i) => opens(i) && worksItem(me, i.kind, i.item)),
+    };
   }
 
   /** Offices whose chat tools this person may change. */
@@ -357,7 +500,10 @@ export class ChatSample {
     if (r.version !== change.expected_version) throw refuse(409, 'VERSION_CONFLICT');
     const next = { ...r, title: (change.title ?? r.title).trim(), body: (change.body ?? r.body).trim(), version: r.version + 1 };
     this.check(next.title, next.body);
-    this.setReplies(office, list.map((x) => (x.id === id ? next : x)));
+    this.setReplies(
+      office,
+      list.map((x) => (x.id === id ? next : x)),
+    );
     return structuredClone(next);
   }
 
@@ -365,16 +511,28 @@ export class ChatSample {
     const [office, list, r] = this.reply(id);
     this.manage(office);
     if (r.version !== expectedVersion) throw refuse(409, 'VERSION_CONFLICT');
-    this.setReplies(office, list.filter((x) => x.id !== id));
+    this.setReplies(
+      office,
+      list.filter((x) => x.id !== id),
+    );
   }
 
   settings(office: string): ChatSettings {
     if (!this.officeAccess(office).view) throw refuse(403, 'NO_ACCESS');
     // Until someone saves them, as on the server: off, with the default hours as a sample, version 0.
-    return structuredClone(this.saved().settings[office] ?? { office, auto_reply: { enabled: false, message: DEFAULT_MESSAGE, hours: defaultHours(), sample: true }, version: 0 });
+    return structuredClone(
+      this.saved().settings[office] ?? {
+        office,
+        auto_reply: { enabled: false, message: DEFAULT_MESSAGE, hours: defaultHours(), sample: true },
+        version: 0,
+      },
+    );
   }
 
-  saveSettings(s: { office: string; auto_reply: { enabled: boolean; message: string; hours: ChatSettings['auto_reply']['hours'] } }, expectedVersion: number): ChatSettings {
+  saveSettings(
+    s: { office: string; auto_reply: { enabled: boolean; message: string; hours: ChatSettings['auto_reply']['hours'] } },
+    expectedVersion: number,
+  ): ChatSettings {
     this.manage(s.office);
     const now = this.settings(s.office);
     if (now.version !== expectedVersion) throw refuse(409, 'VERSION_CONFLICT');
@@ -384,10 +542,15 @@ export class ChatSample {
     if (message.length > 500) problems.push({ path: '/auto_reply/message', message: 'Too big: expected string to have <=500 characters' });
     s.auto_reply.hours.days.forEach((d, i) => {
       if (!isTime(d.open)) problems.push({ path: '/auto_reply/hours/days/' + i + '/open', message: 'Use a time such as 08:00' });
-      if (!isTime(d.close) || d.close <= d.open) problems.push({ path: '/auto_reply/hours/days/' + i + '/close', message: 'Use a time after the opening time' });
+      if (!isTime(d.close) || d.close <= d.open)
+        problems.push({ path: '/auto_reply/hours/days/' + i + '/close', message: 'Use a time after the opening time' });
     });
     if (problems.length) throw refuse(400, 'VALIDATION_FAILED', problems);
-    const next: ChatSettings = { office: s.office, auto_reply: { enabled: s.auto_reply.enabled, message, hours: structuredClone(s.auto_reply.hours), sample: false }, version: now.version + 1 };
+    const next: ChatSettings = {
+      office: s.office,
+      auto_reply: { enabled: s.auto_reply.enabled, message, hours: structuredClone(s.auto_reply.hours), sample: false },
+      version: now.version + 1,
+    };
     this.saved.update((v) => ({ ...v, settings: { ...v.settings, [s.office]: next } }));
     save(KEY, this.saved());
     return structuredClone(next);
@@ -396,9 +559,11 @@ export class ChatSample {
   private check(title: string, body: string) {
     const problems: { path: string; message: string }[] = [];
     if (!title.trim()) problems.push({ path: '/title', message: 'Required' });
-    if (title.trim().length > TITLE_MAX) problems.push({ path: '/title', message: 'Too big: expected string to have <=' + TITLE_MAX + ' characters' });
+    if (title.trim().length > TITLE_MAX)
+      problems.push({ path: '/title', message: 'Too big: expected string to have <=' + TITLE_MAX + ' characters' });
     if (!body.trim()) problems.push({ path: '/body', message: 'Required' });
-    if (body.trim().length > BODY_MAX) problems.push({ path: '/body', message: 'Too big: expected string to have <=' + BODY_MAX + ' characters' });
+    if (body.trim().length > BODY_MAX)
+      problems.push({ path: '/body', message: 'Too big: expected string to have <=' + BODY_MAX + ' characters' });
     if (problems.length) throw refuse(400, 'VALIDATION_FAILED', problems);
   }
 

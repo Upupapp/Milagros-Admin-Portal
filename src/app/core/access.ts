@@ -152,7 +152,9 @@ export function canReplyChat(p: Person, kind: string, item: string, wrongLevel =
 export function canManageChats(p: Person, incidents = false): boolean {
   if (p.superAdmin) return true;
   if (incidents && canReplyIncidentChat(p)) return true;
-  return (['dokyu', 'tulong'] as const).some((k) => canOpenSub(p, k, CHAT_TABS[k]) && Object.keys(p.tabs[k]?.items ?? {}).some((item) => worksItem(p, k, item)));
+  return (['dokyu', 'tulong'] as const).some(
+    (k) => canOpenSub(p, k, CHAT_TABS[k]) && Object.keys(p.tabs[k]?.items ?? {}).some((item) => worksItem(p, k, item)),
+  );
 }
 
 /**
@@ -217,7 +219,8 @@ const WITHHELD = Object.entries(API_HIDDEN_SUBS).flatMap(([tab, subs]) => subs.m
  * directory. Not in the sidebar or search; `/access/audit-log` itself goes to Not found.
  */
 const API_HIDDEN_PAGES: Readonly<Record<string, readonly string[]>> = { access: ['audit-log'] };
-export const apiHiddenPage = (tabKey: string, slug: string) => apiHidden(tabKey, slug) || (API_HIDDEN_PAGES[tabKey]?.includes(slug) ?? false);
+export const apiHiddenPage = (tabKey: string, slug: string) =>
+  apiHidden(tabKey, slug) || (API_HIDDEN_PAGES[tabKey]?.includes(slug) ?? false);
 
 /** One sidebar entry of `GET /staff/me`: a tab the server lets the person open, with the subs it allows. */
 export interface SidebarTab {
@@ -261,16 +264,50 @@ export function personFromServer(me: StaffMe): Person {
     g.subs = g.subs.filter((s) => !apiHidden(key, s));
     if (!g.subs.length) delete tabs[key];
   }
-  return { id: p.id, name: p.name, role: p.role, roleKey: p.roleKey, superAdmin: !!p.superAdmin, scope: p.scope ?? [], tabs, withheld: WITHHELD };
+  return {
+    id: p.id,
+    name: p.name,
+    role: p.role,
+    roleKey: p.roleKey,
+    superAdmin: !!p.superAdmin,
+    scope: p.scope ?? [],
+    tabs,
+    withheld: WITHHELD,
+  };
 }
 
 /** The portal's tabs (icons, routes) for the sidebar entries the server sent, in the portal's order. */
 export function tabsFromSidebar(sidebar: SidebarTab[]): Tab[] {
   const keys = new Set(sidebar.filter((t) => t.subs.some((s) => !apiHiddenPage(t.key, s.slug))).map((t) => t.key));
-  return TABS.filter((t) => keys.has(t.key)).map((tab) => (API_HIDDEN_SUBS[tab.key] || API_HIDDEN_PAGES[tab.key] ? { ...tab, subs: tab.subs.filter((s) => !apiHiddenPage(tab.key, s.slug)) } : tab)).map(t=>{
-    const extra=t.key==='sakuna'?(sidebar.find(s=>s.key===t.key)?.subs.filter(s=>['centre-profiles','centre-configuration','centre-administrative-review','evacuation-planning','synthetic-arrival','synthetic-checkout','evacuee-monitoring','centre-readiness','coordination-directory'].includes(s.slug)&&!t.subs.some(old=>old.slug===s.slug)).map(s=>({...s,label:s.label.replace(/^Synthetic /,'Sample ')}))??[]):[];
-    return extra.length?{...t,subs:[...t.subs,...extra]}:t;
-  });
+  return TABS.filter((t) => keys.has(t.key))
+    .map((tab) =>
+      API_HIDDEN_SUBS[tab.key] || API_HIDDEN_PAGES[tab.key]
+        ? { ...tab, subs: tab.subs.filter((s) => !apiHiddenPage(tab.key, s.slug)) }
+        : tab,
+    )
+    .map((t) => {
+      const extra =
+        t.key === 'sakuna'
+          ? (sidebar
+              .find((s) => s.key === t.key)
+              ?.subs.filter(
+                (s) =>
+                  [
+                    'centre-profiles',
+                    'centre-configuration',
+                    'centre-administrative-review',
+                    'evacuation-planning',
+                    'synthetic-arrival',
+                    'synthetic-checkout',
+                    'evacuee-monitoring',
+                    'centre-readiness',
+                    'coordination-directory',
+                  ].includes(s.slug) && !t.subs.some((old) => old.slug === s.slug),
+              )
+              .map((s) => ({ ...s, label: s.label.replace(/^Synthetic /, 'Sample ') })) ?? [])
+          : [];
+      return extra.length ? { ...t, subs: [...t.subs, ...extra] } : t;
+    });
 }
 
 /** Barangays a sidebar entry shows; `undefined` when the tab is not in the sidebar. */
@@ -296,17 +333,75 @@ const each = (names: string[], actions: string[]) => Object.fromEntries(names.ma
  * functions; in the sample-data build only the first is a page of its own.
  */
 function mdrrmoSakuna(head: boolean): TabGrant {
-  const drop = head ? [] : ['Publish', 'Close', 'Approve advisory', 'Send advisory', 'Publish coordination contacts', 'Revoke coordination contacts', 'Share centre profiles', 'Approve centre readiness'];
+  const drop = head
+    ? []
+    : [
+        'Publish',
+        'Close',
+        'Approve advisory',
+        'Send advisory',
+        'Publish coordination contacts',
+        'Revoke coordination contacts',
+        'Share centre profiles',
+        'Approve centre readiness',
+      ];
   const keep = (a: string[]) => a.filter((x) => !drop.includes(x));
   return {
-    subs: ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'evacuee-monitoring', ...(head ? ['damage-and-needs', 'reports-and-executive'] : []), 'coordination-directory', 'centre-profiles', 'centre-readiness'],
+    subs: [
+      'incident-reports',
+      'hotlines',
+      'evacuation-centres',
+      'advisories-and-alerts',
+      'command-and-response',
+      'evacuee-monitoring',
+      ...(head ? ['damage-and-needs', 'reports-and-executive'] : []),
+      'coordination-directory',
+      'centre-profiles',
+      'centre-readiness',
+    ],
     items: {
-      'Incident reports': keep(['View', 'Respond', 'Publish']), Hotlines: keep(['View', 'Respond', 'Publish']), 'Evacuation centres': keep(['View', 'Respond', 'Publish']),
-      'Advisories & alerts': keep(['View', 'Respond', 'Publish', 'Edit advisory', 'Review advisory', 'Approve advisory', 'Send advisory', 'Manage advisory targeting', 'Record outreach', 'Manage advisory followup']),
+      'Incident reports': keep(['View', 'Respond', 'Publish']),
+      Hotlines: keep(['View', 'Respond', 'Publish']),
+      'Evacuation centres': keep(['View', 'Respond', 'Publish']),
+      'Advisories & alerts': keep([
+        'View',
+        'Respond',
+        'Publish',
+        'Edit advisory',
+        'Review advisory',
+        'Approve advisory',
+        'Send advisory',
+        'Manage advisory targeting',
+        'Record outreach',
+        'Manage advisory followup',
+      ]),
       'Command & response': keep(['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close']),
-      'Coordination directory': keep(['View', 'Edit coordination contacts', 'Verify coordination contacts', 'Publish coordination contacts', 'Revoke coordination contacts', 'Report contact availability', 'View coordination private', 'View coordination audit']),
-      'Centre profiles': keep(['View', 'Edit centre profiles', 'Share centre profiles', 'View centre private', 'View centre history', 'Import centre profiles']),
-      'Centre readiness': keep(['View', 'View readiness private', 'Prepare centre readiness', 'Submit centre readiness', 'Approve centre readiness', 'View readiness history']),
+      'Coordination directory': keep([
+        'View',
+        'Edit coordination contacts',
+        'Verify coordination contacts',
+        'Publish coordination contacts',
+        'Revoke coordination contacts',
+        'Report contact availability',
+        'View coordination private',
+        'View coordination audit',
+      ]),
+      'Centre profiles': keep([
+        'View',
+        'Edit centre profiles',
+        'Share centre profiles',
+        'View centre private',
+        'View centre history',
+        'Import centre profiles',
+      ]),
+      'Centre readiness': keep([
+        'View',
+        'View readiness private',
+        'Prepare centre readiness',
+        'Submit centre readiness',
+        'Approve centre readiness',
+        'View readiness history',
+      ]),
       // Owner, 18 Nov 2026 (FE-29): the MDRRMO prints the evacuee roster; read and export only.
       'Evacuee monitoring': ['View', 'View evacuee needs', 'Export reports'],
       // Owner, 19 Nov 2026 (Sakuna step 2): the head alone manages disasters, which sits on Reports & executive.
@@ -331,47 +426,103 @@ const mdrrmoTabs = (head: boolean): Record<string, TabGrant> => ({
 export const PEOPLE: Person[] = [
   { id: 'sa', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: 'lgu', tabs: {} },
   {
-    id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', roleKey: 'mswdo-staff', superAdmin: false, scope: ['Tawad', 'Bacolod'],
+    id: 'mswdo2',
+    name: 'MSWDO Staff 2',
+    role: 'MSWDO staff',
+    roleKey: 'mswdo-staff',
+    superAdmin: false,
+    scope: ['Tawad', 'Bacolod'],
     tabs: {
-      tulong: grant('tulong', ['Applications', 'Windows & eligibility'], each(['Medical AICS', 'Burial AICS'], ['View', 'Process', 'Approve'])),
+      tulong: grant(
+        'tulong',
+        ['Applications', 'Windows & eligibility'],
+        each(['Medical AICS', 'Burial AICS'], ['View', 'Process', 'Approve']),
+      ),
       // Owner, 17 Nov 2026 (FE-19): MSWDO staff process the two certified copies. Owner, 18 Nov 2026 (FE-26): anyone in the
       // MSWDO approves for now (head only later, PENDING.md).
-      dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(['Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Approve', 'Release'])),
+      dokyu: grant(
+        'dokyu',
+        ['Request queue', 'Release & pickup'],
+        each(['Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Approve', 'Release']),
+      ),
       residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
       dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },
   },
   {
-    id: 'mswdo-head', name: 'MSWDO Head', role: 'Municipal Social Welfare and Development Officer', roleKey: 'mswdo', superAdmin: false, scope: 'lgu',
+    id: 'mswdo-head',
+    name: 'MSWDO Head',
+    role: 'Municipal Social Welfare and Development Officer',
+    roleKey: 'mswdo',
+    superAdmin: false,
+    scope: 'lgu',
     tabs: {
       // Historical imports (20 Nov 2026): the head also brings in past Tulong records from a file (roles.ts).
       tulong: all(t('tulong'), ['View', 'Process', 'Approve', 'Release', 'Import past records']),
-      dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(['Senior Citizen ID', 'Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Approve', 'Release'])),
+      dokyu: grant(
+        'dokyu',
+        ['Request queue', 'Release & pickup'],
+        each(['Senior Citizen ID', 'Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Approve', 'Release']),
+      ),
       residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
       dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },
   },
   {
-    id: 'tawad1', name: 'Brgy. Tawad Staff 1', role: 'Barangay Secretary', roleKey: 'barangay-secretary', superAdmin: false, scope: ['Tawad'],
+    id: 'tawad1',
+    name: 'Brgy. Tawad Staff 1',
+    role: 'Barangay Secretary',
+    roleKey: 'barangay-secretary',
+    superAdmin: false,
+    scope: ['Tawad'],
     tabs: {
       // Sakuna step 7 (20 Nov 2026): the barangay secretary sends births, deaths and moves for the barangay (roles.ts).
-      residents: grant('residents', ['Resident registry', 'Verification queue', 'Households', 'Barangay updates'], { ...each(['Resident registry', 'Verification queue', 'Households'], ['View', 'Verify']), 'Barangay updates': ['View', 'Submit barangay updates'] }),
+      residents: grant('residents', ['Resident registry', 'Verification queue', 'Households', 'Barangay updates'], {
+        ...each(['Resident registry', 'Verification queue', 'Households'], ['View', 'Verify']),
+        'Barangay updates': ['View', 'Submit barangay updates'],
+      }),
       dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(TAB_ITEMS['dokyu'][0].items, ['View', 'Process', 'Release'])),
       sakuna: grant('sakuna', ['Incident reports'], each(['Incident reports'], ['View', 'Respond'])),
       dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },
   },
   {
-    id: 'editor1', name: 'Content Editor 1', role: 'Content editor', roleKey: 'information-staff', superAdmin: false, scope: 'lgu',
+    id: 'editor1',
+    name: 'Content Editor 1',
+    role: 'Content editor',
+    roleKey: 'information-staff',
+    superAdmin: false,
+    scope: 'lgu',
     // FE-21 (QA-03 L3): the Content editor role (MIO staff) writes and edits but does not publish; the head does.
     tabs: { balita: all(t('balita'), ['View', 'Write']), 'app-content': all(t('app-content'), ['View', 'Edit']) },
   },
   {
-    id: 'viewer', name: 'Auditor', role: 'View-only auditor', roleKey: 'auditor', superAdmin: false, scope: 'lgu',
+    id: 'viewer',
+    name: 'Auditor',
+    role: 'View-only auditor',
+    roleKey: 'auditor',
+    superAdmin: false,
+    scope: 'lgu',
     tabs: Object.fromEntries(TABS.filter((x) => x.key !== 'access').map((x) => [x.key, all(x, ['View'])])),
   },
-  { id: 'mdrrmo-head', name: 'MDRRMO Head', role: 'Local Disaster Risk Reduction and Management Officer', roleKey: 'mdrrmo', superAdmin: false, scope: 'lgu', tabs: mdrrmoTabs(true) },
-  { id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', roleKey: 'mdrrmo-staff', superAdmin: false, scope: 'lgu', tabs: mdrrmoTabs(false) },
+  {
+    id: 'mdrrmo-head',
+    name: 'MDRRMO Head',
+    role: 'Local Disaster Risk Reduction and Management Officer',
+    roleKey: 'mdrrmo',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: mdrrmoTabs(true),
+  },
+  {
+    id: 'mdrrmo1',
+    name: 'MDRRMO Staff 1',
+    role: 'MDRRMO staff',
+    roleKey: 'mdrrmo-staff',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: mdrrmoTabs(false),
+  },
 ];
 
 const STORE_KEY = 'people.v1';
@@ -397,7 +548,13 @@ function saveSession(id: string | null) {
 function loadPeople(): Person[] {
   const saved = load<Person[] | null>(STORE_KEY, null);
   // Keep saved access only if it still describes the same sample people.
-  if (Array.isArray(saved) && saved.length >= PEOPLE.length && PEOPLE.every((p, i) => saved[i]?.id === p.id) && saved.every((p) => p?.id && p.tabs)) return saved;
+  if (
+    Array.isArray(saved) &&
+    saved.length >= PEOPLE.length &&
+    PEOPLE.every((p, i) => saved[i]?.id === p.id) &&
+    saved.every((p) => p?.id && p.tabs)
+  )
+    return saved;
   return structuredClone(PEOPLE);
 }
 
@@ -555,9 +712,11 @@ export class AccessService {
     return TABS.filter((tab) => canOpenTab(this.current(), tab.key));
   });
 
-  readonly signedIn = computed(() => (this.isApi ? this.self() : this.people().find((p) => p.id === this.signedInId()) ?? null));
+  readonly signedIn = computed(() => (this.isApi ? this.self() : (this.people().find((p) => p.id === this.signedInId()) ?? null)));
   /** True while the Super Admin is looking at the portal as someone else. */
-  readonly viewingAs = computed(() => (this.isApi ? !!this.me()?.viewing_as : !!this.signedInId() && this.signedInId() !== this.currentId()));
+  readonly viewingAs = computed(() =>
+    this.isApi ? !!this.me()?.viewing_as : !!this.signedInId() && this.signedInId() !== this.currentId(),
+  );
 
   /** Who is acting, for histories and the audit log: the person signed in, even while they view the portal as someone else. */
   actor() {
@@ -581,9 +740,20 @@ export class AccessService {
    */
   async signInWithPassword(identifier: string, password: string): Promise<void> {
     if (!this.isApi) throw new ApiError(0, 'NO_API', 'This is not available in the sample version.');
-    const reply = await this.api.post<SignInReply>('/auth/sign-in', { method: 'password', identifier: identifier.trim(), password }, { anonymous: true });
+    const reply = await this.api.post<SignInReply>(
+      '/auth/sign-in',
+      { method: 'password', identifier: identifier.trim(), password },
+      { anonymous: true },
+    );
     if (reply.user?.kind !== 'staff') throw new ApiError(403, 'STAFF_ONLY', 'This route is for LGU staff');
-    this.setSession({ token: reply.token, expiresAt: reply.expires_at ?? null, viewAs: null, refreshToken: reply.refresh_token ?? null, refreshExpiresAt: reply.refresh_expires_at ?? null, sessionId: reply.session_id ?? newSessionId() });
+    this.setSession({
+      token: reply.token,
+      expiresAt: reply.expires_at ?? null,
+      viewAs: null,
+      refreshToken: reply.refresh_token ?? null,
+      refreshExpiresAt: reply.refresh_expires_at ?? null,
+      sessionId: reply.session_id ?? newSessionId(),
+    });
     try {
       await this.loadSelf();
     } catch (e) {
@@ -646,7 +816,16 @@ export class AccessService {
         rows.map((u) =>
           u.person_id === self.id
             ? self
-            : (u.person ?? ({ id: u.person_id, name: u.name, role: u.role, roleKey: u.role_key ?? undefined, superAdmin: u.super_admin, scope: u.scope, tabs: {} } as Person)),
+            : (u.person ??
+              ({
+                id: u.person_id,
+                name: u.name,
+                role: u.role,
+                roleKey: u.role_key ?? undefined,
+                superAdmin: u.super_admin,
+                scope: u.scope,
+                tabs: {},
+              } as Person)),
         ),
       );
     } catch {
@@ -698,7 +877,13 @@ export class AccessService {
    * the person already had, and otherwise starts with none chosen. It replaces what they had before.
    */
   applyRole(id: string, role: { key: string; title: string; scope: 'lgu' | 'barangay'; grant: Record<string, TabGrant> }) {
-    this.update(id, (p) => ({ ...p, role: role.title, roleKey: role.key, tabs: structuredClone(role.grant), scope: role.scope === 'lgu' ? 'lgu' : p.scope === 'lgu' ? [] : p.scope }));
+    this.update(id, (p) => ({
+      ...p,
+      role: role.title,
+      roleKey: role.key,
+      tabs: structuredClone(role.grant),
+      scope: role.scope === 'lgu' ? 'lgu' : p.scope === 'lgu' ? [] : p.scope,
+    }));
   }
 
   person(id: string) {
@@ -733,7 +918,13 @@ export class AccessService {
     const call = async (): Promise<Rotation | null> => {
       try {
         const r = await this.api.post<SignInReply>('/auth/refresh', { refresh_token: from }, { anonymous: true });
-        return { from, token: r.token, expiresAt: r.expires_at ?? null, refreshToken: r.refresh_token ?? null, refreshExpiresAt: r.refresh_expires_at ?? s.refreshExpiresAt ?? null };
+        return {
+          from,
+          token: r.token,
+          expiresAt: r.expires_at ?? null,
+          refreshToken: r.refresh_token ?? null,
+          refreshExpiresAt: r.refresh_expires_at ?? s.refreshExpiresAt ?? null,
+        };
       } catch {
         return null;
       }
@@ -751,7 +942,13 @@ export class AccessService {
   }
 
   private adopt(now: StoredSession, r: Rotation) {
-    this.setSession({ ...now, token: r.token, expiresAt: r.expiresAt, refreshToken: r.refreshToken, refreshExpiresAt: r.refreshExpiresAt ?? now.refreshExpiresAt ?? null });
+    this.setSession({
+      ...now,
+      token: r.token,
+      expiresAt: r.expiresAt,
+      refreshToken: r.refreshToken,
+      refreshExpiresAt: r.refreshExpiresAt ?? now.refreshExpiresAt ?? null,
+    });
   }
 
   private setSession(s: StoredSession) {

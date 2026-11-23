@@ -26,19 +26,31 @@ async function local(who: string, url = '/chats') {
   const tick = () => harness.detectChanges();
   const rows = () => Array.from(body.querySelectorAll<HTMLAnchorElement>('main a.row'));
   const refs = () => rows().map((a) => /(DOK|TUL)-\d+/.exec(text(a))![0]);
-  const chip = (label: string) => Array.from(body.querySelectorAll<HTMLButtonElement>('main button.filter')).find((b) => text(b).startsWith(label))!;
+  const chip = (label: string) =>
+    Array.from(body.querySelectorAll<HTMLButtonElement>('main button.filter')).find((b) => text(b).startsWith(label))!;
   return { harness, body, tick, rows, refs, chip, access, router: TestBed.inject(Router) };
 }
 
 describe('the request chat inbox (sample-data build)', () => {
-  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
 
   it('lists every chat the Super Admin can open, newest first, with unread counts and the closed one marked', async () => {
     const t = await local('sa');
     await until(() => t.rows().length === 6, t.tick);
     expect(t.refs()).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1188', 'DOK-1192', 'TUL-0231', 'TUL-0198']);
     const first = text(t.rows()[0]);
-    for (const part of ['Sample Resident 08', 'TUL-0236', 'Brgy. Tawad', 'Burial AICS', 'Municipal Social Welfare and Development Office', 'Salamat po. How many days before it is released?']) expect(first).toContain(part);
+    for (const part of [
+      'Sample Resident 08',
+      'TUL-0236',
+      'Brgy. Tawad',
+      'Burial AICS',
+      'Municipal Social Welfare and Development Office',
+      'Salamat po. How many days before it is released?',
+    ])
+      expect(first).toContain(part);
     expect(text(t.rows()[0].querySelector('.badge'))).toBe('1');
     expect(text(t.rows()[1])).toContain('Sent a photo');
     expect(text(t.rows()[5].querySelector('.pill'))).toBe('Closed');
@@ -47,7 +59,7 @@ describe('the request chat inbox (sample-data build)', () => {
     await until(() => text(t.body.querySelector('header a[href="/chats"]')) === '4', t.tick);
   });
 
-  it('filters to unread chats, and opens a row on the request\'s Chat tab', async () => {
+  it("filters to unread chats, and opens a row on the request's Chat tab", async () => {
     const t = await local('sa');
     await until(() => t.rows().length === 6, t.tick);
     t.chip('Unread').click();
@@ -97,10 +109,19 @@ describe('the request chat inbox (sample-data build)', () => {
   });
 
   describe('filters (owner, 23 Nov 2026)', () => {
-    const types = (t: Awaited<ReturnType<typeof local>>) => Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).map(text);
-    const type = (t: Awaited<ReturnType<typeof local>>, label: string) => Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).find((b) => text(b).startsWith(label))!;
+    const types = (t: Awaited<ReturnType<typeof local>>) =>
+      Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).map(text);
+    const type = (t: Awaited<ReturnType<typeof local>>, label: string) =>
+      Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).find((b) =>
+        text(b).startsWith(label),
+      )!;
     const office = (t: Awaited<ReturnType<typeof local>>) => t.body.querySelector<HTMLSelectElement>('main select');
-    const pickOffice = (t: Awaited<ReturnType<typeof local>>, name: string) => { const sel = office(t)!; sel.value = name; sel.dispatchEvent(new Event('change')); t.tick(); };
+    const pickOffice = (t: Awaited<ReturnType<typeof local>>, name: string) => {
+      const sel = office(t)!;
+      sel.value = name;
+      sel.dispatchEvent(new Event('change'));
+      t.tick();
+    };
 
     it('offers Dokyu and Tulong only (no incident chat in this build), combines a type with Unread and with an office, and says when nothing matches', async () => {
       const t = await local('sa');
@@ -122,7 +143,9 @@ describe('the request chat inbox (sample-data build)', () => {
       await until(() => t.rows().length === 0, t.tick);
       expect(text(t.body.querySelector('main'))).toContain('No unread Tulong chats for Office of the Municipal Civil Registrar.');
       // The empty state's one control leads back to the list.
-      Array.from(t.body.querySelectorAll<HTMLButtonElement>('main button')).find((b) => text(b) === 'Show all chats')!.click();
+      Array.from(t.body.querySelectorAll<HTMLButtonElement>('main button'))
+        .find((b) => text(b) === 'Show all chats')!
+        .click();
       await until(() => t.rows().length === 3, t.tick);
       expect(type(t, 'All types').getAttribute('aria-pressed')).toBe('true');
       t.chip('All').click();
@@ -150,21 +173,43 @@ describe('the request chat inbox (sample-data build)', () => {
 });
 
 describe('the request chat inbox against the API', () => {
-  const person: Person = { id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', superAdmin: false, scope: ['Tawad'], tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process'] } } } };
+  const person: Person = {
+    id: 'mswdo2',
+    name: 'MSWDO Staff 2',
+    role: 'MSWDO staff',
+    superAdmin: false,
+    scope: ['Tawad'],
+    tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process'] } } },
+  };
   const row = (ref: string, unread: number): StaffChatRow => ({
-    request_id: 'id-' + ref, reference: ref, type_name: 'Burial AICS', kind: 'tulong', status: 'Under Verification', office_name: 'Municipal Social Welfare and Development Office',
-    barangay: 'Tawad', applicant_label: 'Synthetic Resident ' + ref.slice(-2), unread_count: unread, state: { open: true, closes_at: null, closed_reason: null },
+    request_id: 'id-' + ref,
+    reference: ref,
+    type_name: 'Burial AICS',
+    kind: 'tulong',
+    status: 'Under Verification',
+    office_name: 'Municipal Social Welfare and Development Office',
+    barangay: 'Tawad',
+    applicant_label: 'Synthetic Resident ' + ref.slice(-2),
+    unread_count: unread,
+    state: { open: true, closes_at: null, closed_reason: null },
     last_message: { from: 'resident', body_preview: 'Message about ' + ref, has_photo: false, at: '2026-11-12T01:00:00Z' },
   });
 
   it('asks the server for the whole list once and filters it here, All or Unread', async () => {
-    const get = vi.fn(async (_p: string, o: { query: { filter: string } }) => (o.query.filter === 'unread' ? { items: [row('AR-2026-0011', 2)], unread_total: 2 } : { items: [row('AR-2026-0011', 2), row('AR-2026-0012', 0)], unread_total: 2 }));
+    const get = vi.fn(async (_p: string, o: { query: { filter: string } }) =>
+      o.query.filter === 'unread'
+        ? { items: [row('AR-2026-0011', 2)], unread_total: 2 }
+        : { items: [row('AR-2026-0011', 2), row('AR-2026-0012', 0)], unread_total: 2 },
+    );
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
-        { provide: AccessService, useValue: { mode: 'api', current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
+        {
+          provide: AccessService,
+          useValue: { mode: 'api', current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') },
+        },
         { provide: ApiClient, useValue: { enabled: true, get } },
       ],
     });
@@ -175,7 +220,9 @@ describe('the request chat inbox against the API', () => {
     expect(get).toHaveBeenCalledWith('/staff/request-chats', { query: { filter: 'all', kind: undefined, office: undefined } });
     expect(text(el)).toContain('Live data');
     expect(el.querySelector('a.row')!.getAttribute('href')).toBe('/requests/tulong/AR-2026-0011?panel=chat');
-    Array.from(el.querySelectorAll<HTMLButtonElement>('button.filter')).find((b) => text(b).startsWith('Unread'))!.click();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button.filter'))
+      .find((b) => text(b).startsWith('Unread'))!
+      .click();
     await until(() => el.querySelectorAll('a.row').length === 1, tick);
     // Filtered here: the server is not asked again, and the count is the rows' own.
     expect(get.mock.calls.filter((c) => c[0] === '/staff/request-chats')).toHaveLength(1);
@@ -188,8 +235,17 @@ describe('the request chat inbox against the API', () => {
   describe('with incident report chats (23 Nov 2026)', () => {
     const MDRRMO = 'Municipal Disaster Risk Reduction Management Office';
     const incident: StaffChatRow = {
-      request_id: '80ee010a-0000-4000-8000-000000000001', reference: 'SAMPLE-IR-0001', type_name: 'Flooding', kind: 'incident', status: 'Submitted', office_name: MDRRMO,
-      barangay: 'Matanglad', applicant_label: 'Synthetic Resident 01', unread_count: 1, state: { open: true, closes_at: null, closed_reason: null }, can_reply: true,
+      request_id: '80ee010a-0000-4000-8000-000000000001',
+      reference: 'SAMPLE-IR-0001',
+      type_name: 'Flooding',
+      kind: 'incident',
+      status: 'Submitted',
+      office_name: MDRRMO,
+      barangay: 'Matanglad',
+      applicant_label: 'Synthetic Resident 01',
+      unread_count: 1,
+      state: { open: true, closes_at: null, closed_reason: null },
+      can_reply: true,
       last_message: { from: 'resident', body_preview: 'The water is going down now.', has_photo: false, at: '2026-11-23T01:01:00Z' },
     };
     // A kind this portal does not know yet: the server may list it, the portal cannot open it.
@@ -208,19 +264,39 @@ describe('the request chat inbox against the API', () => {
       const f = TestBed.createComponent(ChatInbox);
       return { f, el: f.nativeElement as HTMLElement, tick: () => f.detectChanges(), get };
     }
-    const mdrrmo: Person = { id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } }, tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } } };
+    const mdrrmo: Person = {
+      id: 'mdrrmo1',
+      name: 'MDRRMO Staff 1',
+      role: 'MDRRMO staff',
+      superAdmin: false,
+      scope: 'lgu',
+      tabs: {
+        sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } },
+        tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } },
+      },
+    };
 
     it("lists an incident chat for a Command & response reader and opens it on the report's Chat screen; a kind it cannot open is left out", async () => {
       const t = open(mdrrmo);
       await until(() => t.el.querySelectorAll('a.row').length === 2, t.tick);
       const rows = Array.from(t.el.querySelectorAll<HTMLAnchorElement>('a.row'));
       expect(rows[0].getAttribute('href')).toBe('/sakuna/command-and-response/chat/80ee010a-0000-4000-8000-000000000001');
-      for (const part of ['Synthetic Resident 01', 'SAMPLE-IR-0001', 'Brgy. Matanglad', 'Incident report: Flooding', MDRRMO, 'The water is going down now.']) expect(text(rows[0])).toContain(part);
+      for (const part of [
+        'Synthetic Resident 01',
+        'SAMPLE-IR-0001',
+        'Brgy. Matanglad',
+        'Incident report: Flooding',
+        MDRRMO,
+        'The water is going down now.',
+      ])
+        expect(text(rows[0])).toContain(part);
       expect(rows[1].getAttribute('href')).toBe('/requests/tulong/AR-2026-0011?panel=chat');
       expect(text(t.el)).not.toContain('XX-2026-0001');
       // The unread count leaves out the row that is not shown.
       expect(text(t.el)).toContain('Unread (3)');
-      expect(text(t.el)).toContain('Messages residents send about their Dokyu requests, Tulong applications and incident reports. Open one to answer it on its Chat tab.');
+      expect(text(t.el)).toContain(
+        'Messages residents send about their Dokyu requests, Tulong applications and incident reports. Open one to answer it on its Chat tab.',
+      );
       // Respond on Command & response sets up the MDRRMO's chat tools.
       expect(t.el.querySelector('a[href="/chats/settings"]')).not.toBeNull();
     });

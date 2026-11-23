@@ -1,75 +1,125 @@
-import {TestBed} from '@angular/core/testing';
-import {signal} from '@angular/core';
-import {Router,provideRouter} from '@angular/router';
-import {RouterTestingHarness} from '@angular/router/testing';
-import {AccessService,Person} from '../../core/access';
-import {API_CONFIG} from '../../core/api-config';
-import {ReliefOperationsApi} from '../../core/relief-operations-api';
-import {ReliefOperationModel} from '../../core/relief-operation-model';
-import type {AssessmentEditorIntent} from '../relief-assessment-editor';
-import {ReliefOperationPage} from './relief-operation';
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { ReliefOperationModel } from '../../core/relief-operation-model';
+import type { AssessmentEditorIntent } from '../relief-assessment-editor';
+import { ReliefOperationPage } from './relief-operation';
 
-const person=(actions=['View'],id='staff-person'):Person=>({id,name:'Synthetic relief staff',role:'Test',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['relief-and-logistics'],items:{'Relief & logistics':actions}}}});
-async function setup(opts:{who?:Person;viewingAs?:string|null;mode?:'api'|'local'}={}){
- const who=opts.who??person(),current=signal(who),signedIn=signal<{id:string}|null>({id:who.id}),viewingAs=signal<string|null>(opts.viewingAs??null),scopeFilter=signal(null);
- const init=vi.spyOn(ReliefOperationModel.prototype,'initialize').mockResolvedValue(undefined as never);
- TestBed.configureTestingModule({providers:[provideRouter([{path:'sakuna/relief-and-logistics/needs/:id/assessment',component:ReliefOperationPage}]),{provide:AccessService,useValue:{current,signedIn,viewingAs,scopeFilter}},
-  {provide:API_CONFIG,useValue:opts.mode==='local'?{mode:'local',baseUrl:null}:{mode:'api',baseUrl:'https://api.test/api/v1'}},{provide:ReliefOperationsApi,useValue:{}}]});
- const harness=await RouterTestingHarness.create();
- const page=await harness.navigateByUrl('/sakuna/relief-and-logistics/needs/intake-1/assessment',ReliefOperationPage);
- const navigate=vi.spyOn(TestBed.inject(Router),'navigate').mockResolvedValue(true);
- const render=()=>{harness.fixture.detectChanges();return(harness.routeNativeElement as HTMLElement).textContent??'';};
- return{harness,page,init,navigate,render};
+const person = (actions = ['View'], id = 'staff-person'): Person => ({
+  id,
+  name: 'Synthetic relief staff',
+  role: 'Test',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
+});
+async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local' } = {}) {
+  const who = opts.who ?? person(),
+    current = signal(who),
+    signedIn = signal<{ id: string } | null>({ id: who.id }),
+    viewingAs = signal<string | null>(opts.viewingAs ?? null),
+    scopeFilter = signal(null);
+  const init = vi.spyOn(ReliefOperationModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([{ path: 'sakuna/relief-and-logistics/needs/:id/assessment', component: ReliefOperationPage }]),
+      { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter } },
+      {
+        provide: API_CONFIG,
+        useValue: opts.mode === 'local' ? { mode: 'local', baseUrl: null } : { mode: 'api', baseUrl: 'https://api.test/api/v1' },
+      },
+      { provide: ReliefOperationsApi, useValue: {} },
+    ],
+  });
+  const harness = await RouterTestingHarness.create();
+  const page = await harness.navigateByUrl('/sakuna/relief-and-logistics/needs/intake-1/assessment', ReliefOperationPage);
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  const render = () => {
+    harness.fixture.detectChanges();
+    return (harness.routeNativeElement as HTMLElement).textContent ?? '';
+  };
+  return { harness, page, init, navigate, render };
 }
-const unit={unit_code:'kg',precision:3,item_version:1};
-const mapIntent=(lines:unknown[])=>({kind:'map',fields:{program_key:'sample-program',expected_rule_version:2,cycle_id:'cycle-1',expected_intake_version:5,lines}} as unknown as AssessmentEditorIntent);
+const unit = { unit_code: 'kg', precision: 3, item_version: 1 };
+const mapIntent = (lines: unknown[]) =>
+  ({
+    kind: 'map',
+    fields: { program_key: 'sample-program', expected_rule_version: 2, cycle_id: 'cycle-1', expected_intake_version: 5, lines },
+  }) as unknown as AssessmentEditorIntent;
 
-describe('ReliefOperationPage',()=>{
- beforeEach(()=>sessionStorage.clear());
- afterEach(()=>{vi.restoreAllMocks();sessionStorage.clear();});
+describe('ReliefOperationPage', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
 
- it('initializes the assessment for the actual staff member and the routed need',async()=>{
-  const x=await setup();
-  expect(x.init).toHaveBeenCalledWith('staff-person','intake-1');
-  expect(x.render()).toContain('Recover an earlier mapping');
- });
+  it('initializes the assessment for the actual staff member and the routed need', async () => {
+    const x = await setup();
+    expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
+    expect(x.render()).toContain('Recover an earlier mapping');
+  });
 
- it('reads nothing without relief View, while viewing as someone else, or without an API connection',async()=>{
-  for(const opts of [{who:person([])},{viewingAs:'other-person'},{mode:'local' as const}]){
-   const x=await setup(opts);
-   expect(x.init).not.toHaveBeenCalled();expect(x.render()).toContain('Assessing this need requires current relief access on the live system.');
-   vi.restoreAllMocks();TestBed.resetTestingModule();
-  }
- });
+  it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
+    for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
+      const x = await setup(opts);
+      expect(x.init).not.toHaveBeenCalled();
+      expect(x.render()).toContain('Assessing this need requires current relief access on the live system.');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+    }
+  });
 
- it('maps exactly one line, with the reviewed rule and need versions',async()=>{
-  const x=await setup();const map=vi.spyOn(x.page.model,'map').mockResolvedValue(false);
-  await x.page.dispatch(mapIntent([{item_id:'item-1',unit,quantity:'1.500'}]));
-  expect(map).toHaveBeenCalledExactlyOnceWith({program_key:'sample-program',rule_revision:2,cycle_id:'cycle-1',item_id:'item-1',unit,quantity:'1.500'},5);
-  await x.page.dispatch(mapIntent([{item_id:'item-1',unit,quantity:'1'},{item_id:'item-2',unit,quantity:'1'}]));
-  await x.page.dispatch(mapIntent([]));
-  expect(map).toHaveBeenCalledOnce();
- });
+  it('maps exactly one line, with the reviewed rule and need versions', async () => {
+    const x = await setup();
+    const map = vi.spyOn(x.page.model, 'map').mockResolvedValue(false);
+    await x.page.dispatch(mapIntent([{ item_id: 'item-1', unit, quantity: '1.500' }]));
+    expect(map).toHaveBeenCalledExactlyOnceWith(
+      { program_key: 'sample-program', rule_revision: 2, cycle_id: 'cycle-1', item_id: 'item-1', unit, quantity: '1.500' },
+      5,
+    );
+    await x.page.dispatch(
+      mapIntent([
+        { item_id: 'item-1', unit, quantity: '1' },
+        { item_id: 'item-2', unit, quantity: '1' },
+      ]),
+    );
+    await x.page.dispatch(mapIntent([]));
+    expect(map).toHaveBeenCalledOnce();
+  });
 
- it('moves to the decision to evaluate and to mapping recovery to recover',async()=>{
-  const x=await setup();
-  await x.page.dispatch({kind:'evaluate'} as AssessmentEditorIntent);expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs','intake-1','decision']);
-  await x.page.dispatch({kind:'recover'} as AssessmentEditorIntent);expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/mapping-recovery']);
-  x.init.mockClear();await x.page.dispatch({kind:'refresh'} as AssessmentEditorIntent);expect(x.init).toHaveBeenCalledWith('staff-person','intake-1');
- });
+  it('moves to the decision to evaluate and to mapping recovery to recover', async () => {
+    const x = await setup();
+    await x.page.dispatch({ kind: 'evaluate' } as AssessmentEditorIntent);
+    expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', 'decision']);
+    await x.page.dispatch({ kind: 'recover' } as AssessmentEditorIntent);
+    expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/mapping-recovery']);
+    x.init.mockClear();
+    await x.page.dispatch({ kind: 'refresh' } as AssessmentEditorIntent);
+    expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
+  });
 
- it('blocks mapping while another need has an unconfirmed mapping, and links to it',async()=>{
-  const x=await setup();const map=vi.spyOn(x.page.model,'map').mockResolvedValue(true);
-  x.page.model.pending.set({intake_id:'intake-8',uuid:'00000000-0000-4000-8000-000000000005'} as never);
-  await x.page.dispatch(mapIntent([{item_id:'item-1',unit,quantity:'1'}]));expect(map).not.toHaveBeenCalled();
-  expect(x.render()).toContain('Another mapping action is unconfirmed');
-  expect((x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-8/assessment"]')).not.toBeNull();
- });
+  it('blocks mapping while another need has an unconfirmed mapping, and links to it', async () => {
+    const x = await setup();
+    const map = vi.spyOn(x.page.model, 'map').mockResolvedValue(true);
+    x.page.model.pending.set({ intake_id: 'intake-8', uuid: '00000000-0000-4000-8000-000000000005' } as never);
+    await x.page.dispatch(mapIntent([{ item_id: 'item-1', unit, quantity: '1' }]));
+    expect(map).not.toHaveBeenCalled();
+    expect(x.render()).toContain('Another mapping action is unconfirmed');
+    expect(
+      (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-8/assessment"]'),
+    ).not.toBeNull();
+  });
 
- it('shows the pending reference for this need while its details are unavailable',async()=>{
-  const x=await setup();
-  x.page.model.pending.set({intake_id:'intake-1',uuid:'00000000-0000-4000-8000-000000000006'} as never);
-  const text=x.render();
-  expect(text).toContain('Mapping outcome unconfirmed');expect(text).toContain('00000000-0000-4000-8000-000000000006');
- });
+  it('shows the pending reference for this need while its details are unavailable', async () => {
+    const x = await setup();
+    x.page.model.pending.set({ intake_id: 'intake-1', uuid: '00000000-0000-4000-8000-000000000006' } as never);
+    const text = x.render();
+    expect(text).toContain('Mapping outcome unconfirmed');
+    expect(text).toContain('00000000-0000-4000-8000-000000000006');
+  });
 });

@@ -29,10 +29,21 @@ export const WHOLE_LGU = 'whole_lgu';
 /** The category filter value for posts without a category. */
 export const NO_CATEGORY = 'none';
 
-export interface BalitaFilters { barangay: string; kind: string; category: string; status: string; q: string }
+export interface BalitaFilters {
+  barangay: string;
+  kind: string;
+  category: string;
+  status: string;
+  q: string;
+}
 export const NO_FILTERS: BalitaFilters = { barangay: '', kind: '', category: '', status: 'All', q: '' };
 
-export interface Category { key: string; name: string; status: string; sort: number }
+export interface Category {
+  key: string;
+  name: string;
+  status: string;
+  sort: number;
+}
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 export const postBarangay = (p: ContentItem) => str(p['barangay']);
@@ -56,7 +67,14 @@ export function shortDate(iso: string | null | undefined, now = new Date()): str
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const y = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric' });
-  return d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', ...(y(d) === y(now) ? {} : { year: 'numeric' }) }).replace(/\.$/, '');
+  return d
+    .toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Manila',
+      day: 'numeric',
+      month: 'short',
+      ...(y(d) === y(now) ? {} : { year: 'numeric' }),
+    })
+    .replace(/\.$/, '');
 }
 /** "2 hours ago", "yesterday", or "6 Nov". */
 export function edited(iso: string | null | undefined, now = new Date()): string {
@@ -66,8 +84,12 @@ export function edited(iso: string | null | undefined, now = new Date()): string
   const mins = Math.max(0, Math.round((now.getTime() - t) / 60000));
   if (mins < 1) return 'just now';
   if (mins < 60) return mins === 1 ? '1 minute ago' : mins + ' minutes ago';
-  const today = manilaToday(now), day = manilaToday(new Date(t));
-  if (day === today) { const h = Math.round(mins / 60); return h === 1 ? '1 hour ago' : h + ' hours ago'; }
+  const today = manilaToday(now),
+    day = manilaToday(new Date(t));
+  if (day === today) {
+    const h = Math.round(mins / 60);
+    return h === 1 ? '1 hour ago' : h + ' hours ago';
+  }
   const yest = manilaToday(new Date(now.getTime() - 86400000));
   return day === yest ? 'yesterday' : shortDate(iso, now);
 }
@@ -93,8 +115,17 @@ export function dots(n: number, max: number): number {
 
 // ------------------------------------------------------------ the server's replies (API-BALITA.md v0.2)
 /** The dashboards envelope: denied is never 0 (`data` is null). */
-export interface SourceOf<T> { status: 'available' | 'partial' | 'denied' | 'unavailable'; reasons?: string[]; complete?: boolean; checked_at?: string; data: T | null }
-export interface Daily { date: string; value: number }
+export interface SourceOf<T> {
+  status: 'available' | 'partial' | 'denied' | 'unavailable';
+  reasons?: string[];
+  complete?: boolean;
+  checked_at?: string;
+  data: T | null;
+}
+export interface Daily {
+  date: string;
+  value: number;
+}
 export interface BalitaSummary {
   test_data?: boolean;
   published: SourceOf<{ now: number; then_30d: number; daily: Daily[] }>;
@@ -104,14 +135,29 @@ export interface BalitaSummary {
   by_category: SourceOf<{ key: string | null; name: string; hidden: boolean; count: number }[]>;
 }
 /** `GET /staff/posts/audience` (Write). */
-export interface Audience { barangay: string | null; scope: string; registered: number; notify_on: number }
+export interface Audience {
+  barangay: string | null;
+  scope: string;
+  registered: number;
+  notify_on: number;
+}
 
 /** The change line of a figure card (spec §2.3): the arrow and number are drawn; the words are for screen readers. */
-export interface Change { arrow: '↑' | '↓' | '='; n: number; tone: 'good' | 'bad' | 'none'; words: string }
+export interface Change {
+  arrow: '↑' | '↓' | '=';
+  n: number;
+  tone: 'good' | 'bad' | 'none';
+  words: string;
+}
 export function change(now: number, then: number, upIsGood: boolean, base: '30 days ago' | 'the 24 hours before'): Change {
   const d = now - then;
   if (d === 0) return { arrow: '=', n: 0, tone: 'none', words: 'Same as ' + base };
-  return { arrow: d > 0 ? '↑' : '↓', n: Math.abs(d), tone: d > 0 === upIsGood ? 'good' : 'bad', words: (d > 0 ? 'Up ' : 'Down ') + Math.abs(d).toLocaleString('en-PH') + ' on ' + base };
+  return {
+    arrow: d > 0 ? '↑' : '↓',
+    n: Math.abs(d),
+    tone: d > 0 === upIsGood ? 'good' : 'bad',
+    words: (d > 0 ? 'Up ' : 'Down ') + Math.abs(d).toLocaleString('en-PH') + ' on ' + base,
+  };
 }
 
 /** "12 Nov, 8:00 AM" (Manila), as the schedule, the chip and the list meta write it. */

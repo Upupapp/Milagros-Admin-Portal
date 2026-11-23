@@ -33,7 +33,10 @@ async function local(who: string, url: string) {
 }
 
 describe('the Chat tab on a request (sample-data build)', () => {
-  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
 
   it('shows the resident on the left, staff on the right with their role, the automatic reply apart, photos and Read', async () => {
     const t = await local('mswdo2', '/requests/tulong/TUL-0236?panel=chat');
@@ -84,7 +87,9 @@ describe('the Chat tab on a request (sample-data build)', () => {
     t.button('Quick replies')!.click();
     await until(() => text(t.body.querySelector('main .picker')).includes('Bring the original'), t.tick);
     expect(text(t.body.querySelector('main .picker'))).toContain('Municipal Social Welfare and Development Office');
-    Array.from(t.body.querySelectorAll<HTMLButtonElement>('main .pick')).find((b) => text(b).startsWith('Bring the original'))!.click();
+    Array.from(t.body.querySelectorAll<HTMLButtonElement>('main .pick'))
+      .find((b) => text(b).startsWith('Bring the original'))!
+      .click();
     t.tick();
     const box = t.body.querySelector<HTMLTextAreaElement>('main textarea')!;
     expect(box.value).toBe('Please bring the original document when you come to the office so we can check it.');
@@ -105,7 +110,9 @@ describe('the Chat tab on a request (sample-data build)', () => {
     const t = await local('viewer', '/requests/tulong/TUL-0236?panel=chat');
     expect(text(t.log())).toContain('Salamat po.');
     expect(t.body.querySelector('main textarea')).toBeNull();
-    expect(text(t.body.querySelector('main'))).toContain('You can read this chat. Replying needs the Process, Approve or Release action on Burial AICS');
+    expect(text(t.body.querySelector('main'))).toContain(
+      'You can read this chat. Replying needs the Process, Approve or Release action on Burial AICS',
+    );
   });
 
   it("is not there for a request outside the person's barangays", async () => {
@@ -117,15 +124,50 @@ describe('the Chat tab on a request (sample-data build)', () => {
 
 /** API builds: the component against a stand-in ApiClient, so the contract's paths and bodies are checked exactly. */
 describe('the Chat tab against the API (BE-10 contract)', () => {
-  const person: Person = { id: 'mswdo2', name: 'MSWDO Staff 2', role: 'MSWDO staff', superAdmin: false, scope: ['Tawad'], tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process'] } } } };
-  const msg = (id: string, from: ChatMessage['from'], body: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, request_id: 'req-1', from, author_label: from === 'staff' ? 'MSWDO Staff 2' : from === 'auto' ? 'Automatic reply' : 'Synthetic Resident', body, photo: null, at, client_uuid: null, ...extra });
+  const person: Person = {
+    id: 'mswdo2',
+    name: 'MSWDO Staff 2',
+    role: 'MSWDO staff',
+    superAdmin: false,
+    scope: ['Tawad'],
+    tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Process'] } } },
+  };
+  const msg = (id: string, from: ChatMessage['from'], body: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+    id,
+    request_id: 'req-1',
+    from,
+    author_label: from === 'staff' ? 'MSWDO Staff 2' : from === 'auto' ? 'Automatic reply' : 'Synthetic Resident',
+    body,
+    photo: null,
+    at,
+    client_uuid: null,
+    ...extra,
+  });
   const thread = (messages: ChatMessage[], open = true, read: string | null = null, canReply = true): StaffChatThread => ({
-    request: { request_id: 'req-1', reference: 'AR-2026-0099', type_name: 'Burial AICS', kind: 'tulong', status: 'Under Verification', office_name: 'Municipal Social Welfare and Development Office' },
-    state: { open, closes_at: null, closed_reason: open ? null : 'request_closed' }, messages, has_more: false, resident_read_up_to: read, can_reply: canReply,
+    request: {
+      request_id: 'req-1',
+      reference: 'AR-2026-0099',
+      type_name: 'Burial AICS',
+      kind: 'tulong',
+      status: 'Under Verification',
+      office_name: 'Municipal Social Welfare and Development Office',
+    },
+    state: { open, closes_at: null, closed_reason: open ? null : 'request_closed' },
+    messages,
+    has_more: false,
+    resident_read_up_to: read,
+    can_reply: canReply,
   });
 
-  function setup(get: (path: string, opts?: { query?: Record<string, unknown> }) => unknown, post: (path: string, body: unknown) => unknown) {
-    const api = { enabled: true, get: vi.fn(async (p: string, o?: { query?: Record<string, unknown> }) => get(p, o)), post: vi.fn(async (p: string, b: unknown) => post(p, b)) };
+  function setup(
+    get: (path: string, opts?: { query?: Record<string, unknown> }) => unknown,
+    post: (path: string, body: unknown) => unknown,
+  ) {
+    const api = {
+      enabled: true,
+      get: vi.fn(async (p: string, o?: { query?: Record<string, unknown> }) => get(p, o)),
+      post: vi.fn(async (p: string, b: unknown) => post(p, b)),
+    };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -143,14 +185,22 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
     const el = f.nativeElement as HTMLElement;
     const tick = () => f.detectChanges();
     const button = (label: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => text(b) === label);
-    const type = (v: string) => { const box = el.querySelector<HTMLTextAreaElement>('textarea')!; box.value = v; box.dispatchEvent(new Event('input')); tick(); };
+    const type = (v: string) => {
+      const box = el.querySelector<HTMLTextAreaElement>('textarea')!;
+      box.value = v;
+      box.dispatchEvent(new Event('input'));
+      tick();
+    };
     return { f, el, tick, button, type, api, chat: f.componentInstance };
   }
 
   it('reads the thread, asks only for newer messages when it polls, and marks what it showed as read', async () => {
     let calls = 0;
     const t = setup(
-      () => (++calls === 1 ? thread([msg('m1', 'resident', 'Is my application complete?', '2026-11-12T01:00:00Z')]) : thread([msg('m2', 'resident', 'I also sent the receipt.', '2026-11-12T01:05:00Z')])),
+      () =>
+        ++calls === 1
+          ? thread([msg('m1', 'resident', 'Is my application complete?', '2026-11-12T01:00:00Z')])
+          : thread([msg('m2', 'resident', 'I also sent the receipt.', '2026-11-12T01:05:00Z')]),
       () => undefined,
     );
     await until(() => text(t.el).includes('Is my application complete?'), t.tick);
@@ -166,20 +216,26 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
 
   it('sends again with the same client_uuid when the reply was lost, and shows the message once', async () => {
     let posts = 0;
-    const t = setup(() => thread([msg('m1', 'resident', 'Hello po', '2026-11-12T01:00:00Z')]), (path, body) => {
-      if (path.endsWith('/read')) return undefined;
-      posts++;
-      if (posts === 1) throw new ApiError(0, 'NETWORK', 'Network error');
-      const b = body as { client_uuid: string; body: string };
-      return msg('m2', 'staff', b.body, '2026-11-12T01:10:00Z', { client_uuid: b.client_uuid });
-    });
+    const t = setup(
+      () => thread([msg('m1', 'resident', 'Hello po', '2026-11-12T01:00:00Z')]),
+      (path, body) => {
+        if (path.endsWith('/read')) return undefined;
+        posts++;
+        if (posts === 1) throw new ApiError(0, 'NETWORK', 'Network error');
+        const b = body as { client_uuid: string; body: string };
+        return msg('m2', 'staff', b.body, '2026-11-12T01:10:00Z', { client_uuid: b.client_uuid });
+      },
+    );
     await until(() => !!t.el.querySelector('textarea'), t.tick);
     t.type('Good morning. We are checking it now.');
     t.button('Send')!.click();
     await until(() => text(t.el).includes('Not sent.'), t.tick);
     expect(text(t.el)).toContain("The server can't be reached.");
     t.button('Try again')!.click();
-    await until(() => !text(t.el).includes('Not sent.') && text(t.el.querySelector('[role=log]')).includes('Good morning. We are checking it now.'), t.tick);
+    await until(
+      () => !text(t.el).includes('Not sent.') && text(t.el.querySelector('[role=log]')).includes('Good morning. We are checking it now.'),
+      t.tick,
+    );
     const sends = t.api.post.mock.calls.filter((c) => (c[0] as string).endsWith('/chat/messages'));
     expect(sends).toHaveLength(2);
     expect((sends[0][1] as { client_uuid: string }).client_uuid).toBe((sends[1][1] as { client_uuid: string }).client_uuid);
@@ -188,10 +244,15 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
   });
 
   it('names the field a VALIDATION_FAILED points at, and keeps the text to fix', async () => {
-    const t = setup(() => thread([]), (path) => {
-      if (path.endsWith('/read')) return undefined;
-      throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [{ path: '/body', message: 'Too big: expected string to have <=2000 characters' }]);
-    });
+    const t = setup(
+      () => thread([]),
+      (path) => {
+        if (path.endsWith('/read')) return undefined;
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+          { path: '/body', message: 'Too big: expected string to have <=2000 characters' },
+        ]);
+      },
+    );
     await until(() => !!t.el.querySelector('textarea'), t.tick);
     expect(text(t.el)).toContain('No messages yet.');
     t.type('A reply');
@@ -202,11 +263,14 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
 
   it('turns to the closed state when the server says the chat closed (409 CHAT_CLOSED)', async () => {
     let closed = false;
-    const t = setup(() => thread([msg('m1', 'resident', 'Hello po', '2026-11-12T01:00:00Z')], !closed), (path) => {
-      if (path.endsWith('/read')) return undefined;
-      closed = true;
-      throw new ApiError(409, 'CHAT_CLOSED', 'Chat closed');
-    });
+    const t = setup(
+      () => thread([msg('m1', 'resident', 'Hello po', '2026-11-12T01:00:00Z')], !closed),
+      (path) => {
+        if (path.endsWith('/read')) return undefined;
+        closed = true;
+        throw new ApiError(409, 'CHAT_CLOSED', 'Chat closed');
+      },
+    );
     await until(() => !!t.el.querySelector('textarea'), t.tick);
     t.type('One more thing');
     t.button('Send')!.click();
@@ -216,7 +280,10 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
   });
 
   it('follows the server when it says this person cannot reply (can_reply: false), and does not move the read marker', async () => {
-    const t = setup(() => thread([msg('m1', 'resident', 'Hello po', '2026-11-12T01:00:00Z')], true, null, false), () => undefined);
+    const t = setup(
+      () => thread([msg('m1', 'resident', 'Hello po', '2026-11-12T01:00:00Z')], true, null, false),
+      () => undefined,
+    );
     await until(() => text(t.el).includes('Hello po'), t.tick);
     expect(t.el.querySelector('textarea')).toBeNull();
     expect(text(t.el)).toContain('You can read this chat.');
@@ -224,20 +291,28 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
   });
 
   it('reads a long chat page by page (has_more), then shows it whole', async () => {
-    const t = setup((_p, o) => {
-      const after = o?.query?.['after'];
-      return after ? { ...thread([msg('m2', 'resident', 'Second page', '2026-11-12T01:05:00Z')]), has_more: false } : { ...thread([msg('m1', 'resident', 'First page', '2026-11-12T01:00:00Z')]), has_more: true };
-    }, () => undefined);
+    const t = setup(
+      (_p, o) => {
+        const after = o?.query?.['after'];
+        return after
+          ? { ...thread([msg('m2', 'resident', 'Second page', '2026-11-12T01:05:00Z')]), has_more: false }
+          : { ...thread([msg('m1', 'resident', 'First page', '2026-11-12T01:00:00Z')]), has_more: true };
+      },
+      () => undefined,
+    );
     await until(() => text(t.el).includes('Second page'), t.tick);
     expect(text(t.el)).toContain('First page');
     expect(t.api.get).toHaveBeenNthCalledWith(2, '/staff/requests/req-1/chat', { query: { after: 'm1' } });
   });
 
   it("refuses a full ID number with the chat's own words", async () => {
-    const t = setup(() => thread([]), (path) => {
-      if (path.endsWith('/read')) return undefined;
-      throw new ApiError(400, 'FULL_ID_NOT_ALLOWED', 'Do not enter the full ID number');
-    });
+    const t = setup(
+      () => thread([]),
+      (path) => {
+        if (path.endsWith('/read')) return undefined;
+        throw new ApiError(400, 'FULL_ID_NOT_ALLOWED', 'Do not enter the full ID number');
+      },
+    );
     await until(() => !!t.el.querySelector('textarea'), t.tick);
     t.type('Your PhilSys is 1234-5678-9012-3456');
     t.button('Send')!.click();
@@ -248,11 +323,14 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
     const keep = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
     Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:http://localhost/synthetic-chat-photo'), revokeObjectURL: vi.fn() });
     try {
-    const t = setup(() => thread([msg('m1', 'resident', '', '2026-11-12T01:00:00Z', { body: null, photo: { file_id: 'f-1', url: '' } })]), () => undefined);
-    const files = TestBed.inject(FilesApi) as unknown as { bytes: ReturnType<typeof vi.fn> };
-    await until(() => !!t.el.querySelector('.thumb img'), t.tick);
-    expect(files.bytes).toHaveBeenCalledWith('f-1', expect.any(AbortSignal));
-    expect(t.el.querySelector<HTMLImageElement>('.thumb img')!.getAttribute('src')).toBe('blob:http://localhost/synthetic-chat-photo');
+      const t = setup(
+        () => thread([msg('m1', 'resident', '', '2026-11-12T01:00:00Z', { body: null, photo: { file_id: 'f-1', url: '' } })]),
+        () => undefined,
+      );
+      const files = TestBed.inject(FilesApi) as unknown as { bytes: ReturnType<typeof vi.fn> };
+      await until(() => !!t.el.querySelector('.thumb img'), t.tick);
+      expect(files.bytes).toHaveBeenCalledWith('f-1', expect.any(AbortSignal));
+      expect(t.el.querySelector<HTMLImageElement>('.thumb img')!.getAttribute('src')).toBe('blob:http://localhost/synthetic-chat-photo');
     } finally {
       Object.assign(URL, { createObjectURL: keep.create, revokeObjectURL: keep.revoke });
     }
@@ -261,16 +339,58 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
 
 describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)', () => {
   const MDRRMO = 'Municipal Disaster Risk Reduction Management Office';
-  const responder: Person = { id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', superAdmin: false, scope: 'lgu', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } } };
-  const reader: Person = { ...responder, id: 'reader', name: 'Synthetic reader', tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } } };
-  const msg = (id: string, from: ChatMessage['from'], body: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, request_id: 'inc-1', from, author_label: from === 'staff' ? 'MDRRMO staff' : 'Synthetic Resident', body, photo: null, at, client_uuid: null, ...extra });
+  const responder: Person = {
+    id: 'mdrrmo1',
+    name: 'MDRRMO Staff 1',
+    role: 'MDRRMO staff',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } },
+  };
+  const reader: Person = {
+    ...responder,
+    id: 'reader',
+    name: 'Synthetic reader',
+    tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } },
+  };
+  const msg = (id: string, from: ChatMessage['from'], body: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+    id,
+    request_id: 'inc-1',
+    from,
+    author_label: from === 'staff' ? 'MDRRMO staff' : 'Synthetic Resident',
+    body,
+    photo: null,
+    at,
+    client_uuid: null,
+    ...extra,
+  });
   const thread = (messages: ChatMessage[], opts: { open?: boolean; canReply?: boolean } = {}): StaffChatThread => ({
-    request: { request_id: 'inc-1', reference: 'SAMPLE-IR-0001', type_name: 'Flooding', kind: 'incident', status: 'Submitted', office_name: MDRRMO },
-    state: { open: opts.open ?? true, closes_at: null, closed_reason: opts.open === false ? 'request_closed' : null }, messages, has_more: false, resident_read_up_to: null, can_reply: opts.canReply ?? true,
+    request: {
+      request_id: 'inc-1',
+      reference: 'SAMPLE-IR-0001',
+      type_name: 'Flooding',
+      kind: 'incident',
+      status: 'Submitted',
+      office_name: MDRRMO,
+    },
+    state: { open: opts.open ?? true, closes_at: null, closed_reason: opts.open === false ? 'request_closed' : null },
+    messages,
+    has_more: false,
+    resident_read_up_to: null,
+    can_reply: opts.canReply ?? true,
   });
 
-  function setup(person: Person, get: (path: string, opts?: { query?: Record<string, unknown> }) => unknown, post: (path: string, body: unknown) => unknown = () => undefined, noResident = false) {
-    const api = { enabled: true, get: vi.fn(async (p: string, o?: { query?: Record<string, unknown> }) => get(p, o)), post: vi.fn(async (p: string, b: unknown) => post(p, b)) };
+  function setup(
+    person: Person,
+    get: (path: string, opts?: { query?: Record<string, unknown> }) => unknown,
+    post: (path: string, body: unknown) => unknown = () => undefined,
+    noResident = false,
+  ) {
+    const api = {
+      enabled: true,
+      get: vi.fn(async (p: string, o?: { query?: Record<string, unknown> }) => get(p, o)),
+      post: vi.fn(async (p: string, b: unknown) => post(p, b)),
+    };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -289,16 +409,25 @@ describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)'
     const el = f.nativeElement as HTMLElement;
     const tick = () => f.detectChanges();
     const button = (label: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => text(b) === label);
-    const type = (v: string) => { const box = el.querySelector<HTMLTextAreaElement>('textarea')!; box.value = v; box.dispatchEvent(new Event('input')); tick(); };
+    const type = (v: string) => {
+      const box = el.querySelector<HTMLTextAreaElement>('textarea')!;
+      box.value = v;
+      box.dispatchEvent(new Event('input'));
+      tick();
+    };
     return { f, el, tick, button, type, api, chat: f.componentInstance };
   }
 
   it("reads, marks read and answers under the report's own chat routes, and says it is not an emergency line", async () => {
-    const t = setup(responder, () => thread([msg('m1', 'resident', 'The road near our purok is still flooded (sample).', '2026-11-22T19:00:00Z')]), (path, body) => {
-      if (path.endsWith('/read')) return undefined;
-      const b = body as { client_uuid: string; body: string };
-      return msg('m2', 'staff', b.body, '2026-11-22T20:00:00Z', { client_uuid: b.client_uuid });
-    });
+    const t = setup(
+      responder,
+      () => thread([msg('m1', 'resident', 'The road near our purok is still flooded (sample).', '2026-11-22T19:00:00Z')]),
+      (path, body) => {
+        if (path.endsWith('/read')) return undefined;
+        const b = body as { client_uuid: string; body: string };
+        return msg('m2', 'staff', b.body, '2026-11-22T20:00:00Z', { client_uuid: b.client_uuid });
+      },
+    );
     await until(() => text(t.el).includes('still flooded'), t.tick);
     expect(t.api.get).toHaveBeenCalledWith('/staff/command-incidents/inc-1/chat', { query: { after: undefined } });
     expect(text(t.el.querySelector('.note.sos'))).toContain('For emergencies call 911.');
@@ -308,8 +437,14 @@ describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)'
     expect(text(t.el)).not.toContain('{{');
     t.type('A team will check the area today.');
     t.button('Send')!.click();
-    await until(() => text(t.el.querySelector('[role=log]')).includes('A team will check the area today.') && !text(t.el).includes('Sending'), t.tick);
-    expect(t.api.post).toHaveBeenCalledWith('/staff/command-incidents/inc-1/chat/messages', { client_uuid: expect.any(String), body: 'A team will check the area today.' });
+    await until(
+      () => text(t.el.querySelector('[role=log]')).includes('A team will check the area today.') && !text(t.el).includes('Sending'),
+      t.tick,
+    );
+    expect(t.api.post).toHaveBeenCalledWith('/staff/command-incidents/inc-1/chat/messages', {
+      client_uuid: expect.any(String),
+      body: 'A team will check the area today.',
+    });
     expect(t.api.get.mock.calls.every((c) => (c[0] as string).startsWith('/staff/command-incidents/'))).toBe(true);
     // Polling asks the same route for what is newer.
     await t.chat.poll();
@@ -335,11 +470,15 @@ describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)'
 
   it("reads like the request chat's closed state when the report's chat closed, in the report's own words", async () => {
     let closed = false;
-    const t = setup(responder, () => thread([msg('m1', 'resident', 'Hello po', '2026-11-22T19:00:00Z')], { open: !closed }), (path) => {
-      if (path.endsWith('/read')) return undefined;
-      closed = true;
-      throw new ApiError(409, 'CHAT_CLOSED', 'Chat closed');
-    });
+    const t = setup(
+      responder,
+      () => thread([msg('m1', 'resident', 'Hello po', '2026-11-22T19:00:00Z')], { open: !closed }),
+      (path) => {
+        if (path.endsWith('/read')) return undefined;
+        closed = true;
+        throw new ApiError(409, 'CHAT_CLOSED', 'Chat closed');
+      },
+    );
     await until(() => !!t.el.querySelector('textarea'), t.tick);
     t.type('One more thing');
     t.button('Send')!.click();
@@ -350,10 +489,14 @@ describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)'
   });
 
   it("explains the server's refusals in the report's terms", async () => {
-    const t = setup(responder, () => thread([]), (path) => {
-      if (path.endsWith('/read')) return undefined;
-      throw new ApiError(409, 'NO_RESIDENT_ACCOUNT', 'No resident account');
-    });
+    const t = setup(
+      responder,
+      () => thread([]),
+      (path) => {
+        if (path.endsWith('/read')) return undefined;
+        throw new ApiError(409, 'NO_RESIDENT_ACCOUNT', 'No resident account');
+      },
+    );
     await until(() => !!t.el.querySelector('textarea'), t.tick);
     expect(text(t.el)).toContain('The resident can write to the office from this report in the app.');
     t.type('Hello');
@@ -367,7 +510,15 @@ describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)'
  * hour, so the day separators read the same whenever the suite runs (the Manila date turns at 16:00 UTC).
  */
 describe('the sample chat keeps its Manila days at any hour', () => {
-  const CLOCKS = ['2026-11-17T00:00:00Z', '2026-11-17T15:59:00Z', '2026-11-17T16:00:00Z', '2026-11-17T16:01:00Z', '2026-11-17T16:30:00Z', '2026-11-17T17:39:00Z', '2026-11-17T23:59:00Z'];
+  const CLOCKS = [
+    '2026-11-17T00:00:00Z',
+    '2026-11-17T15:59:00Z',
+    '2026-11-17T16:00:00Z',
+    '2026-11-17T16:01:00Z',
+    '2026-11-17T16:30:00Z',
+    '2026-11-17T17:39:00Z',
+    '2026-11-17T23:59:00Z',
+  ];
   for (const iso of CLOCKS) {
     it('at ' + iso + ': TUL-0236 reads two days ago, Yesterday, Today, in order and never in the future', () => {
       const now = Date.parse(iso);
@@ -383,7 +534,14 @@ describe('the sample chat keeps its Manila days at any hour', () => {
       // At the very millisecond of Manila midnight today has no room yet: the recent messages share that instant.
       const now = Date.parse(iso) + (iso.endsWith('T16:00:00Z') ? 1000 : 0);
       const last = Object.values(sampleChats(now).threads).map((t) => ({ ref: t.ref, at: Date.parse(t.messages.at(-1)!.at) }));
-      expect(last.sort((a, b) => b.at - a.at).map((x) => x.ref)).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1188', 'DOK-1192', 'TUL-0231', 'TUL-0198']);
+      expect(last.sort((a, b) => b.at - a.at).map((x) => x.ref)).toEqual([
+        'TUL-0236',
+        'TUL-0241',
+        'DOK-1188',
+        'DOK-1192',
+        'TUL-0231',
+        'TUL-0198',
+      ]);
       expect(new Set(last.map((x) => x.at)).size).toBe(last.length);
     });
   }
@@ -391,7 +549,7 @@ describe('the sample chat keeps its Manila days at any hour', () => {
 
 describe('the Chat tab groups the sample by Manila day whatever the clock says', () => {
   for (const iso of ['2026-11-17T15:59:00Z', '2026-11-17T16:01:00Z', '2026-11-17T23:59:00Z']) {
-    it('at ' + iso + ': Yesterday, then Today, with Read on the office\'s last message', async () => {
+    it('at ' + iso + ": Yesterday, then Today, with Read on the office's last message", async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(iso));
       try {

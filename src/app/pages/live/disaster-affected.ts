@@ -12,7 +12,8 @@ import { disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 
-const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === undefined ? '–' : typeof v === 'number' ? v.toLocaleString('en-PH') : v);
+const fmt = (v: SectorCell | number | null | undefined) =>
+  v === null || v === undefined ? '–' : typeof v === 'number' ? v.toLocaleString('en-PH') : v;
 
 /**
  * Sakuna step 5b (Kim, 19 Nov 2026; Sakuna restructure Option A, mockup A3): who a disaster affected, by barangay and
@@ -60,7 +61,9 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
       </section>
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .hint { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
     table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     th, td { text-align: left; padding: var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -87,9 +90,12 @@ export class DisasterAffectedPage {
   private epoch = 0;
 
   protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
-  protected readonly desc = computed(() => 'People in the families named in this disaster’s validated damage assessments, by barangay and sector');
+  protected readonly desc = computed(
+    () => 'People in the families named in this disaster’s validated damage assessments, by barangay and sector',
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const a = this.data(); if (!a) return [];
+    const a = this.data();
+    if (!a) return [];
     return [
       { value: fmt(a.totals.families), label: 'families named' },
       { value: fmt(a.totals.people), label: 'people' },
@@ -97,27 +103,45 @@ export class DisasterAffectedPage {
       { value: fmt(a.totals.fisherfolk), label: 'fisherfolk' },
     ];
   });
-  protected sectorOf(p: { farmer: boolean; fisherfolk: boolean }) { return [p.farmer ? 'Farmer' : '', p.fisherfolk ? 'Fisherfolk' : ''].filter(Boolean).join(', '); }
+  protected sectorOf(p: { farmer: boolean; fisherfolk: boolean }) {
+    return [p.farmer ? 'Farmer' : '', p.fisherfolk ? 'Fisherfolk' : ''].filter(Boolean).join(', ');
+  }
 
   constructor() {
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.id.set(p.get('id') ?? ''); void this.load(); });
+    inject(ActivatedRoute)
+      .paramMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((p) => {
+        this.id.set(p.get('id') ?? '');
+        void this.load();
+      });
   }
   async load() {
-    const epoch = ++this.epoch; if (!this.id()) return;
-    this.busy.set(true); this.error.set('');
-    try { const a = await this.api.affected(this.id()); if (epoch === this.epoch) this.data.set(a); }
-    catch (e) { if (epoch === this.epoch) this.error.set(describeError(e)); }
-    finally { if (epoch === this.epoch) this.busy.set(false); }
+    const epoch = ++this.epoch;
+    if (!this.id()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const a = await this.api.affected(this.id());
+      if (epoch === this.epoch) this.data.set(a);
+    } catch (e) {
+      if (epoch === this.epoch) this.error.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
   }
   protected async exportPart(part: 'sectors' | 'farmers') {
     if (this.busyExport()) return;
-    this.busyExport.set(true); this.note.set('');
+    this.busyExport.set(true);
+    this.note.set('');
     try {
       const r = await this.api.exportAffected(this.id(), part);
       const name = fileNameOf(r.headers, part === 'farmers' ? 'farmers-fisherfolk.csv' : 'affected-by-sector.csv');
       saveBlob(r.blob, name);
       this.note.set('Downloaded ' + name + '.');
-    } catch (e) { this.note.set(describeError(e)); }
-    finally { this.busyExport.set(false); }
+    } catch (e) {
+      this.note.set(describeError(e));
+    } finally {
+      this.busyExport.set(false);
+    }
   }
 }

@@ -5,12 +5,7 @@ import type { ArrivalSource, ArrivalCounter } from './synthetic-arrival-api';
 /** Shared source/counter shapes are unchanged. Checkout transport and kinds are separate. */
 export type CheckoutSource = ArrivalSource;
 export type CheckoutCounter = ArrivalCounter;
-export type CheckoutCommandKind =
-  | 'checkout_draft_create'
-  | 'checkout_draft_edit'
-  | 'checkout_observe'
-  | 'checkout'
-  | 'checkout_fence';
+export type CheckoutCommandKind = 'checkout_draft_create' | 'checkout_draft_edit' | 'checkout_observe' | 'checkout' | 'checkout_fence';
 export type CheckoutRootKind = Exclude<CheckoutCommandKind, 'checkout_fence'>;
 export interface CheckoutPlacement {
   centre_id: string;
@@ -219,13 +214,7 @@ export class SyntheticCheckoutApi {
   }
   command(body: CheckoutServerCommand, signal?: AbortSignal) {
     if (!CHECKOUT_TARGET.commandsReleased)
-      return Promise.reject(
-        new ApiError(
-          0,
-          'CHECKOUT_COMMANDS_PAUSED',
-          'All checkout forwarding is paused for GET-only coded review',
-        ),
-      );
+      return Promise.reject(new ApiError(0, 'CHECKOUT_COMMANDS_PAUSED', 'All checkout forwarding is paused for GET-only coded review'));
     return this.api.post<CheckoutOutcome>(this.root + '/commands', body, { signal, retried: true });
   }
 }

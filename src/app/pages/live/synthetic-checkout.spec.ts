@@ -76,7 +76,9 @@ describe('connected checkout gate and private context', () => {
   });
   it('storage enumeration failure withholds new operations but preserves the existing recovery path', () => {
     const { f, c } = setup();
-    const key = vi.spyOn(Storage.prototype, 'key').mockImplementation(() => { throw Error('denied'); });
+    const key = vi.spyOn(Storage.prototype, 'key').mockImplementation(() => {
+      throw Error('denied');
+    });
     sessionStorage.setItem('profile-enumeration-test', 'synthetic');
     c.observeProfileKeys();
     expect(c.profileKeys()).toBe('unavailable');

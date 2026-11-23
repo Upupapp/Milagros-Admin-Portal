@@ -24,7 +24,14 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     queue: structuredClone(QUEUE),
     duplicates: structuredClone(DUPLICATES),
     // v1.1.1: the household and each member carry a version for staff writes.
-    household: { ...structuredClone(HOUSEHOLD), version: 1, families: HOUSEHOLD.families.map((f) => ({ ...structuredClone(f), members: f.members.map((m) => ({ ...structuredClone(m), version: 1 })) })) },
+    household: {
+      ...structuredClone(HOUSEHOLD),
+      version: 1,
+      families: HOUSEHOLD.families.map((f) => ({
+        ...structuredClone(f),
+        members: f.members.map((m) => ({ ...structuredClone(m), version: 1 })),
+      })),
+    },
   };
   const who = (c: Call) => /^Bearer tok-([a-z0-9]+)-\d+$/.exec(c.headers['authorization'] ?? '')?.[1];
   const meOf = (c: Call): StaffMe | undefined => {
@@ -51,7 +58,8 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
 
   api.on((c) => {
     const path = c.path;
-    if (c.method === 'GET' && /^\/files\/[^/]+\/url$/.test(path) && c.headers['authorization']) return { status: 200, body: { url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } };
+    if (c.method === 'GET' && /^\/files\/[^/]+\/url$/.test(path) && c.headers['authorization'])
+      return { status: 200, body: { url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } };
     if (!/^\/staff\/(residents|verification|households|duplicates)/.test(path)) return undefined;
     const me = meOf(c);
     if (!me) return undefined; // the built-in routes answer 401
@@ -63,27 +71,51 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
 
     if (c.method === 'GET' && path === '/staff/residents') {
       const status = p.get('status');
-      const rows = db.residents.filter((r) => inScope(me, r.barangay) && (!barangay || r.barangay === barangay) && (!status || r.status === status) && (!text || (r.name + ' ' + r.residentNo).toLowerCase().includes(text)));
+      const rows = db.residents.filter(
+        (r) =>
+          inScope(me, r.barangay) &&
+          (!barangay || r.barangay === barangay) &&
+          (!status || r.status === status) &&
+          (!text || (r.name + ' ' + r.residentNo).toLowerCase().includes(text)),
+      );
       // v1.1.2 row flags.
       const open = new Set(db.duplicates.filter((d) => d.status === 'open').flatMap((d) => d.sides.map((x) => x.account_id)));
-      return page(rows.map((r) => ({ ...r, has_open_duplicate: open.has(r.id), info_requested: db.queue.some((v) => v.resident_id === r.id && !!v.info_request && v.status === 'Rejected') })), c);
+      return page(
+        rows.map((r) => ({
+          ...r,
+          has_open_duplicate: open.has(r.id),
+          info_requested: db.queue.some((v) => v.resident_id === r.id && !!v.info_request && v.status === 'Rejected'),
+        })),
+        c,
+      );
     }
     if ((m = /^\/staff\/residents\/([^/]+)$/.exec(path))) {
       const d = db.details[decodeURIComponent(m[1])];
       if (!d || !inScope(me, d.barangay)) return envelope(404, 'NOT_FOUND');
-      if (c.method === 'GET') return { status: 200, body: { ...d, latest_verification_id: db.queue.filter((v) => v.resident_id === d.id).at(-1)?.id ?? null } };
+      if (c.method === 'GET')
+        return { status: 200, body: { ...d, latest_verification_id: db.queue.filter((v) => v.resident_id === d.id).at(-1)?.id ?? null } };
       if (c.method === 'PATCH') {
         if (!may(me, 'Resident registry', 'Edit')) return envelope(403, 'NO_ACCESS');
         const { expected_version, ...change } = c.body as Record<string, unknown>;
         if (expected_version !== d.version) return conflict;
         if ('name' in change) return envelope(422, 'NAME_LOCKED');
         // Sakuna step 5: the registry numbers go in snake_case and read back in camelCase.
-        for (const [snake, camel] of [['rsbsa_no', 'rsbsaNo'], ['fishr_no', 'fishrNo']] as const) if (snake in change) { change[camel] = change[snake]; delete change[snake]; }
+        for (const [snake, camel] of [
+          ['rsbsa_no', 'rsbsaNo'],
+          ['fishr_no', 'fishrNo'],
+        ] as const)
+          if (snake in change) {
+            change[camel] = change[snake];
+            delete change[snake];
+          }
         Object.assign(d, change, { version: d.version + 1 });
         const row = db.residents.find((r) => r.id === d.id);
         if (row) Object.assign(row, change, { version: d.version });
         // Like the v1.1.1 server: the reply is the record plus its history, with this save's entry.
-        d.history = [...(d.history ?? []), { what: 'Details corrected: ' + Object.keys(change).join(', '), by: me.person.name, at: new Date().toISOString() }];
+        d.history = [
+          ...(d.history ?? []),
+          { what: 'Details corrected: ' + Object.keys(change).join(', '), by: me.person.name, at: new Date().toISOString() },
+        ];
         const { completenessSections: _c, emergency: _e, householdId: _hh, ...saved } = d;
         return { status: 200, body: saved };
       }
@@ -99,7 +131,13 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     if (c.method === 'GET' && path === '/staff/verification-queue') {
       const status = p.get('status') ?? 'open';
       const open = (s: string) => /Pending|Resubmitted|Under/.test(s);
-      const rows = db.queue.filter((r) => inScope(me, r.barangay) && (!barangay || r.barangay === barangay) && (status === 'all' || (status === 'open' ? open(r.status) : r.status === status)) && (!text || (r.name + ' ' + r.resident_no).toLowerCase().includes(text)));
+      const rows = db.queue.filter(
+        (r) =>
+          inScope(me, r.barangay) &&
+          (!barangay || r.barangay === barangay) &&
+          (status === 'all' || (status === 'open' ? open(r.status) : r.status === status)) &&
+          (!text || (r.name + ' ' + r.resident_no).toLowerCase().includes(text)),
+      );
       return page(rows, c);
     }
     if ((m = /^\/staff\/verification\/([^/]+)(\/decision)?$/.exec(path))) {
@@ -114,7 +152,12 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
         const b = c.body as { decision: string; checks?: Record<string, boolean>; reason?: string; fixes?: string };
         if (b.decision === 'request_info') {
           const r = b as unknown as { reason: string; message: string };
-          Object.assign(row, { status: 'Rejected', account_status: 'Rejected', rejection: { reason: r.reason, fixes: r.message, when: new Date().toISOString() }, info_request: { reason: r.reason, message: r.message, requested_at: new Date().toISOString(), requested_by: me.person.name } });
+          Object.assign(row, {
+            status: 'Rejected',
+            account_status: 'Rejected',
+            rejection: { reason: r.reason, fixes: r.message, when: new Date().toISOString() },
+            info_request: { reason: r.reason, message: r.message, requested_at: new Date().toISOString(), requested_by: me.person.name },
+          });
         } else if (b.decision === 'approve') {
           const missing = detail.checks.filter((k) => !b.checks?.[k.key]).map((k) => k.key);
           if (missing.length) return envelope(422, 'CHECKS_INCOMPLETE', 'Every check must pass', { missing });
@@ -127,7 +170,12 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     }
 
     if (c.method === 'GET' && path === '/staff/households') {
-      const rows = HOUSEHOLDS.filter((h) => inScope(me, h.barangay) && (!barangay || h.barangay === barangay) && (!text || (h.family_name + ' ' + h.head_name).toLowerCase().includes(text)));
+      const rows = HOUSEHOLDS.filter(
+        (h) =>
+          inScope(me, h.barangay) &&
+          (!barangay || h.barangay === barangay) &&
+          (!text || (h.family_name + ' ' + h.head_name).toLowerCase().includes(text)),
+      );
       return page(rows, c);
     }
     if ((m = /^\/staff\/households\/([^/]+)(\/members(?:\/([^/]+))?)?$/.exec(path))) {
@@ -146,10 +194,26 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
       }
       if (m[2] && !m[3] && c.method === 'POST') {
         if (b['expected_version'] !== undefined && b['expected_version'] !== h.version) return conflict;
-        if (b['linked_account_id'] === h.head!.resident_no || b['linked_account_id'] === h.head!.account_id) return envelope(409, 'HEAD_CANNOT_BE_MEMBER', 'The head is not a member');
+        if (b['linked_account_id'] === h.head!.resident_no || b['linked_account_id'] === h.head!.account_id)
+          return envelope(409, 'HEAD_CANNOT_BE_MEMBER', 'The head is not a member');
         const name = String(b['full_name'] ?? '');
         if (fam.members.some((x) => x.full_name === name)) return envelope(409, 'MEMBER_EXISTS', name + ' is already listed');
-        fam.members.push({ id: 'm-' + (fam.members.length + 1), full_name: name, relationship_to_head: String(b['relationship_to_head']), sex: (b['sex'] as string) ?? null, birthdate: (b['birthdate'] as string) ?? null, age: null, civil_status: null, occupation: (b['occupation'] as string) ?? null, educational_attainment: null, classes: classesOf([], b), rsbsa_no: (b['rsbsa_no'] as string) ?? null, fishr_no: (b['fishr_no'] as string) ?? null, linked_account_id: null, version: 1 } as (typeof fam.members)[number]);
+        fam.members.push({
+          id: 'm-' + (fam.members.length + 1),
+          full_name: name,
+          relationship_to_head: String(b['relationship_to_head']),
+          sex: (b['sex'] as string) ?? null,
+          birthdate: (b['birthdate'] as string) ?? null,
+          age: null,
+          civil_status: null,
+          occupation: (b['occupation'] as string) ?? null,
+          educational_attainment: null,
+          classes: classesOf([], b),
+          rsbsa_no: (b['rsbsa_no'] as string) ?? null,
+          fishr_no: (b['fishr_no'] as string) ?? null,
+          linked_account_id: null,
+          version: 1,
+        } as (typeof fam.members)[number]);
         h.version += 1;
         h.counts.residents += 1;
         return { status: 201, body: h };
@@ -174,7 +238,13 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     if (c.method === 'GET' && path === '/staff/duplicates') {
       const status = p.get('status') ?? 'open';
       if (barangay && !inScope(me, barangay)) return envelope(403, 'OUT_OF_SCOPE');
-      const rows = db.duplicates.filter((d) => inScope(me, d.barangay) && d.status === status && (!barangay || d.barangay === barangay) && (!text || (d.ref + ' ' + d.sides.map((x) => x.name + ' ' + x.resident_no).join(' ')).toLowerCase().includes(text)));
+      const rows = db.duplicates.filter(
+        (d) =>
+          inScope(me, d.barangay) &&
+          d.status === status &&
+          (!barangay || d.barangay === barangay) &&
+          (!text || (d.ref + ' ' + d.sides.map((x) => x.name + ' ' + x.resident_no).join(' ')).toLowerCase().includes(text)),
+      );
       return page(rows, c);
     }
     if ((m = /^\/staff\/duplicates\/([^/]+)(\/resolve|\/reopen)?$/.exec(path))) {
@@ -186,12 +256,21 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
       if (m[2] === '/resolve') {
         if (d.status !== 'open') return envelope(409, 'NOT_OPEN');
         if (b.expected_version !== d.version) return conflict;
-        Object.assign(d, { status: 'settled', resolution: b.decision, outcome: b.decision === 'same' ? 'Same person' : 'Different people', can_reopen: true, version: d.version + 1 });
+        Object.assign(d, {
+          status: 'settled',
+          resolution: b.decision,
+          outcome: b.decision === 'same' ? 'Same person' : 'Different people',
+          can_reopen: true,
+          version: d.version + 1,
+        });
         d.history = [...d.history, { what: 'Settled: ' + b.decision, by: me.person.name, at: new Date().toISOString() }];
         return { status: 200, body: d };
       }
       if (m[2] === '/reopen') {
-        if ((b.reason ?? '').trim().length < 10) return envelope(422, 'VALIDATION_FAILED', 'Reason too short', { fields: [{ path: 'reason', message: 'At least 10 characters' }] });
+        if ((b.reason ?? '').trim().length < 10)
+          return envelope(422, 'VALIDATION_FAILED', 'Reason too short', {
+            fields: [{ path: 'reason', message: 'At least 10 characters' }],
+          });
         Object.assign(d, { status: 'open', resolution: null, outcome: '', can_reopen: false, version: d.version + 1 });
         d.history = [...d.history, { what: 'Reopened: ' + b.reason, by: me.person.name, at: new Date().toISOString() }];
         return { status: 200, body: d };

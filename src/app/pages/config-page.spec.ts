@@ -15,9 +15,26 @@ async function open(url: string, as = 'sa') {
   harness.detectChanges();
   const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body.querySelectorAll<T>('main ' + sel));
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
-  const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
-  return { harness, body, q, click, type, go: async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); } };
+  const click = (el: Element) => {
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
+  const type = (el: Element, value: string) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  };
+  return {
+    harness,
+    body,
+    q,
+    click,
+    type,
+    go: async (u: string) => {
+      await harness.navigateByUrl(u);
+      harness.detectChanges();
+    },
+  };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -39,7 +56,8 @@ describe('every sub function page', () => {
 describe('a table page', () => {
   it('DOKYU-TWO-SERVICES: lists the two services in the app, the others under "Switched off", and searches both', async () => {
     const { q, type } = await open('/dokyu/services-catalogue');
-    const main = () => q('[aria-labelledby="t-h"] tbody tr'), off = () => q('[aria-labelledby="off-h"] tbody tr');
+    const main = () => q('[aria-labelledby="t-h"] tbody tr'),
+      off = () => q('[aria-labelledby="off-h"] tbody tr');
     expect(main().map(text)).toEqual([expect.stringContaining('Live Birth copy'), expect.stringContaining('Death Certificate copy')]);
     expect(text(q('#off-h')[0])).toBe('Switched off');
     expect(off()).toHaveLength(19);
@@ -82,10 +100,16 @@ describe('a table page', () => {
     const { q, click, go } = await open('/residents/resident-registry', 'tawad1');
     expect(q('tbody tr').every((r) => text(r).includes('Tawad'))).toBe(true);
     // Give them a page with an add form that asks for a barangay.
-    TestBed.inject(AccessService).update('tawad1', (p) => { p.tabs['sakuna'].subs.push('evacuation-centres'); p.tabs['sakuna'].items['Evacuation centres'] = ['View', 'Respond']; return p; });
+    TestBed.inject(AccessService).update('tawad1', (p) => {
+      p.tabs['sakuna'].subs.push('evacuation-centres');
+      p.tabs['sakuna'].items['Evacuation centres'] = ['View', 'Respond'];
+      return p;
+    });
     await go('/sakuna/evacuation-centres');
     click(q('.toolbar .btn.primary')[0]);
-    const options = q<HTMLSelectElement>('.editor select').map((sel) => Array.from(sel.options).map((o) => o.value)).find((o) => o.includes('Tawad'));
+    const options = q<HTMLSelectElement>('.editor select')
+      .map((sel) => Array.from(sel.options).map((o) => o.value))
+      .find((o) => o.includes('Tawad'));
     expect(options).toEqual(['Tawad']);
   });
 

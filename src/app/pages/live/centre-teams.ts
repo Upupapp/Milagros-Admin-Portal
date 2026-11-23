@@ -86,7 +86,9 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
       }
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .clist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .clist button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--white); border-radius: var(--r-md); padding: var(--s-2) var(--s-3);
       display: grid; grid-template-columns: 1fr auto; gap: var(--s-0) var(--s-2); font: inherit; color: var(--ink); cursor: pointer; }
@@ -128,7 +130,9 @@ export class CentreTeamsPage {
   private epoch = 0;
 
   protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
-  protected readonly desc = computed(() => (this.data() ? this.data()!.disaster.name + ' · a team for each evacuation centre, fresh for this disaster' : ''));
+  protected readonly desc = computed(() =>
+    this.data() ? this.data()!.disaster.name + ' · a team for each evacuation centre, fresh for this disaster' : '',
+  );
   protected readonly picked = computed(() => this.data()?.centres.find((c) => c.centre.id === this.pickedId()) ?? null);
   protected readonly withTeam = computed(() => (this.data()?.centres ?? []).filter((c) => c.team?.members.length).length);
   protected readonly figures = computed<BannerFigure[]>(() => {
@@ -137,32 +141,58 @@ export class CentreTeamsPage {
     return [
       { value: `${this.withTeam()} of ${cs.length}`, label: 'centres with a team' },
       { value: String(cs.reduce((n, c) => n + (c.team?.members.length ?? 0), 0)), label: 'officers assigned' },
-      { value: String(cs.filter((c) => !c.team?.members.length).length + leaderless), label: 'centres without a team leader', ...(cs.length - this.withTeam() ? { tone: 'warning' as const } : {}) },
+      {
+        value: String(cs.filter((c) => !c.team?.members.length).length + leaderless),
+        label: 'centres without a team leader',
+        ...(cs.length - this.withTeam() ? { tone: 'warning' as const } : {}),
+      },
     ];
   });
   /** Officers already on another centre's team for this disaster: person → that centre's name. */
   protected readonly elsewhere = computed<Record<string, string>>(() => {
     const out: Record<string, string> = {};
-    for (const c of this.data()?.centres ?? []) if (c.centre.id !== this.pickedId()) for (const m of c.team?.members ?? []) out[m.person_id] = c.centre.name;
+    for (const c of this.data()?.centres ?? [])
+      if (c.centre.id !== this.pickedId()) for (const m of c.team?.members ?? []) out[m.person_id] = c.centre.name;
     return out;
   });
-  private readonly current = computed(() => { const t = this.picked()?.team; const d = empty(); if (!t) return d; const lead = t.members.find((m) => m.role === 'leader'); const rest = t.members.filter((m) => m.role !== 'leader'); d[0] = lead?.person_id ?? ''; rest.forEach((m, i) => (d[i + 1] = m.person_id)); return d; });
+  private readonly current = computed(() => {
+    const t = this.picked()?.team;
+    const d = empty();
+    if (!t) return d;
+    const lead = t.members.find((m) => m.role === 'leader');
+    const rest = t.members.filter((m) => m.role !== 'leader');
+    d[0] = lead?.person_id ?? '';
+    rest.forEach((m, i) => (d[i + 1] = m.person_id));
+    return d;
+  });
   protected readonly changed = computed(() => JSON.stringify(this.draft()) !== JSON.stringify(this.current()));
   protected readonly problem = computed(() => {
-    const d = this.draft(), any = d.some(Boolean);
-    if (!any) return this.picked()?.team?.members.length ? 'Saving with no one removes this centre’s team.' : 'Choose the team leader first.';
+    const d = this.draft(),
+      any = d.some(Boolean);
+    if (!any)
+      return this.picked()?.team?.members.length ? 'Saving with no one removes this centre’s team.' : 'Choose the team leader first.';
     if (!d[0]) return 'Choose a team leader. Every team needs one.';
     return '';
   });
 
   /** Saving is refused without a leader, or with no one when there is no team to remove. */
-  protected readonly blocked = computed(() => { const d = this.draft(); return d.some(Boolean) ? !d[0] : !this.picked()?.team?.members.length; });
+  protected readonly blocked = computed(() => {
+    const d = this.draft();
+    return d.some(Boolean) ? !d[0] : !this.picked()?.team?.members.length;
+  });
 
   constructor() {
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.id.set(p.get('id') ?? ''); void this.load(); });
+    inject(ActivatedRoute)
+      .paramMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((p) => {
+        this.id.set(p.get('id') ?? '');
+        void this.load();
+      });
   }
 
-  protected tone(c: Row) { return !c.team?.members.length ? 'tone-slate' : c.team.members.some((m) => m.role === 'leader') ? 'tone-green' : 'tone-gold'; }
+  protected tone(c: Row) {
+    return !c.team?.members.length ? 'tone-slate' : c.team.members.some((m) => m.role === 'leader') ? 'tone-green' : 'tone-gold';
+  }
   protected summary(c: Row) {
     const n = c.team?.members.length ?? 0;
     return !n ? 'No team yet' : `Team ${n} of ${MAX_TEAM}` + (c.team!.members.some((m) => m.role === 'leader') ? '' : ' · no leader');
@@ -174,8 +204,10 @@ export class CentreTeamsPage {
   }
 
   async load() {
-    const epoch = ++this.epoch; if (!this.id()) return;
-    this.busy.set(true); this.error.set('');
+    const epoch = ++this.epoch;
+    if (!this.id()) return;
+    this.busy.set(true);
+    this.error.set('');
     try {
       const d = await this.api.teams(this.id());
       if (epoch !== this.epoch) return;
@@ -183,36 +215,66 @@ export class CentreTeamsPage {
       if (!d.centres.some((c) => c.centre.id === this.pickedId())) this.pickedId.set(d.centres[0]?.centre.id ?? '');
       this.draft.set(this.current());
       void this.loadHistory();
-    } catch (e) { if (epoch === this.epoch) this.error.set(describeError(e)); }
-    finally { if (epoch === this.epoch) this.busy.set(false); }
+    } catch (e) {
+      if (epoch === this.epoch) this.error.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
   }
   private async loadHistory() {
-    const centre = this.pickedId(); if (!centre) { this.history.set([]); return; }
-    try { const r = await this.api.teamHistory(this.id(), centre); if (centre === this.pickedId()) this.history.set(r.items); } catch { this.history.set([]); }
+    const centre = this.pickedId();
+    if (!centre) {
+      this.history.set([]);
+      return;
+    }
+    try {
+      const r = await this.api.teamHistory(this.id(), centre);
+      if (centre === this.pickedId()) this.history.set(r.items);
+    } catch {
+      this.history.set([]);
+    }
   }
-  protected pick(id: string) { this.pickedId.set(id); this.saveError.set(''); this.draft.set(this.current()); void this.loadHistory(); }
-  protected setSlot(i: number, v: string) { this.draft.update((d) => d.map((x, j) => (j === i ? v : x))); }
+  protected pick(id: string) {
+    this.pickedId.set(id);
+    this.saveError.set('');
+    this.draft.set(this.current());
+    void this.loadHistory();
+  }
+  protected setSlot(i: number, v: string) {
+    this.draft.update((d) => d.map((x, j) => (j === i ? v : x)));
+  }
   protected async save() {
-    const c = this.picked(); if (!c || this.saving() || this.blocked()) return;
-    this.saving.set(true); this.saveError.set('');
+    const c = this.picked();
+    if (!c || this.saving() || this.blocked()) return;
+    this.saving.set(true);
+    this.saveError.set('');
     const d = this.draft();
-    const members = d.map((p, i) => ({ person_id: p, role: i === 0 ? 'leader' as const : 'member' as const })).filter((m) => m.person_id);
+    const members = d
+      .map((p, i) => ({ person_id: p, role: i === 0 ? ('leader' as const) : ('member' as const) }))
+      .filter((m) => m.person_id);
     try {
       await this.api.setTeam(this.id(), c.centre.id, { expected_version: c.team?.version ?? 0, members });
       this.note.set('Team saved for ' + c.centre.name + '.');
       await this.load();
-    } catch (e) { this.saveError.set(describeError(e)); }
-    finally { this.saving.set(false); }
+    } catch (e) {
+      this.saveError.set(describeError(e));
+    } finally {
+      this.saving.set(false);
+    }
   }
   protected async exportReport() {
     if (this.exporting()) return;
-    this.exporting.set(true); this.note.set('');
+    this.exporting.set(true);
+    this.note.set('');
     try {
       const r = await this.api.exportTeams(this.id());
       const name = fileNameOf(r.headers, 'centre-teams.csv');
       saveBlob(r.blob, name);
       this.note.set('Downloaded ' + name + '.');
-    } catch (e) { this.note.set(describeError(e)); }
-    finally { this.exporting.set(false); }
+    } catch (e) {
+      this.note.set(describeError(e));
+    } finally {
+      this.exporting.set(false);
+    }
   }
 }

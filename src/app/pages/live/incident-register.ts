@@ -5,8 +5,23 @@ import { CommandApi } from '../../core/command-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import {
-  BarangayIds, INCIDENT_TYPE_LABELS, IncidentRegisterApi, LEGACY_STATUSES, PHASE_LABELS, RegisterFilters, RegisterItem, RegisterPage, RegisterSource, StoreMatch,
-  recordRoute, sourceLabel, sourceReason, sourceTone, statusLabel, statusTone, typeLabel,
+  BarangayIds,
+  INCIDENT_TYPE_LABELS,
+  IncidentRegisterApi,
+  LEGACY_STATUSES,
+  PHASE_LABELS,
+  RegisterFilters,
+  RegisterItem,
+  RegisterPage,
+  RegisterSource,
+  StoreMatch,
+  recordRoute,
+  sourceLabel,
+  sourceReason,
+  sourceTone,
+  statusLabel,
+  statusTone,
+  typeLabel,
 } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
 import { manilaDate } from '../../core/residents-api';
@@ -25,7 +40,11 @@ const SEARCH_PAUSE_MS = 350;
 /** Pages of disaster names read for the Disaster filter (50 a page). */
 const DISASTER_PAGES = 10;
 /** A disaster the filter and the Disaster column can name. */
-export interface DisasterName { id: string; name: string; started_on: string }
+export interface DisasterName {
+  id: string;
+  name: string;
+  started_on: string;
+}
 
 /**
  * Sakuna › Incident reports in API builds (Sakuna v2 §2): every report the person may see, from both stores, newest
@@ -155,7 +174,10 @@ export class LiveIncidentRegister {
   private readonly scopeId = signal<string | undefined>(undefined);
   readonly exportQuery = computed(() => ({ ...this.filters(), barangay_id: this.scopeId() }));
   /** Record exports need Export reports on the sub that owns the rows (API-CONTRACT §3); the server checks it per store. */
-  readonly canExport = computed(() => { const me = this.access.current(); return can(me, 'sakuna', 'Incident reports', 'Export reports') || can(me, 'sakuna', 'Command & response', 'Export reports'); });
+  readonly canExport = computed(() => {
+    const me = this.access.current();
+    return can(me, 'sakuna', 'Incident reports', 'Export reports') || can(me, 'sakuna', 'Command & response', 'Export reports');
+  });
   readonly aLoading = signal(false);
   readonly aError = signal('');
   /**
@@ -165,29 +187,58 @@ export class LiveIncidentRegister {
   readonly figures = computed<string[][]>(() => {
     const a = this.analytics();
     if (!a) return [];
-    const cmd = usable(a.command), leg = usable(a.legacy), src = this.filters().source ?? '';
+    const cmd = usable(a.command),
+      leg = usable(a.legacy),
+      src = this.filters().source ?? '';
     // Why a figure is empty: the person's own filter rules it out, or their access does not include it (QA R2).
-    const cmdOff = blockState(a.command), legOff = blockState(a.legacy);
+    const cmdOff = blockState(a.command),
+      legOff = blockState(a.legacy);
     // Access comes first: a store the person cannot read is said so even when their filter would also rule it out.
-    const say = (state: ReturnType<typeof blockState>, filtered = false) => (state === 'closed' ? ': not in your access' : filtered || state === 'filtered' ? ': not included by your filter' : state === 'unavailable' ? ': not available' : '');
+    const say = (state: ReturnType<typeof blockState>, filtered = false) =>
+      state === 'closed'
+        ? ': not in your access'
+        : filtered || state === 'filtered'
+          ? ': not included by your filter'
+          : state === 'unavailable'
+            ? ': not available'
+            : '';
     const val = (v: number | undefined | null, ok: boolean) => (ok && v !== undefined && v !== null ? String(v) : '—');
     const total = cmd || leg ? String((cmd?.total ?? 0) + (leg?.total ?? 0)) : '—';
     const partOfAccess = cmdOff === 'closed' || legOff === 'closed';
-    const residentsOut = src === 'staff' || src === 'legacy', staffOut = src === 'resident' || src === 'legacy';
+    const residentsOut = src === 'staff' || src === 'legacy',
+      staffOut = src === 'resident' || src === 'legacy';
     return [
       ['Reports in range' + (partOfAccess && (cmd || leg) ? ' (your access)' : '') + (src ? ' (your filter)' : ''), total, 'alert', 'blue'],
-      ['From residents (app)' + say(cmdOff, residentsOut), val(cmd?.by_source['resident_app'] ?? 0, !!cmd && !residentsOut), 'users', 'blue'],
+      [
+        'From residents (app)' + say(cmdOff, residentsOut),
+        val(cmd?.by_source['resident_app'] ?? 0, !!cmd && !residentsOut),
+        'users',
+        'blue',
+      ],
       ['Entered by staff' + say(cmdOff, staffOut), val(cmd?.by_source['staff_intake'] ?? 0, !!cmd && !staffOut), 'shield', 'blue'],
       ['Older app, not adopted' + say(legOff), val(leg?.total, !!leg), 'doc', 'blue'],
     ];
   });
   /** The figures use the dates, source, type and barangay; the status and search filters apply to the list only (QA R3). */
-  readonly figuresIgnore = computed(() => (this.listOnly() ? 'The figures above count the dates, source, type and barangay only. The status, disaster and search filters narrow the list below, not the figures.' : ''));
+  readonly figuresIgnore = computed(() =>
+    this.listOnly()
+      ? 'The figures above count the dates, source, type and barangay only. The status, disaster and search filters narrow the list below, not the figures.'
+      : '',
+  );
   /** Filters the list applies but the figures and the summary do not. */
-  readonly listOnly = computed(() => { const f = this.filters(); return !!(f.phase || f.legacy_status || f.q || f.event_id); });
+  readonly listOnly = computed(() => {
+    const f = this.filters();
+    return !!(f.phase || f.legacy_status || f.q || f.event_id);
+  });
   readonly tab = tabByKey('sakuna')!;
   readonly pageSize = REGISTER_PAGE;
-  readonly sources: [RegisterFilters['source'], string][] = [['', 'All sources'], ['resident', 'Residents (app)'], ['staff', 'Staff'], ['legacy', 'Older app'], ['imported', 'Imported']];
+  readonly sources: [RegisterFilters['source'], string][] = [
+    ['', 'All sources'],
+    ['resident', 'Residents (app)'],
+    ['staff', 'Staff'],
+    ['legacy', 'Older app'],
+    ['imported', 'Imported'],
+  ];
   readonly phases = Object.entries(PHASE_LABELS);
   readonly legacyStatuses = LEGACY_STATUSES;
   readonly types = Object.entries(INCIDENT_TYPE_LABELS);
@@ -207,9 +258,16 @@ export class LiveIncidentRegister {
   /** §9: dates, incident type and barangay from an overview tile's link, so the list shows the same reports. */
   private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'sakuna');
   /** `?source=imported` (an import's "See the imported incident reports"), or another of the source filter's values. */
-  private readonly sourceParam = (inject(ActivatedRoute).snapshot?.queryParamMap?.get('source') ?? '') as NonNullable<RegisterFilters['source']>;
-  readonly filters = signal<RegisterFilters>({ source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '', ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to ? { from: this.fromOverview.from, to: this.fromOverview.to } : {}),
-    ...(this.fromOverview.type in INCIDENT_TYPE_LABELS ? { type: this.fromOverview.type } : {}) });
+  private readonly sourceParam = (inject(ActivatedRoute).snapshot?.queryParamMap?.get('source') ?? '') as NonNullable<
+    RegisterFilters['source']
+  >;
+  readonly filters = signal<RegisterFilters>({
+    source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '',
+    ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to
+      ? { from: this.fromOverview.from, to: this.fromOverview.to }
+      : {}),
+    ...(this.fromOverview.type in INCIDENT_TYPE_LABELS ? { type: this.fromOverview.type } : {}),
+  });
   readonly loading = signal(false);
   readonly error = signal('');
   readonly denied = signal('');
@@ -235,9 +293,12 @@ export class LiveIncidentRegister {
   readonly disasters = signal<DisasterName[]>([]);
   private readonly disasterNames = computed(() => new Map(this.disasters().map((d) => [d.id, d.name])));
   /** A disaster chosen (from a link) that is not among the names read. */
-  readonly eventUnknown = computed(() => { const e = this.filters().event_id; return !!e && e !== 'none' && !this.disasterNames().has(e); });
+  readonly eventUnknown = computed(() => {
+    const e = this.filters().event_id;
+    return !!e && e !== 'none' && !this.disasterNames().has(e);
+  });
   disasterLabel(x: Pick<RegisterItem, 'event_id'>): string {
-    return x.event_id ? this.disasterNames().get(x.event_id) ?? 'Linked' : 'Not linked';
+    return x.event_id ? (this.disasterNames().get(x.event_id) ?? 'Linked') : 'Not linked';
   }
   setDisaster(v: string) {
     this.set({ event_id: v || undefined });
@@ -245,7 +306,10 @@ export class LiveIncidentRegister {
   private dEpoch = 0;
   async loadDisasters() {
     const epoch = ++this.dEpoch;
-    if (!this.access.signedIn() || !canOpenSub(this.access.current(), 'sakuna', 'command-and-response')) { this.disasters.set([]); return; }
+    if (!this.access.signedIn() || !canOpenSub(this.access.current(), 'sakuna', 'command-and-response')) {
+      this.disasters.set([]);
+      return;
+    }
     const out: DisasterName[] = [];
     try {
       let cursor: string | undefined;
@@ -261,7 +325,9 @@ export class LiveIncidentRegister {
     }
     this.disasters.set(out.sort((a, b) => b.started_on.localeCompare(a.started_on) || a.name.localeCompare(b.name)));
   }
-  readonly statusValue = computed(() => (this.filters().phase ? 'phase:' + this.filters().phase : this.filters().legacy_status ? 'legacy:' + this.filters().legacy_status : ''));
+  readonly statusValue = computed(() =>
+    this.filters().phase ? 'phase:' + this.filters().phase : this.filters().legacy_status ? 'legacy:' + this.filters().legacy_status : '',
+  );
   /** Rows matched across the stores that answered completely; null when either store is denied or partial. */
   readonly matched = computed<number | null>(() => {
     const s = this.result()?.sources;
@@ -279,7 +345,14 @@ export class LiveIncidentRegister {
   readonly rangeText = computed(() => {
     const r = this.result()?.range;
     if (!r) return '';
-    const span = r.from && r.to ? manilaDate(r.from) + ' to ' + manilaDate(r.to) : r.from ? 'from ' + manilaDate(r.from) : r.to ? 'up to ' + manilaDate(r.to) : 'all dates';
+    const span =
+      r.from && r.to
+        ? manilaDate(r.from) + ' to ' + manilaDate(r.to)
+        : r.from
+          ? 'from ' + manilaDate(r.from)
+          : r.to
+            ? 'up to ' + manilaDate(r.to)
+            : 'all dates';
     return 'Reports received ' + span + (r.defaulted ? ' (the last 90 days; choose dates to see older reports)' : '') + '.';
   });
   /** One line per store that is not fully readable, so a missing store never looks like "no reports". */
@@ -289,13 +362,23 @@ export class LiveIncidentRegister {
     const out: string[] = [];
     const say = (b: RegisterSource<StoreMatch>, what: string, denied: string) => {
       if (b.data?.excluded_by_filter) return; // the person's own filter rules this store out: nothing to warn about
-      if (b.status === 'denied' && b.reasons.some((r) => r !== 'NO_ACCESS')) out.push(what + ' are not listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
+      if (b.status === 'denied' && b.reasons.some((r) => r !== 'NO_ACCESS'))
+        out.push(what + ' are not listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
       else if (b.status === 'denied') out.push(denied);
       else if (b.status === 'unavailable') out.push(what + ' could not be listed: ' + b.reasons.map(sourceReason).join('; ') + '.');
-      else if (b.status === 'partial' || !b.complete) out.push(what + ' are only partly listed' + (b.reasons.length ? ': ' + b.reasons.map(sourceReason).join('; ') : '') + '.');
+      else if (b.status === 'partial' || !b.complete)
+        out.push(what + ' are only partly listed' + (b.reasons.length ? ': ' + b.reasons.map(sourceReason).join('; ') : '') + '.');
     };
-    say(s.command, 'App and staff reports', 'Reports from the app and from staff are handled in Command & response, and your access does not include them. Only older-app reports are listed.');
-    say(s.legacy, 'Older-app reports', 'Older-app reports need Incident reports access, which yours does not include. Only Command & response reports are listed.');
+    say(
+      s.command,
+      'App and staff reports',
+      'Reports from the app and from staff are handled in Command & response, and your access does not include them. Only older-app reports are listed.',
+    );
+    say(
+      s.legacy,
+      'Older-app reports',
+      'Older-app reports need Incident reports access, which yours does not include. Only Command & response reports are listed.',
+    );
     return out;
   });
 
@@ -308,21 +391,39 @@ export class LiveIncidentRegister {
     if (open && /^[A-Za-z0-9-]+$/.test(open)) void this.router.navigate(['/sakuna/incident-reports', open], { replaceUrl: true });
     // Sakuna step 6: `?event=<id>` (a disaster's Incidents tab) or `?event=none` opens the list on that disaster.
     let lastEvent: string | null = null;
-    inject(ActivatedRoute).queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
-      const e = q.get('event');
-      if (e === lastEvent) return;
-      lastEvent = e;
-      if (e && /^[A-Za-z0-9-]{1,64}$/.test(e)) this.set({ event_id: e });
-    });
+    inject(ActivatedRoute)
+      .queryParamMap.pipe(takeUntilDestroyed())
+      .subscribe((q) => {
+        const e = q.get('event');
+        if (e === lastEvent) return;
+        lastEvent = e;
+        if (e && /^[A-Za-z0-9-]{1,64}$/.test(e)) this.set({ event_id: e });
+      });
     effect(() => {
-      this.access.current(); this.access.signedIn();
+      this.access.current();
+      this.access.signedIn();
       untracked(() => void this.loadDisasters());
     });
     effect(() => {
-      this.access.current(); this.access.signedIn(); this.access.scopeFilter(); this.filters();
-      untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); void this.loadAnalytics(); });
+      this.access.current();
+      this.access.signedIn();
+      this.access.scopeFilter();
+      this.filters();
+      untracked(() => {
+        this.trail.set([]);
+        this.cursor = null;
+        void this.load();
+        void this.loadAnalytics();
+      });
     });
-    inject(DestroyRef).onDestroy(() => { this.dEpoch++; this.epoch++; this.abort?.abort(); this.aEpoch++; this.aAbort?.abort(); if (this.searchTimer) clearTimeout(this.searchTimer); });
+    inject(DestroyRef).onDestroy(() => {
+      this.dEpoch++;
+      this.epoch++;
+      this.abort?.abort();
+      this.aEpoch++;
+      this.aAbort?.abort();
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+    });
   }
 
   /** E2E1-15: the search applies as the person types, after a short pause; Enter applies it at once. */
@@ -332,7 +433,10 @@ export class LiveIncidentRegister {
     this.searchTimer = setTimeout(() => this.searchNow(q), SEARCH_PAUSE_MS);
   }
   searchNow(q: string) {
-    if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
     if ((this.filters().q ?? '') !== q) this.set({ q });
   }
   set(patch: Partial<RegisterFilters>) {
@@ -364,36 +468,68 @@ export class LiveIncidentRegister {
   private aAbort: AbortController | null = null;
   /** The analytics for the same filters. With no dates chosen, the register's own 90 days, so the figures match the list. */
   async loadAnalytics() {
-    this.aEpoch++; this.aAbort?.abort();
+    this.aEpoch++;
+    this.aAbort?.abort();
     this.aError.set('');
-    if (!this.allowed()) { this.analytics.set(null); this.aLoading.set(false); return; }
-    const epoch = this.aEpoch, owner = this.access.current(), scope = this.access.scopeFilter();
+    if (!this.allowed()) {
+      this.analytics.set(null);
+      this.aLoading.set(false);
+      return;
+    }
+    const epoch = this.aEpoch,
+      owner = this.access.current(),
+      scope = this.access.scopeFilter();
     const abort = (this.aAbort = new AbortController());
     const current = () => epoch === this.aEpoch && owner === this.access.current() && scope === this.access.scopeFilter();
     this.aLoading.set(true);
     try {
       const f = this.filters();
       const range = f.from || f.to ? { from: f.from, to: f.to } : last90();
-      const query = { ...range, source: f.source || undefined, type: f.type || undefined, barangay_id: scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined };
+      const query = {
+        ...range,
+        source: f.source || undefined,
+        type: f.type || undefined,
+        barangay_id: scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined,
+      };
       if (scope !== 'ALL' && !query.barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
       const a = await this.analyticsApi.incidents(query, abort.signal);
-      if (current()) { this.analytics.set(a); this.analyticsQuery.set(query); }
+      if (current()) {
+        this.analytics.set(a);
+        this.analyticsQuery.set(query);
+      }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       this.analytics.set(null);
-      this.aError.set(e instanceof ApiError && e.code === 'OUT_OF_SCOPE' ? noAccessText(scope, 'figures') : e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : 'The figures could not be loaded. ' + describeError(e));
+      this.aError.set(
+        e instanceof ApiError && e.code === 'OUT_OF_SCOPE'
+          ? noAccessText(scope, 'figures')
+          : e instanceof ApiError && e.status === 403
+            ? 'Your access does not include these figures.'
+            : 'The figures could not be loaded. ' + describeError(e),
+      );
     } finally {
       if (epoch === this.aEpoch) this.aLoading.set(false);
     }
   }
 
   async load() {
-    this.epoch++; this.abort?.abort();
-    this.error.set(''); this.denied.set('');
-    if (!this.allowed()) { this.result.set(null); this.loading.set(false); this.denied.set('Your access does not include incident reports.'); return; }
-    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn(), scope = this.access.scopeFilter();
+    this.epoch++;
+    this.abort?.abort();
+    this.error.set('');
+    this.denied.set('');
+    if (!this.allowed()) {
+      this.result.set(null);
+      this.loading.set(false);
+      this.denied.set('Your access does not include incident reports.');
+      return;
+    }
+    const epoch = this.epoch,
+      owner = this.access.current(),
+      actor = this.access.signedIn(),
+      scope = this.access.scopeFilter();
     const abort = (this.abort = new AbortController());
-    const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && scope === this.access.scopeFilter();
+    const current = () =>
+      epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && scope === this.access.scopeFilter();
     this.loading.set(true);
     try {
       const filters: RegisterFilters = { ...this.filters() };
@@ -409,8 +545,10 @@ export class LiveIncidentRegister {
       if (!current() || abort.signal.aborted) return;
       this.result.set(null);
       if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.denied.set(noAccessText(scope, 'incident reports'));
-      else if (e instanceof ApiError && e.status === 403) this.denied.set('Your access does not include incident reports. No records are shown.');
-      else if (e instanceof ApiError && e.code === 'REGISTER_LOCAL_LIMIT') this.error.set('Too many reports match. Choose a shorter date range.');
+      else if (e instanceof ApiError && e.status === 403)
+        this.denied.set('Your access does not include incident reports. No records are shown.');
+      else if (e instanceof ApiError && e.code === 'REGISTER_LOCAL_LIMIT')
+        this.error.set('Too many reports match. Choose a shorter date range.');
       else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);

@@ -74,7 +74,11 @@ export class HouseholdPage {
   private readonly store = inject(ResidentStore);
   private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   protected readonly view = signal<View>('members');
-  protected readonly views: { key: View; label: string }[] = [{ key: 'members', label: 'Members' }, { key: 'residence', label: 'Residence and utilities' }, { key: 'families', label: 'Families' }];
+  protected readonly views: { key: View; label: string }[] = [
+    { key: 'members', label: 'Members' },
+    { key: 'residence', label: 'Residence and utilities' },
+    { key: 'families', label: 'Families' },
+  ];
   protected readonly rec = computed(() => this.store.forResidents().find((r) => r.household.id === this.id()) ?? null);
   private readonly access = inject(AccessService);
   protected readonly canList = computed(() => canOpenSub(this.access.current(), 'residents', 'households'));

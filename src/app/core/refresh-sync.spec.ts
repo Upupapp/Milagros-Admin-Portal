@@ -15,17 +15,19 @@ function server() {
     get reused() {
       return reused;
     },
-    refresh: (from: string, delay = 30) => async (): Promise<Rotation | null> => {
-      calls++;
-      await new Promise((r) => setTimeout(r, delay));
-      if (spent.has(from)) {
-        reused = true;
-        return null;
-      }
-      spent.add(from);
-      n++;
-      return { from, token: 'at-' + n, expiresAt: null, refreshToken: 'rt-' + n, refreshExpiresAt: null };
-    },
+    refresh:
+      (from: string, delay = 30) =>
+      async (): Promise<Rotation | null> => {
+        calls++;
+        await new Promise((r) => setTimeout(r, delay));
+        if (spent.has(from)) {
+          reused = true;
+          return null;
+        }
+        spent.add(from);
+        n++;
+        return { from, token: 'at-' + n, expiresAt: null, refreshToken: 'rt-' + n, refreshExpiresAt: null };
+      },
   };
 }
 

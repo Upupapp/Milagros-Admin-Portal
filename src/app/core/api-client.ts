@@ -31,7 +31,10 @@ export function fieldProblems(err: ApiError): FieldProblem[] {
   if (!Array.isArray(d)) return [];
   return d
     .filter((x): x is { path?: unknown; message?: unknown } => !!x && typeof x === 'object')
-    .map((x) => ({ path: typeof x.path === 'string' ? x.path : '', message: typeof x.message === 'string' ? x.message : 'Check this field' }));
+    .map((x) => ({
+      path: typeof x.path === 'string' ? x.path : '',
+      message: typeof x.message === 'string' ? x.message : 'Check this field',
+    }));
 }
 
 /** What a person reads for an error code. Copy is the portal's own; the server's message is only a last resort. */
@@ -48,7 +51,7 @@ const COPY: Record<string, string> = {
   NO_ACCESS: 'You do not have access to this.',
   MISSING_ACTION: 'Your access does not include this action.',
   OUT_OF_SCOPE: 'This record belongs to a barangay outside your access.',
-  CASHIER_ROLE_REQUIRED: 'Only the Treasurer\'s office records payments. Ask a cashier to record it.',
+  CASHIER_ROLE_REQUIRED: "Only the Treasurer's office records payments. Ask a cashier to record it.",
   REQUEST_CLOSED: 'This request is closed (cancelled, rejected or released), so it takes no payment.',
   PAYMENT_NOT_PENDING: 'This payment is no longer waiting to be paid.',
   ALREADY_PAID: 'This request is already paid.',
@@ -61,10 +64,12 @@ const COPY: Record<string, string> = {
   PAYLOAD_TOO_LARGE: 'That is too large to send.',
   INTERNAL: 'Something went wrong on the server. Try again in a moment.',
   // FE-31 (BE-24): a number the resident verified is theirs; staff remove it with a reason instead.
-  MOBILE_VERIFIED_BY_RESIDENT: 'The resident verified this mobile number in the app, so it cannot be changed here. Use Remove number with a reason; the resident then verifies a new one.',
+  MOBILE_VERIFIED_BY_RESIDENT:
+    'The resident verified this mobile number in the app, so it cannot be changed here. Use Remove number with a reason; the resident then verifies a new one.',
   NO_MOBILE: 'This resident has no mobile number to remove.',
   // FE-24: advisory audiences (communities and memberships).
-  INVALID_TARGETING_TIME: "The audience's check must be current: Valid until after today and at most a year away. If its check ran out, edit the audience and give a new Valid until first.",
+  INVALID_TARGETING_TIME:
+    "The audience's check must be current: Valid until after today and at most a year away. If its check ran out, edit the audience and give a new Valid until first.",
   TARGETING_CHECK_PREDATES_CHANGE: 'This changed a moment ago. Try again.',
   COMMUNITY_PARENT_IMMUTABLE: "An audience's barangay cannot change. Make a new audience for another barangay.",
 };
@@ -93,7 +98,10 @@ export function fieldLabel(path: string, labels: FieldLabels): string | null {
 
 /** zod's default wording, which the server passes through in `details[].message`, said the portal's way. */
 const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/^(?:Required|Too small: expected string to have >=?1 characters?|Invalid input: expected \w+, received (?:undefined|null))$/i, () => 'fill this in'],
+  [
+    /^(?:Required|Too small: expected string to have >=?1 characters?|Invalid input: expected \w+, received (?:undefined|null))$/i,
+    () => 'fill this in',
+  ],
   [/^Too small: expected string to have >=(\d+) characters?$/i, (m) => `use at least ${m[1]} characters`],
   [/^Too big: expected string to have <=(\d+) characters?$/i, (m) => `use ${m[1]} characters or fewer`],
   [/^Too small: expected (?:number|int|bigint) to be >=(-?[\d.]+)$/i, (m) => `enter ${m[1]} or more`],
@@ -137,7 +145,10 @@ export function describeError(err: unknown, labels?: FieldLabels): string {
     return `Too many tries. Wait ${s} ${s === 1 ? 'second' : 'seconds'} and try again.`;
   }
   if (labels && FIELD_DETAIL_CODES.includes(err.code)) {
-    const named = fieldProblems(err).flatMap((p) => { const label = fieldLabel(p.path, labels); return label ? [label + ': ' + plainProblem(p.message) + '.'] : []; });
+    const named = fieldProblems(err).flatMap((p) => {
+      const label = fieldLabel(p.path, labels);
+      return label ? [label + ': ' + plainProblem(p.message) + '.'] : [];
+    });
     if (named.length) return [COPY['VALIDATION_FAILED'], ...new Set(named)].slice(0, 6).join(' ');
   }
   if (err.code === 'VALIDATION_FAILED') {
@@ -213,11 +224,19 @@ export class ApiClient {
     return this.request<T>('GET', path, opts);
   }
   getBlob(path: string, opts: RequestOptions = {}) {
-    return this.request<Blob>('GET', path, { ...opts, responseType: 'blob', headers: { accept: 'application/octet-stream', ...opts.headers } });
+    return this.request<Blob>('GET', path, {
+      ...opts,
+      responseType: 'blob',
+      headers: { accept: 'application/octet-stream', ...opts.headers },
+    });
   }
   /** A file download: the bytes plus the response headers (file name, `X-Export-*` counts). Errors are the usual ApiError. */
   download(path: string, opts: RequestOptions = {}) {
-    return this.request<{ blob: Blob; headers: Headers }>('GET', path, { ...opts, responseType: 'download', headers: { accept: '*/*', ...opts.headers } });
+    return this.request<{ blob: Blob; headers: Headers }>('GET', path, {
+      ...opts,
+      responseType: 'download',
+      headers: { accept: '*/*', ...opts.headers },
+    });
   }
   post<T>(path: string, body?: unknown, opts: RequestOptions = {}) {
     return this.request<T>('POST', path, { ...opts, body });
@@ -249,7 +268,8 @@ export class ApiClient {
       }
     }
 
-    if (opts.signal?.aborted || (opts.dispatchGuard && !opts.dispatchGuard())) throw new DOMException('Request context changed', 'AbortError');
+    if (opts.signal?.aborted || (opts.dispatchGuard && !opts.dispatchGuard()))
+      throw new DOMException('Request context changed', 'AbortError');
 
     let res: Response;
     try {
@@ -262,7 +282,7 @@ export class ApiClient {
 
     if (res.ok) {
       if (res.status === 204 || res.status === 304) return undefined as T;
-      if (opts.responseType === 'blob') return await res.blob() as unknown as T;
+      if (opts.responseType === 'blob') return (await res.blob()) as unknown as T;
       if (opts.responseType === 'download') return { blob: await res.blob(), headers: res.headers } as unknown as T;
       const text = await res.text();
       return (text ? JSON.parse(text) : undefined) as T;
@@ -271,9 +291,11 @@ export class ApiClient {
     const err = await toApiError(res);
     if (res.status === 401 && token) {
       // The token changed while this call was out (another call refreshed it): just try again with the new one.
-      if (opts.retryUnauthorized !== false && !opts.retried && this.token() && this.token() !== token) return this.request<T>(method, path, { ...opts, retried: true });
+      if (opts.retryUnauthorized !== false && !opts.retried && this.token() && this.token() !== token)
+        return this.request<T>(method, path, { ...opts, retried: true });
       // Otherwise renew once (shared) and try again; a refresh that fails ends the session.
-      if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.refreshOnce())) return this.request<T>(method, path, { ...opts, retried: true });
+      if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.refreshOnce()))
+        return this.request<T>(method, path, { ...opts, retried: true });
       // Any 401 that is left means the session is over (expired, revoked, disabled).
       this.onUnauthorized(err);
     }
@@ -292,6 +314,7 @@ export async function toApiError(res: Response): Promise<ApiError> {
     parsed = undefined;
   }
   const e = (parsed as { error?: { code?: unknown; message?: unknown; details?: unknown } } | undefined)?.error;
-  if (e && typeof e.code === 'string') return new ApiError(res.status, e.code, typeof e.message === 'string' ? e.message : '', e.details, retryAfter);
+  if (e && typeof e.code === 'string')
+    return new ApiError(res.status, e.code, typeof e.message === 'string' ? e.message : '', e.details, retryAfter);
   return new ApiError(res.status, 'HTTP_' + res.status, res.statusText || '', undefined, retryAfter);
 }

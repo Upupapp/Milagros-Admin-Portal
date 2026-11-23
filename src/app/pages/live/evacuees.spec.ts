@@ -1,89 +1,629 @@
-import {SakunaAnalyticsApi} from '../../core/sakuna-analytics-api';
-import {TestBed} from '@angular/core/testing';
-import {signal} from '@angular/core';
-import {BehaviorSubject} from 'rxjs';
-import {ActivatedRoute,Router,provideRouter} from '@angular/router';
-import {AccessService,Person} from '../../core/access';
-import {ApiError} from '../../core/api-client';
-import {API_SESSION_KEY} from '../../core/session';
-import {EvacuationApi,EvacBundle,EvacAssistance,EvacPreparation} from '../../core/evacuation-api';
-import {LiveEvacuees} from './evacuees';
-import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
-import {until} from '../../../testing/until';
-const actions=['View','Register evacuees','Manage evacuation','Record evacuee assistance','View evacuee needs'];
-const person=(id='actor',grants=actions):Person=>({id,name:'Synthetic staff',role:'Viewer',superAdmin:false,scope:['Bacolod'],tabs:{sakuna:{subs:['evacuee-monitoring'],items:{'Evacuee monitoring':grants}}}});
-const display={family_name:'Synthetic canonical family',members:[{member_id:'member-a',name:'Synthetic head',is_head:true}]};
-const family=(version=1):EvacBundle=>({aggregate:{id:'registry-a',version,created_at:'now',updated_at:'now',family_id:'family-a',household_id:'household-a',owner_account_id:'owner-a',owner_user_id:'user-a',barangay_id:'barangay-a',office_id:'office-a',state:{stays:[],transfers:[]}},display,office:{id:'office-a',name:'Canonical assigned office'},server_time:'2026-10-16T00:00:00Z',freshness:'server_rechecked',dependencies:{admission:'unavailable',relief:'unavailable'},private_needs:null,identity_current:true});
-const aidFields={kind:'Administrative support',provider:'Synthetic provider',occurred_at:'2026-10-15T00:00:00Z',follow_up:'Synthetic follow-up',citizen_summary:'Safe summary',private_note:'Private retained note'};
-const assistance=(version=1):EvacAssistance=>({id:'assistance-a',version,created_at:'now',updated_at:'now',aggregate_id:'registry-a',actor_user_id:'actor-user',...aidFields,state:version===1?'follow_up_pending':'completed',completion_source:version===1?null:'Synthetic completion',relief_dependency:'unavailable'});
-const preparation=():EvacPreparation=>({id:'draft-a',version:1,created_at:'now',updated_at:'now',aggregate_id:'registry-a',actor_user_id:'actor-user',purpose:'arrival',member_ids:['member-a'],placement:null,transfer_id:null,destination:'Draft destination',follow_up:'Draft follow-up',aggregate_version:1,selection_revision:1,identity_fingerprint:'current',needs_revision:0,confirmation:null,confirmation_evidence:null,consumed_at:null});
-async function setup(view='family'){
- sessionStorage.setItem(API_SESSION_KEY,JSON.stringify({token:'synthetic-unit-session',sessionId:'session-a'}));
- const params=new BehaviorSubject(new Map([['id','registry-a']])),current=signal(person()),signedIn=signal<Person|null>(person()),viewingAs=signal(false);
- const api={context:vi.fn().mockResolvedValue({office_ids:['office-a'],receiving_centre_ids:[],admission:'unavailable',relief:'unavailable',server_time:'now'}),offices:vi.fn().mockResolvedValue({items:[{id:'office-a',name:'Canonical assigned office'}],next_cursor:null}),identities:vi.fn().mockResolvedValue({items:[{family_id:'family-a',display}],next_cursor:null}),identity:vi.fn().mockResolvedValue({family_id:'family-a',household_id:'household-a',member_ids:['member-a'],display,fingerprint:'current',identity:'manual_confirmation_required',arrival_confirmed:false,admission_authorized:false}),list:vi.fn().mockResolvedValue({items:[family()],next_cursor:null}),get:vi.fn().mockResolvedValue(family()),assistance:vi.fn().mockResolvedValue({items:[],next_cursor:null}),requests:vi.fn().mockResolvedValue({items:[],next_cursor:null}),history:vi.fn().mockResolvedValue({items:[],next_cursor:null}),assistanceHistory:vi.fn().mockResolvedValue({items:[],next_cursor:null}),recordAssistance:vi.fn().mockResolvedValue(assistance()),completeAssistance:vi.fn().mockResolvedValue(assistance(2)),register:vi.fn().mockResolvedValue({snapshot:family().aggregate,current:family()}),createPreparation:vi.fn().mockResolvedValue(preparation()),editPreparation:vi.fn().mockResolvedValue(preparation()),preparation:vi.fn().mockResolvedValue(preparation()),command:vi.fn()};
- TestBed.configureTestingModule({imports:[LiveEvacuees],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:params,snapshot:{data:{view},paramMap:new Map([['id','registry-a']])}}},{provide:AccessService,useValue:{current,signedIn,viewingAs}},{provide:EvacuationApi,useValue:api}]});
- const router=TestBed.inject(Router),navigate=vi.spyOn(router,'navigate').mockResolvedValue(true);const fixture=TestBed.createComponent(LiveEvacuees);fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(fixture.componentInstance.busy()).toBe(false));return{page:fixture.componentInstance,fixture,api,params,current,signedIn,viewingAs,navigate};
-}
-const waitIdle=async(page:LiveEvacuees)=>vi.waitFor(()=>expect(page.busy()).toBe(false));
-const locatorFamily='00000000-0000-4000-8000-000000000001',locatorHousehold='00000000-0000-4000-8000-000000000002',locatorMember='00000000-0000-4000-8000-000000000003';
-const locatorIdentity=()=>({family_id:locatorFamily,household_id:locatorHousehold,member_ids:[locatorMember],display:{family_name:'Synthetic reference family',members:[{member_id:locatorMember,name:'Synthetic present-person review',is_head:true}]},fingerprint:'current-canonical-fingerprint',identity:'verified_account' as const,arrival_confirmed:false as const,admission_authorized:false as const});
-async function locatorSetup(){const s=await setup('identity');s.page.chooseOffice('office-a');await waitIdle(s.page);s.api.identity.mockResolvedValue(locatorIdentity());return s;}
-describe('S06 family record assistance, not automatic arrival',()=>{
- it('reads a purpose reference locally and only looks up after deliberate action',async()=>{const{page,api}=await locatorSetup();page.scannedLocator('MLG-EVAC-FAMILY1:'+locatorFamily);expect(page.locator()).toBe('MLG-EVAC-FAMILY1:'+locatorFamily);expect(api.identity).not.toHaveBeenCalled();expect(api.register).not.toHaveBeenCalled();page.lookupLocator();await waitIdle(page);expect(api.identity).toHaveBeenCalledWith(locatorFamily,'office-a',expect.any(AbortSignal));expect(page.identity()?.arrival_confirmed).toBe(false);expect(page.reviewed()).toBe(false);expect(api.register).not.toHaveBeenCalled();});
- it.each([locatorFamily,'MLG-RD1.'+locatorFamily,'https://example.test/'+locatorFamily,'header.payload.signature'])('does not accept another QR purpose or silently extract a family (%s)',async value=>{const{page,api}=await locatorSetup();page.scannedLocator(value);expect(page.locator()).toBe('');expect(page.identity()).toBeNull();expect(page.locatorNotice()).not.toBe('');expect(api.identity).not.toHaveBeenCalled();});
- it('accepts explicit bare manual UUID and keeps manual linkage distinct from verified',async()=>{const{page,api,fixture}=await locatorSetup();api.identity.mockResolvedValue({...locatorIdentity(),identity:'manual_confirmation_required'});page.updateLocator(locatorFamily);page.lookupLocator();await waitIdle(page);fixture.detectChanges();expect(page.identity()?.identity).toBe('manual_confirmation_required');expect(fixture.nativeElement.textContent).toContain('Manual identity confirmation required');expect(api.register).not.toHaveBeenCalled();});
- it('contains a malformed/mismatched response instead of showing private identity',async()=>{const{page,api}=await locatorSetup();api.identity.mockResolvedValue({...locatorIdentity(),member_ids:[]});page.updateLocator(locatorFamily);page.lookupLocator();await waitIdle(page);expect(page.identity()).toBeNull();expect(page.error()).toContain('could not be verified');});
- it('does not echo private server messages from failed record lookup',async()=>{const{page,api}=await locatorSetup();api.identity.mockRejectedValue(new ApiError(404,'UNKNOWN_LOOKUP_ERROR','PRIVATE_SERVER_SENTINEL'));page.updateLocator(locatorFamily);page.lookupLocator();await waitIdle(page);expect(page.identity()).toBeNull();expect(page.error()).not.toContain('PRIVATE_SERVER_SENTINEL');expect(page.error()).toContain('could not be checked');});
- it('clears reference/identity on access denial and ignores late results after actor change',async()=>{const{page,api,fixture,current}=await locatorSetup();api.identity.mockRejectedValueOnce(new ApiError(403,'OUT_OF_SCOPE','denied'));page.updateLocator(locatorFamily);page.lookupLocator();await waitIdle(page);expect(page.identity()).toBeNull();expect(page.locator()).toBe('');page.refreshIdentityAccess();await waitIdle(page);page.chooseOffice('office-a');await waitIdle(page);let resolve!:(value:unknown)=>void;api.identity.mockReturnValue(new Promise(r=>resolve=r));page.updateLocator(locatorFamily);page.lookupLocator();current.set(person('other'));fixture.detectChanges();resolve(locatorIdentity());await fixture.whenStable();await waitIdle(page);expect(page.identity()).toBeNull();expect(page.locator()).toBe('');});
- it('finds an existing scoped registry without creating a duplicate and requires review before opening',async()=>{const{page,api,navigate}=await locatorSetup();page.updateLocator(locatorFamily);page.lookupLocator();await waitIdle(page);const existing=family();existing.aggregate={...existing.aggregate,id:'00000000-0000-4000-8000-000000000004',family_id:locatorFamily,household_id:locatorHousehold};api.list.mockResolvedValue({items:[existing],next_cursor:null});page.findRegistry();await waitIdle(page);expect(page.registryMatch()?.aggregate.id).toBe(existing.aggregate.id);page.openReviewedRegistry();expect(navigate).not.toHaveBeenCalled();page.reviewed.set(true);page.openReviewedRegistry();expect(navigate).toHaveBeenCalledWith(['/sakuna/evacuee-monitoring/family',existing.aggregate.id]);expect(api.register).not.toHaveBeenCalled();});
- it('contains malformed registry pages and never mistakes them for no existing record',async()=>{const{page,api}=await locatorSetup();page.updateLocator(locatorFamily);page.lookupLocator();await waitIdle(page);for(const items of[null,[null]]){api.list.mockResolvedValue({items,next_cursor:null});page.findRegistry();await waitIdle(page);expect(page.registryMatch()).toBeNull();expect(page.registryChecked()).toBe(false);expect(page.error()).toContain('could not be verified');expect(api.register).not.toHaveBeenCalled();}});
- it('clears private lookup and camera context when hidden, without persisting reference data',async()=>{const{page}=await locatorSetup();page.updateLocator(locatorFamily);page.lookupLocator();await waitIdle(page);const epoch=page.locatorEpoch();vi.spyOn(document,'hidden','get').mockReturnValue(true);document.dispatchEvent(new Event('visibilitychange'));expect(page.identity()).toBeNull();expect(page.locator()).toBe('');expect(page.locatorEpoch()).toBeGreaterThan(epoch);expect(Object.values(sessionStorage).join('')).not.toContain(locatorFamily);vi.restoreAllMocks();});
+import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { API_SESSION_KEY } from '../../core/session';
+import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
+import { LiveEvacuees } from './evacuees';
+import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
+import { until } from '../../../testing/until';
+const actions = ['View', 'Register evacuees', 'Manage evacuation', 'Record evacuee assistance', 'View evacuee needs'];
+const person = (id = 'actor', grants = actions): Person => ({
+  id,
+  name: 'Synthetic staff',
+  role: 'Viewer',
+  superAdmin: false,
+  scope: ['Bacolod'],
+  tabs: { sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': grants } } },
 });
-describe('S06-I connected staff workflow',()=>{
- beforeEach(()=>sessionStorage.clear());
- it('FE-29: someone who reads and prints the roster only (the MDRRMO) sees no assistance form, only that it needs its action',async()=>{const{page,fixture,current,signedIn}=await setup();const reader=person('mdrrmo1',['View','View evacuee needs','Export reports']);current.set(reader);signedIn.set(reader);fixture.detectChanges();await until(()=>!page.busy()&&!!page.record(),()=>fixture.detectChanges());const text=fixture.nativeElement.textContent as string;expect(text).not.toContain('Record administrative assistance');expect(text).toContain('recording assistance needs "Record evacuee assistance"');current.set(person());signedIn.set(person());fixture.detectChanges();await until(()=>!page.busy()&&!!page.record(),()=>fixture.detectChanges());expect(fixture.nativeElement.textContent).toContain('Record administrative assistance');});
- it('requires current named actions and actual viewer, without inheriting old Check in/Assist actions',async()=>{const{page,current,viewingAs}=await setup();expect(page.canWrite('Record evacuee assistance')).toBe(true);viewingAs.set(true);expect(page.canWrite('Record evacuee assistance')).toBe(false);viewingAs.set(false);current.set(person('actor',['View','Check in','Assist']));expect(page.canWrite('Register evacuees')).toBe(false);expect(page.canWrite('Record evacuee assistance')).toBe(false);});
- it('looks up canonical identity and requires explicit review before identity-only registration',async()=>{const{page,api,navigate}=await setup('identity');page.chooseOffice('office-a');await waitIdle(page);page.chooseFamily('family-a');await waitIdle(page);page.register();expect(api.register).not.toHaveBeenCalled();page.reviewed.set(true);page.register();await waitIdle(page);expect(api.register.mock.calls[0].slice(0,2)).toEqual(['family-a','office-a']);expect(navigate).toHaveBeenCalledWith(['/sakuna/evacuee-monitoring/family','registry-a']);expect(page.pendingRef()).toBeNull();expect(page.identity()?.arrival_confirmed).toBe(false);});
- it('retains exact assistance payload/UUID after uncertain response, prevents replacement and rereads current separately',async()=>{const{page,api}=await setup();api.recordAssistance.mockRejectedValueOnce(new ApiError(0,'NETWORK','offline'));page.aid.set({...aidFields});page.saveAssistance();await waitIdle(page);const first=api.recordAssistance.mock.calls[0];expect(page.pendingRef()?.uuid).toBe(first[2].client_uuid);page.setAid('private_note','Changed');page.saveAssistance();expect(page.aid().private_note).toBe(aidFields.private_note);expect(api.recordAssistance).toHaveBeenCalledTimes(1);page.retry();await waitIdle(page);expect(api.recordAssistance.mock.calls[1]).toEqual(first);expect(api.get).toHaveBeenCalledTimes(2);expect(page.aid().private_note).toBe('');expect(page.pendingRef()).toBeNull();expect(page.receipt()?.version).toBe(1);});
- it('restores only a session-bound UUID/kind after reload and resolves receipt/current without another POST',async()=>{const{page,api,fixture}=await setup();api.recordAssistance.mockRejectedValue(new ApiError(0,'NETWORK','lost'));page.aid.set({...aidFields});page.saveAssistance();await waitIdle(page);const ref=page.pendingRef()!;const stored=JSON.parse(sessionStorage.getItem('milagros-s06-pending:actor:session-a')!);expect(Object.keys(stored).sort()).toEqual(['kind','uuid']);expect(JSON.stringify(stored)).not.toContain(aidFields.private_note);fixture.destroy();const second=TestBed.createComponent(LiveEvacuees);second.detectChanges();await second.whenStable();await waitIdle(second.componentInstance);const reloaded=second.componentInstance;expect(reloaded.pendingRef()).toEqual(ref);expect(reloaded.canRetry()).toBe(false);expect(reloaded.aid().private_note).toBe('');api.command.mockResolvedValue({client_uuid:ref.uuid,kind:'assistance',result_id:'assistance-a',result_version:1,aggregate_id:'registry-a',server_time:'later'});api.get.mockResolvedValue(family(3));api.assistance.mockResolvedValue({items:[assistance(4)],next_cursor:null});reloaded.recover();await waitIdle(reloaded);expect(api.recordAssistance).toHaveBeenCalledTimes(1);expect(reloaded.recovered()?.receipt.result_version).toBe(1);expect(reloaded.recovered()?.assistance.version).toBe(4);expect(reloaded.record()?.aggregate.version).toBe(3);expect(reloaded.pendingRef()).toBeNull();});
- it('keeps a missing receipt unresolved with no automatic retry, new UUID or empty successful result',async()=>{const{page,api}=await setup();api.recordAssistance.mockRejectedValue(new ApiError(0,'NETWORK','lost'));page.aid.set({...aidFields});page.saveAssistance();await waitIdle(page);const ref=page.pendingRef();api.command.mockRejectedValue(new ApiError(404,'NOT_FOUND','unknown'));page.recover();await waitIdle(page);expect(page.pendingRef()).toEqual(ref);expect(page.recovered()).toBeNull();expect(page.canWrite('Record evacuee assistance')).toBe(false);expect(api.recordAssistance).toHaveBeenCalledTimes(1);});
- it('uses the assistance version for completion and freezes the original source during uncertainty',async()=>{const{page,api}=await setup();page.record.set(family(99));page.chooseCompletion(assistance(5));page.completionSource.set('Original source');api.completeAssistance.mockRejectedValueOnce(new ApiError(0,'NETWORK','lost'));page.complete();await waitIdle(page);page.completionSource.set('Changed UI field');page.retry();await waitIdle(page);const calls=api.completeAssistance.mock.calls;expect(calls[0][2].expected_version).toBe(5);expect(calls[1]).toEqual(calls[0]);expect(calls[0][1]).toBe('Original source');expect(page.completionSource()).toBe('');});
- it('retains conflicting input until deliberate current comparison and adoption',async()=>{const{page,api}=await setup();api.recordAssistance.mockRejectedValue(new ApiError(409,'VERSION_CONFLICT','changed'));page.aid.set({...aidFields});page.saveAssistance();await waitIdle(page);page.saveAssistance();expect(api.recordAssistance).toHaveBeenCalledTimes(1);api.get.mockResolvedValue(family(4));page.compare();await waitIdle(page);expect(page.record()?.aggregate.version).toBe(1);expect(page.aid().private_note).toBe(aidFields.private_note);page.adoptLatest();await waitIdle(page);expect(page.record()?.aggregate.version).toBe(4);expect(page.pendingRef()).toBeNull();expect(page.aid().private_note).toBe('');});
- it.each([401,403,503])('withholds private fields/actions on denied or unavailable current read (%s)',async status=>{const{page,api}=await setup();page.aid.set({...aidFields});page.completionSource.set('Previous private source');api.history.mockRejectedValue(new ApiError(status,'UNAVAILABLE','withheld'));page.loadHistory();await waitIdle(page);expect(page.record()).toBeNull();expect(page.aid().private_note).toBe('');expect(page.completionSource()).toBe('');expect(page.history()).toEqual([]);expect(page.context()).toBeNull();});
- it('clears action input on route, actual actor, session identity and view-as boundaries',async()=>{const{page,fixture,params,current,signedIn,viewingAs}=await setup();for(const change of[()=>params.next(new Map([['id','registry-b']])),()=>current.set(person('other')),()=>signedIn.set(person('other')),()=>viewingAs.set(true)]){page.aid.set({...aidFields});page.completionSource.set('Private completion');page.preparationFields.set({...page.preparationFields(),destination:'Private prior destination'});change();fixture.detectChanges();await fixture.whenStable();await waitIdle(page);expect(page.aid().private_note).toBe('');expect(page.completionSource()).toBe('');expect(page.preparationFields().destination).toBe('');}});
- it('does not repopulate currentness from a late comparison response after offline',async()=>{const{page,api}=await setup();let resolve!:(value:EvacBundle)=>void;api.get.mockImplementationOnce(()=>new Promise<EvacBundle>(r=>resolve=r));page.compare();window.dispatchEvent(new Event('offline'));resolve(family(5));await Promise.resolve();await Promise.resolve();expect(page.record()).toBeNull();expect(page.latest()).toBeNull();expect(page.context()).toBeNull();expect(page.canWrite('Record evacuee assistance')).toBe(false);});
- it('saves only null-placement arrival/departure preparation without a physical attestation field',async()=>{const{page,api}=await setup('preparation');page.setPreparation('purpose','receipt');expect(page.preparationFields().purpose).toBe('arrival');page.setPreparation('purpose','departure');page.selectMember('member-a',true);page.setPreparation('destination','Preparation note');page.savePreparation();await waitIdle(page);const fields=api.createPreparation.mock.calls[0][1];expect(fields).toMatchObject({purpose:'departure',member_ids:['member-a'],placement:null,transfer_id:null});expect(fields).not.toHaveProperty('physical_confirmed');expect(fields).not.toHaveProperty('centre_versions');});
- it('blocks further writes after confirmed receipt if current read fails, preserving original result distinction',async()=>{const{page,api}=await setup();api.get.mockRejectedValue(new ApiError(0,'NETWORK','current unavailable'));page.aid.set({...aidFields});page.saveAssistance();await waitIdle(page);expect(page.receipt()?.id).toBe('assistance-a');expect(page.readRequired()).toBe(true);page.saveAssistance();expect(api.recordAssistance).toHaveBeenCalledTimes(1);expect(page.pendingRef()).toBeNull();});
- it('does not turn physical legacy routes into local exercise success in API mode',async()=>{const{page,api,fixture}=await setup('unavailable');expect(api.context).not.toHaveBeenCalled();expect(page.record()).toBeNull();fixture.detectChanges();expect(fixture.nativeElement.textContent).toContain('no physical confirmation');expect(fixture.nativeElement.textContent).not.toContain('Confirm physical arrival');});
- it('invalidates a selected/reviewed identity when refreshing canonical choices',async()=>{const{page}=await setup('identity');page.chooseOffice('office-a');await waitIdle(page);page.chooseFamily('family-a');await waitIdle(page);page.reviewed.set(true);page.loadIdentities();await waitIdle(page);expect(page.identity()).toBeNull();expect(page.reviewed()).toBe(false);});
- it('stops repeated private result pages without appending duplicate records',async()=>{const{page,api}=await setup();page.assistance.set([assistance()]);page.assistanceNext.set('page-2');api.assistance.mockResolvedValue({items:[assistance()],next_cursor:'page-2'});page.loadAssistance();await waitIdle(page);expect(page.error()).toContain('cursor repeated');expect(page.assistance()).toHaveLength(1);});
+const display = { family_name: 'Synthetic canonical family', members: [{ member_id: 'member-a', name: 'Synthetic head', is_head: true }] };
+const family = (version = 1): EvacBundle => ({
+  aggregate: {
+    id: 'registry-a',
+    version,
+    created_at: 'now',
+    updated_at: 'now',
+    family_id: 'family-a',
+    household_id: 'household-a',
+    owner_account_id: 'owner-a',
+    owner_user_id: 'user-a',
+    barangay_id: 'barangay-a',
+    office_id: 'office-a',
+    state: { stays: [], transfers: [] },
+  },
+  display,
+  office: { id: 'office-a', name: 'Canonical assigned office' },
+  server_time: '2026-10-16T00:00:00Z',
+  freshness: 'server_rechecked',
+  dependencies: { admission: 'unavailable', relief: 'unavailable' },
+  private_needs: null,
+  identity_current: true,
+});
+const aidFields = {
+  kind: 'Administrative support',
+  provider: 'Synthetic provider',
+  occurred_at: '2026-10-15T00:00:00Z',
+  follow_up: 'Synthetic follow-up',
+  citizen_summary: 'Safe summary',
+  private_note: 'Private retained note',
+};
+const assistance = (version = 1): EvacAssistance => ({
+  id: 'assistance-a',
+  version,
+  created_at: 'now',
+  updated_at: 'now',
+  aggregate_id: 'registry-a',
+  actor_user_id: 'actor-user',
+  ...aidFields,
+  state: version === 1 ? 'follow_up_pending' : 'completed',
+  completion_source: version === 1 ? null : 'Synthetic completion',
+  relief_dependency: 'unavailable',
+});
+const preparation = (): EvacPreparation => ({
+  id: 'draft-a',
+  version: 1,
+  created_at: 'now',
+  updated_at: 'now',
+  aggregate_id: 'registry-a',
+  actor_user_id: 'actor-user',
+  purpose: 'arrival',
+  member_ids: ['member-a'],
+  placement: null,
+  transfer_id: null,
+  destination: 'Draft destination',
+  follow_up: 'Draft follow-up',
+  aggregate_version: 1,
+  selection_revision: 1,
+  identity_fingerprint: 'current',
+  needs_revision: 0,
+  confirmation: null,
+  confirmation_evidence: null,
+  consumed_at: null,
+});
+async function setup(view = 'family') {
+  sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-a' }));
+  const params = new BehaviorSubject(new Map([['id', 'registry-a']])),
+    current = signal(person()),
+    signedIn = signal<Person | null>(person()),
+    viewingAs = signal(false);
+  const api = {
+    context: vi.fn().mockResolvedValue({
+      office_ids: ['office-a'],
+      receiving_centre_ids: [],
+      admission: 'unavailable',
+      relief: 'unavailable',
+      server_time: 'now',
+    }),
+    offices: vi.fn().mockResolvedValue({ items: [{ id: 'office-a', name: 'Canonical assigned office' }], next_cursor: null }),
+    identities: vi.fn().mockResolvedValue({ items: [{ family_id: 'family-a', display }], next_cursor: null }),
+    identity: vi.fn().mockResolvedValue({
+      family_id: 'family-a',
+      household_id: 'household-a',
+      member_ids: ['member-a'],
+      display,
+      fingerprint: 'current',
+      identity: 'manual_confirmation_required',
+      arrival_confirmed: false,
+      admission_authorized: false,
+    }),
+    list: vi.fn().mockResolvedValue({ items: [family()], next_cursor: null }),
+    get: vi.fn().mockResolvedValue(family()),
+    assistance: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    requests: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    assistanceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    recordAssistance: vi.fn().mockResolvedValue(assistance()),
+    completeAssistance: vi.fn().mockResolvedValue(assistance(2)),
+    register: vi.fn().mockResolvedValue({ snapshot: family().aggregate, current: family() }),
+    createPreparation: vi.fn().mockResolvedValue(preparation()),
+    editPreparation: vi.fn().mockResolvedValue(preparation()),
+    preparation: vi.fn().mockResolvedValue(preparation()),
+    command: vi.fn(),
+  };
+  TestBed.configureTestingModule({
+    imports: [LiveEvacuees],
+    providers: [
+      provideRouter([]),
+      { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { data: { view }, paramMap: new Map([['id', 'registry-a']]) } } },
+      { provide: AccessService, useValue: { current, signedIn, viewingAs } },
+      { provide: EvacuationApi, useValue: api },
+    ],
+  });
+  const router = TestBed.inject(Router),
+    navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  const fixture = TestBed.createComponent(LiveEvacuees);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  await vi.waitFor(() => expect(fixture.componentInstance.busy()).toBe(false));
+  return { page: fixture.componentInstance, fixture, api, params, current, signedIn, viewingAs, navigate };
+}
+const waitIdle = async (page: LiveEvacuees) => vi.waitFor(() => expect(page.busy()).toBe(false));
+const locatorFamily = '00000000-0000-4000-8000-000000000001',
+  locatorHousehold = '00000000-0000-4000-8000-000000000002',
+  locatorMember = '00000000-0000-4000-8000-000000000003';
+const locatorIdentity = () => ({
+  family_id: locatorFamily,
+  household_id: locatorHousehold,
+  member_ids: [locatorMember],
+  display: {
+    family_name: 'Synthetic reference family',
+    members: [{ member_id: locatorMember, name: 'Synthetic present-person review', is_head: true }],
+  },
+  fingerprint: 'current-canonical-fingerprint',
+  identity: 'verified_account' as const,
+  arrival_confirmed: false as const,
+  admission_authorized: false as const,
+});
+async function locatorSetup() {
+  const s = await setup('identity');
+  s.page.chooseOffice('office-a');
+  await waitIdle(s.page);
+  s.api.identity.mockResolvedValue(locatorIdentity());
+  return s;
+}
+describe('S06 family record assistance, not automatic arrival', () => {
+  it('reads a purpose reference locally and only looks up after deliberate action', async () => {
+    const { page, api } = await locatorSetup();
+    page.scannedLocator('MLG-EVAC-FAMILY1:' + locatorFamily);
+    expect(page.locator()).toBe('MLG-EVAC-FAMILY1:' + locatorFamily);
+    expect(api.identity).not.toHaveBeenCalled();
+    expect(api.register).not.toHaveBeenCalled();
+    page.lookupLocator();
+    await waitIdle(page);
+    expect(api.identity).toHaveBeenCalledWith(locatorFamily, 'office-a', expect.any(AbortSignal));
+    expect(page.identity()?.arrival_confirmed).toBe(false);
+    expect(page.reviewed()).toBe(false);
+    expect(api.register).not.toHaveBeenCalled();
+  });
+  it.each([locatorFamily, 'MLG-RD1.' + locatorFamily, 'https://example.test/' + locatorFamily, 'header.payload.signature'])(
+    'does not accept another QR purpose or silently extract a family (%s)',
+    async (value) => {
+      const { page, api } = await locatorSetup();
+      page.scannedLocator(value);
+      expect(page.locator()).toBe('');
+      expect(page.identity()).toBeNull();
+      expect(page.locatorNotice()).not.toBe('');
+      expect(api.identity).not.toHaveBeenCalled();
+    },
+  );
+  it('accepts explicit bare manual UUID and keeps manual linkage distinct from verified', async () => {
+    const { page, api, fixture } = await locatorSetup();
+    api.identity.mockResolvedValue({ ...locatorIdentity(), identity: 'manual_confirmation_required' });
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(page.identity()?.identity).toBe('manual_confirmation_required');
+    expect(fixture.nativeElement.textContent).toContain('Manual identity confirmation required');
+    expect(api.register).not.toHaveBeenCalled();
+  });
+  it('contains a malformed/mismatched response instead of showing private identity', async () => {
+    const { page, api } = await locatorSetup();
+    api.identity.mockResolvedValue({ ...locatorIdentity(), member_ids: [] });
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    await waitIdle(page);
+    expect(page.identity()).toBeNull();
+    expect(page.error()).toContain('could not be verified');
+  });
+  it('does not echo private server messages from failed record lookup', async () => {
+    const { page, api } = await locatorSetup();
+    api.identity.mockRejectedValue(new ApiError(404, 'UNKNOWN_LOOKUP_ERROR', 'PRIVATE_SERVER_SENTINEL'));
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    await waitIdle(page);
+    expect(page.identity()).toBeNull();
+    expect(page.error()).not.toContain('PRIVATE_SERVER_SENTINEL');
+    expect(page.error()).toContain('could not be checked');
+  });
+  it('clears reference/identity on access denial and ignores late results after actor change', async () => {
+    const { page, api, fixture, current } = await locatorSetup();
+    api.identity.mockRejectedValueOnce(new ApiError(403, 'OUT_OF_SCOPE', 'denied'));
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    await waitIdle(page);
+    expect(page.identity()).toBeNull();
+    expect(page.locator()).toBe('');
+    page.refreshIdentityAccess();
+    await waitIdle(page);
+    page.chooseOffice('office-a');
+    await waitIdle(page);
+    let resolve!: (value: unknown) => void;
+    api.identity.mockReturnValue(new Promise((r) => (resolve = r)));
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    current.set(person('other'));
+    fixture.detectChanges();
+    resolve(locatorIdentity());
+    await fixture.whenStable();
+    await waitIdle(page);
+    expect(page.identity()).toBeNull();
+    expect(page.locator()).toBe('');
+  });
+  it('finds an existing scoped registry without creating a duplicate and requires review before opening', async () => {
+    const { page, api, navigate } = await locatorSetup();
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    await waitIdle(page);
+    const existing = family();
+    existing.aggregate = {
+      ...existing.aggregate,
+      id: '00000000-0000-4000-8000-000000000004',
+      family_id: locatorFamily,
+      household_id: locatorHousehold,
+    };
+    api.list.mockResolvedValue({ items: [existing], next_cursor: null });
+    page.findRegistry();
+    await waitIdle(page);
+    expect(page.registryMatch()?.aggregate.id).toBe(existing.aggregate.id);
+    page.openReviewedRegistry();
+    expect(navigate).not.toHaveBeenCalled();
+    page.reviewed.set(true);
+    page.openReviewedRegistry();
+    expect(navigate).toHaveBeenCalledWith(['/sakuna/evacuee-monitoring/family', existing.aggregate.id]);
+    expect(api.register).not.toHaveBeenCalled();
+  });
+  it('contains malformed registry pages and never mistakes them for no existing record', async () => {
+    const { page, api } = await locatorSetup();
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    await waitIdle(page);
+    for (const items of [null, [null]]) {
+      api.list.mockResolvedValue({ items, next_cursor: null });
+      page.findRegistry();
+      await waitIdle(page);
+      expect(page.registryMatch()).toBeNull();
+      expect(page.registryChecked()).toBe(false);
+      expect(page.error()).toContain('could not be verified');
+      expect(api.register).not.toHaveBeenCalled();
+    }
+  });
+  it('clears private lookup and camera context when hidden, without persisting reference data', async () => {
+    const { page } = await locatorSetup();
+    page.updateLocator(locatorFamily);
+    page.lookupLocator();
+    await waitIdle(page);
+    const epoch = page.locatorEpoch();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(page.identity()).toBeNull();
+    expect(page.locator()).toBe('');
+    expect(page.locatorEpoch()).toBeGreaterThan(epoch);
+    expect(Object.values(sessionStorage).join('')).not.toContain(locatorFamily);
+    vi.restoreAllMocks();
+  });
+});
+describe('S06-I connected staff workflow', () => {
+  beforeEach(() => sessionStorage.clear());
+  it('FE-29: someone who reads and prints the roster only (the MDRRMO) sees no assistance form, only that it needs its action', async () => {
+    const { page, fixture, current, signedIn } = await setup();
+    const reader = person('mdrrmo1', ['View', 'View evacuee needs', 'Export reports']);
+    current.set(reader);
+    signedIn.set(reader);
+    fixture.detectChanges();
+    await until(
+      () => !page.busy() && !!page.record(),
+      () => fixture.detectChanges(),
+    );
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).not.toContain('Record administrative assistance');
+    expect(text).toContain('recording assistance needs "Record evacuee assistance"');
+    current.set(person());
+    signedIn.set(person());
+    fixture.detectChanges();
+    await until(
+      () => !page.busy() && !!page.record(),
+      () => fixture.detectChanges(),
+    );
+    expect(fixture.nativeElement.textContent).toContain('Record administrative assistance');
+  });
+  it('requires current named actions and actual viewer, without inheriting old Check in/Assist actions', async () => {
+    const { page, current, viewingAs } = await setup();
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+    viewingAs.set(true);
+    expect(page.canWrite('Record evacuee assistance')).toBe(false);
+    viewingAs.set(false);
+    current.set(person('actor', ['View', 'Check in', 'Assist']));
+    expect(page.canWrite('Register evacuees')).toBe(false);
+    expect(page.canWrite('Record evacuee assistance')).toBe(false);
+  });
+  it('looks up canonical identity and requires explicit review before identity-only registration', async () => {
+    const { page, api, navigate } = await setup('identity');
+    page.chooseOffice('office-a');
+    await waitIdle(page);
+    page.chooseFamily('family-a');
+    await waitIdle(page);
+    page.register();
+    expect(api.register).not.toHaveBeenCalled();
+    page.reviewed.set(true);
+    page.register();
+    await waitIdle(page);
+    expect(api.register.mock.calls[0].slice(0, 2)).toEqual(['family-a', 'office-a']);
+    expect(navigate).toHaveBeenCalledWith(['/sakuna/evacuee-monitoring/family', 'registry-a']);
+    expect(page.pendingRef()).toBeNull();
+    expect(page.identity()?.arrival_confirmed).toBe(false);
+  });
+  it('retains exact assistance payload/UUID after uncertain response, prevents replacement and rereads current separately', async () => {
+    const { page, api } = await setup();
+    api.recordAssistance.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    const first = api.recordAssistance.mock.calls[0];
+    expect(page.pendingRef()?.uuid).toBe(first[2].client_uuid);
+    page.setAid('private_note', 'Changed');
+    page.saveAssistance();
+    expect(page.aid().private_note).toBe(aidFields.private_note);
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+    page.retry();
+    await waitIdle(page);
+    expect(api.recordAssistance.mock.calls[1]).toEqual(first);
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(page.aid().private_note).toBe('');
+    expect(page.pendingRef()).toBeNull();
+    expect(page.receipt()?.version).toBe(1);
+  });
+  it('restores only a session-bound UUID/kind after reload and resolves receipt/current without another POST', async () => {
+    const { page, api, fixture } = await setup();
+    api.recordAssistance.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    const ref = page.pendingRef()!;
+    const stored = JSON.parse(sessionStorage.getItem('milagros-s06-pending:actor:session-a')!);
+    expect(Object.keys(stored).sort()).toEqual(['kind', 'uuid']);
+    expect(JSON.stringify(stored)).not.toContain(aidFields.private_note);
+    fixture.destroy();
+    const second = TestBed.createComponent(LiveEvacuees);
+    second.detectChanges();
+    await second.whenStable();
+    await waitIdle(second.componentInstance);
+    const reloaded = second.componentInstance;
+    expect(reloaded.pendingRef()).toEqual(ref);
+    expect(reloaded.canRetry()).toBe(false);
+    expect(reloaded.aid().private_note).toBe('');
+    api.command.mockResolvedValue({
+      client_uuid: ref.uuid,
+      kind: 'assistance',
+      result_id: 'assistance-a',
+      result_version: 1,
+      aggregate_id: 'registry-a',
+      server_time: 'later',
+    });
+    api.get.mockResolvedValue(family(3));
+    api.assistance.mockResolvedValue({ items: [assistance(4)], next_cursor: null });
+    reloaded.recover();
+    await waitIdle(reloaded);
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+    expect(reloaded.recovered()?.receipt.result_version).toBe(1);
+    expect(reloaded.recovered()?.assistance.version).toBe(4);
+    expect(reloaded.record()?.aggregate.version).toBe(3);
+    expect(reloaded.pendingRef()).toBeNull();
+  });
+  it('keeps a missing receipt unresolved with no automatic retry, new UUID or empty successful result', async () => {
+    const { page, api } = await setup();
+    api.recordAssistance.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    const ref = page.pendingRef();
+    api.command.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    page.recover();
+    await waitIdle(page);
+    expect(page.pendingRef()).toEqual(ref);
+    expect(page.recovered()).toBeNull();
+    expect(page.canWrite('Record evacuee assistance')).toBe(false);
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+  });
+  it('uses the assistance version for completion and freezes the original source during uncertainty', async () => {
+    const { page, api } = await setup();
+    page.record.set(family(99));
+    page.chooseCompletion(assistance(5));
+    page.completionSource.set('Original source');
+    api.completeAssistance.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    page.complete();
+    await waitIdle(page);
+    page.completionSource.set('Changed UI field');
+    page.retry();
+    await waitIdle(page);
+    const calls = api.completeAssistance.mock.calls;
+    expect(calls[0][2].expected_version).toBe(5);
+    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[0][1]).toBe('Original source');
+    expect(page.completionSource()).toBe('');
+  });
+  it('retains conflicting input until deliberate current comparison and adoption', async () => {
+    const { page, api } = await setup();
+    api.recordAssistance.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    page.saveAssistance();
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+    api.get.mockResolvedValue(family(4));
+    page.compare();
+    await waitIdle(page);
+    expect(page.record()?.aggregate.version).toBe(1);
+    expect(page.aid().private_note).toBe(aidFields.private_note);
+    page.adoptLatest();
+    await waitIdle(page);
+    expect(page.record()?.aggregate.version).toBe(4);
+    expect(page.pendingRef()).toBeNull();
+    expect(page.aid().private_note).toBe('');
+  });
+  it.each([401, 403, 503])('withholds private fields/actions on denied or unavailable current read (%s)', async (status) => {
+    const { page, api } = await setup();
+    page.aid.set({ ...aidFields });
+    page.completionSource.set('Previous private source');
+    api.history.mockRejectedValue(new ApiError(status, 'UNAVAILABLE', 'withheld'));
+    page.loadHistory();
+    await waitIdle(page);
+    expect(page.record()).toBeNull();
+    expect(page.aid().private_note).toBe('');
+    expect(page.completionSource()).toBe('');
+    expect(page.history()).toEqual([]);
+    expect(page.context()).toBeNull();
+  });
+  it('clears action input on route, actual actor, session identity and view-as boundaries', async () => {
+    const { page, fixture, params, current, signedIn, viewingAs } = await setup();
+    for (const change of [
+      () => params.next(new Map([['id', 'registry-b']])),
+      () => current.set(person('other')),
+      () => signedIn.set(person('other')),
+      () => viewingAs.set(true),
+    ]) {
+      page.aid.set({ ...aidFields });
+      page.completionSource.set('Private completion');
+      page.preparationFields.set({ ...page.preparationFields(), destination: 'Private prior destination' });
+      change();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await waitIdle(page);
+      expect(page.aid().private_note).toBe('');
+      expect(page.completionSource()).toBe('');
+      expect(page.preparationFields().destination).toBe('');
+    }
+  });
+  it('does not repopulate currentness from a late comparison response after offline', async () => {
+    const { page, api } = await setup();
+    let resolve!: (value: EvacBundle) => void;
+    api.get.mockImplementationOnce(() => new Promise<EvacBundle>((r) => (resolve = r)));
+    page.compare();
+    window.dispatchEvent(new Event('offline'));
+    resolve(family(5));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(page.record()).toBeNull();
+    expect(page.latest()).toBeNull();
+    expect(page.context()).toBeNull();
+    expect(page.canWrite('Record evacuee assistance')).toBe(false);
+  });
+  it('saves only null-placement arrival/departure preparation without a physical attestation field', async () => {
+    const { page, api } = await setup('preparation');
+    page.setPreparation('purpose', 'receipt');
+    expect(page.preparationFields().purpose).toBe('arrival');
+    page.setPreparation('purpose', 'departure');
+    page.selectMember('member-a', true);
+    page.setPreparation('destination', 'Preparation note');
+    page.savePreparation();
+    await waitIdle(page);
+    const fields = api.createPreparation.mock.calls[0][1];
+    expect(fields).toMatchObject({ purpose: 'departure', member_ids: ['member-a'], placement: null, transfer_id: null });
+    expect(fields).not.toHaveProperty('physical_confirmed');
+    expect(fields).not.toHaveProperty('centre_versions');
+  });
+  it('blocks further writes after confirmed receipt if current read fails, preserving original result distinction', async () => {
+    const { page, api } = await setup();
+    api.get.mockRejectedValue(new ApiError(0, 'NETWORK', 'current unavailable'));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    expect(page.receipt()?.id).toBe('assistance-a');
+    expect(page.readRequired()).toBe(true);
+    page.saveAssistance();
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+    expect(page.pendingRef()).toBeNull();
+  });
+  it('does not turn physical legacy routes into local exercise success in API mode', async () => {
+    const { page, api, fixture } = await setup('unavailable');
+    expect(api.context).not.toHaveBeenCalled();
+    expect(page.record()).toBeNull();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('no physical confirmation');
+    expect(fixture.nativeElement.textContent).not.toContain('Confirm physical arrival');
+  });
+  it('invalidates a selected/reviewed identity when refreshing canonical choices', async () => {
+    const { page } = await setup('identity');
+    page.chooseOffice('office-a');
+    await waitIdle(page);
+    page.chooseFamily('family-a');
+    await waitIdle(page);
+    page.reviewed.set(true);
+    page.loadIdentities();
+    await waitIdle(page);
+    expect(page.identity()).toBeNull();
+    expect(page.reviewed()).toBe(false);
+  });
+  it('stops repeated private result pages without appending duplicate records', async () => {
+    const { page, api } = await setup();
+    page.assistance.set([assistance()]);
+    page.assistanceNext.set('page-2');
+    api.assistance.mockResolvedValue({ items: [assistance()], next_cursor: 'page-2' });
+    page.loadAssistance();
+    await waitIdle(page);
+    expect(page.error()).toContain('cursor repeated');
+    expect(page.assistance()).toHaveLength(1);
+  });
 });
 
-describe('AC 1.3 office assignment hint on the family registry',()=>{
- async function render(offices:number|null,extra:number|null,items:EvacBundle[]=[]){
-  sessionStorage.setItem(API_SESSION_KEY,JSON.stringify({token:'synthetic-unit-session',sessionId:'session-a'}));
-  const current=signal(person()),signedIn=signal<Person|null>(person()),viewingAs=signal(false),hint=officeHint({offices,extra});
-  const api={context:vi.fn().mockResolvedValue({office_ids:[],receiving_centre_ids:[],admission:'unavailable',relief:'unavailable',server_time:'now'}),list:vi.fn().mockResolvedValue({items,next_cursor:null})};
-  TestBed.configureTestingModule({imports:[LiveEvacuees],providers:[provideRouter([]),{provide:ActivatedRoute,useValue:{paramMap:new BehaviorSubject(new Map()),snapshot:{data:{view:'registry'},paramMap:new Map()}}},{provide:AccessService,useValue:{current,signedIn,viewingAs,mode:'api',scopeFilter:signal('ALL')}},{provide:EvacuationApi,useValue:api},{provide:SakunaAnalyticsApi,useValue:{centres:vi.fn().mockReturnValue(new Promise(()=>{}))}},hint.provider]});
-  const fixture=TestBed.createComponent(LiveEvacuees);
-  const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
-  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'Synthetic canonical family':'No families registered in your area yet'),()=>fixture.detectChanges());
-  if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
-  return {fixture,hint};
- }
- afterEach(()=>{vi.restoreAllMocks();sessionStorage.clear();});
- it('explains an empty registry to staff with Evacuee monitoring but no office',async()=>{
-  const {fixture,hint}=await render(0,null);
-  expect(hint.asked).toEqual(['evacuation']);
-  expect(hintText(fixture)).toContain('Why is this queue empty?');
-  expect(hintText(fixture)).toContain('Evacuee monitoring evacuee registry and receiving inbox shows only records from the offices assigned to you');
- });
- it('stays hidden once an office and a receiving centre are assigned',async()=>{
-  const {fixture}=await render(1,1);
-  expect(hintText(fixture)).toBe('');
- });
- it('is not on a registry that has families',async()=>{
-  const {fixture}=await render(0,null,[family()]);
-  expect(hintText(fixture)).toBe('');
- });
+describe('AC 1.3 office assignment hint on the family registry', () => {
+  async function render(offices: number | null, extra: number | null, items: EvacBundle[] = []) {
+    sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-a' }));
+    const current = signal(person()),
+      signedIn = signal<Person | null>(person()),
+      viewingAs = signal(false),
+      hint = officeHint({ offices, extra });
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        office_ids: [],
+        receiving_centre_ids: [],
+        admission: 'unavailable',
+        relief: 'unavailable',
+        server_time: 'now',
+      }),
+      list: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveEvacuees],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: new BehaviorSubject(new Map()), snapshot: { data: { view: 'registry' }, paramMap: new Map() } },
+        },
+        { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api', scopeFilter: signal('ALL') } },
+        { provide: EvacuationApi, useValue: api },
+        { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockReturnValue(new Promise(() => {})) } },
+        hint.provider,
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveEvacuees);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent!;
+    await until(
+      () =>
+        api.list.mock.calls.length > 0 &&
+        !fixture.componentInstance.busy() &&
+        text().includes(items.length ? 'Synthetic canonical family' : 'No families registered in your area yet'),
+      () => fixture.detectChanges(),
+    );
+    if (!items.length) await settleHint(fixture, hint.asked);
+    else {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    return { fixture, hint };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+  it('explains an empty registry to staff with Evacuee monitoring but no office', async () => {
+    const { fixture, hint } = await render(0, null);
+    expect(hint.asked).toEqual(['evacuation']);
+    expect(hintText(fixture)).toContain('Why is this queue empty?');
+    expect(hintText(fixture)).toContain(
+      'Evacuee monitoring evacuee registry and receiving inbox shows only records from the offices assigned to you',
+    );
+  });
+  it('stays hidden once an office and a receiving centre are assigned', async () => {
+    const { fixture } = await render(1, 1);
+    expect(hintText(fixture)).toBe('');
+  });
+  it('is not on a registry that has families', async () => {
+    const { fixture } = await render(0, null, [family()]);
+    expect(hintText(fixture)).toBe('');
+  });
 });

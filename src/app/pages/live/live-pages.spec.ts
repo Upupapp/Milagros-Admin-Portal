@@ -18,7 +18,9 @@ describe('residents from the server (API mode, A2)', () => {
   let db: ReturnType<typeof fakeResidents>;
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -29,7 +31,9 @@ describe('residents from the server (API mode, A2)', () => {
     const text = () => body.textContent!.replace(/\s+/g, ' ');
     const buttons = () => Array.from(body.querySelectorAll<HTMLElement>('main button, main a.btn')).map((b) => b.textContent!.trim());
     const click = (label: string | RegExp) => {
-      const b = Array.from(body.querySelectorAll<HTMLElement>('button, a.btn')).find((x) => (typeof label === 'string' ? x.textContent!.trim() === label : label.test(x.textContent!.trim())));
+      const b = Array.from(body.querySelectorAll<HTMLElement>('button, a.btn')).find((x) =>
+        typeof label === 'string' ? x.textContent!.trim() === label : label.test(x.textContent!.trim()),
+      );
       if (!b) throw new Error('No button ' + label + ' in: ' + buttons().join(' | '));
       b.click();
       harness.detectChanges();
@@ -150,14 +154,19 @@ describe('residents from the server (API mode, A2)', () => {
     const approve = Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Approve')!;
     for (const box of Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input[type=checkbox]'))) box.click();
     expect(approve.disabled).toBe(true);
-    const disabledSteps = Array.from(body.querySelectorAll<HTMLFieldSetElement>('fieldset')).filter((f) => f.disabled).map((f) => f.querySelector('legend')!.textContent!.trim());
+    const disabledSteps = Array.from(body.querySelectorAll<HTMLFieldSetElement>('fieldset'))
+      .filter((f) => f.disabled)
+      .map((f) => f.querySelector('legend')!.textContent!.trim());
     expect(disabledSteps).toEqual(['Valid ID', 'Face check']);
     click('Reject…');
     expect(body.querySelector('[aria-label="Reject this verification"]')).not.toBeNull();
   });
 
   it('approves only with every check ticked, and the decision stays after a reload', async () => {
-    Object.assign(db.queue.find((q) => q.id === NICANOR_VER)!, { id_scan_file_id: 'f-id', selfie_file_id: 'f-selfie' });
+    Object.assign(
+      db.queue.find((q) => q.id === NICANOR_VER)!,
+      { id_scan_file_id: 'f-id', selfie_file_id: 'f-selfie' },
+    );
     const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + NICANOR_VER);
     await settle(() => text().includes('Approve'));
     const approve = () => Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Approve')!;
@@ -168,7 +177,10 @@ describe('residents from the server (API mode, A2)', () => {
     click('Approve');
     await settle(() => db.queue.find((q) => q.id === NICANOR_VER)!.status === 'Approved');
     const post = calls('/staff/verification/' + NICANOR_VER + '/decision')[0];
-    expect(post.body).toEqual({ decision: 'approve', checks: { details: true, id_photo: true, id_matches: true, face: true, residency: true, no_duplicate: true } });
+    expect(post.body).toEqual({
+      decision: 'approve',
+      checks: { details: true, id_photo: true, id_matches: true, face: true, residency: true, no_duplicate: true },
+    });
     await harness.navigateByUrl('/residents/verification-queue');
     await harness.navigateByUrl('/residents/verification/' + NICANOR_VER);
     await settle(() => text().includes('Approved'));
@@ -181,7 +193,9 @@ describe('residents from the server (API mode, A2)', () => {
     click('Reject…');
     // The checks are set aside while rejecting, and the final button is the danger style.
     expect(body.querySelectorAll('label.tick input[type=checkbox]')).toHaveLength(0);
-    expect(Array.from(body.querySelectorAll('button')).find((b) => /^Reject and tell/.test(b.textContent!.trim()))!.classList).toContain('danger');
+    expect(Array.from(body.querySelectorAll('button')).find((b) => /^Reject and tell/.test(b.textContent!.trim()))!.classList).toContain(
+      'danger',
+    );
     const select = body.querySelector<HTMLSelectElement>('[aria-label="Reject this verification"] select')!;
     select.value = 'Valid ID photo is unclear or cropped.';
     select.dispatchEvent(new Event('change'));
@@ -231,10 +245,16 @@ describe('residents from the server (API mode, A2)', () => {
     expect(document.activeElement!.textContent!.trim()).toBe('Cancel');
     click('Confirm same');
     await settle(() => db.duplicates[0].status === 'settled');
-    expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/resolve')[0].body).toEqual({ decision: 'same', merge_requests: false, expected_version: 1 });
+    expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/resolve')[0].body).toEqual({
+      decision: 'same',
+      merge_requests: false,
+      expected_version: 1,
+    });
     await settle(() => !text().includes('Saving…'));
     const filter = body.querySelector<HTMLSelectElement>('app-live-duplicates select')!;
-    filter.value = 'settled'; filter.dispatchEvent(new Event('change')); harness.detectChanges();
+    filter.value = 'settled';
+    filter.dispatchEvent(new Event('change'));
+    harness.detectChanges();
     await settle(() => text().includes('Review DUP-0001'));
     click('Review DUP-0001');
     await settle(() => text().includes('Reopen this pair'));
@@ -297,7 +317,8 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('pages duplicate pairs with the server cursor and sends the search and barangay filter', async () => {
     const base = db.duplicates[0];
-    for (let i = 2; i <= 12; i++) db.duplicates.push({ ...structuredClone(base), id: 'pair-' + i, ref: 'DUP-' + String(i).padStart(4, '0') });
+    for (let i = 2; i <= 12; i++)
+      db.duplicates.push({ ...structuredClone(base), id: 'pair-' + i, ref: 'DUP-' + String(i).padStart(4, '0') });
     const { access, settle, text, click } = await open('sa', '/residents/duplicate-accounts');
     await settle(() => text().includes('Page 1 of 2'));
     expect(query('/staff/duplicates').get('limit')).toBe('10');
@@ -347,7 +368,11 @@ describe('residents from the server (API mode, A2)', () => {
     click('Ask the resident');
     await settle(() => text().includes('Asked the resident for more information.'));
     const post = calls('/staff/verification/' + NICANOR_VER + '/decision')[0];
-    expect(post.body).toMatchObject({ decision: 'request_info', reason: 'ID photo is blurry', message: 'Please upload a clearer photo of your ID.' });
+    expect(post.body).toMatchObject({
+      decision: 'request_info',
+      reason: 'ID photo is blurry',
+      message: 'Please upload a clearer photo of your ID.',
+    });
     await settle(() => text().includes('Info requested'));
     expect(body.querySelector('.pill')!.textContent).toContain('Info requested');
     await harness.navigateByUrl('/residents/verification-queue');
@@ -359,9 +384,13 @@ describe('residents from the server (API mode, A2)', () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
     await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
     const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
-    Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Edit')!.click();
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Edit')!
+      .click();
     harness.detectChanges();
-    const occ = Array.from(body.querySelectorAll<HTMLLabelElement>('form.mform label')).find((l) => l.textContent!.startsWith('Occupation'))!.querySelector('input')!;
+    const occ = Array.from(body.querySelectorAll<HTMLLabelElement>('form.mform label'))
+      .find((l) => l.textContent!.startsWith('Occupation'))!
+      .querySelector('input')!;
     occ.value = 'Fisherman';
     occ.dispatchEvent(new Event('input'));
     harness.detectChanges();
@@ -372,10 +401,14 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Fisherman'));
     click('Add a member');
     const form = body.querySelector('form.mform')!;
-    const name = Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith('Full name'))!.querySelector('input')!;
+    const name = Array.from(form.querySelectorAll('label'))
+      .find((l) => l.textContent!.startsWith('Full name'))!
+      .querySelector('input')!;
     name.value = 'Lito Quiambao';
     name.dispatchEvent(new Event('input'));
-    const rel = Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith('Relationship'))!.querySelector('select')!;
+    const rel = Array.from(form.querySelectorAll('label'))
+      .find((l) => l.textContent!.startsWith('Relationship'))!
+      .querySelector('select')!;
     rel.value = 'Sibling';
     rel.dispatchEvent(new Event('change'));
     harness.detectChanges();
@@ -388,7 +421,12 @@ describe('residents from the server (API mode, A2)', () => {
     click('Add the member');
     await settle(() => text().includes('Member added.') && text().includes('Lito Quiambao'));
     const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
-    expect(post.body).toEqual({ relationship_to_head: 'Sibling', full_name: 'Lito Quiambao', registration_channel: 'walk_in', expected_version: 2 });
+    expect(post.body).toEqual({
+      relationship_to_head: 'Sibling',
+      full_name: 'Lito Quiambao',
+      registration_channel: 'walk_in',
+      expected_version: 2,
+    });
   });
 
   it('says clearly when someone else changed the member first, and reloads the household', async () => {
@@ -397,7 +435,9 @@ describe('residents from the server (API mode, A2)', () => {
     db.household.families[0].members[0].version = 5; // someone else saved it meanwhile
     db.household.families[0].members[0].occupation = 'Carpenter';
     const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
-    Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Remove')!.click();
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Remove')!
+      .click();
     harness.detectChanges();
     const confirmBtn = body.querySelector<HTMLButtonElement>('[role=alertdialog] button:last-child')!;
     expect(confirmBtn.textContent!.trim()).toBe('Remove from the household');
@@ -409,7 +449,9 @@ describe('residents from the server (API mode, A2)', () => {
     expect(note.classList.contains('warn')).toBe(true);
     expect(note.classList.contains('bad')).toBe(false);
     const anselmo = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
-    expect(Array.from(anselmo.querySelectorAll('td')).find((td) => td.textContent!.includes('Carpenter'))!.textContent).toContain('Updated');
+    expect(Array.from(anselmo.querySelectorAll('td')).find((td) => td.textContent!.includes('Carpenter'))!.textContent).toContain(
+      'Updated',
+    );
     expect(anselmo.querySelectorAll('.upd').length).toBe(1);
     expect(db.household.families[0].members.some((m) => m.full_name === 'Anselmo Quiambao')).toBe(true);
   });
@@ -423,9 +465,14 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   // Sakuna step 5 (Kim, 19 Nov 2026): Farmer and Fisherfolk sectors, with optional RSBSA and FishR numbers.
-  const field = (body: HTMLElement, label: string) => Array.from(body.querySelectorAll<HTMLLabelElement>('label')).find((l) => l.textContent!.trim().startsWith(label))?.querySelector('input') ?? null;
+  const field = (body: HTMLElement, label: string) =>
+    Array.from(body.querySelectorAll<HTMLLabelElement>('label'))
+      .find((l) => l.textContent!.trim().startsWith(label))
+      ?.querySelector('input') ?? null;
   const tick = (body: HTMLElement, label: string) => {
-    const box = Array.from(body.querySelectorAll<HTMLLabelElement>('label.tick')).find((l) => l.textContent!.trim() === label)!.querySelector('input')!;
+    const box = Array.from(body.querySelectorAll<HTMLLabelElement>('label.tick'))
+      .find((l) => l.textContent!.trim() === label)!
+      .querySelector('input')!;
     box.click();
   };
   const type = (input: HTMLInputElement, value: string) => {
@@ -451,7 +498,10 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Saved. Changed: sectors, RSBSA number.'));
     const patch = calls('/staff/residents/' + NICANOR).find((c) => c.method === 'PATCH')!;
     expect(patch.body).toEqual({ classes: ['Farmer'], rsbsa_no: '05-41-12-001', expected_version: 1 });
-    const fact = (dt: string) => Array.from(body.querySelectorAll('dl.facts dt')).find((x) => x.textContent!.trim() === dt)?.nextElementSibling?.textContent!.trim();
+    const fact = (dt: string) =>
+      Array.from(body.querySelectorAll('dl.facts dt'))
+        .find((x) => x.textContent!.trim() === dt)
+        ?.nextElementSibling?.textContent!.trim();
     await settle(() => fact('RSBSA number') === '05-41-12-001');
     expect(fact('Sectors')).toBe('Farmer');
     expect(fact('FishR number')).toBeUndefined();
@@ -466,15 +516,25 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     expect(field(body, 'RSBSA number')).toBeNull();
     click('Save corrections');
-    await settle(() => text().includes('Saved. Changed: sectors, RSBSA number.') && calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH').length === 2);
-    expect(calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH')[1].body).toEqual({ classes: ['Fisherfolk'], rsbsa_no: null, expected_version: 2 });
+    await settle(
+      () =>
+        text().includes('Saved. Changed: sectors, RSBSA number.') &&
+        calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH').length === 2,
+    );
+    expect(calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH')[1].body).toEqual({
+      classes: ['Fisherfolk'],
+      rsbsa_no: null,
+      expected_version: 2,
+    });
   });
 
   it('adds and edits a household member with the Farmer and Fisherfolk sectors and their numbers', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
     await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
     const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
-    Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Edit')!.click();
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Edit')!
+      .click();
     harness.detectChanges();
     const form = () => body.querySelector<HTMLElement>('form.mform')!;
     expect(Array.from(form().querySelectorAll('label.tick')).map((l) => l.textContent!.trim())).toContain('Fisherfolk');
@@ -491,14 +551,23 @@ describe('residents from the server (API mode, A2)', () => {
 
     // Editing again shows the saved sector and number; nothing changed sends only the version.
     const again = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
-    Array.from(again.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Edit')!.click();
+    Array.from(again.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Edit')!
+      .click();
     harness.detectChanges();
     expect(field(form(), 'FishR number')!.value).toBe('FR-0001');
 
     click('Cancel');
     click('Add a member');
-    type(Array.from(form().querySelectorAll('label')).find((l) => l.textContent!.startsWith('Full name'))!.querySelector('input')!, 'Lito Quiambao');
-    const rel = Array.from(form().querySelectorAll('label')).find((l) => l.textContent!.startsWith('Relationship'))!.querySelector('select')!;
+    type(
+      Array.from(form().querySelectorAll('label'))
+        .find((l) => l.textContent!.startsWith('Full name'))!
+        .querySelector('input')!,
+      'Lito Quiambao',
+    );
+    const rel = Array.from(form().querySelectorAll('label'))
+      .find((l) => l.textContent!.startsWith('Relationship'))!
+      .querySelector('select')!;
     rel.value = 'Sibling';
     rel.dispatchEvent(new Event('change'));
     form().querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
@@ -509,6 +578,12 @@ describe('residents from the server (API mode, A2)', () => {
     click('Add the member');
     await settle(() => text().includes('Member added.'));
     const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
-    expect(post.body).toEqual({ relationship_to_head: 'Sibling', full_name: 'Lito Quiambao', registration_channel: 'walk_in', is_farmer: true, expected_version: 2 });
+    expect(post.body).toEqual({
+      relationship_to_head: 'Sibling',
+      full_name: 'Lito Quiambao',
+      registration_channel: 'walk_in',
+      is_farmer: true,
+      expected_version: 2,
+    });
   });
 });

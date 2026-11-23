@@ -13,19 +13,47 @@ import { waitDays } from '../../core/service-analytics-api';
 import { peso } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 
-export interface DashboardCard { tab: string; key: string; label: string; value: number; oldest_waiting_days?: number | null }
-export interface DashboardSnapshot extends DashboardExtras { generated_at: string; figures: 'live'; note: string; scope: string[] | null; cards: DashboardCard[]; test_data?: boolean; test_data_reasons?: string[] }
+export interface DashboardCard {
+  tab: string;
+  key: string;
+  label: string;
+  value: number;
+  oldest_waiting_days?: number | null;
+}
+export interface DashboardSnapshot extends DashboardExtras {
+  generated_at: string;
+  figures: 'live';
+  note: string;
+  scope: string[] | null;
+  cards: DashboardCard[];
+  test_data?: boolean;
+  test_data_reasons?: string[];
+}
 export function validDashboard(value: unknown): value is DashboardSnapshot {
   if (!value || typeof value !== 'object') return false;
   const v = value as DashboardSnapshot;
-  return v.figures === 'live' && typeof v.generated_at === 'string' && Number.isFinite(Date.parse(v.generated_at))
-    && typeof v.note === 'string' && (v.scope === null || Array.isArray(v.scope) && v.scope.every(s => typeof s === 'string'))
-    && Array.isArray(v.cards) && v.cards.every(c => c && typeof c.tab === 'string' && typeof c.key === 'string'
-      && typeof c.label === 'string' && typeof c.value === 'number' && Number.isFinite(c.value));
+  return (
+    v.figures === 'live' &&
+    typeof v.generated_at === 'string' &&
+    Number.isFinite(Date.parse(v.generated_at)) &&
+    typeof v.note === 'string' &&
+    (v.scope === null || (Array.isArray(v.scope) && v.scope.every((s) => typeof s === 'string'))) &&
+    Array.isArray(v.cards) &&
+    v.cards.every(
+      (c) =>
+        c &&
+        typeof c.tab === 'string' &&
+        typeof c.key === 'string' &&
+        typeof c.label === 'string' &&
+        typeof c.value === 'number' &&
+        Number.isFinite(c.value),
+    )
+  );
 }
 
 @Component({
-  selector: 'app-live-dashboard', imports: [PageFrame, RouterLink, NgTemplateOutlet, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon],
+  selector: 'app-live-dashboard',
+  imports: [PageFrame, RouterLink, NgTemplateOutlet, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="" />
@@ -97,7 +125,9 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     }
     @if (canQueue() && (!allowed() || denied())) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
-  styles: [`:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:calc(var(--s-1) + var(--s-0));padding:calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);min-width:0}.kpi .lab{display:flex;align-items:center;gap:calc(var(--s-2) + var(--s-0));min-height:calc(var(--s-7) + var(--s-0));font-size:var(--fs-sm);color:var(--muted);line-height:1.3}.kpi .val{font-size:var(--fs-3xl);font-weight:600;letter-spacing:-.7px;line-height:1.1;font-variant-numeric:tabular-nums}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.kpi .go{margin-top:auto;padding-top:var(--s-2);border-top:1px solid var(--slate-50);min-height:calc(var(--s-2) + 2.6em);font-size:var(--fs-sm);line-height:1.3}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks .span-two{grid-column:span 4}.blocks .span-one{grid-column:span 2}.blocks .span-full{grid-column:1/-1}}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`],
+  styles: [
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:calc(var(--s-1) + var(--s-0));padding:calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);min-width:0}.kpi .lab{display:flex;align-items:center;gap:calc(var(--s-2) + var(--s-0));min-height:calc(var(--s-7) + var(--s-0));font-size:var(--fs-sm);color:var(--muted);line-height:1.3}.kpi .val{font-size:var(--fs-3xl);font-weight:600;letter-spacing:-.7px;line-height:1.1;font-variant-numeric:tabular-nums}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.kpi .go{margin-top:auto;padding-top:var(--s-2);border-top:1px solid var(--slate-50);min-height:calc(var(--s-2) + 2.6em);font-size:var(--fs-sm);line-height:1.3}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks .span-two{grid-column:span 4}.blocks .span-one{grid-column:span 2}.blocks .span-full{grid-column:1/-1}}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`,
+  ],
 })
 export class LiveDashboard {
   private readonly api = inject(ApiClient);
@@ -111,11 +141,17 @@ export class LiveDashboard {
   readonly snapshot = signal<DashboardSnapshot | null>(null);
   readonly scopeLabel = computed(() => {
     const scope = this.snapshot()?.scope;
-    return scope === null ? 'Dashboard access scope: whole LGU' : scope?.length ? 'Dashboard access scope: ' + scope.join(', ') : 'Dashboard access scope: no barangays assigned';
+    return scope === null
+      ? 'Dashboard access scope: whole LGU'
+      : scope?.length
+        ? 'Dashboard access scope: ' + scope.join(', ')
+        : 'Dashboard access scope: no barangays assigned';
   });
   readonly snapshotTime = computed(() => {
     const value = this.snapshot()?.generated_at;
-    return value ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(value)) : '';
+    return value
+      ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(value))
+      : '';
   });
   readonly groups = computed(() => {
     const groups = new Map<string, { key: string; label: string; cards: DashboardCard[] }>();
@@ -137,7 +173,7 @@ export class LiveDashboard {
     return before === undefined ? 0 : Math.max(0, card.value - before);
   };
   readonly freshText = computed(() => {
-    const n = (this.snapshot()?.cards ?? []).filter(c => this.rise(c) > 0).length;
+    const n = (this.snapshot()?.cards ?? []).filter((c) => this.rise(c) > 0).length;
     return n ? (n === 1 ? '1 total went up since you looked' : n + ' totals went up since you looked') : '';
   });
   private epoch = 0;
@@ -146,95 +182,219 @@ export class LiveDashboard {
   private readonly refresher = new AutoRefresh(() => this.poll());
   constructor() {
     effect(() => {
-      this.access.current(); this.access.signedIn(); const allowed = this.allowed();
-      untracked(() => { this.clear(); if (allowed) void this.refresh(); });
+      this.access.current();
+      this.access.signedIn();
+      const allowed = this.allowed();
+      untracked(() => {
+        this.clear();
+        if (allowed) void this.refresh();
+      });
     });
     // Coming back to the window re-reads quietly; it no longer blanks the page first.
     const focus = () => this.refresher.nudge();
     window.addEventListener('focus', focus);
     this.refresher.start();
-    inject(DestroyRef).onDestroy(() => { this.refresher.stop(); this.clear(); window.removeEventListener('focus', focus); });
+    inject(DestroyRef).onDestroy(() => {
+      this.refresher.stop();
+      this.clear();
+      window.removeEventListener('focus', focus);
+    });
   }
-  markSeen() { this.seenValues.set(valuesOf(this.snapshot())); }
+  markSeen() {
+    this.seenValues.set(valuesOf(this.snapshot()));
+  }
   /** UX-03: the older-app cards say so, so "Active incidents" above never meets a different "Open incident reports". */
   cardLabel(card: DashboardCard): string {
-    const own: Record<string, string> = { 'sakuna:new_incidents': 'New reports (older app)', 'sakuna:open_incidents': 'Open reports (older app)', 'payments:paid_today_centavos': 'Collected today' };
+    const own: Record<string, string> = {
+      'sakuna:new_incidents': 'New reports (older app)',
+      'sakuna:open_incidents': 'Open reports (older app)',
+      'payments:paid_today_centavos': 'Collected today',
+    };
     return own[card.tab + ':' + card.key] ?? card.label;
   }
   /** UX-11: money in pesos, never centavos. */
-  cardValue(card: DashboardCard): string { return card.key.endsWith('_centavos') ? peso(card.value) : this.number(card.value); }
+  cardValue(card: DashboardCard): string {
+    return card.key.endsWith('_centavos') ? peso(card.value) : this.number(card.value);
+  }
   /** DB-42 quick actions, each only with its grant. */
   readonly quick = computed(() => {
     const me = this.access.current();
     return [
-      canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write') ? { label: 'Post Balita', path: '/balita/balita-posts', icon: 'news' } : null,
-      canOpenSub(me, 'notifications', 'broadcasts') && can(me, 'notifications', 'Broadcasts', 'Send') ? { label: 'Send a broadcast', path: '/notifications/broadcasts', icon: 'send' } : null,
-      canOpenSub(me, 'sakuna', 'advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'Edit advisory') ? { label: 'Send advisory', path: '/sakuna/advisories-and-alerts', icon: 'alert' } : null,
-      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Admin users', 'Grant') ? { label: 'Add admin user', path: '/access/admin-users/create', icon: 'users' } : null,
+      canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write')
+        ? { label: 'Post Balita', path: '/balita/balita-posts', icon: 'news' }
+        : null,
+      canOpenSub(me, 'notifications', 'broadcasts') && can(me, 'notifications', 'Broadcasts', 'Send')
+        ? { label: 'Send a broadcast', path: '/notifications/broadcasts', icon: 'send' }
+        : null,
+      canOpenSub(me, 'sakuna', 'advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'Edit advisory')
+        ? { label: 'Send advisory', path: '/sakuna/advisories-and-alerts', icon: 'alert' }
+        : null,
+      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Admin users', 'Grant')
+        ? { label: 'Add admin user', path: '/access/admin-users/create', icon: 'users' }
+        : null,
     ].filter((q): q is { label: string; path: string; icon: string } => !!q);
   });
-  private card(tab: string, key: string) { return this.snapshot()?.cards.find((c) => c.tab === tab && c.key === key) ?? null; }
-  private link(tab: string, sub: string) { return canOpenSub(this.access.current(), tab, sub) ? '/' + tab + '/' + sub : null; }
+  private card(tab: string, key: string) {
+    return this.snapshot()?.cards.find((c) => c.tab === tab && c.key === key) ?? null;
+  }
+  private link(tab: string, sub: string) {
+    return canOpenSub(this.access.current(), tab, sub) ? '/' + tab + '/' + sub : null;
+  }
   /** The Merged board's key figures, built only from cards the server sent (a missing card is no tile, never 0). */
   readonly kpis = computed(() => {
     const c = (t: string, k: string) => this.card(t, k);
-    const oldest = (x: DashboardCard | null) => (x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined ? '' : 'Oldest waiting ' + waitDays(x.oldest_waiting_days));
+    const oldest = (x: DashboardCard | null) =>
+      x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined ? '' : 'Oldest waiting ' + waitDays(x.oldest_waiting_days);
     // Kim's Merged board: each figure's tinted icon tile (decorative; the label carries the meaning).
-    const LOOK: Record<string, [string, string]> = { 'Registered residents': ['users', 'tone-brand-soft'], 'Waiting for verification': ['check', 'tone-gold'], 'Open requests': ['doc', 'tone-brand-soft'],
-      'Open applications': ['heart', 'tone-brand-soft'], 'Mark to Release': ['box', 'tone-green'], 'Active incidents': ['alert', 'tone-rose'] };
-    const tile = (label: string, cards: (DashboardCard | null)[], sub: (cs: DashboardCard[]) => string, link: string | null, open: string) => {
-      const cs = cards.filter((x): x is DashboardCard => !!x);
-      return cs.length ? { label, icon: LOOK[label]?.[0] ?? 'dash', tone: LOOK[label]?.[1] ?? 'tone-brand-soft', value: cs.reduce((n, x) => n + x.value, 0), rise: cs.reduce((n, x) => n + this.rise(x), 0), sub: sub(cs), link, open } : null;
+    const LOOK: Record<string, [string, string]> = {
+      'Registered residents': ['users', 'tone-brand-soft'],
+      'Waiting for verification': ['check', 'tone-gold'],
+      'Open requests': ['doc', 'tone-brand-soft'],
+      'Open applications': ['heart', 'tone-brand-soft'],
+      'Mark to Release': ['box', 'tone-green'],
+      'Active incidents': ['alert', 'tone-rose'],
     };
-    const dm = c('dokyu', 'mark_to_release'), tm = c('tulong', 'mark_to_release'), cmd = c('sakuna', 'command_active'), leg = c('sakuna', 'open_incidents');
+    const tile = (
+      label: string,
+      cards: (DashboardCard | null)[],
+      sub: (cs: DashboardCard[]) => string,
+      link: string | null,
+      open: string,
+    ) => {
+      const cs = cards.filter((x): x is DashboardCard => !!x);
+      return cs.length
+        ? {
+            label,
+            icon: LOOK[label]?.[0] ?? 'dash',
+            tone: LOOK[label]?.[1] ?? 'tone-brand-soft',
+            value: cs.reduce((n, x) => n + x.value, 0),
+            rise: cs.reduce((n, x) => n + this.rise(x), 0),
+            sub: sub(cs),
+            link,
+            open,
+          }
+        : null;
+    };
+    const dm = c('dokyu', 'mark_to_release'),
+      tm = c('tulong', 'mark_to_release'),
+      cmd = c('sakuna', 'command_active'),
+      leg = c('sakuna', 'open_incidents');
     return [
-      tile('Registered residents', [c('residents', 'registered')], () => '', this.link('residents', 'resident-registry'), 'Open resident registry'),
-      tile('Waiting for verification', [c('residents', 'pending_verification')], (cs) => oldest(cs[0]), this.link('residents', 'verification-queue'), 'Open verification queue'),
-      tile('Open requests', [c('dokyu', 'open')], (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '), this.link('dokyu', 'request-queue'), 'Open request queue'),
-      tile('Open applications', [c('tulong', 'open')], (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '), this.link('tulong', 'applications'), 'Open applications'),
-      tile('Mark to Release', [dm, tm], () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '), dm ? this.link('dokyu', 'release-and-pickup') : this.link('tulong', 'payouts') ?? this.link('tulong', 'applications'), dm ? 'Open Release & pickup' : this.link('tulong', 'payouts') ? 'Open Payouts' : 'Open applications'),
-      tile('Active incidents', [cmd, leg], () => ['Now', cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' from the older app' : ''].filter(Boolean).join(' · '), this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'), 'Open incident reports'),
+      tile(
+        'Registered residents',
+        [c('residents', 'registered')],
+        () => '',
+        this.link('residents', 'resident-registry'),
+        'Open resident registry',
+      ),
+      tile(
+        'Waiting for verification',
+        [c('residents', 'pending_verification')],
+        (cs) => oldest(cs[0]),
+        this.link('residents', 'verification-queue'),
+        'Open verification queue',
+      ),
+      tile(
+        'Open requests',
+        [c('dokyu', 'open')],
+        (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '),
+        this.link('dokyu', 'request-queue'),
+        'Open request queue',
+      ),
+      tile(
+        'Open applications',
+        [c('tulong', 'open')],
+        (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '),
+        this.link('tulong', 'applications'),
+        'Open applications',
+      ),
+      tile(
+        'Mark to Release',
+        [dm, tm],
+        () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '),
+        dm ? this.link('dokyu', 'release-and-pickup') : (this.link('tulong', 'payouts') ?? this.link('tulong', 'applications')),
+        dm ? 'Open Release & pickup' : this.link('tulong', 'payouts') ? 'Open Payouts' : 'Open applications',
+      ),
+      tile(
+        'Active incidents',
+        [cmd, leg],
+        () =>
+          ['Now', cmd ? this.number(cmd.value) + ' command' : '', leg ? this.number(leg.value) + ' from the older app' : '']
+            .filter(Boolean)
+            .join(' · '),
+        this.link('sakuna', 'incident-reports') ?? this.link('sakuna', 'command-and-response'),
+        'Open incident reports',
+      ),
     ].filter((k): k is NonNullable<typeof k> => !!k);
   });
-  readonly hasRequests = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue') || canOpenSub(this.access.current(), 'tulong', 'applications'));
+  readonly hasRequests = computed(
+    () => canOpenSub(this.access.current(), 'dokyu', 'request-queue') || canOpenSub(this.access.current(), 'tulong', 'applications'),
+  );
   /** Open work by section (GF-04, M-2): the board's three queues in its colours; a queue the person can't read is left out, never a 0. */
-  readonly openWork = computed(() => ([
-    ['dokyu', 'open', 'Dokyu', 'var(--brand)'], ['residents', 'pending_verification', 'Verification', 'var(--slate)'], ['tulong', 'open', 'Tulong', 'var(--gold-600)'],
-  ] as const).flatMap(([t, k, label, tone]) => { const x = this.card(t, k); return x ? [{ key: t + k, label, value: x.value, tone }] : []; }));
+  readonly openWork = computed(() =>
+    (
+      [
+        ['dokyu', 'open', 'Dokyu', 'var(--brand)'],
+        ['residents', 'pending_verification', 'Verification', 'var(--slate)'],
+        ['tulong', 'open', 'Tulong', 'var(--gold-600)'],
+      ] as const
+    ).flatMap(([t, k, label, tone]) => {
+      const x = this.card(t, k);
+      return x ? [{ key: t + k, label, value: x.value, tone }] : [];
+    }),
+  );
   /** A card with its own page: the Command & response cards open the command queue, for those who can open it. */
   cardLink(card: DashboardCard): { commands: string[]; label: string } | null {
     return card.tab === 'sakuna' && card.key.startsWith('command_') && canOpenSub(this.access.current(), 'sakuna', 'command-and-response')
-      ? { commands: ['/sakuna/command-and-response/queue'], label: 'Open command queue' } : null;
+      ? { commands: ['/sakuna/command-and-response/queue'], label: 'Open command queue' }
+      : null;
   }
   sectionLink(tab: string): { commands: string[]; label: string } | null {
     const sections: Record<string, [string, string]> = {
-      residents: ['resident-registry', 'Open resident registry'], dokyu: ['request-queue', 'Open Dokyu request queue'],
-      tulong: ['applications', 'Open Tulong applications'], sakuna: ['incident-reports', 'Open incident reports'],
-      payments: ['transactions', 'Open payment transactions'], support: ['problem-reports', 'Open problem reports'],
+      residents: ['resident-registry', 'Open resident registry'],
+      dokyu: ['request-queue', 'Open Dokyu request queue'],
+      tulong: ['applications', 'Open Tulong applications'],
+      sakuna: ['incident-reports', 'Open incident reports'],
+      payments: ['transactions', 'Open payment transactions'],
+      support: ['problem-reports', 'Open problem reports'],
     };
     const section = sections[tab];
     return section && canOpenSub(this.access.current(), tab, section[0]) ? { commands: ['/', tab, section[0]], label: section[1] } : null;
   }
   private clear() {
-    this.epoch++; this.abort?.abort(); this.abort = null;
-    this.snapshot.set(null); this.denied.set(false); this.error.set(''); this.loading.set(false);
-    this.stale.set(false); this.checkedAt.set(null);
+    this.epoch++;
+    this.abort?.abort();
+    this.abort = null;
+    this.snapshot.set(null);
+    this.denied.set(false);
+    this.error.set('');
+    this.loading.set(false);
+    this.stale.set(false);
+    this.checkedAt.set(null);
   }
   async refresh() {
-    this.clear(); if (!this.allowed()) return;
-    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn();
-    const abort = this.abort = new AbortController(); this.loading.set(true);
+    this.clear();
+    if (!this.allowed()) return;
+    const epoch = this.epoch,
+      owner = this.access.current(),
+      actor = this.access.signedIn();
+    const abort = (this.abort = new AbortController());
+    this.loading.set(true);
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
       const data = await this.api.get<unknown>('/staff/dashboard', { signal: abort.signal });
       if (!current()) return;
       if (!validDashboard(data)) throw new Error('Invalid dashboard response');
-      this.snapshot.set(data); this.seenValues.set(valuesOf(data)); this.checkedAt.set(new Date().toISOString());
+      this.snapshot.set(data);
+      this.seenValues.set(valuesOf(data));
+      this.checkedAt.set(new Date().toISOString());
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       if (e instanceof ApiError && [401, 403].includes(e.status)) this.denied.set(true);
       else this.error.set(describeError(e));
-    } finally { if (epoch === this.epoch) this.loading.set(false); }
+    } finally {
+      if (epoch === this.epoch) this.loading.set(false);
+    }
   }
   /**
    * One quiet re-read: nothing is cleared first, and a good reply replaces the totals in one go, keeping what the
@@ -243,18 +403,26 @@ export class LiveDashboard {
    */
   async poll(): Promise<boolean> {
     if (!this.allowed() || this.loading() || this.denied() || !this.snapshot()) return true;
-    const epoch = this.epoch, owner = this.access.current(), actor = this.access.signedIn();
-    const abort = this.abort = new AbortController();
+    const epoch = this.epoch,
+      owner = this.access.current(),
+      actor = this.access.signedIn();
+    const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
       const data = await this.api.get<unknown>('/staff/dashboard', { signal: abort.signal });
       if (!current()) return true;
       if (!validDashboard(data)) throw new Error('Invalid dashboard response');
-      this.snapshot.set(data); this.stale.set(false); this.checkedAt.set(new Date().toISOString());
+      this.snapshot.set(data);
+      this.stale.set(false);
+      this.checkedAt.set(new Date().toISOString());
       return true;
     } catch (e) {
       if (!current() || abort.signal.aborted) return true;
-      if (e instanceof ApiError && [401, 403].includes(e.status)) { this.clear(); this.denied.set(true); return true; }
+      if (e instanceof ApiError && [401, 403].includes(e.status)) {
+        this.clear();
+        this.denied.set(true);
+        return true;
+      }
       this.stale.set(true);
       return false;
     }
@@ -263,5 +431,5 @@ export class LiveDashboard {
 
 /** Card values by `tab:key`: the baseline for "since you looked". */
 function valuesOf(data: DashboardSnapshot | null): Record<string, number> {
-  return Object.fromEntries((data?.cards ?? []).map(c => [c.tab + ':' + c.key, c.value]));
+  return Object.fromEntries((data?.cards ?? []).map((c) => [c.tab + ':' + c.key, c.value]));
 }

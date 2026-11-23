@@ -3,7 +3,31 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import {Disaster, DisasterItem, DisasterState, DisastersApi, HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, LEVEL_TONE, Level, PinnedDisasters, STATE_LABEL, STATE_TONE, SitrepSchedule, TIER_LABEL, canGenerateSitrep, canMakeSitrep, canManageDisasters, canReadDisasters, canSetSitrepSchedule, opensReports, untilText} from '../../core/disasters-api';
+import {
+  Disaster,
+  DisasterItem,
+  DisasterState,
+  DisastersApi,
+  HAZARDS,
+  HAZARD_LABEL,
+  Hazard,
+  LEVELS,
+  LEVEL_LABEL,
+  LEVEL_TONE,
+  Level,
+  PinnedDisasters,
+  STATE_LABEL,
+  STATE_TONE,
+  SitrepSchedule,
+  TIER_LABEL,
+  canGenerateSitrep,
+  canMakeSitrep,
+  canManageDisasters,
+  canReadDisasters,
+  canSetSitrepSchedule,
+  opensReports,
+  untilText,
+} from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -15,7 +39,11 @@ import { manilaShort } from '../../core/dates';
 export const BASE = '/sakuna/disasters';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "2026-09-24" → "24 Sep 2026". */
-export const day = (iso: string | null) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`; };
+export const day = (iso: string | null) => {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
+};
 /** Who sees a disaster's imported evacuee lists (the server also wants View there, for the whole municipality). */
 const EVACUEE_LIST_SUBS = ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'];
 /** A disaster's tabs: its Overview and Centre teams, then today's pages the person can open (Sakuna steps 2 and 4). Incidents opens the reports linked to it (step 6). */
@@ -27,12 +55,19 @@ export function disasterViews(id: string, opens: (slug: string) => boolean, inci
   if (opens('evacuee-monitoring')) v.push({ label: 'Evacuation', link: '/sakuna/evacuee-monitoring' });
   if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
   if (opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
-  if (opens('incident-reports') || opens('command-and-response')) v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: incidents, ...(id ? { query: { event: id } } : {}) });
+  if (opens('incident-reports') || opens('command-and-response'))
+    v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: incidents, ...(id ? { query: { event: id } } : {}) });
   if (opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
   return v;
 }
 /** The start form's fields, for a VALIDATION_FAILED that names one. */
-const FORM_LABELS = { '/name': 'Name', '/hazard': 'Kind', '/level': 'Signal level', '/state': 'State', '/started_on': 'Started on' } as const;
+const FORM_LABELS = {
+  '/name': 'Name',
+  '/hazard': 'Kind',
+  '/level': 'Signal level',
+  '/state': 'State',
+  '/started_on': 'Started on',
+} as const;
 export const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-PH'));
 const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
 
@@ -198,7 +233,9 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
       }
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--s-3); }
     .dcard { display: flex; flex-direction: column; gap: var(--s-2); }
     .dcard .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
@@ -264,7 +301,14 @@ export class Disasters {
   protected readonly saving = signal(false);
   protected readonly formOpen = signal(false);
   protected readonly formError = signal('');
-  protected readonly draft = signal({ client_uuid: '', name: '', hazard: 'typhoon' as Hazard, level: 'none' as Level, state: 'active' as 'active' | 'monitoring', started_on: manilaToday() });
+  protected readonly draft = signal({
+    client_uuid: '',
+    name: '',
+    hazard: 'typhoon' as Hazard,
+    level: 'none' as Level,
+    state: 'active' as 'active' | 'monitoring',
+    started_on: manilaToday(),
+  });
   private epoch = 0;
 
   protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
@@ -276,44 +320,86 @@ export class Disasters {
   protected readonly canMake = computed(() => canMakeSitrep(this.access.current()));
   protected readonly sitrepError = signal('');
   protected async makeSitrep() {
-    const it = this.item(); if (!it || this.saving()) return;
-    this.saving.set(true); this.sitrepError.set('');
-    try { const s = await this.api.createSitrep(it.disaster.id, crypto.randomUUID()); await this.router.navigate([BASE, it.disaster.id, 'sitreps', s.id]); }
-    catch (e) { this.sitrepError.set(describeError(e)); }
-    finally { this.saving.set(false); }
+    const it = this.item();
+    if (!it || this.saving()) return;
+    this.saving.set(true);
+    this.sitrepError.set('');
+    try {
+      const s = await this.api.createSitrep(it.disaster.id, crypto.randomUUID());
+      await this.router.navigate([BASE, it.disaster.id, 'sitreps', s.id]);
+    } catch (e) {
+      this.sitrepError.set(describeError(e));
+    } finally {
+      this.saving.set(false);
+    }
   }
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;
   protected readonly until = (iso: string) => untilText(iso);
   protected readonly short = manilaShort;
-  protected hours(h: number | null) { return h === 1 ? '1 hour' : `${h} hours`; }
+  protected hours(h: number | null) {
+    return h === 1 ? '1 hour' : `${h} hours`;
+  }
   protected readonly schedule = signal<SitrepSchedule | null>(null);
   protected readonly hoursDraft = signal<Record<'highest' | 'middle' | 'monitoring', number>>({ highest: 1, middle: 6, monitoring: 12 });
   protected readonly scheduleError = signal('');
-  protected readonly scheduleChanged = computed(() => { const s = this.schedule(), d = this.hoursDraft(); return !!s && (s.highest_hours !== d.highest || s.middle_hours !== d.middle || s.monitoring_hours !== d.monitoring); });
-  protected readonly scheduleValid = computed(() => Object.values(this.hoursDraft()).every((h) => Number.isInteger(h) && h >= 1 && h <= 48));
-  protected setHours(t: 'highest' | 'middle' | 'monitoring', v: string) { this.hoursDraft.update((d) => ({ ...d, [t]: Number(v) })); }
-  private showSchedule(s: SitrepSchedule) { this.schedule.set(s); this.hoursDraft.set({ highest: s.highest_hours, middle: s.middle_hours, monitoring: s.monitoring_hours }); }
-  protected async saveSchedule() {
-    const s = this.schedule(); if (!s || !this.scheduleValid() || this.saving()) return;
-    this.saving.set(true); this.scheduleError.set('');
-    const d = this.hoursDraft();
-    try { this.showSchedule(await this.api.setSchedule({ expected_version: s.version, highest_hours: d.highest, middle_hours: d.middle, monitoring_hours: d.monitoring })); void this.load(); }
-    catch (e) { this.scheduleError.set(describeError(e)); }
-    finally { this.saving.set(false); }
+  protected readonly scheduleChanged = computed(() => {
+    const s = this.schedule(),
+      d = this.hoursDraft();
+    return !!s && (s.highest_hours !== d.highest || s.middle_hours !== d.middle || s.monitoring_hours !== d.monitoring);
+  });
+  protected readonly scheduleValid = computed(() =>
+    Object.values(this.hoursDraft()).every((h) => Number.isInteger(h) && h >= 1 && h <= 48),
+  );
+  protected setHours(t: 'highest' | 'middle' | 'monitoring', v: string) {
+    this.hoursDraft.update((d) => ({ ...d, [t]: Number(v) }));
   }
-  protected readonly ready = computed(() => { const d = this.draft(); return !!d.name.trim() && !!d.started_on && d.started_on <= this.today; });
+  private showSchedule(s: SitrepSchedule) {
+    this.schedule.set(s);
+    this.hoursDraft.set({ highest: s.highest_hours, middle: s.middle_hours, monitoring: s.monitoring_hours });
+  }
+  protected async saveSchedule() {
+    const s = this.schedule();
+    if (!s || !this.scheduleValid() || this.saving()) return;
+    this.saving.set(true);
+    this.scheduleError.set('');
+    const d = this.hoursDraft();
+    try {
+      this.showSchedule(
+        await this.api.setSchedule({
+          expected_version: s.version,
+          highest_hours: d.highest,
+          middle_hours: d.middle,
+          monitoring_hours: d.monitoring,
+        }),
+      );
+      void this.load();
+    } catch (e) {
+      this.scheduleError.set(describeError(e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+  protected readonly ready = computed(() => {
+    const d = this.draft();
+    return !!d.name.trim() && !!d.started_on && d.started_on <= this.today;
+  });
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
   protected readonly done = computed(() => this.items().filter((i) => i.disaster.state === 'completed'));
-  protected opens(slug: string) { return canOpenSub(this.access.current(), 'sakuna', slug); }
+  protected opens(slug: string) {
+    return canOpenSub(this.access.current(), 'sakuna', slug);
+  }
 
   protected readonly dashDesc = computed(() => {
-    const a = this.current().filter((i) => i.disaster.state === 'active').length, m = this.current().length - a;
+    const a = this.current().filter((i) => i.disaster.state === 'active').length,
+      m = this.current().length - a;
     return a || m ? `${a} active, ${m} monitoring. Open a disaster to see its figures.` : 'No disaster is active now.';
   });
   private total(pick: (i: DisasterItem) => number | null | undefined) {
-    const v = this.current().map(pick).filter((x): x is number => typeof x === 'number');
+    const v = this.current()
+      .map(pick)
+      .filter((x): x is number => typeof x === 'number');
     return v.length ? v.reduce((a, b) => a + b, 0).toLocaleString('en-PH') : '–';
   }
   protected readonly dashFigures = computed<BannerFigure[]>(() => [
@@ -322,26 +408,39 @@ export class Disasters {
     { value: this.total((i) => i.figures.incidents?.open), label: 'open incidents' },
   ]);
   protected readonly desc = computed(() => {
-    const d = this.item()?.disaster; if (!d) return '';
+    const d = this.item()?.disaster;
+    if (!d) return '';
     return `${HAZARD_LABEL[d.hazard]} · ${LEVEL_LABEL[d.level]} · ${STATE_LABEL[d.state]} · started ${day(d.started_on)}${d.ended_on ? ', ended ' + day(d.ended_on) : ''}`;
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const f = this.item()?.figures; if (!f) return [];
+    const f = this.item()?.figures;
+    if (!f) return [];
     return [
       { value: shown(f.damage?.families), label: 'families affected' },
       { value: shown(f.damage?.people), label: 'people affected' },
       { value: f.incidents ? `${f.incidents.open}` : '–', label: 'open incidents' },
       { value: f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : '–', label: 'damage reports validated' },
-      ...(f.evacuees_recorded && f.evacuees_recorded.families > 0 ? [{ value: shown(f.evacuees_recorded.families), label: 'families on imported evacuee lists' }] : []),
+      ...(f.evacuees_recorded && f.evacuees_recorded.families > 0
+        ? [{ value: shown(f.evacuees_recorded.families), label: 'families on imported evacuee lists' }]
+        : []),
     ];
   });
   /** Families and people on the evacuee lists imported for a disaster, when there are any (never live centre counts). */
-  protected onLists(i: DisasterItem) { const ev = i.figures.evacuees_recorded; return ev && (ev.families > 0 || ev.people > 0) ? ev : null; }
+  protected onLists(i: DisasterItem) {
+    const ev = i.figures.evacuees_recorded;
+    return ev && (ev.families > 0 || ev.people > 0) ? ev : null;
+  }
   /** The completed table shows the imported-list column when the person may see those lists. */
   protected readonly listsShown = computed(() => this.done().some((i) => !!i.figures.evacuees_recorded));
-  protected familiesText(n: number) { return shown(n) + (n === 1 ? ' family' : ' families'); }
-  protected peopleText(n: number) { return shown(n) + (n === 1 ? ' person' : ' people'); }
-  protected readonly views = computed<BoardTab[]>(() => disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null));
+  protected familiesText(n: number) {
+    return shown(n) + (n === 1 ? ' family' : ' families');
+  }
+  protected peopleText(n: number) {
+    return shown(n) + (n === 1 ? ' person' : ' people');
+  }
+  protected readonly views = computed<BoardTab[]>(() =>
+    disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null),
+  );
   protected share(v: number | null) {
     const max = Math.max(1, ...(this.item()?.figures.damage?.by_barangay ?? []).map((b) => b.families ?? 0));
     return Math.round(((v ?? 0) / max) * 100);
@@ -352,7 +451,10 @@ export class Disasters {
 
   constructor() {
     const route = inject(ActivatedRoute);
-    route.paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.id.set(p.get('id')); void this.load(); });
+    route.paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => {
+      this.id.set(p.get('id'));
+      void this.load();
+    });
     // `?start=1` (the import's "Start a disaster record") opens the start form on the list.
     const q = route.snapshot.queryParamMap;
     this.then = q.get('then');
@@ -360,18 +462,38 @@ export class Disasters {
   }
 
   async load() {
-    const epoch = ++this.epoch; const id = this.id();
-    if (!canReadDisasters(this.access.current())) { this.error.set('This page needs access to Reports & executive, Damage & needs or Incident reports.'); return; }
-    this.busy.set(true); this.error.set('');
+    const epoch = ++this.epoch;
+    const id = this.id();
+    if (!canReadDisasters(this.access.current())) {
+      this.error.set('This page needs access to Reports & executive, Damage & needs or Incident reports.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
     try {
-      if (id) { const it = await this.api.get(id); if (epoch === this.epoch) this.item.set(it); }
-      else {
+      if (id) {
+        const it = await this.api.get(id);
+        if (epoch === this.epoch) this.item.set(it);
+      } else {
         const me = this.access.current();
-        const [r, sc] = await Promise.all([this.api.list(), opensReports(me) || canSetSitrepSchedule(me) ? this.api.schedule().catch(() => null) : Promise.resolve(null)]);
-        if (epoch === this.epoch) { this.items.set(r.items); this.pinned.set(r.items.map((i) => i.disaster)); if (sc) this.showSchedule(sc); }
+        const [r, sc] = await Promise.all([
+          this.api.list(),
+          opensReports(me) || canSetSitrepSchedule(me) ? this.api.schedule().catch(() => null) : Promise.resolve(null),
+        ]);
+        if (epoch === this.epoch) {
+          this.items.set(r.items);
+          this.pinned.set(r.items.map((i) => i.disaster));
+          if (sc) this.showSchedule(sc);
+        }
       }
-    } catch (e) { if (epoch === this.epoch) { this.error.set(describeError(e)); if (id) this.item.set(null); } }
-    finally { if (epoch === this.epoch) this.busy.set(false); }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        this.error.set(describeError(e));
+        if (id) this.item.set(null);
+      }
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
   }
 
   protected openForm() {
@@ -384,30 +506,53 @@ export class Disasters {
   }
   protected async create() {
     if (!this.ready() || this.saving()) return;
-    this.saving.set(true); this.formError.set('');
+    this.saving.set(true);
+    this.formError.set('');
     const d = this.draft();
     try {
-      const saved = await this.api.create({ client_uuid: d.client_uuid, name: d.name.trim(), hazard: d.hazard, level: d.level, state: d.state, started_on: d.started_on });
+      const saved = await this.api.create({
+        client_uuid: d.client_uuid,
+        name: d.name.trim(),
+        hazard: d.hazard,
+        level: d.level,
+        state: d.state,
+        started_on: d.started_on,
+      });
       this.formOpen.set(false);
       this.draft.set({ client_uuid: '', name: '', hazard: 'typhoon', level: 'none', state: 'active', started_on: manilaToday() });
       void this.pinned.refresh(true);
       // Started from the evacuee list import ("Start a disaster record" there): back to that import, with this disaster chosen.
-      if (this.then === 'evacuees' && this.canImport()) await this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: saved.id } });
+      if (this.then === 'evacuees' && this.canImport())
+        await this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: saved.id } });
       else await this.router.navigate([BASE, saved.id]);
-    } catch (e) { this.formError.set(describeError(e, FORM_LABELS)); }
-    finally { this.saving.set(false); }
+    } catch (e) {
+      this.formError.set(describeError(e, FORM_LABELS));
+    } finally {
+      this.saving.set(false);
+    }
   }
   protected async change(body: { level?: Level; state?: DisasterState }) {
-    const it = this.item(); if (!it || this.saving()) return;
-    this.saving.set(true); this.formError.set('');
+    const it = this.item();
+    if (!it || this.saving()) return;
+    this.saving.set(true);
+    this.formError.set('');
     try {
       const saved: Disaster = await this.api.update(it.disaster.id, { expected_version: it.disaster.version, ...body });
       this.item.set({ ...it, disaster: saved });
       void this.pinned.refresh(true);
       // FE-40: the signal level and state set how often a SitRep is due, so read the disaster again; keeping the old
       // SitRep line showed "Every 6 hours at Signal no. 3" until the page was reloaded.
-      try { const fresh = await this.api.get(saved.id); if (this.item()?.disaster.id === saved.id && fresh.disaster.version >= saved.version) this.item.set(fresh); } catch { /* the saved disaster stays shown */ }
-    } catch (e) { this.formError.set(describeError(e)); void this.load(); }
-    finally { this.saving.set(false); }
+      try {
+        const fresh = await this.api.get(saved.id);
+        if (this.item()?.disaster.id === saved.id && fresh.disaster.version >= saved.version) this.item.set(fresh);
+      } catch {
+        /* the saved disaster stays shown */
+      }
+    } catch (e) {
+      this.formError.set(describeError(e));
+      void this.load();
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

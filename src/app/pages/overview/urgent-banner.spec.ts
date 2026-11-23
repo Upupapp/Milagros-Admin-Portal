@@ -11,20 +11,66 @@ import { DashboardExtras, UrgentBanner, UrgentCandidate, urgentView } from './ur
 
 /** DB-41 and DB-42 (OVERVIEW-SPEC §7.6, Q-47 decided, Q-54): the urgent-task banner and the Merged dashboard. */
 const NOW = Date.parse('2026-11-10T06:00:00.000Z');
-const person = (tabs: Person['tabs'], superAdmin = false): Person => ({ id: 'p', name: 'Synthetic staff', role: 'x', superAdmin, scope: 'lgu', tabs });
-const desk = person({ sakuna: { subs: ['incident-reports', 'command-and-response'], items: {} }, dokyu: { subs: ['request-queue', 'release-and-pickup'], items: {} } });
-const item = (over: Partial<UrgentCandidate>): UrgentCandidate => ({ kind: 'dokyu', id: 'r1', ref: 'SAMPLE-DOK-1', title: 'Barangay Clearance', barangay: 'Tawad', status: 'Approved',
-  since: '2026-11-08T06:00:00.000Z', days_waiting: 2, link: '/dokyu/request-queue?open=SAMPLE-DOK-1', rank: 1, category: 'oldest_open', why: 'x', ...over });
-const sos = item({ kind: 'command_incident', id: 'c1', ref: 'IR-2026-0001', title: 'SOS: Sample report (test only)', status: 'received', since: '2026-11-10T05:18:00.000Z', category: 'safety', link: '/sakuna/command-and-response/incident/c1' });
+const person = (tabs: Person['tabs'], superAdmin = false): Person => ({
+  id: 'p',
+  name: 'Synthetic staff',
+  role: 'x',
+  superAdmin,
+  scope: 'lgu',
+  tabs,
+});
+const desk = person({
+  sakuna: { subs: ['incident-reports', 'command-and-response'], items: {} },
+  dokyu: { subs: ['request-queue', 'release-and-pickup'], items: {} },
+});
+const item = (over: Partial<UrgentCandidate>): UrgentCandidate => ({
+  kind: 'dokyu',
+  id: 'r1',
+  ref: 'SAMPLE-DOK-1',
+  title: 'Barangay Clearance',
+  barangay: 'Tawad',
+  status: 'Approved',
+  since: '2026-11-08T06:00:00.000Z',
+  days_waiting: 2,
+  link: '/dokyu/request-queue?open=SAMPLE-DOK-1',
+  rank: 1,
+  category: 'oldest_open',
+  why: 'x',
+  ...over,
+});
+const sos = item({
+  kind: 'command_incident',
+  id: 'c1',
+  ref: 'IR-2026-0001',
+  title: 'SOS: Sample report (test only)',
+  status: 'received',
+  since: '2026-11-10T05:18:00.000Z',
+  category: 'safety',
+  link: '/sakuna/command-and-response/incident/c1',
+});
 const sources = { safety: 'available', overdue: 'available', pickup: 'available', oldest_open: 'available' } as const;
 const measured = { dokyu: { mark_to_release: 3, oldest_mark_to_release: null, overdue: { count: 2, reason: null, oldest: null } } };
-const notMeasured = { dokyu: { mark_to_release: 3, oldest_mark_to_release: null, overdue: { count: null, reason: 'NO_PUBLISHED_TIME', oldest: null } } };
-const x = (candidates: UrgentCandidate[], over: Partial<DashboardExtras> = {}, state: 'has_tasks' | 'all_clear' | 'partial' | 'no_sources' = candidates.length ? 'has_tasks' : 'all_clear'): DashboardExtras =>
-  ({ incidents: { unvalidated: 4, oldest_unvalidated: null, newest_unvalidated: null }, requests: measured, urgent: { rule: 'r', state, sources: { ...sources }, candidates }, ...over });
+const notMeasured = {
+  dokyu: { mark_to_release: 3, oldest_mark_to_release: null, overdue: { count: null, reason: 'NO_PUBLISHED_TIME', oldest: null } },
+};
+const x = (
+  candidates: UrgentCandidate[],
+  over: Partial<DashboardExtras> = {},
+  state: 'has_tasks' | 'all_clear' | 'partial' | 'no_sources' = candidates.length ? 'has_tasks' : 'all_clear',
+): DashboardExtras => ({
+  incidents: { unvalidated: 4, oldest_unvalidated: null, newest_unvalidated: null },
+  requests: measured,
+  urgent: { rule: 'r', state, sources: { ...sources }, candidates },
+  ...over,
+});
 
 describe('DB-41 urgent-task ranking and words (Q-47)', () => {
   it('safety first: headline, oldest detail, main and second action, up next', () => {
-    const v = urgentView(x([sos, item({ category: 'pickup', id: 'r2', ref: 'SAMPLE-DOK-2' }), item({ id: 'r3', ref: 'SAMPLE-DOK-3' })]), desk, { now: NOW });
+    const v = urgentView(
+      x([sos, item({ category: 'pickup', id: 'r2', ref: 'SAMPLE-DOK-2' }), item({ id: 'r3', ref: 'SAMPLE-DOK-3' })]),
+      desk,
+      { now: NOW },
+    );
     expect(v.state).toBe('task');
     expect(v.tag).toBe('Safety');
     expect(v.headline).toBe('4 incident reports are waiting for validation');
@@ -33,27 +79,58 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     expect(v.second?.commands).toEqual(['/sakuna/command-and-response/incident', 'c1']);
     // UX-12: each Up next item links to its record.
     expect(v.next).toEqual([
-      { text: 'Ready for pickup: Barangay Clearance · SAMPLE-DOK-2 · Tawad', link: { label: 'SAMPLE-DOK-2', commands: ['/requests', 'dokyu', 'r2'], query: undefined } },
-      { text: 'Oldest open: Barangay Clearance · SAMPLE-DOK-3 · Tawad', link: { label: 'SAMPLE-DOK-3', commands: ['/requests', 'dokyu', 'r3'], query: undefined } },
+      {
+        text: 'Ready for pickup: Barangay Clearance · SAMPLE-DOK-2 · Tawad',
+        link: { label: 'SAMPLE-DOK-2', commands: ['/requests', 'dokyu', 'r2'], query: undefined },
+      },
+      {
+        text: 'Oldest open: Barangay Clearance · SAMPLE-DOK-3 · Tawad',
+        link: { label: 'SAMPLE-DOK-3', commands: ['/requests', 'dokyu', 'r3'], query: undefined },
+      },
     ]);
   });
   it('overdue, pickup and oldest each have their headline, detail and action (FE-16: no "Why first" line)', () => {
     expect(urgentView(x([item({ category: 'overdue' })]), desk).headline).toBe('2 requests are past their published processing time');
     // QA2-09: singular "its".
-    expect(urgentView(x([item({ category: 'overdue' })], { requests: { dokyu: { ...measured.dokyu, overdue: { count: 1, reason: null, oldest: null } } } }), desk).headline).toBe('1 request is past its published processing time');
+    expect(
+      urgentView(
+        x([item({ category: 'overdue' })], {
+          requests: { dokyu: { ...measured.dokyu, overdue: { count: 1, reason: null, oldest: null } } },
+        }),
+        desk,
+      ).headline,
+    ).toBe('1 request is past its published processing time');
     const p = urgentView(x([item({ category: 'pickup' })]), desk);
-    expect([p.headline, p.detail, p.main?.label]).toEqual(['3 documents are marked to release', 'Longest waiting 2 days', 'Open Release & pickup']);
+    expect([p.headline, p.detail, p.main?.label]).toEqual([
+      '3 documents are marked to release',
+      'Longest waiting 2 days',
+      'Open Release & pickup',
+    ]);
     // QA2-09 (v0.7): the overdue detail is in working days with the published time.
-    expect(urgentView(x([item({ category: 'overdue', working_days_waiting: 6, target_working_days: 3 })]), desk).detail).toBe('Oldest: SAMPLE-DOK-1 · Barangay Clearance · 6 working days (published: 3 working days)');
+    expect(urgentView(x([item({ category: 'overdue', working_days_waiting: 6, target_working_days: 3 })]), desk).detail).toBe(
+      'Oldest: SAMPLE-DOK-1 · Barangay Clearance · 6 working days (published: 3 working days)',
+    );
     // The safety detail names the report type (incident_type).
-    expect(urgentView(x([{ ...sos, title: 'Sample report (test only)', incident_type: 'sos' }]), desk, { now: NOW }).detail).toBe('Oldest: IR-2026-0001 · SOS · Tawad · 42 min ago');
+    expect(urgentView(x([{ ...sos, title: 'Sample report (test only)', incident_type: 'sos' }]), desk, { now: NOW }).detail).toBe(
+      'Oldest: IR-2026-0001 · SOS · Tawad · 42 min ago',
+    );
     const o = urgentView(x([item({})], { requests: notMeasured }), desk);
     // QA2-10: it is the oldest open request of the queue pages, which the work queue's own order may not put first.
-    expect([o.headline, o.detail, o.main?.label]).toEqual(['The oldest open request', 'Barangay Clearance · SAMPLE-DOK-1 · waiting 2 days', 'Open record']);
+    expect([o.headline, o.detail, o.main?.label]).toEqual([
+      'The oldest open request',
+      'Barangay Clearance · SAMPLE-DOK-1 · waiting 2 days',
+      'Open record',
+    ]);
   });
   it('a Dokyu-only person ranks only what their own sources return: no incident task appears', () => {
     const clerk = person({ dokyu: { subs: ['request-queue'], items: {} } });
-    const v = urgentView(x([item({})], { incidents: null, urgent: { rule: 'r', state: 'has_tasks', sources: { ...sources, safety: 'denied' }, candidates: [item({})] } }), clerk);
+    const v = urgentView(
+      x([item({})], {
+        incidents: null,
+        urgent: { rule: 'r', state: 'has_tasks', sources: { ...sources, safety: 'denied' }, candidates: [item({})] },
+      }),
+      clerk,
+    );
     expect(v.tag).toBe('Oldest open');
     expect(JSON.stringify(v)).not.toMatch(/incident/i);
   });
@@ -61,7 +138,10 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     const v = urgentView(x([]), desk);
     expect(v.state).toBe('all_clear');
     expect(v.clear).toEqual({ body: 'No unvalidated safety reports, overdue work or pickups in your sections.', balita: false });
-    expect(urgentView(x([], { requests: notMeasured }), person({}, true)).clear).toEqual({ body: "No unvalidated safety reports or pickups in your sections; overdue work isn't measured until published processing times are entered.", balita: true });
+    expect(urgentView(x([], { requests: notMeasured }), person({}, true)).clear).toEqual({
+      body: "No unvalidated safety reports or pickups in your sections; overdue work isn't measured until published processing times are entered.",
+      balita: true,
+    });
   });
   it('QA2-08: the all-clear names only the sources the person has (the desk sees safety only)', () => {
     const deskOnly = x([], { requests: {} });
@@ -71,11 +151,15 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
   it('partial is never all clear; no sources leaves the banner out; loading and error have their own words', () => {
     const partial = x([], {}, 'partial');
     partial.urgent!.sources['overdue'] = 'unavailable';
-    expect(urgentView(partial, desk)).toEqual({ state: 'partial', note: 'Some sections could not be read, so this may not be the most urgent task.' });
+    expect(urgentView(partial, desk)).toEqual({
+      state: 'partial',
+      note: 'Some sections could not be read, so this may not be the most urgent task.',
+    });
     const allClearButUnreadable = x([]);
     allClearButUnreadable.urgent!.sources['pickup'] = 'unavailable';
     expect(urgentView(allClearButUnreadable, desk).state).toBe('partial');
-    const withTask = x([sos]); withTask.urgent!.sources['pickup'] = 'unavailable';
+    const withTask = x([sos]);
+    withTask.urgent!.sources['pickup'] = 'unavailable';
     expect(urgentView(withTask, desk).note).toBe('Some sections could not be read, so this may not be the most urgent task.');
     expect(urgentView(x([], {}, 'no_sources'), desk).state).toBe('hidden');
     expect(urgentView(null, desk, { loading: true }).state).toBe('loading');
@@ -92,9 +176,12 @@ describe('DB-41 banner component', () => {
   }
   it('marks the greeting as Masbateño and shows loading in a status region', () => {
     const f = mount(person({}, true));
-    f.componentRef.setInput('loading', true); f.detectChanges();
+    f.componentRef.setInput('loading', true);
+    f.detectChanges();
     expect(f.nativeElement.querySelector('[role="status"]')?.textContent).toBe('Working out the most urgent task…');
-    f.componentRef.setInput('loading', false); f.componentRef.setInput('data', x([])); f.detectChanges();
+    f.componentRef.setInput('loading', false);
+    f.componentRef.setInput('data', x([]));
+    f.detectChanges();
     const h = f.nativeElement.querySelector('[lang="msb"]');
     expect(h?.textContent).toBe('Hamos sa Milagros!');
     expect(f.nativeElement.textContent).toContain('Nothing urgent is waiting');
@@ -103,11 +190,14 @@ describe('DB-41 banner component', () => {
   });
   it('announces only when the top task changes, never on a re-read of the same task', () => {
     const f = mount(desk);
-    f.componentRef.setInput('data', x([sos])); f.detectChanges();
+    f.componentRef.setInput('data', x([sos]));
+    f.detectChanges();
     expect(f.componentInstance.announced()).toBe(''); // opening the page is not a change
-    f.componentRef.setInput('data', x([{ ...sos }])); f.detectChanges();
+    f.componentRef.setInput('data', x([{ ...sos }]));
+    f.detectChanges();
     expect(f.componentInstance.announced()).toBe('');
-    f.componentRef.setInput('data', x([item({ category: 'pickup' })])); f.detectChanges();
+    f.componentRef.setInput('data', x([item({ category: 'pickup' })]));
+    f.detectChanges();
     expect(f.componentInstance.announced()).toBe('Most urgent now: 3 documents are marked to release.');
     expect(f.nativeElement.querySelector('[aria-live="polite"]')?.textContent).toBe('Most urgent now: 3 documents are marked to release.');
   });
@@ -115,11 +205,17 @@ describe('DB-41 banner component', () => {
 
 describe('DB-42 the Merged dashboard', () => {
   const me: Person = person({
-    dashboard: { subs: ['overview', 'my-work-queue'], items: { Overview: ['View'] } }, residents: { subs: ['resident-registry', 'verification-queue'], items: {} },
-    dokyu: { subs: ['request-queue', 'release-and-pickup'], items: {} }, balita: { subs: ['balita-posts'], items: { 'Balita posts': ['View'] } },
+    dashboard: { subs: ['overview', 'my-work-queue'], items: { Overview: ['View'] } },
+    residents: { subs: ['resident-registry', 'verification-queue'], items: {} },
+    dokyu: { subs: ['request-queue', 'release-and-pickup'], items: {} },
+    balita: { subs: ['balita-posts'], items: { 'Balita posts': ['View'] } },
   });
   const snap: DashboardSnapshot = {
-    generated_at: '2026-11-10T06:00:00.000Z', figures: 'live', note: 'n', scope: null, cards: [
+    generated_at: '2026-11-10T06:00:00.000Z',
+    figures: 'live',
+    note: 'n',
+    scope: null,
+    cards: [
       { tab: 'residents', key: 'registered', label: 'Registered residents', value: 10359, oldest_waiting_days: null },
       { tab: 'residents', key: 'pending_verification', label: 'Waiting for verification', value: 256, oldest_waiting_days: 2 },
       { tab: 'dokyu', key: 'open', label: 'Open requests', value: 31, oldest_waiting_days: 6.2 },
@@ -127,19 +223,60 @@ describe('DB-42 the Merged dashboard', () => {
     ],
     ...x([item({ category: 'pickup' })], { requests: { dokyu: { ...measured.dokyu, mark_to_release: 5 } } }),
   };
-  const queue = { total: 34, counts: {}, items: [{ kind: 'dokyu', id: 'r9', ref: 'SAMPLE-DOK-9', title: 'Residency', who: null, barangay: 'Tawad', status: 'Submitted', since: '2026-11-10T05:00:00.000Z', action: 'Review', link: '' }] };
-  const filed = (n: number) => ({ contract: 'service-analytics-v1', kind: 'dokyu', generated_at: snap.generated_at, range: { from: '2026-11-04', to: '2026-11-10' }, not_available: [],
-    queue: { status: 'available', reasons: [], complete: true, checked_at: snap.generated_at, data: { by_status: { Submitted: 4, 'Mark to Release': 5, Released: 9 }, released_in_range: 7, filed_trend: { bucket: 'day', points: [{ start: '2026-11-10', count: n }] } } },
-    pickup: { status: 'available', reasons: [], complete: true, checked_at: snap.generated_at, data: { waiting: 5, oldest: [] } } });
+  const queue = {
+    total: 34,
+    counts: {},
+    items: [
+      {
+        kind: 'dokyu',
+        id: 'r9',
+        ref: 'SAMPLE-DOK-9',
+        title: 'Residency',
+        who: null,
+        barangay: 'Tawad',
+        status: 'Submitted',
+        since: '2026-11-10T05:00:00.000Z',
+        action: 'Review',
+        link: '',
+      },
+    ],
+  };
+  const filed = (n: number) => ({
+    contract: 'service-analytics-v1',
+    kind: 'dokyu',
+    generated_at: snap.generated_at,
+    range: { from: '2026-11-04', to: '2026-11-10' },
+    not_available: [],
+    queue: {
+      status: 'available',
+      reasons: [],
+      complete: true,
+      checked_at: snap.generated_at,
+      data: {
+        by_status: { Submitted: 4, 'Mark to Release': 5, Released: 9 },
+        released_in_range: 7,
+        filed_trend: { bucket: 'day', points: [{ start: '2026-11-10', count: n }] },
+      },
+    },
+    pickup: { status: 'available', reasons: [], complete: true, checked_at: snap.generated_at, data: { waiting: 5, oldest: [] } },
+  });
   async function render() {
     const get = vi.fn((path: string) => Promise.resolve(path === '/staff/dashboard' ? snap : path === '/staff/work-queue' ? queue : null));
-    TestBed.configureTestingModule({ imports: [LiveDashboard], providers: [
-      provideRouter([]), { provide: AccessService, useValue: { current: signal(me), signedIn: signal(me), scopeFilter: signal('ALL') } },
-      { provide: ApiClient, useValue: { get } }, { provide: ServiceAnalyticsApi, useValue: { get: vi.fn().mockResolvedValue(filed(3)) } },
-    ] });
+    TestBed.configureTestingModule({
+      imports: [LiveDashboard],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current: signal(me), signedIn: signal(me), scopeFilter: signal('ALL') } },
+        { provide: ApiClient, useValue: { get } },
+        { provide: ServiceAnalyticsApi, useValue: { get: vi.fn().mockResolvedValue(filed(3)) } },
+      ],
+    });
     const f = TestBed.createComponent(LiveDashboard);
     f.detectChanges();
-    await until(() => !f.nativeElement.querySelector('[aria-busy="true"]') && !!f.componentInstance.snapshot(), () => f.detectChanges());
+    await until(
+      () => !f.nativeElement.querySelector('[aria-busy="true"]') && !!f.componentInstance.snapshot(),
+      () => f.detectChanges(),
+    );
     f.detectChanges();
     return { f, el: f.nativeElement as HTMLElement, text: (f.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ') };
   }

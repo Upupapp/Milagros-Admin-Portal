@@ -1,33 +1,294 @@
-import {TestBed} from '@angular/core/testing';import {signal} from '@angular/core';import {provideRouter} from '@angular/router';
-import {AccessService, Person} from '../../core/access';import {API_CONFIG} from '../../core/api-config';import {ApiError} from '../../core/api-client';
-import {ReliefStockApi, StockLot, InventoryContext} from '../../core/relief-stock-api';import {CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText} from '../../core/stock-correction-api';
-import {StockCorrectionPage} from './stock-correction';import {until} from '../../../testing/until';
-const actor: Person = {id: 'viewer', name: 'Synthetic inventory staff', role: 'Manager', superAdmin: false, scope: ['Matanglad'], tabs: {sakuna: {subs: ['relief-and-logistics'], items: {'Relief & logistics': ['View', 'Adjust stock']}}}};
-const lot = (): StockLot => ({lot_id: 'lot', lot_version: 3, warehouse: {id: 'warehouse', version: 1, office_id: 'office', name: 'Synthetic warehouse', barangay_id: 'bar'}, item: {id: 'item', version: 1, office_id: 'office', name: 'Synthetic rice', unit_code: 'kg', precision: 3, active: true}, lot_code: 'Synthetic batch', unit: {unit_code: 'kg', precision: 3, item_version: 1}, expiry_kind: 'unknown', expires_on: null, opening: {state: 'declared', declaration: {command_uuid: 'opening', movement_id: 'opening-move', quantity: '10.000', unit: {unit_code: 'kg', precision: 3, item_version: 1}, source: 'Opening source', occurred_at: '2026-10-23T00:00:00Z', recorded_at: '2026-10-23T00:00:00Z', actor_user_id: 'user', acting_person_id: 'viewer'}}, balance: {on_hand: '10.000', reserved: '2.000', quarantined: '1.000', available: '7.000', low_stock: false}, receive: {allowed: false, reasons: ['EXPIRY_UNKNOWN']}, adjust: {allowed: true, reasons: []}, server_time: '2026-10-24T00:00:00Z'});
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
+import { ReliefStockApi, StockLot, InventoryContext } from '../../core/relief-stock-api';
+import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText } from '../../core/stock-correction-api';
+import { StockCorrectionPage } from './stock-correction';
+import { until } from '../../../testing/until';
+const actor: Person = {
+  id: 'viewer',
+  name: 'Synthetic inventory staff',
+  role: 'Manager',
+  superAdmin: false,
+  scope: ['Matanglad'],
+  tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View', 'Adjust stock'] } } },
+};
+const lot = (): StockLot => ({
+  lot_id: 'lot',
+  lot_version: 3,
+  warehouse: { id: 'warehouse', version: 1, office_id: 'office', name: 'Synthetic warehouse', barangay_id: 'bar' },
+  item: { id: 'item', version: 1, office_id: 'office', name: 'Synthetic rice', unit_code: 'kg', precision: 3, active: true },
+  lot_code: 'Synthetic batch',
+  unit: { unit_code: 'kg', precision: 3, item_version: 1 },
+  expiry_kind: 'unknown',
+  expires_on: null,
+  opening: {
+    state: 'declared',
+    declaration: {
+      command_uuid: 'opening',
+      movement_id: 'opening-move',
+      quantity: '10.000',
+      unit: { unit_code: 'kg', precision: 3, item_version: 1 },
+      source: 'Opening source',
+      occurred_at: '2026-10-23T00:00:00Z',
+      recorded_at: '2026-10-23T00:00:00Z',
+      actor_user_id: 'user',
+      acting_person_id: 'viewer',
+    },
+  },
+  balance: { on_hand: '10.000', reserved: '2.000', quarantined: '1.000', available: '7.000', low_stock: false },
+  receive: { allowed: false, reasons: ['EXPIRY_UNKNOWN'] },
+  adjust: { allowed: true, reasons: [] },
+  server_time: '2026-10-24T00:00:00Z',
+});
 function outcome(body: CorrectStock): CorrectionOutcome {
-  const l = lot(), after = countAtoms(body.fields.counted_on_hand, 3)!, delta = after - 10000n, changed = delta !== 0n;
-  return {original: {command_uuid: body.client_uuid, kind: 'stock_adjustment', movement_id: changed ? 'movement' : null, changed, lot_id: 'lot', warehouse_id: 'warehouse', item_id: 'item', actor_user_id: 'user', acting_person_id: 'viewer', quantity: countText(delta, 3), counted_on_hand: countText(after, 3), unit: l.unit, lot_before_version: 3, lot_after_version: changed ? 4 : 3, before: {on_hand: '10.000', reserved: '2.000', quarantined: '1.000'}, after: {on_hand: countText(after, 3), reserved: '2.000', quarantined: '1.000'}, source: body.fields.source, reason: body.fields.reason, occurred_at: body.fields.occurred_at, recorded_at: new Date().toISOString()}, current: {...l, lot_version: 6, balance: {...l.balance, on_hand: '11.000', available: '8.000'}}, server_time: new Date().toISOString()};
+  const l = lot(),
+    after = countAtoms(body.fields.counted_on_hand, 3)!,
+    delta = after - 10000n,
+    changed = delta !== 0n;
+  return {
+    original: {
+      command_uuid: body.client_uuid,
+      kind: 'stock_adjustment',
+      movement_id: changed ? 'movement' : null,
+      changed,
+      lot_id: 'lot',
+      warehouse_id: 'warehouse',
+      item_id: 'item',
+      actor_user_id: 'user',
+      acting_person_id: 'viewer',
+      quantity: countText(delta, 3),
+      counted_on_hand: countText(after, 3),
+      unit: l.unit,
+      lot_before_version: 3,
+      lot_after_version: changed ? 4 : 3,
+      before: { on_hand: '10.000', reserved: '2.000', quarantined: '1.000' },
+      after: { on_hand: countText(after, 3), reserved: '2.000', quarantined: '1.000' },
+      source: body.fields.source,
+      reason: body.fields.reason,
+      occurred_at: body.fields.occurred_at,
+      recorded_at: new Date().toISOString(),
+    },
+    current: { ...l, lot_version: 6, balance: { ...l.balance, on_hand: '11.000', available: '8.000' } },
+    server_time: new Date().toISOString(),
+  };
 }
 function setup() {
-  const who = signal(structuredClone(actor)), viewAs = signal(false), l = lot();
-  const context: InventoryContext = {contract: 'S07-STOCK-1', capabilities: {view_inventory: true, receive_stock: false, declare_opening: false, view_ledger: false, recover_own_commands: true, adjust_stock: true}, dependencies: {stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable'}, warehouses: [l.warehouse], items: [l.item]};
-  const stock = {context: vi.fn(async () => context), inventory: vi.fn(async () => ({items: [l], next_cursor: null, server_time: l.server_time})), balance: vi.fn(async () => structuredClone(l)), ledger: vi.fn(async () => ({items: [], next_cursor: null}))};
-  const api = {correct: vi.fn(async (_id: string, body: CorrectStock) => outcome(body)), recover: vi.fn(async (_id: string, _signal?: AbortSignal): Promise<CorrectionOutcome> => {throw new ApiError(404, 'NOT_FOUND', 'Missing');})};
-  TestBed.configureTestingModule({imports: [StockCorrectionPage], providers: [provideRouter([]), {provide: API_CONFIG, useValue: {mode: 'api', baseUrl: 'http://api.test/api/v1'}}, {provide: AccessService, useValue: {current: who, signedIn: who, viewingAs: viewAs}}, {provide: ReliefStockApi, useValue: stock}, {provide: StockCorrectionApi, useValue: api}]});
-  const fixture = TestBed.createComponent(StockCorrectionPage); return {fixture, page: fixture.componentInstance, api, stock, who, viewAs};
+  const who = signal(structuredClone(actor)),
+    viewAs = signal(false),
+    l = lot();
+  const context: InventoryContext = {
+    contract: 'S07-STOCK-1',
+    capabilities: {
+      view_inventory: true,
+      receive_stock: false,
+      declare_opening: false,
+      view_ledger: false,
+      recover_own_commands: true,
+      adjust_stock: true,
+    },
+    dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
+    warehouses: [l.warehouse],
+    items: [l.item],
+  };
+  const stock = {
+    context: vi.fn(async () => context),
+    inventory: vi.fn(async () => ({ items: [l], next_cursor: null, server_time: l.server_time })),
+    balance: vi.fn(async () => structuredClone(l)),
+    ledger: vi.fn(async () => ({ items: [], next_cursor: null })),
+  };
+  const api = {
+    correct: vi.fn(async (_id: string, body: CorrectStock) => outcome(body)),
+    recover: vi.fn(async (_id: string, _signal?: AbortSignal): Promise<CorrectionOutcome> => {
+      throw new ApiError(404, 'NOT_FOUND', 'Missing');
+    }),
+  };
+  TestBed.configureTestingModule({
+    imports: [StockCorrectionPage],
+    providers: [
+      provideRouter([]),
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } },
+      { provide: AccessService, useValue: { current: who, signedIn: who, viewingAs: viewAs } },
+      { provide: ReliefStockApi, useValue: stock },
+      { provide: StockCorrectionApi, useValue: api },
+    ],
+  });
+  const fixture = TestBed.createComponent(StockCorrectionPage);
+  return { fixture, page: fixture.componentInstance, api, stock, who, viewAs };
 }
-async function ready(s: ReturnType<typeof setup>, count = '8.250') {s.fixture.detectChanges(); await until(() => !!s.page.context() && !s.page.busy(), () => s.fixture.detectChanges()); await s.page.choose('lot'); s.page.set('count', count); s.page.set('occurred', new Date(Date.now() - 1000).toISOString()); s.page.set('source', 'SYNTHETIC_PRIVATE_COUNT_SOURCE'); s.page.set('reason', 'Observed count difference'); s.page.prepareReview();}
+async function ready(s: ReturnType<typeof setup>, count = '8.250') {
+  s.fixture.detectChanges();
+  await until(
+    () => !!s.page.context() && !s.page.busy(),
+    () => s.fixture.detectChanges(),
+  );
+  await s.page.choose('lot');
+  s.page.set('count', count);
+  s.page.set('occurred', new Date(Date.now() - 1000).toISOString());
+  s.page.set('source', 'SYNTHETIC_PRIVATE_COUNT_SOURCE');
+  s.page.set('reason', 'Observed count difference');
+  s.page.prepareReview();
+}
 describe('stock correction original/current and command protection', () => {
-  it('binds initial and deliberate retry dispatch to retained actor and current authority', async () => {const s=setup();await ready(s);let guard!:()=>boolean; s.api.correct.mockImplementationOnce(async(_id,body,g?:()=>boolean)=>{guard=g!;expect(guard()).toBe(true);throw new ApiError(0,'NETWORK','Uncertain');});await s.page.submit();expect(guard()).toBe(true);const pending=s.page.pending();s.page.pending.set({...pending!});expect(guard()).toBe(false);s.page.pending.set(pending);s.page.context.update(c=>c?{...c,capabilities:{...c.capabilities,adjust_stock:false}}:c);expect(guard()).toBe(false);const calls=s.api.correct.mock.calls.length;await s.page.sendOriginal();expect(s.api.correct.mock.calls.length).toBe(calls);});
-  beforeEach(() => sessionStorage.clear()); afterEach(() => sessionStorage.clear());
-  it('records exact count, protects held/quarantine and separates immutable original from later current', async () => {const s = setup(); await ready(s); expect(s.page.canSubmit()).toBe(true); await s.page.submit(); const body = s.api.correct.mock.calls[0][1]; expect(body.fields.counted_on_hand).toBe('8.250'); expect(Object.keys(body.fields).sort()).toEqual(['counted_on_hand', 'occurred_at', 'reason', 'source']); expect(s.page.outcome()?.original.quantity).toBe('-1.750'); expect(s.page.outcome()?.original.after.reserved).toBe('2.000'); expect(s.page.outcome()?.current.balance.on_hand).toBe('11.000'); expect(s.page.pending()).toBeNull();});
-  it('accepts completed unchanged count with no movement/version change, while current can have advanced', async () => {const s = setup(); await ready(s, '10'); await s.page.submit(); expect(s.page.outcome()?.original).toMatchObject({changed: false, movement_id: null, quantity: '0.000', lot_before_version: 3, lot_after_version: 3}); expect(s.page.outcome()?.current.lot_version).toBe(6); expect(s.page.notice()).toContain('No stock movement');});
-  it('blocks below-held counts and allows counting unknown expiry without claiming it issuable', async () => {const s = setup(); await ready(s, '2.999'); expect(s.page.preview()?.protected).toBe(false); await s.page.submit(); expect(s.api.correct).not.toHaveBeenCalled(); s.page.set('count', '3.000'); s.page.prepareReview(); expect(s.page.canSubmit()).toBe(true); expect(s.page.selected()?.receive.allowed).toBe(false);});
-  it('retains uncertain body/ref across404; only deliberate exact retry repeats that original', async () => {const s = setup(); await ready(s); s.api.correct.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost response')); await s.page.submit(); const frozen = JSON.stringify(s.page.pending()?.body); await s.page.recover(); expect(s.page.error()).toContain('This does not mean it was not saved'); await s.page.submit(); expect(s.api.correct).toHaveBeenCalledTimes(1); expect(JSON.stringify(s.page.pending()?.body)).toBe(frozen); await s.page.sendOriginal(); expect(s.api.correct).toHaveBeenCalledTimes(2); expect(JSON.stringify(s.api.correct.mock.calls[1][1])).toBe(frozen);});
-  it('requires explicit recount after stale rejection; adoption never silently reuses the old count/time', async () => {const s = setup(); await ready(s); s.api.correct.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Stale')); await s.page.submit(); expect(s.page.pending()).toBeNull(); expect(s.page.conflict()).toBe(true); expect(s.page.input().count).toBe('8.250'); await s.page.compare(); s.page.adopt(); expect(s.page.input().count).toBe(''); expect(s.page.input().occurred).toBe(''); expect(s.page.canSubmit()).toBe(false);});
-  it('clears private pending details after authority denial and blocks view-as creation', async () => {const s = setup(); await ready(s); s.api.correct.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost')); await s.page.submit(); s.api.recover.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'Revoked')); await s.page.recover(); s.fixture.detectChanges(); expect(s.page.authorityLost()).toBe(true); expect(s.fixture.nativeElement.textContent).not.toContain('SYNTHETIC_PRIVATE_COUNT_SOURCE'); expect(s.page.outcome()).toBeNull(); s.viewAs.set(true); s.fixture.detectChanges(); expect(s.page.canAdjust()).toBe(false);});
-  it('does not infer actual assignment from SuperAdmin or an absent additive capability', async () => {const s = setup(); await ready(s); s.who.set({...actor, superAdmin: true}); s.fixture.detectChanges(); await until(() => !!s.page.context() && !s.page.busy(), () => s.fixture.detectChanges()); s.page.context.update(c => c ? {...c, capabilities: {...c.capabilities, adjust_stock: undefined}} : c); expect(s.page.canAdjust()).toBe(false);});
-  it('does not treat authority at another warehouse as permission for the selected lot', async () => {const s = setup(); await ready(s); s.page.selected.update(l => l ? {...l, adjust: {allowed: false, reasons: ['ASSIGNMENT_REQUIRED']}} : l); expect(s.page.canAdjust()).toBe(true); expect(s.page.canSubmit()).toBe(false); await s.page.submit(); expect(s.api.correct).not.toHaveBeenCalled();});
-  it('retains recovery when a returned original changes the protected held quantity', async () => {const s = setup(); await ready(s); s.api.correct.mockImplementationOnce(async (_id, body) => {const r = outcome(body); r.original.after.reserved = '1.000'; return r;}); await s.page.submit(); expect(s.page.pending()).not.toBeNull(); expect(s.page.outcome()).toBeNull(); expect(s.page.error()).toContain('does not match');});
-  it('ignores an old actor’s late result without exposing its retained source to the next actor', async () => {const s = setup(); await ready(s); let resolve!: (r: CorrectionOutcome) => void; let body!: CorrectStock; s.api.correct.mockImplementationOnce(async (_id, b) => {body = b; return new Promise(r => resolve = r);}); const task = s.page.submit(); s.who.set({...actor, id: 'another-actor'}); s.fixture.detectChanges(); resolve(outcome(body)); await task; s.fixture.detectChanges(); expect(s.page.outcome()).toBeNull(); expect(s.page.pending()).toBeNull(); expect(s.fixture.nativeElement.textContent).not.toContain('SYNTHETIC_PRIVATE_COUNT_SOURCE');});
+  it('binds initial and deliberate retry dispatch to retained actor and current authority', async () => {
+    const s = setup();
+    await ready(s);
+    let guard!: () => boolean;
+    s.api.correct.mockImplementationOnce(async (_id, body, g?: () => boolean) => {
+      guard = g!;
+      expect(guard()).toBe(true);
+      throw new ApiError(0, 'NETWORK', 'Uncertain');
+    });
+    await s.page.submit();
+    expect(guard()).toBe(true);
+    const pending = s.page.pending();
+    s.page.pending.set({ ...pending! });
+    expect(guard()).toBe(false);
+    s.page.pending.set(pending);
+    s.page.context.update((c) => (c ? { ...c, capabilities: { ...c.capabilities, adjust_stock: false } } : c));
+    expect(guard()).toBe(false);
+    const calls = s.api.correct.mock.calls.length;
+    await s.page.sendOriginal();
+    expect(s.api.correct.mock.calls.length).toBe(calls);
+  });
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  it('records exact count, protects held/quarantine and separates immutable original from later current', async () => {
+    const s = setup();
+    await ready(s);
+    expect(s.page.canSubmit()).toBe(true);
+    await s.page.submit();
+    const body = s.api.correct.mock.calls[0][1];
+    expect(body.fields.counted_on_hand).toBe('8.250');
+    expect(Object.keys(body.fields).sort()).toEqual(['counted_on_hand', 'occurred_at', 'reason', 'source']);
+    expect(s.page.outcome()?.original.quantity).toBe('-1.750');
+    expect(s.page.outcome()?.original.after.reserved).toBe('2.000');
+    expect(s.page.outcome()?.current.balance.on_hand).toBe('11.000');
+    expect(s.page.pending()).toBeNull();
+  });
+  it('accepts completed unchanged count with no movement/version change, while current can have advanced', async () => {
+    const s = setup();
+    await ready(s, '10');
+    await s.page.submit();
+    expect(s.page.outcome()?.original).toMatchObject({
+      changed: false,
+      movement_id: null,
+      quantity: '0.000',
+      lot_before_version: 3,
+      lot_after_version: 3,
+    });
+    expect(s.page.outcome()?.current.lot_version).toBe(6);
+    expect(s.page.notice()).toContain('No stock movement');
+  });
+  it('blocks below-held counts and allows counting unknown expiry without claiming it issuable', async () => {
+    const s = setup();
+    await ready(s, '2.999');
+    expect(s.page.preview()?.protected).toBe(false);
+    await s.page.submit();
+    expect(s.api.correct).not.toHaveBeenCalled();
+    s.page.set('count', '3.000');
+    s.page.prepareReview();
+    expect(s.page.canSubmit()).toBe(true);
+    expect(s.page.selected()?.receive.allowed).toBe(false);
+  });
+  it('retains uncertain body/ref across404; only deliberate exact retry repeats that original', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.correct.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost response'));
+    await s.page.submit();
+    const frozen = JSON.stringify(s.page.pending()?.body);
+    await s.page.recover();
+    expect(s.page.error()).toContain('This does not mean it was not saved');
+    await s.page.submit();
+    expect(s.api.correct).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(s.page.pending()?.body)).toBe(frozen);
+    await s.page.sendOriginal();
+    expect(s.api.correct).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(s.api.correct.mock.calls[1][1])).toBe(frozen);
+  });
+  it('requires explicit recount after stale rejection; adoption never silently reuses the old count/time', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.correct.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Stale'));
+    await s.page.submit();
+    expect(s.page.pending()).toBeNull();
+    expect(s.page.conflict()).toBe(true);
+    expect(s.page.input().count).toBe('8.250');
+    await s.page.compare();
+    s.page.adopt();
+    expect(s.page.input().count).toBe('');
+    expect(s.page.input().occurred).toBe('');
+    expect(s.page.canSubmit()).toBe(false);
+  });
+  it('clears private pending details after authority denial and blocks view-as creation', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.correct.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost'));
+    await s.page.submit();
+    s.api.recover.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'Revoked'));
+    await s.page.recover();
+    s.fixture.detectChanges();
+    expect(s.page.authorityLost()).toBe(true);
+    expect(s.fixture.nativeElement.textContent).not.toContain('SYNTHETIC_PRIVATE_COUNT_SOURCE');
+    expect(s.page.outcome()).toBeNull();
+    s.viewAs.set(true);
+    s.fixture.detectChanges();
+    expect(s.page.canAdjust()).toBe(false);
+  });
+  it('does not infer actual assignment from SuperAdmin or an absent additive capability', async () => {
+    const s = setup();
+    await ready(s);
+    s.who.set({ ...actor, superAdmin: true });
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    s.page.context.update((c) => (c ? { ...c, capabilities: { ...c.capabilities, adjust_stock: undefined } } : c));
+    expect(s.page.canAdjust()).toBe(false);
+  });
+  it('does not treat authority at another warehouse as permission for the selected lot', async () => {
+    const s = setup();
+    await ready(s);
+    s.page.selected.update((l) => (l ? { ...l, adjust: { allowed: false, reasons: ['ASSIGNMENT_REQUIRED'] } } : l));
+    expect(s.page.canAdjust()).toBe(true);
+    expect(s.page.canSubmit()).toBe(false);
+    await s.page.submit();
+    expect(s.api.correct).not.toHaveBeenCalled();
+  });
+  it('retains recovery when a returned original changes the protected held quantity', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.correct.mockImplementationOnce(async (_id, body) => {
+      const r = outcome(body);
+      r.original.after.reserved = '1.000';
+      return r;
+    });
+    await s.page.submit();
+    expect(s.page.pending()).not.toBeNull();
+    expect(s.page.outcome()).toBeNull();
+    expect(s.page.error()).toContain('does not match');
+  });
+  it('ignores an old actor’s late result without exposing its retained source to the next actor', async () => {
+    const s = setup();
+    await ready(s);
+    let resolve!: (r: CorrectionOutcome) => void;
+    let body!: CorrectStock;
+    s.api.correct.mockImplementationOnce(async (_id, b) => {
+      body = b;
+      return new Promise((r) => (resolve = r));
+    });
+    const task = s.page.submit();
+    s.who.set({ ...actor, id: 'another-actor' });
+    s.fixture.detectChanges();
+    resolve(outcome(body));
+    await task;
+    s.fixture.detectChanges();
+    expect(s.page.outcome()).toBeNull();
+    expect(s.page.pending()).toBeNull();
+    expect(s.fixture.nativeElement.textContent).not.toContain('SYNTHETIC_PRIVATE_COUNT_SOURCE');
+  });
 });

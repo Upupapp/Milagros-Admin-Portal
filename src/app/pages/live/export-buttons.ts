@@ -27,14 +27,26 @@ export function exportError(e: unknown): string {
   if (!(e instanceof ApiError)) return describeError(e);
   const d = (e.details ?? {}) as { rows?: number; max?: number };
   switch (e.code) {
-    case 'EXPORT_NOT_GRANTED': return 'Your access does not include exporting these records. Ask the person who manages Access control for "Export reports".';
-    case 'EXPORT_TOO_LARGE': return 'Too many rows to export' + (d.rows ? ' (' + d.rows + '; the limit is ' + (d.max ?? 5000) + ')' : '') + '. Choose a shorter date range or a barangay.';
-    case 'EXPORT_POLICY_PENDING': return 'Export permission not decided yet.';
-    case 'ACTUAL_ACTOR_REQUIRED': return 'Exports are made under your own account. Stop viewing as someone else, then export.';
-    case 'ANALYTICS_UNAVAILABLE': return 'None of these figures can be read right now, so there is nothing to export.';
-    case 'OUT_OF_SCOPE': return 'The chosen barangay is outside your access.';
-    case 'NO_ACCESS': return 'Your access does not include these records.';
-    default: return describeError(e);
+    case 'EXPORT_NOT_GRANTED':
+      return 'Your access does not include exporting these records. Ask the person who manages Access control for "Export reports".';
+    case 'EXPORT_TOO_LARGE':
+      return (
+        'Too many rows to export' +
+        (d.rows ? ' (' + d.rows + '; the limit is ' + (d.max ?? 5000) + ')' : '') +
+        '. Choose a shorter date range or a barangay.'
+      );
+    case 'EXPORT_POLICY_PENDING':
+      return 'Export permission not decided yet.';
+    case 'ACTUAL_ACTOR_REQUIRED':
+      return 'Exports are made under your own account. Stop viewing as someone else, then export.';
+    case 'ANALYTICS_UNAVAILABLE':
+      return 'None of these figures can be read right now, so there is nothing to export.';
+    case 'OUT_OF_SCOPE':
+      return 'The chosen barangay is outside your access.';
+    case 'NO_ACCESS':
+      return 'Your access does not include these records.';
+    default:
+      return describeError(e);
   }
 }
 
@@ -71,9 +83,13 @@ export class ExportButtons {
 
   async run(format: 'xlsx' | 'pdf') {
     if (this.busy()) return;
-    this.busy.set(format); this.done.set(''); this.error.set('');
+    this.busy.set(format);
+    this.done.set('');
+    this.error.set('');
     try {
-      const r = await this.api.download('/staff/sakuna-exports/' + encodeURIComponent(this.dataset()), { query: { ...filterQuery(this.query()), format } });
+      const r = await this.api.download('/staff/sakuna-exports/' + encodeURIComponent(this.dataset()), {
+        query: { ...filterQuery(this.query()), format },
+      });
       const name = fileNameOf(r.headers, 'milagros-sakuna-' + this.dataset() + '.' + format);
       saveBlob(r.blob, name);
       const rows = r.headers.get('x-export-rows');

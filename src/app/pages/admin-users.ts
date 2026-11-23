@@ -45,13 +45,29 @@ export class AdminUsers {
   protected readonly rows = computed(() =>
     this.access.all().map((p) => {
       const tabs = p.superAdmin ? TABS.length : Object.keys(p.tabs).length;
-      return { id: p.id, name: p.name, role: p.role, superAdmin: p.superAdmin, me: p.id === this.access.current().id, initials: initials(p.name), lgu: p.scope === 'lgu', scope: p.scope === 'lgu' ? 'Whole LGU' : p.scope.join(', '), tabs, pct: Math.round((tabs / TABS.length) * 100) };
+      return {
+        id: p.id,
+        name: p.name,
+        role: p.role,
+        superAdmin: p.superAdmin,
+        me: p.id === this.access.current().id,
+        initials: initials(p.name),
+        lgu: p.scope === 'lgu',
+        scope: p.scope === 'lgu' ? 'Whole LGU' : p.scope.join(', '),
+        tabs,
+        pct: Math.round((tabs / TABS.length) * 100),
+      };
     }),
   );
   protected readonly stats = computed(() => {
     const all = this.access.all();
     const lgu = all.filter((p) => p.scope === 'lgu').length;
-    return [['Admin users', String(all.length), 'users', 'blue'], ['Whole-LGU access', String(lgu), 'building', 'gold'], ['Barangay-scoped', String(all.length - lgu), 'pin', 'green'], ['Roles in use', String(new Set(all.map((p) => p.role)).size), 'shield', 'slate']];
+    return [
+      ['Admin users', String(all.length), 'users', 'blue'],
+      ['Whole-LGU access', String(lgu), 'building', 'gold'],
+      ['Barangay-scoped', String(all.length - lgu), 'pin', 'green'],
+      ['Roles in use', String(new Set(all.map((p) => p.role)).size), 'shield', 'slate'],
+    ];
   });
 
   /** Inviting creates an account, so it needs Grant, and Permissions to finish the job. */

@@ -93,13 +93,15 @@ import { requestError } from './request-page';
       }
     }
   `,
-  styles: [`
+  styles: [
+    `
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .must, .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-2); } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); }
-  `],
+  `,
+  ],
 })
 export class LiveWalkIn {
   private readonly route = inject(ActivatedRoute);
@@ -142,7 +144,8 @@ export class LiveWalkIn {
       if (!d.live) this.missing.set('It has not been published yet.');
       this.s.set(d);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) this.missing.set('It may have been switched off or archived, or it is outside your access.');
+      if (e instanceof ApiError && e.status === 404)
+        this.missing.set('It may have been switched off or archived, or it is outside your access.');
       else this.error.set(describeError(e));
     }
   }
@@ -160,7 +163,9 @@ export class LiveWalkIn {
   });
 
   /** The service form has its own Purpose question, so the free-text notes field is not shown. */
-  protected readonly formAsksPurpose = computed(() => (this.s()?.live?.formSpec?.steps ?? []).some((st) => st.fields.some((f) => f.key === 'purpose')));
+  protected readonly formAsksPurpose = computed(() =>
+    (this.s()?.live?.formSpec?.steps ?? []).some((st) => st.fields.some((f) => f.key === 'purpose')),
+  );
 
   protected readonly canFile = computed(() => {
     const d = this.s();
@@ -222,8 +227,13 @@ export class LiveWalkIn {
     const form = Object.fromEntries(Object.entries(this.answers()).filter(([, v]) => v !== '' && v !== undefined));
     try {
       const made = await this.api.walkIn({
-        resident_id: r.id, service_key: d.key, purpose: this.formAsksPurpose() ? String(form['purpose'] ?? '') : this.purpose().trim(), form_fields: form, received: this.received(),
-        ...(this.payNow() ? { pay_now: 'Onsite' as const } : {}), ...(this.remarks().trim() ? { remarks: this.remarks().trim() } : {}),
+        resident_id: r.id,
+        service_key: d.key,
+        purpose: this.formAsksPurpose() ? String(form['purpose'] ?? '') : this.purpose().trim(),
+        form_fields: form,
+        received: this.received(),
+        ...(this.payNow() ? { pay_now: 'Onsite' as const } : {}),
+        ...(this.remarks().trim() ? { remarks: this.remarks().trim() } : {}),
       });
       await this.router.navigate(['/requests', made.kind, made.id]);
     } catch (e) {

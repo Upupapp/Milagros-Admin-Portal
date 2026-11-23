@@ -90,7 +90,11 @@ export class LiveDokyuPickup {
   readonly tab = tabByKey('dokyu')!;
   readonly pageSize = PAGE;
   readonly date = manilaDate;
-  readonly statuses: ['waiting' | 'released' | 'all', string][] = [['waiting', 'Waiting'], ['released', 'Released'], ['all', 'All']];
+  readonly statuses: ['waiting' | 'released' | 'all', string][] = [
+    ['waiting', 'Waiting'],
+    ['released', 'Released'],
+    ['all', 'All'],
+  ];
   readonly status = signal<'waiting' | 'released' | 'all'>('waiting');
   readonly q = signal('');
   readonly rows = signal<PickupRow[]>([]);
@@ -107,10 +111,20 @@ export class LiveDokyuPickup {
 
   constructor() {
     effect(() => {
-      this.access.current(); this.access.scopeFilter(); this.status(); this.q();
-      untracked(() => { this.trail.set([]); this.cursor = null; void this.load(); });
+      this.access.current();
+      this.access.scopeFilter();
+      this.status();
+      this.q();
+      untracked(() => {
+        this.trail.set([]);
+        this.cursor = null;
+        void this.load();
+      });
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.abort?.abort();
+    });
   }
 
   more() {
@@ -129,23 +143,40 @@ export class LiveDokyuPickup {
   }
 
   async load() {
-    this.epoch++; this.abort?.abort();
-    const epoch = this.epoch, scope = this.access.scopeFilter(), owner = this.access.current();
+    this.epoch++;
+    this.abort?.abort();
+    const epoch = this.epoch,
+      scope = this.access.scopeFilter(),
+      owner = this.access.current();
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && scope === this.access.scopeFilter() && owner === this.access.current();
-    this.loading.set(true); this.error.set(''); this.denied.set('');
+    this.loading.set(true);
+    this.error.set('');
+    this.denied.set('');
     try {
       const r = await this.api.get<{ items: PickupRow[]; next_cursor: string | null; total?: number }>('/staff/pickup', {
-        query: { kind: 'dokyu', status: this.status(), q: this.q().trim() || undefined, barangay: scope !== 'ALL' ? scope : undefined, limit: PAGE, cursor: this.cursor ?? undefined },
+        query: {
+          kind: 'dokyu',
+          status: this.status(),
+          q: this.q().trim() || undefined,
+          barangay: scope !== 'ALL' ? scope : undefined,
+          limit: PAGE,
+          cursor: this.cursor ?? undefined,
+        },
         signal: abort.signal,
       });
       if (!current()) return;
-      this.rows.set(r.items); this.next.set(r.next_cursor); this.total.set(typeof r.total === 'number' ? r.total : null);
+      this.rows.set(r.items);
+      this.next.set(r.next_cursor);
+      this.total.set(typeof r.total === 'number' ? r.total : null);
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
-      this.rows.set([]); this.total.set(null); this.next.set(null);
+      this.rows.set([]);
+      this.total.set(null);
+      this.next.set(null);
       if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.denied.set(noAccessText(scope, 'documents'));
-      else if (e instanceof ApiError && e.status === 403) this.denied.set('Your access does not include Release & pickup. No records are shown.');
+      else if (e instanceof ApiError && e.status === 403)
+        this.denied.set('Your access does not include Release & pickup. No records are shown.');
       else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);

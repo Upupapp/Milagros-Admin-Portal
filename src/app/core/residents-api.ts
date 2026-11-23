@@ -89,14 +89,36 @@ export interface ResidentPatch {
 
 export const SEX = ['Male', 'Female'];
 export const CIVIL_STATUS = ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'];
-export const EDUCATION = ['No Formal Education', 'Elementary', 'High School', 'Senior High School', 'Vocational', 'College', 'Post Graduate'];
+export const EDUCATION = [
+  'No Formal Education',
+  'Elementary',
+  'High School',
+  'Senior High School',
+  'Vocational',
+  'College',
+  'Post Graduate',
+];
 /** The server's sector list (residents/options.ts CLASSES), in its order. Farmer and Fisherfolk: Sakuna step 5 (Kim, 19 Nov 2026). */
-export const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', 'Registered Voter', '4Ps Beneficiary', 'Farmer', 'Fisherfolk'];
-export type MemberFlag = 'is_senior_citizen' | 'is_pwd' | 'is_solo_parent' | 'is_voter' | 'is_four_ps_beneficiary' | 'is_farmer' | 'is_fisherfolk';
+export const CLASSES = [
+  'Senior Citizen',
+  'Person with Disability (PWD)',
+  'Solo Parent',
+  'Registered Voter',
+  '4Ps Beneficiary',
+  'Farmer',
+  'Fisherfolk',
+];
+export type MemberFlag =
+  'is_senior_citizen' | 'is_pwd' | 'is_solo_parent' | 'is_voter' | 'is_four_ps_beneficiary' | 'is_farmer' | 'is_fisherfolk';
 /** Each sector's flag on a household member write (the mobile Individual flags, snake_case). */
 export const CLASS_FLAGS: Readonly<Record<string, MemberFlag>> = {
-  'Senior Citizen': 'is_senior_citizen', 'Person with Disability (PWD)': 'is_pwd', 'Solo Parent': 'is_solo_parent', 'Registered Voter': 'is_voter',
-  '4Ps Beneficiary': 'is_four_ps_beneficiary', Farmer: 'is_farmer', Fisherfolk: 'is_fisherfolk',
+  'Senior Citizen': 'is_senior_citizen',
+  'Person with Disability (PWD)': 'is_pwd',
+  'Solo Parent': 'is_solo_parent',
+  'Registered Voter': 'is_voter',
+  '4Ps Beneficiary': 'is_four_ps_beneficiary',
+  Farmer: 'is_farmer',
+  Fisherfolk: 'is_fisherfolk',
 };
 /** The optional registry number each livelihood sector carries; its field shows only while that sector is ticked. */
 export const REGISTRY_NUMBERS = [
@@ -199,7 +221,18 @@ export interface HouseholdMember {
   moved_to?: string | null;
 }
 
-export const RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Parent', 'Sibling', 'Grandchild', 'Other Relative', 'Non-Relative'];
+export const RELATIONSHIPS = [
+  'Spouse',
+  'Son',
+  'Daughter',
+  'Father',
+  'Mother',
+  'Parent',
+  'Sibling',
+  'Grandchild',
+  'Other Relative',
+  'Non-Relative',
+];
 export const HOUSEHOLD_OPTIONS = {
   housing_ownership: ['Owned', 'Renting', 'Rent-Free with Consent', 'Informal Settler'],
   housing_type: ['Concrete', 'Semi-Concrete', 'Wood', 'Mixed / Light Materials'],
@@ -340,7 +373,9 @@ export class ResidentsApi {
     return this.api.patch<HouseholdDetail>('/staff/households/' + this.id(id) + '/members/' + this.id(memberId), body);
   }
   removeMember(id: string, memberId: string, version?: number) {
-    return this.api.delete<HouseholdDetail>('/staff/households/' + this.id(id) + '/members/' + this.id(memberId), { query: { expected_version: version } });
+    return this.api.delete<HouseholdDetail>('/staff/households/' + this.id(id) + '/members/' + this.id(memberId), {
+      query: { expected_version: version },
+    });
   }
 
   duplicates(q: Query, signal?: AbortSignal) {
@@ -350,12 +385,19 @@ export class ResidentsApi {
     return this.api.get<DuplicatePair>('/staff/duplicates/' + this.id(id), { signal });
   }
   resolve(id: string, decision: 'same' | 'different', version: number, mergeRequests = false, dispatchGuard?: () => boolean) {
-    return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/resolve', { decision, merge_requests: mergeRequests, expected_version: version }, { retryUnauthorized: false, dispatchGuard });
+    return this.api.post<DuplicatePair>(
+      '/staff/duplicates/' + this.id(id) + '/resolve',
+      { decision, merge_requests: mergeRequests, expected_version: version },
+      { retryUnauthorized: false, dispatchGuard },
+    );
   }
   reopen(id: string, reason: string, dispatchGuard?: () => boolean) {
-    return this.api.post<DuplicatePair>('/staff/duplicates/' + this.id(id) + '/reopen', { reason }, { retryUnauthorized: false, dispatchGuard });
+    return this.api.post<DuplicatePair>(
+      '/staff/duplicates/' + this.id(id) + '/reopen',
+      { reason },
+      { retryUnauthorized: false, dispatchGuard },
+    );
   }
-
 }
 
 /**
@@ -411,7 +453,10 @@ export function statusTone(s: string): string {
 
 /** Raw keys whose plain words would read wrong ("rsbsa no", "is farmer"). */
 const KEY_WORDS: Readonly<Record<string, string>> = {
-  rsbsa_no: 'RSBSA number', fishr_no: 'FishR number', is_farmer: 'Farmer', is_fisherfolk: 'Fisherfolk',
+  rsbsa_no: 'RSBSA number',
+  fishr_no: 'FishR number',
+  is_farmer: 'Farmer',
+  is_fisherfolk: 'Fisherfolk',
 };
 /**
  * Readable history line. v1.1.1 writes household changes with raw keys in `what`
@@ -419,7 +464,10 @@ const KEY_WORDS: Readonly<Record<string, string>> = {
  */
 export function historyLabel(h: { what?: string; field?: unknown; old?: unknown; new?: unknown; [k: string]: unknown }): string {
   const field = typeof h.field === 'string' ? h.field : '';
-  const name = (v: unknown) => (v && typeof v === 'object' && typeof (v as { full_name?: unknown }).full_name === 'string' ? (v as { full_name: string }).full_name : '');
+  const name = (v: unknown) =>
+    v && typeof v === 'object' && typeof (v as { full_name?: unknown }).full_name === 'string'
+      ? (v as { full_name: string }).full_name
+      : '';
   const words = (k: string) => KEY_WORDS[k] ?? k.replace(/_/g, ' ');
   if (field === 'family_member.added') return name(h.new) ? `${name(h.new)} added to the household` : 'Household member added';
   if (field === 'family_member.removed') return name(h.old) ? `${name(h.old)} removed from the household` : 'Household member removed';

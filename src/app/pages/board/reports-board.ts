@@ -5,14 +5,35 @@ import { describeError } from '../../core/api-client';
 import { RegisterSource } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
-import { AnalyticsHead, CentreAnalytics, IncidentAnalytics, NotAvailable, SakunaOverviewApi, SakunaSummary, duration, usable } from '../../core/sakuna-analytics-api';
+import {
+  AnalyticsHead,
+  CentreAnalytics,
+  IncidentAnalytics,
+  NotAvailable,
+  SakunaOverviewApi,
+  SakunaSummary,
+  duration,
+  usable,
+} from '../../core/sakuna-analytics-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 
 const BASE = '/sakuna/reports-and-executive';
-interface Card { icon: string; tone: string; label: string; value: string; sub: string; link: string | null }
-interface Line { icon: string; tone: string; title: string; sub: string }
+interface Card {
+  icon: string;
+  tone: string;
+  label: string;
+  value: string;
+  sub: string;
+  link: string | null;
+}
+interface Line {
+  icon: string;
+  tone: string;
+  title: string;
+  sub: string;
+}
 
 /**
  * FE-01 Sakuna › Reports & executive board (API builds): the executive brief. Its figures are the Sakuna analytics
@@ -63,7 +84,9 @@ interface Line { icon: string; tone: string; title: string; sub: string }
       <p class="bempty">This page needs Reports &amp; executive access. Ask an administrator for it.</p>
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
     .fig { gap: var(--s-1); }
     .fig b { font-size: var(--fs-3xl); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -83,8 +106,14 @@ export class ReportsBoard {
   private readonly api = inject(SakunaOverviewApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
-  protected readonly canView = computed(() => canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive') && can(this.access.current(), 'sakuna', 'Reports & executive', 'View'));
-  protected readonly canGenerate = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Reports & executive', 'Generate reports'));
+  protected readonly canView = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive') &&
+      can(this.access.current(), 'sakuna', 'Reports & executive', 'View'),
+  );
+  protected readonly canGenerate = computed(
+    () => this.canView() && can(this.access.current(), 'sakuna', 'Reports & executive', 'Generate reports'),
+  );
 
   private readonly inc = signal<(IncidentAnalytics & AnalyticsHead) | null>(null);
   private readonly cen = signal<(CentreAnalytics & AnalyticsHead) | null>(null);
@@ -110,40 +139,94 @@ export class ReportsBoard {
   }
 
   protected readonly cards = computed<Card[]>(() => {
-    const cmd = usable(this.inc()?.command), leg = usable(this.inc()?.legacy);
-    const roster = usable(this.cen()?.roster), managed = usable(this.cen()?.managed);
-    const dmg = usable(this.sum()?.damage), rel = usable(this.sum()?.relief), stk = usable(this.sum()?.stock);
+    const cmd = usable(this.inc()?.command),
+      leg = usable(this.inc()?.legacy);
+    const roster = usable(this.cen()?.roster),
+      managed = usable(this.cen()?.managed);
+    const dmg = usable(this.sum()?.damage),
+      rel = usable(this.sum()?.relief),
+      stk = usable(this.sum()?.stock);
     const na = 'Not available to you';
     const active = cmd || leg ? (cmd?.active_now ?? 0) + (leg?.open_now ?? 0) : null;
     const people = managed?.present_people ?? roster?.present_people ?? null;
     return [
-      { icon: 'alert', tone: 'tone-rose', label: 'Active incidents', link: this.open('incident-reports', '/sakuna/incident-reports'),
-        value: active === null ? '–' : String(active), sub: active === null ? na : (cmd ? (cmd.active_now ?? 0) + ' command' : 'Command not in your access') + ' · ' + (leg ? leg.open_now + ' older app' : 'older app not in your access') },
-      { icon: 'building', tone: 'tone-green', label: 'People in centres', link: this.open('evacuee-monitoring', '/sakuna/evacuee-monitoring'),
-        value: people === null ? '–' : String(people), sub: people === null ? na : managed?.capacity_residual_people != null ? managed.capacity_residual_people + ' approved places left' : 'Checked in now' },
-      { icon: 'home', tone: 'tone-gold', label: 'Barangays with damage reports', link: this.open('damage-and-needs', '/sakuna/damage-and-needs'),
-        value: dmg ? String(dmg.barangays_assessed) : '–', sub: dmg ? 'of ' + dmg.barangays_in_scope + ' · ' + dmg.assessments_submitted + ' submitted' : na },
-      { icon: 'box', tone: 'tone-blue', label: 'Relief requests', link: this.open('relief-and-logistics', '/sakuna/relief-and-logistics'),
-        value: rel?.pending_review != null ? String(rel.pending_review) : '–', sub: rel ? 'waiting for review' + (stk ? ' · ' + stk.low_stock_lots + ' batches low' : '') : na },
+      {
+        icon: 'alert',
+        tone: 'tone-rose',
+        label: 'Active incidents',
+        link: this.open('incident-reports', '/sakuna/incident-reports'),
+        value: active === null ? '–' : String(active),
+        sub:
+          active === null
+            ? na
+            : (cmd ? (cmd.active_now ?? 0) + ' command' : 'Command not in your access') +
+              ' · ' +
+              (leg ? leg.open_now + ' older app' : 'older app not in your access'),
+      },
+      {
+        icon: 'building',
+        tone: 'tone-green',
+        label: 'People in centres',
+        link: this.open('evacuee-monitoring', '/sakuna/evacuee-monitoring'),
+        value: people === null ? '–' : String(people),
+        sub:
+          people === null
+            ? na
+            : managed?.capacity_residual_people != null
+              ? managed.capacity_residual_people + ' approved places left'
+              : 'Checked in now',
+      },
+      {
+        icon: 'home',
+        tone: 'tone-gold',
+        label: 'Barangays with damage reports',
+        link: this.open('damage-and-needs', '/sakuna/damage-and-needs'),
+        value: dmg ? String(dmg.barangays_assessed) : '–',
+        sub: dmg ? 'of ' + dmg.barangays_in_scope + ' · ' + dmg.assessments_submitted + ' submitted' : na,
+      },
+      {
+        icon: 'box',
+        tone: 'tone-blue',
+        label: 'Relief requests',
+        link: this.open('relief-and-logistics', '/sakuna/relief-and-logistics'),
+        value: rel?.pending_review != null ? String(rel.pending_review) : '–',
+        sub: rel ? 'waiting for review' + (stk ? ' · ' + stk.low_stock_lots + ' batches low' : '') : na,
+      },
     ];
   });
 
   /** The slowest timed step of the command cases (only with enough cases), and work waiting in the other blocks. */
   protected readonly slow = computed<Line[]>(() => {
-    const cmd = usable(this.inc()?.command), rel = usable(this.sum()?.relief), out: Line[] = [];
+    const cmd = usable(this.inc()?.command),
+      rel = usable(this.sum()?.relief),
+      out: Line[] = [];
     const min = cmd?.step_timings_min_n ?? 1;
-    const timed = (cmd?.step_timings ?? []).filter((s) => s.n >= min && s.median_minutes !== null).sort((a, b) => (b.median_minutes ?? 0) - (a.median_minutes ?? 0));
+    const timed = (cmd?.step_timings ?? [])
+      .filter((s) => s.n >= min && s.median_minutes !== null)
+      .sort((a, b) => (b.median_minutes ?? 0) - (a.median_minutes ?? 0));
     if (timed[0]) {
       const s = timed[0];
-      out.push({ icon: 'clock', tone: 'tone-gold', title: plainKey(s.from_phase) + ' to ' + plainKey(s.to_phase).toLowerCase() + ' takes ' + duration(s.median_minutes), sub: 'The slowest step. Median of ' + s.n + ' cases.' });
+      out.push({
+        icon: 'clock',
+        tone: 'tone-gold',
+        title: plainKey(s.from_phase) + ' to ' + plainKey(s.to_phase).toLowerCase() + ' takes ' + duration(s.median_minutes),
+        sub: 'The slowest step. Median of ' + s.n + ' cases.',
+      });
     }
-    if (rel?.pending_review) out.push({ icon: 'box', tone: 'tone-gold', title: rel.pending_review + ' relief request' + (rel.pending_review === 1 ? '' : 's') + ' waiting for review', sub: 'They stay waiting until staff review them.' });
+    if (rel?.pending_review)
+      out.push({
+        icon: 'box',
+        tone: 'tone-gold',
+        title: rel.pending_review + ' relief request' + (rel.pending_review === 1 ? '' : 's') + ' waiting for review',
+        sub: 'They stay waiting until staff review them.',
+      });
     return out;
   });
 
   /** What the server says it cannot show: figures it does not record, and blocks this person cannot read. */
   protected readonly unknowns = computed<Line[]>(() => {
-    const seen = new Set<string>(), out: Line[] = [];
+    const seen = new Set<string>(),
+      out: Line[] = [];
     const add = (list: NotAvailable[] | undefined) => {
       for (const n of list ?? []) {
         if (seen.has(n.metric)) continue;
@@ -152,13 +235,29 @@ export class ReportsBoard {
       }
     };
     const blocks: [string, RegisterSource<unknown> | undefined][] = [
-      ['Command incidents', this.inc()?.command], ['Older-app incidents', this.inc()?.legacy], ['Centre readiness', this.cen()?.managed],
-      ['People in centres', this.cen()?.roster], ['Damage reports', this.sum()?.damage], ['Relief releases', this.sum()?.relief], ['Stock', this.sum()?.stock],
+      ['Command incidents', this.inc()?.command],
+      ['Older-app incidents', this.inc()?.legacy],
+      ['Centre readiness', this.cen()?.managed],
+      ['People in centres', this.cen()?.roster],
+      ['Damage reports', this.sum()?.damage],
+      ['Relief releases', this.sum()?.relief],
+      ['Stock', this.sum()?.stock],
     ];
     for (const [name, b] of blocks) {
-      if (b && (b.status === 'denied' || b.status === 'unavailable')) out.push({ icon: 'lock', tone: 'tone-slate', title: name, sub: b.status === 'denied' ? 'Not available to you, so it is left out of these figures.' : 'Not available from the server right now.' });
+      if (b && (b.status === 'denied' || b.status === 'unavailable'))
+        out.push({
+          icon: 'lock',
+          tone: 'tone-slate',
+          title: name,
+          sub:
+            b.status === 'denied'
+              ? 'Not available to you, so it is left out of these figures.'
+              : 'Not available from the server right now.',
+        });
     }
-    add(this.inc()?.not_available); add(this.cen()?.not_available); add(this.sum()?.not_available);
+    add(this.inc()?.not_available);
+    add(this.cen()?.not_available);
+    add(this.sum()?.not_available);
     return out;
   });
 
@@ -172,14 +271,32 @@ export class ReportsBoard {
 
   async load() {
     const epoch = ++this.epoch;
-    this.inc.set(null); this.cen.set(null); this.sum.set(null); this.error.set('');
+    this.inc.set(null);
+    this.cen.set(null);
+    this.sum.set(null);
+    this.error.set('');
     if (!this.canView()) return;
     this.busy.set(true);
     const errors: string[] = [];
     await Promise.all([
-      this.api.incidents({}).then((r) => { if (epoch === this.epoch) this.inc.set(r); }, (e) => errors.push(describeError(e))),
-      this.api.centres({}).then((r) => { if (epoch === this.epoch) this.cen.set(r); }, (e) => errors.push(describeError(e))),
-      this.api.summary({}).then((r) => { if (epoch === this.epoch) this.sum.set(r); }, (e) => errors.push(describeError(e))),
+      this.api.incidents({}).then(
+        (r) => {
+          if (epoch === this.epoch) this.inc.set(r);
+        },
+        (e) => errors.push(describeError(e)),
+      ),
+      this.api.centres({}).then(
+        (r) => {
+          if (epoch === this.epoch) this.cen.set(r);
+        },
+        (e) => errors.push(describeError(e)),
+      ),
+      this.api.summary({}).then(
+        (r) => {
+          if (epoch === this.epoch) this.sum.set(r);
+        },
+        (e) => errors.push(describeError(e)),
+      ),
     ]);
     if (epoch !== this.epoch) return;
     if (errors.length) this.error.set(errors[0]);

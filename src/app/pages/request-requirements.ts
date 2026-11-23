@@ -35,7 +35,8 @@ export const receivedCount = (rows: { received: boolean }[]) => rows.filter((q) 
 /** Under the list while requirements can be ticked. */
 export const TICK_NOTE = 'Open each file before you tick it. Requirements are ticked while the request is under verification.';
 /** The same, when some requirement is details written in Purpose rather than a file. */
-const TICK_NOTE_DETAILS = 'Open each file, or read the details in Purpose, before you tick it. Requirements are ticked while the request is under verification.';
+const TICK_NOTE_DETAILS =
+  'Open each file, or read the details in Purpose, before you tick it. Requirements are ticked while the request is under verification.';
 
 /**
  * What a requirement asks of the resident, by its wording (the app's rule, `requirement_document_type.dart`,
@@ -49,7 +50,10 @@ export function requirementKind(label: string): ReqKind {
   return 'file';
 }
 /** The chip of a requirement with no file: checked by staff, or still to check. */
-const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: string }> = { received: { label: 'Checked', tone: 'green' }, missing: { label: 'To check', tone: 'slate' } };
+const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: string }> = {
+  received: { label: 'Checked', tone: 'green' },
+  missing: { label: 'To check', tone: 'slate' },
+};
 
 /** Images up to this size get a real thumbnail; bigger ones (and anything else) show a type icon. */
 const THUMB_MAX_BYTES = 1024 * 1024;
@@ -183,7 +187,10 @@ export class RequestRequirements {
   private readonly abort = new AbortController();
   private destroyed = false;
 
-  protected readonly share = computed(() => { const r = this.rows(); return r.length ? Math.round((r.filter((q) => q.received).length / r.length) * 100) : 0; });
+  protected readonly share = computed(() => {
+    const r = this.rows();
+    return r.length ? Math.round((r.filter((q) => q.received).length / r.length) * 100) : 0;
+  });
   protected readonly summary = computed(() => {
     const r = this.rows();
     const got = r.filter((q) => q.received).length;
@@ -195,7 +202,16 @@ export class RequestRequirements {
     const s = this.states();
     return rows.flatMap((q, i) => {
       const ids = this.idsOf(q).filter((id) => s[id]?.meta);
-      return ids.map((id, j) => ({ id, meta: s[id].meta!, reqIndex: i, reqTotal: rows.length, requirement: q.label, fileIndex: j, fileCount: ids.length, chip: REQ_CHIP[q.state] }));
+      return ids.map((id, j) => ({
+        id,
+        meta: s[id].meta!,
+        reqIndex: i,
+        reqTotal: rows.length,
+        requirement: q.label,
+        fileIndex: j,
+        fileCount: ids.length,
+        chip: REQ_CHIP[q.state],
+      }));
     });
   });
 
@@ -221,9 +237,11 @@ export class RequestRequirements {
   protected chipOf(q: ReqRow, ids: string[]) {
     return this.noFile(q, ids) && (q.state === 'received' || q.state === 'missing') ? CHECK_CHIP[q.state] : REQ_CHIP[q.state];
   }
-  protected readonly shownNote = computed(() => (this.note() === TICK_NOTE && this.rows().some((q) => requirementKind(q.label) === 'details') ? TICK_NOTE_DETAILS : this.note()));
+  protected readonly shownNote = computed(() =>
+    this.note() === TICK_NOTE && this.rows().some((q) => requirementKind(q.label) === 'details') ? TICK_NOTE_DETAILS : this.note(),
+  );
   protected state(id: string | undefined): FileState | null {
-    return id ? this.states()[id] ?? null : null;
+    return id ? (this.states()[id] ?? null) : null;
   }
   /** The first of a requirement's files that can be shown, for its Preview button. */
   protected firstShown(ids: string[]): string | null {
@@ -246,12 +264,16 @@ export class RequestRequirements {
     for (const q of rows) {
       if (this.sample) {
         if (requirementKind(q.label) !== 'file') continue;
-        for (const m of sampleFiles(q.label)) next[m.id] = before[m.id] ?? { meta: m, loading: false, problem: '', retry: false, thumb: null };
+        for (const m of sampleFiles(q.label))
+          next[m.id] = before[m.id] ?? { meta: m, loading: false, problem: '', retry: false, thumb: null };
         continue;
       }
       for (const id of this.idsOf(q)) {
         if (before[id]) next[id] = before[id];
-        else { next[id] = { meta: null, loading: true, problem: '', retry: false, thumb: null }; fresh.push(id); }
+        else {
+          next[id] = { meta: null, loading: true, problem: '', retry: false, thumb: null };
+          fresh.push(id);
+        }
       }
     }
     for (const [id, st] of Object.entries(before)) if (!next[id] && st.thumb) URL.revokeObjectURL(st.thumb);

@@ -5,7 +5,17 @@ import { routes } from '../app.routes';
 import { fakeBackend } from '../../testing/fake-api';
 import { STAFF_ME } from '../../testing/staff-me.fixtures';
 import { until } from '../../testing/until';
-import { AccessService, can, canManageChats, canOpenChats, canOpenSub, canReadChat, canReplyChat, personFromServer, tabsFromSidebar } from './access';
+import {
+  AccessService,
+  can,
+  canManageChats,
+  canOpenChats,
+  canOpenSub,
+  canReadChat,
+  canReplyChat,
+  personFromServer,
+  tabsFromSidebar,
+} from './access';
 import { API_CONFIG } from './api-config';
 import { ApiError } from './api-client';
 import { API_SESSION_KEY } from './session';
@@ -16,7 +26,9 @@ describe('access from the server (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
 
   function setup() {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     return TestBed.inject(AccessService);
   }
 
@@ -86,13 +98,19 @@ describe('access from the server (API mode)', () => {
   it('does not show App content › App text & labels in an API build, even when the server lists it (FE-21, QA-03 H3)', () => {
     for (const id of ['sa', 'editor1', 'viewer'] as const) {
       const me = STAFF_ME[id];
-      expect(me.sidebar.find((t) => t.key === 'app-content')!.subs.map((s) => s.slug), id).toContain('app-text-and-labels');
+      expect(
+        me.sidebar.find((t) => t.key === 'app-content')!.subs.map((s) => s.slug),
+        id,
+      ).toContain('app-text-and-labels');
       const p = personFromServer(me);
       expect(canOpenSub(p, 'app-content', 'app-text-and-labels'), id).toBe(false);
       expect(canOpenSub(p, 'app-content', 'home-banners'), id).toBe(true);
       expect(p.tabs['app-content']?.subs ?? [], id).not.toContain('app-text-and-labels');
       const tab = tabsFromSidebar(me.sidebar).find((t) => t.key === 'app-content')!;
-      expect(tab.subs.map((s) => s.label), id).toEqual(['Home banners', 'Tab pop-up posters', 'Welcome screens']);
+      expect(
+        tab.subs.map((s) => s.label),
+        id,
+      ).toEqual(['Home banners', 'Tab pop-up posters', 'Welcome screens']);
     }
     // A person whose only App content grant is the hidden sub function has no App content tab at all.
     const only = structuredClone(STAFF_ME.editor1);
@@ -117,11 +135,40 @@ describe('access from the server (API mode)', () => {
 
   it('gives each demo staff member the tabs the server lists for them', async () => {
     const expected: Record<string, string[]> = {
-      sa: ['dashboard', 'residents', 'digital-id', 'dokyu', 'tulong', 'sakuna', 'payments', 'balita', 'app-content', 'notifications', 'directory', 'support', 'access', 'settings'],
+      sa: [
+        'dashboard',
+        'residents',
+        'digital-id',
+        'dokyu',
+        'tulong',
+        'sakuna',
+        'payments',
+        'balita',
+        'app-content',
+        'notifications',
+        'directory',
+        'support',
+        'access',
+        'settings',
+      ],
       mswdo2: ['dashboard', 'residents', 'dokyu', 'tulong'],
       tawad1: ['dashboard', 'residents', 'dokyu', 'sakuna'],
       editor1: ['balita', 'app-content'],
-      viewer: ['dashboard', 'residents', 'digital-id', 'dokyu', 'tulong', 'sakuna', 'payments', 'balita', 'app-content', 'notifications', 'directory', 'support', 'settings'],
+      viewer: [
+        'dashboard',
+        'residents',
+        'digital-id',
+        'dokyu',
+        'tulong',
+        'sakuna',
+        'payments',
+        'balita',
+        'app-content',
+        'notifications',
+        'directory',
+        'support',
+        'settings',
+      ],
     };
     const access = setup();
     for (const id of Object.keys(expected)) {
@@ -205,7 +252,9 @@ describe('access from the server (API mode)', () => {
     expect(sessionStorage.getItem(API_SESSION_KEY)).toBeNull();
     // The sign-in screen says why, once.
     harness.detectChanges();
-    expect(harness.routeNativeElement!.ownerDocument.body.querySelector('[role=status]')!.textContent).toContain('Your session has ended. Sign in again.');
+    expect(harness.routeNativeElement!.ownerDocument.body.querySelector('[role=status]')!.textContent).toContain(
+      'Your session has ended. Sign in again.',
+    );
   });
 
   it('lets the Super Admin view as someone through the server, and audit names the real actor', async () => {
@@ -231,16 +280,29 @@ describe('access from the server (API mode)', () => {
     await access.signInWithPassword('sa@milagros-admin.test', 'demo');
     await harness.navigateByUrl('/');
     harness.detectChanges();
-    api.on((c) => (c.path.startsWith('/staff/view-as/') ? { status: 503, body: { error: { code: 'INTERNAL', message: 'down' } } } : undefined));
+    api.on((c) =>
+      c.path.startsWith('/staff/view-as/') ? { status: 503, body: { error: { code: 'INTERNAL', message: 'down' } } } : undefined,
+    );
     const body = harness.routeNativeElement!.ownerDocument.body;
     const picker = body.querySelector('.viewas select') as HTMLSelectElement;
     picker.value = 'mswdo2';
     picker.dispatchEvent(new Event('change'));
-    await until(() => !!body.querySelector('p.viewing[role=alert]'), () => harness.detectChanges());
-    expect(body.querySelector('p.viewing[role=alert]')!.textContent).toContain("Couldn't switch the view. Something went wrong on the server");
+    await until(
+      () => !!body.querySelector('p.viewing[role=alert]'),
+      () => harness.detectChanges(),
+    );
+    expect(body.querySelector('p.viewing[role=alert]')!.textContent).toContain(
+      "Couldn't switch the view. Something went wrong on the server",
+    );
     expect(picker.value).toBe('sa');
     expect(access.viewingAs()).toBe(false);
-    expect(Array.from(picker.options).map((o) => o.textContent!.trim())).toEqual(['Super Admin', 'MSWDO Staff 2', 'Brgy. Tawad Staff 1', 'Content Editor 1', 'Auditor']);
+    expect(Array.from(picker.options).map((o) => o.textContent!.trim())).toEqual([
+      'Super Admin',
+      'MSWDO Staff 2',
+      'Brgy. Tawad Staff 1',
+      'Content Editor 1',
+      'Auditor',
+    ]);
   });
 
   it('takes the barangay limit from the server’s sidebar', async () => {
@@ -263,7 +325,12 @@ describe('access from the server (API mode)', () => {
     harness.detectChanges();
     expect(router.url).toBe('/dashboard/my-work-queue');
     const body = harness.routeNativeElement!.ownerDocument.body;
-    expect(Array.from(body.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim())).toEqual(['Dashboard', 'Residents', 'Dokyu', 'Tulong']);
+    expect(Array.from(body.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim())).toEqual([
+      'Dashboard',
+      'Residents',
+      'Dokyu',
+      'Tulong',
+    ]);
     await harness.navigateByUrl('/tulong/programs');
     expect(router.url).toBe('/no-access');
     // Owner, 23 Nov 2026: Payouts has no server page yet, so an API build does not have it at all (API_HIDDEN_SUBS).
@@ -283,7 +350,9 @@ describe('the sign-in screen (API mode)', () => {
   afterEach(() => api.restore());
 
   async function screen() {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/sign-in');
     harness.detectChanges();
@@ -300,24 +369,39 @@ describe('the sign-in screen (API mode)', () => {
     const { harness, body } = await screen();
     expect(body.querySelector('button.acct')).toBeNull();
     expect(body.querySelector('input[type=password]')).not.toBeNull();
-    await until(() => body.textContent!.includes('mswdo2@milagros-admin.test'), () => harness.detectChanges());
+    await until(
+      () => body.textContent!.includes('mswdo2@milagros-admin.test'),
+      () => harness.detectChanges(),
+    );
   });
 
   it('says so when the password is wrong, then signs in and lands on the person’s first page', async () => {
     const { harness, body, fill, router } = await screen();
     fill('mswdo2@milagros-admin.test', 'wrong');
-    await until(() => !!body.querySelector('[role=alert]'), () => harness.detectChanges());
+    await until(
+      () => !!body.querySelector('[role=alert]'),
+      () => harness.detectChanges(),
+    );
     expect(body.querySelector('[role=alert]')!.textContent).toContain('That email, mobile number, or password is not right.');
     expect(body.querySelector('[role=alert]')!.getAttribute('aria-live')).toBe('assertive');
     fill('mswdo2@milagros-admin.test', 'demo');
-    await until(() => router.url === '/dashboard/my-work-queue', () => harness.detectChanges());
+    await until(
+      () => router.url === '/dashboard/my-work-queue',
+      () => harness.detectChanges(),
+    );
   });
 
   it('shows and hides the password with an accessible toggle', async () => {
     const { harness, body } = await screen();
     const input = body.querySelector('#signin-pw') as HTMLInputElement;
     const eye = body.querySelector('button.eye') as HTMLButtonElement;
-    expect([input.type, input.autocomplete, eye.type, eye.getAttribute('aria-label'), eye.getAttribute('aria-pressed')]).toEqual(['password', 'current-password', 'button', 'Show password', 'false']);
+    expect([input.type, input.autocomplete, eye.type, eye.getAttribute('aria-label'), eye.getAttribute('aria-pressed')]).toEqual([
+      'password',
+      'current-password',
+      'button',
+      'Show password',
+      'false',
+    ]);
     expect((body.querySelector('input[name=identifier]') as HTMLInputElement).autocomplete).toBe('username');
     eye.click();
     harness.detectChanges();
@@ -326,7 +410,10 @@ describe('the sign-in screen (API mode)', () => {
 
   it('keeps the testing aids in one labelled block below the form, one email per line', async () => {
     const { harness, body } = await screen();
-    await until(() => body.querySelectorAll('.dev .emails li').length === 5, () => harness.detectChanges());
+    await until(
+      () => body.querySelectorAll('.dev .emails li').length === 5,
+      () => harness.detectChanges(),
+    );
     const dev = body.querySelector('section.dev')!;
     expect(dev.querySelector('h3')!.textContent).toBe('Demo accounts');
     expect(dev.textContent).not.toContain('Reset sample data');

@@ -21,14 +21,7 @@ describe('S05-OP-I frozen request binding', () => {
   });
   it('never replays a command or fence automatically on401', () => {
     const a = TestBed.inject(CentreReviewApi);
-    for (const kind of [
-      'provenance',
-      'prepare',
-      'recapture',
-      'submit',
-      'decide',
-      'revoke',
-    ] as const)
+    for (const kind of ['provenance', 'prepare', 'recapture', 'submit', 'decide', 'revoke'] as const)
       void a.command('id', kind, { client_uuid: 'uuid' }, 'case');
     void a.fence('id', 'uuid', 'decide');
     expect(transport.post).toHaveBeenCalledTimes(7);
@@ -58,9 +51,7 @@ describe('S05-OP-I frozen request binding', () => {
       '/staff/centre-configurations/id/administrative-review/cases/case',
     );
     void a.current('id', 'case');
-    expect(transport.get.mock.calls.at(-1)[0]).toBe(
-      '/staff/centre-configurations/id/administrative-review/cases/case',
-    );
+    expect(transport.get.mock.calls.at(-1)[0]).toBe('/staff/centre-configurations/id/administrative-review/cases/case');
     expect(transport.get.mock.calls[0][1].query).toEqual({ cursor: 'opaque' });
   });
 });

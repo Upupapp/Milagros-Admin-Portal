@@ -13,12 +13,22 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 describe('FE-01 Sakuna boards (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
-  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); api = fakeBackend(); });
-  afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); });
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+    sessionStorage.clear();
+  });
 
   async function open(url: string, handler: (c: Call) => { status: number; body: unknown } | undefined, who = 'sa') {
     api.on(handler, true);
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
@@ -31,13 +41,75 @@ describe('FE-01 Sakuna boards (API mode)', () => {
 
   it('Advisories: live cards, the chosen one with its reach, no proven delivery, and links to its own page', async () => {
     const now = Date.now();
-    const content = { office_id: 'o1', title: 'TEST synthetic flood advisory', authority: 'MDRRMO', authority_source: 'x', level: 'danger', audience: 'municipality_public', community_ids: [], body: 'Synthetic: move to higher ground.',
-      protective_action: 'Leave low areas now.', assistance: 'Call the hotline for pickup.', assistance_source: 'x', source_url: null, issued_at: iso(now - HOUR), expires_at: iso(now + 5 * HOUR), push_text: 'Synthetic push', sms_text: 'unused' };
-    const adv = { id: 'a1', version: 3, created_at: iso(now - 2 * HOUR), updated_at: iso(now - HOUR), advisory_id: 'a1', office_id: 'o1', content, content_revision: 1, state: 'Published', review: null, approval: null, published_at: iso(now - HOUR), published_by_user_id: 'u', withdrawal_reason: null, superseded_by: null, legacy_origin: null };
-    const draft = { ...adv, id: 'a2', advisory_id: 'a2', state: 'In_review', content: { ...content, title: 'TEST synthetic draft', level: 'info' } };
+    const content = {
+      office_id: 'o1',
+      title: 'TEST synthetic flood advisory',
+      authority: 'MDRRMO',
+      authority_source: 'x',
+      level: 'danger',
+      audience: 'municipality_public',
+      community_ids: [],
+      body: 'Synthetic: move to higher ground.',
+      protective_action: 'Leave low areas now.',
+      assistance: 'Call the hotline for pickup.',
+      assistance_source: 'x',
+      source_url: null,
+      issued_at: iso(now - HOUR),
+      expires_at: iso(now + 5 * HOUR),
+      push_text: 'Synthetic push',
+      sms_text: 'unused',
+    };
+    const adv = {
+      id: 'a1',
+      version: 3,
+      created_at: iso(now - 2 * HOUR),
+      updated_at: iso(now - HOUR),
+      advisory_id: 'a1',
+      office_id: 'o1',
+      content,
+      content_revision: 1,
+      state: 'Published',
+      review: null,
+      approval: null,
+      published_at: iso(now - HOUR),
+      published_by_user_id: 'u',
+      withdrawal_reason: null,
+      superseded_by: null,
+      legacy_origin: null,
+    };
+    const draft = {
+      ...adv,
+      id: 'a2',
+      advisory_id: 'a2',
+      state: 'In_review',
+      content: { ...content, title: 'TEST synthetic draft', level: 'info' },
+    };
     const t = await open('/sakuna/advisories-and-alerts', (c) => {
       if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [adv, draft], next_cursor: null } };
-      if (c.path === '/staff/alert-advisories/a1') return { status: 200, body: { advisory: adv, audience: { captured_at: iso(now), fingerprint: 'f', current: true, complete_population: 'unknown', known_registered_eligible: 1590, unresolved_registered: 0, communities: [], template_paused: false, source: 's', provider: 'unavailable' }, approval_current: true, outreach: [], outreach_history_complete: true, provider: { state: 'unavailable', delivery_proven: false }, server_time: iso(now) } };
+      if (c.path === '/staff/alert-advisories/a1')
+        return {
+          status: 200,
+          body: {
+            advisory: adv,
+            audience: {
+              captured_at: iso(now),
+              fingerprint: 'f',
+              current: true,
+              complete_population: 'unknown',
+              known_registered_eligible: 1590,
+              unresolved_registered: 0,
+              communities: [],
+              template_paused: false,
+              source: 's',
+              provider: 'unavailable',
+            },
+            approval_current: true,
+            outreach: [],
+            outreach_history_complete: true,
+            provider: { state: 'unavailable', delivery_proven: false },
+            server_time: iso(now),
+          },
+        };
       return undefined;
     });
     await t.settle(() => t.text().includes('1,590 residents'));
@@ -46,18 +118,29 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.text()).not.toMatch(/SMS|focal/i);
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/review/a1');
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/compose');
-    expect(Array.from(t.body.querySelectorAll('.bfigs .bfig')).map((x) => x.textContent!.trim())).toEqual(['Danger1', 'Warning0', 'Information0']);
-    Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button')).find((b) => b.textContent!.includes('Approvals'))!.click();
+    expect(Array.from(t.body.querySelectorAll('.bfigs .bfig')).map((x) => x.textContent!.trim())).toEqual([
+      'Danger1',
+      'Warning0',
+      'Information0',
+    ]);
+    Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
+      .find((b) => b.textContent!.includes('Approvals'))!
+      .click();
     await t.settle(() => t.text().includes('TEST synthetic draft'));
     expect(t.text()).not.toContain('TEST synthetic flood advisory');
   });
 
   it('QA-04 H2: Advisories without an advisory office says so, never that nothing is reaching residents', async () => {
-    const t = await open('/sakuna/advisories-and-alerts', (c) => {
-      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [], next_cursor: null } };
-      if (c.path === '/staff/alert-context') return { status: 200, body: { offices: [], barangays: [], provider: 'unavailable', server_time: iso(Date.now()), notice: '' } };
-      return undefined;
-    }, 'viewer');
+    const t = await open(
+      '/sakuna/advisories-and-alerts',
+      (c) => {
+        if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [], next_cursor: null } };
+        if (c.path === '/staff/alert-context')
+          return { status: 200, body: { offices: [], barangays: [], provider: 'unavailable', server_time: iso(Date.now()), notice: '' } };
+        return undefined;
+      },
+      'viewer',
+    );
     await t.settle(() => t.text().includes('No advisory office is assigned to you'));
     expect(t.text()).toContain('No advisory office is assigned to you, so no advisory is listed here.');
     expect(t.text()).not.toContain('No advisory is reaching residents');
@@ -74,22 +157,74 @@ describe('FE-01 Sakuna boards (API mode)', () => {
 
   it('QA-04 L1: Hotlines without the Coordination directory does not call the staff contact list', async () => {
     const now = Date.now();
-    const t = await open('/sakuna/hotlines', (c) => {
-      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [] } };
-      if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
-      return undefined;
-    }, 'viewer');
+    const t = await open(
+      '/sakuna/hotlines',
+      (c) => {
+        if (c.path === '/coordination-contacts')
+          return {
+            status: 200,
+            body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [] },
+          };
+        if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
+        return undefined;
+      },
+      'viewer',
+    );
     await t.settle(() => t.text().includes('You are seeing the contacts residents see in the app.'));
     expect(api.calls.filter((c) => c.path === '/staff/coordination-context' || c.path === '/staff/coordination-contacts')).toEqual([]);
   });
 
   it('Evacuation centres: one card per centre profile, with the readiness count and the Places used meter', async () => {
-    const profile = (id: string, name: string, status: string, cap: number) => ({ id, version: 1, created_at: iso(0), updated_at: iso(0), state: { profile: { name, barangay_id: 'b-tawad', address: '', manager: '', contact: '', reported_capacity: cap, reported_status: status, latitude: null, longitude: null, location_source: '', source_evidence: '' }, content_revision: 1, supplied_by: null, supplied_at: iso(0), sample_origin: false, sharing: null }, sharing_current: false, location_review: 'unconfirmed', operational_authority: 'unavailable', server_time: iso(0) });
+    const profile = (id: string, name: string, status: string, cap: number) => ({
+      id,
+      version: 1,
+      created_at: iso(0),
+      updated_at: iso(0),
+      state: {
+        profile: {
+          name,
+          barangay_id: 'b-tawad',
+          address: '',
+          manager: '',
+          contact: '',
+          reported_capacity: cap,
+          reported_status: status,
+          latitude: null,
+          longitude: null,
+          location_source: '',
+          source_evidence: '',
+        },
+        content_revision: 1,
+        supplied_by: null,
+        supplied_at: iso(0),
+        sample_origin: false,
+        sharing: null,
+      },
+      sharing_current: false,
+      location_review: 'unconfirmed',
+      operational_authority: 'unavailable',
+      server_time: iso(0),
+    });
     const t = await open('/sakuna/evacuation-centres', (c) => {
-      if (c.path === '/staff/centre-profiles') return { status: 200, body: { items: [profile('c1', 'TEST Centre One', 'Open', 200), profile('c2', 'TEST Centre Two', 'Standby', 100)], next_cursor: null } };
+      if (c.path === '/staff/centre-profiles')
+        return {
+          status: 200,
+          body: {
+            items: [profile('c1', 'TEST Centre One', 'Open', 200), profile('c2', 'TEST Centre Two', 'Standby', 100)],
+            next_cursor: null,
+          },
+        };
       if (c.path === '/barangays') return { status: 200, body: { items: [{ id: 'b-tawad', name: 'Tawad' }] } };
-      if (c.path === '/staff/centre-readiness-centres') return { status: 200, body: { items: [{ id: 'c1', name: 'TEST Centre One', barangay: 'Tawad', profile_revision: 1 }], next_cursor: null } };
-      if (c.path === '/staff/centre-readiness/c1') return { status: 200, body: { basis: { counts: { present: 190, present_families: 50, reserved: 4, reserved_families: 1, rooms: [] } } } };
+      if (c.path === '/staff/centre-readiness-centres')
+        return {
+          status: 200,
+          body: { items: [{ id: 'c1', name: 'TEST Centre One', barangay: 'Tawad', profile_revision: 1 }], next_cursor: null },
+        };
+      if (c.path === '/staff/centre-readiness/c1')
+        return {
+          status: 200,
+          body: { basis: { counts: { present: 190, present_families: 50, reserved: 4, reserved_families: 1, rooms: [] } } },
+        };
       return undefined;
     });
     await t.settle(() => t.text().includes('95% used'));
@@ -101,23 +236,120 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.hrefs()).toContain('/sakuna/centre-readiness');
   });
 
-  it('Hotlines (owner ruling c): the board is the public coordination contacts; Shown in app publishes and withdraws, and the phone is the app\'s Emergency contacts', async () => {
+  it("Hotlines (owner ruling c): the board is the public coordination contacts; Shown in app publishes and withdraws, and the phone is the app's Emergency contacts", async () => {
     const now = Date.now();
-    const data = (name: string) => ({ name, organization: 'Synthetic MDRRMO', group: 'Responder', office_id: 'o1', barangay_ids: [], event_ids: [], centre_ids: [], phone: '0917 000 0000', website: null, visibility: 'public', public_location: null, private_location: '', public_source_label: 'Synthetic source', source_evidence: 'x', source_checked_at: iso(now - HOUR), source_expires_at: iso(now + 24 * HOUR), fallback: 'Call 911', private_note: '' });
-    const contact = (id: string, name: string, verified: boolean, published: boolean, version: number) => ({ id, version, created_at: iso(now), updated_at: iso(now), verification_current: verified, publication_current: published, server_time: iso(now),
-      state: { data: data(name), content_revision: 1, verification: null, publication: null, revoked_at: null, revoked_reason: null, availability: { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null } } });
-    const live = contact('c1', 'TEST live desk', true, true, 3), ready = contact('c2', 'TEST verified desk', true, false, 5), raw = contact('c3', 'TEST new desk', false, false, 1);
-    const internal = { ...contact('c4', 'TEST internal desk', true, true, 1) }; internal.state = { ...internal.state, data: { ...internal.state.data, visibility: 'internal' } };
+    const data = (name: string) => ({
+      name,
+      organization: 'Synthetic MDRRMO',
+      group: 'Responder',
+      office_id: 'o1',
+      barangay_ids: [],
+      event_ids: [],
+      centre_ids: [],
+      phone: '0917 000 0000',
+      website: null,
+      visibility: 'public',
+      public_location: null,
+      private_location: '',
+      public_source_label: 'Synthetic source',
+      source_evidence: 'x',
+      source_checked_at: iso(now - HOUR),
+      source_expires_at: iso(now + 24 * HOUR),
+      fallback: 'Call 911',
+      private_note: '',
+    });
+    const contact = (id: string, name: string, verified: boolean, published: boolean, version: number) => ({
+      id,
+      version,
+      created_at: iso(now),
+      updated_at: iso(now),
+      verification_current: verified,
+      publication_current: published,
+      server_time: iso(now),
+      state: {
+        data: data(name),
+        content_revision: 1,
+        verification: null,
+        publication: null,
+        revoked_at: null,
+        revoked_reason: null,
+        availability: { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null },
+      },
+    });
+    const live = contact('c1', 'TEST live desk', true, true, 3),
+      ready = contact('c2', 'TEST verified desk', true, false, 5),
+      raw = contact('c3', 'TEST new desk', false, false, 1);
+    const internal = { ...contact('c4', 'TEST internal desk', true, true, 1) };
+    internal.state = { ...internal.state, data: { ...internal.state.data, visibility: 'internal' } };
     const t = await open('/sakuna/hotlines', (c) => {
-      if (c.path === '/staff/coordination-context') return { status: 200, body: { person_id: 'p', super_admin: true, scope: null, actions: ['Edit coordination contacts', 'Publish coordination contacts', 'Verify coordination contacts'], centre_authority: 'unavailable', server_time: iso(now) } };
-      if (c.path === '/staff/coordination-contacts' && c.method === 'GET') return { status: 200, body: { items: [live, ready, raw, internal], next_cursor: null, server_time: iso(now) } };
-      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [{ id: 'c1', version: 3, content_revision: 1, name: 'TEST live desk', organization: 'Synthetic MDRRMO', group: 'Responder', jurisdiction: [], phone: '0917 000 0000', website: null, public_location: null, public_source_label: 'Synthetic source', verification_statement: 'Channel verification recorded by authorized staff', checked_at: iso(now - HOUR), verification_expires_at: iso(now + 24 * HOUR), fallback: 'Call 911', availability: 'reported_available', availability_checked_at: iso(now - HOUR), availability_expires_at: iso(now + HOUR), server_time: iso(now), valid_until: iso(now + 30_000), dial_requires_fresh_detail: true }] } };
-      if (c.path === '/hotlines') return { status: 200, body: { items: [{ id: 'n1', name: 'National emergency hotline', office: 'National', number: '911', kind: 'emergency', source: 'EO 56' }], notice: 'x' } };
-      if (c.method === 'POST' && /\/staff\/coordination-contacts\/c[123]\/order$/.test(c.path)) return { status: 200, body: { entity_id: 'x', version: 9, content_revision: 1, command_uuid: 'u', recorded_at: iso(now) } };
-      if (c.method === 'POST' && /\/staff\/coordination-contacts\/c[12]\/(publish|withdraw)$/.test(c.path)) return { status: 200, body: { entity_id: 'x', version: 9, content_revision: 1, command_uuid: 'u', recorded_at: iso(now) } };
+      if (c.path === '/staff/coordination-context')
+        return {
+          status: 200,
+          body: {
+            person_id: 'p',
+            super_admin: true,
+            scope: null,
+            actions: ['Edit coordination contacts', 'Publish coordination contacts', 'Verify coordination contacts'],
+            centre_authority: 'unavailable',
+            server_time: iso(now),
+          },
+        };
+      if (c.path === '/staff/coordination-contacts' && c.method === 'GET')
+        return { status: 200, body: { items: [live, ready, raw, internal], next_cursor: null, server_time: iso(now) } };
+      if (c.path === '/coordination-contacts')
+        return {
+          status: 200,
+          body: {
+            availability: 'available',
+            next_cursor: null,
+            server_time: iso(now),
+            valid_until: iso(now + 30_000),
+            items: [
+              {
+                id: 'c1',
+                version: 3,
+                content_revision: 1,
+                name: 'TEST live desk',
+                organization: 'Synthetic MDRRMO',
+                group: 'Responder',
+                jurisdiction: [],
+                phone: '0917 000 0000',
+                website: null,
+                public_location: null,
+                public_source_label: 'Synthetic source',
+                verification_statement: 'Channel verification recorded by authorized staff',
+                checked_at: iso(now - HOUR),
+                verification_expires_at: iso(now + 24 * HOUR),
+                fallback: 'Call 911',
+                availability: 'reported_available',
+                availability_checked_at: iso(now - HOUR),
+                availability_expires_at: iso(now + HOUR),
+                server_time: iso(now),
+                valid_until: iso(now + 30_000),
+                dial_requires_fresh_detail: true,
+              },
+            ],
+          },
+        };
+      if (c.path === '/hotlines')
+        return {
+          status: 200,
+          body: {
+            items: [
+              { id: 'n1', name: 'National emergency hotline', office: 'National', number: '911', kind: 'emergency', source: 'EO 56' },
+            ],
+            notice: 'x',
+          },
+        };
+      if (c.method === 'POST' && /\/staff\/coordination-contacts\/c[123]\/order$/.test(c.path))
+        return { status: 200, body: { entity_id: 'x', version: 9, content_revision: 1, command_uuid: 'u', recorded_at: iso(now) } };
+      if (c.method === 'POST' && /\/staff\/coordination-contacts\/c[12]\/(publish|withdraw)$/.test(c.path))
+        return { status: 200, body: { entity_id: 'x', version: 9, content_revision: 1, command_uuid: 'u', recorded_at: iso(now) } };
       return undefined;
     });
-    await t.settle(() => t.text().includes('TEST verified desk') && (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST live desk'));
+    await t.settle(
+      () => t.text().includes('TEST verified desk') && (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST live desk'),
+    );
     await t.settle(() => t.text().includes('1 contact is live in the app, plus 911.'));
     // FE-03: the protected national 911 is a fixed first line, with no switch, edit or arrows.
     await t.settle(() => !!t.body.querySelector('.hcard.fixed'));
@@ -128,12 +360,28 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     // FE-03: arrows set the order (BE-03); with no order yet the shown list is numbered 1..n.
     t.body.querySelector<HTMLButtonElement>('button[aria-label="Move TEST live desk down"]')!.click();
     await t.settle(() => api.calls.filter((c) => c.path.endsWith('/order')).length === 3);
-    expect(api.calls.filter((c) => c.path.endsWith('/order')).map((c) => [c.path.split('/')[3], (c.body as { order: number }).order, (c.body as { expected_version: number }).expected_version]))
-      .toEqual([['c2', 1, 5], ['c1', 2, 3], ['c3', 3, 1]]);
+    expect(
+      api.calls
+        .filter((c) => c.path.endsWith('/order'))
+        .map((c) => [c.path.split('/')[3], (c.body as { order: number }).order, (c.body as { expected_version: number }).expected_version]),
+    ).toEqual([
+      ['c2', 1, 5],
+      ['c1', 2, 3],
+      ['c3', 3, 1],
+    ]);
     await t.settle(() => !t.body.querySelector<HTMLButtonElement>('button[aria-label="Move TEST live desk down"]')!.disabled);
     expect(t.text()).not.toContain('TEST internal desk');
     const phone = t.body.querySelector('.phone')!.textContent!;
-    for (const words of ['Emergency contacts', 'Public contacts', 'Life in danger? Call 911', 'Search office or service', 'Responders', 'Reported available', 'View verified contact']) expect(phone).toContain(words);
+    for (const words of [
+      'Emergency contacts',
+      'Public contacts',
+      'Life in danger? Call 911',
+      'Search office or service',
+      'Responders',
+      'Reported available',
+      'View verified contact',
+    ])
+      expect(phone).toContain(words);
     expect(phone).not.toContain('TEST verified desk');
     // Not verified: no switch, a link to verify it on the contact page.
     expect(t.hrefs()).toContain('/sakuna/hotlines/verify/c3');
@@ -141,31 +389,75 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(card('TEST new desk').querySelector('input[role=switch]')).toBeNull();
     // Verified, not shown: switching on publishes it.
     const on = card('TEST verified desk').querySelector<HTMLInputElement>('input[role=switch]')!;
-    on.checked = true; on.dispatchEvent(new Event('change'));
+    on.checked = true;
+    on.dispatchEvent(new Event('change'));
     await t.settle(() => api.calls.some((c) => c.path === '/staff/coordination-contacts/c2/publish'));
     expect(api.calls.find((c) => c.path === '/staff/coordination-contacts/c2/publish')!.body).toMatchObject({ expected_version: 5 });
     // Live: switching off asks why, then withdraws with the reason.
     await t.settle(() => !!card('TEST live desk').querySelector('input[role=switch]') && !t.text().includes('Checking current'));
     const off = card('TEST live desk').querySelector<HTMLInputElement>('input[role=switch]')!;
-    off.checked = false; off.dispatchEvent(new Event('change'));
+    off.checked = false;
+    off.dispatchEvent(new Event('change'));
     await t.settle(() => !!t.body.querySelector('form.why input'));
     const why = t.body.querySelector<HTMLInputElement>('form.why input')!;
-    why.value = 'Number moved to a new desk.'; why.dispatchEvent(new Event('input'));
+    why.value = 'Number moved to a new desk.';
+    why.dispatchEvent(new Event('input'));
     await t.settle(() => !t.body.querySelector<HTMLButtonElement>('form.why button[type=submit]')!.disabled);
     t.body.querySelector('form.why')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await t.settle(() => api.calls.some((c) => c.path === '/staff/coordination-contacts/c1/withdraw'));
-    expect(api.calls.find((c) => c.path === '/staff/coordination-contacts/c1/withdraw')!.body).toMatchObject({ expected_version: 3, reason: 'Number moved to a new desk.' });
+    expect(api.calls.find((c) => c.path === '/staff/coordination-contacts/c1/withdraw')!.body).toMatchObject({
+      expected_version: 3,
+      reason: 'Number moved to a new desk.',
+    });
   });
 
   it('Hotlines without Coordination directory access: the public list read-only, not an error (audit 12 Nov)', async () => {
     const now = Date.now();
-    const pub = (id: string, name: string, phone: string) => ({ id, version: 1, content_revision: 1, name, organization: 'Synthetic MDRRMO', group: 'Responder', jurisdiction: [], phone, website: null, public_location: null,
-      public_source_label: 'Synthetic source', verification_statement: 'Channel verification recorded by authorized staff', checked_at: iso(now - HOUR), verification_expires_at: iso(now + HOUR), fallback: 'Call 911',
-      availability: 'unknown', availability_checked_at: null, availability_expires_at: null, server_time: iso(now), valid_until: iso(now + 30_000), dial_requires_fresh_detail: true });
+    const pub = (id: string, name: string, phone: string) => ({
+      id,
+      version: 1,
+      content_revision: 1,
+      name,
+      organization: 'Synthetic MDRRMO',
+      group: 'Responder',
+      jurisdiction: [],
+      phone,
+      website: null,
+      public_location: null,
+      public_source_label: 'Synthetic source',
+      verification_statement: 'Channel verification recorded by authorized staff',
+      checked_at: iso(now - HOUR),
+      verification_expires_at: iso(now + HOUR),
+      fallback: 'Call 911',
+      availability: 'unknown',
+      availability_checked_at: null,
+      availability_expires_at: null,
+      server_time: iso(now),
+      valid_until: iso(now + 30_000),
+      dial_requires_fresh_detail: true,
+    });
     const t = await open('/sakuna/hotlines', (c) => {
-      if (c.path === '/staff/coordination-context' || c.path === '/staff/coordination-contacts') return { status: 403, body: { error: { code: 'NO_ACCESS', message: 'No access to Coordination directory' } } };
-      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [pub('p1', 'TEST public desk', '+639171234567'), pub('p2', 'TEST second desk', '+63565782035')] } };
-      if (c.path === '/hotlines') return { status: 200, body: { items: [{ id: 'n1', name: 'National emergency hotline', office: 'National', number: '911', kind: 'emergency', source: 'x' }], notice: 'x' } };
+      if (c.path === '/staff/coordination-context' || c.path === '/staff/coordination-contacts')
+        return { status: 403, body: { error: { code: 'NO_ACCESS', message: 'No access to Coordination directory' } } };
+      if (c.path === '/coordination-contacts')
+        return {
+          status: 200,
+          body: {
+            availability: 'available',
+            next_cursor: null,
+            server_time: iso(now),
+            valid_until: iso(now + 30_000),
+            items: [pub('p1', 'TEST public desk', '+639171234567'), pub('p2', 'TEST second desk', '+63565782035')],
+          },
+        };
+      if (c.path === '/hotlines')
+        return {
+          status: 200,
+          body: {
+            items: [{ id: 'n1', name: 'National emergency hotline', office: 'National', number: '911', kind: 'emergency', source: 'x' }],
+            notice: 'x',
+          },
+        };
       return undefined;
     });
     await t.settle(() => [...t.body.querySelectorAll('.list .hcard')].some((x) => x.textContent!.includes('TEST second desk')));
@@ -183,14 +475,72 @@ describe('FE-01 Sakuna boards (API mode)', () => {
 
   it('owner, 21 Nov 2026: MDRRMO staff with the whole-LGU directory scope the backend now gives them edit and add contacts, but do not publish', async () => {
     const now = Date.now();
-    const data = { name: 'TEST staff desk', organization: 'Synthetic MDRRMO', group: 'MDRRMO', office_id: 'o1', barangay_ids: [], event_ids: [], centre_ids: [], phone: '0917 000 0000', website: null, visibility: 'public', public_location: null, private_location: '', public_source_label: 'Synthetic source', source_evidence: 'x', source_checked_at: iso(now - HOUR), source_expires_at: iso(now + 24 * HOUR), fallback: 'Call 911', private_note: '' };
-    const contact = { id: 'c9', version: 2, created_at: iso(now), updated_at: iso(now), verification_current: true, publication_current: false, server_time: iso(now),
-      state: { data, content_revision: 1, verification: null, publication: null, revoked_at: null, revoked_reason: null, availability: { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null } } };
-    const actions = ['View', 'Edit coordination contacts', 'Verify coordination contacts', 'Report contact availability', 'View coordination private', 'View coordination audit'];
+    const data = {
+      name: 'TEST staff desk',
+      organization: 'Synthetic MDRRMO',
+      group: 'MDRRMO',
+      office_id: 'o1',
+      barangay_ids: [],
+      event_ids: [],
+      centre_ids: [],
+      phone: '0917 000 0000',
+      website: null,
+      visibility: 'public',
+      public_location: null,
+      private_location: '',
+      public_source_label: 'Synthetic source',
+      source_evidence: 'x',
+      source_checked_at: iso(now - HOUR),
+      source_expires_at: iso(now + 24 * HOUR),
+      fallback: 'Call 911',
+      private_note: '',
+    };
+    const contact = {
+      id: 'c9',
+      version: 2,
+      created_at: iso(now),
+      updated_at: iso(now),
+      verification_current: true,
+      publication_current: false,
+      server_time: iso(now),
+      state: {
+        data,
+        content_revision: 1,
+        verification: null,
+        publication: null,
+        revoked_at: null,
+        revoked_reason: null,
+        availability: { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null },
+      },
+    };
+    const actions = [
+      'View',
+      'Edit coordination contacts',
+      'Verify coordination contacts',
+      'Report contact availability',
+      'View coordination private',
+      'View coordination audit',
+    ];
     const t = await open('/sakuna/hotlines', (c) => {
-      if (c.path === '/staff/coordination-context') return { status: 200, body: { person_id: 'mdrrmo1', super_admin: false, scope: { lgu: true, office_ids: [], barangay_ids: [], event_ids: [], centre_ids: [] }, actions, centre_authority: 'unavailable', server_time: iso(now) } };
-      if (c.path === '/staff/coordination-contacts') return { status: 200, body: { items: [contact], next_cursor: null, server_time: iso(now) } };
-      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [] } };
+      if (c.path === '/staff/coordination-context')
+        return {
+          status: 200,
+          body: {
+            person_id: 'mdrrmo1',
+            super_admin: false,
+            scope: { lgu: true, office_ids: [], barangay_ids: [], event_ids: [], centre_ids: [] },
+            actions,
+            centre_authority: 'unavailable',
+            server_time: iso(now),
+          },
+        };
+      if (c.path === '/staff/coordination-contacts')
+        return { status: 200, body: { items: [contact], next_cursor: null, server_time: iso(now) } };
+      if (c.path === '/coordination-contacts')
+        return {
+          status: 200,
+          body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [] },
+        };
       if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
       return undefined;
     });
@@ -205,14 +555,61 @@ describe('FE-01 Sakuna boards (API mode)', () => {
 
   it('FE-40: directory actions but no directory scope (as the MDRRMO roles had before 21 Nov 2026) sees the live list read-only, never "No public contact yet", and no Add contact', async () => {
     const now = Date.now();
-    const pub = (id: string, name: string) => ({ id, version: 1, content_revision: 1, name, organization: 'Synthetic MDRRMO', group: 'MDRRMO', jurisdiction: [], phone: '+639171234567', website: null, public_location: null,
-      public_source_label: 'Synthetic source', verification_statement: 'x', checked_at: iso(now - HOUR), verification_expires_at: iso(now + HOUR), fallback: 'Call 911',
-      availability: 'unknown', availability_checked_at: null, availability_expires_at: null, server_time: iso(now), valid_until: iso(now + 30_000), dial_requires_fresh_detail: true });
-    const actions = ['View', 'Edit coordination contacts', 'Verify coordination contacts', 'Publish coordination contacts', 'View coordination private'];
+    const pub = (id: string, name: string) => ({
+      id,
+      version: 1,
+      content_revision: 1,
+      name,
+      organization: 'Synthetic MDRRMO',
+      group: 'MDRRMO',
+      jurisdiction: [],
+      phone: '+639171234567',
+      website: null,
+      public_location: null,
+      public_source_label: 'Synthetic source',
+      verification_statement: 'x',
+      checked_at: iso(now - HOUR),
+      verification_expires_at: iso(now + HOUR),
+      fallback: 'Call 911',
+      availability: 'unknown',
+      availability_checked_at: null,
+      availability_expires_at: null,
+      server_time: iso(now),
+      valid_until: iso(now + 30_000),
+      dial_requires_fresh_detail: true,
+    });
+    const actions = [
+      'View',
+      'Edit coordination contacts',
+      'Verify coordination contacts',
+      'Publish coordination contacts',
+      'View coordination private',
+    ];
     const t = await open('/sakuna/hotlines', (c) => {
-      if (c.path === '/staff/coordination-context') return { status: 200, body: { person_id: 'mdrrmo-head', super_admin: false, scope: null, actions, centre_authority: 'unavailable', server_time: iso(now) } };
+      if (c.path === '/staff/coordination-context')
+        return {
+          status: 200,
+          body: {
+            person_id: 'mdrrmo-head',
+            super_admin: false,
+            scope: null,
+            actions,
+            centre_authority: 'unavailable',
+            server_time: iso(now),
+          },
+        };
       if (c.path === '/staff/coordination-contacts') return { status: 200, body: { items: [], next_cursor: null } };
-      if (c.path === '/coordination-contacts') return { status: 200, body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [pub('p1', 'TEST MDRRMO desk')] } };
+      if (c.path === '/coordination-contacts')
+        return {
+          status: 200,
+          body: {
+            availability: 'available',
+            next_cursor: null,
+            server_time: iso(now),
+            valid_until: iso(now + 30_000),
+            items: [pub('p1', 'TEST MDRRMO desk')],
+          },
+        };
       if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
       return undefined;
     });

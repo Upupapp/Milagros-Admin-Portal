@@ -5,7 +5,21 @@ import { describeError } from '../../core/api-client';
 import { download, toCsv } from '../../core/csv';
 import { fmtDate } from '../../core/dates';
 import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
-import { BATCH, CheckItem, CheckOutcome, Import, ImportContext, ImportField, ImportKind, ImportMapping, ImportsApi, MAX_FILE_BYTES, ParsedFile, RowChoice, RowIn } from '../../core/imports-api';
+import {
+  BATCH,
+  CheckItem,
+  CheckOutcome,
+  Import,
+  ImportContext,
+  ImportField,
+  ImportKind,
+  ImportMapping,
+  ImportsApi,
+  MAX_FILE_BYTES,
+  ParsedFile,
+  RowChoice,
+  RowIn,
+} from '../../core/imports-api';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { CHECK_LABEL, CHECK_ORDER, CHECK_TONE, IMPORT_KINDS, ImportKindConfig, squash } from './import-kinds';
 import { ImportSummary } from './import-summary';
@@ -23,15 +37,22 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     const v = groupCol === null ? '' : squash(r.values[groupCol] ?? '');
     const key = v ? 'g:' + v : 'r:' + r.row_no;
     const g = groups.get(key);
-    if (g) g.push(r); else groups.set(key, [r]);
+    if (g) g.push(r);
+    else groups.set(key, [r]);
   }
   const out: RowIn[][] = [];
   let cur: RowIn[] = [];
   for (const g of groups.values()) {
-    if (cur.length && cur.length + g.length > size) { out.push(cur); cur = []; }
+    if (cur.length && cur.length + g.length > size) {
+      out.push(cur);
+      cur = [];
+    }
     for (let i = 0; i < g.length; i += size) {
       const part = g.slice(i, i + size);
-      if (cur.length + part.length > size) { out.push(cur); cur = []; }
+      if (cur.length + part.length > size) {
+        out.push(cur);
+        cur = [];
+      }
       cur.push(...part);
     }
   }
@@ -210,7 +231,9 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
       }
     }
   `,
-  styles: FIELD_STYLES + `
+  styles:
+    FIELD_STYLES +
+    `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .steps { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--muted); }
     .steps li { display: inline-flex; align-items: center; gap: var(--s-1); }
@@ -281,14 +304,22 @@ export class ImportWizard {
   private disastersAsked = false;
   private readonly access = inject(AccessService);
   /** "Start a disaster record" from step 1: for people who may start one and open the Disasters page. */
-  protected readonly canStart = computed(() => { const p = this.access.current(); return canManageDisasters(p) && canReadDisasters(p); });
+  protected readonly canStart = computed(() => {
+    const p = this.access.current();
+    return canManageDisasters(p) && canReadDisasters(p);
+  });
   /** The person went to Import past disasters from the evacuee list; the summary offers the way back. */
   protected readonly thenEvacuees = signal(false);
 
   constructor() {
     // A kind that needs a disaster reads the disasters once, when it is chosen (or given by the address).
-    effect(() => { if (this.cfg()?.needsDisaster && !this.disastersAsked) untracked(() => void this.loadDisasters()); });
-    effect(() => { const e = this.event(); if (e) untracked(() => this.disaster.set(e)); });
+    effect(() => {
+      if (this.cfg()?.needsDisaster && !this.disastersAsked) untracked(() => void this.loadDisasters());
+    });
+    effect(() => {
+      const e = this.event();
+      if (e) untracked(() => this.disaster.set(e));
+    });
   }
 
   /** Step 1 of an evacuee list: import the past disasters first, then come back to the list. */
@@ -296,7 +327,8 @@ export class ImportWizard {
     this.thenEvacuees.set(true);
     this.pickKind('disasters');
     // A file chosen for the evacuee list is not the disasters file.
-    this.file.set(null); this.fileKey.update((n) => n + 1);
+    this.file.set(null);
+    this.fileKey.update((n) => n + 1);
   }
   /** Bumped to clear the file picker. */
   protected readonly fileKey = signal(0);
@@ -316,7 +348,12 @@ export class ImportWizard {
   private async loadDisasters() {
     this.disastersAsked = true;
     this.disasterError.set('');
-    try { this.disasters.set((await this.disastersApi.list()).items.map((i) => i.disaster)); } catch (e) { this.disastersAsked = false; this.disasterError.set(describeError(e)); }
+    try {
+      this.disasters.set((await this.disastersApi.list()).items.map((i) => i.disaster));
+    } catch (e) {
+      this.disastersAsked = false;
+      this.disasterError.set(describeError(e));
+    }
   }
 
   protected async downloadTemplate() {
@@ -326,57 +363,90 @@ export class ImportWizard {
     try {
       const r = await this.api.template(k);
       saveBlob(r.blob, fileNameOf(r.headers, 'milagros-' + k.replace(/_/g, '-') + '-template.xlsx'));
-    } catch (e) { this.error.set(describeError(e)); }
+    } catch (e) {
+      this.error.set(describeError(e));
+    }
   }
 
   protected pickFile(f: File | null) {
     this.error.set('');
     this.file.set(f);
-    if (f && f.size > MAX_FILE_BYTES) { this.error.set('This file is larger than 5 MB. Split it into smaller files.'); this.file.set(null); }
+    if (f && f.size > MAX_FILE_BYTES) {
+      this.error.set('This file is larger than 5 MB. Split it into smaller files.');
+      this.file.set(null);
+    }
     // An empty file never reaches the server (it refuses an empty upload as a malformed request, not as "the file is empty").
-    else if (f && f.size === 0) { this.error.set('This file is empty. Choose the file with your records.'); this.file.set(null); }
-    else if (f && !/\.(xlsx|csv)$/i.test(f.name)) { this.error.set('Choose an Excel (.xlsx) or CSV file. Save an older .xls file as .xlsx first.'); this.file.set(null); }
+    else if (f && f.size === 0) {
+      this.error.set('This file is empty. Choose the file with your records.');
+      this.file.set(null);
+    } else if (f && !/\.(xlsx|csv)$/i.test(f.name)) {
+      this.error.set('Choose an Excel (.xlsx) or CSV file. Save an older .xls file as .xlsx first.');
+      this.file.set(null);
+    }
   }
 
   protected async read() {
-    const k = this.kind(), f = this.file();
+    const k = this.kind(),
+      f = this.file();
     if (!k || !f || this.busy()) return;
-    this.busy.set(true); this.error.set('');
+    this.busy.set(true);
+    this.error.set('');
     try {
       const p = await this.api.parse(k, f);
       this.parsed.set(p);
       this.mapping.set({ ...Object.fromEntries(p.fields.map((x) => [x.key, null])), ...p.suggested_mapping.fields });
       this.values.set({ ...(p.suggested_mapping.values ?? {}) });
-      this.checked.set([]); this.choices.set({}); this.imp.set(null);
-      this.uuid = crypto.randomUUID(); this.batchesDone = 0; this.sent.set(0);
+      this.checked.set([]);
+      this.choices.set({});
+      this.imp.set(null);
+      this.uuid = crypto.randomUUID();
+      this.batchesDone = 0;
+      this.sent.set(0);
       this.step.set(2);
-    } catch (e) { this.error.set(describeError(e)); } finally { this.busy.set(false); }
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
-  protected setColumn(key: string, v: string) { this.mapping.update((m) => ({ ...m, [key]: v === '' ? null : Number(v) })); }
-  protected valueOf(field: string, raw: string) { return this.values()[field]?.[raw] ?? ''; }
+  protected setColumn(key: string, v: string) {
+    this.mapping.update((m) => ({ ...m, [key]: v === '' ? null : Number(v) }));
+  }
+  protected valueOf(field: string, raw: string) {
+    return this.values()[field]?.[raw] ?? '';
+  }
   protected setValue(field: string, raw: string, option: string) {
     this.values.update((all) => {
       const one = { ...(all[field] ?? {}) };
-      if (option) one[raw] = option; else delete one[raw];
+      if (option) one[raw] = option;
+      else delete one[raw];
       return { ...all, [field]: one };
     });
   }
-  protected readonly missing = computed(() => (this.parsed()?.fields ?? []).filter((f) => f.required && (this.mapping()[f.key] === null || this.mapping()[f.key] === undefined)).map((f) => f.label));
+  protected readonly missing = computed(() =>
+    (this.parsed()?.fields ?? [])
+      .filter((f) => f.required && (this.mapping()[f.key] === null || this.mapping()[f.key] === undefined))
+      .map((f) => f.label),
+  );
   /** Per choice field with a column: the file's values that are not one of its options as written. */
   protected readonly unmatched = computed(() => {
-    const p = this.parsed(), m = this.mapping(), out: Record<string, string[]> = {};
+    const p = this.parsed(),
+      m = this.mapping(),
+      out: Record<string, string[]> = {};
     if (!p) return out;
     for (const f of p.fields as ImportField[]) {
       const col = m[f.key];
       if (f.kind !== 'enum' || !f.options?.length || col === null || col === undefined) continue;
       const known = new Set(f.options.map(squash));
-      const seen = new Set<string>(), vals: string[] = [];
+      const seen = new Set<string>(),
+        vals: string[] = [];
       for (const r of p.rows) {
         const v = (r[col] ?? '').trim();
         // Values the server already understands under another spelling ("Bagyo" → Typhoon) are matched for staff.
         if (!v || known.has(squash(v)) || seen.has(v) || p.suggested_mapping.values?.[f.key]?.[v]) continue;
-        seen.add(v); vals.push(v);
+        seen.add(v);
+        vals.push(v);
         if (vals.length >= MAX_VALUES) break;
       }
       out[f.key] = vals;
@@ -387,10 +457,16 @@ export class ImportWizard {
     const values = Object.fromEntries(Object.entries(this.values()).filter(([, v]) => Object.keys(v).length));
     return { fields: this.mapping(), values };
   }
-  private context(): ImportContext | undefined { return this.cfg()?.needsDisaster ? { event_id: this.disaster() } : undefined; }
+  private context(): ImportContext | undefined {
+    return this.cfg()?.needsDisaster ? { event_id: this.disaster() } : undefined;
+  }
   private rowsIn(): RowIn[] {
-    const p = this.parsed()!, ch = this.choices();
-    return p.rows.map((values, i) => { const row_no = p.row_numbers[i]; return ch[row_no] ? { row_no, values, choice: ch[row_no] } : { row_no, values }; });
+    const p = this.parsed()!,
+      ch = this.choices();
+    return p.rows.map((values, i) => {
+      const row_no = p.row_numbers[i];
+      return ch[row_no] ? { row_no, values, choice: ch[row_no] } : { row_no, values };
+    });
   }
   private batches(): RowIn[][] {
     const g = this.cfg()?.groupBy;
@@ -401,24 +477,36 @@ export class ImportWizard {
   protected async runCheck() {
     const k = this.kind();
     if (!k || !this.parsed() || this.busy()) return;
-    this.busy.set(true); this.error.set('');
+    this.busy.set(true);
+    this.error.set('');
     try {
       const items: CheckItem[] = [];
       for (const b of this.batches()) items.push(...(await this.api.check(k, this.currentMapping(), b, this.context())).items);
       items.sort((a, b) => a.row_no - b.row_no);
-      this.checked.set(items); this.show.set('all'); this.page.set(0);
+      this.checked.set(items);
+      this.show.set('all');
+      this.page.set(0);
       this.step.set(3);
-    } catch (e) { this.error.set(describeError(e)); } finally { this.busy.set(false); }
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
   protected readonly counts = computed(() => {
     const c: Record<CheckOutcome, number> = { ok: 0, linked: 0, possible: 0, duplicate: 0, error: 0 };
     for (const it of this.checked()) c[it.outcome]++;
     return c;
   });
-  private readonly shownRows = computed(() => (this.show() === 'all' ? this.checked() : this.checked().filter((i) => i.outcome === this.show())));
+  private readonly shownRows = computed(() =>
+    this.show() === 'all' ? this.checked() : this.checked().filter((i) => i.outcome === this.show()),
+  );
   protected readonly pages = computed(() => Math.max(1, Math.ceil(this.shownRows().length / PAGE)));
   protected readonly pageRows = computed(() => this.shownRows().slice(this.page() * PAGE, (this.page() + 1) * PAGE));
-  protected filter(o: 'all' | CheckOutcome) { this.show.set(o); this.page.set(0); }
+  protected filter(o: 'all' | CheckOutcome) {
+    this.show.set(o);
+    this.page.set(0);
+  }
   protected choiceKey(row: number) {
     const c = this.choices()[row];
     return !c ? '' : c.skip ? 'skip' : c.link_to === 'none' ? 'none' : c.link_to ? 'id:' + c.link_to : '';
@@ -435,22 +523,42 @@ export class ImportWizard {
   protected downloadProblems() {
     const p = this.parsed();
     if (!p) return;
-    const bad = new Map(this.checked().filter((i) => i.outcome === 'error').map((i) => [i.row_no, i.messages.join(' ')]));
-    const rows = p.rows.flatMap((r, i) => (bad.has(p.row_numbers[i]) ? [[...p.columns.map((_, c) => r[c] ?? ''), p.row_numbers[i], bad.get(p.row_numbers[i])!]] : []));
-    download((this.file()?.name ?? 'import').replace(/\.[^.]+$/, '') + '-needs-fixing.csv', toCsv([...p.columns, 'Row in file', 'Problem'], rows));
+    const bad = new Map(
+      this.checked()
+        .filter((i) => i.outcome === 'error')
+        .map((i) => [i.row_no, i.messages.join(' ')]),
+    );
+    const rows = p.rows.flatMap((r, i) =>
+      bad.has(p.row_numbers[i]) ? [[...p.columns.map((_, c) => r[c] ?? ''), p.row_numbers[i], bad.get(p.row_numbers[i])!]] : [],
+    );
+    download(
+      (this.file()?.name ?? 'import').replace(/\.[^.]+$/, '') + '-needs-fixing.csv',
+      toCsv([...p.columns, 'Row in file', 'Problem'], rows),
+    );
   }
 
   /** Starts the import (once per file), sends the rows in batches, then finishes it. Safe to run again after a failure. */
   protected async runImport() {
-    const k = this.kind(), p = this.parsed(), f = this.file();
+    const k = this.kind(),
+      p = this.parsed(),
+      f = this.file();
     if (!k || !p || !f) return;
     const batches = this.batches();
-    this.total.set(p.rows.length); this.error.set(''); this.step.set(4);
+    this.total.set(p.rows.length);
+    this.error.set('');
+    this.step.set(4);
     try {
       let imp = this.imp();
       if (!imp) {
         const ctx = this.context();
-        imp = await this.api.start({ client_uuid: this.uuid, kind: k, filename: f.name, columns: p.columns, mapping: this.currentMapping(), ...(ctx ? { context: ctx } : {}) });
+        imp = await this.api.start({
+          client_uuid: this.uuid,
+          kind: k,
+          filename: f.name,
+          columns: p.columns,
+          mapping: this.currentMapping(),
+          ...(ctx ? { context: ctx } : {}),
+        });
         this.imp.set(imp);
       }
       for (let i = this.batchesDone; i < batches.length; i++) {
@@ -463,14 +571,28 @@ export class ImportWizard {
       this.imp.set(done);
       this.step.set(5);
       this.finished.emit(done);
-    } catch (e) { this.error.set(describeError(e)); }
+    } catch (e) {
+      this.error.set(describeError(e));
+    }
   }
-  protected readonly progressText = computed(() => (this.sent() >= this.total() && !this.error() ? 'All rows sent. Finishing the import…' : 'Saving rows: ' + this.sent().toLocaleString('en-PH') + ' of ' + this.total().toLocaleString('en-PH') + '.'));
+  protected readonly progressText = computed(() =>
+    this.sent() >= this.total() && !this.error()
+      ? 'All rows sent. Finishing the import…'
+      : 'Saving rows: ' + this.sent().toLocaleString('en-PH') + ' of ' + this.total().toLocaleString('en-PH') + '.',
+  );
 
   /** "Import a corrected file": back to step 1 with the same kind (and disaster). */
   restart() {
-    this.file.set(null); this.parsed.set(null); this.checked.set([]); this.choices.set({}); this.imp.set(null); this.error.set('');
-    this.sent.set(0); this.total.set(0); this.batchesDone = 0; this.uuid = '';
+    this.file.set(null);
+    this.parsed.set(null);
+    this.checked.set([]);
+    this.choices.set({});
+    this.imp.set(null);
+    this.error.set('');
+    this.sent.set(0);
+    this.total.set(0);
+    this.batchesDone = 0;
+    this.uuid = '';
     this.step.set(1);
   }
 }

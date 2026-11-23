@@ -6,8 +6,27 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import {
-  BAD_SHAPE, BlockState, OverviewFilters, Shape, blockProblems, OverviewSection, PRESETS, RangePreset, SECTION_KEY, Source, barangayChoices, compareWords, daysIn, deniedSource, filtersFromQuery,
-  MAX_RANGE_DAYS_OF, presetRange, queryOf, rangeProblem, rangeText, stateOf,
+  BAD_SHAPE,
+  BlockState,
+  OverviewFilters,
+  Shape,
+  blockProblems,
+  OverviewSection,
+  PRESETS,
+  RangePreset,
+  SECTION_KEY,
+  Source,
+  barangayChoices,
+  compareWords,
+  daysIn,
+  deniedSource,
+  filtersFromQuery,
+  MAX_RANGE_DAYS_OF,
+  presetRange,
+  queryOf,
+  rangeProblem,
+  rangeText,
+  stateOf,
 } from '../../core/overview';
 import { AutoRefresh } from '../live/live-refresh';
 
@@ -47,19 +66,31 @@ export class OverviewController {
   private epoch = 0;
   private lastKey = '';
   private readonly refresher = new AutoRefresh(() => this.reload(true));
-  private readonly query = toSignal(this.route.queryParamMap.pipe(map((m) => Object.fromEntries(m.keys.map((k) => [k, m.get(k) ?? undefined])) as Record<string, string | undefined>)), { initialValue: {} as Record<string, string | undefined> });
+  private readonly query = toSignal(
+    this.route.queryParamMap.pipe(
+      map((m) => Object.fromEntries(m.keys.map((k) => [k, m.get(k) ?? undefined])) as Record<string, string | undefined>),
+    ),
+    { initialValue: {} as Record<string, string | undefined> },
+  );
 
   /** The barangays this person may pick, from their own scope. */
   readonly choices = computed(() => barangayChoices(this.access.current(), this.section));
-  readonly filters: Signal<OverviewFilters> = computed(() => filtersFromQuery(this.query(), {
-    section: this.section, barangays: this.choices().names, header: this.access.scopeFilter(), sectionValues: this.opts.sectionValues?.(),
-  }));
+  readonly filters: Signal<OverviewFilters> = computed(() =>
+    filtersFromQuery(this.query(), {
+      section: this.section,
+      barangays: this.choices().names,
+      header: this.access.scopeFilter(),
+      sectionValues: this.opts.sectionValues?.(),
+    }),
+  );
   readonly words = computed(() => compareWords(this.filters().preset, daysIn(this.filters().from, this.filters().to)));
   readonly rangeLine = computed(() => rangeText(this.filters().from, this.filters().to) + ' (Manila)');
   readonly presetLabel = computed(() => PRESETS.find((p) => p.key === this.filters().preset)!.label);
   /** QA2-20: dates in the address that can't be used are said, not silently replaced. */
   readonly addressProblem = computed(() => {
-    const q = this.query(), from = q['from'] ?? '', to = q['to'] ?? '';
+    const q = this.query(),
+      from = q['from'] ?? '',
+      to = q['to'] ?? '';
     if (!from && !to) return '';
     const p = from && to ? rangeProblem(from, to, MAX_RANGE_DAYS_OF[this.section]) : 'Choose a start and an end date.';
     return p ? "The dates in this link can't be used, so the page shows " + this.presetLabel() + '. ' + p : '';
@@ -70,20 +101,28 @@ export class OverviewController {
   readonly announce = signal('');
   readonly loading = signal(false);
 
-  constructor(readonly section: OverviewSection, private readonly opts: { apiSectionKey?: string; sectionValues?: () => string[] } = {}) {
+  constructor(
+    readonly section: OverviewSection,
+    private readonly opts: { apiSectionKey?: string; sectionValues?: () => string[] } = {},
+  ) {
     // D-5 (DB-44): a link that arrives with barangay= opens on that barangay and sets the header selection to it.
     // Changing the page's own Barangay select afterwards never changes the header.
     // QA3-P03: the page marks its own navigations in the history entry, so a reload or Back to them never counts as arriving.
     // The state of the navigation that built the page: a new one (extras), Back (the restored entry) or a reload (the entry's own).
-    const nav = (this.router as unknown as { currentNavigation?: () => { extras?: { state?: { ovOwn?: boolean } } } | null }).currentNavigation?.() ?? this.router.getCurrentNavigation?.();
+    const nav =
+      (this.router as unknown as { currentNavigation?: () => { extras?: { state?: { ovOwn?: boolean } } } | null }).currentNavigation?.() ??
+      this.router.getCurrentNavigation?.();
     const own = !!nav?.extras?.state?.ovOwn || (typeof history !== 'undefined' && !!(history.state as { ovOwn?: boolean } | null)?.ovOwn);
-    const arrived = own ? '' : this.route.snapshot?.queryParamMap?.get('barangay') ?? '';
+    const arrived = own ? '' : (this.route.snapshot?.queryParamMap?.get('barangay') ?? '');
     if (arrived && this.choices().names.includes(arrived)) this.access.scopeFilter.set(arrived);
     // The header scope resets the page's barangay (not on the first read: the address may already carry one).
     let first = true;
     effect(() => {
       const h = this.access.scopeFilter();
-      if (first) { first = false; return; }
+      if (first) {
+        first = false;
+        return;
+      }
       untracked(() => this.set({ barangay: h === 'ALL' || !this.choices().names.includes(h) ? '' : h }));
     });
     effect(() => {
@@ -95,11 +134,18 @@ export class OverviewController {
     const focus = () => this.refresher.nudge();
     window.addEventListener('focus', focus);
     this.refresher.start();
-    inject(DestroyRef).onDestroy(() => { this.refresher.stop(); this.abort?.abort(); window.removeEventListener('focus', focus); });
+    inject(DestroyRef).onDestroy(() => {
+      this.refresher.stop();
+      this.abort?.abort();
+      window.removeEventListener('focus', focus);
+    });
   }
 
   /** Registers an endpoint; its reads follow the page's filters. */
-  reader<T>(read: (q: ApiQuery, signal: AbortSignal) => Promise<T>, shape?: Record<string, Shape> | ((d: T) => Record<string, Shape>)): Reader<T> {
+  reader<T>(
+    read: (q: ApiQuery, signal: AbortSignal) => Promise<T>,
+    shape?: Record<string, Shape> | ((d: T) => Record<string, Shape>),
+  ): Reader<T> {
     // QA2-04: a reply in an unexpected form is the blocks' error state, never "Loading…" or a thrown error.
     // QA3-P02: a block in an unexpected form becomes that block's "not available"; only a reply with no usable block fails whole.
     const checked = async (q: ApiQuery, s: AbortSignal) => {
@@ -108,14 +154,18 @@ export class OverviewController {
       if (!shape) return d;
       const problems = blockProblems(d, typeof shape === 'function' ? shape(d) : shape);
       const bad = Object.keys(problems).filter((k) => problems[k]);
-      if (bad.length && bad.length === Object.keys(problems).length) throw new ApiError(0, BAD_SHAPE, 'Unexpected reply: ' + bad.map((k) => problems[k]).join('; '));
+      if (bad.length && bad.length === Object.keys(problems).length)
+        throw new ApiError(0, BAD_SHAPE, 'Unexpected reply: ' + bad.map((k) => problems[k]).join('; '));
       if (!bad.length) return d;
       const copy = { ...(d as Record<string, unknown>) };
       for (const k of bad) copy[k] = { status: 'unavailable', reasons: [BAD_SHAPE], complete: false, checked_at: '', data: null };
       return copy as T;
     };
     const r: ReaderImpl<T> = {
-      data: signal<T | null>(null), error: signal<unknown>(null), busy: signal(false), read: checked,
+      data: signal<T | null>(null),
+      error: signal<unknown>(null),
+      busy: signal(false),
+      read: checked,
       retry: () => void this.readOne(r as ReaderImpl<unknown>, this.epoch),
     };
     this.readers.push(r as ReaderImpl<unknown>);
@@ -127,7 +177,12 @@ export class OverviewController {
     const f = { ...this.filters(), ...patch };
     if (patch.preset && patch.preset !== 'custom') Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>));
     if (rangeProblem(f.from, f.to, MAX_RANGE_DAYS_OF[this.section])) return;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: queryOf(f, this.section), queryParamsHandling: 'merge', state: { ovOwn: true } });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: queryOf(f, this.section),
+      queryParamsHandling: 'merge',
+      state: { ovOwn: true },
+    });
   }
 
   /** The analytics query for the current filters; the barangay goes as the server's id. */
@@ -149,19 +204,28 @@ export class OverviewController {
     if (!quiet) {
       this.abort?.abort();
       this.abort = new AbortController();
-      for (const r of this.readers) { r.data.set(null); r.error.set(null); }
+      for (const r of this.readers) {
+        r.data.set(null);
+        r.error.set(null);
+      }
       this.loading.set(true);
     }
     const ok = (await Promise.all(this.readers.map((r) => this.readOne(r, epoch, quiet)))).every(Boolean);
     if (epoch !== this.epoch) return true;
-    if (!quiet) { this.loading.set(false); this.announce.set('Figures updated for ' + rangeText(this.filters().from, this.filters().to) + '.'); }
+    if (!quiet) {
+      this.loading.set(false);
+      this.announce.set('Figures updated for ' + rangeText(this.filters().from, this.filters().to) + '.');
+    }
     this.failing.set(quiet && !ok);
     return ok;
   }
 
   private async readOne(r: ReaderImpl<unknown>, epoch: number, quiet = false): Promise<boolean> {
     const abort = this.abort ?? (this.abort = new AbortController());
-    if (!quiet) { r.error.set(null); r.busy.set(true); }
+    if (!quiet) {
+      r.error.set(null);
+      r.busy.set(true);
+    }
     try {
       const data = await r.read(await this.apiQuery(), abort.signal);
       if (epoch !== this.epoch) return true;
@@ -171,7 +235,10 @@ export class OverviewController {
     } catch (e) {
       if (epoch !== this.epoch || abort.signal.aborted) return true;
       // A quiet re-read that fails keeps the last good figures; only a read with nothing to show is a block error.
-      if (!quiet || !r.data()) { r.data.set(null); r.error.set(e); }
+      if (!quiet || !r.data()) {
+        r.data.set(null);
+        r.error.set(e);
+      }
       return false;
     } finally {
       if (epoch === this.epoch) r.busy.set(false);

@@ -17,13 +17,38 @@ import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
-  publish: { label: 'Publish the draft', title: 'Publish the draft?', body: 'Residents get the new version in the app straight away. Requests already filed keep the version they started with.', done: 'Published. Residents now see the new version.' },
-  pause: { label: 'Pause new requests', title: 'Pause new requests?', body: 'The app shows it as closed and takes no new requests. Requests already filed carry on as usual.', done: 'Paused. The app no longer takes new requests for it.' },
-  resume: { label: 'Resume', title: 'Resume new requests?', body: 'Residents can request it in the app again.', done: 'Resumed. Residents can request it again.' },
-  archive: { label: 'Archive', title: 'Archive it?', body: 'It leaves the app. Requests already filed carry on and stay in the queue. It can be restored later.', done: 'Archived. It is no longer in the app.' },
+  publish: {
+    label: 'Publish the draft',
+    title: 'Publish the draft?',
+    body: 'Residents get the new version in the app straight away. Requests already filed keep the version they started with.',
+    done: 'Published. Residents now see the new version.',
+  },
+  pause: {
+    label: 'Pause new requests',
+    title: 'Pause new requests?',
+    body: 'The app shows it as closed and takes no new requests. Requests already filed carry on as usual.',
+    done: 'Paused. The app no longer takes new requests for it.',
+  },
+  resume: {
+    label: 'Resume',
+    title: 'Resume new requests?',
+    body: 'Residents can request it in the app again.',
+    done: 'Resumed. Residents can request it again.',
+  },
+  archive: {
+    label: 'Archive',
+    title: 'Archive it?',
+    body: 'It leaves the app. Requests already filed carry on and stay in the queue. It can be restored later.',
+    done: 'Archived. It is no longer in the app.',
+  },
   restore: { label: 'Restore', title: 'Restore it?', body: 'It comes back to the app as open.', done: 'Restored. It is back in the app.' },
 };
-const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Paused: ['resume', 'archive'], Archived: ['restore'], Draft: [] };
+const AVAILABLE: Record<string, Move[]> = {
+  Published: ['pause', 'archive'],
+  Paused: ['resume', 'archive'],
+  Archived: ['restore'],
+  Draft: [],
+};
 
 /** One service or program from the server (API mode): what residents see, the pending draft, versions, and status moves. */
 @Component({
@@ -113,10 +138,12 @@ const AVAILABLE: Record<string, Move[]> = { Published: ['pause', 'archive'], Pau
       }
     }
   `,
-  styles: [`
+  styles: [
+    `
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-  `],
+  `,
+  ],
 })
 export class LiveServicePage {
   private readonly route = inject(ActivatedRoute);
@@ -158,9 +185,15 @@ export class LiveServicePage {
     }
   }
 
-  protected readonly listUrl = computed(() => (this.key().startsWith('tulong') || this.s()?.kind === 'tulong' ? '/tulong/programs' : '/dokyu/services-catalogue'));
+  protected readonly listUrl = computed(() =>
+    this.key().startsWith('tulong') || this.s()?.kind === 'tulong' ? '/tulong/programs' : '/dokyu/services-catalogue',
+  );
   protected readonly shown = computed<ServiceDefinition | null>(() => this.s()?.live ?? this.s()?.draft ?? null);
-  protected readonly status = computed(() => (this.s()?.kind === 'dokyu' && this.off() ? ['Switched off', 'slate'] : SERVICE_STATUS[this.s()?.status ?? ''] ?? [this.s()?.status ?? '', 'slate']));
+  protected readonly status = computed(() =>
+    this.s()?.kind === 'dokyu' && this.off()
+      ? ['Switched off', 'slate']
+      : (SERVICE_STATUS[this.s()?.status ?? ''] ?? [this.s()?.status ?? '', 'slate']),
+  );
   protected readonly off = computed(() => switchedOff(this.s()));
   protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
   /** DOKYU-TWO-SERVICES and QA6-02: publishing follows the server's can_publish; switching back on is the Super Admin's. */
@@ -178,8 +211,20 @@ export class LiveServicePage {
   /** Dokyu calls archiving "switching off" (Kim's words). */
   protected moveCopy(m: Move) {
     if (this.s()?.kind !== 'dokyu') return MOVE_COPY[m];
-    if (m === 'archive') return { label: 'Switch off', title: 'Switch it off?', body: 'It leaves the app and takes no new requests. Its history is kept, and requests already filed stay in the queue.', done: 'Switched off. It is no longer in the app.' };
-    if (m === 'restore') return { label: 'Switch back on', title: 'Switch it back on?', body: 'It comes back to the app as open.', done: 'Switched back on. It is back in the app.' };
+    if (m === 'archive')
+      return {
+        label: 'Switch off',
+        title: 'Switch it off?',
+        body: 'It leaves the app and takes no new requests. Its history is kept, and requests already filed stay in the queue.',
+        done: 'Switched off. It is no longer in the app.',
+      };
+    if (m === 'restore')
+      return {
+        label: 'Switch back on',
+        title: 'Switch it back on?',
+        body: 'It comes back to the app as open.',
+        done: 'Switched back on. It is back in the app.',
+      };
     return MOVE_COPY[m];
   }
   private readonly router = inject(Router);
@@ -187,11 +232,17 @@ export class LiveServicePage {
   protected async copy() {
     const d = this.s();
     if (!d || !this.mayCopy()) return;
-    this.busy.set(true); this.problem.set(''); this.notice.set('');
+    this.busy.set(true);
+    this.problem.set('');
+    this.notice.set('');
     try {
       const c = await this.api.copy(d.key);
       void this.router.navigate(['/services', c.key]);
-    } catch (e) { this.problem.set(publishProblem(e)); } finally { this.busy.set(false); }
+    } catch (e) {
+      this.problem.set(publishProblem(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
   protected readonly available = computed(() => AVAILABLE[this.s()?.status ?? ''] ?? []);
   /** A walk-in needs an open service and Process on its item (the server checks again). */
@@ -217,14 +268,39 @@ export class LiveServicePage {
     const d = this.s();
     const base = d?.draft ?? d?.live;
     if (!d || !base) return;
-    const requirements = this.f.requirements().split('\n').map((x) => x.trim()).filter(Boolean);
-    const def: ServiceDefinition = { ...base, description: this.f.description().trim(), fee: d.kind === 'dokyu' ? this.f.fee().trim() : base.fee, days: this.f.days().trim(), requirements };
-    await this.run(() => this.api.saveDraft(d.key, def, d.optional_requirements.filter((q) => requirements.includes(q)), d.version), 'Draft saved. Residents keep the live version until you publish it.', () => this.editing.set(false));
+    const requirements = this.f
+      .requirements()
+      .split('\n')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const def: ServiceDefinition = {
+      ...base,
+      description: this.f.description().trim(),
+      fee: d.kind === 'dokyu' ? this.f.fee().trim() : base.fee,
+      days: this.f.days().trim(),
+      requirements,
+    };
+    await this.run(
+      () =>
+        this.api.saveDraft(
+          d.key,
+          def,
+          d.optional_requirements.filter((q) => requirements.includes(q)),
+          d.version,
+        ),
+      'Draft saved. Residents keep the live version until you publish it.',
+      () => this.editing.set(false),
+    );
   }
 
   protected async move(m: Move) {
     const d = this.s();
-    if (d && this.mayMove(m)) await this.run(() => this.api.move(d.key, m, d.version), this.moveCopy(m).done, () => this.ask.set(null));
+    if (d && this.mayMove(m))
+      await this.run(
+        () => this.api.move(d.key, m, d.version),
+        this.moveCopy(m).done,
+        () => this.ask.set(null),
+      );
   }
 
   private async run(write: () => Promise<ServiceDetail>, done: string, after: () => void) {
@@ -242,7 +318,9 @@ export class LiveServicePage {
         // Someone else saved first: show their version and the yellow warning; the editor stays closed.
         this.editing.set(false);
         await this.load();
-        this.conflict.set('Someone else changed this service while you had it open. It has been reloaded with their changes; check it and make your change again.');
+        this.conflict.set(
+          'Someone else changed this service while you had it open. It has been reloaded with their changes; check it and make your change again.',
+        );
       } else this.problem.set(publishProblem(e));
     } finally {
       this.busy.set(false);
@@ -270,11 +348,15 @@ export class LiveServicePage {
 export function publishProblem(e: unknown): string {
   if (e instanceof ApiError && (e.code === 'PUBLISH_ISSUES' || e.code === 'INVALID_DEFINITION')) {
     const d = e.details as { issues?: unknown[] } | undefined;
-    const issues = (d?.issues ?? []).map((x) => (typeof x === 'string' ? x : (x as { message?: string })?.message ?? '')).filter(Boolean);
+    const issues = (d?.issues ?? []).map((x) => (typeof x === 'string' ? x : ((x as { message?: string })?.message ?? ''))).filter(Boolean);
     return 'Fix these first: ' + (issues.length ? issues.join('; ') : e.serverMessage) + '.';
   }
   // QA6-02: a manager publishing a change only the Super Admin may publish; the server's message names the fields.
   if (e instanceof ApiError && e.code === 'SUPER_ADMIN_ONLY' && e.serverMessage) return e.serverMessage.replace(/\.?$/, '.');
-  if (e instanceof ApiError && ['NAME_TAKEN', 'INVALID_SERVICE_STATUS', 'NOTHING_TO_PUBLISH', 'TULONG_NO_FEE', 'UNKNOWN_REQUIREMENT'].includes(e.code)) return e.serverMessage + '.';
+  if (
+    e instanceof ApiError &&
+    ['NAME_TAKEN', 'INVALID_SERVICE_STATUS', 'NOTHING_TO_PUBLISH', 'TULONG_NO_FEE', 'UNKNOWN_REQUIREMENT'].includes(e.code)
+  )
+    return e.serverMessage + '.';
   return describeError(e);
 }

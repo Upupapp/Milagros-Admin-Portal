@@ -16,19 +16,11 @@ const browserStorage: ReferenceStorage = {
   selector: 'app-arrival-prototype',
   imports: [FormsModule, RouterLink],
   templateUrl: './arrival-prototype.html',
-  styleUrls: [
-    './original-evidence.css',
-    './authority-review.css',
-    './evacuation-planning.css',
-    './connected-planning.css',
-  ],
+  styleUrls: ['./original-evidence.css', './authority-review.css', './evacuation-planning.css', './connected-planning.css'],
 })
 export class ArrivalPrototype implements OnDestroy {
   readonly model = environment.apiBaseUrl ? null : new ArrivalWorkbench(browserStorage);
-  readonly view = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'arrival')),
-    { initialValue: 'arrival' },
-  );
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'arrival')), { initialValue: 'arrival' });
   readonly scenarios: ArrivalScenario[] = [
     'ready',
     'baseline_unknown',

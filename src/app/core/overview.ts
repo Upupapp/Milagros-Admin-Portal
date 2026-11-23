@@ -24,7 +24,11 @@ export type OverviewSection = (typeof OVERVIEW_TABS)[number];
 export const isOverviewTab = (key: string): key is OverviewSection => (OVERVIEW_TABS as readonly string[]).includes(key);
 
 export const OVERVIEW_TITLE: Record<OverviewSection, string> = {
-  sakuna: 'Sakuna overview', tulong: 'Tulong overview', dokyu: 'Dokyu overview', residents: 'Residents overview', payments: 'Payments overview',
+  sakuna: 'Sakuna overview',
+  tulong: 'Tulong overview',
+  dokyu: 'Dokyu overview',
+  residents: 'Residents overview',
+  payments: 'Payments overview',
 };
 
 /** Every sub of the tab: the overview opens for anyone who can open any of them (Q-01; no new grant).
@@ -34,26 +38,37 @@ export const overviewSubs = (tab: OverviewSection): string[] => {
   return tab === 'sakuna' ? [...new Set([...own, ...GROUPED_SUBS])] : own;
 };
 /** The person can open the section's Overview: they hold any of its subs (Q-01). */
-export const canOpenOverview = (p: Person, tab: OverviewSection) => overviewSubs(tab).some((s) => p.superAdmin || (p.tabs[tab]?.subs.includes(s) ?? false));
+export const canOpenOverview = (p: Person, tab: OverviewSection) =>
+  overviewSubs(tab).some((s) => p.superAdmin || (p.tabs[tab]?.subs.includes(s) ?? false));
 
 // ---------------------------------------------------------------- dates (§1.2)
 
 export type RangePreset = 'today' | '7' | '30' | '90' | 'custom';
 export const PRESETS: { key: RangePreset; label: string; days: number }[] = [
-  { key: 'today', label: 'Today', days: 1 }, { key: '7', label: 'Last 7 days', days: 7 }, { key: '30', label: 'Last 30 days', days: 30 },
-  { key: '90', label: 'Last 90 days', days: 90 }, { key: 'custom', label: 'Custom', days: 0 },
+  { key: 'today', label: 'Today', days: 1 },
+  { key: '7', label: 'Last 7 days', days: 7 },
+  { key: '30', label: 'Last 30 days', days: 30 },
+  { key: '90', label: 'Last 90 days', days: 90 },
+  { key: 'custom', label: 'Custom', days: 0 },
 ];
 const DEFAULT_PRESET: Record<OverviewSection, RangePreset> = { sakuna: '7', dokyu: '7', payments: '7', tulong: '30', residents: '30' };
 const MAX_RANGE_DAYS = 366;
 /** Longest custom range per overview. Sakuna takes ten years (Kim, 20 Nov 2026: historical disasters); its server allows 3660 days. */
-export const MAX_RANGE_DAYS_OF: Record<OverviewSection, number> = { sakuna: 3660, dokyu: MAX_RANGE_DAYS, payments: MAX_RANGE_DAYS, tulong: MAX_RANGE_DAYS, residents: MAX_RANGE_DAYS };
+export const MAX_RANGE_DAYS_OF: Record<OverviewSection, number> = {
+  sakuna: 3660,
+  dokyu: MAX_RANGE_DAYS,
+  payments: MAX_RANGE_DAYS,
+  tulong: MAX_RANGE_DAYS,
+  residents: MAX_RANGE_DAYS,
+};
 
 const DAY = 86_400_000;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** A real calendar date (2026-02-31 is not). */
 export const realDate = (d: string) => ISO.test(d) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
 /** Today in Manila, as YYYY-MM-DD. */
-export const manilaToday = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const manilaToday = (now = new Date()) =>
+  now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const shiftDay = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 export const daysIn = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
 
@@ -75,14 +90,21 @@ export function presetOf(from: string, to: string, now = new Date()): RangePrese
 export function rangeProblem(from: string, to: string, maxDays = MAX_RANGE_DAYS): string {
   if (!realDate(from) || !realDate(to)) return 'Choose a start and an end date.';
   if (from > to) return 'Choose a start date on or before the end date.';
-  if (daysIn(from, to) > maxDays) return maxDays === MAX_RANGE_DAYS ? 'Choose 366 days or fewer.' : `Choose ${maxDays.toLocaleString('en-PH')} days (about ${Math.round(maxDays / 366)} years) or fewer.`;
+  if (daysIn(from, to) > maxDays)
+    return maxDays === MAX_RANGE_DAYS
+      ? 'Choose 366 days or fewer.'
+      : `Choose ${maxDays.toLocaleString('en-PH')} days (about ${Math.round(maxDays / 366)} years) or fewer.`;
   return '';
 }
 
-const parts = (d: string) => { const [y, m, day] = d.split('-').map(Number); return { y, m, day }; };
+const parts = (d: string) => {
+  const [y, m, day] = d.split('-').map(Number);
+  return { y, m, day };
+};
 /** "4 to 10 Nov 2026", "28 Oct to 3 Nov 2026", "28 Dec 2025 to 3 Jan 2026", or one day "10 Nov 2026". */
 export function rangeText(from: string, to: string): string {
-  const a = parts(from), b = parts(to);
+  const a = parts(from),
+    b = parts(to);
   const end = b.day + ' ' + MONTHS[b.m - 1] + ' ' + b.y;
   if (from === to) return end;
   if (a.y !== b.y) return a.day + ' ' + MONTHS[a.m - 1] + ' ' + a.y + ' to ' + end;
@@ -91,7 +113,11 @@ export function rangeText(from: string, to: string): string {
 }
 
 /** What the change line compares with, in the words of §1.4: "on yesterday", "on the previous 7 days". */
-export interface CompareWords { on: string; than: string; same: string }
+export interface CompareWords {
+  on: string;
+  than: string;
+  same: string;
+}
 export function compareWords(preset: RangePreset, days: number): CompareWords {
   const base = preset === 'today' ? 'yesterday' : 'the previous ' + days + (days === 1 ? ' day' : ' days');
   return { on: 'on ' + base, than: 'than ' + base, same: 'Same as ' + base };
@@ -101,7 +127,12 @@ export function compareWords(preset: RangePreset, days: number): CompareWords {
 
 export type ChangeKind = 'count' | 'peso' | 'share' | 'median';
 /** `short` is the board's badge ("4", "36%", "6 min"); `text` is the full words, said to screen readers and in the tooltip. */
-export interface Change { text: string; arrow: '▲' | '▼' | '='; tone: 'muted' | 'green' | 'rose'; short?: string }
+export interface Change {
+  text: string;
+  arrow: '▲' | '▼' | '=';
+  tone: 'muted' | 'green' | 'rose';
+  short?: string;
+}
 
 /** Q-70 (decided 11 Nov 2026): below this earlier figure a count's change reads as a plain number ("Up 4"), from it in percent. */
 export const PLAIN_CHANGE_BELOW = 20;
@@ -136,15 +167,35 @@ export function changeInWords(current: number | null | undefined, previous: numb
     const [a, b] = o.n ?? [MEDIAN_MIN_N, MEDIAN_MIN_N];
     if (a === null || a === undefined || b === null || b === undefined || a < MEDIAN_MIN_N || b < MEDIAN_MIN_N) return null;
     const unit = o.unit ?? 'min';
-    const size = unit === 'min' ? Math.round(Math.abs(d)) : unit === 'days' && Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) / 24 : Math.round(Math.abs(d) * 10) / 10;
+    const size =
+      unit === 'min'
+        ? Math.round(Math.abs(d))
+        : unit === 'days' && Math.abs(d) < 1
+          ? Math.round(Math.abs(d) * 24) / 24
+          : Math.round(Math.abs(d) * 10) / 10;
     if (size === 0) return { text: o.words.same, arrow: '=', tone: 'muted', short: 'Same' };
     const hours = Math.round(size * 24);
-    const amount = unit === 'min' ? duration(size) : unit === 'days' && size < 1 ? (hours < 1 ? 'under 1 hour' : hours + (hours === 1 ? ' hour' : ' hours')) : days1(size, unit);
-    return d < 0 ? { text: amount + ' faster ' + o.words.than, arrow: '▼', tone: 'green', short: amount } : { text: amount + ' slower ' + o.words.than, arrow: '▲', tone: 'rose', short: amount };
+    const amount =
+      unit === 'min'
+        ? duration(size)
+        : unit === 'days' && size < 1
+          ? hours < 1
+            ? 'under 1 hour'
+            : hours + (hours === 1 ? ' hour' : ' hours')
+          : days1(size, unit);
+    return d < 0
+      ? { text: amount + ' faster ' + o.words.than, arrow: '▼', tone: 'green', short: amount }
+      : { text: amount + ' slower ' + o.words.than, arrow: '▲', tone: 'rose', short: amount };
   }
   if (d === 0) return { text: o.words.same, arrow: '=', tone: 'muted', short: 'Same' };
-  const dir = d > 0 ? 'Up ' : 'Down ', arrow = d > 0 ? '▲' : '▼';
-  const out = (amount: string): Change => ({ text: dir + amount + ' ' + o.words.on, arrow, tone: 'muted', short: amount.replace(/ points$/, ' pts').replace(/ point$/, ' pt') });
+  const dir = d > 0 ? 'Up ' : 'Down ',
+    arrow = d > 0 ? '▲' : '▼';
+  const out = (amount: string): Change => ({
+    text: dir + amount + ' ' + o.words.on,
+    arrow,
+    tone: 'muted',
+    short: amount.replace(/ points$/, ' pts').replace(/ point$/, ' pt'),
+  });
   if (o.kind === 'share') {
     const pts = Math.abs(d);
     if (pts < 0.5) return out('less than 1 point');
@@ -171,10 +222,14 @@ export type BlockState = 'loading' | 'ok' | 'empty' | 'denied' | 'partial' | 'un
  * A block's state from its own source. `error` is the failed request (no reply). An available source is `empty` when
  * the block's own count is 0, or when the person's filter rules the whole source out (`excluded_by_filter`).
  */
-export function stateOf<T>(src: Source<T> | null | undefined, o: { loading?: boolean; error?: string; isEmpty?: (d: T) => boolean } = {}): BlockState {
+export function stateOf<T>(
+  src: Source<T> | null | undefined,
+  o: { loading?: boolean; error?: string; isEmpty?: (d: T) => boolean } = {},
+): BlockState {
   if (!src) return o.error ? 'error' : 'loading';
   if (src.status === 'denied') return 'denied';
-  if (src.status === 'unavailable' || !src.data) return src.status === 'partial' ? 'unavailable' : src.status === 'available' ? 'empty' : 'unavailable';
+  if (src.status === 'unavailable' || !src.data)
+    return src.status === 'partial' ? 'unavailable' : src.status === 'available' ? 'empty' : 'unavailable';
   if (src.status === 'partial') return 'partial';
   if ((src.data as { excluded_by_filter?: boolean }).excluded_by_filter) return 'empty';
   return o.isEmpty?.(src.data) ? 'empty' : 'ok';
@@ -184,7 +239,8 @@ export function figuresOf<T>(src: Source<T> | null | undefined): T | null {
   if (!src || !src.data || (src.status !== 'available' && src.status !== 'partial')) return null;
   return (src.data as { excluded_by_filter?: boolean }).excluded_by_filter ? null : src.data;
 }
-export const filtered = (src: Source<unknown> | null | undefined) => !!(src?.data as { excluded_by_filter?: boolean } | null)?.excluded_by_filter;
+export const filtered = (src: Source<unknown> | null | undefined) =>
+  !!(src?.data as { excluded_by_filter?: boolean } | null)?.excluded_by_filter;
 
 /** Plain words for reason codes; the Sakuna register's words first, then the overview's own. */
 export function reasonText(code: string): string {
@@ -210,11 +266,27 @@ const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + 
 export function blockSentence(state: BlockState, subject: string, src?: Source<unknown> | null, error?: unknown): string {
   const r = src?.reasons ?? [];
   switch (state) {
-    case 'denied': return r.some((x) => x !== 'NO_ACCESS') ? subject + ' are not shown: ' + reasons(r.filter((x) => x !== 'NO_ACCESS')) + '.' : subject + ' are not in your access.';
-    case 'unavailable': return subject + ' are not available: ' + (reasons(r) || 'the server could not read them') + '.';
-    case 'partial': return 'Some records could not be read, so these are lower bounds: ' + (reasons(r) || 'the server did not say which') + '.';
-    case 'error': return ('Could not load ' + lowerFirst(subject) + '. ' + (error === undefined || error === null ? '' : (error as { code?: string }).code === 'BAD_SHAPE' ? 'The figures arrived in an unexpected form. Try again.' : describeError(error))).trim();
-    default: return '';
+    case 'denied':
+      return r.some((x) => x !== 'NO_ACCESS')
+        ? subject + ' are not shown: ' + reasons(r.filter((x) => x !== 'NO_ACCESS')) + '.'
+        : subject + ' are not in your access.';
+    case 'unavailable':
+      return subject + ' are not available: ' + (reasons(r) || 'the server could not read them') + '.';
+    case 'partial':
+      return 'Some records could not be read, so these are lower bounds: ' + (reasons(r) || 'the server did not say which') + '.';
+    case 'error':
+      return (
+        'Could not load ' +
+        lowerFirst(subject) +
+        '. ' +
+        (error === undefined || error === null
+          ? ''
+          : (error as { code?: string }).code === 'BAD_SHAPE'
+            ? 'The figures arrived in an unexpected form. Try again.'
+            : describeError(error))
+      ).trim();
+    default:
+      return '';
   }
 }
 
@@ -247,18 +319,41 @@ export function tileState(b: BlockState): TileState {
 }
 
 /** A tile for one figure of one source. `value` is read only when the source may show figures. */
-export function kpi<T>(key: string, label: string, src: Source<T> | null | undefined, o: {
-  error?: string; value: (d: T) => number | null | undefined; format?: (n: number) => string; unit?: string; sub?: (d: T) => string | undefined;
-  change?: Change | null; link?: Kpi['link']; chips?: string[]; nullAs?: { state: TileState; sub?: string };
-}): Kpi {
+export function kpi<T>(
+  key: string,
+  label: string,
+  src: Source<T> | null | undefined,
+  o: {
+    error?: string;
+    value: (d: T) => number | null | undefined;
+    format?: (n: number) => string;
+    unit?: string;
+    sub?: (d: T) => string | undefined;
+    change?: Change | null;
+    link?: Kpi['link'];
+    chips?: string[];
+    nullAs?: { state: TileState; sub?: string };
+  },
+): Kpi {
   const s = tileState(stateOf(src, { error: o.error }));
   if (s === 'denied') return deniedTile(key, label, src);
-  if (s !== 'ok' && s !== 'partial') return { key, label, state: s, sub: s === 'unavailable' ? upperFirst(reasons(src?.reasons ?? [])) : undefined };
+  if (s !== 'ok' && s !== 'partial')
+    return { key, label, state: s, sub: s === 'unavailable' ? upperFirst(reasons(src?.reasons ?? [])) : undefined };
   const d = src!.data as T;
   const v = o.value(d);
   if (v === null || v === undefined) return { key, label, state: o.nullAs?.state ?? 'unavailable', sub: o.nullAs?.sub };
   const sub = s === 'partial' ? 'At least ' + (o.format ?? num)(v) + '; some records could not be read' : o.sub?.(d);
-  return { key, label, state: s, value: (o.format ?? num)(v), unit: o.unit, sub, change: s === 'ok' ? o.change ?? null : null, link: o.link ?? null, chips: o.chips };
+  return {
+    key,
+    label,
+    state: s,
+    value: (o.format ?? num)(v),
+    unit: o.unit,
+    sub,
+    change: s === 'ok' ? (o.change ?? null) : null,
+    link: o.link ?? null,
+    chips: o.chips,
+  };
 }
 
 // ---------------------------------------------------------------- template-built summary (Q-51, §1.7)
@@ -292,7 +387,13 @@ export interface OverviewFilters {
 }
 
 /** The query key of each section's own filter. */
-export const SECTION_KEY: Record<OverviewSection, string> = { sakuna: 'type', dokyu: 'service', tulong: 'service', residents: 'channel', payments: 'method' };
+export const SECTION_KEY: Record<OverviewSection, string> = {
+  sakuna: 'type',
+  dokyu: 'service',
+  tulong: 'service',
+  residents: 'channel',
+  payments: 'method',
+};
 
 /** The barangays a person may filter to on a tab: all 27 for LGU-wide staff, otherwise their own. */
 export function barangayChoices(p: Person, tab: OverviewSection): { all: string; names: string[]; fixed: boolean } {
@@ -302,12 +403,19 @@ export function barangayChoices(p: Person, tab: OverviewSection): { all: string;
 }
 
 /** The filters from a query, falling back to the section's default preset and the header scope. Unknown values are dropped. */
-export function filtersFromQuery(q: Record<string, string | undefined>, o: { section: OverviewSection; barangays: string[]; header: string; sectionValues?: string[]; now?: Date }): OverviewFilters {
+export function filtersFromQuery(
+  q: Record<string, string | undefined>,
+  o: { section: OverviewSection; barangays: string[]; header: string; sectionValues?: string[]; now?: Date },
+): OverviewFilters {
   const now = o.now ?? new Date();
-  let from = q['from'] ?? '', to = q['to'] ?? '';
+  let from = q['from'] ?? '',
+    to = q['to'] ?? '';
   let preset: RangePreset;
   if (from && to && !rangeProblem(from, to, MAX_RANGE_DAYS_OF[o.section])) preset = presetOf(from, to, now);
-  else { preset = DEFAULT_PRESET[o.section]; ({ from, to } = presetRange(preset as Exclude<RangePreset, 'custom'>, now)); }
+  else {
+    preset = DEFAULT_PRESET[o.section];
+    ({ from, to } = presetRange(preset as Exclude<RangePreset, 'custom'>, now));
+  }
   const pick = q['barangay'] !== undefined ? q['barangay'] : o.header === 'ALL' ? '' : o.header;
   const barangay = pick && o.barangays.includes(pick) ? pick : o.barangays.length === 1 ? o.barangays[0] : '';
   const raw = q[SECTION_KEY[o.section]] ?? '';
@@ -321,13 +429,17 @@ export function queryOf(f: OverviewFilters, section: OverviewSection): Record<st
 
 // ---------------------------------------------------------------- clock times
 
-const clock = (iso: string) => new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Manila' }).format(new Date(iso)).replace(/\s?([ap])\.?m\.?/i, (_, x: string) => ' ' + x.toUpperCase() + 'M');
+const clock = (iso: string) =>
+  new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Manila' })
+    .format(new Date(iso))
+    .replace(/\s?([ap])\.?m\.?/i, (_, x: string) => ' ' + x.toUpperCase() + 'M');
 export const clockTime = clock;
 
 // ---------------------------------------------------------------- export (Q-50; who may: Q-56)
 
 /** Any item of the tab carries the action (the Sakuna items are its sub functions). */
-const anyItem = (p: Person, tab: string, action: string) => p.superAdmin || Object.values(p.tabs[tab]?.items ?? {}).some((a) => a.includes(action));
+const anyItem = (p: Person, tab: string, action: string) =>
+  p.superAdmin || Object.values(p.tabs[tab]?.items ?? {}).some((a) => a.includes(action));
 
 /**
  * Who sees Export on an overview (§1.6, Q-56 decided 11 Nov 2026): Sakuna with Export reports, Residents with Export,
@@ -336,9 +448,12 @@ const anyItem = (p: Person, tab: string, action: string) => p.superAdmin || Obje
  */
 export function canExportOverview(p: Person, section: OverviewSection): boolean {
   switch (section) {
-    case 'sakuna': return anyItem(p, 'sakuna', 'Export reports');
-    case 'residents': return anyItem(p, 'residents', 'Export');
-    default: return p.superAdmin || headOf(p, section);
+    case 'sakuna':
+      return anyItem(p, 'sakuna', 'Export reports');
+    case 'residents':
+      return anyItem(p, 'residents', 'Export');
+    default:
+      return p.superAdmin || headOf(p, section);
   }
 }
 function headOf(p: Person, tab: string): boolean {
@@ -352,7 +467,8 @@ export const EXPORT_FORMATS = [
 ] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]['key'];
 export const PREPARED_FOR_MAX = 120;
-export const exportFileName = (section: OverviewSection, from: string, to: string, f: ExportFormat) => 'milagros-' + section + '-overview-' + from + '-to-' + to + '.' + f;
+export const exportFileName = (section: OverviewSection, from: string, to: string, f: ExportFormat) =>
+  'milagros-' + section + '-overview-' + from + '-to-' + to + '.' + f;
 /** Can Can can(): re-exported for pages that check one item. */
 
 // ---------------------------------------------------------------- blocks fed by more than one source
@@ -397,7 +513,9 @@ const upperFirst = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
  */
 export function deniedTile(key: string, label: string, src: Source<unknown> | null | undefined): Kpi {
   const other = (src?.reasons ?? []).filter((r) => r !== 'NO_ACCESS');
-  return other.length ? { key, label, state: 'denied', say: 'Not shown', sub: upperFirst(reasons(other)) } : { key, label, state: 'denied' };
+  return other.length
+    ? { key, label, state: 'denied', say: 'Not shown', sub: upperFirst(reasons(other)) }
+    : { key, label, state: 'denied' };
 }
 /** A tile that is plainly out of the person's access (no other reason): UX-20 folds three or more of these into one line. */
 export const plainlyDenied = (k: Kpi) => k.state === 'denied' && !k.say;
@@ -431,7 +549,11 @@ export function rowRuns(rows: (BlockState | RowBlock)[][]): { show: boolean; not
   return out;
 }
 /** One block of a row for rowRuns: its state, and its heading and source so a denial keeps its reason (QA4-P02). */
-export interface RowBlock { state: BlockState; heading: string; source?: Source<unknown> | null }
+export interface RowBlock {
+  state: BlockState;
+  heading: string;
+  source?: Source<unknown> | null;
+}
 export const rowBlock = (state: BlockState, heading: string, source?: Source<unknown> | null): RowBlock => ({ state, heading, source });
 
 /** Whole pesos for overview tiles and budget rows (UX-32): "₱500,000". Lists and exports keep centavos. */
@@ -456,11 +578,19 @@ export function medianWorkingDays(n: number | null | undefined): string {
   return n.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (n === 1 ? ' working day' : ' working days');
 }
 /** "{n} reports in this range; the most in one day was {top}, on {date}." from a series (UX-23). */
-export function seriesLine(points: { start: string; count: number }[], noun: [string, string], bucket: 'day' | 'week' | 'month', tail = 'in this range'): string {
+export function seriesLine(
+  points: { start: string; count: number }[],
+  noun: [string, string],
+  bucket: 'day' | 'week' | 'month',
+  tail = 'in this range',
+): string {
   const n = points.reduce((t, p) => t + p.count, 0);
   if (!n) return '';
   const top = points.reduce((m, p) => (p.count > m.count ? p : m), points[0]);
-  const when = bucket === 'day' ? 'the most in one day was ' + num(top.count) + ', on ' + rangeText(top.start, top.start) : 'the most in one ' + bucket + ' was ' + num(top.count);
+  const when =
+    bucket === 'day'
+      ? 'the most in one day was ' + num(top.count) + ', on ' + rangeText(top.start, top.start)
+      : 'the most in one ' + bucket + ' was ' + num(top.count);
   return plural(n, noun[0], noun[1]) + ' ' + tail + '; ' + when + '.';
 }
 
@@ -470,7 +600,17 @@ export function seriesLine(points: { start: string; count: number }[], noun: [st
 export type Shape = Record<string, 'number' | 'number?' | 'string' | 'string?' | 'array' | 'object'>;
 const STATUSES = ['available', 'partial', 'denied', 'unavailable'];
 const typeOk = (v: unknown, t: Shape[string]) =>
-  t === 'array' ? Array.isArray(v) : t === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : t === 'number?' ? v === null || (typeof v === 'number' && Number.isFinite(v)) : t === 'number' ? typeof v === 'number' && Number.isFinite(v) : t === 'string?' ? v === null || typeof v === 'string' : typeof v === t;
+  t === 'array'
+    ? Array.isArray(v)
+    : t === 'object'
+      ? !!v && typeof v === 'object' && !Array.isArray(v)
+      : t === 'number?'
+        ? v === null || (typeof v === 'number' && Number.isFinite(v))
+        : t === 'number'
+          ? typeof v === 'number' && Number.isFinite(v)
+          : t === 'string?'
+            ? v === null || typeof v === 'string'
+            : typeof v === t;
 /** QA3-P02: what is wrong with each listed block ('' when it has its expected form). One bad block fails only itself. */
 export function blockProblems(reply: unknown, blocks: Record<string, Shape>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -486,7 +626,9 @@ function shapeProblem(reply: unknown, blocks: Record<string, Shape>): string {
     if (b.status !== 'available' && b.status !== 'partial') continue;
     if (!b.data || typeof b.data !== 'object') return key + ' has no figures';
     for (const [path, t] of Object.entries(shape)) {
-      const v = path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), b.data);
+      const v = path
+        .split('.')
+        .reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), b.data);
       if (!typeOk(v, t)) return key + '.' + path;
     }
   }
@@ -510,6 +652,11 @@ export function serverSummary(replies: ({ summary?: string[] } | null | undefine
 }
 /** UX-48: a measured span named by the server's `basis`, so a tile says where it ends. */
 export function endPoint(basis: string | undefined, fallback: string): string {
-  const words: Record<string, string> = { submitted_to_released: 'Request to Released', submitted_to_mark_to_release: 'Request to Mark to Release', submitted_to_first_decision: 'Request to first decision', submitted_to_approved: 'Submitted to verified' };
+  const words: Record<string, string> = {
+    submitted_to_released: 'Request to Released',
+    submitted_to_mark_to_release: 'Request to Mark to Release',
+    submitted_to_first_decision: 'Request to first decision',
+    submitted_to_approved: 'Submitted to verified',
+  };
   return (basis && words[basis]) || fallback;
 }

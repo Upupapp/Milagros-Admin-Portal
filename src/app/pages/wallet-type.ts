@@ -63,5 +63,9 @@ export class WalletType {
   });
   protected readonly canList = computed(() => canOpenSub(this.access.current(), 'digital-id', 'government-id-wallet'));
   protected readonly canSeeCard = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'View'));
-  protected readonly holders = computed(() => this.store.forIds().flatMap((r) => r.wallet.filter((w) => w.key === this.key()).map((item) => ({ id: r.id, name: r.name, barangay: r.barangay, item }))));
+  protected readonly holders = computed(() =>
+    this.store
+      .forIds()
+      .flatMap((r) => r.wallet.filter((w) => w.key === this.key()).map((item) => ({ id: r.id, name: r.name, barangay: r.barangay, item }))),
+  );
 }

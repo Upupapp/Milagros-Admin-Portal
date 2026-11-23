@@ -1,348 +1,910 @@
-import {TestBed} from '@angular/core/testing';
-import {signal} from '@angular/core';
-import {ActivatedRoute,convertToParamMap,provideRouter} from '@angular/router';
-import {of} from 'rxjs';
-import {AccessService,Person} from '../../core/access';
-import {CommandApi,CommandBundle,CommandCase,CommandOverview} from '../../core/command-api';
-import {ApiError} from '../../core/api-client';
-import {LiveCommandPage,TRIAGE_CHECKS} from './command-live';
-import {hintText,officeHint,settleHint} from '../../../testing/office-hint';
-import {until} from '../../../testing/until';
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { AccessService, Person } from '../../core/access';
+import { CommandApi, CommandBundle, CommandCase, CommandOverview } from '../../core/command-api';
+import { ApiError } from '../../core/api-client';
+import { LiveCommandPage, TRIAGE_CHECKS } from './command-live';
+import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
+import { until } from '../../../testing/until';
 
-function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>resolve=r);return {promise,resolve};}
-const person=(actions:string[]=[],scope:Person['scope']='lgu'):Person=>({id:'staff',name:'Synthetic',role:'test',superAdmin:false,scope,tabs:{sakuna:{subs:['command-and-response'],items:{'Command & response':actions}}}});
-function setup(view='intake'){
- const current=signal(person());
- const api={context:vi.fn().mockResolvedValue({offices:[],barangays:[]}),events:vi.fn().mockResolvedValue({items:[],next_cursor:null}),overview:vi.fn(),closure:vi.fn(),review:vi.fn()};
- TestBed.configureTestingModule({imports:[LiveCommandPage],providers:[{provide:AccessService,useValue:{current}},{provide:CommandApi,useValue:api},{provide:ActivatedRoute,useValue:{snapshot:{data:{view}},paramMap:of(convertToParamMap({}))}}]}).overrideComponent(LiveCommandPage,{set:{template:'',imports:[]}});
- const fixture=TestBed.createComponent(LiveCommandPage);fixture.detectChanges();
- return {page:fixture.componentInstance,fixture,current,api};
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
 }
-describe('S03 protected command state',()=>{
- beforeEach(()=>localStorage.clear());
- afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
- it('does not restore an overview response after authority is cleared',async()=>{
-  const {page,fixture,current,api}=setup('command');const pending=deferred<CommandOverview>();api.overview.mockReturnValue(pending.promise);
-  current.set(person(['View']));fixture.detectChanges();await Promise.resolve();await Promise.resolve();expect(api.overview).toHaveBeenCalled();
-  current.set(person());fixture.detectChanges();pending.resolve({phases:{received:99},scope:{office_ids:null,barangay_ids:[],event_ids:null},resources:null,centres:null,stock:null,advisory_coverage:null,dependencies:[]});await Promise.resolve();await Promise.resolve();
-  expect(page.overview()).toBeNull();expect(page.context()).toBeNull();expect(page.canView()).toBe(false);
- });
- it('uses a stable UUID for identical retry and replaces it when the payload changes',()=>{
-  const {page}=setup();const first=page['uuid']('edit',{expected_version:2,title:'A'});
-  expect(page['uuid']('edit',{expected_version:2,title:'A'})).toBe(first);
-  expect(page['uuid']('edit',{expected_version:2,title:'B'})).not.toBe(first);
- });
- it('invalidates suitability and readiness on material input changes and reversions',()=>{
-  const {page}=setup();page.suitability.set(true);page.setDispatch('instructions','changed');expect(page.suitability()).toBe(false);
-  page.suitability.set(true);page.setDispatch('instructions','');expect(page.suitability()).toBe(false);
-  page.readiness.update(r=>({...r,roster_checked:true,equipment_checked:true,comms_checked:true}));page.setResource('name','changed');
-  expect(page.readiness()).toMatchObject({roster_checked:false,equipment_checked:false,comms_checked:false});
- });
- it('requires municipal resource authority even when barangay staff hold Edit',async()=>{
-  const {page,current}=setup();current.set(person(['View','Edit'],['barangay']));page.busy.set(false);
-  expect(page['canWrite']('Edit',true)).toBe(false);expect(page.error()).toContain('unavailable');
- });
- it('submits closure with Respond and reserves independent review for Close',()=>{
-  const {page}=setup();page.bundle.set({incident:{id:'case',version:3}} as CommandBundle);
-  const execute=vi.spyOn(page,'executeCase').mockResolvedValue();page.proposeClosure();expect(execute.mock.calls[0][1]).toBe('Respond');
-  page.reviewDecision.set('return');page.review();expect(execute.mock.calls[1][1]).toBe('Close');
- });
- it('freezes uncertain intake and retries only its original UUID/body, then requires a fresh read',async()=>{
-  const {page,current,fixture,api}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
-  vi.spyOn(page as unknown as {applyCase:(b:CommandBundle)=>void},'applyCase').mockImplementation(()=>{});
-  const create=vi.fn().mockRejectedValueOnce(new ApiError(0,'NETWORK','offline')).mockResolvedValue({incident:{id:'synthetic-case',version:1}});Object.assign(api,{create});
-  page.reporter.set('PRIVATE REPORTER');page.fields.update(f=>({...f,title:'PRIVATE ORIGINAL'}));await page.create();
-  const original=structuredClone(create.mock.calls[0][0]);expect(page.pending()?.client_uuid).toBe(original.client_uuid);expect(page.retryAvailable()).toBe(true);
-  expect(JSON.stringify(localStorage)).not.toContain('PRIVATE');page.fields.update(f=>({...f,title:'CHANGED'}));page.newIntake();await page.create();expect(create).toHaveBeenCalledTimes(1);
-  await page.retryPending();expect(create).toHaveBeenCalledTimes(2);expect(create.mock.calls[1][0]).toEqual(original);expect(page.pending()).toBeNull();expect(page.requiresReload()).toBe(true);
- });
- it('retains an unknown outcome after a later rejection and loses executable recovery on scope change',async()=>{
-  const {page,current,fixture}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
-  const send=vi.fn().mockRejectedValueOnce(new ApiError(0,'NETWORK','offline')).mockRejectedValueOnce(new ApiError(404,'NOT_FOUND','unknown'));
-  await page['command']('resource-create',null,'same-reference',send,()=>{});await page.retryPending();expect(send).toHaveBeenCalledTimes(2);expect(page.pending()?.client_uuid).toBe('same-reference');
-  current.set({...person(['View','Edit']),id:'different-actor'});fixture.detectChanges();await fixture.whenStable();expect(page.pending()).toBeNull();expect(page.retryAvailable()).toBe(false);
-  current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();expect(page.pending()?.client_uuid).toBe('same-reference');expect(page.retryAvailable()).toBe(false);await page.retryPending();expect(send).toHaveBeenCalledTimes(2);expect(page['canWrite']('Edit')).toBe(false);
- });
- it('blocks before dispatch when reference storage fails and retains malformed-success uncertainty',async()=>{
-  const {page,current,fixture}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
-  const send=vi.fn().mockResolvedValue(null),apply=vi.fn();const storage=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('unavailable');});
-  await page['command']('resource-create',null,'reference',send,apply);expect(send).not.toHaveBeenCalled();expect(page.pendingStorageError()).toBe(true);storage.mockRestore();
-  await page['command']('resource-create',null,'reference',send,apply);expect(send).toHaveBeenCalledTimes(1);expect(apply).not.toHaveBeenCalled();expect(page.pending()).not.toBeNull();expect(page.retryAvailable()).toBe(true);
- });
- it('names the triage field a 400 rejects by its visible label, with the current and a friendlier server message',async()=>{
-  const {page,current,fixture}=setup('validate');current.set(person(['View','Verify']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
-  const reject=(message:string)=>page['command']('verify','case','reference',()=>Promise.reject(new ApiError(400,'VALIDATION_FAILED','Invalid body',[{path:'/triage/notes',message}])),()=>{});
-  await reject('Too small: expected string to have >=1 characters');
-  expect(page.error()).toBe('Some details need fixing. Private triage notes: fill this in.');
-  await reject('Add private triage notes');
-  expect(page.error()).toBe('Some details need fixing. Private triage notes: add private triage notes.');
-  expect(page.pending()).toBeNull();
- });
- it('releases a first explicit version rejection without enabling an automatic retry',async()=>{
-  const {page,current,fixture}=setup();current.set(person(['View','Edit']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);const conflict=vi.fn();
-  await page['command']('resource-edit','resource','reference',()=>Promise.reject(new ApiError(409,'VERSION_CONFLICT','changed')),()=>{},conflict);
-  expect(page.pending()).toBeNull();expect(page.retryAvailable()).toBe(false);expect(conflict).toHaveBeenCalledTimes(1);
- });
-
- it('requires current admission revision and separate MDRRMO authority for transported approval',()=>{
-  const {page}=setup();page.bundle.set({incident:{id:'case',version:5,phase:'closure_review',evacuees_transported:true,closure:{exception:'Synthetic fixture exception',evidence_ids:[],admission_revision:2}},evidence:[],evidence_digest:'digest'} as unknown as CommandBundle);page.reviewDecision.set('approve');page.reviewAttested.set(true);page.admissionAttested.set(true);const execute=vi.spyOn(page,'executeCase').mockResolvedValue();
-  page.admissionReview.set({revision:2,ready:true,can_review:false});page.review();expect(execute).not.toHaveBeenCalled();
-  page.admissionReview.set({revision:2,ready:false,can_review:true});page.review();expect(execute).not.toHaveBeenCalled();
-  page.admissionReview.set({revision:2,ready:true,can_review:true});expect(page.closureEligible()).toBe(false);page.review();expect(execute).toHaveBeenCalledWith('review','Close',expect.objectContaining({expected_admission_revision:2,admission_review_attested:true}),expect.any(Function));
- });
- it('invalidates MDRRMO admission attestation when current proof is reloaded',()=>{const {page}=setup();page.admissionAttested.set(true);page.setAdmissionReview({revision:3,ready:true,can_review:true});expect(page.admissionAttested()).toBe(false);});
-
- it('allows a Respond proposal with complete admission proof without granting MDRRMO review authority',()=>{const {page}=setup();page.bundle.set({incident:{id:'case',version:6,phase:'responding',evacuees_transported:true}} as CommandBundle);const execute=vi.spyOn(page,'executeCase').mockResolvedValue();page.proposeClosure();expect(execute).not.toHaveBeenCalled();page.admissionReview.set({revision:3,ready:true,can_review:false});expect(page.closureEligible()).toBe(true);page.proposeClosure();expect(execute).toHaveBeenCalledWith('closure','Respond',expect.objectContaining({expected_admission_revision:3}),expect.any(Function));});
- it('blocks approval when the saved closure targets an older admission revision',()=>{const {page}=setup();page.bundle.set({incident:{id:'case',version:7,phase:'closure_review',evacuees_transported:true,closure:{admission_revision:1}}} as CommandBundle);page.admissionReview.set({revision:2,ready:true,can_review:true});page.admissionAttested.set(true);page.reviewDecision.set('approve');expect(page.reviewEligible()).toBe(false);});
-
- it('clears previous overview totals before refresh and keeps them cleared on a failed read',async()=>{const {page,fixture,current,api}=setup('command');const overview={phases:{responding:2},scope:{office_ids:null,barangay_ids:[],event_ids:null},resources:null,centres:null,stock:null,advisory_coverage:null,dependencies:[]} as CommandOverview;api.overview.mockResolvedValue(overview);current.set(person(['View']));fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(page.overview()).toEqual(overview));api.overview.mockRejectedValue(new ApiError(503,'SOURCE_UNAVAILABLE','Overview unavailable'));const refresh=page.load();expect(page.overview()).toBeNull();await refresh;expect(page.overview()).toBeNull();expect(page.busy()).toBe(false);expect(page.error()).not.toBe('');});
-
+const person = (actions: string[] = [], scope: Person['scope'] = 'lgu'): Person => ({
+  id: 'staff',
+  name: 'Synthetic',
+  role: 'test',
+  superAdmin: false,
+  scope,
+  tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': actions } } },
 });
-describe("P1-PRE-05 command queue and overview auto-refresh",()=>{
- const c=(id:string,phase="received")=>({id,ref:"IR-"+id,assessment:{title:"Synthetic "+id,reported_urgency:"high",people:null,households:null,location:{mode:"described",description:"Sample"}},barangay:"Tawad",phase,triage:null,version:1}) as unknown as CommandCase;
- const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
- const ids=(rows:CommandCase[])=>rows.map(r=>r.id);
- const rows=(n:number,from=0)=>Array.from({length:n},(_,i)=>c("r"+(from+i)));
- /** A timer tick: the page last read longer ago than AUTO_REFRESH.minGapMs. */
- const tick=(page:LiveCommandPage)=>{page.liveCheckedAt.set("2000-01-01T00:00:00Z");return page.poll();};
- async function open(view:string,list:ReturnType<typeof vi.fn>){
-  const s=setup(view);Object.assign(s.api,{list});s.api.context.mockResolvedValue({offices:[{id:"office",name:"Sample office"}],barangays:[]});
-  s.current.set(person(["View"]));s.fixture.detectChanges();await settle();return s;
- }
- beforeEach(()=>localStorage.clear());
- afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
- it("re-reads a short queue whole, updates phases, appends new incidents in place and marks them until seen",async()=>{
-  const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:null});
-  const {page}=await open("queue",list);
-  expect(ids(page.cases())).toEqual(["a","b"]);expect(page.freshText()).toBe("");
-  page.search.set("synthetic");
-  list.mockResolvedValueOnce({items:[c("a"),c("b","validated"),c("n")],next_cursor:null});
-  expect(await tick(page)).toBe(true);
-  expect(list.mock.calls.at(-1)![0]).toEqual({phase:undefined,event_id:undefined,cursor:undefined});
-  expect(ids(page.cases())).toEqual(["a","b","n"]);expect(page.cases()[1].phase).toBe("validated");
-  expect(page.arrivalIds().has("n")).toBe(true);expect(page.arrivalsBeyond()).toEqual([]);
-  expect(page.freshText()).toBe("1 new incident since you looked");expect(page.search()).toBe("synthetic");
-  expect(page.busy()).toBe(false);expect(page.liveCheckedAt()).not.toBeNull();
-  list.mockResolvedValueOnce({items:[c("a"),c("b"),c("n")],next_cursor:null});await tick(page);
-  expect(page.arrivals()).toHaveLength(1);
-  page.markSeen();expect(page.freshText()).toBe("");expect(ids(page.cases())).toEqual(["a","b","n"]);
- });
- it("shows a case that comes back into a filtered queue mid-list as new, and drops one that left (QA item 1)",async()=>{
-  const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b"),c("d")],next_cursor:null});
-  const {page}=await open("queue",list);page.phase.set("received");
-  // b is triaged out of "received"...
-  list.mockResolvedValueOnce({items:[c("a"),c("d"),c("e")],next_cursor:null});await tick(page);
-  expect(ids(page.cases())).toEqual(["a","d","e"]);expect(ids(page.arrivals())).toEqual(["e"]);
-  page.markSeen();
-  // ...and returned for information: it keeps its older place in the server order, before d and e.
-  list.mockResolvedValueOnce({items:[c("a"),c("b"),c("d"),c("e")],next_cursor:null});await tick(page);
-  expect(ids(page.cases())).toEqual(["a","b","d","e"]);expect(ids(page.arrivals())).toEqual(["b"]);
-  expect(page.freshText()).toBe("1 new incident since you looked");
-  expect(list.mock.calls.at(-1)![0].phase).toBe("received");
- });
- it("on a longer queue finds its end once, then shows new incidents past the loaded pages in their own block",async()=>{
-  const list=vi.fn().mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:"p2"}).mockResolvedValueOnce({items:[c("c")],next_cursor:null});
-  const {page}=await open("queue",list);
-  expect(list).toHaveBeenCalledTimes(2);expect(list.mock.calls[1][0].cursor).toBe("p2");
-  // Still short (3 rows): re-read whole, both pages.
-  list.mockResolvedValueOnce({items:[c("a"),c("b")],next_cursor:"p2"}).mockResolvedValueOnce({items:[c("c"),c("n")],next_cursor:null});
-  await tick(page);
-  expect(list).toHaveBeenCalledTimes(4);expect(list.mock.calls[2][0].cursor).toBeUndefined();expect(list.mock.calls[3][0].cursor).toBe("p2");
-  expect(ids(page.cases())).toEqual(["a","b"]);expect(ids(page.arrivalsBeyond())).toEqual(["n"]);
-  expect(page.freshText()).toBe("1 new incident since you looked");
-  // Loading more pulls it into the list, still marked; the block empties.
-  list.mockResolvedValueOnce({items:[c("c"),c("n")],next_cursor:null});await page.loadCases(true);
-  expect(ids(page.cases())).toEqual(["a","b","c","n"]);expect(page.arrivalsBeyond()).toEqual([]);expect(page.arrivalIds().has("n")).toBe(true);
-  // A filter change or Reload queue is a fresh look.
-  list.mockResolvedValueOnce({items:[c("a")],next_cursor:null});page.phase.set("received");await page.loadCases();
-  expect(page.arrivals()).toEqual([]);expect(page.freshText()).toBe("");
- });
- it("on a queue past three pages reads the last page each cycle and the whole queue every second cycle",async()=>{
-  const first=rows(25),rest=rows(55,25);
-  const list=vi.fn().mockResolvedValueOnce({items:first,next_cursor:"p2"}).mockResolvedValueOnce({items:rest,next_cursor:null});
-  const {page}=await open("queue",list);expect(list).toHaveBeenCalledTimes(2);
-  list.mockResolvedValueOnce({items:rest,next_cursor:null});await tick(page);
-  expect(list).toHaveBeenCalledTimes(3);expect(list.mock.calls[2][0].cursor).toBe("p2");
-  const changed=[...first];changed[3]=c("r3","validated");
-  list.mockResolvedValueOnce({items:changed,next_cursor:"p2"}).mockResolvedValueOnce({items:rest,next_cursor:null});await tick(page);
-  expect(list).toHaveBeenCalledTimes(5);expect(list.mock.calls[3][0].cursor).toBeUndefined();
-  expect(page.cases()[3].phase).toBe("validated");expect(page.cases()).toHaveLength(25);expect(page.freshText()).toBe("");
- });
- it("runs one queue read at a time and does not read again straight after a look (QA item 2)",async()=>{
-  let release!:(v:unknown)=>void;
-  const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:"p2"}).mockImplementationOnce(()=>new Promise(r=>release=r));
-  const {page}=await open("queue",list);expect(list).toHaveBeenCalledTimes(2);
-  expect(await page.poll()).toBe(true);expect(list).toHaveBeenCalledTimes(2); // just looked
-  expect(await tick(page)).toBe(true);expect(list).toHaveBeenCalledTimes(2); // the look's baseline walk is still reading
-  release({items:[c("b")],next_cursor:null});await settle();
-  list.mockResolvedValueOnce({items:[c("a")],next_cursor:"p2"}).mockResolvedValueOnce({items:[c("b")],next_cursor:null});
-  await tick(page);expect(list).toHaveBeenCalledTimes(4);
- });
- it("stops watching a queue longer than the page cap and says so",async()=>{
-  const list=vi.fn().mockResolvedValue({items:[c("x")],next_cursor:"more"});
-  const {page}=await open("queue",list);
-  expect(page.tailTooLong()).toBe(true);const calls=list.mock.calls.length;
-  await tick(page);expect(list.mock.calls.length).toBe(calls);
- });
- it("keeps the queue on a failed re-read and backs off; lost access clears it",async()=>{
-  const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:null});
-  const {page}=await open("queue",list);
-  list.mockRejectedValueOnce(new ApiError(0,"NETWORK","offline"));
-  expect(await tick(page)).toBe(false);expect(ids(page.cases())).toEqual(["a"]);expect(page.liveFailing()).toBe(true);expect(page.error()).toBe("");
-  list.mockRejectedValueOnce(new ApiError(403,"COMMAND_SCOPE_REQUIRED","revoked"));
-  expect(await tick(page)).toBe(true);expect(page.cases()).toEqual([]);expect(page.context()).toBeNull();
- });
- it("does not re-read while the page is loading or sending a command",async()=>{
-  const list=vi.fn().mockResolvedValueOnce({items:[c("a")],next_cursor:null});
-  const {page}=await open("queue",list);
-  page.writing.set(true);expect(await tick(page)).toBe(true);page.writing.set(false);
-  page.busy.set(true);expect(await tick(page)).toBe(true);
-  expect(list).toHaveBeenCalledTimes(1);
- });
- it("re-reads the overview without hiding it and counts new incidents from the phase totals",async()=>{
-  const o=(phases:Record<string,number>)=>({phases,scope:{office_ids:null,barangay_ids:[],event_ids:null},resources:null,centres:null,stock:null,advisory_coverage:null,dependencies:[]} as unknown as CommandOverview);
-  const s=setup("command");s.api.context.mockResolvedValue({offices:[],barangays:[]});s.api.overview.mockResolvedValueOnce(o({received:1,closed:4}));
-  s.current.set(person(["View"]));s.fixture.detectChanges();await settle();
-  const {page,api}=s;expect(page.overview()?.phases).toEqual({received:1,closed:4});
-  let resolve!:(v:CommandOverview)=>void;api.overview.mockImplementationOnce(()=>new Promise(r=>resolve=r));
-  const task=tick(page);expect(page.overview()).not.toBeNull();expect(page.busy()).toBe(false);
-  resolve(o({received:2,validated:1,closed:5}));await task;
-  expect(page.newOnOverview()).toBe(3);expect(page.freshText()).toBe("3 new incidents since you looked");
-  page.markSeen();expect(page.freshText()).toBe("");
- });
+function setup(view = 'intake') {
+  const current = signal(person());
+  const api = {
+    context: vi.fn().mockResolvedValue({ offices: [], barangays: [] }),
+    events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    overview: vi.fn(),
+    closure: vi.fn(),
+    review: vi.fn(),
+  };
+  TestBed.configureTestingModule({
+    imports: [LiveCommandPage],
+    providers: [
+      { provide: AccessService, useValue: { current } },
+      { provide: CommandApi, useValue: api },
+      { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({})) } },
+    ],
+  }).overrideComponent(LiveCommandPage, { set: { template: '', imports: [] } });
+  const fixture = TestBed.createComponent(LiveCommandPage);
+  fixture.detectChanges();
+  return { page: fixture.componentInstance, fixture, current, api };
+}
+describe('S03 protected command state', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  it('does not restore an overview response after authority is cleared', async () => {
+    const { page, fixture, current, api } = setup('command');
+    const pending = deferred<CommandOverview>();
+    api.overview.mockReturnValue(pending.promise);
+    current.set(person(['View']));
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(api.overview).toHaveBeenCalled();
+    current.set(person());
+    fixture.detectChanges();
+    pending.resolve({
+      phases: { received: 99 },
+      scope: { office_ids: null, barangay_ids: [], event_ids: null },
+      resources: null,
+      centres: null,
+      stock: null,
+      advisory_coverage: null,
+      dependencies: [],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(page.overview()).toBeNull();
+    expect(page.context()).toBeNull();
+    expect(page.canView()).toBe(false);
+  });
+  it('uses a stable UUID for identical retry and replaces it when the payload changes', () => {
+    const { page } = setup();
+    const first = page['uuid']('edit', { expected_version: 2, title: 'A' });
+    expect(page['uuid']('edit', { expected_version: 2, title: 'A' })).toBe(first);
+    expect(page['uuid']('edit', { expected_version: 2, title: 'B' })).not.toBe(first);
+  });
+  it('invalidates suitability and readiness on material input changes and reversions', () => {
+    const { page } = setup();
+    page.suitability.set(true);
+    page.setDispatch('instructions', 'changed');
+    expect(page.suitability()).toBe(false);
+    page.suitability.set(true);
+    page.setDispatch('instructions', '');
+    expect(page.suitability()).toBe(false);
+    page.readiness.update((r) => ({ ...r, roster_checked: true, equipment_checked: true, comms_checked: true }));
+    page.setResource('name', 'changed');
+    expect(page.readiness()).toMatchObject({ roster_checked: false, equipment_checked: false, comms_checked: false });
+  });
+  it('requires municipal resource authority even when barangay staff hold Edit', async () => {
+    const { page, current } = setup();
+    current.set(person(['View', 'Edit'], ['barangay']));
+    page.busy.set(false);
+    expect(page['canWrite']('Edit', true)).toBe(false);
+    expect(page.error()).toContain('unavailable');
+  });
+  it('submits closure with Respond and reserves independent review for Close', () => {
+    const { page } = setup();
+    page.bundle.set({ incident: { id: 'case', version: 3 } } as CommandBundle);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.proposeClosure();
+    expect(execute.mock.calls[0][1]).toBe('Respond');
+    page.reviewDecision.set('return');
+    page.review();
+    expect(execute.mock.calls[1][1]).toBe('Close');
+  });
+  it('freezes uncertain intake and retries only its original UUID/body, then requires a fresh read', async () => {
+    const { page, current, fixture, api } = setup();
+    current.set(person(['View', 'Edit']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    vi.spyOn(page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation(() => {});
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'))
+      .mockResolvedValue({ incident: { id: 'synthetic-case', version: 1 } });
+    Object.assign(api, { create });
+    page.reporter.set('PRIVATE REPORTER');
+    page.fields.update((f) => ({ ...f, title: 'PRIVATE ORIGINAL' }));
+    await page.create();
+    const original = structuredClone(create.mock.calls[0][0]);
+    expect(page.pending()?.client_uuid).toBe(original.client_uuid);
+    expect(page.retryAvailable()).toBe(true);
+    expect(JSON.stringify(localStorage)).not.toContain('PRIVATE');
+    page.fields.update((f) => ({ ...f, title: 'CHANGED' }));
+    page.newIntake();
+    await page.create();
+    expect(create).toHaveBeenCalledTimes(1);
+    await page.retryPending();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1][0]).toEqual(original);
+    expect(page.pending()).toBeNull();
+    expect(page.requiresReload()).toBe(true);
+  });
+  it('retains an unknown outcome after a later rejection and loses executable recovery on scope change', async () => {
+    const { page, current, fixture } = setup();
+    current.set(person(['View', 'Edit']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'))
+      .mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    await page['command']('resource-create', null, 'same-reference', send, () => {});
+    await page.retryPending();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(page.pending()?.client_uuid).toBe('same-reference');
+    current.set({ ...person(['View', 'Edit']), id: 'different-actor' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.pending()).toBeNull();
+    expect(page.retryAvailable()).toBe(false);
+    current.set(person(['View', 'Edit']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.pending()?.client_uuid).toBe('same-reference');
+    expect(page.retryAvailable()).toBe(false);
+    await page.retryPending();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(page['canWrite']('Edit')).toBe(false);
+  });
+  it('blocks before dispatch when reference storage fails and retains malformed-success uncertainty', async () => {
+    const { page, current, fixture } = setup();
+    current.set(person(['View', 'Edit']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    const send = vi.fn().mockResolvedValue(null),
+      apply = vi.fn();
+    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('unavailable');
+    });
+    await page['command']('resource-create', null, 'reference', send, apply);
+    expect(send).not.toHaveBeenCalled();
+    expect(page.pendingStorageError()).toBe(true);
+    storage.mockRestore();
+    await page['command']('resource-create', null, 'reference', send, apply);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(apply).not.toHaveBeenCalled();
+    expect(page.pending()).not.toBeNull();
+    expect(page.retryAvailable()).toBe(true);
+  });
+  it('names the triage field a 400 rejects by its visible label, with the current and a friendlier server message', async () => {
+    const { page, current, fixture } = setup('validate');
+    current.set(person(['View', 'Verify']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    const reject = (message: string) =>
+      page['command'](
+        'verify',
+        'case',
+        'reference',
+        () => Promise.reject(new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [{ path: '/triage/notes', message }])),
+        () => {},
+      );
+    await reject('Too small: expected string to have >=1 characters');
+    expect(page.error()).toBe('Some details need fixing. Private triage notes: fill this in.');
+    await reject('Add private triage notes');
+    expect(page.error()).toBe('Some details need fixing. Private triage notes: add private triage notes.');
+    expect(page.pending()).toBeNull();
+  });
+  it('releases a first explicit version rejection without enabling an automatic retry', async () => {
+    const { page, current, fixture } = setup();
+    current.set(person(['View', 'Edit']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    const conflict = vi.fn();
+    await page['command'](
+      'resource-edit',
+      'resource',
+      'reference',
+      () => Promise.reject(new ApiError(409, 'VERSION_CONFLICT', 'changed')),
+      () => {},
+      conflict,
+    );
+    expect(page.pending()).toBeNull();
+    expect(page.retryAvailable()).toBe(false);
+    expect(conflict).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires current admission revision and separate MDRRMO authority for transported approval', () => {
+    const { page } = setup();
+    page.bundle.set({
+      incident: {
+        id: 'case',
+        version: 5,
+        phase: 'closure_review',
+        evacuees_transported: true,
+        closure: { exception: 'Synthetic fixture exception', evidence_ids: [], admission_revision: 2 },
+      },
+      evidence: [],
+      evidence_digest: 'digest',
+    } as unknown as CommandBundle);
+    page.reviewDecision.set('approve');
+    page.reviewAttested.set(true);
+    page.admissionAttested.set(true);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.admissionReview.set({ revision: 2, ready: true, can_review: false });
+    page.review();
+    expect(execute).not.toHaveBeenCalled();
+    page.admissionReview.set({ revision: 2, ready: false, can_review: true });
+    page.review();
+    expect(execute).not.toHaveBeenCalled();
+    page.admissionReview.set({ revision: 2, ready: true, can_review: true });
+    expect(page.closureEligible()).toBe(false);
+    page.review();
+    expect(execute).toHaveBeenCalledWith(
+      'review',
+      'Close',
+      expect.objectContaining({ expected_admission_revision: 2, admission_review_attested: true }),
+      expect.any(Function),
+    );
+  });
+  it('invalidates MDRRMO admission attestation when current proof is reloaded', () => {
+    const { page } = setup();
+    page.admissionAttested.set(true);
+    page.setAdmissionReview({ revision: 3, ready: true, can_review: true });
+    expect(page.admissionAttested()).toBe(false);
+  });
+
+  it('allows a Respond proposal with complete admission proof without granting MDRRMO review authority', () => {
+    const { page } = setup();
+    page.bundle.set({ incident: { id: 'case', version: 6, phase: 'responding', evacuees_transported: true } } as CommandBundle);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.proposeClosure();
+    expect(execute).not.toHaveBeenCalled();
+    page.admissionReview.set({ revision: 3, ready: true, can_review: false });
+    expect(page.closureEligible()).toBe(true);
+    page.proposeClosure();
+    expect(execute).toHaveBeenCalledWith(
+      'closure',
+      'Respond',
+      expect.objectContaining({ expected_admission_revision: 3 }),
+      expect.any(Function),
+    );
+  });
+  it('blocks approval when the saved closure targets an older admission revision', () => {
+    const { page } = setup();
+    page.bundle.set({
+      incident: { id: 'case', version: 7, phase: 'closure_review', evacuees_transported: true, closure: { admission_revision: 1 } },
+    } as CommandBundle);
+    page.admissionReview.set({ revision: 2, ready: true, can_review: true });
+    page.admissionAttested.set(true);
+    page.reviewDecision.set('approve');
+    expect(page.reviewEligible()).toBe(false);
+  });
+
+  it('clears previous overview totals before refresh and keeps them cleared on a failed read', async () => {
+    const { page, fixture, current, api } = setup('command');
+    const overview = {
+      phases: { responding: 2 },
+      scope: { office_ids: null, barangay_ids: [], event_ids: null },
+      resources: null,
+      centres: null,
+      stock: null,
+      advisory_coverage: null,
+      dependencies: [],
+    } as CommandOverview;
+    api.overview.mockResolvedValue(overview);
+    current.set(person(['View']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(page.overview()).toEqual(overview));
+    api.overview.mockRejectedValue(new ApiError(503, 'SOURCE_UNAVAILABLE', 'Overview unavailable'));
+    const refresh = page.load();
+    expect(page.overview()).toBeNull();
+    await refresh;
+    expect(page.overview()).toBeNull();
+    expect(page.busy()).toBe(false);
+    expect(page.error()).not.toBe('');
+  });
+});
+describe('P1-PRE-05 command queue and overview auto-refresh', () => {
+  const c = (id: string, phase = 'received') =>
+    ({
+      id,
+      ref: 'IR-' + id,
+      assessment: {
+        title: 'Synthetic ' + id,
+        reported_urgency: 'high',
+        people: null,
+        households: null,
+        location: { mode: 'described', description: 'Sample' },
+      },
+      barangay: 'Tawad',
+      phase,
+      triage: null,
+      version: 1,
+    }) as unknown as CommandCase;
+  const settle = async () => {
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+  };
+  const ids = (rows: CommandCase[]) => rows.map((r) => r.id);
+  const rows = (n: number, from = 0) => Array.from({ length: n }, (_, i) => c('r' + (from + i)));
+  /** A timer tick: the page last read longer ago than AUTO_REFRESH.minGapMs. */
+  const tick = (page: LiveCommandPage) => {
+    page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+    return page.poll();
+  };
+  async function open(view: string, list: ReturnType<typeof vi.fn>) {
+    const s = setup(view);
+    Object.assign(s.api, { list });
+    s.api.context.mockResolvedValue({ offices: [{ id: 'office', name: 'Sample office' }], barangays: [] });
+    s.current.set(person(['View']));
+    s.fixture.detectChanges();
+    await settle();
+    return s;
+  }
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  it('re-reads a short queue whole, updates phases, appends new incidents in place and marks them until seen', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ items: [c('a'), c('b')], next_cursor: null });
+    const { page } = await open('queue', list);
+    expect(ids(page.cases())).toEqual(['a', 'b']);
+    expect(page.freshText()).toBe('');
+    page.search.set('synthetic');
+    list.mockResolvedValueOnce({ items: [c('a'), c('b', 'validated'), c('n')], next_cursor: null });
+    expect(await tick(page)).toBe(true);
+    expect(list.mock.calls.at(-1)![0]).toEqual({ phase: undefined, event_id: undefined, cursor: undefined });
+    expect(ids(page.cases())).toEqual(['a', 'b', 'n']);
+    expect(page.cases()[1].phase).toBe('validated');
+    expect(page.arrivalIds().has('n')).toBe(true);
+    expect(page.arrivalsBeyond()).toEqual([]);
+    expect(page.freshText()).toBe('1 new incident since you looked');
+    expect(page.search()).toBe('synthetic');
+    expect(page.busy()).toBe(false);
+    expect(page.liveCheckedAt()).not.toBeNull();
+    list.mockResolvedValueOnce({ items: [c('a'), c('b'), c('n')], next_cursor: null });
+    await tick(page);
+    expect(page.arrivals()).toHaveLength(1);
+    page.markSeen();
+    expect(page.freshText()).toBe('');
+    expect(ids(page.cases())).toEqual(['a', 'b', 'n']);
+  });
+  it('shows a case that comes back into a filtered queue mid-list as new, and drops one that left (QA item 1)', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ items: [c('a'), c('b'), c('d')], next_cursor: null });
+    const { page } = await open('queue', list);
+    page.phase.set('received');
+    // b is triaged out of "received"...
+    list.mockResolvedValueOnce({ items: [c('a'), c('d'), c('e')], next_cursor: null });
+    await tick(page);
+    expect(ids(page.cases())).toEqual(['a', 'd', 'e']);
+    expect(ids(page.arrivals())).toEqual(['e']);
+    page.markSeen();
+    // ...and returned for information: it keeps its older place in the server order, before d and e.
+    list.mockResolvedValueOnce({ items: [c('a'), c('b'), c('d'), c('e')], next_cursor: null });
+    await tick(page);
+    expect(ids(page.cases())).toEqual(['a', 'b', 'd', 'e']);
+    expect(ids(page.arrivals())).toEqual(['b']);
+    expect(page.freshText()).toBe('1 new incident since you looked');
+    expect(list.mock.calls.at(-1)![0].phase).toBe('received');
+  });
+  it('on a longer queue finds its end once, then shows new incidents past the loaded pages in their own block', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [c('a'), c('b')], next_cursor: 'p2' })
+      .mockResolvedValueOnce({ items: [c('c')], next_cursor: null });
+    const { page } = await open('queue', list);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list.mock.calls[1][0].cursor).toBe('p2');
+    // Still short (3 rows): re-read whole, both pages.
+    list
+      .mockResolvedValueOnce({ items: [c('a'), c('b')], next_cursor: 'p2' })
+      .mockResolvedValueOnce({ items: [c('c'), c('n')], next_cursor: null });
+    await tick(page);
+    expect(list).toHaveBeenCalledTimes(4);
+    expect(list.mock.calls[2][0].cursor).toBeUndefined();
+    expect(list.mock.calls[3][0].cursor).toBe('p2');
+    expect(ids(page.cases())).toEqual(['a', 'b']);
+    expect(ids(page.arrivalsBeyond())).toEqual(['n']);
+    expect(page.freshText()).toBe('1 new incident since you looked');
+    // Loading more pulls it into the list, still marked; the block empties.
+    list.mockResolvedValueOnce({ items: [c('c'), c('n')], next_cursor: null });
+    await page.loadCases(true);
+    expect(ids(page.cases())).toEqual(['a', 'b', 'c', 'n']);
+    expect(page.arrivalsBeyond()).toEqual([]);
+    expect(page.arrivalIds().has('n')).toBe(true);
+    // A filter change or Reload queue is a fresh look.
+    list.mockResolvedValueOnce({ items: [c('a')], next_cursor: null });
+    page.phase.set('received');
+    await page.loadCases();
+    expect(page.arrivals()).toEqual([]);
+    expect(page.freshText()).toBe('');
+  });
+  it('on a queue past three pages reads the last page each cycle and the whole queue every second cycle', async () => {
+    const first = rows(25),
+      rest = rows(55, 25);
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ items: first, next_cursor: 'p2' })
+      .mockResolvedValueOnce({ items: rest, next_cursor: null });
+    const { page } = await open('queue', list);
+    expect(list).toHaveBeenCalledTimes(2);
+    list.mockResolvedValueOnce({ items: rest, next_cursor: null });
+    await tick(page);
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(list.mock.calls[2][0].cursor).toBe('p2');
+    const changed = [...first];
+    changed[3] = c('r3', 'validated');
+    list.mockResolvedValueOnce({ items: changed, next_cursor: 'p2' }).mockResolvedValueOnce({ items: rest, next_cursor: null });
+    await tick(page);
+    expect(list).toHaveBeenCalledTimes(5);
+    expect(list.mock.calls[3][0].cursor).toBeUndefined();
+    expect(page.cases()[3].phase).toBe('validated');
+    expect(page.cases()).toHaveLength(25);
+    expect(page.freshText()).toBe('');
+  });
+  it('runs one queue read at a time and does not read again straight after a look (QA item 2)', async () => {
+    let release!: (v: unknown) => void;
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [c('a')], next_cursor: 'p2' })
+      .mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const { page } = await open('queue', list);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(await page.poll()).toBe(true);
+    expect(list).toHaveBeenCalledTimes(2); // just looked
+    expect(await tick(page)).toBe(true);
+    expect(list).toHaveBeenCalledTimes(2); // the look's baseline walk is still reading
+    release({ items: [c('b')], next_cursor: null });
+    await settle();
+    list.mockResolvedValueOnce({ items: [c('a')], next_cursor: 'p2' }).mockResolvedValueOnce({ items: [c('b')], next_cursor: null });
+    await tick(page);
+    expect(list).toHaveBeenCalledTimes(4);
+  });
+  it('stops watching a queue longer than the page cap and says so', async () => {
+    const list = vi.fn().mockResolvedValue({ items: [c('x')], next_cursor: 'more' });
+    const { page } = await open('queue', list);
+    expect(page.tailTooLong()).toBe(true);
+    const calls = list.mock.calls.length;
+    await tick(page);
+    expect(list.mock.calls.length).toBe(calls);
+  });
+  it('keeps the queue on a failed re-read and backs off; lost access clears it', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ items: [c('a')], next_cursor: null });
+    const { page } = await open('queue', list);
+    list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    expect(await tick(page)).toBe(false);
+    expect(ids(page.cases())).toEqual(['a']);
+    expect(page.liveFailing()).toBe(true);
+    expect(page.error()).toBe('');
+    list.mockRejectedValueOnce(new ApiError(403, 'COMMAND_SCOPE_REQUIRED', 'revoked'));
+    expect(await tick(page)).toBe(true);
+    expect(page.cases()).toEqual([]);
+    expect(page.context()).toBeNull();
+  });
+  it('does not re-read while the page is loading or sending a command', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ items: [c('a')], next_cursor: null });
+    const { page } = await open('queue', list);
+    page.writing.set(true);
+    expect(await tick(page)).toBe(true);
+    page.writing.set(false);
+    page.busy.set(true);
+    expect(await tick(page)).toBe(true);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+  it('re-reads the overview without hiding it and counts new incidents from the phase totals', async () => {
+    const o = (phases: Record<string, number>) =>
+      ({
+        phases,
+        scope: { office_ids: null, barangay_ids: [], event_ids: null },
+        resources: null,
+        centres: null,
+        stock: null,
+        advisory_coverage: null,
+        dependencies: [],
+      }) as unknown as CommandOverview;
+    const s = setup('command');
+    s.api.context.mockResolvedValue({ offices: [], barangays: [] });
+    s.api.overview.mockResolvedValueOnce(o({ received: 1, closed: 4 }));
+    s.current.set(person(['View']));
+    s.fixture.detectChanges();
+    await settle();
+    const { page, api } = s;
+    expect(page.overview()?.phases).toEqual({ received: 1, closed: 4 });
+    let resolve!: (v: CommandOverview) => void;
+    api.overview.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const task = tick(page);
+    expect(page.overview()).not.toBeNull();
+    expect(page.busy()).toBe(false);
+    resolve(o({ received: 2, validated: 1, closed: 5 }));
+    await task;
+    expect(page.newOnOverview()).toBe(3);
+    expect(page.freshText()).toBe('3 new incidents since you looked');
+    page.markSeen();
+    expect(page.freshText()).toBe('');
+  });
 });
 
-describe('AC 1.3 office assignment hint on the incident queue',()=>{
- const incident={id:'a',ref:'IR-a',assessment:{title:'Synthetic a',reported_urgency:'high',people:null,households:null,location:{mode:'described',description:'Sample'}},barangay:'Sample barangay',phase:'received',triage:null,version:1} as unknown as CommandCase;
- const files={count:1,per_file_bytes:1,total_bytes:1,mimes:['image/jpeg']};
- const context={person_id:'staff',offices:[],barangays:[],event_ids:null,server_time:'2026-11-09T00:00:00Z',media:{citizen:files,staff:files,video:{max_seconds:1,max_pixels:1,codec:'h264',decoder:'sample'},originals:'private',malware_scan:'sample'}};
- async function render(offices:number,items:CommandCase[]=[]){
-  const current=signal(person(['View'])),hint=officeHint({offices,extra:null});
-  const api={context:vi.fn().mockResolvedValue(context),events:vi.fn().mockResolvedValue({items:[],next_cursor:null}),list:vi.fn().mockResolvedValue({items,next_cursor:null}),legacy:vi.fn().mockResolvedValue({items:[],next_cursor:null})};
-  TestBed.configureTestingModule({imports:[LiveCommandPage],providers:[provideRouter([]),{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false,mode:'api'}},{provide:CommandApi,useValue:api},hint.provider,{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'queue'}},paramMap:of(convertToParamMap({}))}}]});
-  const fixture=TestBed.createComponent(LiveCommandPage);
-  const text=()=>(fixture.nativeElement as HTMLElement).textContent!;
-  await until(()=>api.list.mock.calls.length>0&&!fixture.componentInstance.busy()&&text().includes(items.length?'IR-a':'No matching incidents'),()=>fixture.detectChanges());
-  if(!items.length)await settleHint(fixture,hint.asked);else{await fixture.whenStable();fixture.detectChanges();}
-  return {fixture,hint};
- }
- afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
- it('explains an empty queue to staff with Command & response but no office',async()=>{
-  const {fixture,hint}=await render(0);
-  expect(hint.asked).toEqual(['command']);
-  expect(hintText(fixture)).toContain('Why is this queue empty?');
-  expect(hintText(fixture)).toContain('Command & response incident queue shows only records from the offices assigned to you');
- });
- it('stays hidden once an office is assigned',async()=>{
-  const {fixture}=await render(1);
-  expect(hintText(fixture)).toBe('');
- });
- it('is not on a queue that has incidents',async()=>{
-  const {fixture}=await render(0,[incident]);
-  expect(hintText(fixture)).toBe('');
- });
+describe('AC 1.3 office assignment hint on the incident queue', () => {
+  const incident = {
+    id: 'a',
+    ref: 'IR-a',
+    assessment: {
+      title: 'Synthetic a',
+      reported_urgency: 'high',
+      people: null,
+      households: null,
+      location: { mode: 'described', description: 'Sample' },
+    },
+    barangay: 'Sample barangay',
+    phase: 'received',
+    triage: null,
+    version: 1,
+  } as unknown as CommandCase;
+  const files = { count: 1, per_file_bytes: 1, total_bytes: 1, mimes: ['image/jpeg'] };
+  const context = {
+    person_id: 'staff',
+    offices: [],
+    barangays: [],
+    event_ids: null,
+    server_time: '2026-11-09T00:00:00Z',
+    media: {
+      citizen: files,
+      staff: files,
+      video: { max_seconds: 1, max_pixels: 1, codec: 'h264', decoder: 'sample' },
+      originals: 'private',
+      malware_scan: 'sample',
+    },
+  };
+  async function render(offices: number, items: CommandCase[] = []) {
+    const current = signal(person(['View'])),
+      hint = officeHint({ offices, extra: null });
+    const api = {
+      context: vi.fn().mockResolvedValue(context),
+      events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      list: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: CommandApi, useValue: api },
+        hint.provider,
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'queue' } }, paramMap: of(convertToParamMap({})) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent!;
+    await until(
+      () =>
+        api.list.mock.calls.length > 0 &&
+        !fixture.componentInstance.busy() &&
+        text().includes(items.length ? 'IR-a' : 'No matching incidents'),
+      () => fixture.detectChanges(),
+    );
+    if (!items.length) await settleHint(fixture, hint.asked);
+    else {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    return { fixture, hint };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  it('explains an empty queue to staff with Command & response but no office', async () => {
+    const { fixture, hint } = await render(0);
+    expect(hint.asked).toEqual(['command']);
+    expect(hintText(fixture)).toContain('Why is this queue empty?');
+    expect(hintText(fixture)).toContain('Command & response incident queue shows only records from the offices assigned to you');
+  });
+  it('stays hidden once an office is assigned', async () => {
+    const { fixture } = await render(1);
+    expect(hintText(fixture)).toBe('');
+  });
+  it('is not on a queue that has incidents', async () => {
+    const { fixture } = await render(0, [incident]);
+    expect(hintText(fixture)).toBe('');
+  });
 });
-describe('Final-QA L-1, L-3, L-4 and L-6 on command pages',()=>{
- beforeEach(()=>localStorage.clear());
- afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
- const ticked=(page:LiveCommandPage)=>{for(const[key]of TRIAGE_CHECKS)page.setTriage(key,true);};
- it('keeps the four review boxes when a capability requirement is added, changed or removed, or a triage choice changes',()=>{
-  const {page}=setup('validate');ticked(page);page.addNeed('triage');page.setNeed('triage',0,'quantity',2);page.setTriage('decision','validate');page.setTriage('severity','high');page.removeNeed('triage',0);
-  expect(TRIAGE_CHECKS.map(([key])=>page.triage()[key])).toEqual([true,true,true,true]);
-  page.setFields(page.fields());expect(TRIAGE_CHECKS.map(([key])=>page.triage()[key])).toEqual([false,false,false,false]);
- });
- it('names every missing triage item by its label in one message, sends nothing and keeps the entries',()=>{
-  const {page,current,fixture}=setup('validate');current.set(person(['View','Verify']));fixture.detectChanges();page.bundle.set({incident:{id:'case',version:2,phase:'received'}} as CommandBundle);
-  page.setTriage('decision','validate');page.setTriage('location_reviewed',true);const execute=vi.spyOn(page,'executeCase').mockResolvedValue();page.verify();
-  expect(execute).not.toHaveBeenCalled();
-  expect(page.error()).toBe('Some details need fixing. Nothing was sent; your entries are kept. Duplicates checked: tick this box. Source checked: tick this box. Needs reviewed: tick this box. Reviewed severity: choose a severity other than unknown. Required capability: add at least one capability requirement.');
-  expect(page.triage().location_reviewed).toBe(true);
-  ticked(page);page.setTriage('severity','high');page.addNeed('triage');page.verify();expect(execute).toHaveBeenCalledTimes(1);
- });
- it('names server-refused review boxes by their labels, not their keys',async()=>{
-  const {page,current,fixture}=setup('validate');current.set(person(['View','Verify']));fixture.detectChanges();await fixture.whenStable();page.busy.set(false);
-  await page['command']('verify','case','reference',()=>Promise.reject(new ApiError(400,'DUPLICATE_REVIEW_REQUIRED','Confirm duplicates were checked before recording triage',[{path:'/triage/duplicates_checked',message:'Confirm duplicates were checked'}])),()=>{});
-  expect(page.error()).toBe('Some details need fixing. Duplicates checked: confirm duplicates were checked.');
- });
- it('offers dispatch leads by name, never by person ID',async()=>{
-  const {page,api}=setup('dispatch');(api as unknown as {person:ReturnType<typeof vi.fn>}).person=vi.fn(async(id:string)=>({person_id:id,name:id==='invited-lead'?'Sample Responder 1':'Sample Responder 2'}));
-  const r={resource:{id:'res',version:1,office_id:'office',lead_person_id:'invited-lead',member_person_ids:['invited-lead','invited-member']},readiness_current:true,reason:null,available_quantity:1} as unknown as Parameters<LiveCommandPage['selectResource']>[0];
-  page.resources.set([r]);page.selectResource(r,true);
-  await vi.waitFor(()=>expect(page.dispatchPeople().map((id,i)=>page.dispatchPersonLabel(id,i))).toEqual(['Sample Responder 1','Sample Responder 2']));
-  page.people.set({});expect(page.dispatchPersonLabel('invited-member',1)).toBe('Roster person 2 (name unavailable)');
- });
- it('says why the closure form or its proposal is locked',()=>{
-  const {page,current,fixture}=setup('closure');current.set(person(['View']));fixture.detectChanges();page.busy.set(false);
-  expect(page.formLock('Respond')).toBe('Your access does not include Respond for Command & response.');
-  current.set(person(['View','Respond']));fixture.detectChanges();page.busy.set(false);page.bundle.set({incident:{id:'case',version:2,phase:'validated',evacuees_transported:false}} as CommandBundle);
-  expect(page.formLock('Respond')).toBe('');expect(page.closureWait()).toContain('once the response has started');
-  page.bundle.set({incident:{id:'case',version:3,phase:'responding',evacuees_transported:false}} as CommandBundle);expect(page.closureWait()).toBe('');
- });
+describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const ticked = (page: LiveCommandPage) => {
+    for (const [key] of TRIAGE_CHECKS) page.setTriage(key, true);
+  };
+  it('keeps the four review boxes when a capability requirement is added, changed or removed, or a triage choice changes', () => {
+    const { page } = setup('validate');
+    ticked(page);
+    page.addNeed('triage');
+    page.setNeed('triage', 0, 'quantity', 2);
+    page.setTriage('decision', 'validate');
+    page.setTriage('severity', 'high');
+    page.removeNeed('triage', 0);
+    expect(TRIAGE_CHECKS.map(([key]) => page.triage()[key])).toEqual([true, true, true, true]);
+    page.setFields(page.fields());
+    expect(TRIAGE_CHECKS.map(([key]) => page.triage()[key])).toEqual([false, false, false, false]);
+  });
+  it('names every missing triage item by its label in one message, sends nothing and keeps the entries', () => {
+    const { page, current, fixture } = setup('validate');
+    current.set(person(['View', 'Verify']));
+    fixture.detectChanges();
+    page.bundle.set({ incident: { id: 'case', version: 2, phase: 'received' } } as CommandBundle);
+    page.setTriage('decision', 'validate');
+    page.setTriage('location_reviewed', true);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.verify();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Some details need fixing. Nothing was sent; your entries are kept. Duplicates checked: tick this box. Source checked: tick this box. Needs reviewed: tick this box. Reviewed severity: choose a severity other than unknown. Required capability: add at least one capability requirement.',
+    );
+    expect(page.triage().location_reviewed).toBe(true);
+    ticked(page);
+    page.setTriage('severity', 'high');
+    page.addNeed('triage');
+    page.verify();
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+  it('names server-refused review boxes by their labels, not their keys', async () => {
+    const { page, current, fixture } = setup('validate');
+    current.set(person(['View', 'Verify']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    await page['command'](
+      'verify',
+      'case',
+      'reference',
+      () =>
+        Promise.reject(
+          new ApiError(400, 'DUPLICATE_REVIEW_REQUIRED', 'Confirm duplicates were checked before recording triage', [
+            { path: '/triage/duplicates_checked', message: 'Confirm duplicates were checked' },
+          ]),
+        ),
+      () => {},
+    );
+    expect(page.error()).toBe('Some details need fixing. Duplicates checked: confirm duplicates were checked.');
+  });
+  it('offers dispatch leads by name, never by person ID', async () => {
+    const { page, api } = setup('dispatch');
+    (api as unknown as { person: ReturnType<typeof vi.fn> }).person = vi.fn(async (id: string) => ({
+      person_id: id,
+      name: id === 'invited-lead' ? 'Sample Responder 1' : 'Sample Responder 2',
+    }));
+    const r = {
+      resource: {
+        id: 'res',
+        version: 1,
+        office_id: 'office',
+        lead_person_id: 'invited-lead',
+        member_person_ids: ['invited-lead', 'invited-member'],
+      },
+      readiness_current: true,
+      reason: null,
+      available_quantity: 1,
+    } as unknown as Parameters<LiveCommandPage['selectResource']>[0];
+    page.resources.set([r]);
+    page.selectResource(r, true);
+    await vi.waitFor(() =>
+      expect(page.dispatchPeople().map((id, i) => page.dispatchPersonLabel(id, i))).toEqual(['Sample Responder 1', 'Sample Responder 2']),
+    );
+    page.people.set({});
+    expect(page.dispatchPersonLabel('invited-member', 1)).toBe('Roster person 2 (name unavailable)');
+  });
+  it('says why the closure form or its proposal is locked', () => {
+    const { page, current, fixture } = setup('closure');
+    current.set(person(['View']));
+    fixture.detectChanges();
+    page.busy.set(false);
+    expect(page.formLock('Respond')).toBe('Your access does not include Respond for Command & response.');
+    current.set(person(['View', 'Respond']));
+    fixture.detectChanges();
+    page.busy.set(false);
+    page.bundle.set({ incident: { id: 'case', version: 2, phase: 'validated', evacuees_transported: false } } as CommandBundle);
+    expect(page.formLock('Respond')).toBe('');
+    expect(page.closureWait()).toContain('once the response has started');
+    page.bundle.set({ incident: { id: 'case', version: 3, phase: 'responding', evacuees_transported: false } } as CommandBundle);
+    expect(page.closureWait()).toBe('');
+  });
 });
-describe('QA follow-up: the closure review form says why it is locked',()=>{
- beforeEach(()=>localStorage.clear());
- afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
- it('names the missing Close permission, and why a decision cannot be recorded yet',()=>{
-  const {page,current,fixture}=setup('closure-review');current.set(person(['View','Respond','Verify','Dispatch']));fixture.detectChanges();page.busy.set(false);
-  expect(page.formLock('Close')).toBe('Your access does not include Close for Command & response.');
-  current.set(person(['View','Close']));fixture.detectChanges();page.busy.set(false);page.bundle.set({incident:{id:'case',version:4,phase:'responding',evacuees_transported:false}} as CommandBundle);
-  expect(page.formLock('Close')).toBe('');expect(page.reviewWait()).toBe('A closure decision can be recorded once a closure has been proposed for independent review.');
-  page.bundle.set({incident:{id:'case',version:5,phase:'closure_review',evacuees_transported:false}} as CommandBundle);expect(page.reviewWait()).toBe('');
- });
+describe('QA follow-up: the closure review form says why it is locked', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  it('names the missing Close permission, and why a decision cannot be recorded yet', () => {
+    const { page, current, fixture } = setup('closure-review');
+    current.set(person(['View', 'Respond', 'Verify', 'Dispatch']));
+    fixture.detectChanges();
+    page.busy.set(false);
+    expect(page.formLock('Close')).toBe('Your access does not include Close for Command & response.');
+    current.set(person(['View', 'Close']));
+    fixture.detectChanges();
+    page.busy.set(false);
+    page.bundle.set({ incident: { id: 'case', version: 4, phase: 'responding', evacuees_transported: false } } as CommandBundle);
+    expect(page.formLock('Close')).toBe('');
+    expect(page.reviewWait()).toBe('A closure decision can be recorded once a closure has been proposed for independent review.');
+    page.bundle.set({ incident: { id: 'case', version: 5, phase: 'closure_review', evacuees_transported: false } } as CommandBundle);
+    expect(page.reviewWait()).toBe('');
+  });
 });
 
-describe('Sakuna step 6: link a report to a disaster from its detail page',()=>{
- const files={count:1,per_file_bytes:1,total_bytes:1,mimes:['image/jpeg']};
- const context={person_id:'staff',offices:[{id:'office',name:'Sample office'}],barangays:[{id:'b1',name:'Tawad'}],event_ids:null,server_time:'2026-11-09T00:00:00Z',media:{citizen:files,staff:files,video:{max_seconds:1,max_pixels:1,codec:'h264',decoder:'sample'},originals:'private',malware_scan:'sample'}};
- const location={mode:'manual',description:'Sample reported area',lat:null,lng:null,accuracy_m:null,observed_at:null};
- const fields={type:'flood',title:'Sample flood report (test)',reported_urgency:'high',description:'Sample',people:null,households:2,location,relation:{kind:'none',reported_id:'',source:''},evidence_ids:[]};
- const caseAt=(phase:string,event_id:string|null,version=1)=>({id:'a',version,created_at:'2026-11-09T00:00:00Z',updated_at:'2026-11-09T00:00:00Z',incident_id:'a',ref:'IR-a',owner_user_id:null,office_id:'office',barangay_id:'b1',barangay:'Tawad',event_id,intake:fields,assessment:fields,reporter:'Sample reporter',intake_source:'hotline',phase,legacy_origin:null,content_revision:1,verified_revision:1,triage:null,response_revision:0,receiving_status:'not_requested',evacuees_transported:false,closure:null,active_assignment_id:null,response_evidence_ids:[],retained_evidence_ids:[],public_updates:[]} as unknown as CommandCase);
- const bundleOf=(c:CommandCase)=>({incident:c,evidence:[],evidence_digest:'d',dependencies:{}} as unknown as CommandBundle);
- const events=[{id:'e-old',version:1,name:'Sample flood (test)',started_on:'2026-09-24'},{id:'e-new',version:1,name:'Sample typhoon (test)',started_on:'2026-11-01'}];
- async function render(actions:string[],start:CommandCase){
-  localStorage.clear();
-  const current=signal<Person>({id:'staff',name:'Synthetic',role:'test',superAdmin:false,scope:'lgu',tabs:{sakuna:{subs:['incident-reports','command-and-response'],items:{'Command & response':actions}}}});
-  const api={context:vi.fn().mockResolvedValue(context),events:vi.fn().mockResolvedValue({items:events,next_cursor:null}),get:vi.fn().mockResolvedValue(bundleOf(start)),
-   history:vi.fn().mockResolvedValue({items:[],next_cursor:null}),assignments:vi.fn().mockResolvedValue({items:[],next_cursor:null}),getHandoff:vi.fn().mockResolvedValue(null),
-   linkDisaster:vi.fn().mockImplementation(async(_id:string,b:{event_id:string|null;expected_version:number})=>bundleOf(caseAt(start.phase,b.event_id,b.expected_version+1)))};
-  TestBed.configureTestingModule({imports:[LiveCommandPage],providers:[provideRouter([]),{provide:AccessService,useValue:{current,signedIn:current,viewingAs:()=>false,mode:'api'}},{provide:CommandApi,useValue:api},{provide:ActivatedRoute,useValue:{snapshot:{data:{view:'incident'}},paramMap:of(convertToParamMap({id:'a'}))}}]});
-  const fixture=TestBed.createComponent(LiveCommandPage);const el=fixture.nativeElement as HTMLElement;
-  await until(()=>!fixture.componentInstance.busy()&&!!el.querySelector('#cl-disaster-now'),()=>fixture.detectChanges());
-  const save=()=>Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent!.trim()==='Save disaster');
-  return {fixture,el,api,page:fixture.componentInstance,save};
- }
- afterEach(()=>{vi.restoreAllMocks();localStorage.clear();});
- it('links a closed report to a disaster, keeping its phase, and says so',async()=>{
-  const {fixture,el,api,save}=await render(['View','Edit'],caseAt('closed',null));
-  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Not linked to a disaster');
-  const select=el.querySelector<HTMLSelectElement>('#cl-disaster')!;
-  expect(Array.from(select.options).map(o=>o.textContent!.trim())).toEqual(['Not linked to a disaster','Sample flood (test) · 2026-09-24','Sample typhoon (test) · 2026-11-01']);
-  // Nothing to save until a different disaster is chosen.
-  expect(save()!.disabled).toBe(true);
-  select.selectedIndex=2;select.dispatchEvent(new Event('change'));fixture.detectChanges();
-  expect(save()!.disabled).toBe(false);
-  save()!.click();
-  await until(()=>(el.textContent??'').includes('Linked to Sample typhoon (test).'),()=>fixture.detectChanges());
-  expect(api.linkDisaster).toHaveBeenCalledTimes(1);
-  expect(api.linkDisaster).toHaveBeenCalledWith('a',{client_uuid:expect.any(String),expected_version:1,event_id:'e-new'});
-  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample typhoon (test)');
-  expect(fixture.componentInstance.bundle()!.incident.phase).toBe('closed');
- });
- it('unlinks a report with null and says it is no longer linked',async()=>{
-  const {fixture,el,api,save}=await render(['View','Edit'],caseAt('responding','e-old'));
-  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample flood (test)');
-  const select=el.querySelector<HTMLSelectElement>('#cl-disaster')!;
-  select.selectedIndex=0;select.dispatchEvent(new Event('change'));fixture.detectChanges();
-  save()!.click();
-  await until(()=>(el.textContent??'').includes('No longer linked to a disaster.'),()=>fixture.detectChanges());
-  expect(api.linkDisaster).toHaveBeenCalledWith('a',{client_uuid:expect.any(String),expected_version:1,event_id:null});
-  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Not linked to a disaster');
- });
- it('shows read-only staff the disaster only, and a linked disaster missing from the list is not shown by its id',async()=>{
-  const {el}=await render(['View'],caseAt('validated','e-unlisted'));
-  expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Linked to a disaster not in your list');
-  expect(el.querySelector('#cl-disaster')).toBeNull();
-  expect(Array.from(el.querySelectorAll('button')).some(b=>b.textContent!.trim()==='Save disaster')).toBe(false);
-  expect(el.textContent).not.toContain('e-unlisted');
- });
+describe('Sakuna step 6: link a report to a disaster from its detail page', () => {
+  const files = { count: 1, per_file_bytes: 1, total_bytes: 1, mimes: ['image/jpeg'] };
+  const context = {
+    person_id: 'staff',
+    offices: [{ id: 'office', name: 'Sample office' }],
+    barangays: [{ id: 'b1', name: 'Tawad' }],
+    event_ids: null,
+    server_time: '2026-11-09T00:00:00Z',
+    media: {
+      citizen: files,
+      staff: files,
+      video: { max_seconds: 1, max_pixels: 1, codec: 'h264', decoder: 'sample' },
+      originals: 'private',
+      malware_scan: 'sample',
+    },
+  };
+  const location = { mode: 'manual', description: 'Sample reported area', lat: null, lng: null, accuracy_m: null, observed_at: null };
+  const fields = {
+    type: 'flood',
+    title: 'Sample flood report (test)',
+    reported_urgency: 'high',
+    description: 'Sample',
+    people: null,
+    households: 2,
+    location,
+    relation: { kind: 'none', reported_id: '', source: '' },
+    evidence_ids: [],
+  };
+  const caseAt = (phase: string, event_id: string | null, version = 1) =>
+    ({
+      id: 'a',
+      version,
+      created_at: '2026-11-09T00:00:00Z',
+      updated_at: '2026-11-09T00:00:00Z',
+      incident_id: 'a',
+      ref: 'IR-a',
+      owner_user_id: null,
+      office_id: 'office',
+      barangay_id: 'b1',
+      barangay: 'Tawad',
+      event_id,
+      intake: fields,
+      assessment: fields,
+      reporter: 'Sample reporter',
+      intake_source: 'hotline',
+      phase,
+      legacy_origin: null,
+      content_revision: 1,
+      verified_revision: 1,
+      triage: null,
+      response_revision: 0,
+      receiving_status: 'not_requested',
+      evacuees_transported: false,
+      closure: null,
+      active_assignment_id: null,
+      response_evidence_ids: [],
+      retained_evidence_ids: [],
+      public_updates: [],
+    }) as unknown as CommandCase;
+  const bundleOf = (c: CommandCase) => ({ incident: c, evidence: [], evidence_digest: 'd', dependencies: {} }) as unknown as CommandBundle;
+  const events = [
+    { id: 'e-old', version: 1, name: 'Sample flood (test)', started_on: '2026-09-24' },
+    { id: 'e-new', version: 1, name: 'Sample typhoon (test)', started_on: '2026-11-01' },
+  ];
+  async function render(actions: string[], start: CommandCase) {
+    localStorage.clear();
+    const current = signal<Person>({
+      id: 'staff',
+      name: 'Synthetic',
+      role: 'test',
+      superAdmin: false,
+      scope: 'lgu',
+      tabs: { sakuna: { subs: ['incident-reports', 'command-and-response'], items: { 'Command & response': actions } } },
+    });
+    const api = {
+      context: vi.fn().mockResolvedValue(context),
+      events: vi.fn().mockResolvedValue({ items: events, next_cursor: null }),
+      get: vi.fn().mockResolvedValue(bundleOf(start)),
+      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      assignments: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      getHandoff: vi.fn().mockResolvedValue(null),
+      linkDisaster: vi
+        .fn()
+        .mockImplementation(async (_id: string, b: { event_id: string | null; expected_version: number }) =>
+          bundleOf(caseAt(start.phase, b.event_id, b.expected_version + 1)),
+        ),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: CommandApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'incident' } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => !fixture.componentInstance.busy() && !!el.querySelector('#cl-disaster-now'),
+      () => fixture.detectChanges(),
+    );
+    const save = () => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Save disaster');
+    return { fixture, el, api, page: fixture.componentInstance, save };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  it('links a closed report to a disaster, keeping its phase, and says so', async () => {
+    const { fixture, el, api, save } = await render(['View', 'Edit'], caseAt('closed', null));
+    expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Not linked to a disaster');
+    const select = el.querySelector<HTMLSelectElement>('#cl-disaster')!;
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual([
+      'Not linked to a disaster',
+      'Sample flood (test) · 2026-09-24',
+      'Sample typhoon (test) · 2026-11-01',
+    ]);
+    // Nothing to save until a different disaster is chosen.
+    expect(save()!.disabled).toBe(true);
+    select.selectedIndex = 2;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(save()!.disabled).toBe(false);
+    save()!.click();
+    await until(
+      () => (el.textContent ?? '').includes('Linked to Sample typhoon (test).'),
+      () => fixture.detectChanges(),
+    );
+    expect(api.linkDisaster).toHaveBeenCalledTimes(1);
+    expect(api.linkDisaster).toHaveBeenCalledWith('a', { client_uuid: expect.any(String), expected_version: 1, event_id: 'e-new' });
+    expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample typhoon (test)');
+    expect(fixture.componentInstance.bundle()!.incident.phase).toBe('closed');
+  });
+  it('unlinks a report with null and says it is no longer linked', async () => {
+    const { fixture, el, api, save } = await render(['View', 'Edit'], caseAt('responding', 'e-old'));
+    expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample flood (test)');
+    const select = el.querySelector<HTMLSelectElement>('#cl-disaster')!;
+    select.selectedIndex = 0;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    save()!.click();
+    await until(
+      () => (el.textContent ?? '').includes('No longer linked to a disaster.'),
+      () => fixture.detectChanges(),
+    );
+    expect(api.linkDisaster).toHaveBeenCalledWith('a', { client_uuid: expect.any(String), expected_version: 1, event_id: null });
+    expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Not linked to a disaster');
+  });
+  it('shows read-only staff the disaster only, and a linked disaster missing from the list is not shown by its id', async () => {
+    const { el } = await render(['View'], caseAt('validated', 'e-unlisted'));
+    expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Linked to a disaster not in your list');
+    expect(el.querySelector('#cl-disaster')).toBeNull();
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Save disaster')).toBe(false);
+    expect(el.textContent).not.toContain('e-unlisted');
+  });
 });

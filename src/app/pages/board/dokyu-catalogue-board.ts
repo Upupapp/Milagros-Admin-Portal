@@ -17,14 +17,27 @@ import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 type Row = ServiceRow & { version?: number };
 /** The public catalogue's copy of a published or paused service (what residents see). */
 type Public = CatalogItem & {
-  description?: string; office?: string; handledBy?: 'barangay' | 'lgu';
-  payment?: { required: boolean; amount: number | null; methods: string[] }; output?: { pickup?: string };
+  description?: string;
+  office?: string;
+  handledBy?: 'barangay' | 'lgu';
+  payment?: { required: boolean; amount: number | null; methods: string[] };
+  output?: { pickup?: string };
 };
 type Move = 'pause' | 'resume';
 /** The service page's words for the same two moves (live/service-page.ts), so both places ask the same question. */
 const MOVES: Record<Move, { label: string; title: string; body: string; done: string }> = {
-  pause: { label: 'Pause new requests', title: 'Pause new requests?', body: 'The app shows it as closed and takes no new requests. Requests already filed carry on as usual.', done: 'Paused. The app no longer takes new requests for it.' },
-  resume: { label: 'Resume', title: 'Resume new requests?', body: 'Residents can request it in the app again.', done: 'Resumed. Residents can request it again.' },
+  pause: {
+    label: 'Pause new requests',
+    title: 'Pause new requests?',
+    body: 'The app shows it as closed and takes no new requests. Requests already filed carry on as usual.',
+    done: 'Paused. The app no longer takes new requests for it.',
+  },
+  resume: {
+    label: 'Resume',
+    title: 'Resume new requests?',
+    body: 'Residents can request it in the app again.',
+    done: 'Resumed. Residents can request it again.',
+  },
 };
 const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
 
@@ -123,7 +136,9 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
       <app-confirm-dialog [title]="moves[m].title" [confirmLabel]="moves[m].label" [busy]="busy()" (confirm)="run(m)" (cancel)="ask.set(null)"><p>{{ moves[m].body }}</p></app-confirm-dialog>
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .pick select { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .bhead h2 { font-size: var(--fs-lg); }
     .blist.plain tbody tr { cursor: default; }
@@ -166,7 +181,8 @@ export class DokyuCatalogueBoard {
 
   constructor() {
     effect(() => {
-      this.access.current(); this.access.scopeFilter();
+      this.access.current();
+      this.access.scopeFilter();
       untracked(() => void this.load());
     });
     inject(DestroyRef).onDestroy(() => this.epoch++);
@@ -174,8 +190,14 @@ export class DokyuCatalogueBoard {
 
   async load() {
     const epoch = ++this.epoch;
-    this.loading.set(true); this.error.set('');
-    this.api.catalogue().then((c) => { if (epoch === this.epoch) this.catalogue.set((c?.dokyu ?? []) as Public[]); }, () => undefined);
+    this.loading.set(true);
+    this.error.set('');
+    this.api.catalogue().then(
+      (c) => {
+        if (epoch === this.epoch) this.catalogue.set((c?.dokyu ?? []) as Public[]);
+      },
+      () => undefined,
+    );
     try {
       const r = await this.api.services('dokyu');
       if (epoch !== this.epoch) return;
@@ -193,19 +215,32 @@ export class DokyuCatalogueBoard {
   /** One small read per service in the app (`limit=1`, the total only), in the top bar's barangay. */
   private async loadCounts(epoch: number) {
     if (!this.counting()) return this.counts.set({});
-    const f = this.access.scopeFilter(), out: Record<string, number | null> = {};
-    await Promise.all(this.items().filter((s) => !switchedOff(s)).map(async (s) => {
-      try {
-        const p = await this.api.requests({ kind: 'dokyu', status: 'open', item: s.item, barangay: f === 'ALL' ? undefined : f, limit: 1 });
-        out[s.key] = typeof p.total === 'number' ? p.total : null;
-      } catch { out[s.key] = null; }
-    }));
+    const f = this.access.scopeFilter(),
+      out: Record<string, number | null> = {};
+    await Promise.all(
+      this.items()
+        .filter((s) => !switchedOff(s))
+        .map(async (s) => {
+          try {
+            const p = await this.api.requests({
+              kind: 'dokyu',
+              status: 'open',
+              item: s.item,
+              barangay: f === 'ALL' ? undefined : f,
+              limit: 1,
+            });
+            out[s.key] = typeof p.total === 'number' ? p.total : null;
+          } catch {
+            out[s.key] = null;
+          }
+        }),
+    );
     if (epoch === this.epoch) this.counts.set(out);
   }
 
   protected readonly counting = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue'));
   protected label(s: Row): [string, string] {
-    return switchedOff(s) ? ['Switched off', 'slate'] : SERVICE_STATUS[s.status] ?? [s.status, 'slate'];
+    return switchedOff(s) ? ['Switched off', 'slate'] : (SERVICE_STATUS[s.status] ?? [s.status, 'slate']);
   }
   protected readonly off = switchedOff;
   protected open(s: Row) {
@@ -223,7 +258,10 @@ export class DokyuCatalogueBoard {
   protected readonly groups = computed<BoardTab[]>(() => {
     const by = new Map<string, number>();
     for (const s of this.live()) by.set(s.group, (by.get(s.group) ?? 0) + 1);
-    return [{ label: 'All', value: 'All', count: this.live().length }, ...[...by].sort((a, b) => a[0].localeCompare(b[0])).map(([g, n]) => ({ label: g, value: g, count: n }))];
+    return [
+      { label: 'All', value: 'All', count: this.live().length },
+      ...[...by].sort((a, b) => a[0].localeCompare(b[0])).map(([g, n]) => ({ label: g, value: g, count: n })),
+    ];
   });
   private matches(s: Row) {
     const t = this.q().trim().toLowerCase();
@@ -233,7 +271,12 @@ export class DokyuCatalogueBoard {
   protected readonly inApp = computed(() => {
     const c = this.counts();
     return this.live()
-      .filter((s) => (this.group() === 'All' || s.group === this.group()) && (this.status() === 'Any status' || this.label(s)[0] === this.status()) && this.matches(s))
+      .filter(
+        (s) =>
+          (this.group() === 'All' || s.group === this.group()) &&
+          (this.status() === 'Any status' || this.label(s)[0] === this.status()) &&
+          this.matches(s),
+      )
       .sort((a, b) => (c[b.key] ?? -1) - (c[a.key] ?? -1) || a.name.localeCompare(b.name));
   });
   /** DOKYU-TWO-SERVICES: switched-off services stay readable in their own group. */
@@ -242,23 +285,40 @@ export class DokyuCatalogueBoard {
 
   protected readonly picked = computed(() => {
     // A service opened by address (?service=) shows even when switched off; otherwise the pick follows the filters.
-    const rows = this.inApp(), hit = this.items().find((s) => s.key === this.selected());
-    return hit && (rows.includes(hit) || switchedOff(hit)) ? hit : rows[0] ?? null;
+    const rows = this.inApp(),
+      hit = this.items().find((s) => s.key === this.selected());
+    return hit && (rows.includes(hit) || switchedOff(hit)) ? hit : (rows[0] ?? null);
   });
   protected readonly pub = computed(() => this.catalogue().find((c) => c.key === this.picked()?.key) ?? null);
   protected readonly claimAt = computed(() => {
-    const p = this.pub(), s = this.picked();
+    const p = this.pub(),
+      s = this.picked();
     return p?.output?.pickup || (p?.handledBy === 'barangay' ? 'Barangay hall' : s?.office) || 'Not recorded';
   });
   /** Shortcuts to the boards that show this service, each only when the person can open it. */
   protected readonly shortcuts = computed(() => {
-    const me = this.access.current(), s = this.picked(), p = this.pub();
+    const me = this.access.current(),
+      s = this.picked(),
+      p = this.pub();
     if (!s || !p) return [];
     const out: { label: string; value: string; link: string; query: Record<string, string> }[] = [];
     const n = p.requirements_detail?.length ?? p.requirements?.length ?? 0;
-    if (canOpenSub(me, 'dokyu', 'requirements-and-forms')) out.push({ label: 'Requirements & forms', value: n + (n === 1 ? ' item' : ' items'), link: '/dokyu/requirements-and-forms', query: { service: s.key } });
-    if (canOpenSub(me, 'dokyu', 'fees')) out.push({ label: 'Fee and payment methods', value: s.fee || 'Not recorded', link: '/dokyu/fees', query: { service: s.key } });
-    if (canOpenSub(me, 'dokyu', 'request-queue')) out.push({ label: 'Open requests for this service', value: this.open(s) + ' open', link: '/dokyu/request-queue', query: { service: s.key } });
+    if (canOpenSub(me, 'dokyu', 'requirements-and-forms'))
+      out.push({
+        label: 'Requirements & forms',
+        value: n + (n === 1 ? ' item' : ' items'),
+        link: '/dokyu/requirements-and-forms',
+        query: { service: s.key },
+      });
+    if (canOpenSub(me, 'dokyu', 'fees'))
+      out.push({ label: 'Fee and payment methods', value: s.fee || 'Not recorded', link: '/dokyu/fees', query: { service: s.key } });
+    if (canOpenSub(me, 'dokyu', 'request-queue'))
+      out.push({
+        label: 'Open requests for this service',
+        value: this.open(s) + ' open',
+        link: '/dokyu/request-queue',
+        query: { service: s.key },
+      });
     return out;
   });
 
@@ -269,7 +329,11 @@ export class DokyuCatalogueBoard {
     return [
       { value: n(live.length), label: 'services in the app' },
       { value: n(live.filter((s) => s.status === 'Published').length), label: 'taking requests' },
-      { value: n(live.filter((s) => s.status === 'Paused').length), label: 'paused', tone: live.some((s) => s.status === 'Paused') ? 'warning' : undefined },
+      {
+        value: n(live.filter((s) => s.status === 'Paused').length),
+        label: 'paused',
+        tone: live.some((s) => s.status === 'Paused') ? 'warning' : undefined,
+      },
       { value: n(this.items().length - live.length), label: 'switched off' },
     ];
   });
@@ -282,14 +346,20 @@ export class DokyuCatalogueBoard {
   protected async run(m: Move) {
     const s = this.picked();
     if (!s || this.move(s) !== m) return;
-    this.busy.set(true); this.notice.set(''); this.problem.set('');
+    this.busy.set(true);
+    this.notice.set('');
+    this.problem.set('');
     try {
       await this.api.move(s.key, m, s.version);
       this.ask.set(null);
       this.notice.set(s.name + ': ' + MOVES[m].done);
     } catch (e) {
       this.ask.set(null);
-      this.problem.set(isConflict(e) ? 'Someone else changed this service while you had it open. It has been reloaded with their changes; check it and try again.' : publishProblem(e));
+      this.problem.set(
+        isConflict(e)
+          ? 'Someone else changed this service while you had it open. It has been reloaded with their changes; check it and try again.'
+          : publishProblem(e),
+      );
     } finally {
       this.busy.set(false);
       void this.load();

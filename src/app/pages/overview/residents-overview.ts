@@ -2,7 +2,20 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { manilaDate } from '../../core/residents-api';
-import { Kpi, changeInWords, daysIn, medianDays, rowRuns, rowBlock, seriesLine, kpi, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
+import {
+  Kpi,
+  changeInWords,
+  daysIn,
+  medianDays,
+  rowRuns,
+  rowBlock,
+  seriesLine,
+  kpi,
+  figuresOf,
+  formatCount,
+  plural,
+  toWeeks,
+} from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { QueueRow, ResidentsApi } from '../../core/residents-api';
 import { toneOf } from '../../core/ui';
@@ -10,7 +23,20 @@ import { RouterLink } from '@angular/router';
 import { previous } from '../../core/sakuna-analytics-api';
 import { waitDays } from '../../core/service-analytics-api';
 import { seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
-import { Funnel, LabelBars, Legend, LegendItem, LineChart, LineSeries, Lollipop, Pyramid, PyramidCell, Segment, SegmentBar, dayShort } from './charts';
+import {
+  Funnel,
+  LabelBars,
+  Legend,
+  LegendItem,
+  LineChart,
+  LineSeries,
+  Lollipop,
+  Pyramid,
+  PyramidCell,
+  Segment,
+  SegmentBar,
+  dayShort,
+} from './charts';
 import { verifyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { Cell } from '../../core/people-analytics-api';
@@ -19,9 +45,15 @@ import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overvie
 import { OverviewFrame } from './overview-frame';
 
 const MIN_N = 5;
-const AGE_BANDS: Record<string, string> = { under_1_day: 'Under 1 day', '1_to_2_days': '1 to 2 days', '3_to_6_days': '3 to 6 days', '7_days_or_more': '7 days or more' };
+const AGE_BANDS: Record<string, string> = {
+  under_1_day: 'Under 1 day',
+  '1_to_2_days': '1 to 2 days',
+  '3_to_6_days': '3 to 6 days',
+  '7_days_or_more': '7 days or more',
+};
 const CHANNEL_WORDS: Record<string, string> = { app: 'App', walk_in: 'Walk-in', outreach: 'Outreach', not_recorded: 'Not recorded' };
-const SUPPRESSION = "Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.";
+const SUPPRESSION =
+  "Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.";
 
 /**
  * Residents overview (DB-31, OVERVIEW-SPEC §7.4) from `resident-analytics`. "Registered residents · N" and counts per
@@ -165,16 +197,33 @@ export class ResidentsOverview {
   protected readonly suppression = SUPPRESSION;
   readonly ctl = new OverviewController('residents');
   // QA2-04: a reply without the figures the page reads is the blocks' error state.
-  readonly r = this.ctl.reader((q, s) => this.api.residents(q, s), (d) => ({
-    registrations: { registered: 'number', registered_in_range: 'number', by_barangay: 'array', 'by_week.points': 'array' },
-    verification: { waiting: 'number', by_status: 'object', waiting_by_age: 'array', verified_in_range: 'number', 'time_to_verify.n': 'number' },
-    funnel: { signed_up: 'number', submitted_verification: 'number', verified: 'number' },
-    digital_id: { issued: 'number', claimed: 'number?', not_recorded: 'number', recorded_since: 'string?' },
-    channels: { 'resident_accounts.app': 'number', groups: 'array', recorded_since: 'string?' },
-    demographics: (d as { demographics?: { data?: { age_by_sex?: { hidden_table?: boolean } } } }).demographics?.data?.age_by_sex?.hidden_table
-      ? ({ 'age_by_sex.total': 'number' } as Shape)
-      : ({ 'age_by_sex.rows': 'array', 'age_by_sex.columns': 'array', 'age_by_sex.cells': 'array', 'age_by_sex.row_totals': 'array', 'age_by_sex.column_totals': 'array', 'age_by_sex.total': 'number' } as Shape),
-  }));
+  readonly r = this.ctl.reader(
+    (q, s) => this.api.residents(q, s),
+    (d) => ({
+      registrations: { registered: 'number', registered_in_range: 'number', by_barangay: 'array', 'by_week.points': 'array' },
+      verification: {
+        waiting: 'number',
+        by_status: 'object',
+        waiting_by_age: 'array',
+        verified_in_range: 'number',
+        'time_to_verify.n': 'number',
+      },
+      funnel: { signed_up: 'number', submitted_verification: 'number', verified: 'number' },
+      digital_id: { issued: 'number', claimed: 'number?', not_recorded: 'number', recorded_since: 'string?' },
+      channels: { 'resident_accounts.app': 'number', groups: 'array', recorded_since: 'string?' },
+      demographics: (d as { demographics?: { data?: { age_by_sex?: { hidden_table?: boolean } } } }).demographics?.data?.age_by_sex
+        ?.hidden_table
+        ? ({ 'age_by_sex.total': 'number' } as Shape)
+        : ({
+            'age_by_sex.rows': 'array',
+            'age_by_sex.columns': 'array',
+            'age_by_sex.cells': 'array',
+            'age_by_sex.row_totals': 'array',
+            'age_by_sex.column_totals': 'array',
+            'age_by_sex.total': 'number',
+          } as Shape),
+    }),
+  );
   private readonly phone = phoneWidth();
 
   readonly reg = computed(() => sourceFrom(this.r, (d) => d.registrations));
@@ -192,29 +241,58 @@ export class ResidentsOverview {
     const s = stateFrom(this.r, this.chan(), (d) => d.groups.every((g) => g.rows.every((r) => r.count === 0)));
     // v0.8: partial only because the staff list is past its bound: that list says so and is not drawn, and the App count is
     // exact, so nothing shown is a lower bound.
-    const c = this.chan(), why = figuresOf(c)?.staff_entered_people.reason;
+    const c = this.chan(),
+      why = figuresOf(c)?.staff_entered_people.reason;
     return s === 'partial' && why && (c?.reasons ?? []).every((r) => r === why) ? 'ok' : s;
   });
   readonly demoState = computed(() => stateFrom(this.r, this.demo()));
 
   private readonly links = computed(() => {
-    const me = this.access.current(), f = this.ctl.filters();
+    const me = this.access.current(),
+      f = this.ctl.filters();
     const q: Record<string, string> = { from: f.from, to: f.to, ...(f.barangay ? { barangay: f.barangay } : {}) };
     return {
-      registry: canOpenSub(me, 'residents', 'resident-registry') ? { path: '/residents/resident-registry', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> } : null,
-      queue: canOpenSub(me, 'residents', 'verification-queue') ? { path: '/residents/verification-queue', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> } : null,
-      verified: canOpenSub(me, 'residents', 'verification-queue') ? { path: '/residents/verification-queue', query: { ...q, status: 'Approved' } } : null,
+      registry: canOpenSub(me, 'residents', 'resident-registry')
+        ? { path: '/residents/resident-registry', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> }
+        : null,
+      queue: canOpenSub(me, 'residents', 'verification-queue')
+        ? { path: '/residents/verification-queue', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> }
+        : null,
+      verified: canOpenSub(me, 'residents', 'verification-queue')
+        ? { path: '/residents/verification-queue', query: { ...q, status: 'Approved' } }
+        : null,
       ids: canOpenSub(me, 'digital-id', 'resident-ids') ? { path: '/digital-id/resident-ids' } : null,
     };
   });
-  protected readonly queueLink = computed(() => (this.links().queue ? { label: 'Open the verification queue', ...this.links().queue! } : null));
+  protected readonly queueLink = computed(() =>
+    this.links().queue ? { label: 'Open the verification queue', ...this.links().queue! } : null,
+  );
 
   readonly kpis = computed<Kpi[]>(() => {
-    const a = this.r.data(), w = this.ctl.words(), e = this.r.error() ? 'x' : '', l = this.links(), v = this.v();
-    const registered = kpi('registered', 'Registered residents', this.reg(), { error: e, value: (d) => d.registered, sub: () => 'Resident accounts in your access', link: l.registry });
-    const waiting = kpi('waiting', 'Waiting for verification', this.ver(), { error: e, value: (d) => d.waiting, sub: (d) => (d.oldest_waiting_days === null ? undefined : 'Oldest waiting ' + waitDays(d.oldest_waiting_days)), link: l.queue });
-    const verified = kpi('verified', 'Verified', this.ver(), { error: e, value: (d) => d.verified_in_range, sub: () => 'In range',
-      change: v ? changeInWords(v.verified_in_range, previous(a, 'verification', 'verified_in_range'), { kind: 'count', words: w }) : null, link: l.verified });
+    const a = this.r.data(),
+      w = this.ctl.words(),
+      e = this.r.error() ? 'x' : '',
+      l = this.links(),
+      v = this.v();
+    const registered = kpi('registered', 'Registered residents', this.reg(), {
+      error: e,
+      value: (d) => d.registered,
+      sub: () => 'Resident accounts in your access',
+      link: l.registry,
+    });
+    const waiting = kpi('waiting', 'Waiting for verification', this.ver(), {
+      error: e,
+      value: (d) => d.waiting,
+      sub: (d) => (d.oldest_waiting_days === null ? undefined : 'Oldest waiting ' + waitDays(d.oldest_waiting_days)),
+      link: l.queue,
+    });
+    const verified = kpi('verified', 'Verified', this.ver(), {
+      error: e,
+      value: (d) => d.verified_in_range,
+      sub: () => 'In range',
+      change: v ? changeInWords(v.verified_in_range, previous(a, 'verification', 'verified_in_range'), { kind: 'count', words: w }) : null,
+      link: l.verified,
+    });
     const toVerify = kpi('time', 'Median time to verify', this.ver(), { error: e, value: (d) => d.time_to_verify.n });
     if (v && (toVerify.state === 'ok' || toVerify.state === 'partial')) {
       const t = v.time_to_verify;
@@ -222,19 +300,54 @@ export class ResidentsOverview {
       if (t.n < MIN_N || t.median_days === null) toVerify.say = 'Too few cases to measure';
       else toVerify.value = medianDays(t.median_days);
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
-      toVerify.change = toVerify.state === 'ok' && !toVerify.say ? changeInWords(t.median_days, previous(a, 'verification', 'time_to_verify.median_days'), { kind: 'median', unit: 'days', words: w, n: [t.n, previous(a, 'verification', 'time_to_verify.n')] }) : null;
+      toVerify.change =
+        toVerify.state === 'ok' && !toVerify.say
+          ? changeInWords(t.median_days, previous(a, 'verification', 'time_to_verify.median_days'), {
+              kind: 'median',
+              unit: 'days',
+              words: w,
+              n: [t.n, previous(a, 'verification', 'time_to_verify.n')],
+            })
+          : null;
     }
-    const claimed = kpi('claimed', 'Digital IDs claimed', this.ids(), { error: e, value: (d) => d.claimed, nullAs: { state: 'not_recorded', sub: 'Not recorded yet' },
-      sub: (d) => 'Opened by the resident at least once' + (d.recorded_since ? ' · Recorded since ' + manilaDate(d.recorded_since) : '') + (d.not_recorded ? ' · ' + formatCount(d.not_recorded) + ' not recorded' : '') });
+    const claimed = kpi('claimed', 'Digital IDs claimed', this.ids(), {
+      error: e,
+      value: (d) => d.claimed,
+      nullAs: { state: 'not_recorded', sub: 'Not recorded yet' },
+      sub: (d) =>
+        'Opened by the resident at least once' +
+        (d.recorded_since ? ' · Recorded since ' + manilaDate(d.recorded_since) : '') +
+        (d.not_recorded ? ' · ' + formatCount(d.not_recorded) + ' not recorded' : ''),
+    });
     // GF-30: the board's cards in its order; R-k6 is resubmissions (sent back to the resident; reasons aren't recorded).
-    const resub = kpi('resub', 'Resubmissions', this.ver(), { error: e, value: (d) => d.by_status['Resubmitted'] ?? 0, sub: () => 'Sent back to the resident, waiting again', link: l.queue });
-    const s = seriesOf(a), live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
-    if (live(registered)) { const c = this.cumulative(); registered.spark = c.length > 1 ? c : null; registered.sparkUnit = 'residents'; registered.sparkDates = (this.trend()?.points ?? []).map((p) => p.start); }
-    if (live(waiting)) { withSpark(waiting, s, 'waiting'); waiting.change ??= weekAgoChange(s, ['waiting'], v?.waiting); }
+    const resub = kpi('resub', 'Resubmissions', this.ver(), {
+      error: e,
+      value: (d) => d.by_status['Resubmitted'] ?? 0,
+      sub: () => 'Sent back to the resident, waiting again',
+      link: l.queue,
+    });
+    const s = seriesOf(a),
+      live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
+    if (live(registered)) {
+      const c = this.cumulative();
+      registered.spark = c.length > 1 ? c : null;
+      registered.sparkUnit = 'residents';
+      registered.sparkDates = (this.trend()?.points ?? []).map((p) => p.start);
+    }
+    if (live(waiting)) {
+      withSpark(waiting, s, 'waiting');
+      waiting.change ??= weekAgoChange(s, ['waiting'], v?.waiting);
+    }
     if (live(verified)) withSpark(verified, s, 'verified');
-    if (live(claimed)) { withSpark(claimed, s, 'claimed'); claimed.change ??= weekAgoChange(s, ['claimed'], figuresOf(this.ids())?.claimed); }
+    if (live(claimed)) {
+      withSpark(claimed, s, 'claimed');
+      claimed.change ??= weekAgoChange(s, ['claimed'], figuresOf(this.ids())?.claimed);
+    }
     if (live(toVerify) && !toVerify.say) withSpark(toVerify, s, 'median_to_verify');
-    if (live(resub)) { withSpark(resub, s, 'resubmitted'); resub.change ??= weekAgoChange(s, ['resubmitted'], v?.by_status['Resubmitted'] ?? 0); }
+    if (live(resub)) {
+      withSpark(resub, s, 'resubmitted');
+      resub.change ??= weekAgoChange(s, ['resubmitted'], v?.by_status['Resubmitted'] ?? 0);
+    }
     return [registered, waiting, verified, claimed, toVerify, resub];
   });
 
@@ -244,8 +357,12 @@ export class ResidentsOverview {
   /** Q-56: the server's export permission on this reply, when it sends one. */
   readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);
 
-  protected readonly ageRows = computed(() => (this.v()?.waiting_by_age ?? []).map((b) => ({ key: b.band, label: AGE_BANDS[b.band] ?? b.band, value: b.count })));
-  protected readonly statusRows = computed(() => Object.entries(this.v()?.by_status ?? {}).map(([key, value]) => ({ key, label: key, value })));
+  protected readonly ageRows = computed(() =>
+    (this.v()?.waiting_by_age ?? []).map((b) => ({ key: b.band, label: AGE_BANDS[b.band] ?? b.band, value: b.count })),
+  );
+  protected readonly statusRows = computed(() =>
+    Object.entries(this.v()?.by_status ?? {}).map(([key, value]) => ({ key, label: key, value })),
+  );
   protected readonly trend = computed(() => {
     const t = figuresOf(this.reg())?.by_week;
     if (!t) return null;
@@ -258,27 +375,48 @@ export class ResidentsOverview {
     if (!f) return [];
     const since = f.id_claimed_recorded_since ? manilaDate(f.id_claimed_recorded_since) : '';
     const sinceDay = f.id_claimed_recorded_since ? f.id_claimed_recorded_since.slice(0, 10) : '';
-    const shareOf = (n: number | null, prev: number | null) => (n === null || prev === null || prev === 0 ? '' : Math.round((n / prev) * 100) + '% of the step before');
-    const say = (n: number | null, reason: string | null) => (n !== null ? formatCount(n) : reason === 'NO_ACCESS' ? 'Not in your access' : reason === 'DIGITAL_ID_SCOPE_NARROWER' ? 'Not shown: your Digital ID access covers fewer barangays' : 'Not recorded');
+    const shareOf = (n: number | null, prev: number | null) =>
+      n === null || prev === null || prev === 0 ? '' : Math.round((n / prev) * 100) + '% of the step before';
+    const say = (n: number | null, reason: string | null) =>
+      n !== null
+        ? formatCount(n)
+        : reason === 'NO_ACCESS'
+          ? 'Not in your access'
+          : reason === 'DIGITAL_ID_SCOPE_NARROWER'
+            ? 'Not shown: your Digital ID access covers fewer barangays'
+            : 'Not recorded';
     const beforeRecording = !!sinceDay && this.ctl.filters().from < sinceDay;
     return [
       { label: 'Signed up', count: formatCount(f.signed_up), share: '' },
-      { label: 'Submitted for verification', count: formatCount(f.submitted_verification), share: shareOf(f.submitted_verification, f.signed_up) },
+      {
+        label: 'Submitted for verification',
+        count: formatCount(f.submitted_verification),
+        share: shareOf(f.submitted_verification, f.signed_up),
+      },
       { label: 'Verified', count: formatCount(f.verified), share: shareOf(f.verified, f.submitted_verification) },
       { label: 'ID issued', count: say(f.id_issued, f.id_issued_reason), share: shareOf(f.id_issued, f.verified) },
-      { label: 'Claimed', count: say(f.id_claimed, f.id_claimed_reason), share: beforeRecording ? '' : shareOf(f.id_claimed, f.id_issued), since },
+      {
+        label: 'Claimed',
+        count: say(f.id_claimed, f.id_claimed_reason),
+        share: beforeRecording ? '' : shareOf(f.id_claimed, f.id_issued),
+        since,
+      },
     ];
   });
   protected readonly claimNote = computed(() => {
     const f = figuresOf(this.fun());
     if (!f?.id_claimed_recorded_since) return '';
     const day = manilaDate(f.id_claimed_recorded_since);
-    return this.ctl.filters().from < f.id_claimed_recorded_since.slice(0, 10) ? 'Claimed: recorded since ' + day + ', so no share is shown.' : 'Claimed: recorded since ' + day + '.';
+    return this.ctl.filters().from < f.id_claimed_recorded_since.slice(0, 10)
+      ? 'Claimed: recorded since ' + day + ', so no share is shown.'
+      : 'Claimed: recorded since ' + day + '.';
   });
   protected readonly barangayRows = computed(() => {
     const f = this.ctl.filters();
-    return (figuresOf(this.reg())?.by_barangay ?? []).filter((b) => !f.barangay || b.barangay === f.barangay)
-      .map((b) => ({ key: b.barangay, label: b.barangay, value: b.registered })).sort((x, y) => y.value - x.value || x.label.localeCompare(y.label));
+    return (figuresOf(this.reg())?.by_barangay ?? [])
+      .filter((b) => !f.barangay || b.barangay === f.barangay)
+      .map((b) => ({ key: b.barangay, label: b.barangay, value: b.registered }))
+      .sort((x, y) => y.value - x.value || x.label.localeCompare(y.label));
   });
   protected readonly channelCaption = computed(() => 'Totals now, not filtered by the dates above.');
   /** v0.8 (UX-42, QA3-B08): the server's two lists with its own labels; never summed. A list past the bound says so. */
@@ -286,29 +424,58 @@ export class ResidentsOverview {
     const c = figuresOf(this.chan());
     if (!c) return [];
     return c.groups.map((g) => {
-      const caption = g.label + (g.key === 'staff_entered_people' && g.recorded_since ? ' · recorded since ' + manilaDate(g.recorded_since) : '');
+      const caption =
+        g.label + (g.key === 'staff_entered_people' && g.recorded_since ? ' · recorded since ' + manilaDate(g.recorded_since) : '');
       const unknown = g.rows.some((r) => r.count === null);
       const reason = g.key === 'staff_entered_people' ? c.staff_entered_people.reason : null;
       return {
-        key: g.key, caption, unit: g.key === 'resident_accounts' ? 'accounts' : 'people',
-        missing: unknown ? (reason === 'ANALYTICS_LOCAL_LIMIT' ? 'too many household records to count here, so they are not shown' : 'not available') : '',
+        key: g.key,
+        caption,
+        unit: g.key === 'resident_accounts' ? 'accounts' : 'people',
+        missing: unknown
+          ? reason === 'ANALYTICS_LOCAL_LIMIT'
+            ? 'too many household records to count here, so they are not shown'
+            : 'not available'
+          : '',
         rows: g.rows.map((r) => ({ key: r.channel, label: CHANNEL_WORDS[r.channel] ?? r.channel, value: r.count ?? 0 })),
         total: g.rows.reduce((n, r) => n + (r.count ?? 0), 0),
-        bars: g.rows.map((r, i) => { const tot = g.rows.reduce((n, x) => n + (x.count ?? 0), 0); return { key: r.channel, label: CHANNEL_WORDS[r.channel] ?? r.channel, value: r.count ?? 0, tone: ['var(--brand)', 'var(--brand-600)', 'var(--brand-300)', 'var(--slate)'][i] ?? 'var(--slate)', note: tot ? Math.round(((r.count ?? 0) / tot) * 100) + '%' : '0%' }; }),
+        bars: g.rows.map((r, i) => {
+          const tot = g.rows.reduce((n, x) => n + (x.count ?? 0), 0);
+          return {
+            key: r.channel,
+            label: CHANNEL_WORDS[r.channel] ?? r.channel,
+            value: r.count ?? 0,
+            tone: ['var(--brand)', 'var(--brand-600)', 'var(--brand-300)', 'var(--slate)'][i] ?? 'var(--slate)',
+            note: tot ? Math.round(((r.count ?? 0) / tot) * 100) + '%' : '0%',
+          };
+        }),
       };
     });
   });
   /** QA5-04: `channels.added_in_range` grouped by kind of record, in the stored words; a null count is said, never a 0. */
   protected readonly added = computed(() => {
-    const c = figuresOf(this.chan()) as { added_in_range?: { group: string; channel: string; count: number | null }[]; groups?: { key: string; label: string }[] } | null;
+    const c = figuresOf(this.chan()) as {
+      added_in_range?: { group: string; channel: string; count: number | null }[];
+      groups?: { key: string; label: string }[];
+    } | null;
     const rows = c?.added_in_range ?? [];
     if (!rows.length) return [];
     const tones = ['var(--brand)', 'var(--brand-600)', 'var(--brand-300)', 'var(--slate)'];
     return [...new Set(rows.map((r) => r.group))].map((key) => {
-      const rs = rows.filter((r) => r.group === key), caption = c?.groups?.find((g) => g.key === key)?.label ?? key;
-      const parts = rs.map((r, i) => ({ label: CHANNEL_WORDS[r.channel] ?? r.channel, value: r.count ?? 0, tone: tones[i] ?? 'var(--slate)' }));
-      return { key, caption, missing: rs.some((r) => r.count === null) ? 'Not available: too many household records to count here' : '',
-        parts, legend: parts.map((p) => ({ label: p.label, tone: p.tone, value: formatCount(p.value) })) };
+      const rs = rows.filter((r) => r.group === key),
+        caption = c?.groups?.find((g) => g.key === key)?.label ?? key;
+      const parts = rs.map((r, i) => ({
+        label: CHANNEL_WORDS[r.channel] ?? r.channel,
+        value: r.count ?? 0,
+        tone: tones[i] ?? 'var(--slate)',
+      }));
+      return {
+        key,
+        caption,
+        missing: rs.some((r) => r.count === null) ? 'Not available: too many household records to count here' : '',
+        parts,
+        legend: parts.map((p) => ({ label: p.label, tone: p.tone, value: formatCount(p.value) })),
+      };
     });
   });
   /** v0.8 (UX-41, QA3-P10): the server hides a table that would say nothing exact; its sentence is the page's and the export's. */
@@ -319,10 +486,18 @@ export class ResidentsOverview {
   protected readonly table = computed(() => figuresOf(this.demo())?.age_by_sex ?? null);
   constructor() {
     effect(() => {
-      const b = this.ctl.filters().barangay, may = canOpenSub(this.access.current(), 'residents', 'verification-queue'), n = this.phone() ? 5 : 10;
+      const b = this.ctl.filters().barangay,
+        may = canOpenSub(this.access.current(), 'residents', 'verification-queue'),
+        n = this.phone() ? 5 : 10;
       untracked(() => {
-        if (!may) { this.oldest.set([]); return; }
-        this.queueApi.queue({ status: 'open', limit: n, ...(b ? { barangay: b } : {}) }).then((p) => this.oldest.set(p.items.slice(0, n)), () => this.oldest.set([]));
+        if (!may) {
+          this.oldest.set([]);
+          return;
+        }
+        this.queueApi.queue({ status: 'open', limit: n, ...(b ? { barangay: b } : {}) }).then(
+          (p) => this.oldest.set(p.items.slice(0, n)),
+          () => this.oldest.set([]),
+        );
       });
     });
   }
@@ -330,7 +505,14 @@ export class ResidentsOverview {
   protected readonly keep = computed(() => {
     const t = this.table();
     if (!t) return [];
-    return t.columns.map((c, j) => !(['Prefer not', 'Prefer not to say', 'Not recorded'].includes(c) && t.rows.every((_, i) => t.cells[i][j].display === '0') && t.column_totals[j].display === '0'));
+    return t.columns.map(
+      (c, j) =>
+        !(
+          ['Prefer not', 'Prefer not to say', 'Not recorded'].includes(c) &&
+          t.rows.every((_, i) => t.cells[i][j].display === '0') &&
+          t.column_totals[j].display === '0'
+        ),
+    );
   });
   protected readonly droppedLine = computed(() => {
     const t = this.table();
@@ -341,10 +523,18 @@ export class ResidentsOverview {
   protected readonly unitLine = computed(() => {
     const d = figuresOf(this.demo());
     if (!d || !d.barangays || d.barangays < 2) return '';
-    return 'Counts are protected barangay by barangay, then added up' + (d.hidden_barangays ? '; ' + plural(d.hidden_barangays, 'barangay has', 'barangays have') + ' too few residents to show' : '') + '. A range such as 12–20 is all that the barangay figures allow.';
+    return (
+      'Counts are protected barangay by barangay, then added up' +
+      (d.hidden_barangays ? '; ' + plural(d.hidden_barangays, 'barangay has', 'barangays have') + ' too few residents to show' : '') +
+      '. A range such as 12–20 is all that the barangay figures allow.'
+    );
   });
-  protected colWord(c: string) { return c === 'Prefer not' ? 'Prefer not to say' : c; }
-  protected band(r: string) { return r === '60+' ? '60 and over' : r.replace('-', '–'); }
+  protected colWord(c: string) {
+    return c === 'Prefer not' ? 'Prefer not to say' : c;
+  }
+  protected band(r: string) {
+    return r === '60+' ? '60 and over' : r.replace('-', '–');
+  }
   // ------------------------------------------------------------ GF-09 / GF-10 chart data
   /** R-4: the server's age bands as three parts (under 1 day, 1 to 2 days, 3 days or more: the last two bands added, never split). */
   /** GF-31 (R-s2, R-4; v0.9 GF-25, Q-68 decided): the board's bands by calendar days, when served; else the older bands added. */
@@ -366,32 +556,57 @@ export class ResidentsOverview {
     ];
   });
   /** R-4 list (Q-68): each resident's own wait in the board's bands, word and colour. */
-  protected vband(days: number) { return verifyBand(days); }
+  protected vband(days: number) {
+    return verifyBand(days);
+  }
   /** R-1: the running total at the end of each bucket, worked back from today's total and each bucket's new accounts. */
   private readonly cumulative = computed(() => {
-    const t = this.trend(), total = figuresOf(this.reg())?.registered;
+    const t = this.trend(),
+      total = figuresOf(this.reg())?.registered;
     if (!t || total === undefined) return [] as number[];
     const pts = t.points;
     return pts.map((_, i) => total - pts.slice(i + 1).reduce((n, p) => n + p.count, 0));
   });
   protected readonly regLegend: LegendItem[] = [{ label: 'Registered residents', tone: 'var(--brand)' }];
-  protected readonly regSeries = computed<LineSeries[]>(() => { const c = this.cumulative(); return [{ name: 'Registered residents', tone: 'var(--brand)', values: c, area: 'var(--brand-100)', areaOpacity: 0.6, end: 'ring', endLabel: c.length ? formatCount(c[c.length - 1]) : '' }]; });
+  protected readonly regSeries = computed<LineSeries[]>(() => {
+    const c = this.cumulative();
+    return [
+      {
+        name: 'Registered residents',
+        tone: 'var(--brand)',
+        values: c,
+        area: 'var(--brand-100)',
+        areaOpacity: 0.6,
+        end: 'ring',
+        endLabel: c.length ? formatCount(c[c.length - 1]) : '',
+      },
+    ];
+  });
   protected readonly regLabels = computed(() => (this.trend()?.points ?? []).map((p) => dayShort(p.start)));
   /** R-2: the board's funnel; the claimed step keeps "Recorded since" (Q-53). */
   protected readonly funnelSteps = computed(() => {
     const f = figuresOf(this.fun());
     return this.steps().map((s, i) => {
       const raw = [f?.signed_up, f?.submitted_verification, f?.verified, f?.id_issued, f?.id_claimed][i];
-      return { label: s.label, value: raw === undefined || raw === null ? null : raw, display: s.count, note: s.share || (i === 4 && s.since ? 'Recorded since ' + s.since : '') };
+      return {
+        label: s.label,
+        value: raw === undefined || raw === null ? null : raw,
+        display: s.count,
+        note: s.share || (i === 4 && s.since ? 'Recorded since ' + s.since : ''),
+      };
     });
   });
   /** R-5 */
-  protected readonly pyrLegend: LegendItem[] = [{ label: 'Women', tone: 'var(--gold-300)' }, { label: 'Men', tone: 'var(--brand-700)' }];
+  protected readonly pyrLegend: LegendItem[] = [
+    { label: 'Women', tone: 'var(--gold-300)' },
+    { label: 'Men', tone: 'var(--brand-700)' },
+  ];
   protected readonly pyr = computed(() => {
     const t = this.table();
     if (!t || t.hidden_table) return null;
     const col = (words: string[]) => t.columns.findIndex((c) => words.includes(c));
-    const fi = col(['Female', 'Women', 'F']), mi = col(['Male', 'Men', 'M']);
+    const fi = col(['Female', 'Women', 'F']),
+      mi = col(['Male', 'Men', 'M']);
     if (fi < 0 || mi < 0) return null;
     const order = t.rows.map((_, i) => i).reverse();
     const cellOf = (c: Cell): PyramidCell | null => {
@@ -400,30 +615,96 @@ export class ResidentsOverview {
       if (c.suppressed === 'under_5') return { min: 1, max: 4, display: c.display };
       return { min: 0, max: 0, display: c.display };
     };
-    const side = (j: number, label: string, tone: string, light: string) => ({ label, tone, light, total: t.column_totals[j].display, cells: order.map((i) => cellOf(t.cells[i][j])) });
-    const others = t.columns.map((c, j) => ({ c, j })).filter(({ j }) => j !== fi && j !== mi && this.keep()[j]).map(({ c, j }) => this.colWord(c) + ': ' + t.column_totals[j].display).join(' · ');
+    const side = (j: number, label: string, tone: string, light: string) => ({
+      label,
+      tone,
+      light,
+      total: t.column_totals[j].display,
+      cells: order.map((i) => cellOf(t.cells[i][j])),
+    });
+    const others = t.columns
+      .map((c, j) => ({ c, j }))
+      .filter(({ j }) => j !== fi && j !== mi && this.keep()[j])
+      .map(({ c, j }) => this.colWord(c) + ': ' + t.column_totals[j].display)
+      .join(' · ');
     // QA3-P10: the server decides what is hidden; a table of ranges is drawn as ranges, never swapped for a sentence here.
-    return { bands: order.map((i) => this.band(t.rows[i])), left: side(fi, 'Women', 'var(--gold-300)', 'var(--gold-50)'), right: side(mi, 'Men', 'var(--brand-700)', 'var(--brand-100)'), others };
+    return {
+      bands: order.map((i) => this.band(t.rows[i])),
+      left: side(fi, 'Women', 'var(--gold-300)', 'var(--gold-50)'),
+      right: side(mi, 'Men', 'var(--brand-700)', 'var(--brand-100)'),
+      others,
+    };
   });
   // GF-03 (R-s1 to R-s3): the board's section cards, each only for a page the person can open.
   protected readonly sections = computed<SectionCard[]>(() => {
-    const me = this.access.current(), out: SectionCard[] = [], reg = figuresOf(this.reg()), v = this.v(), hh = figuresOf(sourceFrom(this.r, (d) => d.households));
-    if (canOpenSub(me, 'residents', 'resident-registry')) out.push({ key: 'registry', title: 'Resident registry', icon: 'users', path: '/residents/resident-registry', value: reg ? formatCount(reg.registered) : '', say: !reg && this.growthState() === 'denied' ? 'Not in your access' : '',
-      sub: reg ? 'Registered · +' + formatCount(reg.registered_in_range) + ' in this range' : '', mini: reg && this.cumulative().length > 1 ? { kind: 'spark', points: this.cumulative(), tone: 'var(--brand)' } : null });
-    if (canOpenSub(me, 'residents', 'verification-queue')) out.push({ key: 'queue', title: 'Verification queue', icon: 'check', path: '/residents/verification-queue', value: v ? formatCount(v.waiting) : '', say: !v && this.verState() === 'denied' ? 'Not in your access' : '',
-      sub: v ? 'Waiting' + (v.oldest_waiting_days !== null ? ' · oldest ' + waitDays(v.oldest_waiting_days) : '') : '', mini: v && v.waiting ? { kind: 'segments', parts: this.ageParts() } : null });
-    if (canOpenSub(me, 'residents', 'households')) out.push({ key: 'households', title: 'Households', icon: 'home', path: '/residents/households', value: hh ? formatCount(hh.households) : '',
-      sub: hh && hh.with_another_member_on_the_app !== null ? formatCount(hh.with_another_member_on_the_app) + ' have another member on the app' : '',
-      mini: hh && hh.households && hh.with_another_member_on_the_app !== null ? { kind: 'ring', share: hh.with_another_member_on_the_app / hh.households } : null });
+    const me = this.access.current(),
+      out: SectionCard[] = [],
+      reg = figuresOf(this.reg()),
+      v = this.v(),
+      hh = figuresOf(sourceFrom(this.r, (d) => d.households));
+    if (canOpenSub(me, 'residents', 'resident-registry'))
+      out.push({
+        key: 'registry',
+        title: 'Resident registry',
+        icon: 'users',
+        path: '/residents/resident-registry',
+        value: reg ? formatCount(reg.registered) : '',
+        say: !reg && this.growthState() === 'denied' ? 'Not in your access' : '',
+        sub: reg ? 'Registered · +' + formatCount(reg.registered_in_range) + ' in this range' : '',
+        mini: reg && this.cumulative().length > 1 ? { kind: 'spark', points: this.cumulative(), tone: 'var(--brand)' } : null,
+      });
+    if (canOpenSub(me, 'residents', 'verification-queue'))
+      out.push({
+        key: 'queue',
+        title: 'Verification queue',
+        icon: 'check',
+        path: '/residents/verification-queue',
+        value: v ? formatCount(v.waiting) : '',
+        say: !v && this.verState() === 'denied' ? 'Not in your access' : '',
+        sub: v ? 'Waiting' + (v.oldest_waiting_days !== null ? ' · oldest ' + waitDays(v.oldest_waiting_days) : '') : '',
+        mini: v && v.waiting ? { kind: 'segments', parts: this.ageParts() } : null,
+      });
+    if (canOpenSub(me, 'residents', 'households'))
+      out.push({
+        key: 'households',
+        title: 'Households',
+        icon: 'home',
+        path: '/residents/households',
+        value: hh ? formatCount(hh.households) : '',
+        sub:
+          hh && hh.with_another_member_on_the_app !== null
+            ? formatCount(hh.with_another_member_on_the_app) + ' have another member on the app'
+            : '',
+        mini:
+          hh && hh.households && hh.with_another_member_on_the_app !== null
+            ? { kind: 'ring', share: hh.with_another_member_on_the_app / hh.households }
+            : null,
+      });
     return out;
   });
   /** UX-16 */
   protected readonly barangayWith = computed(() => this.barangayRows().filter((b) => b.value > 0));
   protected readonly barangayZero = computed(() => this.barangayRows().filter((b) => b.value === 0).length);
   /** UX-23 */
-  protected readonly growthLine = computed(() => { const t = this.trend(); return t ? seriesLine(t.points, ['new account', 'new accounts'], t.bucket) : ''; });
+  protected readonly growthLine = computed(() => {
+    const t = this.trend();
+    return t ? seriesLine(t.points, ['new account', 'new accounts'], t.bucket) : '';
+  });
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() => rowRuns([[rowBlock(this.growthState(), 'Registered residents over time', this.reg()), rowBlock(this.funnelState(), 'From sign-up to Digital ID', this.fun())],
-    [rowBlock(this.barangayState(), 'Registered residents by barangay', this.reg()), rowBlock(this.verState(), 'Waiting for verification', this.ver())],
-    [rowBlock(this.demoState(), 'Who is on the app', this.demo()), rowBlock(this.channelState(), 'How residents registered', this.chan())]]));
+  protected readonly rows = computed(() =>
+    rowRuns([
+      [
+        rowBlock(this.growthState(), 'Registered residents over time', this.reg()),
+        rowBlock(this.funnelState(), 'From sign-up to Digital ID', this.fun()),
+      ],
+      [
+        rowBlock(this.barangayState(), 'Registered residents by barangay', this.reg()),
+        rowBlock(this.verState(), 'Waiting for verification', this.ver()),
+      ],
+      [
+        rowBlock(this.demoState(), 'Who is on the app', this.demo()),
+        rowBlock(this.channelState(), 'How residents registered', this.chan()),
+      ],
+    ]),
+  );
 }

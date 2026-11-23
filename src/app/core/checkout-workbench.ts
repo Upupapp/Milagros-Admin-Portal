@@ -28,16 +28,10 @@ function keys(v: object, expected: string) {
   if (Object.keys(v).sort().join(',') !== expected) throw Error('MALFORMED_RECOVERY_REFERENCE');
 }
 function refValid(v: ExitRef, fence: boolean) {
-  if (!v || !uuid.test(v.uuid) || !checkoutKinds.includes(v.kind))
-    throw Error('MALFORMED_RECOVERY_REFERENCE');
+  if (!v || !uuid.test(v.uuid) || !checkoutKinds.includes(v.kind)) throw Error('MALFORMED_RECOVERY_REFERENCE');
   keys(v, fence ? 'kind,target,uuid' : 'kind,uuid');
   if (fence) {
-    if (
-      v.kind !== 'checkout_fence' ||
-      !v.target ||
-      !uuid.test(v.target.uuid) ||
-      !checkoutKinds.includes(v.target.kind)
-    )
+    if (v.kind !== 'checkout_fence' || !v.target || !uuid.test(v.target.uuid) || !checkoutKinds.includes(v.target.kind))
       throw Error('MALFORMED_FENCE_REFERENCE');
     keys(v.target, 'kind,uuid');
   } else if (v.kind === 'checkout_fence') throw Error('ROOT_KIND_REQUIRED');
@@ -61,8 +55,7 @@ export function parseCheckoutMarker(raw: string, actor: string): ExitMarker {
   const seen = new Map<string, CheckoutKind>([[p.root.uuid, p.root.kind]]);
   for (const f of p.fences) {
     refValid(f, true);
-    if (seen.has(f.uuid) || seen.get(f.target!.uuid) !== f.target!.kind)
-      throw Error('INVALID_FENCE_GRAPH');
+    if (seen.has(f.uuid) || seen.get(f.target!.uuid) !== f.target!.kind) throw Error('INVALID_FENCE_GRAPH');
     seen.set(f.uuid, f.kind);
   }
   return p;
@@ -84,12 +77,7 @@ export class CheckoutWorkbench {
   readonly online = signal(true);
   readonly role = signal<'operator' | 'limited'>('operator');
   readonly tick = signal(0);
-  readonly knownKinds: CheckoutRootKind[] = [
-    'checkout_draft_create',
-    'checkout_draft_edit',
-    'checkout_observe',
-    'checkout',
-  ];
+  readonly knownKinds: CheckoutRootKind[] = ['checkout_draft_create', 'checkout_draft_edit', 'checkout_observe', 'checkout'];
   room = '';
   selected: string[] = [];
   details = blank();
@@ -113,9 +101,7 @@ export class CheckoutWorkbench {
       if (this.raw !== null) this.pending.set(parseCheckoutMarker(this.raw, EXIT_ACTOR));
     } catch {
       this.fault.set(true);
-      this.notice.set(
-        'Recovery storage is malformed, foreign or unreadable. Original bytes are preserved; new commands are blocked.',
-      );
+      this.notice.set('Recovery storage is malformed, foreign or unreadable. Original bytes are preserved; new commands are blocked.');
     }
   }
   private message(e: unknown) {
@@ -138,22 +124,14 @@ export class CheckoutWorkbench {
     if (!this.online()) return;
     try {
       this.current.set(this.fixture.view());
-      this.notice.set(
-        'Sample data loaded. Counts are sample data, not real occupancy.',
-      );
+      this.notice.set('Sample data loaded. Counts are sample data, not real occupancy.');
     } catch (e) {
       this.clearPrivate();
       this.notice.set(this.message(e));
     }
   }
   available() {
-    return (
-      this.online() &&
-      this.role() === 'operator' &&
-      this.fixture.allowed &&
-      !this.fixture.viewAs &&
-      !!this.current()
-    );
+    return this.online() && this.role() === 'operator' && this.fixture.allowed && !this.fixture.viewAs && !!this.current();
   }
   canAct() {
     return this.available() && !this.pending() && !this.fault() && !this.fixture.block();
@@ -187,13 +165,7 @@ export class CheckoutWorkbench {
       this.selected.length <= 31 &&
       new Set(this.selected).size === this.selected.length &&
       this.selected.every((id) =>
-        v.members.some(
-          (m) =>
-            m.id === id &&
-            m.family === EXIT_FAMILY &&
-            m.state === 'present' &&
-            m.room === this.room,
-        ),
+        v.members.some((m) => m.id === id && m.family === EXIT_FAMILY && m.state === 'present' && m.room === this.room),
       ) &&
       this.details.destination.trim().length > 0 &&
       this.details.destination.trim().length <= 2000 &&
@@ -264,16 +236,11 @@ export class CheckoutWorkbench {
   }
   execute(kind: CheckoutRootKind) {
     if (!this.canAct()) return;
-    if (
-      (kind === 'checkout_draft_create' || kind === 'checkout_draft_edit') &&
-      !this.validSelection()
-    )
-      return;
+    if ((kind === 'checkout_draft_create' || kind === 'checkout_draft_edit') && !this.validSelection()) return;
     if (kind === 'checkout_observe' && !this.canObserve()) return;
     if (kind === 'checkout' && !this.canCheckout()) return;
     const c = this.command(kind);
-    if (kind === 'checkout_draft_create' || kind === 'checkout_draft_edit')
-      c.selection = this.selection();
+    if (kind === 'checkout_draft_create' || kind === 'checkout_draft_edit') c.selection = this.selection();
     if (kind === 'checkout_observe') c.observed = true;
     const marker: ExitMarker = {
       version: 1,
@@ -307,9 +274,7 @@ export class CheckoutWorkbench {
     this.original.set(null);
     if (this.delivery === 'drop_before_forward' || this.delivery === 'delay') {
       if (this.delivery === 'delay') this.delayed = exitCopy(c);
-      this.notice.set(
-        'Result unknown. A missing reply does not mean it failed. Check this action; do not replace or resend it.',
-      );
+      this.notice.set('Result unknown. A missing reply does not mean it failed. Check this action; do not replace or resend it.');
       return;
     }
     try {
@@ -336,9 +301,7 @@ export class CheckoutWorkbench {
       }
     } catch (e) {
       this.current.set(null);
-      this.notice.set(
-        this.message(e) + ' · keep the unresolved reference; read or fence explicitly.',
-      );
+      this.notice.set(this.message(e) + ' · keep the unresolved reference; read or fence explicitly.');
     }
   }
   refs() {
@@ -389,18 +352,12 @@ export class CheckoutWorkbench {
   private settle() {
     const m = this.pending();
     if (!m || !this.refs().every((r) => this.known.has(r.uuid))) {
-      this.notice.set(
-        'This outcome is known; other root/fence references remain unresolved. New actions stay blocked.',
-      );
+      this.notice.set('This outcome is known; other root/fence references remain unresolved. New actions stay blocked.');
       return;
     }
     try {
       const raw = this.storage.getItem(this.key);
-      if (
-        raw !== this.raw ||
-        raw === null ||
-        JSON.stringify(parseCheckoutMarker(raw, m.actor)) !== JSON.stringify(m)
-      )
+      if (raw !== this.raw || raw === null || JSON.stringify(parseCheckoutMarker(raw, m.actor)) !== JSON.stringify(m))
         throw Error('EXACT_RECOVERY_CLEANUP_REQUIRED');
       this.storage.removeItem(this.key);
       if (this.storage.getItem(this.key) !== null) throw Error('RECOVERY_REMOVAL_READBACK_FAILED');
@@ -449,31 +406,19 @@ export class CheckoutWorkbench {
   }
   lookupKnown() {
     this.original.set(null);
-    if (
-      this.pending() ||
-      this.fault() ||
-      !this.online() ||
-      !uuid.test(this.knownUUID) ||
-      !this.knownKinds.includes(this.knownKind)
-    ) {
-      this.notice.set(
-        'To look up an action, enter its exact reference and type, and fix any storage problem first.',
-      );
+    if (this.pending() || this.fault() || !this.online() || !uuid.test(this.knownUUID) || !this.knownKinds.includes(this.knownKind)) {
+      this.notice.set('To look up an action, enter its exact reference and type, and fix any storage problem first.');
       return;
     }
     try {
-      const r = this.fixture.lookup(
-        { uuid: this.knownUUID, kind: this.knownKind },
-        this.fixture.api,
-        this.fixture.actor,
-      );
+      const r = this.fixture.lookup({ uuid: this.knownUUID, kind: this.knownKind }, this.fixture.api, this.fixture.actor);
       if (!r) {
         this.notice.set('Reference not found, or the wrong type. No earlier private receipt was kept.');
         return;
       }
       this.original.set(r);
       this.current.set(this.fixture.view());
-      this.notice.set('Your original record is loaded (it can\'t be changed); the current family is shown separately.');
+      this.notice.set("Your original record is loaded (it can't be changed); the current family is shown separately.");
     } catch (e) {
       this.clearPrivate();
       this.notice.set(this.message(e));
@@ -484,15 +429,12 @@ export class CheckoutWorkbench {
     return this.delayed !== null;
   }
   releaseDelayed() {
-    if (!this.delayed || !this.online() || this.role() !== 'operator' || !this.fixture.allowed)
-      return;
+    if (!this.delayed || !this.online() || this.role() !== 'operator' || !this.fixture.allowed) return;
     const c = this.delayed;
     this.delayed = null;
     try {
       this.fixture.apply(c);
-      this.notice.set(
-        'The delayed test request was delivered. Check that action for its result; nothing is applied automatically.',
-      );
+      this.notice.set('The delayed test request was delivered. Check that action for its result; nothing is applied automatically.');
     } catch (e) {
       this.notice.set(this.message(e) + ' · explicit delayed request had no inferred replacement.');
     }
@@ -519,9 +461,7 @@ export class CheckoutWorkbench {
     this.role.set(role);
     this.fixture.allowed = role === 'operator' && !revoked;
     this.fixture.viewAs = viewAs;
-    this.notice.set(
-      'Context changed. Private inputs and outcomes cleared. Read current scope again.',
-    );
+    this.notice.set('Context changed. Private inputs and outcomes cleared. Read current scope again.');
   }
   offline() {
     this.online.set(false);
@@ -536,8 +476,6 @@ export class CheckoutWorkbench {
   }
   blur() {
     this.clearPrivate();
-    this.notice.set(
-      'Window inactive: private inputs and outcomes cleared. Explicitly read current scope.',
-    );
+    this.notice.set('Window inactive: private inputs and outcomes cleared. Explicitly read current scope.');
   }
 }

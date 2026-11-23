@@ -6,122 +6,236 @@ import { AccessService, Person } from '../../core/access';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { LiveWorkQueue, StaffWorkItem, StaffWorkQueue, workDestination } from './work-queue';
 
-const person: Person = { id: 'staff-a', name: 'Synthetic staff A', role: 'Not authority', superAdmin: false, scope: 'lgu', tabs: { dashboard: { subs: ['my-work-queue'], items: {} } } };
-const item: StaffWorkItem = { kind: 'dokyu', id: 'request-1', ref: 'DEMO-1', title: 'Synthetic request', who: 'Synthetic citizen', barangay: 'Tawad', status: 'Under Review', since: '2026-10-30T00:00:00Z', action: 'Approve', link: '/dokyu/request-queue?open=DEMO-1' };
+const person: Person = {
+  id: 'staff-a',
+  name: 'Synthetic staff A',
+  role: 'Not authority',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { dashboard: { subs: ['my-work-queue'], items: {} } },
+};
+const item: StaffWorkItem = {
+  kind: 'dokyu',
+  id: 'request-1',
+  ref: 'DEMO-1',
+  title: 'Synthetic request',
+  who: 'Synthetic citizen',
+  barangay: 'Tawad',
+  status: 'Under Review',
+  since: '2026-10-30T00:00:00Z',
+  action: 'Approve',
+  link: '/dokyu/request-queue?open=DEMO-1',
+};
 const queue: StaffWorkQueue = { total: 1, counts: { dokyu: 1 }, items: [item] };
 function setup(get = vi.fn().mockResolvedValue(queue)) {
-  const current = signal(person), actor = signal<Person | null>(person);
-  TestBed.configureTestingModule({ imports: [LiveWorkQueue], providers: [provideRouter([]), { provide: AccessService, useValue: { current, signedIn: actor } }, { provide: ApiClient, useValue: { get } }] });
+  const current = signal(person),
+    actor = signal<Person | null>(person);
+  TestBed.configureTestingModule({
+    imports: [LiveWorkQueue],
+    providers: [
+      provideRouter([]),
+      { provide: AccessService, useValue: { current, signedIn: actor } },
+      { provide: ApiClient, useValue: { get } },
+    ],
+  });
   const fixture = TestBed.createComponent(LiveWorkQueue);
   fixture.detectChanges();
   return { fixture, page: fixture.componentInstance, current, actor, get };
 }
-async function settled(s: ReturnType<typeof setup>) { await Promise.resolve(); await Promise.resolve(); s.fixture.detectChanges(); }
+async function settled(s: ReturnType<typeof setup>) {
+  await Promise.resolve();
+  await Promise.resolve();
+  s.fixture.detectChanges();
+}
 describe('API work queue currentness and privacy', () => {
   it('loads canonical read-only work and uses the existing request detail route', async () => {
-    const s = setup(); await settled(s);
+    const s = setup();
+    await settled(s);
     expect(s.get).toHaveBeenCalledWith('/staff/work-queue', expect.objectContaining({ query: { limit: 100 } }));
     expect(s.fixture.nativeElement.textContent).toContain('Synthetic citizen');
     expect(s.fixture.nativeElement.querySelector('a[href="/requests/dokyu/request-1"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).toContain('Next action: Approve');
   });
   it('does not show a fake zero or retained records while a read is loading or failing', async () => {
-    const s = setup(); await settled(s);
+    const s = setup();
+    await settled(s);
     let reject!: (e: unknown) => void;
-    s.get.mockImplementationOnce(() => new Promise((_r, j) => reject = j));
-    const task = s.page.refresh(); s.fixture.detectChanges();
-    expect(s.page.result()).toBeNull(); expect(s.fixture.nativeElement.textContent).toContain('Loading current work');
-    reject(new ApiError(0, 'NETWORK', 'lost')); await task; s.fixture.detectChanges();
+    s.get.mockImplementationOnce(() => new Promise((_r, j) => (reject = j)));
+    const task = s.page.refresh();
+    s.fixture.detectChanges();
+    expect(s.page.result()).toBeNull();
+    expect(s.fixture.nativeElement.textContent).toContain('Loading current work');
+    reject(new ApiError(0, 'NETWORK', 'lost'));
+    await task;
+    s.fixture.detectChanges();
     expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
     expect(s.fixture.nativeElement.textContent).toContain('No saved queue');
     expect(s.page.result()).toBeNull();
   });
   it('refreshes after an action and shows canonical empty rather than a locally removed row', async () => {
-    const s = setup(); await settled(s); s.get.mockResolvedValueOnce({ total: 0, counts: {}, items: [] });
-    await s.page.refresh(); s.fixture.detectChanges();
+    const s = setup();
+    await settled(s);
+    s.get.mockResolvedValueOnce({ total: 0, counts: {}, items: [] });
+    await s.page.refresh();
+    s.fixture.detectChanges();
     expect(s.fixture.nativeElement.textContent).toContain('Nothing is waiting');
     expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
   });
   it('clears private records on permission loss without granting from a role title', async () => {
-    const s = setup(); await settled(s); s.current.set({ ...person, role: 'Super Admin', tabs: {} }); s.fixture.detectChanges();
-    expect(s.page.allowed()).toBe(false); expect(s.page.result()).toBeNull();
+    const s = setup();
+    await settled(s);
+    s.current.set({ ...person, role: 'Super Admin', tabs: {} });
+    s.fixture.detectChanges();
+    expect(s.page.allowed()).toBe(false);
+    expect(s.page.result()).toBeNull();
     expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
     expect(s.fixture.nativeElement.textContent).toContain('does not include this queue');
   });
   it('rejects a late old-account response after switching identities', async () => {
     let resolve!: (v: StaffWorkQueue) => void;
-    const get = vi.fn().mockImplementationOnce(() => new Promise(r => resolve = r)).mockResolvedValue({ total: 0, counts: {}, items: [] });
-    const s = setup(get); s.current.set({ ...person, id: 'staff-b' }); s.actor.set({ ...person, id: 'staff-b' }); s.fixture.detectChanges();
-    resolve(queue); await settled(s);
+    const get = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (resolve = r)))
+      .mockResolvedValue({ total: 0, counts: {}, items: [] });
+    const s = setup(get);
+    s.current.set({ ...person, id: 'staff-b' });
+    s.actor.set({ ...person, id: 'staff-b' });
+    s.fixture.detectChanges();
+    resolve(queue);
+    await settled(s);
     expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
     expect(s.page.result()?.items).toEqual([]);
   });
   it('handles a server denial by clearing the queue, not falling back to samples', async () => {
-    const s = setup(); await settled(s); s.get.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'revoked'));
-    await s.page.refresh(); s.fixture.detectChanges(); expect(s.page.denied()).toBe(true); expect(s.page.result()).toBeNull();
+    const s = setup();
+    await settled(s);
+    s.get.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'revoked'));
+    await s.page.refresh();
+    s.fixture.detectChanges();
+    expect(s.page.denied()).toBe(true);
+    expect(s.page.result()).toBeNull();
     expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
   });
   it('aborts and discards work when the component is destroyed', async () => {
     let resolve!: (v: StaffWorkQueue) => void;
-    const s = setup(vi.fn().mockImplementation(() => new Promise(r => resolve = r)));
+    const s = setup(vi.fn().mockImplementation(() => new Promise((r) => (resolve = r))));
     const signal = s.get.mock.calls[0][1].signal as AbortSignal;
-    s.fixture.destroy(); resolve(queue); await Promise.resolve(); await Promise.resolve();
-    expect(signal.aborted).toBe(true); expect(s.page.result()).toBeNull();
+    s.fixture.destroy();
+    resolve(queue);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(signal.aborted).toBe(true);
+    expect(s.page.result()).toBeNull();
   });
   it('opens a command incident on its own case page and keeps older incidents on their list', async () => {
     const id = '27dab834-0000-4000-8000-000000000001';
-    const command: StaffWorkItem = { kind: 'command_incident', id, ref: 'IR-2026-0004', title: 'Synthetic flood report', who: 'Synthetic reporter', barangay: 'Tawad', status: 'received', since: '2026-11-08T00:00:00Z', action: 'Verify', link: '/sakuna/command-and-response/incident/' + id };
+    const command: StaffWorkItem = {
+      kind: 'command_incident',
+      id,
+      ref: 'IR-2026-0004',
+      title: 'Synthetic flood report',
+      who: 'Synthetic reporter',
+      barangay: 'Tawad',
+      status: 'received',
+      since: '2026-11-08T00:00:00Z',
+      action: 'Verify',
+      link: '/sakuna/command-and-response/incident/' + id,
+    };
     expect(workDestination(command)).toEqual({ commands: ['/sakuna/command-and-response/incident', id], exact: true });
     // A link that is not exactly the in-app case address is never followed; the case id is used instead.
-    for (const link of ['https://example.test/x', '//evil.test/sakuna/command-and-response/incident/' + id, '/sakuna/command-and-response/incident/../../access', '/sakuna/command-and-response/incident/' + id + '?x=1', ''])
+    for (const link of [
+      'https://example.test/x',
+      '//evil.test/sakuna/command-and-response/incident/' + id,
+      '/sakuna/command-and-response/incident/../../access',
+      '/sakuna/command-and-response/incident/' + id + '?x=1',
+      '',
+    ])
       expect(workDestination({ ...command, link })).toEqual({ commands: ['/sakuna/command-and-response/incident', id], exact: true });
     expect(workDestination({ ...command, id: '' })).toBeNull();
     // An older-app report opens its own record page by id (Sakuna v2 §2); the server's link is never followed.
-    expect(workDestination({ ...item, kind: 'incident', id: 'inc-1', link: 'https://example.test/x' })).toEqual({ commands: ['/sakuna/incident-reports', 'inc-1'], exact: true });
-    expect(workDestination({ ...item, kind: 'incident', id: '../access' })).toEqual({ commands: ['/sakuna/incident-reports'], exact: false });
-    const s = setup(vi.fn().mockResolvedValue({ total: 1, counts: { command_incident: 1 }, items: [command] })); await settled(s);
+    expect(workDestination({ ...item, kind: 'incident', id: 'inc-1', link: 'https://example.test/x' })).toEqual({
+      commands: ['/sakuna/incident-reports', 'inc-1'],
+      exact: true,
+    });
+    expect(workDestination({ ...item, kind: 'incident', id: '../access' })).toEqual({
+      commands: ['/sakuna/incident-reports'],
+      exact: false,
+    });
+    const s = setup(vi.fn().mockResolvedValue({ total: 1, counts: { command_incident: 1 }, items: [command] }));
+    await settled(s);
     const a = s.fixture.nativeElement.querySelector('a[href="/sakuna/command-and-response/incident/' + id + '"]');
     expect(a?.textContent).toContain('Open record');
     expect(s.fixture.nativeElement.textContent).not.toContain('This record type cannot be opened here yet');
   });
   it('labels truncated lists and does not treat unknown destinations as connected records', async () => {
-    const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);
+    const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 }));
+    await settled(s);
     expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 records');
     expect(workDestination({ ...item, kind: 'unknown', link: 'https://example.test' })).toBeNull();
-    expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toEqual({ commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } });
+    expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toEqual({
+      commands: ['/residents/duplicate-accounts'],
+      exact: true,
+      query: { open: item.id },
+    });
     expect(workDestination({ ...item, kind: 'verification' })?.commands).toEqual(['/residents/verification', 'request-1']);
     expect(workDestination({ ...item, kind: 'incident' })?.exact).toBe(true);
   });
-  it("re-reads quietly: rows keep their place, new work is marked, and Mark as seen clears the marks", async () => {
-    const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;
-    const first = el.querySelector("li.work-item");
-    const fresh: StaffWorkItem = { ...item, kind: "command_incident", id: "case-2", ref: "IR-2026-0009", title: "Synthetic SOS report", link: "" };
+  it('re-reads quietly: rows keep their place, new work is marked, and Mark as seen clears the marks', async () => {
+    const s = setup();
+    await settled(s);
+    const el = s.fixture.nativeElement as HTMLElement;
+    const first = el.querySelector('li.work-item');
+    const fresh: StaffWorkItem = {
+      ...item,
+      kind: 'command_incident',
+      id: 'case-2',
+      ref: 'IR-2026-0009',
+      title: 'Synthetic SOS report',
+      link: '',
+    };
     let resolve!: (v: StaffWorkQueue) => void;
-    s.get.mockImplementationOnce(() => new Promise(r => resolve = r));
-    const task = s.page.poll(); s.fixture.detectChanges();
-    expect(el.textContent).toContain("Synthetic citizen"); expect(el.textContent).not.toContain("Loading current work");
+    s.get.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const task = s.page.poll();
+    s.fixture.detectChanges();
+    expect(el.textContent).toContain('Synthetic citizen');
+    expect(el.textContent).not.toContain('Loading current work');
     resolve({ total: 2, counts: { dokyu: 1, command_incident: 1 }, items: [item, fresh] });
-    expect(await task).toBe(true); s.fixture.detectChanges();
-    expect(el.querySelector("li.work-item")).toBe(first); // the same row element: the place is kept
-    expect(el.textContent).toContain("Synthetic SOS report");
-    expect(el.textContent).toContain("1 new since you looked");
-    expect(el.querySelectorAll("li.work-item")[1].textContent).toContain("New on your list");
-    expect(el.querySelectorAll("li.work-item")[0].textContent).not.toContain("New on your list");
-    Array.from(el.querySelectorAll("button")).find(b => b.textContent!.includes("Mark as seen"))!.click(); s.fixture.detectChanges();
-    expect(el.textContent).not.toContain("New on your list"); expect(el.textContent).not.toContain("new since you looked");
+    expect(await task).toBe(true);
+    s.fixture.detectChanges();
+    expect(el.querySelector('li.work-item')).toBe(first); // the same row element: the place is kept
+    expect(el.textContent).toContain('Synthetic SOS report');
+    expect(el.textContent).toContain('1 new since you looked');
+    expect(el.querySelectorAll('li.work-item')[1].textContent).toContain('New on your list');
+    expect(el.querySelectorAll('li.work-item')[0].textContent).not.toContain('New on your list');
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.includes('Mark as seen'))!
+      .click();
+    s.fixture.detectChanges();
+    expect(el.textContent).not.toContain('New on your list');
+    expect(el.textContent).not.toContain('new since you looked');
   });
-  it("counts new work past the oldest 100 from the total", async () => {
-    const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 })); await settled(s);
-    s.get.mockResolvedValueOnce({ ...queue, total: 153 }); await s.page.poll(); s.fixture.detectChanges();
-    expect(s.page.freshCount()).toBe(3); expect(s.fixture.nativeElement.textContent).toContain("3 new since you looked");
+  it('counts new work past the oldest 100 from the total', async () => {
+    const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 }));
+    await settled(s);
+    s.get.mockResolvedValueOnce({ ...queue, total: 153 });
+    await s.page.poll();
+    s.fixture.detectChanges();
+    expect(s.page.freshCount()).toBe(3);
+    expect(s.fixture.nativeElement.textContent).toContain('3 new since you looked');
   });
-  it("keeps the list with a note when a quiet re-read fails, and clears it when access is lost", async () => {
-    const s = setup(); await settled(s); const el = s.fixture.nativeElement as HTMLElement;
-    s.get.mockRejectedValueOnce(new ApiError(0, "NETWORK", "lost"));
-    expect(await s.page.poll()).toBe(false); s.fixture.detectChanges();
-    expect(el.textContent).toContain("Synthetic citizen"); expect(el.textContent).toContain("Could not update automatically");
-    s.get.mockRejectedValueOnce(new ApiError(401, "SIGNED_OUT", "expired"));
-    await s.page.poll(); s.fixture.detectChanges();
-    expect(s.page.result()).toBeNull(); expect(el.textContent).not.toContain("Synthetic citizen");
+  it('keeps the list with a note when a quiet re-read fails, and clears it when access is lost', async () => {
+    const s = setup();
+    await settled(s);
+    const el = s.fixture.nativeElement as HTMLElement;
+    s.get.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    expect(await s.page.poll()).toBe(false);
+    s.fixture.detectChanges();
+    expect(el.textContent).toContain('Synthetic citizen');
+    expect(el.textContent).toContain('Could not update automatically');
+    s.get.mockRejectedValueOnce(new ApiError(401, 'SIGNED_OUT', 'expired'));
+    await s.page.poll();
+    s.fixture.detectChanges();
+    expect(s.page.result()).toBeNull();
+    expect(el.textContent).not.toContain('Synthetic citizen');
   });
 });

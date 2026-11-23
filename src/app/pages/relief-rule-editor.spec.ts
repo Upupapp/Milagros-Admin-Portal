@@ -1,14 +1,140 @@
-import {TestBed} from '@angular/core/testing';import {ReliefRuleEditor} from './relief-rule-editor';import {ruleEditorFixture} from './relief-rule-preview';import {blankRuleDraft,completeRuleMaterial,ruleDraftProblems} from '../core/relief-rule-editor';
-describe('explicit program rule configuration',()=>{
- it('leaves all policy settings unconfigured in a new draft',()=>{const draft=blankRuleDraft();expect(Object.values(draft).every(value=>value==='')).toBe(true);expect(completeRuleMaterial(draft,ruleEditorFixture())).toBeNull();expect(ruleDraftProblems(draft,ruleEditorFixture()).length).toBeGreaterThan(10);});
- it('keeps explicit no separation/no expiry different from missing choices',()=>{const c=ruleEditorFixture('ready'),draft=c.record!.draft!;const material=completeRuleMaterial(draft,c)!;expect(material.reservation.validity).toEqual({kind:'no_auto_expiry'});expect(material.actors.separate_approver_issuer).toBe(false);expect(material.supporting_reference).toBeNull();expect(material.items[0].quantity_rule.amount).toBe('1.000');draft.separateApproverIssuer='';expect(completeRuleMaterial(draft,c)).toBeNull();});
- it('rejects overprecision and fractional reservation seconds without rounding or defaults',()=>{const c=ruleEditorFixture('ready'),draft=c.record!.draft!;draft.quantity='1.0001';draft.lifetime='duration';draft.seconds='1.5';expect(completeRuleMaterial(draft,c)).toBeNull();expect(draft.quantity).toBe('1.0001');expect(draft.seconds).toBe('1.5');});
- async function setup(mode='empty'){TestBed.configureTestingModule({imports:[ReliefRuleEditor]});const fixture=TestBed.createComponent(ReliefRuleEditor);fixture.componentRef.setInput('context',ruleEditorFixture(mode));fixture.detectChanges();await fixture.whenStable();return{fixture,page:fixture.componentInstance};}
- it('saves the whole incomplete UI draft as intent without publishing or dropping unfinished settings',async()=>{const{page}=await setup();const emit=vi.spyOn(page.action,'emit');page.update('lifetime','duration');page.update('seconds','');page.save();expect(emit).toHaveBeenCalledExactlyOnceWith({kind:'save',draft:page.draft(),expected_version:0,expected_material_version:0});expect(page.context().record).toBeNull();expect(page.draft().lifetime).toBe('duration');});
- it('requires a saved server-reviewed complete revision and explicit review to publish',async()=>{const{page}=await setup('ready');const emit=vi.spyOn(page.action,'emit');page.publish();expect(emit).not.toHaveBeenCalled();page.reviewed.set(true);page.publish();expect(emit).toHaveBeenCalledExactlyOnceWith({kind:'publish',expected_version:2,expected_material_version:1,reviewed_material_hash:'a'.repeat(64)});expect(page.context().record?.state).toBe('draft');page.update('quantity','2.000');page.reviewed.set(true);page.publish();expect(emit).toHaveBeenCalledTimes(1);});
- it('blocks writes under assignment denial or unresolved command',async()=>{const{fixture,page}=await setup('unassigned');const emit=vi.spyOn(page.action,'emit');page.update('sourceNote','must not enter');page.save();expect(page.draft().sourceNote).toBe('');fixture.componentRef.setInput('context',ruleEditorFixture('ready'));fixture.componentRef.setInput('uncertain','generated-uuid');fixture.detectChanges();await fixture.whenStable();page.reviewed.set(true);page.publish();expect(emit).not.toHaveBeenCalled();});
- it('preserves unsaved local draft on revision change and requires deliberate replacement',async()=>{const{fixture,page}=await setup('ready');page.update('sourceNote','Local unfinished note');const next=ruleEditorFixture('ready');next.record!.version++;fixture.componentRef.setInput('context',next);fixture.detectChanges();await fixture.whenStable();expect(page.changed()).toBe(true);expect(page.draft().sourceNote).toBe('Local unfinished note');expect(page.locked()).toBe(true);page.adopt();expect(page.draft().sourceNote).toBe('');expect(page.changed()).toBe(false);});
- it('requires a nonblank reason and current revision for a separate revoke intent',async()=>{const{page}=await setup('published');const emit=vi.spyOn(page.action,'emit');page.reviewed.set(true);page.revoke();expect(emit).not.toHaveBeenCalled();page.revokeReason.set('SYNTHETIC revised program');page.revoke();expect(emit).toHaveBeenCalledExactlyOnceWith({kind:'revoke',expected_version:2,reason:'SYNTHETIC revised program'});expect(page.context().record?.state).toBe('published');});
- it('can explicitly publish a server-reviewed replacement draft while an earlier publication remains active',async()=>{const{page}=await setup('published-edit');const emit=vi.spyOn(page.action,'emit');page.reviewed.set(true);page.publish();expect(emit).toHaveBeenCalledExactlyOnceWith({kind:'publish',expected_version:2,expected_material_version:1,reviewed_material_hash:'b'.repeat(64)});expect(page.context().record?.active?.quantity).toBe('1.000');expect(page.draft().quantity).toBe('0.500');});
- it('acknowledges only an exact own save without mislabelling it as an external draft replacement',async()=>{const{fixture,page}=await setup('ready');page.update('sourceNote','  SYNTHETIC unfinished note  ');const next=ruleEditorFixture('ready');next.record!.version++;next.record!.material_version++;next.record!.draft=structuredClone(page.draft());page.acknowledgeSave(next);fixture.componentRef.setInput('context',next);fixture.detectChanges();await fixture.whenStable();expect(page.dirty()).toBe(false);expect(page.changed()).toBe(false);expect(page.draft().sourceNote).toBe('  SYNTHETIC unfinished note  ');expect(page.reviewed()).toBe(false);});
+import { TestBed } from '@angular/core/testing';
+import { ReliefRuleEditor } from './relief-rule-editor';
+import { ruleEditorFixture } from './relief-rule-preview';
+import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
+describe('explicit program rule configuration', () => {
+  it('leaves all policy settings unconfigured in a new draft', () => {
+    const draft = blankRuleDraft();
+    expect(Object.values(draft).every((value) => value === '')).toBe(true);
+    expect(completeRuleMaterial(draft, ruleEditorFixture())).toBeNull();
+    expect(ruleDraftProblems(draft, ruleEditorFixture()).length).toBeGreaterThan(10);
+  });
+  it('keeps explicit no separation/no expiry different from missing choices', () => {
+    const c = ruleEditorFixture('ready'),
+      draft = c.record!.draft!;
+    const material = completeRuleMaterial(draft, c)!;
+    expect(material.reservation.validity).toEqual({ kind: 'no_auto_expiry' });
+    expect(material.actors.separate_approver_issuer).toBe(false);
+    expect(material.supporting_reference).toBeNull();
+    expect(material.items[0].quantity_rule.amount).toBe('1.000');
+    draft.separateApproverIssuer = '';
+    expect(completeRuleMaterial(draft, c)).toBeNull();
+  });
+  it('rejects overprecision and fractional reservation seconds without rounding or defaults', () => {
+    const c = ruleEditorFixture('ready'),
+      draft = c.record!.draft!;
+    draft.quantity = '1.0001';
+    draft.lifetime = 'duration';
+    draft.seconds = '1.5';
+    expect(completeRuleMaterial(draft, c)).toBeNull();
+    expect(draft.quantity).toBe('1.0001');
+    expect(draft.seconds).toBe('1.5');
+  });
+  async function setup(mode = 'empty') {
+    TestBed.configureTestingModule({ imports: [ReliefRuleEditor] });
+    const fixture = TestBed.createComponent(ReliefRuleEditor);
+    fixture.componentRef.setInput('context', ruleEditorFixture(mode));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, page: fixture.componentInstance };
+  }
+  it('saves the whole incomplete UI draft as intent without publishing or dropping unfinished settings', async () => {
+    const { page } = await setup();
+    const emit = vi.spyOn(page.action, 'emit');
+    page.update('lifetime', 'duration');
+    page.update('seconds', '');
+    page.save();
+    expect(emit).toHaveBeenCalledExactlyOnceWith({ kind: 'save', draft: page.draft(), expected_version: 0, expected_material_version: 0 });
+    expect(page.context().record).toBeNull();
+    expect(page.draft().lifetime).toBe('duration');
+  });
+  it('requires a saved server-reviewed complete revision and explicit review to publish', async () => {
+    const { page } = await setup('ready');
+    const emit = vi.spyOn(page.action, 'emit');
+    page.publish();
+    expect(emit).not.toHaveBeenCalled();
+    page.reviewed.set(true);
+    page.publish();
+    expect(emit).toHaveBeenCalledExactlyOnceWith({
+      kind: 'publish',
+      expected_version: 2,
+      expected_material_version: 1,
+      reviewed_material_hash: 'a'.repeat(64),
+    });
+    expect(page.context().record?.state).toBe('draft');
+    page.update('quantity', '2.000');
+    page.reviewed.set(true);
+    page.publish();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+  it('blocks writes under assignment denial or unresolved command', async () => {
+    const { fixture, page } = await setup('unassigned');
+    const emit = vi.spyOn(page.action, 'emit');
+    page.update('sourceNote', 'must not enter');
+    page.save();
+    expect(page.draft().sourceNote).toBe('');
+    fixture.componentRef.setInput('context', ruleEditorFixture('ready'));
+    fixture.componentRef.setInput('uncertain', 'generated-uuid');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.reviewed.set(true);
+    page.publish();
+    expect(emit).not.toHaveBeenCalled();
+  });
+  it('preserves unsaved local draft on revision change and requires deliberate replacement', async () => {
+    const { fixture, page } = await setup('ready');
+    page.update('sourceNote', 'Local unfinished note');
+    const next = ruleEditorFixture('ready');
+    next.record!.version++;
+    fixture.componentRef.setInput('context', next);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.changed()).toBe(true);
+    expect(page.draft().sourceNote).toBe('Local unfinished note');
+    expect(page.locked()).toBe(true);
+    page.adopt();
+    expect(page.draft().sourceNote).toBe('');
+    expect(page.changed()).toBe(false);
+  });
+  it('requires a nonblank reason and current revision for a separate revoke intent', async () => {
+    const { page } = await setup('published');
+    const emit = vi.spyOn(page.action, 'emit');
+    page.reviewed.set(true);
+    page.revoke();
+    expect(emit).not.toHaveBeenCalled();
+    page.revokeReason.set('SYNTHETIC revised program');
+    page.revoke();
+    expect(emit).toHaveBeenCalledExactlyOnceWith({ kind: 'revoke', expected_version: 2, reason: 'SYNTHETIC revised program' });
+    expect(page.context().record?.state).toBe('published');
+  });
+  it('can explicitly publish a server-reviewed replacement draft while an earlier publication remains active', async () => {
+    const { page } = await setup('published-edit');
+    const emit = vi.spyOn(page.action, 'emit');
+    page.reviewed.set(true);
+    page.publish();
+    expect(emit).toHaveBeenCalledExactlyOnceWith({
+      kind: 'publish',
+      expected_version: 2,
+      expected_material_version: 1,
+      reviewed_material_hash: 'b'.repeat(64),
+    });
+    expect(page.context().record?.active?.quantity).toBe('1.000');
+    expect(page.draft().quantity).toBe('0.500');
+  });
+  it('acknowledges only an exact own save without mislabelling it as an external draft replacement', async () => {
+    const { fixture, page } = await setup('ready');
+    page.update('sourceNote', '  SYNTHETIC unfinished note  ');
+    const next = ruleEditorFixture('ready');
+    next.record!.version++;
+    next.record!.material_version++;
+    next.record!.draft = structuredClone(page.draft());
+    page.acknowledgeSave(next);
+    fixture.componentRef.setInput('context', next);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.dirty()).toBe(false);
+    expect(page.changed()).toBe(false);
+    expect(page.draft().sourceNote).toBe('  SYNTHETIC unfinished note  ');
+    expect(page.reviewed()).toBe(false);
+  });
 });

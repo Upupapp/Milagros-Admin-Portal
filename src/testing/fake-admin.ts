@@ -9,17 +9,123 @@ const T0 = '2026-09-20T01:00:00.000Z';
 
 /** Starting rows for the A5 lists, shaped like backend 1.1.5 replies (every editable row has a `version`; 0 = a retention rule never set). */
 export const ADMIN = (): Record<string, ContentItem[]> => ({
-  offices: [{ id: 'o1', name: "Mayor's Office", subtitle: 'Executive', head_name: 'Hon. N. Magbalon', head_title: 'Municipal Mayor', location: 'Government Center', phone: '0917 000 0000', email: null, sort: 0, shown: true, updated_at: T0, version: 1 }],
-  faq: [
-    { id: 'q1', section: 'Accounts', question: 'How do I verify my account?', answer: 'Visit your barangay hall with a valid ID.', status: 'Published', sort: 0, updated_at: T0, edited_by: 'Super Admin', version: 1 },
-    { id: 'q2', section: 'Payments', question: 'Can I pay with GCash?', answer: 'Yes, through the app checkout.', status: 'Draft', sort: 1, updated_at: T0, edited_by: null, version: 1 },
+  offices: [
+    {
+      id: 'o1',
+      name: "Mayor's Office",
+      subtitle: 'Executive',
+      head_name: 'Hon. N. Magbalon',
+      head_title: 'Municipal Mayor',
+      location: 'Government Center',
+      phone: '0917 000 0000',
+      email: null,
+      sort: 0,
+      shown: true,
+      updated_at: T0,
+      version: 1,
+    },
   ],
-  templates: [{ key: 'request.released', name: 'Request released', when: 'A request is released', title: 'Ready: {title}', body: '{body}', status: 'Active', updated_at: T0, edited_by: null, version: 1 } as unknown as ContentItem], // keyed by `key`, no id
-  retention: [{ record: 'audit_log', label: 'Audit log', keep_days: 1825, action: 'archive', basis: 'NPC Circular 2023-06', status: 'Active', set_at: null, set_by: null, version: 0 } as unknown as ContentItem], // keyed by `record`; 0 = never set
-  privacy: [{ id: 'pr1', ref: 'PRV-2026-0001', type: 'access', type_label: 'Copy of my data', name: 'Rosario Villanueva', barangay: 'Tawad', details: 'Please send my data.', status: 'Pending Review', due_at: '2026-10-20T00:00:00.000Z', overdue: false, handled_by: null, history: [], updated_at: T0, version: 1 }],
+  faq: [
+    {
+      id: 'q1',
+      section: 'Accounts',
+      question: 'How do I verify my account?',
+      answer: 'Visit your barangay hall with a valid ID.',
+      status: 'Published',
+      sort: 0,
+      updated_at: T0,
+      edited_by: 'Super Admin',
+      version: 1,
+    },
+    {
+      id: 'q2',
+      section: 'Payments',
+      question: 'Can I pay with GCash?',
+      answer: 'Yes, through the app checkout.',
+      status: 'Draft',
+      sort: 1,
+      updated_at: T0,
+      edited_by: null,
+      version: 1,
+    },
+  ],
+  templates: [
+    {
+      key: 'request.released',
+      name: 'Request released',
+      when: 'A request is released',
+      title: 'Ready: {title}',
+      body: '{body}',
+      status: 'Active',
+      updated_at: T0,
+      edited_by: null,
+      version: 1,
+    } as unknown as ContentItem,
+  ], // keyed by `key`, no id
+  retention: [
+    {
+      record: 'audit_log',
+      label: 'Audit log',
+      keep_days: 1825,
+      action: 'archive',
+      basis: 'NPC Circular 2023-06',
+      status: 'Active',
+      set_at: null,
+      set_by: null,
+      version: 0,
+    } as unknown as ContentItem,
+  ], // keyed by `record`; 0 = never set
+  privacy: [
+    {
+      id: 'pr1',
+      ref: 'PRV-2026-0001',
+      type: 'access',
+      type_label: 'Copy of my data',
+      name: 'Rosario Villanueva',
+      barangay: 'Tawad',
+      details: 'Please send my data.',
+      status: 'Pending Review',
+      due_at: '2026-10-20T00:00:00.000Z',
+      overdue: false,
+      handled_by: null,
+      history: [],
+      updated_at: T0,
+      version: 1,
+    },
+  ],
   roles: [
-    { key: 'mswdo-staff', title: 'MSWDO staff', office: 'MSWDO', group: 'Social welfare', level: 'Staff', basis: 'RA 7160', listed: true, scope: 'barangay', note: null, grant: { tulong: { subs: ['applications'], items: {} } }, holders: [{ name: 'MSWDO Staff 2' }], version: 1, built_in: true, customized_at: null },
-    { key: 'desk-clerk', title: 'Desk clerk', office: '', group: 'Custom', level: 'Staff', basis: 'Created in the Admin Portal', listed: true, scope: 'lgu', note: null, grant: {}, holders: [], version: 1, built_in: false, customized_at: T0 },
+    {
+      key: 'mswdo-staff',
+      title: 'MSWDO staff',
+      office: 'MSWDO',
+      group: 'Social welfare',
+      level: 'Staff',
+      basis: 'RA 7160',
+      listed: true,
+      scope: 'barangay',
+      note: null,
+      grant: { tulong: { subs: ['applications'], items: {} } },
+      holders: [{ name: 'MSWDO Staff 2' }],
+      version: 1,
+      built_in: true,
+      customized_at: null,
+    },
+    {
+      key: 'desk-clerk',
+      title: 'Desk clerk',
+      office: '',
+      group: 'Custom',
+      level: 'Staff',
+      basis: 'Created in the Admin Portal',
+      listed: true,
+      scope: 'lgu',
+      note: null,
+      grant: {},
+      holders: [],
+      version: 1,
+      built_in: false,
+      customized_at: T0,
+    },
   ] as unknown as ContentItem[],
   barangays: [{ id: 'bg1', name: 'Tawad', code: '054117026', population: 3121, status: 'Active' }],
 });
@@ -49,23 +155,83 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     if (typeof x.version === 'number') x.version += 1;
     x.updated_at = new Date(Date.parse(String(x.updated_at ?? T0)) + 60_000).toISOString();
   };
-  const day = (d: string, open: string | null, close: string | null) => ({ day: d, open, close, closed: open === null, label: open ? open + ' – ' + close : 'No office hours' });
+  const day = (d: string, open: string | null, close: string | null) => ({
+    day: d,
+    open,
+    close,
+    closed: open === null,
+    label: open ? open + ' – ' + close : 'No office hours',
+  });
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const hours: Record<string, ReturnType<typeof day>[]> = {
     standard: DAYS.map((d, i) => (i < 4 ? day(d, '07:00', '18:00') : day(d, null, null))),
     five_day: DAYS.map((d, i) => (i < 5 ? day(d, '08:00', '17:00') : day(d, null, null))),
   };
   const hourVersions: Record<string, number> = { standard: 7, five_day: 7 };
-  const branding = { app_name: 'Milagros', brand_line: 'Munisipalidad ng Milagros, Masbate', primary_color: '#1D4ED8', seal_file_id: null as string | null, seal_approved: false };
+  const branding = {
+    app_name: 'Milagros',
+    brand_line: 'Munisipalidad ng Milagros, Masbate',
+    primary_color: '#1D4ED8',
+    seal_file_id: null as string | null,
+    seal_approved: false,
+  };
   const uploads: { id: string; purpose: string }[] = [];
   const users = [
-    { id: 'u-sa', person_id: 'sa', name: 'Super Admin', email: 'sa@milagros-admin.test', role: 'Super Admin', role_key: null, super_admin: true, scope: 'lgu' as 'lgu' | string[], tab_count: 14, disabled_at: null as string | null, version: 1, person: { tabs: {} as Record<string, unknown> } },
-    { id: 'u-m2', person_id: 'mswdo2', name: 'MSWDO Staff 2', email: 'mswdo2@milagros-admin.test', role: 'MSWDO staff', role_key: 'mswdo-staff', super_admin: false, scope: ['Tawad', 'Bacolod'] as 'lgu' | string[], tab_count: 1, disabled_at: null as string | null, version: 1, person: { tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } } as Record<string, unknown> } },
+    {
+      id: 'u-sa',
+      person_id: 'sa',
+      name: 'Super Admin',
+      email: 'sa@milagros-admin.test',
+      role: 'Super Admin',
+      role_key: null,
+      super_admin: true,
+      scope: 'lgu' as 'lgu' | string[],
+      tab_count: 14,
+      disabled_at: null as string | null,
+      version: 1,
+      person: { tabs: {} as Record<string, unknown> },
+    },
+    {
+      id: 'u-m2',
+      person_id: 'mswdo2',
+      name: 'MSWDO Staff 2',
+      email: 'mswdo2@milagros-admin.test',
+      role: 'MSWDO staff',
+      role_key: 'mswdo-staff',
+      super_admin: false,
+      scope: ['Tawad', 'Bacolod'] as 'lgu' | string[],
+      tab_count: 1,
+      disabled_at: null as string | null,
+      version: 1,
+      person: { tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } } as Record<string, unknown> },
+    },
   ];
   const broadcasts: Record<string, unknown>[] = [];
   const deliveries = [
-    { id: 'd1', at: '2026-10-04T12:59:46.671Z', status: 'no_device', transport: 'push', provider: 'mock', error: null, kind: 'request.released', title: 'Released', barangay: 'Tawad', broadcast_id: null },
-    { id: 'd2', at: '2026-10-04T10:53:31.169Z', status: 'sent', transport: 'push', provider: 'mock', error: null, kind: 'broadcast', title: 'Water interruption', barangay: 'Tawad', broadcast_id: 'bc-old' },
+    {
+      id: 'd1',
+      at: '2026-10-04T12:59:46.671Z',
+      status: 'no_device',
+      transport: 'push',
+      provider: 'mock',
+      error: null,
+      kind: 'request.released',
+      title: 'Released',
+      barangay: 'Tawad',
+      broadcast_id: null,
+    },
+    {
+      id: 'd2',
+      at: '2026-10-04T10:53:31.169Z',
+      status: 'sent',
+      transport: 'push',
+      provider: 'mock',
+      error: null,
+      kind: 'broadcast',
+      title: 'Water interruption',
+      barangay: 'Tawad',
+      broadcast_id: 'bc-old',
+    },
   ];
   api.on((c) => {
     // A5 broadcasts: a sending one gains 2 of 6 recipients on each read (list or single GET) and is Sent on the third;
@@ -82,7 +248,21 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
       const status = b['status'] === 'Cancelled' ? 'cancelled' : b['status'] === 'Sent' ? 'done' : split ? 'sending' : 'queued';
       const sent = Number(b['recipients'] ?? 0);
       const total = split ? 6 : status === 'done' ? sent : 0;
-      return { ...b, progress: { status, total, sent, skipped: 0, failed: 0, pending: Math.max(0, total - sent), chunks_total: split ? 3 : 0, chunks_done: split ? Number(reads) : 0, chunks_failed: 0, percent: status === 'done' ? 100 : total ? Math.floor((sent / total) * 100) : 0 } };
+      return {
+        ...b,
+        progress: {
+          status,
+          total,
+          sent,
+          skipped: 0,
+          failed: 0,
+          pending: Math.max(0, total - sent),
+          chunks_total: split ? 3 : 0,
+          chunks_done: split ? Number(reads) : 0,
+          chunks_failed: 0,
+          percent: status === 'done' ? 100 : total ? Math.floor((sent / total) * 100) : 0,
+        },
+      };
     };
     if (c.path === '/staff/broadcasts' && c.method === 'GET') {
       broadcasts.forEach(advance);
@@ -97,7 +277,21 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     }
     if (c.path === '/staff/broadcasts' && c.method === 'POST') {
       const b = c.body as Record<string, unknown>;
-      const x = { id: 'bc-' + n++, category: 'advisories', level: 'info', audience_barangays: [], ...b, audience: 'All barangays', status: 'Scheduled', scheduled_at: (b['scheduled_at'] as string) ?? new Date(Date.now() - 1000).toISOString(), sent_at: null, recipients: 0, created_by: 'Super Admin', created_at: new Date().toISOString(), delivery: {} };
+      const x = {
+        id: 'bc-' + n++,
+        category: 'advisories',
+        level: 'info',
+        audience_barangays: [],
+        ...b,
+        audience: 'All barangays',
+        status: 'Scheduled',
+        scheduled_at: (b['scheduled_at'] as string) ?? new Date(Date.now() - 1000).toISOString(),
+        sent_at: null,
+        recipients: 0,
+        created_by: 'Super Admin',
+        created_at: new Date().toISOString(),
+        delivery: {},
+      };
       broadcasts.unshift(x);
       return { status: 201, body: reply(x) };
     }
@@ -111,7 +305,9 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     }
     if (c.path === '/staff/delivery-log' && c.method === 'GET') {
       const q = new URLSearchParams(c.search);
-      const rows = deliveries.filter((d) => (!q.get('status') || d.status === q.get('status')) && (!q.get('broadcast_id') || d.broadcast_id === q.get('broadcast_id')));
+      const rows = deliveries.filter(
+        (d) => (!q.get('status') || d.status === q.get('status')) && (!q.get('broadcast_id') || d.broadcast_id === q.get('broadcast_id')),
+      );
       const summary: Record<string, number> = { sent: 0, failed: 0, no_device: 0, muted: 0, paused: 0 };
       for (const d of deliveries.filter((d) => !q.get('broadcast_id') || d.broadcast_id === q.get('broadcast_id'))) summary[d.status] += 1;
       return { status: 200, body: { summary, items: rows.slice(0, Number(q.get('limit') ?? 100)) } };
@@ -126,7 +322,8 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
       const b = (c.body ?? {}) as Record<string, unknown>;
       const ev = b['expected_version'] ?? Number(new URLSearchParams(c.search).get('expected_version'));
       if (ev !== u.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this person');
-      if (um[2] === 'apply-role') Object.assign(u, { role_key: b['role_key'], role: b['role_key'] === 'desk-clerk' ? 'Desk clerk' : String(b['role_key']) });
+      if (um[2] === 'apply-role')
+        Object.assign(u, { role_key: b['role_key'], role: b['role_key'] === 'desk-clerk' ? 'Desk clerk' : String(b['role_key']) });
       else if (um[2] === 'grants') Object.assign(u, { scope: b['scope'], person: { tabs: b['tabs'] } });
       else if (c.method === 'PATCH') u.disabled_at = b['disabled'] ? T0 : null;
       else if (c.method === 'DELETE') {
@@ -138,12 +335,17 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     }
     // A5 settings: office hours and branding (no version: plain PUT), seal uploads (portrait).
     // v1.1.5: each week has a version (`versions` on the GET, single GET per schedule, PUT checks expected_version).
-    if (c.path === '/staff/directory/hours' && c.method === 'GET') return { status: 200, body: { ...structuredClone(hours), versions: { ...hourVersions } } };
+    if (c.path === '/staff/directory/hours' && c.method === 'GET')
+      return { status: 200, body: { ...structuredClone(hours), versions: { ...hourVersions } } };
     const hm = /^\/staff\/directory\/hours\/(standard|five_day)$/.exec(c.path);
-    if (hm && c.method === 'GET') return { status: 200, body: { schedule: hm[1], days: structuredClone(hours[hm[1]]), version: hourVersions[hm[1]] } };
+    if (hm && c.method === 'GET')
+      return { status: 200, body: { schedule: hm[1], days: structuredClone(hours[hm[1]]), version: hourVersions[hm[1]] } };
     if (hm && c.method === 'PUT') {
       const hb = c.body as { days: { day: string; open: string | null; close: string | null }[]; expected_version?: number };
-      if (hb.expected_version !== undefined && hb.expected_version !== hourVersions[hm[1]]) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed these hours', { details: { expected: hb.expected_version, actual: hourVersions[hm[1]] } });
+      if (hb.expected_version !== undefined && hb.expected_version !== hourVersions[hm[1]])
+        return envelope(409, 'VERSION_CONFLICT', 'Someone else changed these hours', {
+          details: { expected: hb.expected_version, actual: hourVersions[hm[1]] },
+        });
       hours[hm[1]] = hb.days.map((d) => day(d.day, d.open, d.close));
       hourVersions[hm[1]] += 1;
       return { status: 200, body: { schedule: hm[1], days: hours[hm[1]], version: hourVersions[hm[1]] } };
@@ -158,7 +360,8 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
       uploads.push(f);
       return { status: 201, body: { id: f.id, purpose: f.purpose, size: 4 } };
     }
-    if (/^\/files\/[^/]+\/url$/.test(c.path)) return { status: 200, body: { url: 'http://files.test/x', path: '', expires_at: '2099-01-01T00:00:00.000Z' } };
+    if (/^\/files\/[^/]+\/url$/.test(c.path))
+      return { status: 200, body: { url: 'http://files.test/x', path: '', expires_at: '2099-01-01T00:00:00.000Z' } };
     const base = Object.keys(PATHS).find((p) => c.path === p || c.path.startsWith(p + '/'));
     if (!base) return undefined;
     const me = meOf(c);
@@ -174,7 +377,18 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
       return { status: 200, body: { items: rows.filter((x) => !st || x.status === st), next_cursor: null } };
     }
     if (!rest.length && c.method === 'POST') {
-      const x: ContentItem = spec.idKey === 'key' ? ({ key: s(b['title']).toLowerCase().replace(/[^a-z0-9]+/g, '-'), ...b, holders: [], version: 1, built_in: false } as unknown as ContentItem) : { id: 'new-' + n++, ...b, updated_at: T0, edited_by: me.person.name };
+      const x: ContentItem =
+        spec.idKey === 'key'
+          ? ({
+              key: s(b['title'])
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-'),
+              ...b,
+              holders: [],
+              version: 1,
+              built_in: false,
+            } as unknown as ContentItem)
+          : { id: 'new-' + n++, ...b, updated_at: T0, edited_by: me.person.name };
       rows.push(x);
       return { status: 201, body: x };
     }
@@ -184,9 +398,11 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     const evq = new URLSearchParams(c.search).get('expected_version');
     const ev = b['expected_version'] ?? (evq === null ? undefined : Number(evq));
     delete b['expected_version'];
-    if (spec.versioned && !rest[1] && ev !== undefined && ev !== x.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this');
+    if (spec.versioned && !rest[1] && ev !== undefined && ev !== x.version)
+      return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this');
     if (!rest[1] && c.method === 'DELETE' && x['built_in']) return envelope(409, 'ROLE_BUILT_IN', 'Built-in role');
-    if (!rest[1] && c.method === 'DELETE' && Array.isArray(x['holders']) && x['holders'].length) return envelope(409, 'ROLE_IN_USE', 'Held', { details: { holders: x['holders'] } });
+    if (!rest[1] && c.method === 'DELETE' && Array.isArray(x['holders']) && x['holders'].length)
+      return envelope(409, 'ROLE_IN_USE', 'Held', { details: { holders: x['holders'] } });
     if (!rest[1] && (c.method === 'PATCH' || c.method === 'PUT')) {
       Object.assign(x, b, { edited_by: me.person.name, set_by: me.person.name, set_at: new Date().toISOString() });
       bump(x);

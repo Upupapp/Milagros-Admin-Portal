@@ -1,84 +1,689 @@
-import {AdvisorySummary} from './advisory-summary';
-import {Component,DestroyRef,computed,effect,inject,signal,untracked,viewChildren} from '@angular/core';
-import {FormsModule,NgModel} from '@angular/forms';
-import {ActivatedRoute,RouterLink} from '@angular/router';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {map} from 'rxjs';
-import {AccessService,can,canOpenSub} from '../../core/access';
-import {ApiError,describeError} from '../../core/api-client';
-import {plainKey} from '../../core/plain-words';
-import {AlertBundle,AlertChecks,AlertCommunity,AlertContent,AlertDelivery,AlertHistory,AlertKey,AlertStage,AlertTask,AlertsApi,CanonicalAlert,deliveryReason,emptyAlertContent,isSmsProvider,skippedNote} from '../../core/alerts-api';
-import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
-import {OfficeAssignmentHint} from './office-access';
-import {ComposeStash} from '../../core/audiences';
-import {PageParts} from '../page-parts';
+import { AdvisorySummary } from './advisory-summary';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { FormsModule, NgModel } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { plainKey } from '../../core/plain-words';
+import {
+  AlertBundle,
+  AlertChecks,
+  AlertCommunity,
+  AlertContent,
+  AlertDelivery,
+  AlertHistory,
+  AlertKey,
+  AlertStage,
+  AlertTask,
+  AlertsApi,
+  CanonicalAlert,
+  deliveryReason,
+  emptyAlertContent,
+  isSmsProvider,
+  skippedNote,
+} from '../../core/alerts-api';
+import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { OfficeAssignmentHint } from './office-access';
+import { ComposeStash } from '../../core/audiences';
+import { PageParts } from '../page-parts';
 import { manilaDateTime } from '../../core/dates';
-@Component({selector:'app-live-alerts',imports:[PageParts,FormsModule,RouterLink,OfficeAssignmentHint,AdvisorySummary],templateUrl:'./alerts-live.html',styleUrls:['../vulnerability.css','../alerts.css','./alerts-live.css']})
-export class LiveAlertsPage{
+@Component({
+  selector: 'app-live-alerts',
+  imports: [PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary],
+  templateUrl: './alerts-live.html',
+  styleUrls: ['../vulnerability.css', '../alerts.css', './alerts-live.css'],
+})
+export class LiveAlertsPage {
   /** QA9-02: server keys in plain words, times in Manila. */
-  readonly w=plainKey;readonly when=manilaDateTime;
+  readonly w = plainKey;
+  readonly when = manilaDateTime;
   /** The server's scope note in staff words (QA9-02); the server keeps its own wording for other clients. */
- readonly api=inject(AlertsApi);private stash=inject(ComposeStash);readonly access=inject(AccessService);private route=inject(ActivatedRoute);readonly view=this.route.snapshot.data['view'] as string;readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));
- readonly currentId=signal('');readonly context=signal<Awaited<ReturnType<AlertsApi['context']>>|null>(null);readonly rows=signal<CanonicalAlert[]>([]);readonly cursor=signal<string|null>(null);readonly filter=signal<AlertStage|''>('');readonly office=signal('');readonly level=signal('');readonly search=signal('');readonly communities=signal<AlertCommunity[]>([]);readonly communityCursor=signal<string|null>(null);readonly bundle=signal<AlertBundle|null>(null);readonly draft=signal(emptyAlertContent());readonly reason=signal('');readonly checks=signal({audience:false,action:false,equivalence:false});readonly reviewSource=signal('');readonly latest=signal<AlertBundle|null>(null);readonly conflict=signal(false);readonly requiresReload=signal(false);readonly busy=signal(false);readonly writing=signal(false);readonly error=signal('');readonly notice=signal('');readonly supportingError=signal('');readonly history=signal<AlertHistory[]>([]);readonly historyCursor=signal<string|null>(null);readonly withheld=signal(false);readonly tasks=signal<AlertTask[]>([]);readonly taskCursor=signal<string|null>(null);readonly deliveries=signal<AlertDelivery[]>([]);readonly deliveryCursor=signal<string|null>(null);readonly selectedDeliveries=signal<string[]>([]);readonly channels=signal<('push'|'sms')[]>([]);readonly replacement=signal('');readonly outreachDraft=signal({community_id:'',source:'',occurred_at:''});readonly followupDraft=signal({community_id:'',owner_person_id:'',finding:'',action:'',due_on:''});readonly ownerName=signal('');readonly completionSource=signal('');readonly now=signal(Date.now());private offset=0;private epoch=0;private listSequence=0;private controller:AbortController|null=null;private keys=new Map<string,{payload:string;uuid:string}>();private models=viewChildren(NgModel);
- readonly actor=computed(()=>JSON.stringify([this.access.signedIn(),this.access.current(),this.access.viewingAs()]));readonly canView=computed(()=>canOpenSub(this.access.current(),'sakuna','advisories-and-alerts')&&can(this.access.current(),'sakuna','Advisories & alerts','View'));readonly filteredRows=computed(()=>this.rows().filter(a=>`${a.content.title} ${a.content.authority}`.toLowerCase().includes(this.search().toLowerCase())));readonly validNow=computed(()=>{const b=this.bundle();return !!b&&this.now()>=Date.parse(b.advisory.content.issued_at)&&this.now()<Date.parse(b.advisory.content.expires_at)&&!['Withdrawn','Superseded'].includes(b.advisory.state);});readonly approvedNow=computed(()=>!!this.bundle()?.approval_current&&!!this.bundle()?.audience.current&&this.validNow());readonly localTime=reliefLocalTime;readonly fromPHT=reliefTimeFromPHT;readonly json=(v:unknown)=>JSON.stringify(v,null,2);readonly stages:AlertStage[]=['Draft','In_review','Approved','Published','Withdrawn','Superseded'];
- constructor(){effect(()=>{this.actor();this.id();untracked(()=>{this.clear();if(this.canView())void this.load();});});const tick=setInterval(()=>this.now.set(Date.now()+this.offset),1000);const fresh=()=>{if(document.visibilityState==='visible')void this.refreshAuthority();};const offline=()=>{this.epoch++;this.controller?.abort();this.controller=new AbortController();this.writing.set(false);this.busy.set(false);this.rows.set([]);this.bundle.set(null);this.latest.set(null);this.history.set([]);this.deliveries.set([]);this.tasks.set([]);this.error.set('Authority unavailable while offline. Reconnect and explicitly load current data; no publication or send is confirmed.');};window.addEventListener('offline',offline);window.addEventListener('online',fresh);document.addEventListener('visibilitychange',fresh);inject(DestroyRef).onDestroy(()=>{clearInterval(tick);this.epoch++;this.controller?.abort();window.removeEventListener('offline',offline);window.removeEventListener('online',fresh);document.removeEventListener('visibilitychange',fresh);});}
- permission(action:string){return this.canView()&&can(this.access.current(),'sakuna','Advisories & alerts',action);}
- /** Staff-facing workflow words for a stored stage; "In_review" reads "In review" (Final-QA L-4). Not resident status labels. */
- readonly deliveryReason=deliveryReason;
- /** BE-17: what the provider sends from this page. */
- providerNote(provider:string){return provider==='sandbox'?'test sending only; nothing reaches a phone':provider==='semaphore'?'text messages go out through Semaphore; push goes out when the advisory is published':provider==='firebase-twilio'?'text messages go out through Firebase and Twilio; push goes out when the advisory is published':'not connected yet';}
- readonly isSmsProvider=isSmsProvider;
- stageLabel(stage:string){return stage==='In_review'?'In review':stage;}
- /** Why a review action is unavailable, or '' when it can run (Final-QA MDR-3). */
- actionReason(kind:'review'|'approve'|'publish'){const action=kind==='review'?'Review advisory':kind==='approve'?'Approve advisory':'Publish',what=kind==='review'?'Recording a review':kind==='approve'?'Approving':'Publishing';
-  if(kind==='publish'&&this.bundle()?.advisory.state==='Published')return 'This advisory is already published.';
-  if(this.access.viewingAs())return what+' uses your own signed-in access; View as cannot do it.';
-  if(!this.permission(action))return `${what} needs the ${action} permission, which your current access does not include. Someone who has it must do this step.`;
-  if(kind==='publish'&&!this.approvedNow())return 'Publishing needs a current approval of this content, a current audience and an advisory that is within its issue and expiry times.';
-  return '';}
- /** Why the external push and SMS form is locked, or '' when it is open (Final-QA L-6). */
- sendLock(){const b=this.bundle();if(!b)return '';
-  if(!this.permission('Send advisory'))return 'Sending needs the Send advisory permission, which your current access does not include.';
-  if(b.advisory.state!=='Published')return 'Publish the advisory in the app first; push and SMS can only follow a published advisory.';
-  if(!this.approvedNow())return 'Sending needs a current approval, a current audience and an advisory that is within its issue and expiry times.';
-  if(this.conflict()||this.requiresReload())return 'The advisory changed. Reload the current advisory first.';
-  if(this.busy()||this.writing())return 'Wait for the current request to finish.';
-  return '';}
- link(view:string,id?:string){return ['/sakuna/advisories-and-alerts',view,...(id?[id]:[])];}
- private clear(){this.epoch++;this.listSequence++;this.controller?.abort();this.controller=new AbortController();this.keys.clear();this.currentId.set('');this.context.set(null);this.rows.set([]);this.cursor.set(null);this.communities.set([]);this.communityCursor.set(null);this.bundle.set(null);this.draft.set(emptyAlertContent());this.reason.set('');this.reviewSource.set('');this.latest.set(null);this.conflict.set(false);this.requiresReload.set(false);this.history.set([]);this.historyCursor.set(null);this.withheld.set(false);this.tasks.set([]);this.taskCursor.set(null);this.deliveries.set([]);this.deliveryCursor.set(null);this.selectedDeliveries.set([]);this.channels.set([]);this.replacement.set('');this.outreachDraft.set({community_id:'',source:'',occurred_at:''});this.followupDraft.set({community_id:'',owner_person_id:'',finding:'',action:'',due_on:''});this.ownerName.set('');this.completionSource.set('');this.error.set('');this.notice.set('');this.supportingError.set('');this.writing.set(false);this.busy.set(false);this.resetChecks();}
- private resetChecks(){this.checks.set({audience:false,action:false,equivalence:false});for(const m of this.models())if(String(m.name).startsWith('review-check-'))m.control.setValue(false);}
- private clock(iso:string){this.offset=Date.parse(iso)-Date.now();this.now.set(Date.now()+this.offset);}
- private handle(e:unknown){if(e instanceof ApiError&&[401,403,404].includes(e.status)){this.clear();}this.error.set(describeError(e));}
- private uuid(action:string,payload:unknown){const text=JSON.stringify(payload),old=this.keys.get(action);if(old?.payload===text)return old.uuid;const uuid=crypto.randomUUID();this.keys.set(action,{payload:text,uuid});return uuid;}
- private allowed(action:string){if(!this.access.signedIn()||this.access.signedIn()?.id!==this.access.current().id||this.access.viewingAs()||!this.permission(action)||this.busy()||this.writing()||this.conflict()||this.requiresReload()){this.error.set('Required permission or current revision is unavailable. Input retained; compare or reload before another command.');return false;}return true;}
- private apply(b:AlertBundle){this.currentId.set(b.advisory.id);this.bundle.set(structuredClone(b));this.clock(b.server_time);this.draft.set(structuredClone(b.advisory.content));this.latest.set(null);this.conflict.set(false);this.resetChecks();this.selectedDeliveries.set([]);this.ownerName.set('');}
- async load(){const epoch=this.epoch;this.busy.set(true);try{const ctx=await this.api.context(this.controller?.signal);if(epoch!==this.epoch)return;this.context.set(ctx);this.clock(ctx.server_time);this.draft.update(d=>({...d,office_id:ctx.offices[0]?.id||''}));await this.loadCommunities();if(epoch!==this.epoch)return;if(this.id()){const b=await this.api.get(this.id()!,this.controller?.signal);if(epoch!==this.epoch)return;this.apply(b);await this.supporting();}else if(this.view==='registry')await this.loadList();if(this.view==='compose'){const kept=this.stash.take<AlertContent>('api:'+(this.id()??''));if(kept){this.draft.set(kept.draft);this.reason.set(kept.reason);}}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async loadCommunities(more=false){const epoch=this.epoch;try{const r=await this.api.communities(more?this.communityCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch){this.communities.set(more?[...this.communities(),...r.items]:r.items);this.communityCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}}
- async loadList(more=false){const epoch=this.epoch,sequence=++this.listSequence;this.busy.set(true);try{const r=await this.api.list({state:this.filter()||undefined,office_id:this.office()||undefined,level:this.level()||undefined,cursor:more?this.cursor()??undefined:undefined},this.controller?.signal);if(epoch===this.epoch&&sequence===this.listSequence){this.rows.set(more?[...this.rows(),...r.items]:r.items);this.cursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch&&sequence===this.listSequence)this.busy.set(false);}}
- setField<K extends keyof AlertContent>(key:K,value:AlertContent[K]){this.draft.update(d=>({...d,[key]:value}));this.resetChecks();}
- setTime(key:'issued_at'|'expires_at',value:string){this.setField(key,reliefTimeFromPHT(value));}
- chooseCommunity(id:string,value:boolean){const d=this.draft();this.setField('community_ids',value?[...new Set([...d.community_ids,id])]:d.community_ids.filter(x=>x!==id));}
- setAudience(value:AlertContent['audience']){this.setField('audience',value);this.setField('community_ids',[]);}
- async save(){if(!this.allowed('Edit advisory'))return;const b=this.bundle(),payload={content:structuredClone(this.draft()),...(b?{expected_version:b.advisory.version,reason:this.reason()}:{})};await this.run('save','Edit advisory',payload,(key,guard)=>b?this.api.edit(b.advisory.id,{...key,content:payload.content,reason:payload.reason!},guard):this.api.create({client_uuid:key.client_uuid,content:payload.content},guard),true);}
- async run(kind:string,action:string,payload:object,task:(key:AlertKey,guard:()=>boolean)=>Promise<AlertBundle>,creating=false){if(!this.allowed(action))return;const b=this.bundle();if(!b&&!creating)return;const epoch=this.epoch,key={expected_version:b?.advisory.version??0,client_uuid:this.uuid(kind,{expected_version:b?.advisory.version??0,...payload})};const actor=this.actor(),reviewed=JSON.stringify([b,this.draft(),this.reason(),this.checks(),this.reviewSource(),this.followupDraft(),this.outreachDraft(),this.replacement()]);const guard=()=>epoch===this.epoch&&actor===this.actor()&&!!this.access.signedIn()&&this.access.signedIn()?.id===this.access.current().id&&!this.access.viewingAs()&&this.permission(action)&&(kind!=='publish'||this.approvedNow())&&!this.conflict()&&!this.requiresReload()&&reviewed===JSON.stringify([this.bundle(),this.draft(),this.reason(),this.checks(),this.reviewSource(),this.followupDraft(),this.outreachDraft(),this.replacement()]);this.writing.set(true);this.error.set('');try{const r=await task(key,guard);if(epoch!==this.epoch||actor!==this.actor())return;this.apply(r);this.requiresReload.set(true);this.notice.set('Saved. Reload before another action; this may show an earlier saved copy.');}catch(e){if(epoch===this.epoch){this.handle(e);if(e instanceof ApiError&&e.status===409)this.conflict.set(true);}}finally{if(epoch===this.epoch)this.writing.set(false);}}
- review(approve=false){const b=this.bundle();if(!b)return;if(!Object.values(this.checks()).every(Boolean)){this.error.set('Explicitly confirm current audience, protective action and channel equivalence.');return;}const payload={checks:structuredClone(this.checks()) as AlertChecks,source:this.reviewSource()};void this.run(approve?'approve':'review',approve?'Approve advisory':'Review advisory',payload,(key,guard)=>approve?this.api.approve(b.advisory.id,{...key,...payload},guard):this.api.review(b.advisory.id,{...key,...payload},guard));}
- decide(action:'publish'|'withdraw'){const b=this.bundle();if(!b)return;if(action==='publish'&&!this.approvedNow()){this.error.set('Fresh applicable approval, audience and validity are required.');return;}const payload={reason:this.reason()};void this.run(action,'Publish',payload,(key,guard)=>this.api.decision(b.advisory.id,action,{...key,...payload},guard));}
- supersede(){const b=this.bundle();if(b){const payload={reason:this.reason(),replacement_id:this.replacement()};void this.run('supersede','Publish',payload,(key,guard)=>this.api.supersede(b.advisory.id,{...key,...payload},guard));}}
- outreach(){const b=this.bundle();if(b){const payload=structuredClone(this.outreachDraft());void this.run('outreach','Record outreach',payload,(key,guard)=>this.api.outreach(b.advisory.id,{...key,...payload},guard));}}
- followup(){const b=this.bundle();if(b){const payload=structuredClone(this.followupDraft());void this.run('followup','Manage advisory followup',payload,(key,guard)=>this.api.followup(b.advisory.id,{...key,...payload},guard));}}
- async resolveOwner(){const d=this.followupDraft(),epoch=this.epoch;this.ownerName.set('');try{const r=await this.api.owner(d.owner_person_id,d.community_id,this.controller?.signal);if(epoch===this.epoch&&JSON.stringify(d)===JSON.stringify(this.followupDraft()))this.ownerName.set(r.display_name);}catch(e){if(epoch===this.epoch)this.handle(e);}}
- async complete(t:AlertTask){const b=this.bundle();if(!b||!this.allowed('Manage advisory followup'))return;const epoch=this.epoch,payload={expected_version:t.version,advisory_expected_version:b.advisory.version,source:this.completionSource()};this.writing.set(true);try{await this.api.complete(t.id,{...payload,client_uuid:this.uuid('complete:'+t.id,payload)});if(epoch!==this.epoch)return;this.requiresReload.set(true);this.notice.set('Task completion recorded. Reload current advisory/tasks; provider outcome is unchanged.');}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.writing.set(false);}}
- async send(retry=false){const b=this.bundle();if(!b||!this.allowed('Send advisory'))return;if(!this.approvedNow()||b.advisory.state!=='Published'){this.error.set('Current published authority is required before send/retry.');return;}const payload={expected_version:b.advisory.version,channels:[...this.channels()],...(retry?{delivery_ids:[...this.selectedDeliveries()]}:{})},epoch=this.epoch;this.writing.set(true);try{const r=await this.api.send(b.advisory.id,{...payload,client_uuid:this.uuid(retry?'retry':'send',payload)},retry);if(epoch!==this.epoch)return;this.requiresReload.set(true);this.notice.set(['Sending was requested for '+r.deliveries.length+'.',skippedNote(r.skipped),'Reload to see each attempt.'].filter(Boolean).join(' '));}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.writing.set(false);}}
- async reload(compare=false){const id=this.currentId()||this.bundle()?.advisory.id||this.id(),epoch=this.epoch;if(!id||this.busy()||this.writing())return;this.busy.set(true);try{const b=await this.api.get(id,this.controller?.signal);if(epoch!==this.epoch)return;if(compare)this.latest.set(b);else{this.apply(b);this.requiresReload.set(false);this.keys.clear();this.error.set('');await this.supporting();}}catch(e){if(epoch===this.epoch)this.handle(e);}finally{if(epoch===this.epoch)this.busy.set(false);}}
- async refreshAuthority(){const id=this.currentId()||this.bundle()?.advisory.id||this.id(),epoch=this.epoch;if(!id||this.busy()||this.writing()||!this.canView())return;try{const b=await this.api.get(id,this.controller?.signal);if(epoch!==this.epoch)return;if(this.bundle()?.advisory.version!==b.advisory.version||this.bundle()?.audience.fingerprint!==b.audience.fingerprint){this.latest.set(b);this.conflict.set(true);this.bundle.set(null);this.history.set([]);this.tasks.set([]);this.deliveries.set([]);this.notice.set('Authority changed. Compare the latest with your draft and accept it before you act.');}else{this.bundle.set(b);this.clock(b.server_time);}}catch(e){if(epoch===this.epoch){this.bundle.set(null);this.history.set([]);this.tasks.set([]);this.deliveries.set([]);this.handle(e);}}}
- async adopt(){const b=this.latest();if(!b)return;this.apply(b);this.requiresReload.set(false);this.keys.clear();this.error.set('');this.notice.set('Latest advisory loaded; your draft was replaced.');await this.supporting();}
- async supporting(){this.supportingError.set('');await Promise.all([this.loadHistory(),this.loadTasks(),...(this.permission('Send advisory')?[this.loadDeliveries()]:[])]);}
- async loadHistory(more=false){const b=this.bundle(),epoch=this.epoch;if(!b)return;try{const r=await this.api.history(b.advisory.id,more?this.historyCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&this.bundle()?.advisory.version===b.advisory.version){this.history.set(more?[...this.history(),...r.items]:r.items);this.historyCursor.set(r.next_cursor);this.withheld.set(r.withheld_scopes);}}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403,404].includes(e.status))this.handle(e);else this.supportingError.set(describeError(e));}}}
- async loadTasks(more=false){const b=this.bundle(),epoch=this.epoch;if(!b)return;try{const r=await this.api.tasks(b.advisory.id,more?this.taskCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&this.bundle()?.advisory.version===b.advisory.version){this.tasks.set(more?[...this.tasks(),...r.items]:r.items);this.taskCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403,404].includes(e.status))this.handle(e);else this.supportingError.set(describeError(e));}}}
- async loadDeliveries(more=false){const b=this.bundle(),epoch=this.epoch;if(!b||!this.permission('Send advisory'))return;try{const r=await this.api.deliveries(b.advisory.id,more?this.deliveryCursor()??undefined:undefined,this.controller?.signal);if(epoch===this.epoch&&this.bundle()?.advisory.version===b.advisory.version){this.deliveries.set(more?[...this.deliveries(),...r.items]:r.items);this.deliveryCursor.set(r.next_cursor);}}catch(e){if(epoch===this.epoch){if(e instanceof ApiError&&[401,403,404].includes(e.status))this.handle(e);else this.supportingError.set(describeError(e));}}}
- chooseChannel(channel:'push'|'sms',value:boolean){this.channels.update(rows=>value?[...new Set([...rows,channel])]:rows.filter(c=>c!==channel));}
- chooseDelivery(id:string,value:boolean){this.selectedDeliveries.update(rows=>value?[...new Set([...rows,id])]:rows.filter(c=>c!==id));}
- /** FE-24: "Manage audiences" keeps this draft for the way back; the audiences are read again on return. */
- keepDraft(){this.stash.keep('api:'+(this.id()??''),this.draft(),this.reason());}
- communityName(id:string){return this.communities().find(c=>c.id===id)?.name??'Community '+id+' (load more to see the name)';}
+  readonly api = inject(AlertsApi);
+  private stash = inject(ComposeStash);
+  readonly access = inject(AccessService);
+  private route = inject(ActivatedRoute);
+  readonly view = this.route.snapshot.data['view'] as string;
+  readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
+  readonly currentId = signal('');
+  readonly context = signal<Awaited<ReturnType<AlertsApi['context']>> | null>(null);
+  readonly rows = signal<CanonicalAlert[]>([]);
+  readonly cursor = signal<string | null>(null);
+  readonly filter = signal<AlertStage | ''>('');
+  readonly office = signal('');
+  readonly level = signal('');
+  readonly search = signal('');
+  readonly communities = signal<AlertCommunity[]>([]);
+  readonly communityCursor = signal<string | null>(null);
+  readonly bundle = signal<AlertBundle | null>(null);
+  readonly draft = signal(emptyAlertContent());
+  readonly reason = signal('');
+  readonly checks = signal({ audience: false, action: false, equivalence: false });
+  readonly reviewSource = signal('');
+  readonly latest = signal<AlertBundle | null>(null);
+  readonly conflict = signal(false);
+  readonly requiresReload = signal(false);
+  readonly busy = signal(false);
+  readonly writing = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly supportingError = signal('');
+  readonly history = signal<AlertHistory[]>([]);
+  readonly historyCursor = signal<string | null>(null);
+  readonly withheld = signal(false);
+  readonly tasks = signal<AlertTask[]>([]);
+  readonly taskCursor = signal<string | null>(null);
+  readonly deliveries = signal<AlertDelivery[]>([]);
+  readonly deliveryCursor = signal<string | null>(null);
+  readonly selectedDeliveries = signal<string[]>([]);
+  readonly channels = signal<('push' | 'sms')[]>([]);
+  readonly replacement = signal('');
+  readonly outreachDraft = signal({ community_id: '', source: '', occurred_at: '' });
+  readonly followupDraft = signal({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
+  readonly ownerName = signal('');
+  readonly completionSource = signal('');
+  readonly now = signal(Date.now());
+  private offset = 0;
+  private epoch = 0;
+  private listSequence = 0;
+  private controller: AbortController | null = null;
+  private keys = new Map<string, { payload: string; uuid: string }>();
+  private models = viewChildren(NgModel);
+  readonly actor = computed(() => JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs()]));
+  readonly canView = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') &&
+      can(this.access.current(), 'sakuna', 'Advisories & alerts', 'View'),
+  );
+  readonly filteredRows = computed(() =>
+    this.rows().filter((a) => `${a.content.title} ${a.content.authority}`.toLowerCase().includes(this.search().toLowerCase())),
+  );
+  readonly validNow = computed(() => {
+    const b = this.bundle();
+    return (
+      !!b &&
+      this.now() >= Date.parse(b.advisory.content.issued_at) &&
+      this.now() < Date.parse(b.advisory.content.expires_at) &&
+      !['Withdrawn', 'Superseded'].includes(b.advisory.state)
+    );
+  });
+  readonly approvedNow = computed(() => !!this.bundle()?.approval_current && !!this.bundle()?.audience.current && this.validNow());
+  readonly localTime = reliefLocalTime;
+  readonly fromPHT = reliefTimeFromPHT;
+  readonly json = (v: unknown) => JSON.stringify(v, null, 2);
+  readonly stages: AlertStage[] = ['Draft', 'In_review', 'Approved', 'Published', 'Withdrawn', 'Superseded'];
+  constructor() {
+    effect(() => {
+      this.actor();
+      this.id();
+      untracked(() => {
+        this.clear();
+        if (this.canView()) void this.load();
+      });
+    });
+    const tick = setInterval(() => this.now.set(Date.now() + this.offset), 1000);
+    const fresh = () => {
+      if (document.visibilityState === 'visible') void this.refreshAuthority();
+    };
+    const offline = () => {
+      this.epoch++;
+      this.controller?.abort();
+      this.controller = new AbortController();
+      this.writing.set(false);
+      this.busy.set(false);
+      this.rows.set([]);
+      this.bundle.set(null);
+      this.latest.set(null);
+      this.history.set([]);
+      this.deliveries.set([]);
+      this.tasks.set([]);
+      this.error.set(
+        'Authority unavailable while offline. Reconnect and explicitly load current data; no publication or send is confirmed.',
+      );
+    };
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', fresh);
+    document.addEventListener('visibilitychange', fresh);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(tick);
+      this.epoch++;
+      this.controller?.abort();
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', fresh);
+      document.removeEventListener('visibilitychange', fresh);
+    });
+  }
+  permission(action: string) {
+    return this.canView() && can(this.access.current(), 'sakuna', 'Advisories & alerts', action);
+  }
+  /** Staff-facing workflow words for a stored stage; "In_review" reads "In review" (Final-QA L-4). Not resident status labels. */
+  readonly deliveryReason = deliveryReason;
+  /** BE-17: what the provider sends from this page. */
+  providerNote(provider: string) {
+    return provider === 'sandbox'
+      ? 'test sending only; nothing reaches a phone'
+      : provider === 'semaphore'
+        ? 'text messages go out through Semaphore; push goes out when the advisory is published'
+        : provider === 'firebase-twilio'
+          ? 'text messages go out through Firebase and Twilio; push goes out when the advisory is published'
+          : 'not connected yet';
+  }
+  readonly isSmsProvider = isSmsProvider;
+  stageLabel(stage: string) {
+    return stage === 'In_review' ? 'In review' : stage;
+  }
+  /** Why a review action is unavailable, or '' when it can run (Final-QA MDR-3). */
+  actionReason(kind: 'review' | 'approve' | 'publish') {
+    const action = kind === 'review' ? 'Review advisory' : kind === 'approve' ? 'Approve advisory' : 'Publish',
+      what = kind === 'review' ? 'Recording a review' : kind === 'approve' ? 'Approving' : 'Publishing';
+    if (kind === 'publish' && this.bundle()?.advisory.state === 'Published') return 'This advisory is already published.';
+    if (this.access.viewingAs()) return what + ' uses your own signed-in access; View as cannot do it.';
+    if (!this.permission(action))
+      return `${what} needs the ${action} permission, which your current access does not include. Someone who has it must do this step.`;
+    if (kind === 'publish' && !this.approvedNow())
+      return 'Publishing needs a current approval of this content, a current audience and an advisory that is within its issue and expiry times.';
+    return '';
+  }
+  /** Why the external push and SMS form is locked, or '' when it is open (Final-QA L-6). */
+  sendLock() {
+    const b = this.bundle();
+    if (!b) return '';
+    if (!this.permission('Send advisory')) return 'Sending needs the Send advisory permission, which your current access does not include.';
+    if (b.advisory.state !== 'Published')
+      return 'Publish the advisory in the app first; push and SMS can only follow a published advisory.';
+    if (!this.approvedNow())
+      return 'Sending needs a current approval, a current audience and an advisory that is within its issue and expiry times.';
+    if (this.conflict() || this.requiresReload()) return 'The advisory changed. Reload the current advisory first.';
+    if (this.busy() || this.writing()) return 'Wait for the current request to finish.';
+    return '';
+  }
+  link(view: string, id?: string) {
+    return ['/sakuna/advisories-and-alerts', view, ...(id ? [id] : [])];
+  }
+  private clear() {
+    this.epoch++;
+    this.listSequence++;
+    this.controller?.abort();
+    this.controller = new AbortController();
+    this.keys.clear();
+    this.currentId.set('');
+    this.context.set(null);
+    this.rows.set([]);
+    this.cursor.set(null);
+    this.communities.set([]);
+    this.communityCursor.set(null);
+    this.bundle.set(null);
+    this.draft.set(emptyAlertContent());
+    this.reason.set('');
+    this.reviewSource.set('');
+    this.latest.set(null);
+    this.conflict.set(false);
+    this.requiresReload.set(false);
+    this.history.set([]);
+    this.historyCursor.set(null);
+    this.withheld.set(false);
+    this.tasks.set([]);
+    this.taskCursor.set(null);
+    this.deliveries.set([]);
+    this.deliveryCursor.set(null);
+    this.selectedDeliveries.set([]);
+    this.channels.set([]);
+    this.replacement.set('');
+    this.outreachDraft.set({ community_id: '', source: '', occurred_at: '' });
+    this.followupDraft.set({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
+    this.ownerName.set('');
+    this.completionSource.set('');
+    this.error.set('');
+    this.notice.set('');
+    this.supportingError.set('');
+    this.writing.set(false);
+    this.busy.set(false);
+    this.resetChecks();
+  }
+  private resetChecks() {
+    this.checks.set({ audience: false, action: false, equivalence: false });
+    for (const m of this.models()) if (String(m.name).startsWith('review-check-')) m.control.setValue(false);
+  }
+  private clock(iso: string) {
+    this.offset = Date.parse(iso) - Date.now();
+    this.now.set(Date.now() + this.offset);
+  }
+  private handle(e: unknown) {
+    if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+      this.clear();
+    }
+    this.error.set(describeError(e));
+  }
+  private uuid(action: string, payload: unknown) {
+    const text = JSON.stringify(payload),
+      old = this.keys.get(action);
+    if (old?.payload === text) return old.uuid;
+    const uuid = crypto.randomUUID();
+    this.keys.set(action, { payload: text, uuid });
+    return uuid;
+  }
+  private allowed(action: string) {
+    if (
+      !this.access.signedIn() ||
+      this.access.signedIn()?.id !== this.access.current().id ||
+      this.access.viewingAs() ||
+      !this.permission(action) ||
+      this.busy() ||
+      this.writing() ||
+      this.conflict() ||
+      this.requiresReload()
+    ) {
+      this.error.set('Required permission or current revision is unavailable. Input retained; compare or reload before another command.');
+      return false;
+    }
+    return true;
+  }
+  private apply(b: AlertBundle) {
+    this.currentId.set(b.advisory.id);
+    this.bundle.set(structuredClone(b));
+    this.clock(b.server_time);
+    this.draft.set(structuredClone(b.advisory.content));
+    this.latest.set(null);
+    this.conflict.set(false);
+    this.resetChecks();
+    this.selectedDeliveries.set([]);
+    this.ownerName.set('');
+  }
+  async load() {
+    const epoch = this.epoch;
+    this.busy.set(true);
+    try {
+      const ctx = await this.api.context(this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      this.context.set(ctx);
+      this.clock(ctx.server_time);
+      this.draft.update((d) => ({ ...d, office_id: ctx.offices[0]?.id || '' }));
+      await this.loadCommunities();
+      if (epoch !== this.epoch) return;
+      if (this.id()) {
+        const b = await this.api.get(this.id()!, this.controller?.signal);
+        if (epoch !== this.epoch) return;
+        this.apply(b);
+        await this.supporting();
+      } else if (this.view === 'registry') await this.loadList();
+      if (this.view === 'compose') {
+        const kept = this.stash.take<AlertContent>('api:' + (this.id() ?? ''));
+        if (kept) {
+          this.draft.set(kept.draft);
+          this.reason.set(kept.reason);
+        }
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async loadCommunities(more = false) {
+    const epoch = this.epoch;
+    try {
+      const r = await this.api.communities(more ? (this.communityCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch) {
+        this.communities.set(more ? [...this.communities(), ...r.items] : r.items);
+        this.communityCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    }
+  }
+  async loadList(more = false) {
+    const epoch = this.epoch,
+      sequence = ++this.listSequence;
+    this.busy.set(true);
+    try {
+      const r = await this.api.list(
+        {
+          state: this.filter() || undefined,
+          office_id: this.office() || undefined,
+          level: this.level() || undefined,
+          cursor: more ? (this.cursor() ?? undefined) : undefined,
+        },
+        this.controller?.signal,
+      );
+      if (epoch === this.epoch && sequence === this.listSequence) {
+        this.rows.set(more ? [...this.rows(), ...r.items] : r.items);
+        this.cursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch && sequence === this.listSequence) this.busy.set(false);
+    }
+  }
+  setField<K extends keyof AlertContent>(key: K, value: AlertContent[K]) {
+    this.draft.update((d) => ({ ...d, [key]: value }));
+    this.resetChecks();
+  }
+  setTime(key: 'issued_at' | 'expires_at', value: string) {
+    this.setField(key, reliefTimeFromPHT(value));
+  }
+  chooseCommunity(id: string, value: boolean) {
+    const d = this.draft();
+    this.setField('community_ids', value ? [...new Set([...d.community_ids, id])] : d.community_ids.filter((x) => x !== id));
+  }
+  setAudience(value: AlertContent['audience']) {
+    this.setField('audience', value);
+    this.setField('community_ids', []);
+  }
+  async save() {
+    if (!this.allowed('Edit advisory')) return;
+    const b = this.bundle(),
+      payload = { content: structuredClone(this.draft()), ...(b ? { expected_version: b.advisory.version, reason: this.reason() } : {}) };
+    await this.run(
+      'save',
+      'Edit advisory',
+      payload,
+      (key, guard) =>
+        b
+          ? this.api.edit(b.advisory.id, { ...key, content: payload.content, reason: payload.reason! }, guard)
+          : this.api.create({ client_uuid: key.client_uuid, content: payload.content }, guard),
+      true,
+    );
+  }
+  async run(
+    kind: string,
+    action: string,
+    payload: object,
+    task: (key: AlertKey, guard: () => boolean) => Promise<AlertBundle>,
+    creating = false,
+  ) {
+    if (!this.allowed(action)) return;
+    const b = this.bundle();
+    if (!b && !creating) return;
+    const epoch = this.epoch,
+      key = {
+        expected_version: b?.advisory.version ?? 0,
+        client_uuid: this.uuid(kind, { expected_version: b?.advisory.version ?? 0, ...payload }),
+      };
+    const actor = this.actor(),
+      reviewed = JSON.stringify([
+        b,
+        this.draft(),
+        this.reason(),
+        this.checks(),
+        this.reviewSource(),
+        this.followupDraft(),
+        this.outreachDraft(),
+        this.replacement(),
+      ]);
+    const guard = () =>
+      epoch === this.epoch &&
+      actor === this.actor() &&
+      !!this.access.signedIn() &&
+      this.access.signedIn()?.id === this.access.current().id &&
+      !this.access.viewingAs() &&
+      this.permission(action) &&
+      (kind !== 'publish' || this.approvedNow()) &&
+      !this.conflict() &&
+      !this.requiresReload() &&
+      reviewed ===
+        JSON.stringify([
+          this.bundle(),
+          this.draft(),
+          this.reason(),
+          this.checks(),
+          this.reviewSource(),
+          this.followupDraft(),
+          this.outreachDraft(),
+          this.replacement(),
+        ]);
+    this.writing.set(true);
+    this.error.set('');
+    try {
+      const r = await task(key, guard);
+      if (epoch !== this.epoch || actor !== this.actor()) return;
+      this.apply(r);
+      this.requiresReload.set(true);
+      this.notice.set('Saved. Reload before another action; this may show an earlier saved copy.');
+    } catch (e) {
+      if (epoch === this.epoch) {
+        this.handle(e);
+        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+      }
+    } finally {
+      if (epoch === this.epoch) this.writing.set(false);
+    }
+  }
+  review(approve = false) {
+    const b = this.bundle();
+    if (!b) return;
+    if (!Object.values(this.checks()).every(Boolean)) {
+      this.error.set('Explicitly confirm current audience, protective action and channel equivalence.');
+      return;
+    }
+    const payload = { checks: structuredClone(this.checks()) as AlertChecks, source: this.reviewSource() };
+    void this.run(approve ? 'approve' : 'review', approve ? 'Approve advisory' : 'Review advisory', payload, (key, guard) =>
+      approve
+        ? this.api.approve(b.advisory.id, { ...key, ...payload }, guard)
+        : this.api.review(b.advisory.id, { ...key, ...payload }, guard),
+    );
+  }
+  decide(action: 'publish' | 'withdraw') {
+    const b = this.bundle();
+    if (!b) return;
+    if (action === 'publish' && !this.approvedNow()) {
+      this.error.set('Fresh applicable approval, audience and validity are required.');
+      return;
+    }
+    const payload = { reason: this.reason() };
+    void this.run(action, 'Publish', payload, (key, guard) => this.api.decision(b.advisory.id, action, { ...key, ...payload }, guard));
+  }
+  supersede() {
+    const b = this.bundle();
+    if (b) {
+      const payload = { reason: this.reason(), replacement_id: this.replacement() };
+      void this.run('supersede', 'Publish', payload, (key, guard) => this.api.supersede(b.advisory.id, { ...key, ...payload }, guard));
+    }
+  }
+  outreach() {
+    const b = this.bundle();
+    if (b) {
+      const payload = structuredClone(this.outreachDraft());
+      void this.run('outreach', 'Record outreach', payload, (key, guard) =>
+        this.api.outreach(b.advisory.id, { ...key, ...payload }, guard),
+      );
+    }
+  }
+  followup() {
+    const b = this.bundle();
+    if (b) {
+      const payload = structuredClone(this.followupDraft());
+      void this.run('followup', 'Manage advisory followup', payload, (key, guard) =>
+        this.api.followup(b.advisory.id, { ...key, ...payload }, guard),
+      );
+    }
+  }
+  async resolveOwner() {
+    const d = this.followupDraft(),
+      epoch = this.epoch;
+    this.ownerName.set('');
+    try {
+      const r = await this.api.owner(d.owner_person_id, d.community_id, this.controller?.signal);
+      if (epoch === this.epoch && JSON.stringify(d) === JSON.stringify(this.followupDraft())) this.ownerName.set(r.display_name);
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    }
+  }
+  async complete(t: AlertTask) {
+    const b = this.bundle();
+    if (!b || !this.allowed('Manage advisory followup')) return;
+    const epoch = this.epoch,
+      payload = { expected_version: t.version, advisory_expected_version: b.advisory.version, source: this.completionSource() };
+    this.writing.set(true);
+    try {
+      await this.api.complete(t.id, { ...payload, client_uuid: this.uuid('complete:' + t.id, payload) });
+      if (epoch !== this.epoch) return;
+      this.requiresReload.set(true);
+      this.notice.set('Task completion recorded. Reload current advisory/tasks; provider outcome is unchanged.');
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.writing.set(false);
+    }
+  }
+  async send(retry = false) {
+    const b = this.bundle();
+    if (!b || !this.allowed('Send advisory')) return;
+    if (!this.approvedNow() || b.advisory.state !== 'Published') {
+      this.error.set('Current published authority is required before send/retry.');
+      return;
+    }
+    const payload = {
+        expected_version: b.advisory.version,
+        channels: [...this.channels()],
+        ...(retry ? { delivery_ids: [...this.selectedDeliveries()] } : {}),
+      },
+      epoch = this.epoch;
+    this.writing.set(true);
+    try {
+      const r = await this.api.send(b.advisory.id, { ...payload, client_uuid: this.uuid(retry ? 'retry' : 'send', payload) }, retry);
+      if (epoch !== this.epoch) return;
+      this.requiresReload.set(true);
+      this.notice.set(
+        ['Sending was requested for ' + r.deliveries.length + '.', skippedNote(r.skipped), 'Reload to see each attempt.']
+          .filter(Boolean)
+          .join(' '),
+      );
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.writing.set(false);
+    }
+  }
+  async reload(compare = false) {
+    const id = this.currentId() || this.bundle()?.advisory.id || this.id(),
+      epoch = this.epoch;
+    if (!id || this.busy() || this.writing()) return;
+    this.busy.set(true);
+    try {
+      const b = await this.api.get(id, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      if (compare) this.latest.set(b);
+      else {
+        this.apply(b);
+        this.requiresReload.set(false);
+        this.keys.clear();
+        this.error.set('');
+        await this.supporting();
+      }
+    } catch (e) {
+      if (epoch === this.epoch) this.handle(e);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  async refreshAuthority() {
+    const id = this.currentId() || this.bundle()?.advisory.id || this.id(),
+      epoch = this.epoch;
+    if (!id || this.busy() || this.writing() || !this.canView()) return;
+    try {
+      const b = await this.api.get(id, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      if (this.bundle()?.advisory.version !== b.advisory.version || this.bundle()?.audience.fingerprint !== b.audience.fingerprint) {
+        this.latest.set(b);
+        this.conflict.set(true);
+        this.bundle.set(null);
+        this.history.set([]);
+        this.tasks.set([]);
+        this.deliveries.set([]);
+        this.notice.set('Authority changed. Compare the latest with your draft and accept it before you act.');
+      } else {
+        this.bundle.set(b);
+        this.clock(b.server_time);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        this.bundle.set(null);
+        this.history.set([]);
+        this.tasks.set([]);
+        this.deliveries.set([]);
+        this.handle(e);
+      }
+    }
+  }
+  async adopt() {
+    const b = this.latest();
+    if (!b) return;
+    this.apply(b);
+    this.requiresReload.set(false);
+    this.keys.clear();
+    this.error.set('');
+    this.notice.set('Latest advisory loaded; your draft was replaced.');
+    await this.supporting();
+  }
+  async supporting() {
+    this.supportingError.set('');
+    await Promise.all([this.loadHistory(), this.loadTasks(), ...(this.permission('Send advisory') ? [this.loadDeliveries()] : [])]);
+  }
+  async loadHistory(more = false) {
+    const b = this.bundle(),
+      epoch = this.epoch;
+    if (!b) return;
+    try {
+      const r = await this.api.history(b.advisory.id, more ? (this.historyCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) {
+        this.history.set(more ? [...this.history(), ...r.items] : r.items);
+        this.historyCursor.set(r.next_cursor);
+        this.withheld.set(r.withheld_scopes);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
+        else this.supportingError.set(describeError(e));
+      }
+    }
+  }
+  async loadTasks(more = false) {
+    const b = this.bundle(),
+      epoch = this.epoch;
+    if (!b) return;
+    try {
+      const r = await this.api.tasks(b.advisory.id, more ? (this.taskCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) {
+        this.tasks.set(more ? [...this.tasks(), ...r.items] : r.items);
+        this.taskCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
+        else this.supportingError.set(describeError(e));
+      }
+    }
+  }
+  async loadDeliveries(more = false) {
+    const b = this.bundle(),
+      epoch = this.epoch;
+    if (!b || !this.permission('Send advisory')) return;
+    try {
+      const r = await this.api.deliveries(b.advisory.id, more ? (this.deliveryCursor() ?? undefined) : undefined, this.controller?.signal);
+      if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) {
+        this.deliveries.set(more ? [...this.deliveries(), ...r.items] : r.items);
+        this.deliveryCursor.set(r.next_cursor);
+      }
+    } catch (e) {
+      if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
+        else this.supportingError.set(describeError(e));
+      }
+    }
+  }
+  chooseChannel(channel: 'push' | 'sms', value: boolean) {
+    this.channels.update((rows) => (value ? [...new Set([...rows, channel])] : rows.filter((c) => c !== channel)));
+  }
+  chooseDelivery(id: string, value: boolean) {
+    this.selectedDeliveries.update((rows) => (value ? [...new Set([...rows, id])] : rows.filter((c) => c !== id)));
+  }
+  /** FE-24: "Manage audiences" keeps this draft for the way back; the audiences are read again on return. */
+  keepDraft() {
+    this.stash.keep('api:' + (this.id() ?? ''), this.draft(), this.reason());
+  }
+  communityName(id: string) {
+    return this.communities().find((c) => c.id === id)?.name ?? 'Community ' + id + ' (load more to see the name)';
+  }
 }

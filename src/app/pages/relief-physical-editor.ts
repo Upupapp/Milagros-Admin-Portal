@@ -1,74 +1,384 @@
-import {Component,computed,effect,input,output,signal,untracked} from '@angular/core';
-import {DatePipe} from '@angular/common';
-import {FormsModule} from '@angular/forms';
-import {ReliefStockSelector} from './relief-stock-selector';
-import type {StockSelectionIntent} from './relief-stock-selector';
-import {stockChoiceReservable} from '../core/relief-stock-selection';
-import type {PhysicalStockSelectionView} from '../core/relief-stock-selection';
-import {exactDecimalValid} from '../core/relief-stock-api';
-import {reliefTimeFromPHT} from '../core/relief-time';
-import {sameOperationValue} from '../core/relief-operation-checks';
-import {distributionPhaseLabel} from '../core/relief-distribution-view';
-import type {PhysicalFields} from '../core/relief-physical-api';
+import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ReliefStockSelector } from './relief-stock-selector';
+import type { StockSelectionIntent } from './relief-stock-selector';
+import { stockChoiceReservable } from '../core/relief-stock-selection';
+import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
+import { exactDecimalValid } from '../core/relief-stock-api';
+import { reliefTimeFromPHT } from '../core/relief-time';
+import { sameOperationValue } from '../core/relief-operation-checks';
+import { distributionPhaseLabel } from '../core/relief-distribution-view';
+import type { PhysicalFields } from '../core/relief-physical-api';
 import type * as T from '../core/relief-physical-extension';
-import {physicalBasis,physicalBasisChanges,physicalStockBasis} from '../core/relief-physical-model';
+import { physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
 
-type CommandIntent={[K in T.B2Kind]:{kind:K;fields:PhysicalFields<K>}}[T.B2Kind];
-export type PhysicalEditorIntent=CommandIntent|{kind:'refresh'|'stock'|'stock_more'|'history'|'recover'|'compare'};
-type FormKind=Exclude<T.B2Kind,'reserve'>;
-const physicalActionLabels:Record<FormKind,string>={cancel:'Cancel approved assistance',expire:'Release expired stock hold',release:'Record physical release',deliver:'Record actual delivery',receive:'Record verified receipt',resolve_variance:'Record variance resolution'};
-export const physicalRecordLabels:Record<T.B2Kind,string>={reserve:'Stock reserved',cancel:'Approved assistance cancelled',expire:'Expired stock hold released',release:'Physical release recorded',deliver:'Delivery recorded',receive:'Verified receipt recorded',resolve_variance:'Variance resolution recorded'};
-const textValid=(value:string,required=true)=>value.length<=2000&&(!required||!!value.trim());
-const ref=(value:{id:string;version:number})=>({id:value.id,version:value.version});
+type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
+export type PhysicalEditorIntent = CommandIntent | { kind: 'refresh' | 'stock' | 'stock_more' | 'history' | 'recover' | 'compare' };
+type FormKind = Exclude<T.B2Kind, 'reserve'>;
+const physicalActionLabels: Record<FormKind, string> = {
+  cancel: 'Cancel approved assistance',
+  expire: 'Release expired stock hold',
+  release: 'Record physical release',
+  deliver: 'Record actual delivery',
+  receive: 'Record verified receipt',
+  resolve_variance: 'Record variance resolution',
+};
+export const physicalRecordLabels: Record<T.B2Kind, string> = {
+  reserve: 'Stock reserved',
+  cancel: 'Approved assistance cancelled',
+  expire: 'Expired stock hold released',
+  release: 'Physical release recorded',
+  deliver: 'Delivery recorded',
+  receive: 'Verified receipt recorded',
+  resolve_variance: 'Variance resolution recorded',
+};
+const textValid = (value: string, required = true) => value.length <= 2000 && (!required || !!value.trim());
+const ref = (value: { id: string; version: number }) => ({ id: value.id, version: value.version });
 
 /** Coded normal B2 presentation. Emitted intents require the separately guarded transport/model. */
-@Component({selector:'app-relief-physical-editor',imports:[DatePipe,FormsModule,ReliefStockSelector],templateUrl:'./relief-physical-editor.html',styleUrl:'./relief-rule-editor.css'})
-export class ReliefPhysicalEditor{
- readonly context=input.required<T.B2Context>();readonly options=input<T.B2StockOptions|null>(null);
- readonly busy=input(false);readonly blocked=input(false);readonly conflict=input(false);readonly uncertain=input('');readonly error=input('');
- readonly action=output<PhysicalEditorIntent>();readonly kind=signal<FormKind|''>('');readonly source=signal('');readonly reason=signal('');readonly citizenReason=signal('');readonly occurredAt=signal('');readonly recipient=signal('');readonly usable=signal('');readonly damaged=signal('');readonly missing=signal('');readonly physical=signal(false);readonly reviewed=signal(false);readonly dirty=signal(false);readonly changed=signal(false);
- readonly labels=physicalActionLabels;readonly formKinds=Object.keys(physicalActionLabels) as FormKind[];
- private readonly reviewedContext=signal<T.B2Context|null>(null);
- /** What changed since the basis the person reviewed, in the page's words (Final-QA F-3b). */
- readonly changes=computed(()=>{const before=this.reviewedContext();return this.changed()&&before?physicalBasisChanges(before,this.context()):[];});
- readonly stageLabel=distributionPhaseLabel;readonly reservationLabels={active:'Active hold',cancelled:'Cancelled',expired:'Expired',released:'Released'};readonly closureLabels={cancel:'Entitlement cancelled',expire:'Expired stock hold released',release:'Physical release recorded'};readonly sourceLabels={current:'Current',changed:'Changed',unavailable:'Unavailable'};
- private baseline='';private identity='';
- readonly locked=computed(()=>this.busy()||this.blocked()||this.conflict()||!!this.uncertain()||this.changed());
- readonly physicalEvent=computed(()=>['release','deliver','receive'].includes(this.kind()));
- readonly stock=computed<PhysicalStockSelectionView|null>(()=>{const p=this.options(),c=this.context();return p&&sameOperationValue(p.actor,c.actor)?{actor:c.actor,intake_id:c.intake.id,intake_version:c.intake.version,operation_version:c.operation.version,claim:{id:c.current_claim.id,version:c.current_claim.version,item_id:c.approved.item_id,quantity:c.approved.quantity,unit:c.approved.unit},options:p.items,has_next_page:p.next_cursor!==null,checked_at:p.server_time,source_label:'Current scoped stock register',reserve:c.capabilities.reserve,reference_required:true,binding:physicalStockBasis(p)}:null;});
- readonly receiptValid=computed(()=>{const c=this.context(),p=c.approved.unit.precision,issued=c.release?.quantity,values=[this.usable(),this.damaged(),this.missing()];if(!issued||values.some(v=>!exactDecimalValid(v,p,true))||!exactDecimalValid(issued,p))return false;const a=(v:string)=>{const[w,f='']=v.split('.');return BigInt(w+f.padEnd(p,'0'));};if(values.reduce((s,v)=>s+a(v),0n)!==a(issued))return false;return c.approved.policy.receipt.mode!=='full_usable_only'||a(this.usable())===a(issued)&&a(this.damaged())===0n&&a(this.missing())===0n;});
- readonly canSubmit=computed(()=>{const k=this.kind(),c=this.context();if(!k||this.locked()||!this.reviewed()||!c.capabilities[k].allowed||!textValid(this.citizenReason(),false))return false;
-  if(k==='cancel')return !c.release&&textValid(this.reason())&&textValid(this.citizenReason());
-  if(k==='expire')return !c.release&&!!c.reservation&&c.reservation.state==='active'&&c.reservation.due&&textValid(this.source());
-  if(k==='resolve_variance')return !!c.receipt&&c.variance?.state==='follow_up_pending'&&textValid(this.source());
-  const at=reliefTimeFromPHT(this.occurredAt());if(!this.physical()||!textValid(this.source())||!at||Date.parse(at)>Date.now())return false;
-  if(k==='release')return !!c.reservation&&c.reservation.state==='active'&&!c.reservation.due;
-  if(k==='deliver')return !!c.release;
-  return !!c.release&&(!c.approved.policy.delivery.distinct_record_required||!!c.delivery)&&this.receiptValid()&&c.recipients.some(r=>r.member_id===this.recipient());
- });
- // The stamp leaves out the time-bound binding and read times, so a renewal keeps the entries (F-3b).
- constructor(){effect(()=>{const c=this.context(),identity=JSON.stringify([c.actor,c.intake.id]),stamp=physicalBasis(c);untracked(()=>{if(identity!==this.identity){this.identity=identity;this.clear();this.baseline=stamp;this.reviewedContext.set(c);return;}if(stamp!==this.baseline){this.reviewed.set(false);this.physical.set(false);if(this.dirty()){this.changed.set(true);return;}this.clear();this.baseline=stamp;this.reviewedContext.set(c);}});});effect(()=>{this.busy();this.blocked();this.conflict();this.uncertain();untracked(()=>{this.reviewed.set(false);this.physical.set(false);});});}
- private clear(){this.kind.set('');this.source.set('');this.reason.set('');this.citizenReason.set('');this.occurredAt.set('');this.recipient.set('');this.usable.set('');this.damaged.set('');this.missing.set('');this.physical.set(false);this.reviewed.set(false);this.dirty.set(false);this.changed.set(false);}
- private stamp(){return physicalBasis(this.context());}
- /** Take the current records for review and keep the entries; the checks must be ticked again (F-3b). */
- adopt(){if(this.busy()||this.uncertain()||this.conflict())return;const k=this.kind();this.baseline=this.stamp();this.reviewedContext.set(this.context());this.changed.set(false);this.reviewed.set(false);this.physical.set(false);if(k&&!this.context().capabilities[k].allowed)this.kind.set('');}
- acknowledgeRecorded(){this.clear();this.baseline=this.stamp();this.reviewedContext.set(this.context());}
- choose(kind:FormKind){if(this.locked()||!this.context().capabilities[kind].allowed)return;this.clear();this.kind.set(kind);this.dirty.set(true);this.baseline=this.stamp();this.reviewedContext.set(this.context());}
- update(field:'source'|'reason'|'citizenReason'|'occurredAt'|'recipient'|'usable'|'damaged'|'missing',value:string){if(this.locked())return;this[field].set(value);this.dirty.set(true);this.reviewed.set(false);this.physical.set(false);}
- checked(event:Event){return(event.target as HTMLInputElement).checked;}
- private expected(){const c=this.context();return{expected_intake_version:c.intake.version,expected_operation_version:c.operation.version,expected_claim_id:c.current_claim.id,expected_claim_version:c.current_claim.version,expected_physical_version:c.physical.version,expected_decision_id:c.approved.decision.id,expected_decision_version:c.approved.decision.version,expected_binding:c.binding};}
- stockAction(intent:StockSelectionIntent){if(intent.kind!=='reserve'){this.action.emit({kind:intent.kind==='load_more'?'stock_more':intent.kind==='refresh'?'stock':intent.kind});return;}const c=this.context(),p=this.options(),f=intent.fields,row=p?.items.find(r=>r.lot_id===f.lot_id&&r.warehouse.id===f.warehouse_id),claim=this.stock()?.claim;
-  // The bindings may have renewed since this choice was read; the model re-reads them just before sending (F-3b).
-  if(this.locked()||!c.capabilities.reserve.allowed||!p||!sameOperationValue(p.actor,c.actor)||!row||!claim||!stockChoiceReservable(row,claim)||f.expected_intake_version!==c.intake.version||f.expected_operation_version!==c.operation.version||f.claim_id!==c.current_claim.id||f.expected_claim_version!==c.current_claim.version||row.expected_claim_version!==c.current_claim.version||f.expected_lot_version!==row.lot_version||f.item_id!==c.approved.item_id||f.quantity!==c.approved.quantity||!sameOperationValue(f.unit,c.approved.unit)||!f.reference?.trim()||!textValid(f.reference)||!row.selection_binding)return;
-  this.action.emit({kind:'reserve',fields:{...this.expected(),lot_id:row.lot_id,expected_lot_version:row.lot_version,warehouse_id:row.warehouse.id,expected_warehouse_version:row.warehouse.version,expected_item_version:c.approved.unit.item_version,unit:structuredClone(c.approved.unit),quantity:c.approved.quantity,selection_binding:row.selection_binding,source:f.reference.trim()}});
- }
- submit(){if(!this.canSubmit())return;const c=this.context(),k=this.kind(),base=this.expected(),safe=this.citizenReason().trim()||null,source=this.source().trim();
-  if(k==='cancel'){this.action.emit({kind:k,fields:{...base,expected_reservation:c.reservation?ref(c.reservation):null,expected_lot_version:c.reservation?.lot.lot_version??null,reason:this.reason().trim(),citizen_reason:safe!}});return;}
-  if(k==='expire'){this.action.emit({kind:k,fields:{...base,expected_reservation:ref(c.reservation!),expected_lot_version:c.reservation!.lot.lot_version,source}});return;}
-  if(k==='resolve_variance'){this.action.emit({kind:k,fields:{...base,expected_receipt:ref(c.receipt!),expected_variance:ref(c.variance!),resolution:{kind:'acknowledged_no_stock_change',source,citizen_reason:safe}}});return;}
-  const attestation={physical_confirmed:true as const,occurred_at:reliefTimeFromPHT(this.occurredAt()),source};
-  if(k==='release'){this.action.emit({kind:k,fields:{...base,...attestation,expected_reservation:ref(c.reservation!),expected_lot_version:c.reservation!.lot.lot_version,unit:structuredClone(c.reservation!.lot.unit),quantity:c.reservation!.quantity}});return;}
-  if(k==='deliver'){this.action.emit({kind:k,fields:{...base,...attestation,expected_release:ref(c.release!),unit:structuredClone(c.release!.unit),quantity:c.release!.quantity}});return;}
-  if(k==='receive'){const recipient=c.recipients.find(r=>r.member_id===this.recipient())!;this.action.emit({kind:k,fields:{...base,...attestation,expected_release:ref(c.release!),expected_delivery:c.delivery?ref(c.delivery):null,recipient:{member_id:recipient.member_id,identity_fingerprint:recipient.identity_fingerprint},unit:structuredClone(c.release!.unit),issued_quantity:c.release!.quantity,usable_received_quantity:this.usable(),damaged_received_quantity:this.damaged(),missing_quantity:this.missing(),citizen_reason:safe}});}
- }
+@Component({
+  selector: 'app-relief-physical-editor',
+  imports: [DatePipe, FormsModule, ReliefStockSelector],
+  templateUrl: './relief-physical-editor.html',
+  styleUrl: './relief-rule-editor.css',
+})
+export class ReliefPhysicalEditor {
+  readonly context = input.required<T.B2Context>();
+  readonly options = input<T.B2StockOptions | null>(null);
+  readonly busy = input(false);
+  readonly blocked = input(false);
+  readonly conflict = input(false);
+  readonly uncertain = input('');
+  readonly error = input('');
+  readonly action = output<PhysicalEditorIntent>();
+  readonly kind = signal<FormKind | ''>('');
+  readonly source = signal('');
+  readonly reason = signal('');
+  readonly citizenReason = signal('');
+  readonly occurredAt = signal('');
+  readonly recipient = signal('');
+  readonly usable = signal('');
+  readonly damaged = signal('');
+  readonly missing = signal('');
+  readonly physical = signal(false);
+  readonly reviewed = signal(false);
+  readonly dirty = signal(false);
+  readonly changed = signal(false);
+  readonly labels = physicalActionLabels;
+  readonly formKinds = Object.keys(physicalActionLabels) as FormKind[];
+  private readonly reviewedContext = signal<T.B2Context | null>(null);
+  /** What changed since the basis the person reviewed, in the page's words (Final-QA F-3b). */
+  readonly changes = computed(() => {
+    const before = this.reviewedContext();
+    return this.changed() && before ? physicalBasisChanges(before, this.context()) : [];
+  });
+  readonly stageLabel = distributionPhaseLabel;
+  readonly reservationLabels = { active: 'Active hold', cancelled: 'Cancelled', expired: 'Expired', released: 'Released' };
+  readonly closureLabels = { cancel: 'Entitlement cancelled', expire: 'Expired stock hold released', release: 'Physical release recorded' };
+  readonly sourceLabels = { current: 'Current', changed: 'Changed', unavailable: 'Unavailable' };
+  private baseline = '';
+  private identity = '';
+  readonly locked = computed(() => this.busy() || this.blocked() || this.conflict() || !!this.uncertain() || this.changed());
+  readonly physicalEvent = computed(() => ['release', 'deliver', 'receive'].includes(this.kind()));
+  readonly stock = computed<PhysicalStockSelectionView | null>(() => {
+    const p = this.options(),
+      c = this.context();
+    return p && sameOperationValue(p.actor, c.actor)
+      ? {
+          actor: c.actor,
+          intake_id: c.intake.id,
+          intake_version: c.intake.version,
+          operation_version: c.operation.version,
+          claim: {
+            id: c.current_claim.id,
+            version: c.current_claim.version,
+            item_id: c.approved.item_id,
+            quantity: c.approved.quantity,
+            unit: c.approved.unit,
+          },
+          options: p.items,
+          has_next_page: p.next_cursor !== null,
+          checked_at: p.server_time,
+          source_label: 'Current scoped stock register',
+          reserve: c.capabilities.reserve,
+          reference_required: true,
+          binding: physicalStockBasis(p),
+        }
+      : null;
+  });
+  readonly receiptValid = computed(() => {
+    const c = this.context(),
+      p = c.approved.unit.precision,
+      issued = c.release?.quantity,
+      values = [this.usable(), this.damaged(), this.missing()];
+    if (!issued || values.some((v) => !exactDecimalValid(v, p, true)) || !exactDecimalValid(issued, p)) return false;
+    const a = (v: string) => {
+      const [w, f = ''] = v.split('.');
+      return BigInt(w + f.padEnd(p, '0'));
+    };
+    if (values.reduce((s, v) => s + a(v), 0n) !== a(issued)) return false;
+    return (
+      c.approved.policy.receipt.mode !== 'full_usable_only' ||
+      (a(this.usable()) === a(issued) && a(this.damaged()) === 0n && a(this.missing()) === 0n)
+    );
+  });
+  readonly canSubmit = computed(() => {
+    const k = this.kind(),
+      c = this.context();
+    if (!k || this.locked() || !this.reviewed() || !c.capabilities[k].allowed || !textValid(this.citizenReason(), false)) return false;
+    if (k === 'cancel') return !c.release && textValid(this.reason()) && textValid(this.citizenReason());
+    if (k === 'expire')
+      return !c.release && !!c.reservation && c.reservation.state === 'active' && c.reservation.due && textValid(this.source());
+    if (k === 'resolve_variance') return !!c.receipt && c.variance?.state === 'follow_up_pending' && textValid(this.source());
+    const at = reliefTimeFromPHT(this.occurredAt());
+    if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > Date.now()) return false;
+    if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due;
+    if (k === 'deliver') return !!c.release;
+    return (
+      !!c.release &&
+      (!c.approved.policy.delivery.distinct_record_required || !!c.delivery) &&
+      this.receiptValid() &&
+      c.recipients.some((r) => r.member_id === this.recipient())
+    );
+  });
+  // The stamp leaves out the time-bound binding and read times, so a renewal keeps the entries (F-3b).
+  constructor() {
+    effect(() => {
+      const c = this.context(),
+        identity = JSON.stringify([c.actor, c.intake.id]),
+        stamp = physicalBasis(c);
+      untracked(() => {
+        if (identity !== this.identity) {
+          this.identity = identity;
+          this.clear();
+          this.baseline = stamp;
+          this.reviewedContext.set(c);
+          return;
+        }
+        if (stamp !== this.baseline) {
+          this.reviewed.set(false);
+          this.physical.set(false);
+          if (this.dirty()) {
+            this.changed.set(true);
+            return;
+          }
+          this.clear();
+          this.baseline = stamp;
+          this.reviewedContext.set(c);
+        }
+      });
+    });
+    effect(() => {
+      this.busy();
+      this.blocked();
+      this.conflict();
+      this.uncertain();
+      untracked(() => {
+        this.reviewed.set(false);
+        this.physical.set(false);
+      });
+    });
+  }
+  private clear() {
+    this.kind.set('');
+    this.source.set('');
+    this.reason.set('');
+    this.citizenReason.set('');
+    this.occurredAt.set('');
+    this.recipient.set('');
+    this.usable.set('');
+    this.damaged.set('');
+    this.missing.set('');
+    this.physical.set(false);
+    this.reviewed.set(false);
+    this.dirty.set(false);
+    this.changed.set(false);
+  }
+  private stamp() {
+    return physicalBasis(this.context());
+  }
+  /** Take the current records for review and keep the entries; the checks must be ticked again (F-3b). */
+  adopt() {
+    if (this.busy() || this.uncertain() || this.conflict()) return;
+    const k = this.kind();
+    this.baseline = this.stamp();
+    this.reviewedContext.set(this.context());
+    this.changed.set(false);
+    this.reviewed.set(false);
+    this.physical.set(false);
+    if (k && !this.context().capabilities[k].allowed) this.kind.set('');
+  }
+  acknowledgeRecorded() {
+    this.clear();
+    this.baseline = this.stamp();
+    this.reviewedContext.set(this.context());
+  }
+  choose(kind: FormKind) {
+    if (this.locked() || !this.context().capabilities[kind].allowed) return;
+    this.clear();
+    this.kind.set(kind);
+    this.dirty.set(true);
+    this.baseline = this.stamp();
+    this.reviewedContext.set(this.context());
+  }
+  update(field: 'source' | 'reason' | 'citizenReason' | 'occurredAt' | 'recipient' | 'usable' | 'damaged' | 'missing', value: string) {
+    if (this.locked()) return;
+    this[field].set(value);
+    this.dirty.set(true);
+    this.reviewed.set(false);
+    this.physical.set(false);
+  }
+  checked(event: Event) {
+    return (event.target as HTMLInputElement).checked;
+  }
+  private expected() {
+    const c = this.context();
+    return {
+      expected_intake_version: c.intake.version,
+      expected_operation_version: c.operation.version,
+      expected_claim_id: c.current_claim.id,
+      expected_claim_version: c.current_claim.version,
+      expected_physical_version: c.physical.version,
+      expected_decision_id: c.approved.decision.id,
+      expected_decision_version: c.approved.decision.version,
+      expected_binding: c.binding,
+    };
+  }
+  stockAction(intent: StockSelectionIntent) {
+    if (intent.kind !== 'reserve') {
+      this.action.emit({ kind: intent.kind === 'load_more' ? 'stock_more' : intent.kind === 'refresh' ? 'stock' : intent.kind });
+      return;
+    }
+    const c = this.context(),
+      p = this.options(),
+      f = intent.fields,
+      row = p?.items.find((r) => r.lot_id === f.lot_id && r.warehouse.id === f.warehouse_id),
+      claim = this.stock()?.claim;
+    // The bindings may have renewed since this choice was read; the model re-reads them just before sending (F-3b).
+    if (
+      this.locked() ||
+      !c.capabilities.reserve.allowed ||
+      !p ||
+      !sameOperationValue(p.actor, c.actor) ||
+      !row ||
+      !claim ||
+      !stockChoiceReservable(row, claim) ||
+      f.expected_intake_version !== c.intake.version ||
+      f.expected_operation_version !== c.operation.version ||
+      f.claim_id !== c.current_claim.id ||
+      f.expected_claim_version !== c.current_claim.version ||
+      row.expected_claim_version !== c.current_claim.version ||
+      f.expected_lot_version !== row.lot_version ||
+      f.item_id !== c.approved.item_id ||
+      f.quantity !== c.approved.quantity ||
+      !sameOperationValue(f.unit, c.approved.unit) ||
+      !f.reference?.trim() ||
+      !textValid(f.reference) ||
+      !row.selection_binding
+    )
+      return;
+    this.action.emit({
+      kind: 'reserve',
+      fields: {
+        ...this.expected(),
+        lot_id: row.lot_id,
+        expected_lot_version: row.lot_version,
+        warehouse_id: row.warehouse.id,
+        expected_warehouse_version: row.warehouse.version,
+        expected_item_version: c.approved.unit.item_version,
+        unit: structuredClone(c.approved.unit),
+        quantity: c.approved.quantity,
+        selection_binding: row.selection_binding,
+        source: f.reference.trim(),
+      },
+    });
+  }
+  submit() {
+    if (!this.canSubmit()) return;
+    const c = this.context(),
+      k = this.kind(),
+      base = this.expected(),
+      safe = this.citizenReason().trim() || null,
+      source = this.source().trim();
+    if (k === 'cancel') {
+      this.action.emit({
+        kind: k,
+        fields: {
+          ...base,
+          expected_reservation: c.reservation ? ref(c.reservation) : null,
+          expected_lot_version: c.reservation?.lot.lot_version ?? null,
+          reason: this.reason().trim(),
+          citizen_reason: safe!,
+        },
+      });
+      return;
+    }
+    if (k === 'expire') {
+      this.action.emit({
+        kind: k,
+        fields: { ...base, expected_reservation: ref(c.reservation!), expected_lot_version: c.reservation!.lot.lot_version, source },
+      });
+      return;
+    }
+    if (k === 'resolve_variance') {
+      this.action.emit({
+        kind: k,
+        fields: {
+          ...base,
+          expected_receipt: ref(c.receipt!),
+          expected_variance: ref(c.variance!),
+          resolution: { kind: 'acknowledged_no_stock_change', source, citizen_reason: safe },
+        },
+      });
+      return;
+    }
+    const attestation = { physical_confirmed: true as const, occurred_at: reliefTimeFromPHT(this.occurredAt()), source };
+    if (k === 'release') {
+      this.action.emit({
+        kind: k,
+        fields: {
+          ...base,
+          ...attestation,
+          expected_reservation: ref(c.reservation!),
+          expected_lot_version: c.reservation!.lot.lot_version,
+          unit: structuredClone(c.reservation!.lot.unit),
+          quantity: c.reservation!.quantity,
+        },
+      });
+      return;
+    }
+    if (k === 'deliver') {
+      this.action.emit({
+        kind: k,
+        fields: {
+          ...base,
+          ...attestation,
+          expected_release: ref(c.release!),
+          unit: structuredClone(c.release!.unit),
+          quantity: c.release!.quantity,
+        },
+      });
+      return;
+    }
+    if (k === 'receive') {
+      const recipient = c.recipients.find((r) => r.member_id === this.recipient())!;
+      this.action.emit({
+        kind: k,
+        fields: {
+          ...base,
+          ...attestation,
+          expected_release: ref(c.release!),
+          expected_delivery: c.delivery ? ref(c.delivery) : null,
+          recipient: { member_id: recipient.member_id, identity_fingerprint: recipient.identity_fingerprint },
+          unit: structuredClone(c.release!.unit),
+          issued_quantity: c.release!.quantity,
+          usable_received_quantity: this.usable(),
+          damaged_received_quantity: this.damaged(),
+          missing_quantity: this.missing(),
+          citizen_reason: safe,
+        },
+      });
+    }
+  }
 }

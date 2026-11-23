@@ -51,7 +51,10 @@ async function walk(as: string) {
       continue;
     }
     const h1 = body().querySelector('main h1')?.textContent?.trim() ?? '';
-    if (/^\/(no-access|not-found)/.test(router.url) || DEAD.test(h1)) { dead.push(url + ' -> "' + (h1 || router.url) + '" (shown on ' + from + ')'); continue; }
+    if (/^\/(no-access|not-found)/.test(router.url) || DEAD.test(h1)) {
+      dead.push(url + ' -> "' + (h1 || router.url) + '" (shown on ' + from + ')');
+      continue;
+    }
     if (!h1) dead.push(url + ' -> no heading (shown on ' + from + ')');
     // Template code showing as text means a binding did not compile as intended.
     if ((body().querySelector('main')?.textContent ?? '').includes('{{')) errors.push(url + ': raw template text on the page');
@@ -81,12 +84,16 @@ export const WALKED_ALONE = ['sa', 'viewer'];
 export function describeWalk(people = PEOPLE) {
   describe('walking the portal as each sample person', () => {
     for (const p of people) {
-      it(p.name + ': every link shown leads somewhere they can open', async () => {
-        const r = await walk(p.id);
-        expect(r.errors, 'errors').toEqual([]);
-        expect(r.dead, 'dead ends').toEqual([]);
-        expect(r.visited).toBeGreaterThanOrEqual(r.starts);
-      }, 120000);
+      it(
+        p.name + ': every link shown leads somewhere they can open',
+        async () => {
+          const r = await walk(p.id);
+          expect(r.errors, 'errors').toEqual([]);
+          expect(r.dead, 'dead ends').toEqual([]);
+          expect(r.visited).toBeGreaterThanOrEqual(r.starts);
+        },
+        120000,
+      );
     }
   });
 }

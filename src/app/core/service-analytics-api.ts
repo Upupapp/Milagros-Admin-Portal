@@ -9,12 +9,35 @@ import { AnalyticsHead, AnalyticsRange, NotAvailable, Trend } from './sakuna-ana
  * are the stored ones. Working days are Mon–Fri; holidays are not stored (Q-48). A null figure is "not recorded" or
  * "too few", never a 0.
  */
-export interface Spread { basis?: string; n: number; median_days: number | null; p90_days: number | null }
-export interface WaitingItem { id: string; reference_no: string; type_name: string; barangay: string; since: string; days_waiting: number }
-export interface StageRow { status: string; open: number; days_in_stage: Spread; oldest: WaitingItem | null }
+export interface Spread {
+  basis?: string;
+  n: number;
+  median_days: number | null;
+  p90_days: number | null;
+}
+export interface WaitingItem {
+  id: string;
+  reference_no: string;
+  type_name: string;
+  barangay: string;
+  since: string;
+  days_waiting: number;
+}
+export interface StageRow {
+  status: string;
+  open: number;
+  days_in_stage: Spread;
+  oldest: WaitingItem | null;
+}
 export interface ServiceRowFigures {
-  service_key: string; item: string; status: string; open: number; open_with_flags: number; released_in_range: number;
-  median_working_days: number | null; p90_working_days: number | null;
+  service_key: string;
+  item: string;
+  status: string;
+  open: number;
+  open_with_flags: number;
+  released_in_range: number;
+  median_working_days: number | null;
+  p90_working_days: number | null;
   /** `processing_days_max` (Q-58); null = no published time, so no chip. */
   target_working_days: number | null;
   /** v0.7: reached Mark to Release in range, and the median working days to get there (the published-time measure). */
@@ -32,7 +55,11 @@ export interface QueueFigures {
   decided_in_range: { total: number; approved: number; rejected: number };
   time_to_decide: Spread;
   released_in_range: number;
-  turnaround: Spread & { median_working_days: number | null; p90_working_days: number | null; distribution_working_days: { working_days: string; count: number }[] };
+  turnaround: Spread & {
+    median_working_days: number | null;
+    p90_working_days: number | null;
+    distribution_working_days: { working_days: string; count: number }[];
+  };
   /** v0.7: measured to Mark to Release; {n: 0} when a target exists but nothing became ready; null with no target anywhere. */
   within_published_time: { basis?: string; n: number; count: number; services_with_target: number } | null;
   ready_in_range?: number;
@@ -48,10 +75,19 @@ export interface QueueFigures {
   working_days_note: string;
 }
 export interface BudgetFigures {
-  id: string; version: number; amount_centavos: number; period: { from: string; to: string }; set_by: string; updated_at: string;
-  cash_released_centavos: number; cash_payouts_without_amount?: number; cash_released_scope: 'whole_lgu' | 'your_barangays';
-  set_aside_centavos: number | null; set_aside_reason: string | null;
-  remaining_centavos: number | null; remaining_reason: string | null;
+  id: string;
+  version: number;
+  amount_centavos: number;
+  period: { from: string; to: string };
+  set_by: string;
+  updated_at: string;
+  cash_released_centavos: number;
+  cash_payouts_without_amount?: number;
+  cash_released_scope: 'whole_lgu' | 'your_barangays';
+  set_aside_centavos: number | null;
+  set_aside_reason: string | null;
+  remaining_centavos: number | null;
+  remaining_reason: string | null;
 }
 export interface ServiceAnalytics extends AnalyticsHead {
   contract: 'service-analytics-v1';
@@ -59,17 +95,65 @@ export interface ServiceAnalytics extends AnalyticsHead {
   range: AnalyticsRange;
   queue: RegisterSource<QueueFigures>;
   pickup: RegisterSource<{ waiting: number; oldest: WaitingItem[] }>;
-  fees?: RegisterSource<{ basis: string; authority: string; payments: number; gross_centavos: number; refunded_centavos: number; net_centavos: number }>;
-  cash?: RegisterSource<{ basis: string; cash_released_centavos: number; cash_payouts: number; cash_payouts_without_amount: number; goods_payouts: number; service_payouts: number }>;
-  classes?: RegisterSource<{ basis: string; approved_applicants: number; by_class: Record<string, number>; with_none_of_these: number; profile_not_found: number; note: string }>;
-  budgets?: RegisterSource<{ incomplete?: boolean; programmes: { service_key: string; item: string; reason: string | null; budget: BudgetFigures | null }[] }>;
+  fees?: RegisterSource<{
+    basis: string;
+    authority: string;
+    payments: number;
+    gross_centavos: number;
+    refunded_centavos: number;
+    net_centavos: number;
+  }>;
+  cash?: RegisterSource<{
+    basis: string;
+    cash_released_centavos: number;
+    cash_payouts: number;
+    cash_payouts_without_amount: number;
+    goods_payouts: number;
+    service_payouts: number;
+  }>;
+  classes?: RegisterSource<{
+    basis: string;
+    approved_applicants: number;
+    by_class: Record<string, number>;
+    with_none_of_these: number;
+    profile_not_found: number;
+    note: string;
+  }>;
+  budgets?: RegisterSource<{
+    incomplete?: boolean;
+    programmes: { service_key: string; item: string; reason: string | null; budget: BudgetFigures | null }[];
+  }>;
   not_available: NotAvailable[];
 }
 
-export interface ProcessingDays { service_key: string; kind: 'dokyu' | 'tulong'; processing_days_max: number | null; version: number; set_by: string | null; updated_at: string | null }
-export interface ProgrammeBudget { id: string; version: number; service_key: string; amount_centavos: number; period: { from: string; to: string }; note?: string | null; set_by: string; updated_at: string }
+export interface ProcessingDays {
+  service_key: string;
+  kind: 'dokyu' | 'tulong';
+  processing_days_max: number | null;
+  version: number;
+  set_by: string | null;
+  updated_at: string | null;
+}
+export interface ProgrammeBudget {
+  id: string;
+  version: number;
+  service_key: string;
+  amount_centavos: number;
+  period: { from: string; to: string };
+  note?: string | null;
+  set_by: string;
+  updated_at: string;
+}
 /** v0.7: one change to a programme's budget, from the audit log (QA2-18). */
-export interface BudgetChange { action: 'set' | 'removed'; at: string; by: string; period: { from: string; to: string }; from_centavos: number | null; to_centavos: number | null; note: string | null }
+export interface BudgetChange {
+  action: 'set' | 'removed';
+  at: string;
+  by: string;
+  period: { from: string; to: string };
+  from_centavos: number | null;
+  to_centavos: number | null;
+  note: string | null;
+}
 
 @Injectable({ providedIn: 'root' })
 export class ServiceAnalyticsApi {
@@ -82,15 +166,25 @@ export class ServiceAnalyticsApi {
     return this.api.get<ProcessingDays>('/staff/services/' + encodeURIComponent(key) + '/processing-days');
   }
   setProcessingDays(key: string, days: number | null, expectedVersion?: number) {
-    return this.api.put<ProcessingDays>('/staff/services/' + encodeURIComponent(key) + '/processing-days', { processing_days_max: days, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) });
+    return this.api.put<ProcessingDays>('/staff/services/' + encodeURIComponent(key) + '/processing-days', {
+      processing_days_max: days,
+      ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
+    });
   }
   budgets(key: string) {
-    return this.api.get<{ service_key: string; item: string; items: ProgrammeBudget[]; history?: BudgetChange[] }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budgets');
+    return this.api.get<{ service_key: string; item: string; items: ProgrammeBudget[]; history?: BudgetChange[] }>(
+      '/staff/tulong-programmes/' + encodeURIComponent(key) + '/budgets',
+    );
   }
   removeBudget(key: string, periodFrom: string, expectedVersion: number) {
-    return this.api.delete<{ removed: true }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budget', { query: { period_from: periodFrom, expected_version: expectedVersion } });
+    return this.api.delete<{ removed: true }>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budget', {
+      query: { period_from: periodFrom, expected_version: expectedVersion },
+    });
   }
-  setBudget(key: string, body: { period_from: string; period_to: string; amount_centavos: number; note?: string; expected_version?: number }) {
+  setBudget(
+    key: string,
+    body: { period_from: string; period_to: string; amount_centavos: number; note?: string; expected_version?: number },
+  ) {
     return this.api.put<ProgrammeBudget>('/staff/tulong-programmes/' + encodeURIComponent(key) + '/budget', body);
   }
 }
@@ -114,7 +208,10 @@ export function days(n: number | null | undefined, unit: 'days' | 'working days'
 export function waitDays(n: number): string {
   // QA3-P05: the server's own words for a wait: under a day in hours ("5 hours", "under 1 hour"), else whole days.
   if (!Number.isFinite(n)) return 'Not recorded';
-  if (n < 1) { const h = Math.round(n * 24); return h < 1 ? 'under 1 hour' : h + (h === 1 ? ' hour' : ' hours'); }
+  if (n < 1) {
+    const h = Math.round(n * 24);
+    return h < 1 ? 'under 1 hour' : h + (h === 1 ? ' hour' : ' hours');
+  }
   const d = Math.round(n);
   return d + (d === 1 ? ' day' : ' days');
 }

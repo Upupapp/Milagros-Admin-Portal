@@ -135,9 +135,7 @@ export class EvacuationPlanning {
     this.change();
   }
   select(id: string, selected: boolean) {
-    this.selected = selected
-      ? [...new Set([...this.selected, id])]
-      : this.selected.filter((x) => x !== id);
+    this.selected = selected ? [...new Set([...this.selected, id])] : this.selected.filter((x) => x !== id);
     if (!selected) delete this.mappings[id];
     this.change();
   }
@@ -184,18 +182,14 @@ export class EvacuationPlanning {
   memberState(id: string) {
     if (this.scenario === 'source_present') return 'present_at_source';
     if (id !== this.members[0].id) return 'not_present';
-    return ['in_transit', 'expired_hold', 'receiver_lost', 'no_receive_action'].includes(
-      this.scenario,
-    )
+    return ['in_transit', 'expired_hold', 'receiver_lost', 'no_receive_action'].includes(this.scenario)
       ? 'in_transit'
       : this.scenario === 'reserved'
         ? 'present_at_source'
         : 'not_present';
   }
   transferState(): 'none' | 'reserved' | 'in_transit' {
-    return ['in_transit', 'expired_hold', 'receiver_lost', 'no_receive_action'].includes(
-      this.scenario,
-    )
+    return ['in_transit', 'expired_hold', 'receiver_lost', 'no_receive_action'].includes(this.scenario)
       ? 'in_transit'
       : this.scenario === 'reserved'
         ? 'reserved'
@@ -219,14 +213,7 @@ export class EvacuationPlanning {
         effective,
         expires,
       },
-      centre_limit:
-        known && this.scenario !== 'shared_unknown'
-          ? this.sharedReduced
-            ? 1
-            : this.scenario === 'shared_low'
-              ? 2
-              : 12
-          : null,
+      centre_limit: known && this.scenario !== 'shared_unknown' ? (this.sharedReduced ? 1 : this.scenario === 'shared_low' ? 2 : 12) : null,
       room_limits: { 'fixture-room-B1': room, 'fixture-room-B2': known ? 6 : null },
       accessible: {
         'fixture-room-B1': known ? false : null,
@@ -292,21 +279,13 @@ export class EvacuationPlanning {
         selected_families: 0,
         physical_operations: 'unavailable',
       };
-    if (JSON.stringify(m.actor) !== JSON.stringify(this.manifest().actor))
-      reasons.push('This test user cannot take this action.');
-    if (
-      !m.source.qualified ||
-      now < Date.parse(m.source.effective) ||
-      now >= Date.parse(m.source.expires)
-    )
+    if (JSON.stringify(m.actor) !== JSON.stringify(this.manifest().actor)) reasons.push('This test user cannot take this action.');
+    if (!m.source.qualified || now < Date.parse(m.source.effective) || now >= Date.parse(m.source.expires))
       reasons.push('The sample source is not valid for this purpose, or has expired.');
     if (m.centre_limit === null) reasons.push('Centre/shared usable-person constraint unknown.');
-    if (!m.needs_revision)
-      reasons.push('Needs revision0 is an absent dependency, not absence of needs.');
-    if (!m.selected.length || m.selected.length > 31)
-      reasons.push('Choose 1–31 members. Count people, not families or beds.');
-    if (new Set(m.selected.map((s) => s.member.id)).size !== m.selected.length)
-      reasons.push('Duplicate selected member.');
+    if (!m.needs_revision) reasons.push('Needs revision0 is an absent dependency, not absence of needs.');
+    if (!m.selected.length || m.selected.length > 31) reasons.push('Choose 1–31 members. Count people, not families or beds.');
+    if (new Set(m.selected.map((s) => s.member.id)).size !== m.selected.length) reasons.push('Duplicate selected member.');
     const baseline = m.baseline;
     if (
       [
@@ -318,29 +297,17 @@ export class EvacuationPlanning {
     )
       reasons.push('Verified starting occupancy/reservations unavailable; unknown is not zero.');
     for (const s of m.selected) {
-      if (
-        !this.members.some(
-          (x) =>
-            x.id === s.member.id &&
-            x.family_id === s.member.family_id &&
-            x.mobility === s.member.mobility,
-        )
-      )
+      if (!this.members.some((x) => x.id === s.member.id && x.family_id === s.member.family_id && x.mobility === s.member.mobility))
         reasons.push('A selected member could not be found.');
-      if (s.current_state !== this.memberState(s.member.id))
-        reasons.push('A selected member’s current status changed. Reload the list.');
+      if (s.current_state !== this.memberState(s.member.id)) reasons.push('A selected member’s current status changed. Reload the list.');
       const active = m.transfer.member_ids.includes(s.member.id) && m.transfer.state !== 'none';
       if (m.intent === 'arrival' && (s.current_state !== 'not_present' || active))
         reasons.push('Arrival blocked: selected person already present or in active transfer.');
       if (m.intent === 'reserve' && (s.current_state !== 'present_at_source' || active))
         reasons.push('Reserve requires currently present source members without active transfer.');
-      if (
-        ['depart', 'cancel', 'checkout'].includes(m.intent) &&
-        s.current_state !== 'present_at_source'
-      )
+      if (['depart', 'cancel', 'checkout'].includes(m.intent) && s.current_state !== 'present_at_source')
         reasons.push('Selected people must currently be present at source.');
-      if (m.intent === 'receive' && s.current_state !== 'in_transit')
-        reasons.push('Receipt requires exact selected in-transit members.');
+      if (m.intent === 'receive' && s.current_state !== 'in_transit') reasons.push('Receipt requires exact selected in-transit members.');
       const map = s.mapping;
       if (
         !map ||
@@ -351,14 +318,10 @@ export class EvacuationPlanning {
         reasons.push('Explicit selected-member→source/destination-room mapping required.');
         continue;
       }
-      if (s.member.mobility === 'Unknown')
-        reasons.push(s.member.label + ': selected need is unknown.');
+      if (s.member.mobility === 'Unknown') reasons.push(s.member.label + ': selected need is unknown.');
       if (s.member.mobility === 'Required' && m.accessible[map.destination_room_id] !== true)
-        reasons.push(
-          s.member.label + ': destination accessibility is unavailable for selected need.',
-        );
-      if (m.room_limits[map.destination_room_id] === null)
-        reasons.push('Selected room limit unknown.');
+        reasons.push(s.member.label + ': destination accessibility is unavailable for selected need.');
+      if (m.room_limits[map.destination_room_id] === null) reasons.push('Selected room limit unknown.');
     }
     if (
       ['reserve', 'receive'].includes(m.intent) &&
@@ -385,29 +348,17 @@ export class EvacuationPlanning {
             s.mapping.destination_room_id !== m.transfer.destination_room_id,
         )
       )
-        reasons.push(
-          'The selected rooms must match the sample reservation’s source and destination rooms.',
-        );
+        reasons.push('The selected rooms must match the sample reservation’s source and destination rooms.');
       if (now >= Date.parse(m.transfer.expires))
         reasons.push(
           'Expired reservation: preserve transit/holds; explicit reconciliation policy unavailable. No automatic return/arrival/release.',
         );
-      if (
-        JSON.stringify([...m.selected.map((s) => s.member.id)].sort()) !==
-        JSON.stringify([...m.transfer.member_ids].sort())
-      )
+      if (JSON.stringify([...m.selected.map((s) => s.member.id)].sort()) !== JSON.stringify([...m.transfer.member_ids].sort()))
         reasons.push('The selection must match the sample reservation members exactly.');
-      if (
-        m.intent === 'receive' ? m.transfer.state !== 'in_transit' : m.transfer.state !== 'reserved'
-      )
-        reasons.push(
-          'Transition unavailable: no post-departure cancel-to-return or fabricated receipt.',
-        );
+      if (m.intent === 'receive' ? m.transfer.state !== 'in_transit' : m.transfer.state !== 'reserved')
+        reasons.push('Transition unavailable: no post-departure cancel-to-return or fabricated receipt.');
     }
-    if (
-      m.intent === 'checkout' &&
-      m.selected.some((s) => m.transfer.member_ids.includes(s.member.id))
-    )
+    if (m.intent === 'checkout' && m.selected.some((s) => m.transfer.member_ids.includes(s.member.id)))
       reasons.push('Resolve active transfer before checkout; no silent release.');
     let proposed: PlanningCounts | null = null;
     if (!reasons.length) {
@@ -418,18 +369,12 @@ export class EvacuationPlanning {
         proposed!.rooms[room].reserved! += r;
       };
       if (m.intent === 'arrival' || m.intent === 'reserve') {
-        for (const s of m.selected)
-          addRoom(
-            s.mapping!.destination_room_id,
-            m.intent === 'arrival' ? 1 : 0,
-            m.intent === 'reserve' ? 1 : 0,
-          );
+        for (const s of m.selected) addRoom(s.mapping!.destination_room_id, m.intent === 'arrival' ? 1 : 0, m.intent === 'reserve' ? 1 : 0);
         if (m.intent === 'arrival') proposed.destination_present! += n;
         else proposed.destination_reserved! += n;
       } else if (m.intent === 'depart' || m.intent === 'checkout') proposed.source_present! -= n;
       else {
-        for (const s of m.selected)
-          addRoom(s.mapping!.destination_room_id, m.intent === 'receive' ? 1 : 0, -1);
+        for (const s of m.selected) addRoom(s.mapping!.destination_room_id, m.intent === 'receive' ? 1 : 0, -1);
         proposed.destination_reserved! -= n;
         if (m.intent === 'receive') proposed.destination_present! += n;
       }
@@ -442,17 +387,12 @@ export class EvacuationPlanning {
         ].some((v) => v! < 0)
       )
         reasons.push('Proposed count underflow; no counter change made.');
-      if (
-        recheckDestinationCapacity &&
-        proposed.destination_present! + proposed.destination_reserved! > m.centre_limit!
-      )
+      if (recheckDestinationCapacity && proposed.destination_present! + proposed.destination_reserved! > m.centre_limit!)
         reasons.push('Proposed people are more than the sample centre limit.');
       if (recheckDestinationCapacity)
         for (const [id, r] of Object.entries(proposed.rooms))
           if (r.present! + r.reserved! > m.room_limits[id]!)
-            reasons.push(
-              'Proposed people are more than the sample room limit (a limit of zero counts).',
-            );
+            reasons.push('Proposed people are more than the sample room limit (a limit of zero counts).');
       if (reasons.length) {
         if (m.intent === 'receive')
           reasons.push(
@@ -486,10 +426,8 @@ export class EvacuationPlanning {
                       ? 'cancelled'
                       : 'unchanged',
             source_present_delta: proposed.source_present! - baseline.source_present!,
-            destination_present_delta:
-              proposed.destination_present! - baseline.destination_present!,
-            destination_reserved_delta:
-              proposed.destination_reserved! - baseline.destination_reserved!,
+            destination_present_delta: proposed.destination_present! - baseline.destination_present!,
+            destination_reserved_delta: proposed.destination_reserved! - baseline.destination_reserved!,
           }
         : null,
       selected_persons: m.selected.length,
@@ -511,15 +449,11 @@ export class EvacuationPlanning {
   }
   applicable(c: PlanningComparison) {
     return (
-      this.authorized() &&
-      c.result.pass &&
-      c.manifest.revision === this.revision &&
-      this.clock < Date.parse(c.manifest.source.expires)
+      this.authorized() && c.result.pass && c.manifest.revision === this.revision && this.clock < Date.parse(c.manifest.source.expires)
     );
   }
   project() {
-    if (!this.authorized())
-      return { private_fields: 'withheld' as const, manifest: null, members: null, history: null };
+    if (!this.authorized()) return { private_fields: 'withheld' as const, manifest: null, members: null, history: null };
     return {
       private_fields: 'included' as const,
       manifest: this.manifest(),

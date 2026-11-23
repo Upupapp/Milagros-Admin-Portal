@@ -18,9 +18,7 @@ type AnyRef = ArrivalRef | ArrivalFenceRef;
 const copy = <T>(v: T): T => structuredClone(v);
 export class ConnectedArrival {
   readonly context = signal<ArrivalContext | null>(null);
-  readonly choices = signal<
-    { aggregate_id: string; family_id: string; label: string; version: number }[]
-  >([]);
+  readonly choices = signal<{ aggregate_id: string; family_id: string; label: string; version: number }[]>([]);
   readonly family = signal<ArrivalFamily | null>(null);
   readonly draft = signal<ArrivalServerDraft | null>(null);
   readonly pending = signal<ArrivalMarker | null>(null);
@@ -33,9 +31,7 @@ export class ConnectedArrival {
   readonly busy = signal(false);
   readonly online = signal(true);
   readonly stale = signal(true);
-  readonly notice = signal(
-    'Load your current access to begin. Actions are paused; this screen is view-only for now.',
-  );
+  readonly notice = signal('Load your current access to begin. Actions are paused; this screen is view-only for now.');
   aggregateId = '';
   sourceId = '';
   roomId = '';
@@ -89,11 +85,7 @@ export class ConnectedArrival {
     this.stale.set(true);
   }
   private error(e: unknown) {
-    return e instanceof ApiError
-      ? describeError(e)
-      : e instanceof Error
-        ? e.message
-        : 'Not available right now.';
+    return e instanceof ApiError ? describeError(e) : e instanceof Error ? e.message : 'Not available right now.';
   }
   private syncMarker() {
     this.pending.set(this.store?.locked ? copy(this.store.locked) : null);
@@ -111,10 +103,7 @@ export class ConnectedArrival {
       if (n !== this.epoch) return;
       this.manualSource = '';
       this.observed = false;
-      this.notice.set(
-        this.error(e) +
-          '. No nonexecution inferred; keep original references, no automatic replay or replacement.',
-      );
+      this.notice.set(this.error(e) + '. No nonexecution inferred; keep original references, no automatic replay or replacement.');
       if (e instanceof ApiError && [401, 403, 503].includes(e.status)) {
         const store = this.store;
         this.clear();
@@ -151,11 +140,7 @@ export class ConnectedArrival {
       } catch {
         this.syncMarker();
       }
-      if (
-        c.mode !== 'synthetic_execution' ||
-        c.contract !== 'S06-A-1' ||
-        c.cohort_id !== this.target.cohort
-      )
+      if (c.mode !== 'synthetic_execution' || c.contract !== 'S06-A-1' || c.cohort_id !== this.target.cohort)
         throw Error('CONFIGURED_API_COHORT_MISMATCH');
       const marker = this.pending();
       if (
@@ -172,9 +157,7 @@ export class ConnectedArrival {
       this.context.set(c);
       this.fault.set(store.fault);
       if (!c.actions.includes('View arrival private')) {
-        this.notice.set(
-          'Private arrival details withheld.',
-        );
+        this.notice.set('Private arrival details withheld.');
         return;
       }
       const list = await this.api.families(c.cohort_id, s);
@@ -190,8 +173,7 @@ export class ConnectedArrival {
     });
   }
   async readFamily() {
-    if (this.knownOutcome() && this.knownOutcome()!.original.aggregate_id !== this.aggregateId)
-      this.clearKnownResult();
+    if (this.knownOutcome() && this.knownOutcome()!.original.aggregate_id !== this.aggregateId) this.clearKnownResult();
     const c = this.context(),
       id = this.aggregateId;
     if (!c || !id || this.busy()) return;
@@ -212,16 +194,11 @@ export class ConnectedArrival {
     await this.run(async (s, n) => {
       const f = await this.api.family(id, c.cohort_id, s);
       if (n !== this.epoch) return;
-      if (f.cohort_id !== c.cohort_id || f.aggregate.id !== id)
-        throw Error('FAMILY_IDENTITY_MISMATCH');
+      if (f.cohort_id !== c.cohort_id || f.aggregate.id !== id) throw Error('FAMILY_IDENTITY_MISMATCH');
       this.family.set(copy(f));
       this.stale.set(false);
       const dates = f.sources
-        .flatMap((v) => [
-          v.source.capacity.expires,
-          v.source.eligibility.expires,
-          v.source.baseline.expires,
-        ])
+        .flatMap((v) => [v.source.capacity.expires, v.source.eligibility.expires, v.source.baseline.expires])
         .map(Date.parse)
         .filter(Number.isFinite);
       const ms = Math.min(...dates) - Date.parse(f.server_time);
@@ -239,9 +216,7 @@ export class ConnectedArrival {
           },
           Math.min(ms, 2147483647),
         );
-      this.notice.set(
-        'Current dedicated source/counters/events read. General evacuation authority remains unavailable.',
-      );
+      this.notice.set('Current dedicated source/counters/events read. General evacuation authority remains unavailable.');
     });
   }
   source() {
@@ -380,14 +355,7 @@ export class ConnectedArrival {
     await this.sendRoot(body);
   }
   async confirm() {
-    if (
-      !this.canNew('Confirm arrival') ||
-      !this.draftMatches() ||
-      this.formChanged ||
-      !this.observed ||
-      !this.manualSource.trim()
-    )
-      return;
+    if (!this.canNew('Confirm arrival') || !this.draftMatches() || this.formChanged || !this.observed || !this.manualSource.trim()) return;
     const c = this.context()!,
       d = this.draft()!;
     await this.sendRoot({
@@ -548,20 +516,14 @@ export class ConnectedArrival {
         !/^[a-f0-9]{64}$/i.test(d.identity_fingerprint) ||
         !/^[a-f0-9]{64}$/i.test(d.needs_sha256) ||
         (d.consumed_at !== null && !Number.isFinite(Date.parse(d.consumed_at))) ||
-        (d.confirmation !== null &&
-          (!uuid.test(d.confirmation.id) ||
-            !Number.isFinite(Date.parse(d.confirmation.expires_at))))
+        (d.confirmation !== null && (!uuid.test(d.confirmation.id) || !Number.isFinite(Date.parse(d.confirmation.expires_at))))
       )
         throw Error('MALFORMED_OR_FOREIGN_CURRENT_DRAFT');
     };
     if (o.state === 'closed_without_execution') {
       if (!o.definitive_no_execution || o.result !== null) throw Error('INVALID_TERMINAL_OUTCOME');
     } else if (o.state === 'recorded') {
-      if (
-        o.definitive_no_execution ||
-        !o.result ||
-        o.result.kind !== (ref.kind === 'arrive' ? 'arrival' : 'draft')
-      )
+      if (o.definitive_no_execution || !o.result || o.result.kind !== (ref.kind === 'arrive' ? 'arrival' : 'draft'))
         throw Error('WRONG_TYPED_KNOWN_ORIGINAL');
       if (o.result.kind === 'draft') validateDraft(o.result.draft);
     } else throw Error('INVALID_ORIGINAL_STATE');
@@ -576,13 +538,8 @@ export class ConnectedArrival {
       kind: this.knownKind,
       aggregate_id: this.aggregateId,
     };
-    if (
-      !uuid.test(ref.uuid) ||
-      !['draft_create', 'draft_edit', 'confirm', 'arrive'].includes(ref.kind)
-    ) {
-      this.notice.set(
-        'Enter the exact action reference and its type. Nothing is assumed about whether it ran.',
-      );
+    if (!uuid.test(ref.uuid) || !['draft_create', 'draft_edit', 'confirm', 'arrive'].includes(ref.kind)) {
+      this.notice.set('Enter the exact action reference and its type. Nothing is assumed about whether it ran.');
       return;
     }
     await this.run(async (signal, n) => {
@@ -593,11 +550,7 @@ export class ConnectedArrival {
       if (n !== this.epoch) return;
       const after = this.readKnownMarker();
       if (after || this.fault()) throw Error('PENDING_OR_STORAGE_FAULT_USE_GRAPH_RECOVERY');
-      if (
-        this.aggregateId !== ref.aggregate_id ||
-        this.knownUuid.trim() !== ref.uuid ||
-        this.knownKind !== ref.kind
-      )
+      if (this.aggregateId !== ref.aggregate_id || this.knownUuid.trim() !== ref.uuid || this.knownKind !== ref.kind)
         throw Error('LOOKUP_INPUT_CHANGED');
       this.validateKnownReceipt(r, ref);
       this.knownOutcome.set(copy(r));
@@ -674,10 +627,7 @@ export class ConnectedArrival {
         );
       } catch (e) {
         this.syncMarker();
-        this.notice.set(
-          this.error(e) +
-            '. Original outcomes known, marker storage unreconciled; no new command or raw erasure.',
-        );
+        this.notice.set(this.error(e) + '. Original outcomes known, marker storage unreconciled; no new command or raw erasure.');
       }
     } else
       this.notice.set(
@@ -733,9 +683,7 @@ export class ConnectedArrival {
     };
     await this.run(async (s, n) => {
       try {
-        this.pending.set(
-          this.store!.write({ ...previous, fences: [...previous.fences, ref] }, previous),
-        );
+        this.pending.set(this.store!.write({ ...previous, fences: [...previous.fences, ref] }, previous));
       } catch (e) {
         this.syncMarker();
         throw e;
@@ -768,4 +716,3 @@ export class ConnectedArrival {
     this.clear();
   }
 }
-

@@ -11,10 +11,24 @@ import { ServiceStore } from './service-store';
 import { WorkflowStore, nextSteps } from './workflow';
 
 type Row = (string | number)[];
-export interface DataRow { cells: Row; idx: number }
+export interface DataRow {
+  cells: Row;
+  idx: number;
+}
 
 /** One open record in someone's work queue, and the page it opens on. */
-export interface Work { id: string; what: string; tab: string; tabLabel: string; slug: string; barangay: string; status: string; canAct: boolean; page: (string | number)[]; query?: Record<string, string> }
+export interface Work {
+  id: string;
+  what: string;
+  tab: string;
+  tabLabel: string;
+  slug: string;
+  barangay: string;
+  status: string;
+  canAct: boolean;
+  page: (string | number)[];
+  query?: Record<string, string>;
+}
 
 /** The four pages whose rows are records that move through statuses. */
 const QUEUES = [
@@ -71,11 +85,21 @@ export class PageData {
     let source = this.pages.rows(key, p.rows ?? []);
     // Walk-in requests filed in the portal join the queue above the sample rows.
     if (key === 'dokyu/' + QUEUE_SLUG.dokyu || key === 'tulong/' + QUEUE_SLUG.tulong) {
-      source = [...this.requests.filed(tabKey).map((r): Row => [r.item, r.id, r.resident, r.barangay, r.filedAt, this.requests.statusOf(r)]), ...source];
+      source = [
+        ...this.requests.filed(tabKey).map((r): Row => [r.item, r.id, r.resident, r.barangay, r.filedAt, this.requests.statusOf(r)]),
+        ...source,
+      ];
     }
     source = this.withResidents(key, source, col);
     // A program made in the portal shows how many applications it has.
-    if (key === 'tulong/programs') source = source.map((r) => { const made = this.services.byName('tulong', String(r[0])); if (!made) return r; const c = [...r]; c[col('apps')] = this.requests.countFor(made.key); return c; });
+    if (key === 'tulong/programs')
+      source = source.map((r) => {
+        const made = this.services.byName('tulong', String(r[0]));
+        if (!made) return r;
+        const c = [...r];
+        c[col('apps')] = this.requests.countFor(made.key);
+        return c;
+      });
     source = this.withReleases(key, source);
     if (key === 'access/audit-log') {
       source = [...this.flow.log().map((e): Row => [e.who, e.text.replace(/\.$/, ''), 'This session', 'Just now']), ...source];
@@ -128,15 +152,27 @@ export class PageData {
   private scopeOf(key: string, g: (k: string) => string): { barangay?: string; item?: string } {
     const home = (name: string) => this.residents.byName(name)?.barangay ?? '';
     switch (key) {
-      case 'dokyu/release-and-pickup': return { barangay: home(g('name')), item: g('doc').split(' · ')[0] };
-      case 'tulong/payouts': return { item: g('program').split(' · ')[0] };
-      case 'digital-id/qr-scan-log': return { barangay: home(g('name')) };
-      case 'support/privacy-requests': return { barangay: home(g('name')) };
-      case 'digital-id/government-id-wallet': return { item: g('type') };
-      case 'digital-id/resident-ids': return { item: 'Milagros Resident ID' };
-      case 'dokyu/services-catalogue': case 'dokyu/requirements-and-forms': case 'dokyu/fees': return { item: g('service') };
-      case 'tulong/programs': case 'tulong/windows-and-eligibility': return { item: g('program') };
-      default: return {};
+      case 'dokyu/release-and-pickup':
+        return { barangay: home(g('name')), item: g('doc').split(' · ')[0] };
+      case 'tulong/payouts':
+        return { item: g('program').split(' · ')[0] };
+      case 'digital-id/qr-scan-log':
+        return { barangay: home(g('name')) };
+      case 'support/privacy-requests':
+        return { barangay: home(g('name')) };
+      case 'digital-id/government-id-wallet':
+        return { item: g('type') };
+      case 'digital-id/resident-ids':
+        return { item: 'Milagros Resident ID' };
+      case 'dokyu/services-catalogue':
+      case 'dokyu/requirements-and-forms':
+      case 'dokyu/fees':
+        return { item: g('service') };
+      case 'tulong/programs':
+      case 'tulong/windows-and-eligibility':
+        return { item: g('program') };
+      default:
+        return {};
     }
   }
 
@@ -157,7 +193,11 @@ export class PageData {
       ...this.pages.rows(tab + '/' + QUEUE_SLUG[tab as 'dokyu' | 'tulong'], qp.rows ?? []),
     ];
     const extra = queue
-      .map((r) => ({ r, ref: String(r[qc('ref')]), status: this.flow.statusOf(tab + '/' + QUEUE_SLUG[tab as 'dokyu' | 'tulong'] + '/' + String(r[qc('ref')]), String(r[qc('status')])) }))
+      .map((r) => ({
+        r,
+        ref: String(r[qc('ref')]),
+        status: this.flow.statusOf(tab + '/' + QUEUE_SLUG[tab as 'dokyu' | 'tulong'] + '/' + String(r[qc('ref')]), String(r[qc('status')])),
+      }))
       .filter((x) => stages.includes(x.status) && !listed.has(x.ref))
       .map(({ r, ref, status }): Row => {
         const name = String(r[qc('resident')]);
@@ -165,7 +205,9 @@ export class PageData {
         const brgy = String(r[qc('barangay')]);
         // A barangay document is picked up at the barangay hall; the certified copies at the Civil Registrar, which issues them.
         const civil = (TAB_ITEMS['dokyu'] ?? []).find((g) => g.group === 'Civil registry')?.items.includes(item);
-        return tab === 'dokyu' ? [name, item + ' · ' + ref, civil ? 'Civil Registrar' : 'Brgy. ' + brgy + ' hall', 'Today', status] : [name, item + ' · ' + ref, brgy, 'Sample amount', status];
+        return tab === 'dokyu'
+          ? [name, item + ' · ' + ref, civil ? 'Civil Registrar' : 'Brgy. ' + brgy + ' hall', 'Today', status]
+          : [name, item + ' · ' + ref, brgy, 'Sample amount', status];
       });
     return [...extra, ...source];
   }
@@ -182,7 +224,16 @@ export class PageData {
 
   /** Keeps the Residents and Digital ID lists in step with what was decided on a resident's own page. */
   private withResidents(key: string, source: Row[], col: (k: string) => number): Row[] {
-    if (!['residents/resident-registry', 'residents/verification-queue', 'residents/rejected-and-appeals', 'residents/households', 'digital-id/resident-ids'].includes(key)) return source;
+    if (
+      ![
+        'residents/resident-registry',
+        'residents/verification-queue',
+        'residents/rejected-and-appeals',
+        'residents/households',
+        'digital-id/resident-ids',
+      ].includes(key)
+    )
+      return source;
     const everyone = this.residents.everyone();
     const listed = new Set(source.map((r) => String(r[col('name')])));
     const by = (name: string) => everyone.find((r) => r.name === name);
@@ -203,19 +254,47 @@ export class PageData {
     if (key === 'residents/verification-queue') {
       // A resubmission comes back to the queue.
       // So does a second sign-up: on hold while its pair is open, waiting once cleared as a different person.
-      const back = everyone.filter((r) => (r.queue === 'Resubmitted' || (r.duplicateOf && ['Under Review', 'Pending Review'].includes(r.queue))) && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.idShown.type, 'Today', r.queue]);
+      const back = everyone
+        .filter(
+          (r) =>
+            (r.queue === 'Resubmitted' || (r.duplicateOf && ['Under Review', 'Pending Review'].includes(r.queue))) && !listed.has(r.name),
+        )
+        .map((r): Row => [r.name, r.barangay, r.idShown.type, 'Today', r.queue]);
       // The queue is what is waiting: a decided verification leaves it, whether it was a sample row or not.
       const open = ['Pending Review', 'Resubmitted', 'Under Review'];
-      return [...back, ...source.filter((c) => open.includes(by(String(c[col('name')]))?.queue ?? String(c[col('status')]))).map((c) => live(c, (r) => ({ barangay: r.barangay })))];
+      return [
+        ...back,
+        ...source
+          .filter((c) => open.includes(by(String(c[col('name')]))?.queue ?? String(c[col('status')])))
+          .map((c) => live(c, (r) => ({ barangay: r.barangay }))),
+      ];
     }
     if (key === 'residents/rejected-and-appeals') {
       // Anyone with a rejection on record that is still open: rejected, or resubmitted and waiting.
-      const fresh = everyone.filter((r) => r.rejection && ['Rejected', 'Resubmitted'].includes(r.queue) && !listed.has(r.name)).map((r): Row => [r.name, r.barangay, r.rejection!.reason, r.rejection!.when, r.queue]);
-      return [...fresh, ...source.map((c) => live(c, (r) => ({ status: r.queue, barangay: r.barangay, ...(r.rejection ? { reason: r.rejection.reason, when: r.rejection.when } : {}) })))];
+      const fresh = everyone
+        .filter((r) => r.rejection && ['Rejected', 'Resubmitted'].includes(r.queue) && !listed.has(r.name))
+        .map((r): Row => [r.name, r.barangay, r.rejection!.reason, r.rejection!.when, r.queue]);
+      return [
+        ...fresh,
+        ...source.map((c) =>
+          live(c, (r) => ({
+            status: r.queue,
+            barangay: r.barangay,
+            ...(r.rejection ? { reason: r.rejection.reason, when: r.rejection.when } : {}),
+          })),
+        ),
+      ];
     }
-    const issued = everyone.filter((r) => r.card.status !== 'Not issued' && !listed.has(r.name)).map((r): Row => [r.name, r.card.number, r.barangay, r.card.until, r.card.status]);
+    const issued = everyone
+      .filter((r) => r.card.status !== 'Not issued' && !listed.has(r.name))
+      .map((r): Row => [r.name, r.card.number, r.barangay, r.card.until, r.card.status]);
     // A resident no longer verified has no card, so their row goes.
-    return [...issued, ...source.filter((c) => by(String(c[col('name')]))?.card.status !== 'Not issued').map((c) => live(c, (r) => ({ status: r.card.status, until: r.card.until, no: r.card.number, barangay: r.barangay })))];
+    return [
+      ...issued,
+      ...source
+        .filter((c) => by(String(c[col('name')]))?.card.status !== 'Not issued')
+        .map((c) => live(c, (r) => ({ status: r.card.status, until: r.card.until, no: r.card.number, barangay: r.barangay }))),
+    ];
   }
 
   /** Open records across every list the person can open: what is waiting on them. */
@@ -242,8 +321,14 @@ export class PageData {
         if (!steps.length) continue; // finished records are not work
         const item = TAB_ITEMS[q.tab] ? get('item') : p.sub;
         out.push({
-          id: String(cells[col(p.queue!.id)]), what: get('item') || get('title') || 'Resident verification: ' + get('name'),
-          tab: q.tab, tabLabel: tab.label, slug: q.slug, barangay: get('barangay'), status, canAct: steps.some((s) => can(me, q.tab, item, s.action)),
+          id: String(cells[col(p.queue!.id)]),
+          what: get('item') || get('title') || 'Resident verification: ' + get('name'),
+          tab: q.tab,
+          tabLabel: tab.label,
+          slug: q.slug,
+          barangay: get('barangay'),
+          status,
+          canAct: steps.some((s) => can(me, q.tab, item, s.action)),
           ...this.pageOf(q.tab, q.slug, String(cells[col(p.queue!.id)])),
         });
       }
@@ -253,9 +338,12 @@ export class PageData {
   /** The other lists with open work, each on its record's own page. */
   private fromLists(me: Person, out: Work[]) {
     const more: { tab: string; slug: string; open: string[] }[] = [
-      { tab: 'dokyu', slug: 'release-and-pickup', open: ['Mark to Release'] }, { tab: 'tulong', slug: 'payouts', open: ['Approved', 'Mark to Release'] },
-      { tab: 'payments', slug: 'transactions', open: ['Pending'] }, { tab: 'payments', slug: 'reconciliation', open: ['Unmatched'] },
-      { tab: 'support', slug: 'problem-reports', open: ['New'] }, { tab: 'support', slug: 'privacy-requests', open: ['Pending Review', 'Under Verification'] },
+      { tab: 'dokyu', slug: 'release-and-pickup', open: ['Mark to Release'] },
+      { tab: 'tulong', slug: 'payouts', open: ['Approved', 'Mark to Release'] },
+      { tab: 'payments', slug: 'transactions', open: ['Pending'] },
+      { tab: 'payments', slug: 'reconciliation', open: ['Unmatched'] },
+      { tab: 'support', slug: 'problem-reports', open: ['New'] },
+      { tab: 'support', slug: 'privacy-requests', open: ['Pending Review', 'Under Verification'] },
     ];
     for (const q of more) {
       if (!canOpenSub(me, q.tab, q.slug)) continue;
@@ -272,8 +360,15 @@ export class PageData {
         if (id !== ref && out.some((o) => o.id === ref)) continue;
         const item = spec.item?.(g) ?? p.sub;
         out.push({
-          id: ref, what: spec.title(g), tab: q.tab, tabLabel: tab.label, slug: q.slug, barangay: g('barangay') || this.scopeOf(q.tab + '/' + q.slug, g).barangay || '', status: g('status'),
-          canAct: spec.steps(g('status'), g).some((s) => can(me, q.tab, item, s.action)), page: ['/', q.tab, q.slug, id],
+          id: ref,
+          what: spec.title(g),
+          tab: q.tab,
+          tabLabel: tab.label,
+          slug: q.slug,
+          barangay: g('barangay') || this.scopeOf(q.tab + '/' + q.slug, g).barangay || '',
+          status: g('status'),
+          canAct: spec.steps(g('status'), g).some((s) => can(me, q.tab, item, s.action)),
+          page: ['/', q.tab, q.slug, id],
         });
       }
     }
@@ -284,8 +379,23 @@ export class PageData {
     if (canOpenSub(me, 'residents', 'duplicate-accounts')) {
       const allowed = this.access.barangaysFor(tabByKey('residents'));
       for (const pair of DUPLICATE_PAIRS) {
-        if ((allowed && !allowed.includes(pair.barangay)) || this.residents.outcomeOf(pair) || this.residents.byName(secondOf(pair))?.queue !== 'Under Review') continue;
-        out.push({ id: pair.ref, what: 'Possible duplicate: ' + pair.name, tab: 'residents', tabLabel: 'Residents', slug: 'duplicate-accounts', barangay: pair.barangay, status: 'Under Review', canAct: can(me, 'residents', 'Duplicate accounts', 'Verify'), page: ['/residents/duplicate-accounts'] });
+        if (
+          (allowed && !allowed.includes(pair.barangay)) ||
+          this.residents.outcomeOf(pair) ||
+          this.residents.byName(secondOf(pair))?.queue !== 'Under Review'
+        )
+          continue;
+        out.push({
+          id: pair.ref,
+          what: 'Possible duplicate: ' + pair.name,
+          tab: 'residents',
+          tabLabel: 'Residents',
+          slug: 'duplicate-accounts',
+          barangay: pair.barangay,
+          status: 'Under Review',
+          canAct: can(me, 'residents', 'Duplicate accounts', 'Verify'),
+          page: ['/residents/duplicate-accounts'],
+        });
       }
     }
   }

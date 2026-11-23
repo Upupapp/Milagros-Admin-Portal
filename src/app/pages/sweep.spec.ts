@@ -9,7 +9,14 @@ import { pageFor } from '../core/pages';
 import { RequestStore, appealDeadline } from '../core/request-store';
 import { DUPLICATE_PAIRS, ResidentStore, ageOf, isPast, parseBirthdate } from '../core/resident-store';
 import { SearchService } from '../core/search-service';
-import { ROLES, SERVER_ADVISORY_ACTIONS, SERVER_DISASTER_ACTIONS, SERVER_EVACUEE_ACTIONS, SERVER_SAKUNA_SUBS, roleByKey } from '../core/roles';
+import {
+  ROLES,
+  SERVER_ADVISORY_ACTIONS,
+  SERVER_DISASTER_ACTIONS,
+  SERVER_EVACUEE_ACTIONS,
+  SERVER_SAKUNA_SUBS,
+  roleByKey,
+} from '../core/roles';
 import { TAB_ITEMS, subSlug, tabByKey } from '../core/nav';
 import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
@@ -19,7 +26,10 @@ import { ServiceStore } from '../core/service-store';
  * Each test names the finding it keeps fixed.
  */
 async function start(as = 'sa', keep = false) {
-  if (!keep) { localStorage.clear(); sessionStorage.clear(); }
+  if (!keep) {
+    localStorage.clear();
+    sessionStorage.clear();
+  }
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
   const harness = await RouterTestingHarness.create();
@@ -33,15 +43,46 @@ async function start(as = 'sa', keep = false) {
     for (let i = 0; i < 800 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
     harness.detectChanges();
   };
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
-  const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
-  const pick = (el: Element, value: string) => { (el as HTMLSelectElement).value = value; el.dispatchEvent(new Event('change')); harness.detectChanges(); };
-  const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };
+  const click = (el: Element) => {
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
+  const type = (el: Element, value: string) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  };
+  const pick = (el: Element, value: string) => {
+    (el as HTMLSelectElement).value = value;
+    el.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+  };
+  const go = async (u: string) => {
+    await harness.navigateByUrl(u);
+    harness.detectChanges();
+  };
   const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
   const row = (name: string) => q('tbody tr').find((r) => text(r).includes(name))!;
   // FE-13: Approve, Reject, Flag a requirement and the appeal decisions are confirmed in a dialog.
   const confirm = () => click(q('[role=dialog] button.go')[0]);
-  return { harness, q, click, type, pick, go, settle, button, row, confirm, access, router, residents: TestBed.inject(ResidentStore), requests: TestBed.inject(RequestStore), services: TestBed.inject(ServiceStore), data: TestBed.inject(PageData) };
+  return {
+    harness,
+    q,
+    click,
+    type,
+    pick,
+    go,
+    settle,
+    button,
+    row,
+    confirm,
+    access,
+    router,
+    residents: TestBed.inject(ResidentStore),
+    requests: TestBed.inject(RequestStore),
+    services: TestBed.inject(ServiceStore),
+    data: TestBed.inject(PageData),
+  };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 const rows = (t: Awaited<ReturnType<typeof start>>, tab: string, sub: string) => t.data.rows(tab, sub).map((r) => r.cells.map(String));
@@ -74,13 +115,25 @@ describe('after a reload, a decision is whole (R1, S10, S21)', () => {
   it('numbers payments from what is saved, and the queue agrees with the request', async () => {
     let t = await start();
     await t.go('/requests/dokyu/DOK-1190');
-    const rec = t.requests.ensure('dokyu', { id: 'DOK-1190', item: 'Live Birth copy', resident: 'Sample Resident 05', barangay: 'Jamorawon', status: 'Under Verification' });
+    const rec = t.requests.ensure('dokyu', {
+      id: 'DOK-1190',
+      item: 'Live Birth copy',
+      resident: 'Sample Resident 05',
+      barangay: 'Jamorawon',
+      status: 'Under Verification',
+    });
     t.requests.recordPayment(rec, 'Onsite', 'Super Admin');
     t.requests.change(t.requests.find('dokyu', 'DOK-1190')!, {}, { to: 'Approved', actor: 'Super Admin', remarks: '' });
     t = await start('sa', true);
     expect(rows(t, 'dokyu', 'request-queue').find((r) => r[1] === 'DOK-1190')![5]).toBe('Approved');
     expect(rows(t, 'payments', 'transactions')[0][0]).toBe('WALKIN-PAY-0001');
-    const other = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Death Certificate copy', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
+    const other = t.requests.ensure('dokyu', {
+      id: 'DOK-1188',
+      item: 'Death Certificate copy',
+      resident: 'Sample Resident 09',
+      barangay: 'Bacolod',
+      status: 'Under Review',
+    });
     expect(t.requests.recordPayment(other, 'Onsite', 'Super Admin').payment.reference).toBe('WALKIN-PAY-0002');
   });
 });
@@ -99,7 +152,11 @@ describe('lists are limited to the person’s barangays and items (G1, G12, G16,
 
   it('limits the scan log, privacy requests and the wallet list the same way', async () => {
     const t = await start('tawad1');
-    t.access.update('tawad1', (p) => { p.tabs['digital-id'] = { subs: ['qr-scan-log', 'government-id-wallet'], items: { PhilSys: ['View'] } }; p.tabs['support'] = { subs: ['privacy-requests'], items: { 'Privacy requests': ['View'] } }; return p; });
+    t.access.update('tawad1', (p) => {
+      p.tabs['digital-id'] = { subs: ['qr-scan-log', 'government-id-wallet'], items: { PhilSys: ['View'] } };
+      p.tabs['support'] = { subs: ['privacy-requests'], items: { 'Privacy requests': ['View'] } };
+      return p;
+    });
     expect(rows(t, 'digital-id', 'qr-scan-log').every((r) => t.residents.byName(r[0])?.barangay === 'Tawad')).toBe(true);
     expect(rows(t, 'digital-id', 'government-id-wallet').map((r) => r[0])).toEqual(['PhilSys']);
     expect(rows(t, 'support', 'privacy-requests').every((r) => t.residents.byName(r[0])?.barangay === 'Tawad')).toBe(true);
@@ -108,7 +165,13 @@ describe('lists are limited to the person’s barangays and items (G1, G12, G16,
   it('lists a document on Release & pickup as soon as it is marked for release', async () => {
     const t = await start();
     expect(rows(t, 'dokyu', 'release-and-pickup').some((r) => r[1].includes('DOK-1188'))).toBe(false);
-    const rec = t.requests.ensure('dokyu', { id: 'DOK-1188', item: 'Death Certificate copy', resident: 'Sample Resident 09', barangay: 'Bacolod', status: 'Under Review' });
+    const rec = t.requests.ensure('dokyu', {
+      id: 'DOK-1188',
+      item: 'Death Certificate copy',
+      resident: 'Sample Resident 09',
+      barangay: 'Bacolod',
+      status: 'Under Review',
+    });
     t.requests.change(rec, {}, { to: 'Mark to Release', actor: 'Super Admin', remarks: '' });
     expect(rows(t, 'dokyu', 'release-and-pickup').find((r) => r[1].includes('DOK-1188'))![4]).toBe('Mark to Release');
   });
@@ -150,7 +213,10 @@ describe('who may change what (G3, G5, G7, G9, G10)', () => {
   it('needs Grant or Revoke to change access, never lets a person edit themselves, and signs out a removed person', async () => {
     const t = await start();
     const id = t.access.invite();
-    t.access.update(id, (p) => { p.tabs['access'] = { subs: ['permissions', 'admin-users'], items: { Permissions: ['View'], 'Admin users': ['View'] } }; return p; });
+    t.access.update(id, (p) => {
+      p.tabs['access'] = { subs: ['permissions', 'admin-users'], items: { Permissions: ['View'], 'Admin users': ['View'] } };
+      return p;
+    });
     t.access.signIn(id);
     await t.go('/access/permissions');
     expect(Array.from(t.q<HTMLSelectElement>('select.select')[0].options).map((o) => o.value)).not.toContain(id);
@@ -179,7 +245,10 @@ describe('who may change what (G3, G5, G7, G9, G10)', () => {
   it('downloads a report only from a page the person can open, and only with Export', async () => {
     const t = await start();
     const id = t.access.invite();
-    t.access.update(id, (p) => { p.tabs['dashboard'] = { subs: ['reports-and-exports'], items: { 'Reports & exports': ['View', 'Export'] } }; return p; });
+    t.access.update(id, (p) => {
+      p.tabs['dashboard'] = { subs: ['reports-and-exports'], items: { 'Reports & exports': ['View', 'Export'] } };
+      return p;
+    });
     t.access.signIn(id);
     await t.go('/dashboard/reports-and-exports');
     t.click(t.row('Residents by barangay').querySelector('td:last-child button')!);
@@ -217,7 +286,13 @@ describe('Resident ID (R2, R3, R9, R14)', () => {
 });
 
 describe('services (S2, S4, S5, S6, S11, S15)', () => {
-  const def = (name: string) => ({ ...blankService('dokyu', 'Super Admin', 'Barangay'), name, days: 'Same day', requirements: ['One (1) valid government-issued ID'], status: 'Published' as const });
+  const def = (name: string) => ({
+    ...blankService('dokyu', 'Super Admin', 'Barangay'),
+    name,
+    days: 'Same day',
+    requirements: ['One (1) valid government-issued ID'],
+    status: 'Published' as const,
+  });
 
   it('gives two services with look-alike names their own keys', async () => {
     const t = await start();
@@ -236,7 +311,10 @@ describe('services (S2, S4, S5, S6, S11, S15)', () => {
     t.services.save({ ...def('Sample Permit'), key, staff: [{ personId: 'tawad1', actions: ['Process'] }] }, { grant: true });
     expect(held()['Sample Permit']).toEqual(['View', 'Process']);
     // Revoked in Access control, then paused and resumed: it does not come back.
-    t.access.update('tawad1', (p) => { delete p.tabs['dokyu'].items['Sample Permit']; return p; });
+    t.access.update('tawad1', (p) => {
+      delete p.tabs['dokyu'].items['Sample Permit'];
+      return p;
+    });
     t.services.setStatus(key, 'Paused', 'Super Admin');
     t.services.setStatus(key, 'Published', 'Super Admin');
     expect(held()['Sample Permit']).toBeUndefined();
@@ -266,14 +344,25 @@ describe('services (S2, S4, S5, S6, S11, S15)', () => {
   });
 
   it('checks age, counts "once a year" from January, and counts slots for the current window only', () => {
-    const d = { ...blankService('tulong', 'Super Admin', 'Education'), eligibility: { minAge: 18, maxAge: null, barangays: [], oncePer: 'year' as const } };
+    const d = {
+      ...blankService('tulong', 'Super Admin', 'Education'),
+      eligibility: { minAge: 18, maxAge: null, barangays: [], oncePer: 'year' as const },
+    };
     expect(ineligibleReason(d, { barangay: 'Tawad', age: 15, verified: true, already: false })).toContain('at least 18');
     expect(todayIso(new Date(2026, 9, 3, 1, 0))).toBe('2026-10-03'); // 1 AM local is still today
   });
 
   it('finds a question that depends on a removed, later or changed one, and hides a chain when its first link is hidden', () => {
     const a = { key: 'a', label: 'A', type: 'select' as const, required: true, options: ['Yes', 'No'] };
-    const b = { key: 'b', label: 'B', type: 'select' as const, required: true, options: ['X', 'Y'], visibleWhenKey: 'a', visibleWhenValueIn: ['Yes'] };
+    const b = {
+      key: 'b',
+      label: 'B',
+      type: 'select' as const,
+      required: true,
+      options: ['X', 'Y'],
+      visibleWhenKey: 'a',
+      visibleWhenValueIn: ['Yes'],
+    };
     const c = { key: 'c', label: 'C', type: 'text' as const, required: true, visibleWhenKey: 'b', visibleWhenValueIn: ['X'] };
     expect(linkProblems([{ label: 'S', fields: [a, b, c] }])).toEqual([]);
     expect(linkProblems([{ label: 'S', fields: [b, a] }])[0]).toContain('comes after it');
@@ -288,8 +377,24 @@ describe('services (S2, S4, S5, S6, S11, S15)', () => {
 describe('requests (S8, S9, S16, S18, S19)', () => {
   it('brings back only the flagged requirement, locks ticks after approval, and can still reject an approved request', async () => {
     const t = await start();
-    const rec = t.requests.create({ tab: 'dokyu', item: 'Barangay Clearance', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: '', version: 1, answers: [],
-      requirements: [{ label: 'ID', received: true, flag: '' }, { label: 'Proof', received: false, flag: '' }, { label: 'Photo', received: false, flag: '' }], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    const rec = t.requests.create(
+      {
+        tab: 'dokyu',
+        item: 'Barangay Clearance',
+        resident: 'Perlita Quiambao',
+        barangay: 'Matanglad',
+        serviceKey: '',
+        version: 1,
+        answers: [],
+        requirements: [
+          { label: 'ID', received: true, flag: '' },
+          { label: 'Proof', received: false, flag: '' },
+          { label: 'Photo', received: false, flag: '' },
+        ],
+        payment: { required: false, fee: 'Free', method: '', reference: '' },
+      },
+      'Super Admin',
+    );
     await t.go('/requests/dokyu/' + rec.id);
     t.click(t.button('Start verification'));
     t.click(t.button('Flag a requirement'));
@@ -301,7 +406,8 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
     expect(t.button('Approve').disabled).toBe(true); // two documents were never handed over
 
     t.click(t.button('Requirements 1/3'));
-    t.click(t.q('.req input')[1]); t.click(t.q('.req input')[2]);
+    t.click(t.q('.req input')[1]);
+    t.click(t.q('.req input')[2]);
     t.click(t.button('Approve'));
     t.confirm();
     // FE-15: after the approval the list shows each state with no checkbox left to press.
@@ -312,12 +418,29 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
 
   it('takes only whole pesos for an assessed fee, and lets it be corrected before payment', async () => {
     const t = await start();
-    const rec = t.requests.create({ tab: 'dokyu', item: 'Business Permit (New)', resident: 'Sample Resident 05', barangay: 'Jamorawon', serviceKey: '', version: 1, answers: [], requirements: [],
-      payment: { required: true, fee: 'Assessed by the office', method: '', reference: '' } }, 'Super Admin');
+    const rec = t.requests.create(
+      {
+        tab: 'dokyu',
+        item: 'Business Permit (New)',
+        resident: 'Sample Resident 05',
+        barangay: 'Jamorawon',
+        serviceKey: '',
+        version: 1,
+        answers: [],
+        requirements: [],
+        payment: { required: true, fee: 'Assessed by the office', method: '', reference: '' },
+      },
+      'Super Admin',
+    );
     expect(t.requests.setFee(rec, 0.4, 'Super Admin').payment.fee).toBe('Assessed by the office');
     const set = t.requests.setFee(rec, 5000, 'Super Admin');
     expect(t.requests.setFee(set, 500, 'Super Admin').payment.fee).toBe('₱500');
-    expect(t.requests.find('dokyu', rec.id)!.history.map((h) => h.remarks).slice(-2)).toEqual(['Fee assessed at ₱5,000.', 'Fee corrected to ₱500.']);
+    expect(
+      t.requests
+        .find('dokyu', rec.id)!
+        .history.map((h) => h.remarks)
+        .slice(-2),
+    ).toEqual(['Fee assessed at ₱5,000.', 'Fee corrected to ₱500.']);
   });
 });
 
@@ -353,32 +476,69 @@ describe('roles by office and position (G34)', () => {
         // Sakuna also has the sub functions and actions the backend registers (SERVER_SAKUNA_SUBS, SERVER_ADVISORY_ACTIONS, SERVER_EVACUEE_ACTIONS).
         const server = key === 'sakuna';
         const subs = [...tab.subs, ...(server ? Object.keys(SERVER_SAKUNA_SUBS).map((label) => ({ label, slug: subSlug(label) })) : [])];
-        const known = [...tab.actions, ...(server ? [...Object.values(SERVER_SAKUNA_SUBS).flat(), ...SERVER_ADVISORY_ACTIONS, ...SERVER_EVACUEE_ACTIONS, ...SERVER_DISASTER_ACTIONS] : [])];
+        const known = [
+          ...tab.actions,
+          ...(server
+            ? [
+                ...Object.values(SERVER_SAKUNA_SUBS).flat(),
+                ...SERVER_ADVISORY_ACTIONS,
+                ...SERVER_EVACUEE_ACTIONS,
+                ...SERVER_DISASTER_ACTIONS,
+              ]
+            : []),
+        ];
         expect(g.subs.length, r.key + ' ' + key).toBeGreaterThan(0);
-        expect(g.subs.every((s) => subs.some((x) => x.slug === s)), r.key + ' ' + key + ' subs').toBe(true);
+        expect(
+          g.subs.every((s) => subs.some((x) => x.slug === s)),
+          r.key + ' ' + key + ' subs',
+        ).toBe(true);
         const items = TAB_ITEMS[key] ? TAB_ITEMS[key].flatMap((x) => x.items) : subs.map((x) => x.label);
         for (const [item, actions] of Object.entries(g.items)) {
           expect(items, r.key + ' ' + key).toContain(item);
           expect(actions[0], r.key + ' ' + item).toBe('View');
-          expect(actions.every((a) => known.includes(a)), r.key + ' ' + item + ' ' + actions.join()).toBe(true);
+          expect(
+            actions.every((a) => known.includes(a)),
+            r.key + ' ' + item + ' ' + actions.join(),
+          ).toBe(true);
           expect(new Set(actions).size, r.key + ' ' + item + ' repeats an action').toBe(actions.length);
         }
         // Where access is per sub function, every opened sub function has View and nothing else is granted.
-        if (!TAB_ITEMS[key]) expect(Object.keys(g.items).sort()).toEqual(subs.filter((x) => g.subs.includes(x.slug)).map((x) => x.label).sort());
+        if (!TAB_ITEMS[key])
+          expect(Object.keys(g.items).sort()).toEqual(
+            subs
+              .filter((x) => g.subs.includes(x.slug))
+              .map((x) => x.label)
+              .sort(),
+          );
       }
     }
     // The staff of an office never decide: no Approve, Refund or Publish. FE-26 (owner, 18 Nov 2026): MSWDO staff are the
     // one exception for now (head only later, PENDING.md); the PDAO's staff show the rule.
-    expect(Object.values(roleByKey('pdao-staff')!.grant['tulong'].items).every((a) => !a.includes('Approve') && a.includes('Process'))).toBe(true);
-    expect(Object.values(roleByKey('mswdo-staff')!.grant['tulong'].items).every((a) => a.includes('Approve') && a.includes('Process'))).toBe(true);
+    expect(
+      Object.values(roleByKey('pdao-staff')!.grant['tulong'].items).every((a) => !a.includes('Approve') && a.includes('Process')),
+    ).toBe(true);
+    expect(
+      Object.values(roleByKey('mswdo-staff')!.grant['tulong'].items).every((a) => a.includes('Approve') && a.includes('Process')),
+    ).toBe(true);
     expect(roleByKey('mswdo')!.grant['tulong'].items['Medical AICS']).toContain('Approve');
     expect(roleByKey('punong-barangay')!.scope).toBe('barangay');
   });
 
   // Proposed 17 Nov 2026 (QA-04), approved by the owner, 19 Nov 2026: docs/ROLES.md.
   it('gives the MDRRMO its own emergency work: the head decides and publishes, its staff prepare and process', () => {
-    const head = roleByKey('mdrrmo')!.grant['sakuna'], staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
-    const opens = ['incident-reports', 'hotlines', 'evacuation-centres', 'advisories-and-alerts', 'command-and-response', 'evacuee-monitoring', 'coordination-directory', 'centre-profiles', 'centre-readiness'];
+    const head = roleByKey('mdrrmo')!.grant['sakuna'],
+      staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
+    const opens = [
+      'incident-reports',
+      'hotlines',
+      'evacuation-centres',
+      'advisories-and-alerts',
+      'command-and-response',
+      'evacuee-monitoring',
+      'coordination-directory',
+      'centre-profiles',
+      'centre-readiness',
+    ];
     // Owner, 19 Nov 2026 (Sakuna step 2): the head also reads Reports & executive, to manage disasters; the staff do not.
     // Owner, 21 Nov 2026: the head also opens Damage & needs; the staff do not.
     expect(head.subs).toEqual([...opens.slice(0, 6), 'damage-and-needs', 'reports-and-executive', ...opens.slice(6)]);
@@ -391,13 +551,40 @@ describe('roles by office and position (G34)', () => {
     expect(head.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close']);
     expect(staff.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond']);
     expect(head.items['Advisories & alerts']).toEqual(['View', 'Respond', 'Publish', ...SERVER_ADVISORY_ACTIONS]);
-    expect(staff.items['Advisories & alerts']).toEqual(['View', 'Respond', 'Edit advisory', 'Review advisory', 'Manage advisory targeting', 'Record outreach', 'Manage advisory followup']);
+    expect(staff.items['Advisories & alerts']).toEqual([
+      'View',
+      'Respond',
+      'Edit advisory',
+      'Review advisory',
+      'Manage advisory targeting',
+      'Record outreach',
+      'Manage advisory followup',
+    ]);
     expect(head.items['Coordination directory']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Coordination directory']]);
-    expect(staff.items['Coordination directory']).toEqual(['View', 'Edit coordination contacts', 'Verify coordination contacts', 'Report contact availability', 'View coordination private', 'View coordination audit']);
+    expect(staff.items['Coordination directory']).toEqual([
+      'View',
+      'Edit coordination contacts',
+      'Verify coordination contacts',
+      'Report contact availability',
+      'View coordination private',
+      'View coordination audit',
+    ]);
     expect(head.items['Centre profiles']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Centre profiles']]);
-    expect(staff.items['Centre profiles']).toEqual(['View', 'Edit centre profiles', 'View centre private', 'View centre history', 'Import centre profiles']);
+    expect(staff.items['Centre profiles']).toEqual([
+      'View',
+      'Edit centre profiles',
+      'View centre private',
+      'View centre history',
+      'Import centre profiles',
+    ]);
     expect(head.items['Centre readiness']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Centre readiness']]);
-    expect(staff.items['Centre readiness']).toEqual(['View', 'View readiness private', 'Prepare centre readiness', 'Submit centre readiness', 'View readiness history']);
+    expect(staff.items['Centre readiness']).toEqual([
+      'View',
+      'View readiness private',
+      'Prepare centre readiness',
+      'Submit centre readiness',
+      'View readiness history',
+    ]);
     // Owner, 18 Nov 2026 (FE-29): both open the family registry and print the evacuee roster, and write nothing there.
     expect(head.items['Evacuee monitoring']).toEqual(['View', 'View evacuee needs', 'Export reports']);
     expect(staff.items['Evacuee monitoring']).toEqual(['View', 'View evacuee needs', 'Export reports']);
@@ -431,7 +618,10 @@ describe('roles by office and position (G34)', () => {
 
     // Without both Grant and Revoke a role cannot be given.
     t.access.signIn('viewer');
-    t.access.update('viewer', (x) => { x.tabs['access'] = { subs: ['roles'], items: { Roles: ['View'] } }; return x; });
+    t.access.update('viewer', (x) => {
+      x.tabs['access'] = { subs: ['roles'], items: { Roles: ['View'] } };
+      return x;
+    });
     await t.go('/access/roles/municipal-treasurer-x');
     expect(text(t.q('h1')[0])).toBe('That role is not here');
     await t.go('/access/roles/treasurer');
@@ -442,9 +632,25 @@ describe('roles by office and position (G34)', () => {
 describe('appeal against a rejection (owner ruling)', () => {
   it('records one appeal, has someone else decide it, and reopens the request when granted', async () => {
     const t = await start();
-    const rec = t.requests.create({ tab: 'tulong', item: 'Educational AICS', resident: 'Sample Resident 05', barangay: 'Jamorawon', serviceKey: '', version: 1, answers: [],
-      requirements: [{ label: 'Certificate of Enrollment', received: true, flag: '' }], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
-    t.requests.change(rec, { adminRemarks: 'The certificate is for last term.' }, { to: 'Rejected', actor: 'MSWDO Staff 2', remarks: 'The certificate is for last term.' });
+    const rec = t.requests.create(
+      {
+        tab: 'tulong',
+        item: 'Educational AICS',
+        resident: 'Sample Resident 05',
+        barangay: 'Jamorawon',
+        serviceKey: '',
+        version: 1,
+        answers: [],
+        requirements: [{ label: 'Certificate of Enrollment', received: true, flag: '' }],
+        payment: { required: false, fee: 'Free', method: '', reference: '' },
+      },
+      'Super Admin',
+    );
+    t.requests.change(
+      rec,
+      { adminRemarks: 'The certificate is for last term.' },
+      { to: 'Rejected', actor: 'MSWDO Staff 2', remarks: 'The certificate is for last term.' },
+    );
     await t.go('/requests/tulong/' + rec.id);
     t.click(t.button('Record an appeal'));
     t.type(t.q('[aria-labelledby="n-h"] textarea')[0], 'The certificate was for the current term; a clearer copy is attached.');
@@ -458,14 +664,30 @@ describe('appeal against a rejection (owner ruling)', () => {
     t.type(t.q('[role=dialog] textarea')[0], 'The new copy shows the current term.');
     t.confirm();
     expect(text(t.q('.banner .pill')[0])).toBe('Under Verification');
-    expect(t.requests.find('tulong', rec.id)!.appeal).toMatchObject({ state: 'Granted', decidedBy: 'Super Admin', rejectedBy: 'MSWDO Staff 2' });
+    expect(t.requests.find('tulong', rec.id)!.appeal).toMatchObject({
+      state: 'Granted',
+      decidedBy: 'Super Admin',
+      rejectedBy: 'MSWDO Staff 2',
+    });
     expect(t.button('Approve')).toBeTruthy();
   });
 
   it('does not let the person who rejected it decide the appeal, and a denied appeal is final', async () => {
     const t = await start();
-    const rec = t.requests.create({ tab: 'dokyu', item: 'Barangay Clearance', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: '', version: 1, answers: [], requirements: [],
-      payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    const rec = t.requests.create(
+      {
+        tab: 'dokyu',
+        item: 'Barangay Clearance',
+        resident: 'Perlita Quiambao',
+        barangay: 'Matanglad',
+        serviceKey: '',
+        version: 1,
+        answers: [],
+        requirements: [],
+        payment: { required: false, fee: 'Free', method: '', reference: '' },
+      },
+      'Super Admin',
+    );
     const rejected = t.requests.change(rec, {}, { to: 'Rejected', actor: 'Super Admin', remarks: 'Not a resident.' });
     const appealed = t.requests.fileAppeal(rejected, 'I have lived in Matanglad since 2019.', 'Super Admin');
     await t.go('/requests/dokyu/' + rec.id);
@@ -485,9 +707,23 @@ describe('the 30 days to appeal (owner ruling)', () => {
   it('takes an appeal up to the thirtieth day after the rejection, and refuses one after it', async () => {
     const t = await start();
     const make = (daysAgo: number) => {
-      const rec = t.requests.create({ tab: 'dokyu', item: 'Barangay Clearance', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: '', version: 1, answers: [], requirements: [], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+      const rec = t.requests.create(
+        {
+          tab: 'dokyu',
+          item: 'Barangay Clearance',
+          resident: 'Perlita Quiambao',
+          barangay: 'Matanglad',
+          serviceKey: '',
+          version: 1,
+          answers: [],
+          requirements: [],
+          payment: { required: false, fee: 'Free', method: '', reference: '' },
+        },
+        'Super Admin',
+      );
       const rejected = t.requests.change(rec, {}, { to: 'Rejected', actor: 'MSWDO Staff 2', remarks: 'Not a resident.' });
-      const d = new Date(); d.setDate(d.getDate() - daysAgo);
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
       return t.requests.change(rejected, { rejectedIso: todayIso(d) });
     };
     expect(appealDeadline({ rejectedIso: '2026-10-03' })).toBe('2026-11-02');
@@ -579,14 +815,22 @@ describe('revoking a verification and moving a resident (R20)', () => {
     expect(rows(t, 'residents', 'rejected-and-appeals').find((x) => x[0] === 'Sample Resident 04')![4]).toBe('Rejected');
     expect(t.button('Resident resubmitted')).toBeTruthy();
     // Not a walk-in candidate any more.
-    expect(t.residents.forResidents().filter((x) => x.status === 'Verified').some((x) => x.name === 'Sample Resident 04')).toBe(false);
+    expect(
+      t.residents
+        .forResidents()
+        .filter((x) => x.status === 'Verified')
+        .some((x) => x.name === 'Sample Resident 04'),
+    ).toBe(false);
   });
 
-  it('moves a resident to another barangay: every list follows, and the old barangay\'s staff no longer see them', async () => {
+  it("moves a resident to another barangay: every list follows, and the old barangay's staff no longer see them", async () => {
     const t = await start();
     await t.go('/residents/resident/MM-RES-2025-0412'); // Sample Resident 08, Tawad
     t.click(t.button('Correct details'));
-    t.pick(t.q<HTMLSelectElement>('.field select').find((x) => Array.from(x.options).some((o) => o.value === 'Bangad'))!, 'Bangad');
+    t.pick(
+      t.q<HTMLSelectElement>('.field select').find((x) => Array.from(x.options).some((o) => o.value === 'Bangad'))!,
+      'Bangad',
+    );
     t.click(t.button('Save the correction'));
     expect(text(t.q('.banner')[0])).toContain('Brgy. Bangad');
     expect(rows(t, 'residents', 'resident-registry').find((x) => x[0] === 'Sample Resident 08')![1]).toBe('Bangad');
@@ -595,10 +839,15 @@ describe('revoking a verification and moving a resident (R20)', () => {
     t.access.signIn('tawad1');
     expect(rows(t, 'residents', 'resident-registry').some((x) => x[0] === 'Sample Resident 08')).toBe(false);
     // A barangay-scoped person with Edit cannot move anyone.
-    t.access.update('tawad1', (p) => { p.tabs['residents'].items['Resident registry'] = ['View', 'Edit']; return p; });
+    t.access.update('tawad1', (p) => {
+      p.tabs['residents'].items['Resident registry'] = ['View', 'Edit'];
+      return p;
+    });
     await t.go('/residents/resident/' + t.residents.byName('Nicanor Sarmiento')!.id);
     t.click(t.button('Correct details'));
-    expect(t.q<HTMLSelectElement>('.field select').find((x) => Array.from(x.options).some((o) => o.value === 'Bangad'))!.disabled).toBe(true);
+    expect(t.q<HTMLSelectElement>('.field select').find((x) => Array.from(x.options).some((o) => o.value === 'Bangad'))!.disabled).toBe(
+      true,
+    );
   });
 
   it('treats an ID past its month as expired, and keeps only open verifications in the queue', async () => {
@@ -608,7 +857,9 @@ describe('revoking a verification and moving a resident (R20)', () => {
     const t = await start();
     t.residents.decide(t.residents.byName('Nicanor Sarmiento')!, 'Verified', 'Super Admin');
     expect(rows(t, 'residents', 'verification-queue').some((x) => x[0] === 'Nicanor Sarmiento')).toBe(false);
-    expect(rows(t, 'residents', 'verification-queue').every((x) => ['Pending Review', 'Resubmitted', 'Under Review'].includes(x[4]))).toBe(true);
+    expect(rows(t, 'residents', 'verification-queue').every((x) => ['Pending Review', 'Resubmitted', 'Under Review'].includes(x[4]))).toBe(
+      true,
+    );
   });
 });
 
@@ -649,14 +900,33 @@ describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
     expect(text(t.q('.notice')[0])).toContain('DOK-0000 is not in this list');
   });
 
-  it('keeps a draft out of Permissions, counts a program\'s applications, and asks before discarding', async () => {
+  it("keeps a draft out of Permissions, counts a program's applications, and asks before discarding", async () => {
     const t = await start();
     const key = t.services.uniqueKey('tulong', 'Sample Livelihood Grant');
-    t.services.save({ ...blankService('tulong', 'Super Admin', 'Livelihood & skills'), key, name: 'Sample Livelihood Grant', days: '5 days', status: 'Draft' });
+    t.services.save({
+      ...blankService('tulong', 'Super Admin', 'Livelihood & skills'),
+      key,
+      name: 'Sample Livelihood Grant',
+      days: '5 days',
+      status: 'Draft',
+    });
     expect(TAB_ITEMS['tulong'].flatMap((g) => g.items)).not.toContain('Sample Livelihood Grant');
     t.services.save({ ...t.services.byKey(key)!, status: 'Published' });
     expect(TAB_ITEMS['tulong'].flatMap((g) => g.items)).toContain('Sample Livelihood Grant');
-    t.requests.create({ tab: 'tulong', item: 'Sample Livelihood Grant', resident: 'Perlita Quiambao', barangay: 'Matanglad', serviceKey: key, version: 1, answers: [], requirements: [], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    t.requests.create(
+      {
+        tab: 'tulong',
+        item: 'Sample Livelihood Grant',
+        resident: 'Perlita Quiambao',
+        barangay: 'Matanglad',
+        serviceKey: key,
+        version: 1,
+        answers: [],
+        requirements: [],
+        payment: { required: false, fee: 'Free', method: '', reference: '' },
+      },
+      'Super Admin',
+    );
     expect(rows(t, 'tulong', 'programs').find((r) => r[0] === 'Sample Livelihood Grant')![3]).toBe('1');
 
     await t.go('/tulong/add-program');
@@ -672,8 +942,32 @@ describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
   it('does not let a barangay role act on a service the municipal office handles', async () => {
     const t = await start();
     const key = t.services.uniqueKey('dokyu', 'Sample Municipal Permit');
-    t.services.save({ ...blankService('dokyu', 'Super Admin', 'Business & tax'), key, name: 'Sample Municipal Permit', days: '3 days', status: 'Published', handledBy: 'lgu', staff: [{ personId: 'tawad1', actions: ['Process', 'Approve'] }] }, { grant: true });
-    const rec = t.requests.create({ tab: 'dokyu', item: 'Sample Municipal Permit', resident: 'Sample Resident 08', barangay: 'Tawad', serviceKey: key, version: 1, answers: [], requirements: [], payment: { required: false, fee: 'Free', method: '', reference: '' } }, 'Super Admin');
+    t.services.save(
+      {
+        ...blankService('dokyu', 'Super Admin', 'Business & tax'),
+        key,
+        name: 'Sample Municipal Permit',
+        days: '3 days',
+        status: 'Published',
+        handledBy: 'lgu',
+        staff: [{ personId: 'tawad1', actions: ['Process', 'Approve'] }],
+      },
+      { grant: true },
+    );
+    const rec = t.requests.create(
+      {
+        tab: 'dokyu',
+        item: 'Sample Municipal Permit',
+        resident: 'Sample Resident 08',
+        barangay: 'Tawad',
+        serviceKey: key,
+        version: 1,
+        answers: [],
+        requirements: [],
+        payment: { required: false, fee: 'Free', method: '', reference: '' },
+      },
+      'Super Admin',
+    );
     t.access.signIn('tawad1'); // a Barangay Secretary
     await t.go('/requests/dokyu/' + rec.id);
     expect(t.button('Start verification').disabled).toBe(true);

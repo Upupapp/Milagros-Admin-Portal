@@ -110,7 +110,10 @@ export class CentreSummary {
   readonly to = signal(this.defaults.to);
   readonly data = signal<CentreAnalytics | null>(null);
   readonly query = signal<object>({});
-  readonly canExport = computed(() => { const me = this.access.current(); return can(me, 'sakuna', 'Evacuation centres', 'Export reports') || can(me, 'sakuna', 'Centre profiles', 'Export reports'); });
+  readonly canExport = computed(() => {
+    const me = this.access.current();
+    return can(me, 'sakuna', 'Evacuation centres', 'Export reports') || can(me, 'sakuna', 'Centre profiles', 'Export reports');
+  });
   readonly loading = signal(false);
   readonly error = signal('');
 
@@ -120,81 +123,166 @@ export class CentreSummary {
   private readonly flows = computed(() => usable(this.data()?.flows));
 
   readonly figures = computed<string[][]>(() => {
-    const p = this.profiles(), r = this.roster(), m = this.managed();
+    const p = this.profiles(),
+      r = this.roster(),
+      m = this.managed();
     return [
-      ['Centre profiles' + (p ? (p.sample_origin ? ' (' + p.sample_origin + ' sample)' : '') : ': not in your access'), p ? String(p.total) : '—'],
+      [
+        'Centre profiles' + (p ? (p.sample_origin ? ' (' + p.sample_origin + ' sample)' : '') : ': not in your access'),
+        p ? String(p.total) : '—',
+      ],
       ['Reported status Open' + (p ? '' : ': not in your access'), p ? String(p.by_reported_status['Open'] ?? 0) : '—'],
       // Only the roster may give this figure: another source would count a different thing under the same name (QA R1).
       ['People recorded present' + (r ? '' : ': ' + why(this.data()?.roster)), r ? String(r.present_people) : '—'],
-      ['Capacity left, approved centres' + (m ? '' : ': ' + why(this.data()?.managed, 'needs Centre readiness')), m && m.capacity_residual_people !== null ? String(m.capacity_residual_people) : '—'],
+      [
+        'Capacity left, approved centres' + (m ? '' : ': ' + why(this.data()?.managed, 'needs Centre readiness')),
+        m && m.capacity_residual_people !== null ? String(m.capacity_residual_people) : '—',
+      ],
     ];
   });
   readonly notes = computed(() => {
     const a = this.data();
     if (!a) return [];
-    const out = [blockNote(a.profiles, 'Centre profiles'), blockNote(a.roster, 'People present'), blockNote(a.managed, 'Readiness and capacity'), blockNote(a.flows, 'Arrivals and departures')].filter(Boolean);
+    const out = [
+      blockNote(a.profiles, 'Centre profiles'),
+      blockNote(a.roster, 'People present'),
+      blockNote(a.managed, 'Readiness and capacity'),
+      blockNote(a.flows, 'Arrivals and departures'),
+    ].filter(Boolean);
     const left = this.managed()?.excluded ?? [];
-    if (a.managed?.status === 'partial' && left.length) out.push('Capacity counts leave out ' + left.length + (left.length === 1 ? ' assigned centre: ' : ' assigned centres: ') + left.map((c) => c.label + ' (' + c.reasons.map(excludedReason).join('; ') + ')').join(', ') + '.');
+    if (a.managed?.status === 'partial' && left.length)
+      out.push(
+        'Capacity counts leave out ' +
+          left.length +
+          (left.length === 1 ? ' assigned centre: ' : ' assigned centres: ') +
+          left.map((c) => c.label + ' (' + c.reasons.map(excludedReason).join('; ') + ')').join(', ') +
+          '.',
+      );
     return out;
   });
   readonly profilesNote = computed(() => (this.profiles() ? '' : 'Not in your access.'));
   readonly rosterNote = computed(() => (this.roster() ? '' : sentence(why(this.data()?.roster))));
-  readonly managedNote = computed(() => (this.managed() ? '' : sentence(why(this.data()?.managed, 'needs Centre readiness with an assigned centre'))));
+  readonly managedNote = computed(() =>
+    this.managed() ? '' : sentence(why(this.data()?.managed, 'needs Centre readiness with an assigned centre')),
+  );
   readonly flowsNote = computed(() => (this.flows() ? '' : sentence(why(this.data()?.flows))));
   readonly statusRows = computed(() => barRows(this.profiles()?.by_reported_status));
-  readonly presentRows = computed(() => (this.roster()?.by_centre ?? []).map((c) => ({ key: c.centre_id, label: c.name + ' · ' + c.present_families + (c.present_families === 1 ? ' family' : ' families'), value: c.present_people })).sort((a, b) => b.value - a.value));
-  readonly residualRows = computed(() => (this.managed()?.by_centre ?? []).filter((c) => c.residual !== null).map((c) => ({ key: c.centre_id, label: c.name + ' · ' + c.present + ' of ' + c.capacity, value: c.residual as number })).sort((a, b) => b.value - a.value));
+  readonly presentRows = computed(() =>
+    (this.roster()?.by_centre ?? [])
+      .map((c) => ({
+        key: c.centre_id,
+        label: c.name + ' · ' + c.present_families + (c.present_families === 1 ? ' family' : ' families'),
+        value: c.present_people,
+      }))
+      .sort((a, b) => b.value - a.value),
+  );
+  readonly residualRows = computed(() =>
+    (this.managed()?.by_centre ?? [])
+      .filter((c) => c.residual !== null)
+      .map((c) => ({ key: c.centre_id, label: c.name + ' · ' + c.present + ' of ' + c.capacity, value: c.residual as number }))
+      .sort((a, b) => b.value - a.value),
+  );
   /**
    * Approved capacity used against left: a whole with two parts, so a meter rather than a two-slice pie. Shown only when
    * every assigned centre was evaluated (not partial) and the parts add up to the whole.
    */
   readonly capacity = computed(() => {
-    const a = this.data(), m = this.managed();
-    if (!m || a?.managed.status !== 'available' || m.approved_capacity_people === null || m.capacity_residual_people === null || m.present_people === null) return null;
-    const total = m.approved_capacity_people, reserved = m.reserved_people ?? 0, used = m.present_people + reserved;
+    const a = this.data(),
+      m = this.managed();
+    if (
+      !m ||
+      a?.managed.status !== 'available' ||
+      m.approved_capacity_people === null ||
+      m.capacity_residual_people === null ||
+      m.present_people === null
+    )
+      return null;
+    const total = m.approved_capacity_people,
+      reserved = m.reserved_people ?? 0,
+      used = m.present_people + reserved;
     if (total <= 0 || used + m.capacity_residual_people !== total) return null;
-    return { total, used, present: m.present_people, reserved, left: m.capacity_residual_people, centres: m.current_approved_centres, pct: Math.min(100, (used / total) * 100) };
+    return {
+      total,
+      used,
+      present: m.present_people,
+      reserved,
+      left: m.capacity_residual_people,
+      centres: m.current_approved_centres,
+      pct: Math.min(100, (used / total) * 100),
+    };
   });
   /** Reported statuses in a fixed order (the centre form's own order), so each keeps its colour; any other stored word follows. */
   readonly statusSplit = computed(() => {
-    const by = this.profiles()?.by_reported_status ?? {}, order = ['Standby', 'Open', 'Full', 'Closed'];
+    const by = this.profiles()?.by_reported_status ?? {},
+      order = ['Standby', 'Open', 'Full', 'Closed'];
     return [...order, ...Object.keys(by).filter((k) => !order.includes(k))].map((k) => ({ key: k, label: k, value: by[k] ?? 0 }));
   });
-  readonly statusFallback = computed(() => (this.statusRows().map((r) => r.label + ' ' + r.value).join(' · ') || 'No centre profiles') + '.');
+  readonly statusFallback = computed(
+    () =>
+      (this.statusRows()
+        .map((r) => r.label + ' ' + r.value)
+        .join(' · ') || 'No centre profiles') + '.',
+  );
   readonly flowBucket = computed(() => this.flows()?.bucket ?? 'day');
   readonly arrivals = computed(() => (this.flows()?.points ?? []).map((p) => ({ start: p.start, count: p.arrived_people })));
-  readonly departed = computed(() => { const f = this.flows(); return f ? f.points.reduce((n, p) => n + p.checked_out_people + p.transfer_departed_people, 0) : null; });
+  readonly departed = computed(() => {
+    const f = this.flows();
+    return f ? f.points.reduce((n, p) => n + p.checked_out_people + p.transfer_departed_people, 0) : null;
+  });
   readonly rangeText = computed(() => {
     const r = this.data()?.range;
-    return r ? 'Arrivals and departures ' + manilaDate(r.from) + ' to ' + manilaDate(r.to) + ' (Manila), from server-recorded history. Present counts are as of now.' : '';
+    return r
+      ? 'Arrivals and departures ' +
+          manilaDate(r.from) +
+          ' to ' +
+          manilaDate(r.to) +
+          ' (Manila), from server-recorded history. Present counts are as of now.'
+      : '';
   });
 
   private epoch = 0;
   private abort: AbortController | null = null;
   constructor() {
     effect(() => {
-      this.access.current(); this.access.scopeFilter(); this.from(); this.to();
+      this.access.current();
+      this.access.scopeFilter();
+      this.from();
+      this.to();
       untracked(() => void this.load());
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.abort?.abort();
+    });
   }
 
   async load() {
-    this.epoch++; this.abort?.abort();
-    const epoch = this.epoch, scope = this.access.scopeFilter(), owner = this.access.current();
+    this.epoch++;
+    this.abort?.abort();
+    const epoch = this.epoch,
+      scope = this.access.scopeFilter(),
+      owner = this.access.current();
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && scope === this.access.scopeFilter() && owner === this.access.current();
-    this.error.set(''); this.loading.set(true);
+    this.error.set('');
+    this.loading.set(true);
     try {
       const barangay_id = scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined;
       if (scope !== 'ALL' && !barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
       const q = { from: this.from(), to: this.to(), barangay_id };
       const a = await this.api.centres(q, abort.signal);
-      if (current()) { this.data.set(a); this.query.set(q); }
+      if (current()) {
+        this.data.set(a);
+        this.query.set(q);
+      }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       this.data.set(null);
-      this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : 'The summary could not be loaded. ' + describeError(e));
+      this.error.set(
+        e instanceof ApiError && e.status === 403
+          ? 'Your access does not include these figures.'
+          : 'The summary could not be loaded. ' + describeError(e),
+      );
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }

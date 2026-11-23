@@ -1,4 +1,22 @@
-import { CHAT_REPLY_ACTIONS, PEOPLE, Person, can, canManageChats, canOpenChats, canOpenRequest, canOpenSub, canReadChat, canReadIncidentChat, canRecordPayment, canOpenTab, canReplyChat, canReplyIncidentChat, itemsOf, toggleAction, visibleBarangays } from './access';
+import {
+  CHAT_REPLY_ACTIONS,
+  PEOPLE,
+  Person,
+  can,
+  canManageChats,
+  canOpenChats,
+  canOpenRequest,
+  canOpenSub,
+  canReadChat,
+  canReadIncidentChat,
+  canRecordPayment,
+  canOpenTab,
+  canReplyChat,
+  canReplyIncidentChat,
+  itemsOf,
+  toggleAction,
+  visibleBarangays,
+} from './access';
 import { TABS, tabByKey } from './nav';
 import { roleByKey } from './roles';
 
@@ -23,7 +41,11 @@ describe('access model', () => {
 
   it('grants per tab, then per sub function, then per item and action', () => {
     const p = by('mswdo2');
-    expect(TABS.filter((t) => canOpenTab(p, t.key)).map((t) => t.key).sort()).toEqual(['dashboard', 'dokyu', 'residents', 'tulong']);
+    expect(
+      TABS.filter((t) => canOpenTab(p, t.key))
+        .map((t) => t.key)
+        .sort(),
+    ).toEqual(['dashboard', 'dokyu', 'residents', 'tulong']);
     expect(canOpenSub(p, 'tulong', 'applications')).toBe(true);
     expect(canOpenSub(p, 'tulong', 'payouts')).toBe(false);
     expect(can(p, 'tulong', 'Medical AICS', 'Approve')).toBe(true);
@@ -59,7 +81,8 @@ describe('access model', () => {
   });
 
   it('FE-22 (MDRRMO role, approved by the owner, 19 Nov 2026): the sample MDRRMO Head and MDRRMO Staff 1 hold exactly their roles, LGU-wide', () => {
-    const head = by('mdrrmo-head'), staff = by('mdrrmo1');
+    const head = by('mdrrmo-head'),
+      staff = by('mdrrmo1');
     expect(head.roleKey).toBe('mdrrmo');
     expect(staff.roleKey).toBe('mdrrmo-staff');
     expect(head.scope).toBe('lgu');
@@ -75,16 +98,24 @@ describe('access model', () => {
   });
 
   it('owner, 21 Nov 2026: the MDRRMO head reads, validates, consolidates and exports damage assessments; the staff do not, and nobody in the MDRRMO edits or submits one', () => {
-    const head = by('mdrrmo-head'), staff = by('mdrrmo1');
+    const head = by('mdrrmo-head'),
+      staff = by('mdrrmo1');
     expect(canOpenSub(head, 'sakuna', 'damage-and-needs')).toBe(true);
-    for (const a of ['View', 'Validate assessment', 'Consolidate assessments', 'Export reports']) expect(can(head, 'sakuna', 'Damage & needs', a), a).toBe(true);
+    for (const a of ['View', 'Validate assessment', 'Consolidate assessments', 'Export reports'])
+      expect(can(head, 'sakuna', 'Damage & needs', a), a).toBe(true);
     for (const a of ['Edit assessment', 'Submit assessment']) expect(can(head, 'sakuna', 'Damage & needs', a), a).toBe(false);
     expect(canOpenSub(staff, 'sakuna', 'damage-and-needs')).toBe(false);
     expect(can(staff, 'sakuna', 'Damage & needs', 'View')).toBe(false);
-    expect(roleByKey('mdrrmo')!.grant['sakuna'].items['Damage & needs']).toEqual(['View', 'Validate assessment', 'Consolidate assessments', 'Export reports']);
+    expect(roleByKey('mdrrmo')!.grant['sakuna'].items['Damage & needs']).toEqual([
+      'View',
+      'Validate assessment',
+      'Consolidate assessments',
+      'Export reports',
+    ]);
     expect(roleByKey('mdrrmo-staff')!.grant['sakuna'].items['Damage & needs']).toBeUndefined();
     // No other role gains it.
-    for (const r of ['mayor', 'administrator', 'mswdo', 'engineer', 'health']) expect(roleByKey(r)!.grant['sakuna']?.items['Damage & needs']?.filter((a) => a !== 'View') ?? [], r).toEqual([]);
+    for (const r of ['mayor', 'administrator', 'mswdo', 'engineer', 'health'])
+      expect(roleByKey(r)!.grant['sakuna']?.items['Damage & needs']?.filter((a) => a !== 'View') ?? [], r).toEqual([]);
   });
 
   it('FE-26 (owner, 18 Nov 2026): the MIO, head and staff, replies to and closes problem reports; MSWDO staff approve for now', () => {
@@ -99,7 +130,9 @@ describe('access model', () => {
     expect(roleByKey('information-staff')!.grant['balita'].items['Balita posts']).toEqual(['View', 'Write']);
     // MSWDO staff approve and reject Tulong and Dokyu; nothing else changes for them, and other offices' staff still do not.
     const mswdo = roleByKey('mswdo-staff')!.grant;
-    for (const tab of ['tulong', 'dokyu']) for (const [item, actions] of Object.entries(mswdo[tab].items)) expect(actions, item).toEqual(['View', 'Process', 'Approve', 'Release']);
+    for (const tab of ['tulong', 'dokyu'])
+      for (const [item, actions] of Object.entries(mswdo[tab].items))
+        expect(actions, item).toEqual(['View', 'Process', 'Approve', 'Release']);
     expect(roleByKey('civil-registrar-staff')!.grant['dokyu'].items['Live Birth copy']).toEqual(['View', 'Process', 'Release']);
     expect(roleByKey('pdao-staff')!.grant['tulong'].items['PWD Registration']).toEqual(['View', 'Process', 'Release']);
   });
@@ -134,11 +167,25 @@ describe('access model', () => {
   });
 
   it('lets only the cashier roles record counter payments, as the server does (v1.1.6, E2E2-02)', () => {
-    const as = (roleKey: string, scope: Person['scope'] = 'lgu', grants: Person['tabs'] = {}): Person => ({ ...by('editor1'), roleKey, scope, tabs: grants });
+    const as = (roleKey: string, scope: Person['scope'] = 'lgu', grants: Person['tabs'] = {}): Person => ({
+      ...by('editor1'),
+      roleKey,
+      scope,
+      tabs: grants,
+    });
     expect(canRecordPayment(by('sa'))).toBe(true);
     // Grants do not make a cashier: Process on the item or Reconcile on Payments is not enough.
-    expect(canRecordPayment(as('information-staff', 'lgu', { payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile'] } } }))).toBe(false);
-    expect(canRecordPayment(as('barangay-secretary', ['Tawad'], { dokyu: { subs: ['request-queue'], items: { 'Barangay Clearance': ['View', 'Process'] } } }), { handledBy: 'barangay', barangay: 'Tawad' })).toBe(false);
+    expect(
+      canRecordPayment(
+        as('information-staff', 'lgu', { payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile'] } } }),
+      ),
+    ).toBe(false);
+    expect(
+      canRecordPayment(
+        as('barangay-secretary', ['Tawad'], { dokyu: { subs: ['request-queue'], items: { 'Barangay Clearance': ['View', 'Process'] } } }),
+        { handledBy: 'barangay', barangay: 'Tawad' },
+      ),
+    ).toBe(false);
     expect(canRecordPayment(as('punong-barangay', ['Tawad']), { handledBy: 'barangay', barangay: 'Tawad' })).toBe(false);
     // The Treasurer roles are cashiers.
     expect(canRecordPayment(as('treasurer'), { handledBy: 'lgu', barangay: 'Bacolod' })).toBe(true);
@@ -187,7 +234,10 @@ describe('access model', () => {
       expect(canManageChats(viewOnly)).toBe(false);
     });
     describe('incident report chat (owner, 23 Nov 2026)', () => {
-      const viewOnly: Person = { ...by('mdrrmo1'), tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } } };
+      const viewOnly: Person = {
+        ...by('mdrrmo1'),
+        tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } },
+      };
 
       it('reads with View on Command & response and answers with Respond; the item is ignored', () => {
         for (const id of ['mdrrmo1', 'mdrrmo-head', 'sa']) {
@@ -204,7 +254,9 @@ describe('access model', () => {
         for (const id of ['mswdo2', 'tawad1', 'editor1']) expect(canReadChat(by(id), 'incident', ''), id).toBe(false);
         // The sub function without View, or View without the sub function, reads nothing.
         expect(canReadIncidentChat({ ...viewOnly, tabs: { sakuna: { subs: ['command-and-response'], items: {} } } })).toBe(false);
-        expect(canReadIncidentChat({ ...viewOnly, tabs: { sakuna: { subs: [], items: { 'Command & response': ['View', 'Respond'] } } } })).toBe(false);
+        expect(
+          canReadIncidentChat({ ...viewOnly, tabs: { sakuna: { subs: [], items: { 'Command & response': ['View', 'Respond'] } } } }),
+        ).toBe(false);
         // An incident report is not a request page.
         expect(canOpenRequest(by('sa'), 'incident', '')).toBe(false);
       });
@@ -224,7 +276,3 @@ describe('access model', () => {
     });
   });
 });
-
-
-
-

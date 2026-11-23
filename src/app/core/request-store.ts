@@ -6,9 +6,20 @@ import { todayIso } from './service-def';
 import { WorkflowStore } from './workflow';
 
 /** `replaced`: the resident sent a new file after it was flagged (it then counts as received again). */
-export interface RequirementState { label: string; received: boolean; flag: string; replaced?: boolean }
+export interface RequirementState {
+  label: string;
+  received: boolean;
+  flag: string;
+  replaced?: boolean;
+}
 /** `iso` is when it happened, for rules counted in days (a request chat closes 30 days after its request closed). Sample rows have none. */
-export interface HistoryEntry { status: string; actor: string; remarks: string; at: string; iso?: string }
+export interface HistoryEntry {
+  status: string;
+  actor: string;
+  remarks: string;
+  at: string;
+  iso?: string;
+}
 
 /** One Dokyu request or Tulong application, in the shape of the app's ServiceRequest. */
 /**
@@ -26,7 +37,15 @@ export function appealDeadline(rec: { rejectedIso?: string }): string {
   return todayIso(new Date(y, m - 1, d + APPEAL_DAYS));
 }
 
-export interface Appeal { grounds: string; at: string; by: string; rejectedBy: string; state: 'Open' | 'Granted' | 'Denied'; decision: string; decidedBy: string }
+export interface Appeal {
+  grounds: string;
+  at: string;
+  by: string;
+  rejectedBy: string;
+  state: 'Open' | 'Granted' | 'Denied';
+  decision: string;
+  decidedBy: string;
+}
 
 export interface RequestRecord {
   id: string;
@@ -87,7 +106,13 @@ export class RequestStore {
    * optionally only those filed on or after a day (the start of a window, or of the year).
    */
   countFor(serviceKey: string, resident?: string, since = '') {
-    return this.all().filter((r) => r.serviceKey === serviceKey && (!resident || r.resident === resident) && (!since || (r.filedIso ?? '') >= since) && !['Rejected', 'Cancelled'].includes(this.statusOf(r))).length;
+    return this.all().filter(
+      (r) =>
+        r.serviceKey === serviceKey &&
+        (!resident || r.resident === resident) &&
+        (!since || (r.filedIso ?? '') >= since) &&
+        !['Rejected', 'Cancelled'].includes(this.statusOf(r)),
+    ).length;
   }
 
   /** A renamed service's requests follow the new name, so the same staff still see them. */
@@ -102,27 +127,66 @@ export class RequestStore {
     if (found) return found;
     const paid = tab === 'dokyu' && !/Indigency|Senior|Job Seeker/.test(row.item);
     // A sample request with a sample payment is paid when that payment is.
-    const tx = this.pages.rows('payments/transactions', pageFor('payments', 'transactions')?.rows ?? []).find((r) => r[0] === SAMPLE_PAYMENT[row.id]);
+    const tx = this.pages
+      .rows('payments/transactions', pageFor('payments', 'transactions')?.rows ?? [])
+      .find((r) => r[0] === SAMPLE_PAYMENT[row.id]);
     const txPaid = !!tx && this.flow.statusOf('payments/transactions/' + tx[0], String(tx[5])) === 'Paid';
     const rec: RequestRecord = {
-      id: row.id, tab, item: row.item, resident: row.resident, barangay: row.barangay, source: 'Mobile App', serviceKey: '', version: 1,
+      id: row.id,
+      tab,
+      item: row.item,
+      resident: row.resident,
+      barangay: row.barangay,
+      source: 'Mobile App',
+      serviceKey: '',
+      version: 1,
       answers: [['Purpose', 'Sample purpose given by the resident']],
-      requirements: [{ label: 'One (1) valid government-issued ID', received: true, flag: '' }, { label: tab === 'dokyu' ? 'Details of the record being requested' : 'Barangay Certificate of Indigency', received: true, flag: '' }],
-      payment: { required: paid, fee: !paid ? 'Free' : tx ? String(tx[4]) : 'Sample fee', method: txPaid ? String(tx![3]) : '', reference: txPaid ? String(tx![0]) : '' },
-      history: [{ status: 'Submitted', actor: 'Citizen', remarks: 'Request submitted via mobile app.', at: 'Sample date' }, ...(row.status !== 'Submitted' ? [{ status: row.status, actor: 'Sample officer', remarks: '', at: 'Sample date' }] : [])],
-      adminRemarks: '', guidance: '', claimedBy: '', filedAt: 'Sample date',
+      requirements: [
+        { label: 'One (1) valid government-issued ID', received: true, flag: '' },
+        {
+          label: tab === 'dokyu' ? 'Details of the record being requested' : 'Barangay Certificate of Indigency',
+          received: true,
+          flag: '',
+        },
+      ],
+      payment: {
+        required: paid,
+        fee: !paid ? 'Free' : tx ? String(tx[4]) : 'Sample fee',
+        method: txPaid ? String(tx![3]) : '',
+        reference: txPaid ? String(tx![0]) : '',
+      },
+      history: [
+        { status: 'Submitted', actor: 'Citizen', remarks: 'Request submitted via mobile app.', at: 'Sample date' },
+        ...(row.status !== 'Submitted' ? [{ status: row.status, actor: 'Sample officer', remarks: '', at: 'Sample date' }] : []),
+      ],
+      adminRemarks: '',
+      guidance: '',
+      claimedBy: '',
+      filedAt: 'Sample date',
     };
     // Not stored until someone changes it: this is read inside a computed, which must not write.
     return rec;
   }
 
   /** A walk-in request filed by staff. It joins the queue like one from the app. */
-  create(input: Omit<RequestRecord, 'id' | 'history' | 'adminRemarks' | 'guidance' | 'claimedBy' | 'filedAt' | 'filedIso' | 'source'>, actor: string): RequestRecord {
+  create(
+    input: Omit<RequestRecord, 'id' | 'history' | 'adminRemarks' | 'guidance' | 'claimedBy' | 'filedAt' | 'filedIso' | 'source'>,
+    actor: string,
+  ): RequestRecord {
     const prefix = input.tab === 'dokyu' ? 'WALKIN-DOK-' : 'WALKIN-TUL-';
     const n = this.all().filter((r) => r.id.startsWith(prefix)).length + 1;
     const rec: RequestRecord = {
-      ...input, id: prefix + String(n).padStart(4, '0'), source: 'Barangay Encoder', adminRemarks: '', guidance: '', claimedBy: '', filedAt: now(), filedIso: todayIso(),
-      history: [{ status: 'Submitted', actor, remarks: 'Filed at the counter for a walk-in resident.', at: now(), iso: new Date().toISOString() }],
+      ...input,
+      id: prefix + String(n).padStart(4, '0'),
+      source: 'Barangay Encoder',
+      adminRemarks: '',
+      guidance: '',
+      claimedBy: '',
+      filedAt: now(),
+      filedIso: todayIso(),
+      history: [
+        { status: 'Submitted', actor, remarks: 'Filed at the counter for a walk-in resident.', at: now(), iso: new Date().toISOString() },
+      ],
     };
     this.put(rec);
     this.flow.note(actor, 'filed ' + rec.id + ' ' + rec.item + ' for ' + rec.resident + '.');
@@ -133,7 +197,10 @@ export class RequestStore {
   change(rec: RequestRecord, patch: Partial<RequestRecord>, move?: { to: string; actor: string; remarks: string }) {
     const next: RequestRecord = { ...rec, ...patch };
     if (move) {
-      next.history = [...next.history, { status: move.to, actor: move.actor, remarks: move.remarks, at: now(), iso: new Date().toISOString() }];
+      next.history = [
+        ...next.history,
+        { status: move.to, actor: move.actor, remarks: move.remarks, at: now(), iso: new Date().toISOString() },
+      ];
       if (move.to === 'Rejected') next.rejectedIso = todayIso();
       this.flow.move(this.key(rec), move.to, move.actor, 'moved ' + rec.id + ' ' + rec.item + ' to ' + move.to + '.');
     }
@@ -160,22 +227,36 @@ export class RequestStore {
     const last = appealDeadline(rec);
     if (last && todayIso() > last) return rec;
     const rejectedBy = [...rec.history].reverse().find((h) => h.status === 'Rejected')?.actor ?? '';
-    return this.change(rec, { appeal: { grounds: grounds.trim(), at: now(), by: actor, rejectedBy, state: 'Open', decision: '', decidedBy: '' } }, { to: 'Under Review', actor, remarks: 'Appeal filed: ' + grounds.trim() });
+    return this.change(
+      rec,
+      { appeal: { grounds: grounds.trim(), at: now(), by: actor, rejectedBy, state: 'Open', decision: '', decidedBy: '' } },
+      { to: 'Under Review', actor, remarks: 'Appeal filed: ' + grounds.trim() },
+    );
   }
 
   /** Decides an open appeal. Granted: back to verification. Denied: rejected, with no further appeal. */
   decideAppeal(rec: RequestRecord, grant: boolean, decision: string, actor: string) {
     if (rec.appeal?.state !== 'Open' || decision.trim().length < 10 || actor === rec.appeal.rejectedBy) return rec;
     const appeal: Appeal = { ...rec.appeal, state: grant ? 'Granted' : 'Denied', decision: decision.trim(), decidedBy: actor };
-    return this.change(rec, grant ? { appeal, adminRemarks: '', guidance: '' } : { appeal, adminRemarks: 'Appeal denied: ' + decision.trim(), guidance: 'This decision is final. You may file a new request if your circumstances change.' },
-      { to: grant ? 'Under Verification' : 'Rejected', actor, remarks: (grant ? 'Appeal granted: ' : 'Appeal denied: ') + decision.trim() });
+    return this.change(
+      rec,
+      grant
+        ? { appeal, adminRemarks: '', guidance: '' }
+        : {
+            appeal,
+            adminRemarks: 'Appeal denied: ' + decision.trim(),
+            guidance: 'This decision is final. You may file a new request if your circumstances change.',
+          },
+      { to: grant ? 'Under Verification' : 'Rejected', actor, remarks: (grant ? 'Appeal granted: ' : 'Appeal denied: ') + decision.trim() },
+    );
   }
 
   /** A payment marked as paid under Payments reaches the request it pays for, once that request is on record. */
   paidOutside(txId: string, method: string, actor: string) {
     const id = Object.keys(SAMPLE_PAYMENT).find((k) => SAMPLE_PAYMENT[k] === txId);
     const rec = this.all().find((r) => r.id === id);
-    if (rec && !rec.payment.reference) this.note(rec, { payment: { ...rec.payment, method, reference: txId } }, actor, 'Payment ' + txId + ' recorded under Payments.');
+    if (rec && !rec.payment.reference)
+      this.note(rec, { payment: { ...rec.payment, method, reference: txId } }, actor, 'Payment ' + txId + ' recorded under Payments.');
   }
 
   /** Writes something into the history without moving the status. */
@@ -189,7 +270,12 @@ export class RequestStore {
     if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000 || rec.payment.reference) return rec;
     const fee = '₱' + amount.toLocaleString('en-PH');
     this.flow.note(actor, 'assessed the fee for ' + rec.id + ' at ' + fee + '.');
-    return this.note(rec, { payment: { ...rec.payment, fee, assessed: true } }, actor, (rec.payment.assessed ? 'Fee corrected to ' : 'Fee assessed at ') + fee + '.');
+    return this.note(
+      rec,
+      { payment: { ...rec.payment, fee, assessed: true } },
+      actor,
+      (rec.payment.assessed ? 'Fee corrected to ' : 'Fee assessed at ') + fee + '.',
+    );
   }
 
   /**
@@ -199,10 +285,22 @@ export class RequestStore {
   reversePayment(rec: RequestRecord, reason: string, actor: string) {
     const { reference } = rec.payment;
     const page = 'payments/transactions';
-    this.pages.setRows(page, this.pages.rows(page, pageFor('payments', 'transactions')?.rows ?? []).map((r) => (r[0] === reference ? [...r.slice(0, 5), 'Refunded'] : r)));
+    this.pages.setRows(
+      page,
+      this.pages
+        .rows(page, pageFor('payments', 'transactions')?.rows ?? [])
+        .map((r) => (r[0] === reference ? [...r.slice(0, 5), 'Refunded'] : r)),
+    );
     this.flow.note(actor, 'reversed payment ' + reference + ' for ' + rec.id + '.');
-    const next = this.note(rec, { payment: { ...rec.payment, method: '', reference: '' } }, actor, 'Payment ' + reference + ' reversed: ' + reason);
-    return this.statusOf(next) === 'Mark to Release' ? this.change(next, {}, { to: 'Approved', actor, remarks: 'Back to Approved until the payment is recorded again.' }) : next;
+    const next = this.note(
+      rec,
+      { payment: { ...rec.payment, method: '', reference: '' } },
+      actor,
+      'Payment ' + reference + ' reversed: ' + reason,
+    );
+    return this.statusOf(next) === 'Mark to Release'
+      ? this.change(next, {}, { to: 'Approved', actor, remarks: 'Back to Approved until the payment is recorded again.' })
+      : next;
   }
 
   private put(rec: RequestRecord) {

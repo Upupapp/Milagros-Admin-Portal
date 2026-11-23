@@ -4,7 +4,21 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
-  FIXED_SUMMARY, Kpi, medianDays, pesoWhole, moreDenied, plainlyDenied, OVERVIEW_TITLE, OverviewSection, PRESETS, RangePreset, canExportOverview, clockTime, rangeProblem, rangeText, MAX_RANGE_DAYS_OF,
+  FIXED_SUMMARY,
+  Kpi,
+  medianDays,
+  pesoWhole,
+  moreDenied,
+  plainlyDenied,
+  OVERVIEW_TITLE,
+  OverviewSection,
+  PRESETS,
+  RangePreset,
+  canExportOverview,
+  clockTime,
+  rangeProblem,
+  rangeText,
+  MAX_RANGE_DAYS_OF,
 } from '../../core/overview';
 import { PageFrame } from '../page-frame';
 import { Icon } from '../../core/ui';
@@ -14,33 +28,70 @@ import { SectionCard, SectionCards } from './section-cards';
 import { OverviewController, rangeWords } from './overview-controller';
 import { OverviewExport } from './overview-export';
 
-export interface SectionFilter { label: string; all: string; options: { value: string; label: string }[] }
+export interface SectionFilter {
+  label: string;
+  all: string;
+  options: { value: string; label: string }[];
+}
 
 /**
  * Kim's boards: each key figure's tinted icon tile, in the boards' tone map (brand, gold, blue, rose, green, slate). The
  * tile is decorative; the label says what the figure is, so no meaning rests on the colour.
  */
 const LOOK: Record<string, { icon: string; tone: string }> = {
-  'sakuna:active': { icon: 'alert', tone: 'tone-rose' }, 'sakuna:sos': { icon: 'bell', tone: 'tone-rose' }, 'sakuna:people': { icon: 'users', tone: 'tone-brand-soft' },
-  'sakuna:capacity': { icon: 'home', tone: 'tone-gold' }, 'sakuna:adv': { icon: 'megaphone', tone: 'tone-gold' }, 'sakuna:dispatch': { icon: 'clock', tone: 'tone-brand-soft' },
-  'tulong:open': { icon: 'heart', tone: 'tone-brand-soft' }, 'tulong:decided': { icon: 'check', tone: 'tone-green' }, 'tulong:cash': { icon: 'box', tone: 'tone-green' },
-  'tulong:budget': { icon: 'peso', tone: 'tone-brand-soft' }, 'tulong:decide': { icon: 'clock', tone: 'tone-brand-soft' }, 'tulong:waiting': { icon: 'box', tone: 'tone-gold' },
-  'dokyu:open': { icon: 'doc', tone: 'tone-brand-soft' }, 'dokyu:released': { icon: 'box', tone: 'tone-green' }, 'dokyu:mtr': { icon: 'box', tone: 'tone-gold' },
-  'dokyu:turn': { icon: 'clock', tone: 'tone-brand-soft' }, 'dokyu:within': { icon: 'calendar', tone: 'tone-brand-soft' }, 'dokyu:waitreq': { icon: 'alert', tone: 'tone-gold' }, 'dokyu:fees': { icon: 'peso', tone: 'tone-brand-soft' },
-  'residents:registered': { icon: 'users', tone: 'tone-brand-soft' }, 'residents:waiting': { icon: 'clock', tone: 'tone-gold' }, 'residents:verified': { icon: 'check', tone: 'tone-green' },
-  'residents:time': { icon: 'clock', tone: 'tone-brand-soft' }, 'residents:issued': { icon: 'id', tone: 'tone-brand-soft' }, 'residents:claimed': { icon: 'id', tone: 'tone-brand-soft' }, 'residents:resub': { icon: 'doc', tone: 'tone-gold' },
-  'payments:collected': { icon: 'peso', tone: 'tone-brand-soft' }, 'payments:payments': { icon: 'card', tone: 'tone-brand-soft' }, 'payments:pending': { icon: 'clock', tone: 'tone-gold' },
-  'payments:failed': { icon: 'x', tone: 'tone-rose' }, 'payments:expired': { icon: 'clock', tone: 'tone-slate' }, 'payments:refunded': { icon: 'back', tone: 'tone-slate' },
-  'payments:matched': { icon: 'check', tone: 'tone-green' }, 'payments:ewallet': { icon: 'card', tone: 'tone-brand-soft' },
+  'sakuna:active': { icon: 'alert', tone: 'tone-rose' },
+  'sakuna:sos': { icon: 'bell', tone: 'tone-rose' },
+  'sakuna:people': { icon: 'users', tone: 'tone-brand-soft' },
+  'sakuna:capacity': { icon: 'home', tone: 'tone-gold' },
+  'sakuna:adv': { icon: 'megaphone', tone: 'tone-gold' },
+  'sakuna:dispatch': { icon: 'clock', tone: 'tone-brand-soft' },
+  'tulong:open': { icon: 'heart', tone: 'tone-brand-soft' },
+  'tulong:decided': { icon: 'check', tone: 'tone-green' },
+  'tulong:cash': { icon: 'box', tone: 'tone-green' },
+  'tulong:budget': { icon: 'peso', tone: 'tone-brand-soft' },
+  'tulong:decide': { icon: 'clock', tone: 'tone-brand-soft' },
+  'tulong:waiting': { icon: 'box', tone: 'tone-gold' },
+  'dokyu:open': { icon: 'doc', tone: 'tone-brand-soft' },
+  'dokyu:released': { icon: 'box', tone: 'tone-green' },
+  'dokyu:mtr': { icon: 'box', tone: 'tone-gold' },
+  'dokyu:turn': { icon: 'clock', tone: 'tone-brand-soft' },
+  'dokyu:within': { icon: 'calendar', tone: 'tone-brand-soft' },
+  'dokyu:waitreq': { icon: 'alert', tone: 'tone-gold' },
+  'dokyu:fees': { icon: 'peso', tone: 'tone-brand-soft' },
+  'residents:registered': { icon: 'users', tone: 'tone-brand-soft' },
+  'residents:waiting': { icon: 'clock', tone: 'tone-gold' },
+  'residents:verified': { icon: 'check', tone: 'tone-green' },
+  'residents:time': { icon: 'clock', tone: 'tone-brand-soft' },
+  'residents:issued': { icon: 'id', tone: 'tone-brand-soft' },
+  'residents:claimed': { icon: 'id', tone: 'tone-brand-soft' },
+  'residents:resub': { icon: 'doc', tone: 'tone-gold' },
+  'payments:collected': { icon: 'peso', tone: 'tone-brand-soft' },
+  'payments:payments': { icon: 'card', tone: 'tone-brand-soft' },
+  'payments:pending': { icon: 'clock', tone: 'tone-gold' },
+  'payments:failed': { icon: 'x', tone: 'tone-rose' },
+  'payments:expired': { icon: 'clock', tone: 'tone-slate' },
+  'payments:refunded': { icon: 'back', tone: 'tone-slate' },
+  'payments:matched': { icon: 'check', tone: 'tone-green' },
+  'payments:ewallet': { icon: 'card', tone: 'tone-brand-soft' },
 };
 
 /** GF-02: for each figure, which way is worse (the boards' change colours). Unlisted figures: more is worse. */
 const WORSE_WHEN: Record<string, 'up' | 'down'> = {
   'sakuna:capacity': 'down',
-  'dokyu:released': 'down', 'dokyu:within': 'down', 'dokyu:fees': 'down',
-  'tulong:decided': 'down', 'tulong:cash': 'down', 'tulong:budget': 'down',
-  'residents:registered': 'down', 'residents:verified': 'down', 'residents:issued': 'down', 'residents:claimed': 'down',
-  'payments:collected': 'down', 'payments:payments': 'down', 'payments:ewallet': 'down', 'payments:matched': 'down',
+  'dokyu:released': 'down',
+  'dokyu:within': 'down',
+  'dokyu:fees': 'down',
+  'tulong:decided': 'down',
+  'tulong:cash': 'down',
+  'tulong:budget': 'down',
+  'residents:registered': 'down',
+  'residents:verified': 'down',
+  'residents:issued': 'down',
+  'residents:claimed': 'down',
+  'payments:collected': 'down',
+  'payments:payments': 'down',
+  'payments:ewallet': 'down',
+  'payments:matched': 'down',
 };
 
 /**
@@ -186,7 +237,9 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
   `,
 })
 export class OverviewFrame {
-  protected look(k: Kpi) { return LOOK[this.section() + ':' + k.key] ?? null; }
+  protected look(k: Kpi) {
+    return LOOK[this.section() + ':' + k.key] ?? null;
+  }
   /**
    * GF-02: the board's change badge. The colour follows whether the move is good or bad for this figure (rose when more
    * is worse: incidents, waits, pending; green when more is better: released, verified, collected). The arrow and the
@@ -205,15 +258,36 @@ export class OverviewFrame {
   }
 
   protected sparkLabel(k: Kpi): string {
-    const p = k.spark ?? [], d = k.sparkDates ?? [];
+    const p = k.spark ?? [],
+      d = k.sparkDates ?? [];
     const known = p.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v !== null);
     if (!known.length) return '';
-    const u = k.sparkUnit ?? '', f = (n: number) => (u === 'centavos' ? pesoWhole(n) : u === 'percent' ? Math.round(n * 10) / 10 + '%' : u === 'minutes' ? duration(n)
-      : u === 'days' || u === 'working_days' ? medianDays(n).replace(/ days?$/, '') + (u === 'working_days' ? ' working days' : ' days') : n.toLocaleString('en-PH'));
-    const day = (i: number) => (d[i] ? ' on ' + new Date(d[i] + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
-    const a = known[0], b = known[known.length - 1], gaps = p.length - known.length;
-    return k.label + ', day by day: ' + f(a.v) + day(a.i) + (known.length > 1 ? ' to ' + f(b.v) + day(b.i) : '') + ', highest ' + f(Math.max(...known.map((x) => x.v)))
-      + (gaps ? '; ' + gaps + (gaps === 1 ? ' day' : ' days') + ' with no figure' : '');
+    const u = k.sparkUnit ?? '',
+      f = (n: number) =>
+        u === 'centavos'
+          ? pesoWhole(n)
+          : u === 'percent'
+            ? Math.round(n * 10) / 10 + '%'
+            : u === 'minutes'
+              ? duration(n)
+              : u === 'days' || u === 'working_days'
+                ? medianDays(n).replace(/ days?$/, '') + (u === 'working_days' ? ' working days' : ' days')
+                : n.toLocaleString('en-PH');
+    const day = (i: number) =>
+      d[i] ? ' on ' + new Date(d[i] + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+    const a = known[0],
+      b = known[known.length - 1],
+      gaps = p.length - known.length;
+    return (
+      k.label +
+      ', day by day: ' +
+      f(a.v) +
+      day(a.i) +
+      (known.length > 1 ? ' to ' + f(b.v) + day(b.i) : '') +
+      ', highest ' +
+      f(Math.max(...known.map((x) => x.v))) +
+      (gaps ? '; ' + gaps + (gaps === 1 ? ' day' : ' days') + ' with no figure' : '')
+    );
   }
   protected badge(k: Kpi) {
     const c = k.change;
@@ -221,7 +295,13 @@ export class OverviewFrame {
     const worse = WORSE_WHEN[this.section() + ':' + k.key] ?? 'up';
     const bad = c.arrow === '=' ? null : (c.arrow === '▲') === (worse === 'up');
     const tone = bad === null ? 'muted' : bad ? 'rose' : 'green';
-    return { arrow: c.arrow === '▲' ? '↑' : c.arrow === '▼' ? '↓' : '=', short: c.short ?? '', words: c.text, tone, fill: tone === 'rose' ? 'var(--rose)' : tone === 'green' ? 'var(--green)' : 'var(--brand)' };
+    return {
+      arrow: c.arrow === '▲' ? '↑' : c.arrow === '▼' ? '↓' : '=',
+      short: c.short ?? '',
+      words: c.text,
+      tone,
+      fill: tone === 'rose' ? 'var(--rose)' : tone === 'green' ? 'var(--green)' : 'var(--brand)',
+    };
   }
   private readonly access = inject(AccessService);
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -244,9 +324,12 @@ export class OverviewFrame {
   protected readonly presets = PRESETS;
   protected readonly tab = computed(() => tabByKey(this.section())!);
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);
-  protected readonly desc = computed(() => this.summary().length ? this.summary().join(' ') : FIXED_SUMMARY);
+  protected readonly desc = computed(() => (this.summary().length ? this.summary().join(' ') : FIXED_SUMMARY));
   protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
-  protected readonly canExport = computed(() => { const s = this.serverExport(); return typeof s === 'boolean' ? s : canExportOverview(this.access.current(), this.section()); });
+  protected readonly canExport = computed(() => {
+    const s = this.serverExport();
+    return typeof s === 'boolean' ? s : canExportOverview(this.access.current(), this.section());
+  });
   protected readonly exporting = signal(false);
   /** UX-20: with three or more tiles plainly out of access, only the readable ones are drawn, then one line. */
   private readonly denied = computed(() => this.kpis().filter(plainlyDenied));
@@ -261,20 +344,30 @@ export class OverviewFrame {
   protected readonly to = signal('');
   protected readonly customPicked = signal(false);
   protected readonly shownPreset = computed<RangePreset>(() => (this.customPicked() ? 'custom' : this.ctl().filters().preset));
-  protected readonly customProblem = computed(() => (this.shownPreset() === 'custom' && this.customPicked() ? rangeProblem(this.from(), this.to(), MAX_RANGE_DAYS_OF[this.section()]) : ''));
+  protected readonly customProblem = computed(() =>
+    this.shownPreset() === 'custom' && this.customPicked() ? rangeProblem(this.from(), this.to(), MAX_RANGE_DAYS_OF[this.section()]) : '',
+  );
 
   protected readonly filtersLine = computed(() => {
-    const c = this.ctl(), f = c.filters(), s = this.sectionFilter();
+    const c = this.ctl(),
+      f = c.filters(),
+      s = this.sectionFilter();
     const b = f.barangay || c.choices().all;
     const sec = s ? (s.options.find((o) => o.value === f.section)?.label ?? s.all) : '';
     return [rangeWords(c), b, sec].filter(Boolean).join(' · ');
   });
   /** The date pill's second line: the range and the barangay choice, as the boards print it. */
-  protected readonly dateSub = computed(() => { const c = this.ctl(), f = c.filters(); return rangeText(f.from, f.to) + ' · ' + (f.barangay || c.choices().all.replace(/^All/, 'all')); });
+  protected readonly dateSub = computed(() => {
+    const c = this.ctl(),
+      f = c.filters();
+    return rangeText(f.from, f.to) + ' · ' + (f.barangay || c.choices().all.replace(/^All/, 'all'));
+  });
   /** FE-16 (owner): no "Figures as of" or timing note; only a failed automatic update is said. */
   protected readonly refreshLine = computed(() => {
     if (!this.ctl().failing()) return '';
-    const t = this.generated().filter((g): g is string => !!g).sort()[0];
+    const t = this.generated()
+      .filter((g): g is string => !!g)
+      .sort()[0];
     return 'Could not update automatically' + (t ? '; showing what was read at ' + clockTime(t) : '') + '. Trying again shortly.';
   });
   protected preset(p: RangePreset) {
@@ -289,7 +382,11 @@ export class OverviewFrame {
   }
   /** A typed custom date: the range is applied as soon as it is valid (at most 366 days; Sakuna 3660). */
   protected edit(end: 'from' | 'to', value: string) {
-    if (!this.customPicked()) { this.from.set(this.ctl().filters().from); this.to.set(this.ctl().filters().to); this.customPicked.set(true); }
+    if (!this.customPicked()) {
+      this.from.set(this.ctl().filters().from);
+      this.to.set(this.ctl().filters().to);
+      this.customPicked.set(true);
+    }
     (end === 'from' ? this.from : this.to).set(value);
     if (rangeProblem(this.from(), this.to(), MAX_RANGE_DAYS_OF[this.section()])) return;
     this.ctl().set({ preset: 'custom', from: this.from(), to: this.to() });

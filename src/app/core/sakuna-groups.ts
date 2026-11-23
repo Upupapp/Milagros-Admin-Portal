@@ -42,59 +42,236 @@ const re = (s: string) => new RegExp('^' + s.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 export const SAKUNA_GROUPS: Group[] = [
   // Sakuna step 2 (Kim, 19 Nov 2026; Option A): disasters first. Its page opens for any of the four pages whose
   // holders may see disasters (core/disasters-api.ts DISASTER_SUBS); active ones are pinned under it (layout/shell.ts).
-  { key: 'disasters', label: 'Disasters', tabs: [{ label: 'Disasters', path: '/sakuna/disasters', subs: ['reports-and-executive', 'damage-and-needs', 'command-and-response', 'incident-reports'], mode: 'api', match: /^\/sakuna\/disasters(\/|$)/ }] },
   {
-    key: 'incident-reports', label: 'Incident reports', tabs: [
+    key: 'disasters',
+    label: 'Disasters',
+    tabs: [
+      {
+        label: 'Disasters',
+        path: '/sakuna/disasters',
+        subs: ['reports-and-executive', 'damage-and-needs', 'command-and-response', 'incident-reports'],
+        mode: 'api',
+        match: /^\/sakuna\/disasters(\/|$)/,
+      },
+    ],
+  },
+  {
+    key: 'incident-reports',
+    label: 'Incident reports',
+    tabs: [
       // App and staff reports, older-app reports and every incident's own page.
-      { label: 'Reports', path: '/sakuna/incident-reports', subs: ['incident-reports', 'command-and-response'], match: new RegExp('^(/sakuna/incident-reports|' + cr + '/(incident|validate|dispatch|response|closure|closure-review))(/|$)') },
+      {
+        label: 'Reports',
+        path: '/sakuna/incident-reports',
+        subs: ['incident-reports', 'command-and-response'],
+        match: new RegExp('^(/sakuna/incident-reports|' + cr + '/(incident|validate|dispatch|response|closure|closure-review))(/|$)'),
+      },
       { label: 'Command queue', path: cr + '/queue', subs: ['command-and-response'], match: re(cr + '/queue') },
       { label: 'Command overview', path: cr, subs: ['command-and-response'], match: new RegExp('^' + cr + '(/command)?/?$') },
-      { label: 'Response resources', path: cr + '/resources', subs: ['command-and-response'], match: new RegExp('^' + cr + '/(resources|resource-edit)(/|$)') },
+      {
+        label: 'Response resources',
+        path: cr + '/resources',
+        subs: ['command-and-response'],
+        match: new RegExp('^' + cr + '/(resources|resource-edit)(/|$)'),
+      },
       { label: 'Staff intake', path: cr + '/intake', subs: ['command-and-response'], match: re(cr + '/intake') },
     ],
   },
   {
-    key: 'hotlines', label: 'Hotlines', tabs: [
+    key: 'hotlines',
+    label: 'Hotlines',
+    tabs: [
       { label: 'Hotlines', path: '/sakuna/hotlines', subs: ['hotlines'], match: /^\/sakuna\/hotlines\/?$/ },
-      { label: 'Coordination directory', path: '/sakuna/coordination-directory', subs: ['coordination-directory'], mode: 'api', match: /^\/sakuna\/(coordination-directory|hotlines\/(coordination|verify))(\/|$)/ },
-      { label: 'Coordination directory', path: '/sakuna/hotlines/coordination', subs: ['hotlines'], mode: 'local', match: /^\/sakuna\/hotlines\/(coordination|verify)(\/|$)/ },
+      {
+        label: 'Coordination directory',
+        path: '/sakuna/coordination-directory',
+        subs: ['coordination-directory'],
+        mode: 'api',
+        match: /^\/sakuna\/(coordination-directory|hotlines\/(coordination|verify))(\/|$)/,
+      },
+      {
+        label: 'Coordination directory',
+        path: '/sakuna/hotlines/coordination',
+        subs: ['hotlines'],
+        mode: 'local',
+        match: /^\/sakuna\/hotlines\/(coordination|verify)(\/|$)/,
+      },
     ],
   },
   {
-    key: 'evacuation-centres', label: 'Evacuation centres', tabs: [
+    key: 'evacuation-centres',
+    label: 'Evacuation centres',
+    tabs: [
       // QA-04 H4: in API builds the centre directory is Centre profiles; the older Evacuation centres grant opens nothing
       // there, so it shows no link (a typed address still explains, centresEntryGuard).
-      { label: 'Centres', path: '/sakuna/evacuation-centres', subs: ['centre-profiles'], mode: 'api', match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/ },
-      { label: 'Centres', path: '/sakuna/evacuation-centres', subs: ['evacuation-centres'], mode: 'local', match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/ },
-      { label: 'Map', path: '/sakuna/evacuation-centres/map', subs: ['centre-profiles'], mode: 'api', match: /^\/sakuna\/evacuation-centres\/map(\/|$)/ },
-      { label: 'Map', path: '/sakuna/evacuation-centres/map', subs: ['evacuation-centres'], mode: 'local', match: /^\/sakuna\/evacuation-centres\/map(\/|$)/ },
-      { label: 'Readiness', path: '/sakuna/centre-readiness', subs: ['centre-readiness'], mode: 'api', match: /^\/sakuna\/centre-readiness(\/|$)/ },
-      { label: 'Configuration', path: '/sakuna/centre-configuration', subs: ['centre-configuration'], mode: 'api', match: /^\/sakuna\/(centre-configuration|centre-originals)(\/|$)/ },
-      { label: 'Configuration', path: '/sakuna/centre-configuration/overview', subs: ['evacuation-centres'], mode: 'local', match: /^\/sakuna\/centre-configuration(\/|$)/ },
-      { label: 'Evacuees', path: '/sakuna/evacuee-monitoring', subs: ['evacuee-monitoring'], match: /^\/sakuna\/evacuee-monitoring(?!\/receiving)(\/|$)/ },
-      { label: 'Receiving', path: '/sakuna/evacuee-monitoring/receiving', subs: ['evacuee-monitoring'], mode: 'api', match: /^\/sakuna\/evacuee-monitoring\/receiving(\/|$)/ },
-      { label: 'Family profiling', path: '/sakuna/evacuation-centres/family-profiling', subs: ['evacuee-monitoring'], mode: 'api', match: /^\/sakuna\/evacuation-centres\/family-profiling(\/|$)/ },
+      {
+        label: 'Centres',
+        path: '/sakuna/evacuation-centres',
+        subs: ['centre-profiles'],
+        mode: 'api',
+        match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/,
+      },
+      {
+        label: 'Centres',
+        path: '/sakuna/evacuation-centres',
+        subs: ['evacuation-centres'],
+        mode: 'local',
+        match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/,
+      },
+      {
+        label: 'Map',
+        path: '/sakuna/evacuation-centres/map',
+        subs: ['centre-profiles'],
+        mode: 'api',
+        match: /^\/sakuna\/evacuation-centres\/map(\/|$)/,
+      },
+      {
+        label: 'Map',
+        path: '/sakuna/evacuation-centres/map',
+        subs: ['evacuation-centres'],
+        mode: 'local',
+        match: /^\/sakuna\/evacuation-centres\/map(\/|$)/,
+      },
+      {
+        label: 'Readiness',
+        path: '/sakuna/centre-readiness',
+        subs: ['centre-readiness'],
+        mode: 'api',
+        match: /^\/sakuna\/centre-readiness(\/|$)/,
+      },
+      {
+        label: 'Configuration',
+        path: '/sakuna/centre-configuration',
+        subs: ['centre-configuration'],
+        mode: 'api',
+        match: /^\/sakuna\/(centre-configuration|centre-originals)(\/|$)/,
+      },
+      {
+        label: 'Configuration',
+        path: '/sakuna/centre-configuration/overview',
+        subs: ['evacuation-centres'],
+        mode: 'local',
+        match: /^\/sakuna\/centre-configuration(\/|$)/,
+      },
+      {
+        label: 'Evacuees',
+        path: '/sakuna/evacuee-monitoring',
+        subs: ['evacuee-monitoring'],
+        match: /^\/sakuna\/evacuee-monitoring(?!\/receiving)(\/|$)/,
+      },
+      {
+        label: 'Receiving',
+        path: '/sakuna/evacuee-monitoring/receiving',
+        subs: ['evacuee-monitoring'],
+        mode: 'api',
+        match: /^\/sakuna\/evacuee-monitoring\/receiving(\/|$)/,
+      },
+      {
+        label: 'Family profiling',
+        path: '/sakuna/evacuation-centres/family-profiling',
+        subs: ['evacuee-monitoring'],
+        mode: 'api',
+        match: /^\/sakuna\/evacuation-centres\/family-profiling(\/|$)/,
+      },
     ],
     tools: [
-      { label: 'Sample arrival', path: '/sakuna/synthetic-arrival', subs: ['synthetic-arrival'], mode: 'api', match: /^\/sakuna\/synthetic-arrival(\/|$)/ },
-      { label: 'Sample checkout', path: '/sakuna/synthetic-checkout', subs: ['synthetic-checkout'], mode: 'api', match: /^\/sakuna\/synthetic-checkout(\/|$)/ },
-      { label: 'Evacuation planning', path: '/sakuna/evacuation-planning', subs: ['evacuation-planning'], mode: 'api', match: /^\/sakuna\/evacuation-planning(\/|$)/ },
+      {
+        label: 'Sample arrival',
+        path: '/sakuna/synthetic-arrival',
+        subs: ['synthetic-arrival'],
+        mode: 'api',
+        match: /^\/sakuna\/synthetic-arrival(\/|$)/,
+      },
+      {
+        label: 'Sample checkout',
+        path: '/sakuna/synthetic-checkout',
+        subs: ['synthetic-checkout'],
+        mode: 'api',
+        match: /^\/sakuna\/synthetic-checkout(\/|$)/,
+      },
+      {
+        label: 'Evacuation planning',
+        path: '/sakuna/evacuation-planning',
+        subs: ['evacuation-planning'],
+        mode: 'api',
+        match: /^\/sakuna\/evacuation-planning(\/|$)/,
+      },
       // The server decides centre reviews only for an ordinary named person (REVIEW_AUTHORITY: no Super Admin or
       // view-as), so the Super Admin is not shown a link it cannot use.
-      { label: 'Centre administrative review', path: '/sakuna/centre-administrative-review', subs: ['centre-administrative-review'], mode: 'api', notSuperAdmin: true, match: /^\/sakuna\/centre-administrative-review(\/|$)/ },
+      {
+        label: 'Centre administrative review',
+        path: '/sakuna/centre-administrative-review',
+        subs: ['centre-administrative-review'],
+        mode: 'api',
+        notSuperAdmin: true,
+        match: /^\/sakuna\/centre-administrative-review(\/|$)/,
+      },
     ],
   },
-  { key: 'advisories-and-alerts', label: 'Advisories & alerts', tabs: [{ label: 'Advisories & alerts', path: '/sakuna/advisories-and-alerts', subs: ['advisories-and-alerts'], match: /^\/sakuna\/advisories-and-alerts(\/|$)/ }] },
-  { key: 'barangay-preparedness', label: 'Barangay preparedness', tabs: [{ label: 'Barangay preparedness', path: '/sakuna/barangay-preparedness', subs: ['barangay-preparedness'], match: /^\/sakuna\/barangay-preparedness(\/|$)/ }] },
-  { key: 'relief-and-logistics', label: 'Relief & logistics', tabs: [{ label: 'Relief & logistics', path: '/sakuna/relief-and-logistics', subs: ['relief-and-logistics'], match: /^\/sakuna\/relief-and-logistics(\/|$)/ }] },
-  { key: 'damage-and-needs', label: 'Damage & needs', tabs: [{ label: 'Damage & needs', path: '/sakuna/damage-and-needs', subs: ['damage-and-needs'], match: /^\/sakuna\/damage-and-needs(\/|$)/ }] },
-  { key: 'reports-and-executive', label: 'Reports & executive', tabs: [{ label: 'Reports & executive', path: '/sakuna/reports-and-executive', subs: ['reports-and-executive'], match: /^\/sakuna\/reports-and-executive(\/|$)/ }] },
+  {
+    key: 'advisories-and-alerts',
+    label: 'Advisories & alerts',
+    tabs: [
+      {
+        label: 'Advisories & alerts',
+        path: '/sakuna/advisories-and-alerts',
+        subs: ['advisories-and-alerts'],
+        match: /^\/sakuna\/advisories-and-alerts(\/|$)/,
+      },
+    ],
+  },
+  {
+    key: 'barangay-preparedness',
+    label: 'Barangay preparedness',
+    tabs: [
+      {
+        label: 'Barangay preparedness',
+        path: '/sakuna/barangay-preparedness',
+        subs: ['barangay-preparedness'],
+        match: /^\/sakuna\/barangay-preparedness(\/|$)/,
+      },
+    ],
+  },
+  {
+    key: 'relief-and-logistics',
+    label: 'Relief & logistics',
+    tabs: [
+      {
+        label: 'Relief & logistics',
+        path: '/sakuna/relief-and-logistics',
+        subs: ['relief-and-logistics'],
+        match: /^\/sakuna\/relief-and-logistics(\/|$)/,
+      },
+    ],
+  },
+  {
+    key: 'damage-and-needs',
+    label: 'Damage & needs',
+    tabs: [
+      { label: 'Damage & needs', path: '/sakuna/damage-and-needs', subs: ['damage-and-needs'], match: /^\/sakuna\/damage-and-needs(\/|$)/ },
+    ],
+  },
+  {
+    key: 'reports-and-executive',
+    label: 'Reports & executive',
+    tabs: [
+      {
+        label: 'Reports & executive',
+        path: '/sakuna/reports-and-executive',
+        subs: ['reports-and-executive'],
+        match: /^\/sakuna\/reports-and-executive(\/|$)/,
+      },
+    ],
+  },
 ];
 
 /** Every sub that has a place in a group (as a tab or a test-stage tool). */
 export const GROUPED_SUBS = new Set(SAKUNA_GROUPS.flatMap((g) => [...g.tabs, ...(g.tools ?? [])].flatMap((t) => t.subs)));
 
-const allowed = (p: Person, mode: Mode, tab = 'sakuna') => (t: GroupTab) => (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, tab, s));
+const allowed =
+  (p: Person, mode: Mode, tab = 'sakuna') =>
+  (t: GroupTab) =>
+    (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, tab, s));
 
 /** The tabs of a group this person can open, in order. */
 export function visibleTabs(g: Group, p: Person, mode: Mode): GroupTab[] {
@@ -121,7 +298,8 @@ export function sakunaEntries(p: Person, mode: Mode, subs: { label: string; slug
     const first = visibleTabs(g, p, mode)[0] ?? visibleTools(g, p, mode)[0];
     if (first) out.push({ key: g.key, label: g.label, path: first.path });
   }
-  for (const s of subs) if (!GROUPED_SUBS.has(s.slug) && canOpenSub(p, 'sakuna', s.slug)) out.push({ key: s.slug, label: s.label, path: '/sakuna/' + s.slug });
+  for (const s of subs)
+    if (!GROUPED_SUBS.has(s.slug) && canOpenSub(p, 'sakuna', s.slug)) out.push({ key: s.slug, label: s.label, path: '/sakuna/' + s.slug });
   return out;
 }
 

@@ -2,7 +2,13 @@ import { Injectable, signal } from '@angular/core';
 import { load as read, save } from './persist';
 
 /** A detail the Resident ID can show. Locked ones are always shown. */
-export interface CardField { key: string; label: string; note: string; locked?: boolean; on: boolean }
+export interface CardField {
+  key: string;
+  label: string;
+  note: string;
+  locked?: boolean;
+  on: boolean;
+}
 
 const FIELDS: CardField[] = [
   { key: 'name', label: 'Full name', note: 'Always shown', locked: true, on: true },

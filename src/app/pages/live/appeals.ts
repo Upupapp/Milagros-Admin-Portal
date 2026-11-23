@@ -74,7 +74,11 @@ export class LiveAppeals {
   private readonly residents = inject(ResidentsApi);
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc = pageFor('residents', 'rejected-and-appeals')?.desc ?? 'Rejected requests, appeals and rejected verifications.';
-  protected readonly shows: [string, string][] = [['open', 'Appeals waiting'], ['appeals', 'All appeals'], ['all', 'All rejected']];
+  protected readonly shows: [string, string][] = [
+    ['open', 'Appeals waiting'],
+    ['appeals', 'All appeals'],
+    ['all', 'All rejected'],
+  ];
   protected readonly show = signal('open');
   protected readonly scan = SCAN;
   protected readonly items = signal<RequestRow[]>([]);
@@ -87,7 +91,9 @@ export class LiveAppeals {
 
   protected readonly kinds = computed(() => {
     const me = this.access.current();
-    return [canOpenSub(me, 'dokyu', 'request-queue') ? 'dokyu' : '', canOpenSub(me, 'tulong', 'applications') ? 'tulong' : ''].filter(Boolean);
+    return [canOpenSub(me, 'dokyu', 'request-queue') ? 'dokyu' : '', canOpenSub(me, 'tulong', 'applications') ? 'tulong' : ''].filter(
+      Boolean,
+    );
   });
   protected readonly canVerify = computed(() => canOpenSub(this.access.current(), 'residents', 'verification-queue'));
 
@@ -117,8 +123,11 @@ export class LiveAppeals {
     try {
       const s = this.show();
       // Appeals waiting → appeal=open; All appeals → appeal=any; All rejected → rejected ones plus every appeal.
-      const queries: Record<string, string | number | undefined>[] = s === 'open' ? [{ appeal: 'open' }] : s === 'appeals' ? [{ appeal: 'any' }] : [{ status: 'Rejected' }, { appeal: 'any' }];
-      const pages = await Promise.all(this.kinds().flatMap((kind) => queries.map((q) => this.api.requests({ kind, ...q, barangay: this.barangay(), limit: SCAN }))));
+      const queries: Record<string, string | number | undefined>[] =
+        s === 'open' ? [{ appeal: 'open' }] : s === 'appeals' ? [{ appeal: 'any' }] : [{ status: 'Rejected' }, { appeal: 'any' }];
+      const pages = await Promise.all(
+        this.kinds().flatMap((kind) => queries.map((q) => this.api.requests({ kind, ...q, barangay: this.barangay(), limit: SCAN }))),
+      );
       this.capped.set(pages.some((p) => !!p.next_cursor));
       const seen = new Map<string, RequestRow>();
       for (const r of pages.flatMap((p) => p.items)) seen.set(r.id, r);

@@ -22,10 +22,23 @@ async function start(as = 'sa') {
     for (let i = 0; i < 800 && router.currentNavigation(); i++) await new Promise((r) => setTimeout(r, 25));
     harness.detectChanges();
   };
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
-  const nav = async (el: Element) => { click(el); await settle(); };
-  const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
-  const go = async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); };
+  const click = (el: Element) => {
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
+  const nav = async (el: Element) => {
+    click(el);
+    await settle();
+  };
+  const type = (el: Element, value: string) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  };
+  const go = async (u: string) => {
+    await harness.navigateByUrl(u);
+    harness.detectChanges();
+  };
   const button = (label: string) => q<HTMLButtonElement>('button').find((b) => text(b).startsWith(label))!;
   const row = (name: string) => q('tbody tr').find((r) => text(r).includes(name))!;
   const answer = (value: string) => type(q('[aria-labelledby="rp-h"] textarea, [aria-labelledby="rp-h"] input')[0], value);
@@ -129,7 +142,10 @@ describe('record pages', () => {
     await t.nav(t.row('DOK-1171').querySelector('a.btn')!);
     expect(text(t.q('.banner')[0])).toContain('Live Birth copy');
     // It links to the resident and to the full request.
-    expect(t.q<HTMLAnchorElement>('a.line').map((a) => a.getAttribute('href'))).toEqual(['/residents/resident/MM-RES-2024-9002', '/requests/dokyu/DOK-1171']);
+    expect(t.q<HTMLAnchorElement>('a.line').map((a) => a.getAttribute('href'))).toEqual([
+      '/residents/resident/MM-RES-2024-9002',
+      '/requests/dokyu/DOK-1171',
+    ]);
     t.click(t.button('Release'));
     t.answer('Perlita Quiambao');
     t.click(t.button('Release'));

@@ -2,7 +2,13 @@ import { Component, input, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 /** One chip of a board's tab row: a link to another view, or a filter value on this one. */
-export interface BoardTab { label: string; count?: number | string | null; link?: string; value?: string; /** Query parameters the link carries. */ query?: Record<string, string> }
+export interface BoardTab {
+  label: string;
+  count?: number | string | null;
+  link?: string;
+  value?: string;
+  /** Query parameters the link carries. */ query?: Record<string, string>;
+}
 
 /**
  * FE-01: the row of rounded chips under a board's banner ("Reports 79", "Command queue 39" or "All 9", "Pending

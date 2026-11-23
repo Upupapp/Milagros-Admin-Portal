@@ -106,11 +106,13 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
       <app-not-here what="resident" why="They may be outside your barangays, or the link may be wrong." />
     }
   `,
-  styles: [`
+  styles: [
+    `
     .photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); min-height: 160px; max-width: 320px; border-radius: var(--r-lg); border: 2px dashed var(--brand-200); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-md); text-align: center; padding: var(--s-3); }
     .photo.round { border-radius: 50%; width: 180px; min-height: 180px; } .photo small { font-size: var(--fs-xs); color: var(--muted); }
     
-  `],
+  `,
+  ],
 })
 export class VerifyReview {
   private readonly access = inject(AccessService);
@@ -127,11 +129,23 @@ export class VerifyReview {
 
   protected readonly rec = computed(() => this.store.forResidents().find((r) => r.id === this.id()) ?? null);
   /** Only a pending or resubmitted verification can be reviewed, and only with the Verify action. */
-  protected readonly open = computed(() => !!this.rec() && ['Pending Review', 'Resubmitted'].includes(this.rec()!.queue) && can(this.access.current(), 'residents', 'Verification queue', 'Verify'));
+  protected readonly open = computed(
+    () =>
+      !!this.rec() &&
+      ['Pending Review', 'Resubmitted'].includes(this.rec()!.queue) &&
+      can(this.access.current(), 'residents', 'Verification queue', 'Verify'),
+  );
   protected readonly allTicked = computed(() => this.ticks().every(Boolean));
   protected readonly summary = computed(() => {
     const t = this.ticks();
-    return [{ label: 'Details', ok: t[0] }, { label: 'ID photo', ok: t[1] }, { label: 'ID matches', ok: t[2] }, { label: 'Face', ok: t[3] }, { label: 'Residency', ok: t[4] }, { label: 'No duplicate', ok: t[5] }].map((c) => ({ ...c, label: c.label + (c.ok ? ': checked' : ': not checked') }));
+    return [
+      { label: 'Details', ok: t[0] },
+      { label: 'ID photo', ok: t[1] },
+      { label: 'ID matches', ok: t[2] },
+      { label: 'Face', ok: t[3] },
+      { label: 'Residency', ok: t[4] },
+      { label: 'No duplicate', ok: t[5] },
+    ].map((c) => ({ ...c, label: c.label + (c.ok ? ': checked' : ': not checked') }));
   });
 
   protected tick(i: number) {
@@ -149,7 +163,8 @@ export class VerifyReview {
     if (!this.open()) return;
     const by = this.access.actor();
     if (this.decision() === 'approve' && this.allTicked()) this.store.decide(r, 'Verified', by);
-    else if (this.decision() === 'reject' && this.reason().trim().length >= 10 && this.fixes().trim().length >= 10) this.store.decide(r, 'Rejected', by, { reason: this.reason().trim(), fixes: this.fixes().trim() });
+    else if (this.decision() === 'reject' && this.reason().trim().length >= 10 && this.fixes().trim().length >= 10)
+      this.store.decide(r, 'Rejected', by, { reason: this.reason().trim(), fixes: this.fixes().trim() });
     else return;
     void this.router.navigate(['/residents/resident', r.id], { queryParams: { view: 'verification' } });
   }

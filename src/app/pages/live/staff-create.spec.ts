@@ -1,19 +1,190 @@
-import{TestBed}from'@angular/core/testing';import{signal}from'@angular/core';import{provideRouter}from'@angular/router';
-import{AccessService,Person}from'../../core/access';import{API_CONFIG}from'../../core/api-config';import{ApiError}from'../../core/api-client';import{StaffCreateApi}from'../../core/staff-create-api';import{StaffCreatePage,validStaffCreatePending}from'./staff-create';import{until}from'../../../testing/until';
-const person:Person={id:'actor',name:'Synthetic creator',role:'Staff',superAdmin:false,scope:'lgu',tabs:{access:{subs:['admin-users','permissions'],items:{'Admin users':['View'],Permissions:['View','Grant']}}}};
-const catalog={schema_version:1,server_time:'2026-10-24T00:00:00Z',capabilities:{grant:true,revoke:false},tabs:[],barangays:[{id:'b1',name:'Synthetic barangay'}]};
-const detail=()=>({id:'u1',person_id:'p1',name:'Synthetic new staff',email:'new@example.test',role:'Descriptive manager',role_key:null,super_admin:false,scope:[],tab_count:0,disabled_at:null,demo:false,version:1,person:{...person,id:'p1',name:'Synthetic new staff',role:'Descriptive manager',scope:[],tabs:{}}});
-function setup(){const actor=signal(structuredClone(person)),viewAs=signal(false);const api={catalog:vi.fn(async()=>catalog),create:vi.fn(async(_body?:unknown)=>detail()),current:vi.fn(async(_id?:string,_signal?:AbortSignal)=>detail()),lookup:vi.fn(async(_body?:unknown,_signal?:AbortSignal)=>({account:detail(),pages:1,complete:true}))};TestBed.configureTestingModule({imports:[StaffCreatePage],providers:[provideRouter([]),{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}},{provide:AccessService,useValue:{current:actor,signedIn:actor,viewingAs:viewAs}},{provide:StaffCreateApi,useValue:api}]});const fixture=TestBed.createComponent(StaffCreatePage);return{fixture,page:fixture.componentInstance,api,actor,viewAs};}
-async function ready(s:ReturnType<typeof setup>){s.fixture.detectChanges();await until(()=>!!s.page.catalog()&&!s.page.busy(),()=>s.fixture.detectChanges());s.page.set('name','Synthetic new staff');s.page.set('email','new@example.test');s.page.set('role_title','Descriptive manager');s.page.setScope('none');s.page.prepareReview();expect(s.page.canSubmit()).toBe(true);}
-describe('staff creation command and identity boundary',()=>{
- beforeEach(()=>sessionStorage.clear());afterEach(()=>sessionStorage.clear());
- it('sends only supported no-grant fields, then reads canonical returned person separately',async()=>{const s=setup();await ready(s);await s.page.submit();expect(s.api.create).toHaveBeenCalledExactlyOnceWith({name:'Synthetic new staff',email:'new@example.test',role_title:'Descriptive manager',scope:[]});expect(s.api.current.mock.calls[0][0]).toBe('p1');expect(s.page.creationResponse()).toBe(true);expect(s.page.accessGroupCount(s.page.account()!)).toBe(0);expect(s.page.pending()?.person_id).toBe('p1');expect(s.page.canSubmit()).toBe(false);s.page.finish();expect(s.page.pending()).toBeNull();expect(s.page.confirmedPersonId()).toBe('');});
- it('never repeats an uncertain POST and labels lookup as current existence rather than creation proof',async()=>{const s=setup();await ready(s);s.api.create.mockRejectedValue(new ApiError(0,'NETWORK','lost'));await s.page.submit();await s.page.submit();expect(s.api.create).toHaveBeenCalledTimes(1);expect(s.page.pending()).not.toBeNull();await s.page.readCurrent();expect(s.api.lookup).toHaveBeenCalledTimes(1);expect(s.page.creationResponse()).toBe(false);expect(s.page.notice()).toContain('does not prove');expect(s.page.account()?.person_id).toBe('p1');expect(s.api.create).toHaveBeenCalledTimes(1);});
- it('retains confirmed identity and creation response when current read fails, without another create',async()=>{const s=setup();await ready(s);s.api.current.mockRejectedValueOnce(new ApiError(503,'UNAVAILABLE','read failed'));await s.page.submit();expect(s.page.creationResponse()).toBe(true);expect(s.page.pending()?.person_id).toBe('p1');expect(s.page.account()).toBeNull();await s.page.readCurrent();expect(s.page.account()?.person_id).toBe('p1');expect(s.api.create).toHaveBeenCalledTimes(1);expect(s.api.lookup).not.toHaveBeenCalled();});
- it('does not overwrite an earlier retained request that appeared after review',async()=>{const s=setup();await ready(s);sessionStorage.setItem('milagros.staff-create.pending.v1:'+encodeURIComponent('http://api.test/api/v1')+':'+encodeURIComponent(s.page.actor()),JSON.stringify({earlier:true}));await s.page.submit();expect(s.api.create).not.toHaveBeenCalled();expect(s.page.storageError()).toBe(true);});
- it('clears protected visible identity after current authority denial',async()=>{const s=setup();await ready(s);s.api.create.mockRejectedValue(new ApiError(0,'NETWORK','lost'));await s.page.submit();s.api.lookup.mockRejectedValue(new ApiError(403,'NO_ACCESS','revoked'));await s.page.readCurrent();s.fixture.detectChanges();expect(s.page.authorityLost()).toBe(true);expect(s.page.account()).toBeNull();expect(s.fixture.nativeElement.textContent).not.toContain('new@example.test');expect(s.page.canSubmit()).toBe(false);});
- it('blocks creation while viewing as another person',async()=>{const s=setup();await ready(s);s.viewAs.set(true);s.fixture.detectChanges();await s.page.submit();expect(s.api.create).not.toHaveBeenCalled();expect(s.page.canRead()).toBe(false);});
- it('does not expose a late creation response after changing the actual account',async()=>{const s=setup();await ready(s);let resolve!:(v:ReturnType<typeof detail>)=>void;s.api.create.mockImplementationOnce(()=>new Promise(r=>resolve=r));const task=s.page.submit();s.actor.set({...person,id:'another-actor',name:'Another synthetic actor'});s.fixture.detectChanges();resolve(detail());await task;s.fixture.detectChanges();expect(s.page.account()).toBeNull();expect(s.page.pending()).toBeNull();expect(s.page.creationResponse()).toBe(false);expect(s.api.current).not.toHaveBeenCalled();expect(s.fixture.nativeElement.textContent).not.toContain('new@example.test');});
- it('does not convert provider501 into success or an invitation claim',async()=>{const s=setup();await ready(s);s.api.create.mockRejectedValue(new ApiError(501,'NOT_SUPPORTED','provider'));await s.page.submit();expect(s.page.account()).toBeNull();expect(s.page.creationResponse()).toBe(false);expect(s.page.error()).toContain('does not support');expect(s.page.error()).toContain('not sent an email');});
- it('rejects malformed retained payloads and cross-actor markers',()=>{const p={schema:1,actor:'a',person_id:null,body:{name:'Synthetic',email:'x@example.test',role_title:'',scope:[]}};expect(validStaffCreatePending(p,'a')).toBe(true);expect(validStaffCreatePending(p,'b')).toBe(false);expect(validStaffCreatePending({...p,body:{...p.body,password:'not-allowed'}},'a')).toBe(false);});
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
+import { StaffCreateApi } from '../../core/staff-create-api';
+import { StaffCreatePage, validStaffCreatePending } from './staff-create';
+import { until } from '../../../testing/until';
+const person: Person = {
+  id: 'actor',
+  name: 'Synthetic creator',
+  role: 'Staff',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { access: { subs: ['admin-users', 'permissions'], items: { 'Admin users': ['View'], Permissions: ['View', 'Grant'] } } },
+};
+const catalog = {
+  schema_version: 1,
+  server_time: '2026-10-24T00:00:00Z',
+  capabilities: { grant: true, revoke: false },
+  tabs: [],
+  barangays: [{ id: 'b1', name: 'Synthetic barangay' }],
+};
+const detail = () => ({
+  id: 'u1',
+  person_id: 'p1',
+  name: 'Synthetic new staff',
+  email: 'new@example.test',
+  role: 'Descriptive manager',
+  role_key: null,
+  super_admin: false,
+  scope: [],
+  tab_count: 0,
+  disabled_at: null,
+  demo: false,
+  version: 1,
+  person: { ...person, id: 'p1', name: 'Synthetic new staff', role: 'Descriptive manager', scope: [], tabs: {} },
+});
+function setup() {
+  const actor = signal(structuredClone(person)),
+    viewAs = signal(false);
+  const api = {
+    catalog: vi.fn(async () => catalog),
+    create: vi.fn(async (_body?: unknown) => detail()),
+    current: vi.fn(async (_id?: string, _signal?: AbortSignal) => detail()),
+    lookup: vi.fn(async (_body?: unknown, _signal?: AbortSignal) => ({ account: detail(), pages: 1, complete: true })),
+  };
+  TestBed.configureTestingModule({
+    imports: [StaffCreatePage],
+    providers: [
+      provideRouter([]),
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } },
+      { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: viewAs } },
+      { provide: StaffCreateApi, useValue: api },
+    ],
+  });
+  const fixture = TestBed.createComponent(StaffCreatePage);
+  return { fixture, page: fixture.componentInstance, api, actor, viewAs };
+}
+async function ready(s: ReturnType<typeof setup>) {
+  s.fixture.detectChanges();
+  await until(
+    () => !!s.page.catalog() && !s.page.busy(),
+    () => s.fixture.detectChanges(),
+  );
+  s.page.set('name', 'Synthetic new staff');
+  s.page.set('email', 'new@example.test');
+  s.page.set('role_title', 'Descriptive manager');
+  s.page.setScope('none');
+  s.page.prepareReview();
+  expect(s.page.canSubmit()).toBe(true);
+}
+describe('staff creation command and identity boundary', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  it('sends only supported no-grant fields, then reads canonical returned person separately', async () => {
+    const s = setup();
+    await ready(s);
+    await s.page.submit();
+    expect(s.api.create).toHaveBeenCalledExactlyOnceWith({
+      name: 'Synthetic new staff',
+      email: 'new@example.test',
+      role_title: 'Descriptive manager',
+      scope: [],
+    });
+    expect(s.api.current.mock.calls[0][0]).toBe('p1');
+    expect(s.page.creationResponse()).toBe(true);
+    expect(s.page.accessGroupCount(s.page.account()!)).toBe(0);
+    expect(s.page.pending()?.person_id).toBe('p1');
+    expect(s.page.canSubmit()).toBe(false);
+    s.page.finish();
+    expect(s.page.pending()).toBeNull();
+    expect(s.page.confirmedPersonId()).toBe('');
+  });
+  it('never repeats an uncertain POST and labels lookup as current existence rather than creation proof', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.create.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await s.page.submit();
+    await s.page.submit();
+    expect(s.api.create).toHaveBeenCalledTimes(1);
+    expect(s.page.pending()).not.toBeNull();
+    await s.page.readCurrent();
+    expect(s.api.lookup).toHaveBeenCalledTimes(1);
+    expect(s.page.creationResponse()).toBe(false);
+    expect(s.page.notice()).toContain('does not prove');
+    expect(s.page.account()?.person_id).toBe('p1');
+    expect(s.api.create).toHaveBeenCalledTimes(1);
+  });
+  it('retains confirmed identity and creation response when current read fails, without another create', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.current.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'read failed'));
+    await s.page.submit();
+    expect(s.page.creationResponse()).toBe(true);
+    expect(s.page.pending()?.person_id).toBe('p1');
+    expect(s.page.account()).toBeNull();
+    await s.page.readCurrent();
+    expect(s.page.account()?.person_id).toBe('p1');
+    expect(s.api.create).toHaveBeenCalledTimes(1);
+    expect(s.api.lookup).not.toHaveBeenCalled();
+  });
+  it('does not overwrite an earlier retained request that appeared after review', async () => {
+    const s = setup();
+    await ready(s);
+    sessionStorage.setItem(
+      'milagros.staff-create.pending.v1:' + encodeURIComponent('http://api.test/api/v1') + ':' + encodeURIComponent(s.page.actor()),
+      JSON.stringify({ earlier: true }),
+    );
+    await s.page.submit();
+    expect(s.api.create).not.toHaveBeenCalled();
+    expect(s.page.storageError()).toBe(true);
+  });
+  it('clears protected visible identity after current authority denial', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.create.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await s.page.submit();
+    s.api.lookup.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'revoked'));
+    await s.page.readCurrent();
+    s.fixture.detectChanges();
+    expect(s.page.authorityLost()).toBe(true);
+    expect(s.page.account()).toBeNull();
+    expect(s.fixture.nativeElement.textContent).not.toContain('new@example.test');
+    expect(s.page.canSubmit()).toBe(false);
+  });
+  it('blocks creation while viewing as another person', async () => {
+    const s = setup();
+    await ready(s);
+    s.viewAs.set(true);
+    s.fixture.detectChanges();
+    await s.page.submit();
+    expect(s.api.create).not.toHaveBeenCalled();
+    expect(s.page.canRead()).toBe(false);
+  });
+  it('does not expose a late creation response after changing the actual account', async () => {
+    const s = setup();
+    await ready(s);
+    let resolve!: (v: ReturnType<typeof detail>) => void;
+    s.api.create.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const task = s.page.submit();
+    s.actor.set({ ...person, id: 'another-actor', name: 'Another synthetic actor' });
+    s.fixture.detectChanges();
+    resolve(detail());
+    await task;
+    s.fixture.detectChanges();
+    expect(s.page.account()).toBeNull();
+    expect(s.page.pending()).toBeNull();
+    expect(s.page.creationResponse()).toBe(false);
+    expect(s.api.current).not.toHaveBeenCalled();
+    expect(s.fixture.nativeElement.textContent).not.toContain('new@example.test');
+  });
+  it('does not convert provider501 into success or an invitation claim', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.create.mockRejectedValue(new ApiError(501, 'NOT_SUPPORTED', 'provider'));
+    await s.page.submit();
+    expect(s.page.account()).toBeNull();
+    expect(s.page.creationResponse()).toBe(false);
+    expect(s.page.error()).toContain('does not support');
+    expect(s.page.error()).toContain('not sent an email');
+  });
+  it('rejects malformed retained payloads and cross-actor markers', () => {
+    const p = { schema: 1, actor: 'a', person_id: null, body: { name: 'Synthetic', email: 'x@example.test', role_title: '', scope: [] } };
+    expect(validStaffCreatePending(p, 'a')).toBe(true);
+    expect(validStaffCreatePending(p, 'b')).toBe(false);
+    expect(validStaffCreatePending({ ...p, body: { ...p.body, password: 'not-allowed' } }, 'a')).toBe(false);
+  });
 });

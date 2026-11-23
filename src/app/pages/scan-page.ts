@@ -49,7 +49,9 @@ import { SampleNotice } from './sample-notice';
       <app-not-here what="QR check" why="The link may be wrong, or the scan log is not in your access." />
     }
   `,
-  styles: [`.payload { margin: 0; padding: var(--s-3); border-radius: var(--r-md); background: var(--ink); color: var(--white); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }`],
+  styles: [
+    `.payload { margin: 0; padding: var(--s-3); border-radius: var(--r-md); background: var(--ink); color: var(--white); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }`,
+  ],
 })
 export class ScanPage {
   private readonly access = inject(AccessService);
@@ -64,7 +66,9 @@ export class ScanPage {
     return s && (!allowed || (!!brgy && allowed.includes(brgy))) ? s : null;
   });
   protected readonly canSeeCard = computed(() => can(this.access.current(), 'digital-id', 'Milagros Resident ID', 'View'));
-  protected readonly holder = computed(() => this.store.forIds().find((r) => r.name === this.scan()?.name && r.card.status !== 'Not issued') ?? null);
+  protected readonly holder = computed(
+    () => this.store.forIds().find((r) => r.name === this.scan()?.name && r.card.status !== 'Not issued') ?? null,
+  );
   protected readonly why = computed(() => {
     const s = this.scan()!;
     if (s.result === 'Suspended') return this.holder()?.card.reason || 'The ID was suspended when it was shown.';
@@ -75,7 +79,13 @@ export class ScanPage {
   protected readonly payload = computed(() => {
     const s = this.scan()!;
     const brgy = this.store.byName(s.name)?.barangay ?? '';
-    return ['MILAGROS, MASBATE RESIDENT ID', 'DEMO ONLY - NOT A VALID GOVERNMENT ID', 'ID: ' + s.number, 'Name: ' + s.name, 'Barangay: ' + brgy + ', Milagros, Masbate'].join('\n');
+    return [
+      'MILAGROS, MASBATE RESIDENT ID',
+      'DEMO ONLY - NOT A VALID GOVERNMENT ID',
+      'ID: ' + s.number,
+      'Name: ' + s.name,
+      'Barangay: ' + brgy + ', Milagros, Masbate',
+    ].join('\n');
   });
   protected tone = toneOf;
 }

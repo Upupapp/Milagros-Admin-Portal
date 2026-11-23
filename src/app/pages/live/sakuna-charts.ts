@@ -51,7 +51,9 @@ export class BarList {
   /** When set, the block is not readable (denied or unavailable) and this says why instead of any bar. */
   readonly note = input('');
   protected readonly shown = computed(() => this.rows().slice(0, this.limit()));
-  protected fmt(v: number) { return v.toLocaleString('en-PH'); }
+  protected fmt(v: number) {
+    return v.toLocaleString('en-PH');
+  }
   protected readonly rest = computed(() => {
     const r = this.rows().slice(this.limit());
     return r.length ? { count: r.length, value: r.reduce((n, x) => n + x.value, 0) } : null;
@@ -161,7 +163,14 @@ export class TrendColumns {
 }
 
 /** One slice of a donut: its share in whole percent (largest-remainder rounding, so the shares add up to 100). */
-export interface DonutSlice { key: string; label: string; value: number; pct: number; tone: string; members?: { label: string; value: number }[] }
+export interface DonutSlice {
+  key: string;
+  label: string;
+  value: number;
+  pct: number;
+  tone: string;
+  members?: { label: string; value: number }[];
+}
 
 /**
  * The slices of a donut from counts, in the caller's fixed order, so each category keeps its colour whatever its rank
@@ -175,9 +184,15 @@ export function donutSlices(rows: { key: string; label: string; value: number; t
   const parts = rows.map((r, i) => ({ ...r, at: i })).filter((r) => r.value > 0);
   const total = parts.reduce((n, r) => n + r.value, 0);
   if (parts.length < 3 || total <= 0) return null;
-  let named = parts, tail: typeof parts = [];
+  let named = parts,
+    tail: typeof parts = [];
   if (parts.length > 4) {
-    const top = new Set([...parts].sort((x, y) => y.value - x.value || x.at - y.at).slice(0, 3).map((r) => r.key));
+    const top = new Set(
+      [...parts]
+        .sort((x, y) => y.value - x.value || x.at - y.at)
+        .slice(0, 3)
+        .map((r) => r.key),
+    );
     named = parts.filter((r) => top.has(r.key));
     tail = parts.filter((r) => !top.has(r.key));
   }
@@ -189,12 +204,27 @@ export function donutSlices(rows: { key: string; label: string; value: number; t
     used.add(t);
     return { key: r.key, label: r.label, value: r.value, tone: r.tone ?? tones[t] };
   });
-  if (tail.length) slices.push({ key: '_other', label: 'Other', value: tail.reduce((n, r) => n + r.value, 0), tone: tones[3], members: tail.map((r) => ({ label: r.label, value: r.value })) });
+  if (tail.length)
+    slices.push({
+      key: '_other',
+      label: 'Other',
+      value: tail.reduce((n, r) => n + r.value, 0),
+      tone: tones[3],
+      members: tail.map((r) => ({ label: r.label, value: r.value })),
+    });
   // Largest remainder: floor every share, then give the leftover points to the biggest remainders.
   const raw = slices.map((x) => (x.value * 100) / total);
   const pct = raw.map(Math.floor);
   let left = 100 - pct.reduce((n, p) => n + p, 0);
-  raw.map((r, i) => [r - Math.floor(r), i] as const).sort((x, y) => y[0] - x[0] || x[1] - y[1]).forEach(([, i]) => { if (left > 0) { pct[i]++; left--; } });
+  raw
+    .map((r, i) => [r - Math.floor(r), i] as const)
+    .sort((x, y) => y[0] - x[0] || x[1] - y[1])
+    .forEach(([, i]) => {
+      if (left > 0) {
+        pct[i]++;
+        left--;
+      }
+    });
   return slices.map((x, i) => ({ ...x, pct: pct[i] }));
 }
 
@@ -269,7 +299,9 @@ export class Donut {
   protected readonly summary = computed(() => (this.slices() ?? []).map((s) => s.label + ' ' + s.value + ' (' + s.pct + '%)').join(', '));
   /** Each slice as a dash on one circle, with a 2-unit gap of surface between slices. */
   protected readonly arcs = computed(() => {
-    const c = 2 * Math.PI * 46, total = this.total() || 1, gap = 2;
+    const c = 2 * Math.PI * 46,
+      total = this.total() || 1,
+      gap = 2;
     let at = 0;
     return (this.slices() ?? []).map((s) => {
       const len = (s.value / total) * c;
@@ -310,8 +342,11 @@ export class Sparkline {
   protected readonly pts = computed(() => {
     const v = this.values();
     if (v.length < 2) return null;
-    const top = Math.max(...v), low = Math.min(...v), span = top - low;
-    const pad = 3, ih = this.h - pad * 2;
+    const top = Math.max(...v),
+      low = Math.min(...v),
+      span = top - low;
+    const pad = 3,
+      ih = this.h - pad * 2;
     const xy = v.map((n, i) => [(i * this.w) / (v.length - 1), span ? pad + ih - ((n - low) / span) * ih : pad + ih / 2] as const);
     const line = xy.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
     const [ex, ey] = xy[xy.length - 1];

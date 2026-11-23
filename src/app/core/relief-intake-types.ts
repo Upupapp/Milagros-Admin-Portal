@@ -1,83 +1,162 @@
 /** INTAKE-FIRST alignment v4; no implementation or frozen approval yet.
  * Reuses v3 own/free-need shapes. Later rule configuration/distribution stays a separate gated contract.
  */
-import type {OwnIntake,CreateIntake,EditIntake,SubmitIntake,IntakeOutcome,OwnList,OwnListQuery,
-  SafeCatalogue,CatalogueQuery,OwnCommandQuery,IntakeError,IntakeRejectionProof} from './relief-program-proposal';
-export type {OwnIntake,CreateIntake,EditIntake,SubmitIntake,IntakeOutcome,OwnList,OwnListQuery,
-  SafeCatalogue,CatalogueQuery,OwnCommandQuery,IntakeError,IntakeRejectionProof};
-type UUID=string;
-type Actor={user_id:UUID;person_id:string};
-export type ProgramLabel={key:string;label:string;label_source:'current_lookup'|'recorded_snapshot'};
-export type Assignment={id:UUID;version:number;scope:
-  |{kind:'program';program:ProgramLabel}
-  |{kind:'tulong_overall'}};
-export type Capability={allowed:boolean;reasons:{code:string;detail:string}[]};
-export type OwnContext={
-  contract:'S07-INTAKE-1';actor:{user_id:UUID};
-  availability:'available'|'family_unavailable';
-  family:{id:UUID;label:string}|null;
-  can_create:boolean;reasons:{code:string;detail:string}[];server_time:string;
+import type {
+  OwnIntake,
+  CreateIntake,
+  EditIntake,
+  SubmitIntake,
+  IntakeOutcome,
+  OwnList,
+  OwnListQuery,
+  SafeCatalogue,
+  CatalogueQuery,
+  OwnCommandQuery,
+  IntakeError,
+  IntakeRejectionProof,
+} from './relief-program-proposal';
+export type {
+  OwnIntake,
+  CreateIntake,
+  EditIntake,
+  SubmitIntake,
+  IntakeOutcome,
+  OwnList,
+  OwnListQuery,
+  SafeCatalogue,
+  CatalogueQuery,
+  OwnCommandQuery,
+  IntakeError,
+  IntakeRejectionProof,
 };
-export type OwnPending={
-  namespace:'S07-INTAKE-1';environment:string;actor_user_id:UUID;
-  kind:'create'|'edit'|'submit';uuid:UUID;attempt_id:UUID;intake_id:UUID|null;
+type UUID = string;
+type Actor = { user_id: UUID; person_id: string };
+export type ProgramLabel = { key: string; label: string; label_source: 'current_lookup' | 'recorded_snapshot' };
+export type Assignment = { id: UUID; version: number; scope: { kind: 'program'; program: ProgramLabel } | { kind: 'tulong_overall' } };
+export type Capability = { allowed: boolean; reasons: { code: string; detail: string }[] };
+export type OwnContext = {
+  contract: 'S07-INTAKE-1';
+  actor: { user_id: UUID };
+  availability: 'available' | 'family_unavailable';
+  family: { id: UUID; label: string } | null;
+  can_create: boolean;
+  reasons: { code: string; detail: string }[];
+  server_time: string;
 };
-export type StaffContext={
-  contract:'S07-ASSESSMENT-1';actor:Actor;
-  assignments:Assignment[];
-  capabilities:{view_queue:Capability;start_assessment:Capability};
+export type OwnPending = {
+  namespace: 'S07-INTAKE-1';
+  environment: string;
+  actor_user_id: UUID;
+  kind: 'create' | 'edit' | 'submit';
+  uuid: UUID;
+  attempt_id: UUID;
+  intake_id: UUID | null;
+};
+export type StaffContext = {
+  contract: 'S07-ASSESSMENT-1';
+  actor: Actor;
+  assignments: Assignment[];
+  capabilities: { view_queue: Capability; start_assessment: Capability };
   // Current assignment PLUS existing Relief & logistics View/Approve relief fine actions and geography.
   // Tab/role title/Approve on an unrelated program is not an assignment.
-  server_time:string;
+  server_time: string;
 };
-export type CanonicalFamilyDisplay={
-  family_id:UUID;family_name:string;
-  members:{member_id:UUID;name:string;is_head:boolean}[];
+export type CanonicalFamilyDisplay = {
+  family_id: UUID;
+  family_name: string;
+  members: { member_id: UUID; name: string; is_head: boolean }[];
 };
-export type Assessment={
-  started_at:string;actor_user_id:UUID;acting_person_id:string;
-  assignment_id:UUID;assignment_version:number;
+export type Assessment = {
+  started_at: string;
+  actor_user_id: UUID;
+  acting_person_id: string;
+  assignment_id: UUID;
+  assignment_version: number;
 };
-export type StaffDetail={
-  contract:'S07-ASSESSMENT-1';actor:Actor;
-  intake:OwnIntake;family:CanonicalFamilyDisplay;
-  program:ProgramLabel|null;
-  applicable_assignment:Assignment;
-  assessment:Assessment|null;
-  capabilities:{start_assessment:Capability};
-  rules_evaluated:false;stock_effect:'none';
-  server_time:string;
+export type StaffDetail = {
+  contract: 'S07-ASSESSMENT-1';
+  actor: Actor;
+  intake: OwnIntake;
+  family: CanonicalFamilyDisplay;
+  program: ProgramLabel | null;
+  applicable_assignment: Assignment;
+  assessment: Assessment | null;
+  capabilities: { start_assessment: Capability };
+  rules_evaluated: false;
+  stock_effect: 'none';
+  server_time: string;
 };
-export type StaffQueueQuery={
-  contract:'S07-ASSESSMENT-1';stage?:'requested'|'under_review';
-  program_key?:string;unassigned_only?:true;q?:string;
-  limit?:number;cursor?:string;
+export type StaffQueueQuery = {
+  contract: 'S07-ASSESSMENT-1';
+  stage?: 'requested' | 'under_review';
+  program_key?: string;
+  unassigned_only?: true;
+  q?: string;
+  limit?: number;
+  cursor?: string;
 };
-export type StaffQueue={
-  contract:'S07-ASSESSMENT-1';actor:Actor;
-  items:{intake:OwnIntake;family:CanonicalFamilyDisplay;program:ProgramLabel|null;
-    applicable_assignment:Assignment;assessment:Assessment|null;
-    capabilities:{start_assessment:Capability}}[];
-  next_cursor:string|null;complete_page:true;server_time:string;
+export type StaffQueue = {
+  contract: 'S07-ASSESSMENT-1';
+  actor: Actor;
+  items: {
+    intake: OwnIntake;
+    family: CanonicalFamilyDisplay;
+    program: ProgramLabel | null;
+    applicable_assignment: Assignment;
+    assessment: Assessment | null;
+    capabilities: { start_assessment: Capability };
+  }[];
+  next_cursor: string | null;
+  complete_page: true;
+  server_time: string;
 };
-export type StartAssessment={
-  contract:'S07-ASSESSMENT-1';client_uuid:UUID;attempt_id:UUID;expected_version:number;
+export type StartAssessment = {
+  contract: 'S07-ASSESSMENT-1';
+  client_uuid: UUID;
+  attempt_id: UUID;
+  expected_version: number;
 };
-export type AssessmentOriginal={
-  namespace:'S07-ASSESSMENT-1';client_uuid:UUID;attempt_id:UUID;kind:'start_assessment';
-  actor_user_id:UUID;acting_person_id:string;
-  intake_id:UUID;before_version:number;intake_version:number;
-  program_key:string|null;assignment_id:UUID;assignment_version:number;
-  stage:'under_review';rule_revision:null;stock_effect:'none';recorded_at:string;
+export type AssessmentOriginal = {
+  namespace: 'S07-ASSESSMENT-1';
+  client_uuid: UUID;
+  attempt_id: UUID;
+  kind: 'start_assessment';
+  actor_user_id: UUID;
+  acting_person_id: string;
+  intake_id: UUID;
+  before_version: number;
+  intake_version: number;
+  program_key: string | null;
+  assignment_id: UUID;
+  assignment_version: number;
+  stage: 'under_review';
+  rule_revision: null;
+  stock_effect: 'none';
+  recorded_at: string;
 };
-export type AssessmentOutcome={original:AssessmentOriginal;current:StaffDetail};
-export type AssessmentProof={
-  namespace:'S07-ASSESSMENT-1';client_uuid:UUID;attempt_id:UUID;kind:'start_assessment';
-  actor_user_id:UUID;acting_person_id:string;request_hash:string;
-  invocation:'rejected_no_commit';original_uuid:'not_resolved_by_this_proof';first_dispatch_only:true;
+export type AssessmentOutcome = { original: AssessmentOriginal; current: StaffDetail };
+export type AssessmentProof = {
+  namespace: 'S07-ASSESSMENT-1';
+  client_uuid: UUID;
+  attempt_id: UUID;
+  kind: 'start_assessment';
+  actor_user_id: UUID;
+  acting_person_id: string;
+  request_hash: string;
+  invocation: 'rejected_no_commit';
+  original_uuid: 'not_resolved_by_this_proof';
+  first_dispatch_only: true;
 };
-export type AssessmentError={error:{code:string;message:string;details?:{
-  rejection?:AssessmentProof;reason?:unknown}}};
+export type AssessmentError = {
+  error: {
+    code: string;
+    message: string;
+    details?: {
+      rejection?: AssessmentProof;
+      reason?: unknown;
+    };
+  };
+};
 /** EXACT FIRST-SLICE ROUTES PROPOSED FOR SHARED ALIGNMENT:
  * POST  /api/v1/citizen/relief-intakes CreateIntake ->IntakeOutcome
  * PATCH /api/v1/citizen/relief-intakes/:id EditIntake ->IntakeOutcome (own draft only)

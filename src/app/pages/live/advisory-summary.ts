@@ -98,9 +98,16 @@ export class AdvisorySummary {
     ];
   });
   readonly notes = computed(() => {
-    const a = this.data(), l = this.l();
+    const a = this.data(),
+      l = this.l();
     if (!a) return [];
-    const older = l && l.in_effect_now > 0 ? [(l.in_effect_now === 1 ? '1 advisory sent the older way is' : l.in_effect_now + ' advisories sent the older way are') + ' in effect and not listed here.'] : [];
+    const older =
+      l && l.in_effect_now > 0
+        ? [
+            (l.in_effect_now === 1 ? '1 advisory sent the older way is' : l.in_effect_now + ' advisories sent the older way are') +
+              ' in effect and not listed here.',
+          ]
+        : [];
     return [blockNote(a.managed, 'Advisories'), ...older].filter(Boolean);
   });
   readonly noneNote = computed(() => (this.m() ? '' : 'Not in your access.'));
@@ -117,7 +124,12 @@ export class AdvisorySummary {
     const tone: Record<string, string> = { info: 'var(--processing)', warning: 'var(--gold-600)', danger: 'var(--slate)' };
     return ['info', 'warning', 'danger'].map((k) => ({ key: k, label: LEVEL[k], value: by[k] ?? 0, tone: tone[k] }));
   });
-  readonly levelFallback = computed(() => (this.levelRows().map((r) => r.label + ' ' + r.value).join(' · ') || 'No advisories created in this range') + '.');
+  readonly levelFallback = computed(
+    () =>
+      (this.levelRows()
+        .map((r) => r.label + ' ' + r.value)
+        .join(' · ') || 'No advisories created in this range') + '.',
+  );
   readonly audienceRows = computed(() => barRows(this.m()?.by_audience, (k) => AUDIENCE[k] ?? k));
   readonly trend = computed(() => {
     const a = this.m()?.published_trend;
@@ -125,31 +137,45 @@ export class AdvisorySummary {
   });
   readonly rangeText = computed(() => {
     const r = this.data()?.range;
-    return r ? manilaDate(r.from) + ' to ' + manilaDate(r.to) + ' (Manila): created in range by creation date, published by publication date' : '';
+    return r
+      ? manilaDate(r.from) + ' to ' + manilaDate(r.to) + ' (Manila): created in range by creation date, published by publication date'
+      : '';
   });
 
   private epoch = 0;
   private abort: AbortController | null = null;
   constructor() {
     effect(() => {
-      this.access.current(); this.from(); this.to();
+      this.access.current();
+      this.from();
+      this.to();
       untracked(() => void this.load());
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.abort?.abort();
+    });
   }
   async load() {
-    this.epoch++; this.abort?.abort();
-    const epoch = this.epoch, owner = this.access.current();
+    this.epoch++;
+    this.abort?.abort();
+    const epoch = this.epoch,
+      owner = this.access.current();
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && owner === this.access.current();
-    this.error.set(''); this.loading.set(true);
+    this.error.set('');
+    this.loading.set(true);
     try {
       const a = await this.api.advisories({ from: this.from(), to: this.to() }, abort.signal);
       if (current()) this.data.set(a);
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       this.data.set(null);
-      this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : 'The summary could not be loaded. ' + describeError(e));
+      this.error.set(
+        e instanceof ApiError && e.status === 403
+          ? 'Your access does not include these figures.'
+          : 'The summary could not be loaded. ' + describeError(e),
+      );
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }

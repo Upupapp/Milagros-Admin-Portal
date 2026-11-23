@@ -12,15 +12,16 @@ import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits'
 
 /** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
 const IMPORTED_SPAN_DAYS = 3660;
-const manilaDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
+const manilaDay = (d: Date) =>
+  d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 /** The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). */
 function importedIncidentRange(now = new Date()): { from: string; to: string } {
   return { from: manilaDay(new Date(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000)), to: manilaDay(now) };
 }
 /** Who opens a disaster's Evacuee lists tab and reads the lists there (municipal staff; the server's canReadEvacueeRecords). */
 const opensEvacueeLists = (p: ReturnType<AccessService['current']>) =>
-  p.superAdmin || (p.scope === 'lgu' && ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'].some((s) => canOpenSub(p, 'sakuna', s)));
-
+  p.superAdmin ||
+  (p.scope === 'lgu' && ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'].some((s) => canOpenSub(p, 'sakuna', s)));
 
 /** An import's state in a sentence (import states are not status labels). */
 export function importState(i: Import): string {
@@ -31,8 +32,15 @@ export function importState(i: Import): string {
 /** The counts in a line: "12 added · 3 linked · 1 needs fixing". */
 export function countsText(i: Import): string {
   const c = i.counts;
-  const parts = [[c.created, 'added'], [c.linked, 'linked'], [c.duplicate, 'already in the system'], [c.failed, c.failed === 1 ? 'needs fixing' : 'need fixing'], [c.skipped, 'left out']]
-    .filter(([n]) => (n as number) > 0).map(([n, w]) => (n as number).toLocaleString('en-PH') + ' ' + w);
+  const parts = [
+    [c.created, 'added'],
+    [c.linked, 'linked'],
+    [c.duplicate, 'already in the system'],
+    [c.failed, c.failed === 1 ? 'needs fixing' : 'need fixing'],
+    [c.skipped, 'left out'],
+  ]
+    .filter(([n]) => (n as number) > 0)
+    .map(([n, w]) => (n as number).toLocaleString('en-PH') + ' ' + w);
   return parts.join(' · ') || 'No rows saved';
 }
 
@@ -109,7 +117,9 @@ export function countsText(i: Import): string {
       }
     }
   `,
-  styles: LIST_STYLES + `
+  styles:
+    LIST_STYLES +
+    `
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .note ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
     .figs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
@@ -144,12 +154,16 @@ export class ImportSummary {
   protected readonly disasterName = signal<string | null>(null);
   /** Where the imported rows now show, for people who can open it: an evacuee list on its disaster's Evacuee lists tab. */
   protected readonly records = computed<{ label: string; link: string | string[]; query?: Record<string, string> } | null>(() => {
-    const i = this.imp(), me = this.access.current();
+    const i = this.imp(),
+      me = this.access.current();
     if (!i || i.status === 'undone') return null;
     if (i.kind === 'evacuees') {
       const id = i.context?.event_id;
       if (!id || !opensEvacueeLists(me)) return null;
-      return { label: 'Open ' + (this.disasterName() ?? 'the disaster') + ' › Evacuee lists', link: ['/sakuna/disasters', id, 'evacuee-lists'] };
+      return {
+        label: 'Open ' + (this.disasterName() ?? 'the disaster') + ' › Evacuee lists',
+        link: ['/sakuna/disasters', id, 'evacuee-lists'],
+      };
     }
     const r = IMPORT_KINDS[i.kind as ImportKind]?.records;
     if (!r || !r.opens(me)) return null;
@@ -163,8 +177,14 @@ export class ImportSummary {
   }, 50);
 
   constructor() {
-    effect(() => { this.id(); untracked(() => void this.load()); });
-    effect(() => { this.outcome(); if (untracked(() => this.imp())) untracked(() => void this.rows.reload()); });
+    effect(() => {
+      this.id();
+      untracked(() => void this.load());
+    });
+    effect(() => {
+      this.outcome();
+      if (untracked(() => this.imp())) untracked(() => void this.rows.reload());
+    });
   }
 
   async load() {
@@ -174,45 +194,66 @@ export class ImportSummary {
       this.imp.set(i);
       void this.rows.reload();
       void this.loadDisasterName(i);
-    } catch (e) { this.error.set(describeError(e)); }
+    } catch (e) {
+      this.error.set(describeError(e));
+    }
   }
   private async loadDisasterName(i: Import) {
     const id = i.kind === 'evacuees' ? i.context?.event_id : null;
     if (!id || !canReadDisasters(this.access.current())) return;
-    try { const d = await this.disasters.get(id); if (this.imp()?.id === i.id) this.disasterName.set(d.disaster.name); } catch { /* the button reads "Open the disaster › Evacuee lists" */ }
+    try {
+      const d = await this.disasters.get(id);
+      if (this.imp()?.id === i.id) this.disasterName.set(d.disaster.name);
+    } catch {
+      /* the button reads "Open the disaster › Evacuee lists" */
+    }
   }
 
   protected async downloadFailed() {
     const i = this.imp();
     if (!i) return;
-    this.problem.set(''); this.done.set('');
+    this.problem.set('');
+    this.done.set('');
     try {
       const r = await this.api.rowsCsv(i.id, 'failed');
       const name = fileNameOf(r.headers, i.ref + '-failed.csv');
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');
-    } catch (e) { this.problem.set(describeError(e)); }
+    } catch (e) {
+      this.problem.set(describeError(e));
+    }
   }
 
   protected async finish() {
     const i = this.imp();
     if (!i || this.busy()) return;
-    this.busy.set(true); this.problem.set('');
-    try { this.imp.set(await this.api.finish(i.id)); } catch (e) { this.problem.set(describeError(e)); } finally { this.busy.set(false); }
+    this.busy.set(true);
+    this.problem.set('');
+    try {
+      this.imp.set(await this.api.finish(i.id));
+    } catch (e) {
+      this.problem.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async undo() {
     const i = this.imp();
     if (!i || this.busy() || this.reason().trim().length < 5) return;
-    this.busy.set(true); this.problem.set('');
+    this.busy.set(true);
+    this.problem.set('');
     try {
       this.imp.set(await this.api.undo(i.id, this.reason().trim(), i.version));
-      this.undoOpen.set(false); this.reason.set('');
+      this.undoOpen.set(false);
+      this.reason.set('');
       void this.rows.reload();
     } catch (e) {
       this.undoOpen.set(false);
       this.problem.set(e instanceof ApiError && e.code === 'ALREADY_UNDONE' ? 'This import was already undone.' : describeError(e));
       if (e instanceof ApiError && (e.code === 'VERSION_CONFLICT' || e.code === 'ALREADY_UNDONE')) void this.load();
-    } finally { this.busy.set(false); }
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

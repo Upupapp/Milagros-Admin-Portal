@@ -10,21 +10,102 @@ import { DisasterEvacueeListsPage } from './disaster-evacuee-lists';
 
 // Sakuna history imports (Kim, 20 Nov 2026): the past evacuee lists imported for a disaster. Sample data only.
 const person = (items: Record<string, string[]>): Person => ({
-  id: 'p', name: 'Sample staff', role: 'Test', superAdmin: false, scope: 'lgu',
-  tabs: { sakuna: { subs: Object.keys(items).map((s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-')), items } },
+  id: 'p',
+  name: 'Sample staff',
+  role: 'Test',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: {
+    sakuna: {
+      subs: Object.keys(items).map((s) =>
+        s
+          .toLowerCase()
+          .replace(/&/g, 'and')
+          .replace(/[^a-z0-9]+/g, '-'),
+      ),
+      items,
+    },
+  },
 });
 const rec = (over: Partial<EvacueeRecord> = {}): EvacueeRecord => ({
-  id: 'r1', import_id: 'i1', centre: 'Sample school', family_key: 'f1', is_head: true, name: 'Sample A. Head', last_name: 'Head', first_name: 'Sample', middle_name: 'A.', suffix: null,
-  relationship: 'Head', birthdate: '1950-03-04', sex: 'Male', place_of_birth: null, civil_status: null, education: null, occupation: null, contact: null, address: null,
-  pregnant: false, lactating: false, pwd: true, solo_parent: false, four_ps: true, person_link: { kind: 'individual', id: 'x1' }, ...over,
-});
-const page = (over: Partial<EvacueeRecords> = {}): EvacueeRecords => ({
-  items: [rec(), rec({ id: 'r2', is_head: false, name: 'Sample Child', relationship: 'Son', birthdate: null, sex: null, pwd: false, four_ps: false, pregnant: false, person_link: null }), rec({ id: 'r3', centre: '', family_key: 'f2', name: 'Sample Mother', relationship: 'Head', sex: 'Female', pwd: false, four_ps: false, pregnant: true, lactating: true, person_link: null })],
-  next_cursor: 'c2',
-  totals: { families: 2, people: 3, by_centre: [{ centre: 'Sample school', families: 1, people: 2 }, { centre: '', families: 1, people: 1 }], sectors: { pwd: 1, solo_parents: 0, four_ps: 1, pregnant: 1, lactating: 1, seniors: 1 } },
+  id: 'r1',
+  import_id: 'i1',
+  centre: 'Sample school',
+  family_key: 'f1',
+  is_head: true,
+  name: 'Sample A. Head',
+  last_name: 'Head',
+  first_name: 'Sample',
+  middle_name: 'A.',
+  suffix: null,
+  relationship: 'Head',
+  birthdate: '1950-03-04',
+  sex: 'Male',
+  place_of_birth: null,
+  civil_status: null,
+  education: null,
+  occupation: null,
+  contact: null,
+  address: null,
+  pregnant: false,
+  lactating: false,
+  pwd: true,
+  solo_parent: false,
+  four_ps: true,
+  person_link: { kind: 'individual', id: 'x1' },
   ...over,
 });
-const empty = (): EvacueeRecords => ({ items: [], next_cursor: null, totals: { families: 0, people: 0, by_centre: [], sectors: { pwd: 0, solo_parents: 0, four_ps: 0, pregnant: 0, lactating: 0, seniors: 0 } } });
+const page = (over: Partial<EvacueeRecords> = {}): EvacueeRecords => ({
+  items: [
+    rec(),
+    rec({
+      id: 'r2',
+      is_head: false,
+      name: 'Sample Child',
+      relationship: 'Son',
+      birthdate: null,
+      sex: null,
+      pwd: false,
+      four_ps: false,
+      pregnant: false,
+      person_link: null,
+    }),
+    rec({
+      id: 'r3',
+      centre: '',
+      family_key: 'f2',
+      name: 'Sample Mother',
+      relationship: 'Head',
+      sex: 'Female',
+      pwd: false,
+      four_ps: false,
+      pregnant: true,
+      lactating: true,
+      person_link: null,
+    }),
+  ],
+  next_cursor: 'c2',
+  totals: {
+    families: 2,
+    people: 3,
+    by_centre: [
+      { centre: 'Sample school', families: 1, people: 2 },
+      { centre: '', families: 1, people: 1 },
+    ],
+    sectors: { pwd: 1, solo_parents: 0, four_ps: 1, pregnant: 1, lactating: 1, seniors: 1 },
+  },
+  ...over,
+});
+const empty = (): EvacueeRecords => ({
+  items: [],
+  next_cursor: null,
+  totals: {
+    families: 0,
+    people: 0,
+    by_centre: [],
+    sectors: { pwd: 0, solo_parents: 0, four_ps: 0, pregnant: 0, lactating: 0, seniors: 0 },
+  },
+});
 
 async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords> } = {}) {
   const who = opts.who ?? person({ 'Evacuee monitoring': ['View'] });
@@ -32,7 +113,10 @@ async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords> 
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'sakuna/disasters/:id/evacuee-lists', component: DisasterEvacueeListsPage }]),
-      { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: 'p' }), viewingAs: signal(null), scopeFilter: signal(null), mode: 'api' } },
+      {
+        provide: AccessService,
+        useValue: { current: signal(who), signedIn: signal({ id: 'p' }), viewingAs: signal(null), scopeFilter: signal(null), mode: 'api' },
+      },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: DisastersApi, useValue: api },
     ],
@@ -40,11 +124,22 @@ async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords> 
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl('/sakuna/disasters/d1/evacuee-lists', DisasterEvacueeListsPage);
   await new Promise((r) => setTimeout(r));
-  const el = () => { harness.fixture.detectChanges(); return harness.routeNativeElement as HTMLElement; };
+  const el = () => {
+    harness.fixture.detectChanges();
+    return harness.routeNativeElement as HTMLElement;
+  };
   return { api, el, text: () => el().textContent?.replace(/\s+/g, ' ') ?? '' };
 }
 /** An element's text pieces joined by single spaces (cells and tiles keep their parts apart). */
-const words = (e: Element) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); const out: string[] = []; while (w.nextNode()) { const t = w.currentNode.textContent!.trim(); if (t) out.push(t); } return out.join(' ').replace(/\s+/g, ' '); };
+const words = (e: Element) => {
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  const out: string[] = [];
+  while (w.nextNode()) {
+    const t = w.currentNode.textContent!.trim();
+    if (t) out.push(t);
+  }
+  return out.join(' ').replace(/\s+/g, ' ');
+};
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 describe('Sakuna history imports: a disaster’s evacuee lists', () => {
@@ -54,35 +149,51 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
     const s = await open();
     expect(s.api.evacueeRecords).toHaveBeenCalledWith('d1', { centre: undefined, q: undefined, cursor: null, limit: 50 });
     const t = s.text();
-    expect(t).toContain('Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live centre check-ins are counted separately.');
+    expect(t).toContain(
+      'Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live centre check-ins are counted separately.',
+    );
     const figs = Array.from(s.el().querySelectorAll('.kvs > div')).map(words);
     expect(figs).toEqual(['Families 2', 'People 3', 'PWD 1', 'Solo parents 0', '4Ps 1', 'Pregnant 1', 'Lactating 1', 'Senior citizens 1']);
     const centres = Array.from(s.el().querySelectorAll('section[aria-labelledby=ev-c-h] tbody tr')).map(words);
     expect(centres).toEqual(['Sample school 1 2', 'No centre named 1 1']);
-    const rows = Array.from(s.el().querySelectorAll('section[aria-labelledby=ev-l-h] tbody tr')).map((r) => Array.from(r.querySelectorAll('td')).map(words));
+    const rows = Array.from(s.el().querySelectorAll('section[aria-labelledby=ev-l-h] tbody tr')).map((r) =>
+      Array.from(r.querySelectorAll('td')).map(words),
+    );
     expect(rows[0]).toEqual(['Sample A. Head Head', 'Head', '4 Mar 1950', 'Male', 'Sample school', 'PWD 4Ps', 'Yes']);
     expect(rows[1]).toEqual(['Sample Child', 'Son', '–', '–', 'Sample school', '–', '–']);
-    expect(rows[2]).toEqual(['Sample Mother Head', 'Head', '4 Mar 1950', 'Female', 'No centre named', 'Pregnant Lactating', '–']);  });
+    expect(rows[2]).toEqual(['Sample Mother Head', 'Head', '4 Mar 1950', 'Female', 'No centre named', 'Pregnant Lactating', '–']);
+  });
 
   it('narrows by centre and name, and pages with the server’s cursor', async () => {
     const s = await open();
     const select = s.el().querySelector<HTMLSelectElement>('#ev-centre')!;
     expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All centres', 'Sample school', 'No centre named']);
-    select.value = '1'; select.dispatchEvent(new Event('change')); await tick();
+    select.value = '1';
+    select.dispatchEvent(new Event('change'));
+    await tick();
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: '', q: undefined, cursor: null, limit: 50 });
     const input = s.el().querySelector<HTMLInputElement>('input[type=search]')!;
-    input.value = ' Mother '; input.dispatchEvent(new Event('input')); await tick(350);
+    input.value = ' Mother ';
+    input.dispatchEvent(new Event('input'));
+    await tick(350);
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: '', q: 'Mother', cursor: null, limit: 50 });
-    Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Next')!.click(); await tick();
+    Array.from(s.el().querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Next')!
+      .click();
+    await tick();
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: '', q: 'Mother', cursor: 'c2', limit: 50 });
-    s.el().querySelector<HTMLSelectElement>('#ev-centre')!.value = 'all'; s.el().querySelector<HTMLSelectElement>('#ev-centre')!.dispatchEvent(new Event('change')); await tick();
+    s.el().querySelector<HTMLSelectElement>('#ev-centre')!.value = 'all';
+    s.el().querySelector<HTMLSelectElement>('#ev-centre')!.dispatchEvent(new Event('change'));
+    await tick();
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
   });
 
   it('says when no list is imported, with the import link only for people who import Sakuna records', async () => {
     const importer = await open({ reply: async () => empty(), who: person({ 'Reports & executive': ['View', 'Import records'] }) });
     expect(importer.text()).toContain('No evacuee list has been imported for this disaster yet.');
-    const link = Array.from(importer.el().querySelectorAll<HTMLAnchorElement>('a')).find((a) => a.textContent?.includes('Import an evacuee list'))!;
+    const link = Array.from(importer.el().querySelectorAll<HTMLAnchorElement>('a')).find((a) =>
+      a.textContent?.includes('Import an evacuee list'),
+    )!;
     expect(link.getAttribute('href')).toBe('/sakuna/imports/new?kind=evacuees');
     TestBed.resetTestingModule();
     const reader = await open({ reply: async () => empty(), who: person({ 'Reports & executive': ['View'] }) });
@@ -91,8 +202,18 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
   });
 
   it('shows a plain line, not an error, to staff the server turns away', async () => {
-    const s = await open({ reply: async () => { throw new ApiError(403, 'NO_ACCESS', 'Past evacuee lists need Evacuee monitoring, Damage & needs or Reports & executive, for the whole municipality'); } });
-    expect(s.text()).toContain('Past evacuee lists are shown to municipal staff who open Evacuee monitoring, Damage & needs or Reports & executive.');
+    const s = await open({
+      reply: async () => {
+        throw new ApiError(
+          403,
+          'NO_ACCESS',
+          'Past evacuee lists need Evacuee monitoring, Damage & needs or Reports & executive, for the whole municipality',
+        );
+      },
+    });
+    expect(s.text()).toContain(
+      'Past evacuee lists are shown to municipal staff who open Evacuee monitoring, Damage & needs or Reports & executive.',
+    );
     expect(s.el().querySelector('[role=alert]')).toBeNull();
     expect(s.text()).not.toContain('NO_ACCESS');
   });

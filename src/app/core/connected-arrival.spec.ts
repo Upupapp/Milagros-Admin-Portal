@@ -287,11 +287,7 @@ describe('connected arrival read-only gate, reference graph and private adoption
     expect(t.m.outcomes()[0].current.confirmation_current).toBe(false);
     expect(t.m.confirmationCurrent()).toBe(true);
     await t.m.arrive();
-    expect(t.api.command.mock.calls.map((c) => c[0].kind)).toEqual([
-      'draft_create',
-      'confirm',
-      'arrive',
-    ]);
+    expect(t.api.command.mock.calls.map((c) => c[0].kind)).toEqual(['draft_create', 'confirm', 'arrive']);
     expect(t.m.pending()).toBeNull();
     expect(t.m.draft()).toBeNull();
     t.m.destroy();
@@ -633,12 +629,7 @@ describe('known original lookup independent of pending cleanup', () => {
   it('malformed raw marker appearing during GET blocks display without erasure or private adoption', async () => {
     const t = await known();
     const original = t.ledger.get(t.uuid)!;
-    const key =
-      'milagros-s06a.remote.v1:' +
-      encodeURIComponent('http://127.0.0.1:3017/api/v1') +
-      ':' +
-      user +
-      ':operator';
+    const key = 'milagros-s06a.remote.v1:' + encodeURIComponent('http://127.0.0.1:3017/api/v1') + ':' + user + ':operator';
     t.api.outcome.mockImplementation(async () => {
       t.storage.data.set(key, '');
       return original;

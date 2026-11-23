@@ -2,8 +2,20 @@ import { addField, conditionOf, conditionsFor, editField, publishIssues, removeF
 import { FormStep, blankService } from './service-def';
 
 const form = (): FormStep[] => [
-  { label: 'School', fields: [{ key: 'type', label: 'Type of school', type: 'select', required: true, options: ['Public', 'Private'] }, { key: 'born', label: 'Date of birth', type: 'date', required: true }] },
-  { label: 'More', fields: [{ key: 'tuition', label: 'Tuition', type: 'number', required: true, visibleWhenKey: 'type', visibleWhenValueIn: ['Private'] }, { key: 'age', label: 'Age', type: 'derivedAge', required: false, derivedFromKey: 'born' }] },
+  {
+    label: 'School',
+    fields: [
+      { key: 'type', label: 'Type of school', type: 'select', required: true, options: ['Public', 'Private'] },
+      { key: 'born', label: 'Date of birth', type: 'date', required: true },
+    ],
+  },
+  {
+    label: 'More',
+    fields: [
+      { key: 'tuition', label: 'Tuition', type: 'number', required: true, visibleWhenKey: 'type', visibleWhenValueIn: ['Private'] },
+      { key: 'age', label: 'Age', type: 'derivedAge', required: false, derivedFromKey: 'born' },
+    ],
+  },
 ];
 
 describe('editing a form', () => {
@@ -40,18 +52,29 @@ describe('editing a form', () => {
 });
 
 describe('before publishing', () => {
-  const ready = () => ({ ...blankService('dokyu', 'Super Admin', 'Barangay'), name: 'Sample Clearance', days: 'Same day', requirements: ['Valid ID'] });
+  const ready = () => ({
+    ...blankService('dokyu', 'Super Admin', 'Barangay'),
+    name: 'Sample Clearance',
+    days: 'Same day',
+    requirements: ['Valid ID'],
+  });
 
   it('passes a complete service and names each thing missing from an incomplete one', () => {
     expect(publishIssues(ready(), false)).toEqual([]);
     expect(publishIssues(ready(), true)).toEqual(['That name is already in use.']);
-    expect(publishIssues({ ...ready(), name: 'x', days: '', requirements: [] }, false)).toEqual(['Give it a name.', 'Add at least one question or one document to attach.', 'Say how long processing takes.']);
+    expect(publishIssues({ ...ready(), name: 'x', days: '', requirements: [] }, false)).toEqual([
+      'Give it a name.',
+      'Add at least one question or one document to attach.',
+      'Say how long processing takes.',
+    ]);
   });
 
   it('wants an amount for a fixed fee but not for an assessed one, and a way to pay for both', () => {
     const paid = { required: true, amount: 0 as number | null, methods: ['Onsite'] };
     expect(publishIssues({ ...ready(), payment: paid }, false)).toEqual(['Set the fee amount.']);
     expect(publishIssues({ ...ready(), payment: { ...paid, amount: null } }, false)).toEqual([]);
-    expect(publishIssues({ ...ready(), payment: { ...paid, amount: 75, methods: [] } }, false)).toEqual(['Choose at least one way to pay.']);
+    expect(publishIssues({ ...ready(), payment: { ...paid, amount: 75, methods: [] } }, false)).toEqual([
+      'Choose at least one way to pay.',
+    ]);
   });
 });

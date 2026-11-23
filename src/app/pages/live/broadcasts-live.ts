@@ -29,12 +29,35 @@ export interface Broadcast {
   progress?: BroadcastProgress;
 }
 /** `total` residents picked; `sent` inbox notices written; `skipped` turned the channel off; `failed` in chunks that failed for good. */
-export interface BroadcastProgress { status: 'queued' | 'sending' | 'done' | 'cancelled'; total: number; sent: number; skipped: number; failed: number; pending: number; chunks_total: number; chunks_done: number; chunks_failed: number; percent: number }
+export interface BroadcastProgress {
+  status: 'queued' | 'sending' | 'done' | 'cancelled';
+  total: number;
+  sent: number;
+  skipped: number;
+  failed: number;
+  pending: number;
+  chunks_total: number;
+  chunks_done: number;
+  chunks_failed: number;
+  percent: number;
+}
 
 const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
-const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone', muted: 'Turned off by resident', paused: 'Held (template paused)' };
+const DELIVERY_LABELS: Record<string, string> = {
+  sent: 'Sent to a phone',
+  failed: 'Failed',
+  no_device: 'No phone',
+  muted: 'Turned off by resident',
+  paused: 'Held (template paused)',
+};
 /** The phone part of Reached: "3 sent to a phone, 3 have no phone". */
-const REACHED_WORDS: Record<string, string> = { sent: 'sent to a phone', no_device: 'have no phone', muted: 'phone alert turned off', paused: 'held (template paused)', failed: 'failed' };
+const REACHED_WORDS: Record<string, string> = {
+  sent: 'sent to a phone',
+  no_device: 'have no phone',
+  muted: 'phone alert turned off',
+  paused: 'held (template paused)',
+  failed: 'failed',
+};
 
 /**
  * Who a broadcast reaches, per category, as the server decides it (backend `notifications/notifier.ts`; IG-42).
@@ -67,13 +90,19 @@ export function reachedText(b: Broadcast): string {
   const p = b.progress;
   const sent = p ? p.sent : b.recipients;
   const parts = [sent + (sent === 1 ? ' resident reached' : ' residents reached')];
-  if (p?.skipped) parts.push(`${p.skipped} skipped (${OPT_IN_CATEGORIES.includes(b.category) ? (CHANNEL_SETTING[b.category] ?? b.category) + ' notices off' : 'opted out'})`);
+  if (p?.skipped)
+    parts.push(
+      `${p.skipped} skipped (${OPT_IN_CATEGORIES.includes(b.category) ? (CHANNEL_SETTING[b.category] ?? b.category) + ' notices off' : 'opted out'})`,
+    );
   if (p?.failed) parts.push(`${p.failed} failed`);
   return parts.join(' · ');
 }
 /** What happened on residents' phones, from the delivery log counts: "3 sent to a phone, 3 have no phone". */
 export function phoneText(d: Delivery): string {
-  return Object.entries(d).filter(([, n]) => n).map(([k, n]) => n + ' ' + (REACHED_WORDS[k] ?? k)).join(', ');
+  return Object.entries(d)
+    .filter(([, n]) => n)
+    .map(([k, n]) => n + ' ' + (REACHED_WORDS[k] ?? k))
+    .join(', ');
 }
 
 /** "4 Oct 2026, 9:05 PM" in Manila time. */
@@ -106,7 +135,11 @@ export function isActive(b: Broadcast, now = Date.now()): boolean {
 export function progressText(p: BroadcastProgress | undefined): string {
   if (!p || p.status === 'done' || p.status === 'cancelled') return '';
   if (!p.total) return p.status === 'queued' ? 'Waiting to start' : 'Starting';
-  return `${p.percent}% · ${p.total - p.pending} of ${p.total} done` + (p.skipped ? ` · ${p.skipped} skipped` : '') + (p.failed ? ` · ${p.failed} failed` : '');
+  return (
+    `${p.percent}% · ${p.total - p.pending} of ${p.total} done` +
+    (p.skipped ? ` · ${p.skipped} skipped` : '') +
+    (p.failed ? ` · ${p.failed} failed` : '')
+  );
 }
 const PHASE_TONE: Record<string, string> = { Scheduled: 'blue', Sending: 'gold', Sent: 'green', Cancelled: 'slate' };
 
@@ -192,7 +225,10 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + FIELD_STYLES + `
+  styles:
+    LIST_STYLES +
+    FIELD_STYLES +
+    `
     .side { gap: var(--s-2); } .side .field, .side .edit { width: 100%; }
     .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
@@ -238,7 +274,14 @@ export class LiveBroadcasts {
   });
   protected readonly optIn = computed(() => OPT_IN_CATEGORIES.includes(this.cat()));
   protected readonly setting = computed(() => CHANNEL_SETTING[this.cat()] ?? this.cat());
-  protected readonly confirmSentence = computed(() => confirmText(this.cat(), this.title().trim(), this.whole() ? 'the whole LGU' : 'Brgy. ' + this.chosen().join(', '), this.now() ? ' now' : ' on ' + this.atText()));
+  protected readonly confirmSentence = computed(() =>
+    confirmText(
+      this.cat(),
+      this.title().trim(),
+      this.whole() ? 'the whole LGU' : 'Brgy. ' + this.chosen().join(', '),
+      this.now() ? ' now' : ' on ' + this.atText(),
+    ),
+  );
   protected readonly formProblem = computed(() => {
     if (this.title().trim().length < 3) return 'Write a title of at least 3 characters.';
     if (this.body().trim().length < 3) return 'Write a message of at least 3 characters.';
@@ -277,13 +320,17 @@ export class LiveBroadcasts {
   async refreshActive(): Promise<boolean> {
     const active = this.items().filter((b) => isActive(b));
     const sig = (b: Broadcast) => JSON.stringify([b.status, b.recipients, b.delivery, b.progress]);
-    const fresh = await Promise.all(active.map((b) => this.api.get<Broadcast>('/staff/broadcasts/' + encodeURIComponent(b.id)).catch(() => b)));
+    const fresh = await Promise.all(
+      active.map((b) => this.api.get<Broadcast>('/staff/broadcasts/' + encodeURIComponent(b.id)).catch(() => b)),
+    );
     let moved = false;
-    this.items.update((all) => all.map((b) => {
-      const f = fresh.find((x) => x.id === b.id);
-      if (f && sig(f) !== sig(b)) moved = true;
-      return f ?? b;
-    }));
+    this.items.update((all) =>
+      all.map((b) => {
+        const f = fresh.find((x) => x.id === b.id);
+        if (f && sig(f) !== sig(b)) moved = true;
+        return f ?? b;
+      }),
+    );
     this.watch();
     return moved;
   }
@@ -337,7 +384,13 @@ export class LiveBroadcasts {
     this.problem.set('');
     this.notice.set('');
     try {
-      const body: Record<string, unknown> = { title: this.title().trim(), body: this.body().trim(), category: this.cat(), level: this.level(), audience_barangays: this.whole() ? [] : this.chosen() };
+      const body: Record<string, unknown> = {
+        title: this.title().trim(),
+        body: this.body().trim(),
+        category: this.cat(),
+        level: this.level(),
+        audience_barangays: this.whole() ? [] : this.chosen(),
+      };
       if (!this.now()) body['scheduled_at'] = manilaToIso(this.at());
       const made = await this.api.post<Broadcast>('/staff/broadcasts', body);
       this.confirming.set(false);
@@ -363,7 +416,9 @@ export class LiveBroadcasts {
       await this.api.post('/staff/broadcasts/' + encodeURIComponent(b.id) + '/cancel', {});
       this.notice.set(phaseOf(b) === 'Sending' ? 'Stopped. Residents already notified keep it.' : 'The broadcast is cancelled.');
     } catch (e) {
-      this.problem.set(e instanceof ApiError && e.code === 'NOT_SCHEDULED' ? 'It finished sending before it could be stopped.' : describeError(e));
+      this.problem.set(
+        e instanceof ApiError && e.code === 'NOT_SCHEDULED' ? 'It finished sending before it could be stopped.' : describeError(e),
+      );
     } finally {
       this.cancelling.set(null);
       this.busy.set(false);
@@ -372,7 +427,18 @@ export class LiveBroadcasts {
   }
 }
 
-export interface DeliveryRow { id: string; at: string; status: string; transport: string; provider: string; error: string | null; kind: string; title: string; barangay: string | null; broadcast_id: string | null }
+export interface DeliveryRow {
+  id: string;
+  at: string;
+  status: string;
+  transport: string;
+  provider: string;
+  error: string | null;
+  kind: string;
+  title: string;
+  barangay: string | null;
+  broadcast_id: string | null;
+}
 
 /**
  * Notifications › Delivery log (API mode): `GET /staff/delivery-log?status&broadcast_id&limit` with the summary
@@ -411,7 +477,10 @@ export interface DeliveryRow { id: string; at: string; status: string; transport
       }
     </section>
   `,
-  styles: LIST_STYLES + FIELD_STYLES + `
+  styles:
+    LIST_STYLES +
+    FIELD_STYLES +
+    `
     .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-bottom: var(--s-2); } .fchip { white-space: nowrap; min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); cursor: pointer; } .fchip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
   `,
@@ -450,7 +519,9 @@ export class LiveDeliveryLog {
     this.loading.set(true);
     this.error.set('');
     try {
-      const r = await this.api.get<{ summary: Record<string, number>; items: DeliveryRow[] }>('/staff/delivery-log', { query: { status: this.status() || undefined, broadcast_id: this.broadcastId() ?? undefined, limit: this.limit() } });
+      const r = await this.api.get<{ summary: Record<string, number>; items: DeliveryRow[] }>('/staff/delivery-log', {
+        query: { status: this.status() || undefined, broadcast_id: this.broadcastId() ?? undefined, limit: this.limit() },
+      });
       this.rows.set(r.items);
       // The summary follows the filters except the status, so chips keep their counts.
       if (!this.status()) this.summary.set(r.summary);

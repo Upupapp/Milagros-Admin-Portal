@@ -256,10 +256,7 @@ class Fake {
       result = { kind: 'checkout_draft', draft: structuredClone(this.d!) };
     } else if (c.kind === 'checkout_fence') {
       if (!this.rows.has(c.target_uuid))
-        this.rows.set(
-          c.target_uuid,
-          this.snapshot(c.target_uuid, c.target_kind, null, 'closed_without_execution'),
-        );
+        this.rows.set(c.target_uuid, this.snapshot(c.target_uuid, c.target_kind, null, 'closed_without_execution'));
       result = {
         kind: 'checkout_fence',
         target_uuid: c.target_uuid,
@@ -367,17 +364,13 @@ describe('separate connected checkout protocol and recovery', () => {
     vi.useFakeTimers();
     try {
       const { m, api } = await observed();
-      const issued = structuredClone(
-        m.outcomes().find((r) => r.original.kind === 'checkout_observe')!.original,
-      );
+      const issued = structuredClone(m.outcomes().find((r) => r.original.kind === 'checkout_observe')!.original);
       expect(m.observationCurrent()).toBe(true);
       await vi.advanceTimersByTimeAsync(120001);
       expect(m.observationCurrent()).toBe(false);
       expect(m.latestCurrent()?.current.observation_current).toBe(false);
       expect(m.notice()).toContain('The departure check expired');
-      expect(m.outcomes().find((r) => r.original.kind === 'checkout_observe')!.original).toEqual(
-        issued,
-      );
+      expect(m.outcomes().find((r) => r.original.kind === 'checkout_observe')!.original).toEqual(issued);
       expect(api.command).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
@@ -454,13 +447,9 @@ describe('separate connected checkout protocol and recovery', () => {
       const { m, api } = await setup();
       if (failure === 'missing') m.family()!.sources[0].policy = null;
       if (failure === 'revoked') m.family()!.sources[0].exit_applicable = false;
-      if (failure === 'expired')
-        m.family()!.sources[0].policy!.expires = new Date(Date.now() - 1).toISOString();
+      if (failure === 'expired') m.family()!.sources[0].policy!.expires = new Date(Date.now() - 1).toISOString();
       if (failure === 'no_action') m.context()!.actions = [];
-      if (failure === 'no_recover')
-        m.context()!.actions = m
-          .context()!
-          .actions.filter((a) => a !== 'Recover checkout outcomes');
+      if (failure === 'no_recover') m.context()!.actions = m.context()!.actions.filter((a) => a !== 'Recover checkout outcomes');
       await m.save();
       expect(api.command).not.toHaveBeenCalled();
     });
@@ -514,14 +503,12 @@ describe('separate connected checkout protocol and recovery', () => {
     expect(m.draft()).toBeNull();
     expect(m.latestCurrent()?.current.counter?.present).toBe(1);
     expect(issued.original.result?.kind).toBe('checkout_draft');
-    if (issued.original.result?.kind === 'checkout_draft')
-      expect(issued.original.result.draft.consumed_at).toBeNull();
+    if (issued.original.result?.kind === 'checkout_draft') expect(issued.original.result.draft.consumed_at).toBeNull();
     expect(m.stale()).toBe(true);
   });
   for (const kind of ['create', 'edit', 'observe', 'checkout'] as const)
     it('lost response persists only safe references and recovers original ' + kind, async () => {
-      const r =
-        kind === 'create' ? await setup() : kind === 'checkout' ? await observed() : await saved();
+      const r = kind === 'create' ? await setup() : kind === 'checkout' ? await observed() : await saved();
       const { m, api, storage } = r;
       api.lose = true;
       if (kind === 'observe') {
@@ -632,20 +619,10 @@ describe('separate connected checkout protocol and recovery', () => {
     expect(m.knownOutcome()).toBeNull();
     expect(api.command).toHaveBeenCalledTimes(2);
   });
-  for (const mutation of [
-    'actor',
-    'person',
-    'kind',
-    'aggregate',
-    'observation_actor',
-    'missing0_allowed',
-    'wrong_result',
-  ] as const)
+  for (const mutation of ['actor', 'person', 'kind', 'aggregate', 'observation_actor', 'missing0_allowed', 'wrong_result'] as const)
     it('typed outcome validation ' + mutation, async () => {
       const { m, api, target } = await observed();
-      const r = structuredClone(
-        [...api.rows.values()].find((r) => r.original.kind === 'checkout_observe')!,
-      );
+      const r = structuredClone([...api.rows.values()].find((r) => r.original.kind === 'checkout_observe')!);
       const ref = {
         kind: 'checkout_observe' as const,
         uuid: r.original.client_uuid,
@@ -664,8 +641,7 @@ describe('separate connected checkout protocol and recovery', () => {
           target_kind: 'checkout',
           settlement: 'recorded',
         };
-      if (mutation === 'missing0_allowed')
-        expect(() => validateBoundCheckoutOutcome(r, m.context()!, target, ref)).not.toThrow();
+      if (mutation === 'missing0_allowed') expect(() => validateBoundCheckoutOutcome(r, m.context()!, target, ref)).not.toThrow();
       else expect(() => validateBoundCheckoutOutcome(r, m.context()!, target, ref)).toThrow();
     });
   for (const raw of ['', '{}', 'null', '[]', '{"private":"preserve"}'])
@@ -684,14 +660,8 @@ describe('separate connected checkout protocol and recovery', () => {
     await m.save();
     const raw = [...storage.rows.values()][0];
     const marker = JSON.parse(raw);
-    expect(() =>
-      parseRemoteCheckoutMarker(JSON.stringify({ ...marker, private: 'bad' })),
-    ).toThrow();
-    expect(() =>
-      parseRemoteCheckoutMarker(
-        JSON.stringify({ ...marker, root: { ...marker.root, kind: 'arrive' } }),
-      ),
-    ).toThrow();
+    expect(() => parseRemoteCheckoutMarker(JSON.stringify({ ...marker, private: 'bad' }))).toThrow();
+    expect(() => parseRemoteCheckoutMarker(JSON.stringify({ ...marker, root: { ...marker.root, kind: 'arrive' } }))).toThrow();
     const key = [...storage.rows.keys()][0];
     storage.rows.set(key, ' ' + raw);
     await m.readKnownOriginal();

@@ -11,8 +11,12 @@ import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-que
 import { OverviewBlock } from './overview-block';
 import { toneOf } from '../../core/ui';
 
-const validQueue = (q: unknown): q is StaffWorkQueue => !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
-const waited = (iso: string) => { const d = (Date.now() - Date.parse(iso)) / 86_400_000; return Number.isFinite(d) ? upper(waitDays(d)) : 'Not recorded'; };
+const validQueue = (q: unknown): q is StaffWorkQueue =>
+  !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
+const waited = (iso: string) => {
+  const d = (Date.now() - Date.parse(iso)) / 86_400_000;
+  return Number.isFinite(d) ? upper(waitDays(d)) : 'Not recorded';
+};
 
 /**
  * "Needs action" on the Dashboard (DB-42, OVERVIEW-SPEC §7.6 block 4): the five oldest records in the person's own
@@ -59,16 +63,30 @@ export class NeedsAction {
     try {
       const q = await this.api.get<unknown>('/staff/work-queue', { query: { limit: 5 } });
       if (!validQueue(q)) throw new Error('The work queue reply was not in the expected form.');
-      this.queue.set(q); this.error.set(null); this.loaded.set(true);
+      this.queue.set(q);
+      this.error.set(null);
+      this.loaded.set(true);
       return true;
     } catch (e) {
-      if (!quiet || !this.queue()) { this.error.set(e); this.queue.set(null); }
+      if (!quiet || !this.queue()) {
+        this.error.set(e);
+        this.queue.set(null);
+      }
       return false;
     }
   }
 }
 
-const PIPELINE = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Waiting Requirements', 'Under Review', 'Approved', 'Mark to Release'];
+const PIPELINE = [
+  'Submitted',
+  'Pending Review',
+  'Resubmitted',
+  'Under Verification',
+  'Waiting Requirements',
+  'Under Review',
+  'Approved',
+  'Mark to Release',
+];
 type Kind = 'dokyu' | 'tulong';
 
 /**
@@ -78,7 +96,13 @@ type Kind = 'dokyu' | 'tulong';
  * From service-analytics, only for the kinds the person can open; each kind keeps its own state.
  */
 /** The status tones (core/ui STATUS_TONE) as bar colours; Under Review and the other gold statuses use the board's `--gold-600`. */
-const BAR_TONE: Record<string, string> = { slate: 'var(--slate)', blue: 'var(--processing)', gold: 'var(--gold-600)', green: 'var(--green)', rose: 'var(--rose)' };
+const BAR_TONE: Record<string, string> = {
+  slate: 'var(--slate)',
+  blue: 'var(--processing)',
+  gold: 'var(--gold-600)',
+  green: 'var(--green)',
+  rose: 'var(--rose)',
+};
 const WEEKDAY = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 @Component({
   selector: 'app-request-charts',
@@ -108,9 +132,15 @@ export class RequestCharts {
   readonly errors = signal<Partial<Record<Kind, unknown>>>({});
   readonly kinds = computed<Kind[]>(() => {
     const me = this.access.current();
-    return [canOpenSub(me, 'dokyu', 'request-queue') ? 'dokyu' : null, canOpenSub(me, 'tulong', 'applications') ? 'tulong' : null].filter((k): k is Kind => !!k);
+    return [canOpenSub(me, 'dokyu', 'request-queue') ? 'dokyu' : null, canOpenSub(me, 'tulong', 'applications') ? 'tulong' : null].filter(
+      (k): k is Kind => !!k,
+    );
   });
-  readonly title = computed(() => this.kinds().map((k) => (k === 'dokyu' ? 'Dokyu' : 'Tulong')).join(' and '));
+  readonly title = computed(() =>
+    this.kinds()
+      .map((k) => (k === 'dokyu' ? 'Dokyu' : 'Tulong'))
+      .join(' and '),
+  );
   private srcOf(k: Kind): Source<ServiceAnalytics['queue']['data'] & object> | null {
     const r = this.replies()[k];
     if (r) return r.queue as never;
@@ -120,8 +150,17 @@ export class RequestCharts {
   private stateOfKind(k: Kind): BlockState {
     return stateOf(this.srcOf(k), { error: this.errors()[k] && !this.srcOf(k) ? 'x' : '' });
   }
-  readonly src = computed(() => this.kinds().map((k) => this.srcOf(k)).find((s) => !!s) ?? null);
-  readonly err = computed(() => this.kinds().map((k) => this.errors()[k]).find((e) => !!e));
+  readonly src = computed(
+    () =>
+      this.kinds()
+        .map((k) => this.srcOf(k))
+        .find((s) => !!s) ?? null,
+  );
+  readonly err = computed(() =>
+    this.kinds()
+      .map((k) => this.errors()[k])
+      .find((e) => !!e),
+  );
   readonly state = computed<BlockState>(() => {
     const s = this.kinds().map((k) => this.stateOfKind(k));
     if (s.includes('loading')) return 'loading';
@@ -129,11 +168,22 @@ export class RequestCharts {
     if (!readable.length) return s.includes('error') ? 'error' : s.every((x) => x === 'denied') ? 'denied' : 'unavailable';
     return readable.some((k) => this.stateOfKind(k) === 'partial') ? 'partial' : 'ok';
   });
-  readonly notes = computed(() => this.kinds().filter((k) => !['ok', 'empty', 'partial', 'loading'].includes(this.stateOfKind(k)))
-    .map((k) => (k === 'dokyu' ? 'Dokyu requests' : 'Tulong applications') + (this.stateOfKind(k) === 'denied' ? ' are not in your access.' : ' could not be read.')));
-  private q(k: Kind) { const s = this.srcOf(k); return s && (s.status === 'available' || s.status === 'partial') ? s.data : null; }
+  readonly notes = computed(() =>
+    this.kinds()
+      .filter((k) => !['ok', 'empty', 'partial', 'loading'].includes(this.stateOfKind(k)))
+      .map(
+        (k) =>
+          (k === 'dokyu' ? 'Dokyu requests' : 'Tulong applications') +
+          (this.stateOfKind(k) === 'denied' ? ' are not in your access.' : ' could not be read.'),
+      ),
+  );
+  private q(k: Kind) {
+    const s = this.srcOf(k);
+    return s && (s.status === 'available' || s.status === 'partial') ? s.data : null;
+  }
   readonly series = computed(() => {
-    const d = this.q('dokyu'), t = this.q('tulong');
+    const d = this.q('dokyu'),
+      t = this.q('tulong');
     if (!d && !t) return null;
     if (d && t) return { a: d.filed_trend.points, b: t.filed_trend.points, names: ['Dokyu', 'Tulong'] };
     return { a: (d ?? t)!.filed_trend.points, b: null, names: [d ? 'Dokyu requests' : 'Tulong applications'] };
@@ -141,15 +191,25 @@ export class RequestCharts {
   /** UX-23: "Dokyu {a} and Tulong {b} filed in the last 7 days." */
   readonly weekLine = computed(() => {
     const sum = (k: Kind) => (this.q(k)?.filed_trend.points ?? []).reduce((n, p) => n + p.count, 0);
-    const d = this.q('dokyu'), t = this.q('tulong');
+    const d = this.q('dokyu'),
+      t = this.q('tulong');
     if (d && t) return 'Dokyu ' + formatCount(sum('dokyu')) + ' and Tulong ' + formatCount(sum('tulong')) + ' filed in the last 7 days.';
     if (d) return kindNoun('dokyu', sum('dokyu')) + ' filed in the last 7 days.';
     if (t) return kindNoun('tulong', sum('tulong')) + ' filed in the last 7 days.';
     return '';
   });
   readonly lines = computed<LineSeries[]>(() => {
-    const d = this.q('dokyu'), t = this.q('tulong'), out: LineSeries[] = [];
-    if (d) out.push({ name: 'Dokyu', tone: 'var(--brand)', values: d.filed_trend.points.map((p) => p.count), area: 'var(--brand-100)', areaOpacity: 0.6 });
+    const d = this.q('dokyu'),
+      t = this.q('tulong'),
+      out: LineSeries[] = [];
+    if (d)
+      out.push({
+        name: 'Dokyu',
+        tone: 'var(--brand)',
+        values: d.filed_trend.points.map((p) => p.count),
+        area: 'var(--brand-100)',
+        areaOpacity: 0.6,
+      });
     if (t) out.push({ name: 'Tulong', tone: 'var(--gold-600)', values: t.filed_trend.points.map((p) => p.count) });
     return out;
   });
@@ -158,37 +218,70 @@ export class RequestCharts {
   /** M-3: the open statuses in workflow order, then "Released this week" as the last bar (`--brand`), one scale. */
   readonly pipelineBars = computed(() => {
     const rows = this.pipeline().map((r) => ({ ...r, tone: BAR_TONE[toneOf(r.label)] ?? 'var(--slate)' }));
-    const readable = this.kinds().map((k) => this.q(k)).filter((x) => !!x);
-    return readable.length ? [...rows, { key: '_released', label: 'Released this week', value: readable.reduce((n, x) => n + x!.released_in_range, 0), tone: 'var(--brand)' }] : rows;
+    const readable = this.kinds()
+      .map((k) => this.q(k))
+      .filter((x) => !!x);
+    return readable.length
+      ? [
+          ...rows,
+          {
+            key: '_released',
+            label: 'Released this week',
+            value: readable.reduce((n, x) => n + x!.released_in_range, 0),
+            tone: 'var(--brand)',
+          },
+        ]
+      : rows;
   });
   readonly pipeline = computed(() => {
     const sum: Record<string, number> = {};
-    for (const k of this.kinds()) for (const [s, n] of Object.entries(this.q(k)?.by_status ?? {})) if (PIPELINE.includes(s)) sum[s] = (sum[s] ?? 0) + n;
+    for (const k of this.kinds())
+      for (const [s, n] of Object.entries(this.q(k)?.by_status ?? {})) if (PIPELINE.includes(s)) sum[s] = (sum[s] ?? 0) + n;
     return PIPELINE.filter((s) => s in sum).map((s) => ({ key: s, label: s, value: sum[s] }));
   });
   readonly released = computed(() => {
-    const readable = this.kinds().map((k) => this.q(k)).filter((x) => !!x);
+    const readable = this.kinds()
+      .map((k) => this.q(k))
+      .filter((x) => !!x);
     return readable.length ? formatCount(readable.reduce((n, x) => n + x!.released_in_range, 0)) : 'Not available';
   });
   private readonly refresher = new AutoRefresh(() => this.load(true));
   constructor() {
-    effect(() => { this.kinds(); untracked(() => void this.load(false)); });
+    effect(() => {
+      this.kinds();
+      untracked(() => void this.load(false));
+    });
     this.refresher.start();
     inject(DestroyRef).onDestroy(() => this.refresher.stop());
   }
   async load(quiet: boolean): Promise<boolean> {
-    const to = manilaToday(), from = shiftDay(to, -6);
-    const out = await Promise.all(this.kinds().map(async (k) => {
-      try { const r = await this.api.get(k, { from, to }); return [k, r, null] as const; } catch (e) { return [k, null, e] as const; }
-    }));
+    const to = manilaToday(),
+      from = shiftDay(to, -6);
+    const out = await Promise.all(
+      this.kinds().map(async (k) => {
+        try {
+          const r = await this.api.get(k, { from, to });
+          return [k, r, null] as const;
+        } catch (e) {
+          return [k, null, e] as const;
+        }
+      }),
+    );
     const replies: Partial<Record<Kind, ServiceAnalytics>> = quiet ? { ...this.replies() } : {};
     const errors: Partial<Record<Kind, unknown>> = {};
     let ok = true;
     for (const [k, r, e] of out) {
       if (r && r.queue) replies[k] = r;
-      else { ok = false; if (!quiet || !replies[k]) { delete replies[k]; errors[k] = e ?? new Error(describeError(e)); } }
+      else {
+        ok = false;
+        if (!quiet || !replies[k]) {
+          delete replies[k];
+          errors[k] = e ?? new Error(describeError(e));
+        }
+      }
     }
-    this.replies.set(replies); this.errors.set(errors);
+    this.replies.set(replies);
+    this.errors.set(errors);
     return ok;
   }
 }

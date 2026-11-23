@@ -260,4 +260,3 @@ export class RefreshSync {
 
 /** Lets tests give the app a RefreshSync wired to an in-memory bus. */
 export const REFRESH_SYNC = new InjectionToken<RefreshSync>('RefreshSync', { providedIn: 'root', factory: () => new RefreshSync() });
-

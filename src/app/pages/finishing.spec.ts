@@ -13,9 +13,26 @@ async function open(url: string, as = 'sa') {
   harness.detectChanges();
   const body = harness.routeNativeElement!.ownerDocument.body as HTMLElement;
   const q = <T extends Element>(sel: string) => Array.from(body.querySelectorAll<T>('main ' + sel));
-  const click = (el: Element) => { (el as HTMLElement).click(); harness.detectChanges(); };
-  const type = (el: Element, value: string) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event('input')); harness.detectChanges(); };
-  return { harness, body, q, click, type, go: async (u: string) => { await harness.navigateByUrl(u); harness.detectChanges(); } };
+  const click = (el: Element) => {
+    (el as HTMLElement).click();
+    harness.detectChanges();
+  };
+  const type = (el: Element, value: string) => {
+    (el as HTMLInputElement).value = value;
+    el.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  };
+  return {
+    harness,
+    body,
+    q,
+    click,
+    type,
+    go: async (u: string) => {
+      await harness.navigateByUrl(u);
+      harness.detectChanges();
+    },
+  };
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -24,7 +41,11 @@ describe('my work queue', () => {
     const { q, go, body } = await open('/dashboard/my-work-queue');
     // Ten to a page, one tab at a time: the queue stays one scroll.
     expect(q('tbody tr')).toHaveLength(10);
-    const only = (tab: string) => { (q('.filter').find((f) => text(f) === tab) as HTMLElement).click(); TestBed.tick(); return q('tbody tr').map(text); };
+    const only = (tab: string) => {
+      (q('.filter').find((f) => text(f) === tab) as HTMLElement).click();
+      TestBed.tick();
+      return q('tbody tr').map(text);
+    };
     expect(only('Residents').some((r) => r.includes('Resident verification'))).toBe(true);
     const dokyu = only('Dokyu');
     expect(dokyu.some((r) => r.includes('DOK-1188'))).toBe(true);
@@ -34,9 +55,17 @@ describe('my work queue', () => {
     expect(sakuna.some((r) => r.includes('SAMPLE-INC-0007'))).toBe(true);
     // Finished records are not work.
     expect(sakuna.some((r) => r.includes('SAMPLE-INC-0002'))).toBe(false);
-    expect(q('tbody tr').find((r) => text(r).includes('SAMPLE-INC-0007'))!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/incident-reports/SAMPLE-INC-0007');
+    expect(
+      q('tbody tr')
+        .find((r) => text(r).includes('SAMPLE-INC-0007'))!
+        .querySelector('a')!
+        .getAttribute('href'),
+    ).toBe('/sakuna/incident-reports/SAMPLE-INC-0007');
     only('Tulong');
-    const href = q('tbody tr').find((r) => text(r).includes('TUL-0229'))!.querySelector('a')!.getAttribute('href')!;
+    const href = q('tbody tr')
+      .find((r) => text(r).includes('TUL-0229'))!
+      .querySelector('a')!
+      .getAttribute('href')!;
     expect(href).toBe('/requests/tulong/TUL-0229');
     await go(href);
     expect(text(body.querySelector('main .banner h1')!)).toBe('Educational AICS');
@@ -46,7 +75,10 @@ describe('my work queue', () => {
     const { q } = await open('/residents/resident-registry', 'mswdo2');
     void q;
     const access = TestBed.inject(AccessService);
-    access.update('mswdo2', (p) => ({ ...p, tabs: { ...p.tabs, dashboard: { subs: ['my-work-queue'], items: { 'My work queue': ['View'] } } } }));
+    access.update('mswdo2', (p) => ({
+      ...p,
+      tabs: { ...p.tabs, dashboard: { subs: ['my-work-queue'], items: { 'My work queue': ['View'] } } },
+    }));
     const { q: q2 } = { q: (sel: string) => Array.from(document.querySelectorAll('main ' + sel)) };
     await TestBed.inject(Router).navigateByUrl('/dashboard/my-work-queue');
     TestBed.tick();
@@ -83,7 +115,10 @@ describe('purpose-built form fields', () => {
 describe('computed pages', () => {
   it('counts scoped staff per barangay from the live access settings', async () => {
     const { q, go, type } = await open('/access/scopes');
-    const tawad = () => { type(q('.search input')[0], 'Tawad'); return text(q('tbody tr').find((r) => text(r).startsWith('Tawad'))!); };
+    const tawad = () => {
+      type(q('.search input')[0], 'Tawad');
+      return text(q('tbody tr').find((r) => text(r).startsWith('Tawad'))!);
+    };
     expect(tawad()).toContain('2'); // MSWDO Staff 2 and Brgy. Tawad Staff 1
     expect(q('tbody .btn')).toHaveLength(0); // computed rows cannot be edited
     TestBed.inject(AccessService).update('tawad1', (p) => ({ ...p, scope: ['Bangad'] }));
@@ -93,10 +128,17 @@ describe('computed pages', () => {
 
   it('downloads a report limited to what the person can open', async () => {
     const made: Blob[] = [];
-    (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = (b: Blob) => { made.push(b); return 'blob:x'; };
+    (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = (b: Blob) => {
+      made.push(b);
+      return 'blob:x';
+    };
     (URL as unknown as { revokeObjectURL: (u: string) => void }).revokeObjectURL = () => undefined;
     const { q, click, body } = await open('/dashboard/reports-and-exports');
-    click(q('tbody tr').find((r) => text(r).includes('Dokyu requests'))!.querySelector('.btn')!);
+    click(
+      q('tbody tr')
+        .find((r) => text(r).includes('Dokyu requests'))!
+        .querySelector('.btn')!,
+    );
     expect(made).toHaveLength(1);
     const csv = await made[0].text();
     expect(csv.split('\n')[0]).toBe('Service,Reference,Resident,Barangay,Age,Status');

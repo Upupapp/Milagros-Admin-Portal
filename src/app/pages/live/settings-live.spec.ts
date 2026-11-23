@@ -13,7 +13,9 @@ describe('A5 office hours and branding (API mode)', () => {
   let fa: ReturnType<typeof fakeAdmin>;
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
@@ -83,7 +85,9 @@ describe('A5 office hours and branding (API mode)', () => {
     await settle(() => !!body.querySelector('.note.warn'));
     expect(calls('/staff/directory/hours/standard', 'PUT').length).toBe(1); // the server said 409 VERSION_CONFLICT
     expect(calls('/staff/directory/hours/standard', 'GET').length).toBe(1); // reloaded with the single GET
-    const monday = Array.from(body.querySelectorAll('section[aria-label="4-day work week"] dl.kv > div')).find((d) => d.textContent!.includes('Monday'))!;
+    const monday = Array.from(body.querySelectorAll('section[aria-label="4-day work week"] dl.kv > div')).find((d) =>
+      d.textContent!.includes('Monday'),
+    )!;
     expect(monday.querySelector('.pill.tone-gold')!.textContent).toBe('Updated');
   });
 
@@ -101,11 +105,15 @@ describe('A5 office hours and branding (API mode)', () => {
     picker.dispatchEvent(new Event('input'));
     click('Save branding');
     await settle(() => text().includes('Branding saved.'));
-    expect(calls('/staff/settings/branding', 'PUT')[0].body).toEqual({ app_name: 'Milagros', brand_line: 'Bayan ng Milagros, Masbate', primary_color: '#0F766E' });
+    expect(calls('/staff/settings/branding', 'PUT')[0].body).toEqual({
+      app_name: 'Milagros',
+      brand_line: 'Bayan ng Milagros, Masbate',
+      primary_color: '#0F766E',
+    });
     expect(fa.uploads.length).toBe(0);
   });
 
-  it('checks the colour before saving, and stops on someone else\'s change', async () => {
+  it("checks the colour before saving, and stops on someone else's change", async () => {
     const { body, settle, text, click, type } = await open('sa', '/settings/branding');
     await settle(() => text().includes('Munisipalidad ng Milagros'));
     click('Edit branding');

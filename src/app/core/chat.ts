@@ -176,7 +176,15 @@ export function looksLikeFullId(text: string): boolean {
 function manila(iso: string): { y: number; m: number; d: number; time: string } | null {
   const t = new Date(iso);
   if (Number.isNaN(t.getTime())) return null;
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(t);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(t);
   const g = (k: string) => parts.find((p) => p.type === k)?.value ?? '';
   return { y: +g('year'), m: +g('month'), d: +g('day'), time: g('hour') + ':' + g('minute') + ' ' + g('dayPeriod') };
 }
@@ -308,7 +316,8 @@ export function hoursLine(days: OpenDay[]): string {
   const same = days.every((d) => d.open === days[0].open && d.close === days[0].close);
   const sorted = [...days].sort((a, b) => a.day - b.day);
   const run = sorted.every((d, i) => i === 0 || d.day === sorted[i - 1].day + 1);
-  if (same && run && sorted.length > 1) return short(sorted[0].day) + ' to ' + short(sorted[sorted.length - 1].day) + ', ' + t(days[0].open) + ' to ' + t(days[0].close);
+  if (same && run && sorted.length > 1)
+    return short(sorted[0].day) + ' to ' + short(sorted[sorted.length - 1].day) + ', ' + t(days[0].open) + ' to ' + t(days[0].close);
   return sorted.map((d) => short(d.day) + ' ' + t(d.open) + ' to ' + t(d.close)).join('; ');
 }
 

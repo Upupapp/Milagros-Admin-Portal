@@ -90,7 +90,9 @@ const PAGE = 8;
       </aside>
     </div>
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .three { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(280px, 330px); gap: var(--s-4); align-items: start; }
     @media (max-width: 1240px) { .three { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); } .three > aside { grid-column: 1 / -1; } }
     @media (max-width: 760px) { .three { grid-template-columns: minmax(0, 1fr); } }
@@ -147,13 +149,18 @@ export class DokyuRequirementsBoard {
   protected readonly canEdit = computed(() => canOpenSub(this.access.current(), 'dokyu', 'services-catalogue'));
   protected readonly shown = computed(() => {
     const n = this.q().trim().toLowerCase();
-    return n ? this.cat.items().filter((s) => [s.name, s.office, s.group].some((v) => (v ?? '').toLowerCase().includes(n))) : this.cat.items();
+    return n
+      ? this.cat.items().filter((s) => [s.name, s.office, s.group].some((v) => (v ?? '').toLowerCase().includes(n)))
+      : this.cat.items();
   });
   protected readonly slice = computed(() => pageOf(this.shown(), this.page(), PAGE));
-  protected readonly picked = computed<CatalogService | null>(() => this.cat.items().find((s) => s.key === this.cat.selected()) ?? this.shown()[0] ?? null);
+  protected readonly picked = computed<CatalogService | null>(
+    () => this.cat.items().find((s) => s.key === this.cat.selected()) ?? this.shown()[0] ?? null,
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const all = this.cat.items(), reqs = all.flatMap((s) => s.requirements_detail ?? []);
-    const n = (v: number) => (all.length || !this.cat.loading() && !this.cat.error() ? String(v) : '–');
+    const all = this.cat.items(),
+      reqs = all.flatMap((s) => s.requirements_detail ?? []);
+    const n = (v: number) => (all.length || (!this.cat.loading() && !this.cat.error()) ? String(v) : '–');
     return [
       { value: n(all.length), label: 'services' },
       { value: n(reqs.length), label: 'requirements' },
@@ -165,13 +172,15 @@ export class DokyuRequirementsBoard {
   constructor() {
     // The page of the list follows the picked service when it was named in the address.
     effect(() => {
-      const key = this.cat.selected(), at = this.shown().findIndex((s) => s.key === key);
+      const key = this.cat.selected(),
+        at = this.shown().findIndex((s) => s.key === key);
       if (at >= 0) untracked(() => this.page.set(Math.floor(at / PAGE)));
     });
   }
 
   protected count(s: CatalogService) {
-    const all = s.requirements_detail.length, req = s.requirements_detail.filter((r) => r.mandatory).length;
+    const all = s.requirements_detail.length,
+      req = s.requirements_detail.filter((r) => r.mandatory).length;
     return all + (all === 1 ? ' requirement' : ' requirements') + ' · ' + req + ' required';
   }
   protected readonly fee = feeText;

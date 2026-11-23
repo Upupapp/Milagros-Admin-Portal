@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import {RouterLink} from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
@@ -22,7 +22,11 @@ export interface AdminUser {
   version: number;
   person?: { tabs: Record<string, { subs: string[]; items: Record<string, string[]> }> };
 }
-interface RoleOpt { key: string; title: string; scope: 'lgu' | 'barangay' }
+interface RoleOpt {
+  key: string;
+  title: string;
+  scope: 'lgu' | 'barangay';
+}
 type Act = { kind: 'role' } | { kind: 'scope' } | { kind: 'disable' } | { kind: 'enable' } | { kind: 'delete' };
 
 const scopeText = (s: Scope) => (s === 'lgu' ? 'Whole LGU' : s.length ? 'Brgy. ' + s.join(', ') : 'No barangays chosen');
@@ -119,7 +123,10 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
       </app-confirm-dialog>
     }
   `,
-  styles: LIST_STYLES + FIELD_STYLES + `
+  styles:
+    LIST_STYLES +
+    FIELD_STYLES +
+    `
     .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s-3); align-items: start; }
     .split > * { min-width: 0; overflow-wrap: anywhere; }
     .side .btn { white-space: normal; max-width: 100%; }
@@ -157,7 +164,9 @@ export class LiveAdminUsers {
   protected readonly lgu = signal(true);
   protected readonly chosen = signal<string[]>([]);
   private readonly me = computed(() => this.accessSvc.current());
-  protected mayCreate(){return !this.accessSvc.viewingAs()&&can(this.me(),'access','Permissions','Grant');}
+  protected mayCreate() {
+    return !this.accessSvc.viewingAs() && can(this.me(), 'access', 'Permissions', 'Grant');
+  }
 
   constructor() {
     effect(() => {
@@ -165,7 +174,11 @@ export class LiveAdminUsers {
       untracked(() => {
         void this.load();
         // E2E1-19: the role list is read only by people who may open Roles; anyone else would get a background 403.
-        if (canOpenSub(this.accessSvc.current(), 'access', 'roles')) void this.api.get<{ items: RoleOpt[] }>('/staff/roles').then((r) => this.roles.set(r.items), () => this.roles.set([]));
+        if (canOpenSub(this.accessSvc.current(), 'access', 'roles'))
+          void this.api.get<{ items: RoleOpt[] }>('/staff/roles').then(
+            (r) => this.roles.set(r.items),
+            () => this.roles.set([]),
+          );
         else this.roles.set([]);
       });
     });
@@ -175,7 +188,9 @@ export class LiveAdminUsers {
     this.loading.set(true);
     this.error.set('');
     try {
-      const r = await this.api.get<{ items: AdminUser[]; next_cursor: string | null }>('/staff/users', { query: { include: 'access', limit: 50, cursor: cursor ?? undefined } });
+      const r = await this.api.get<{ items: AdminUser[]; next_cursor: string | null }>('/staff/users', {
+        query: { include: 'access', limit: 50, cursor: cursor ?? undefined },
+      });
       this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
       this.next.set(r.next_cursor ?? null);
       const p = this.picked();
@@ -202,8 +217,11 @@ export class LiveAdminUsers {
     return !!me && (me.superAdmin || can(me, 'access', 'Admin users', action));
   }
   protected mayManageIntakeAssignments() {
-    return !this.accessSvc.viewingAs() && this.accessSvc.signedIn()?.id === this.me().id &&
-      (can(this.me(),'access','Permissions','Grant') || can(this.me(),'access','Permissions','Revoke'));
+    return (
+      !this.accessSvc.viewingAs() &&
+      this.accessSvc.signedIn()?.id === this.me().id &&
+      (can(this.me(), 'access', 'Permissions', 'Grant') || can(this.me(), 'access', 'Permissions', 'Revoke'))
+    );
   }
   /** Office assignments live under Access control › Permissions. */
   protected mayOpenOfficeAccess() {
@@ -239,7 +257,13 @@ export class LiveAdminUsers {
   }
   protected actTitle(a: Act) {
     const n = this.picked()?.name ?? '';
-    return { role: 'Give a role to ' + n, scope: 'Barangays for ' + n, disable: 'Turn off ' + n + "'s account?", enable: 'Turn on ' + n + "'s account?", delete: 'Delete ' + n + '?' }[a.kind];
+    return {
+      role: 'Give a role to ' + n,
+      scope: 'Barangays for ' + n,
+      disable: 'Turn off ' + n + "'s account?",
+      enable: 'Turn on ' + n + "'s account?",
+      delete: 'Delete ' + n + '?',
+    }[a.kind];
   }
   protected actLabel(a: Act) {
     return { role: 'Give the role', scope: 'Save barangays', disable: 'Turn off', enable: 'Turn on', delete: 'Delete' }[a.kind];
@@ -257,7 +281,11 @@ export class LiveAdminUsers {
         await this.api.post(base + '/apply-role', { role_key: this.roleKey(), expected_version: ev });
         done = u.name + ' now has the role ' + (this.roles().find((r) => r.key === this.roleKey())?.title ?? this.roleKey()) + '.';
       } else if (a.kind === 'scope') {
-        await this.api.put(base + '/grants', { scope: this.lgu() ? 'lgu' : this.chosen(), tabs: u.person?.tabs ?? {}, expected_version: ev });
+        await this.api.put(base + '/grants', {
+          scope: this.lgu() ? 'lgu' : this.chosen(),
+          tabs: u.person?.tabs ?? {},
+          expected_version: ev,
+        });
         done = 'Barangays saved. ' + u.name + ' sees the change the next time the portal loads.';
       } else if (a.kind === 'disable' || a.kind === 'enable') {
         await this.api.patch(base, { disabled: a.kind === 'disable', expected_version: ev });
@@ -278,7 +306,11 @@ export class LiveAdminUsers {
           this.items.update((all) => all.map((x) => (x.id === fresh.id ? fresh : x)));
           this.picked.set(fresh);
           this.updated.set(new Map([[fresh.id, userChanges(u, fresh)]]));
-          this.conflict.set('Someone else changed ' + u.name + ' while you had it open. Their version is shown with the changes tagged Updated; check it and try again.');
+          this.conflict.set(
+            'Someone else changed ' +
+              u.name +
+              ' while you had it open. Their version is shown with the changes tagged Updated; check it and try again.',
+          );
         } catch {
           this.picked.set(null);
           await this.load();

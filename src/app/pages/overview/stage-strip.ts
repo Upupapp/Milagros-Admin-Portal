@@ -8,7 +8,16 @@ import { StageRow, waitDays } from '../../core/service-analytics-api';
  * "Slowest" (highest median time in the stage, n ≥ 5; GF-07) are plain pills beside the stage, with the board's top accents. Every value is printed, so the strip is its own table. A vertical list
  * on a phone.
  */
-const ORDER = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Waiting Requirements', 'Under Review', 'Approved', 'Mark to Release'];
+const ORDER = [
+  'Submitted',
+  'Pending Review',
+  'Resubmitted',
+  'Under Verification',
+  'Waiting Requirements',
+  'Under Review',
+  'Approved',
+  'Mark to Release',
+];
 const MIN_N = 5;
 
 @Component({
@@ -50,15 +59,24 @@ export class StageStrip {
   protected readonly rows = computed(() => [...this.stages()].sort((a, b) => rank(a.status) - rank(b.status)));
   protected readonly largest = computed(() => top(this.stages(), (s) => s.open));
   /** GF-07 (D-1): the slowest stage is the highest median time in the stage, only where it can be measured (n ≥ 5). */
-  protected readonly slowest = computed(() => top(this.stages(), (s) => (s.open && s.days_in_stage.n >= MIN_N && s.days_in_stage.median_days !== null ? s.days_in_stage.median_days : 0)));
+  protected readonly slowest = computed(() =>
+    top(this.stages(), (s) =>
+      s.open && s.days_in_stage.n >= MIN_N && s.days_in_stage.median_days !== null ? s.days_in_stage.median_days : 0,
+    ),
+  );
   protected median(s: StageRow) {
     const t = s.days_in_stage;
     // UX-13: under five finished stays there is no median line at all ("too few" beside a count of 1 reads as a contradiction).
     return t.median_days === null || t.n < MIN_N ? '' : 'Median ' + medianDays(t.median_days) + ' in this stage';
   }
-  protected d(n: number) { return waitDays(n); }
+  protected d(n: number) {
+    return waitDays(n);
+  }
 }
-const rank = (s: string) => { const i = ORDER.indexOf(s); return i < 0 ? ORDER.length : i; };
+const rank = (s: string) => {
+  const i = ORDER.indexOf(s);
+  return i < 0 ? ORDER.length : i;
+};
 function top(rows: StageRow[], by: (s: StageRow) => number): string {
   const best = rows.reduce<StageRow | null>((m, s) => (by(s) > (m ? by(m) : 0) ? s : m), null);
   return best ? best.status : '';

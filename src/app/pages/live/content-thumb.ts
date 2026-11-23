@@ -74,7 +74,10 @@ export class ContentThumb {
     if (this.retried !== id) {
       this.retried = id;
       this.images.forget(id);
-      void this.images.url(id).then((u) => (this.fileId() === id ? this.src.set(u) : undefined)).catch(() => this.ask(id));
+      void this.images
+        .url(id)
+        .then((u) => (this.fileId() === id ? this.src.set(u) : undefined))
+        .catch(() => this.ask(id));
       return;
     }
     this.ask(id);

@@ -14,11 +14,18 @@ import { FAQ_ITEMS } from './sakuna-faq';
 import { sidebarPlace } from './resident-groups';
 
 const RECENT_KEY = 'searches.v2';
-export const TYPE_LABEL: Record<ResultType, string> = { page: 'Pages', action: 'Things to do', record: 'Records', service: 'Services and programs', person: 'People', barangay: 'Barangays' };
+export const TYPE_LABEL: Record<ResultType, string> = {
+  page: 'Pages',
+  action: 'Things to do',
+  record: 'Records',
+  service: 'Services and programs',
+  person: 'People',
+  barangay: 'Barangays',
+};
 export const TYPE_ORDER: ResultType[] = ['page', 'action', 'record', 'service', 'person', 'barangay'];
 
 /** Actions on pages that have their own component rather than a PageConfig. */
-const EXTRA_ACTIONS: Record<string, string> = { 'access/admin-users': 'Invite an admin', 'access/permissions': 'Edit a person\'s access' };
+const EXTRA_ACTIONS: Record<string, string> = { 'access/admin-users': 'Invite an admin', 'access/permissions': "Edit a person's access" };
 
 /** Builds the search index from what the current person can open, and searches it. */
 @Injectable({ providedIn: 'root' })
@@ -51,7 +58,14 @@ export class SearchService {
         const place = sidebarPlace(t.key, s.slug);
         const where = t.cluster + ' › ' + t.label + (place ? ' › ' + place.split(' › ')[0] : '');
         const link = ['/', t.key, s.slug];
-        out.push({ type: 'page', title: s.label, subtitle: where, text: [t.label, place, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '), icon: t.icon, link });
+        out.push({
+          type: 'page',
+          title: s.label,
+          subtitle: where,
+          text: [t.label, place, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '),
+          icon: t.icon,
+          link,
+        });
         if (api) continue;
 
         const writes = me.superAdmin || Object.values(me.tabs[t.key]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
@@ -69,7 +83,11 @@ export class SearchService {
           for (const { cells } of this.data.rows(t.key, s.slug)) {
             const extras = Object.values(this.store.extras(t.key + '/' + s.slug, String(cells[0]))).join(' ');
             out.push({
-              type: 'record', title: String(cells[0]), subtitle: t.label + ' › ' + s.label, text: cells.slice(1, width).join(' · ') + (extras ? ' · ' + extras : ''), icon: t.icon,
+              type: 'record',
+              title: String(cells[0]),
+              subtitle: t.label + ' › ' + s.label,
+              text: cells.slice(1, width).join(' · ') + (extras ? ' · ' + extras : ''),
+              icon: t.icon,
               // A record with a page of its own opens on it.
               link: spec ? ['/', t.key, s.slug, String(cells[p.cols.findIndex((c) => c.key === spec.id)])] : link,
               params: spec ? undefined : idCol >= 0 ? { open: String(cells[idCol]) } : { q: String(cells[0]) },
@@ -77,7 +95,14 @@ export class SearchService {
           }
         }
         for (const c of this.store.cards(t.key + '/' + s.slug, p?.cards ?? [])) {
-          out.push({ type: 'record', title: c.title, subtitle: t.label + ' › ' + s.label, text: [c.tag, c.sub, c.status, ...(c.lines ?? []), ...Object.values(c.extra ?? {})].filter(Boolean).join(' · '), icon: t.icon, link });
+          out.push({
+            type: 'record',
+            title: c.title,
+            subtitle: t.label + ' › ' + s.label,
+            text: [c.tag, c.sub, c.status, ...(c.lines ?? []), ...Object.values(c.extra ?? {})].filter(Boolean).join(' · '),
+            icon: t.icon,
+            link,
+          });
         }
       }
 
@@ -92,9 +117,20 @@ export class SearchService {
             const idType = t.key === 'digital-id' ? idTypeByShort(item) : undefined;
             // An ID type's own page is a sample page, which an API build does not show.
             if (api && idType) continue;
-            const to = idType ? { link: ['/digital-id/wallet', idType.key] } : item === 'Milagros Resident ID' ? { link: ['/digital-id/resident-ids'] } : { link: ['/', t.key, home.slug], params: { q: item } };
+            const to = idType
+              ? { link: ['/digital-id/wallet', idType.key] }
+              : item === 'Milagros Resident ID'
+                ? { link: ['/digital-id/resident-ids'] }
+                : { link: ['/', t.key, home.slug], params: { q: item } };
             if (item === 'Milagros Resident ID' && !canOpenSub(me, 'digital-id', 'resident-ids')) continue;
-            out.push({ type: 'service', title: item, subtitle: t.label + ' · ' + g.group, text: t.label + ' ' + g.group, icon: t.icon, ...to });
+            out.push({
+              type: 'service',
+              title: item,
+              subtitle: t.label + ' · ' + g.group,
+              text: t.label + ' ' + g.group,
+              icon: t.icon,
+              ...to,
+            });
           }
         }
       }
@@ -103,7 +139,14 @@ export class SearchService {
     // FE-17: the staff Sakuna FAQ, for anyone who can open a Sakuna page (the sidebar's rule); its questions are searchable.
     const sakuna = this.access.tabs().find((t) => t.key === 'sakuna');
     if (sakuna && canOpenSakunaFaq(me, this.access.mode === 'local' ? 'local' : 'api', sakuna.subs)) {
-      out.push({ type: 'page', title: 'Sakuna FAQ', subtitle: 'Services › Sakuna', text: FAQ_ITEMS.map(({ item }) => item.q).join(' '), icon: 'help', link: ['/sakuna/faq'] });
+      out.push({
+        type: 'page',
+        title: 'Sakuna FAQ',
+        subtitle: 'Services › Sakuna',
+        text: FAQ_ITEMS.map(({ item }) => item.q).join(' '),
+        icon: 'help',
+        link: ['/sakuna/faq'],
+      });
     }
 
     if (canOpenSub(me, 'access', 'admin-users')) {
@@ -111,8 +154,13 @@ export class SearchService {
       for (const p of this.access.all()) {
         const scope = p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ');
         out.push({
-          type: 'person', title: p.name, subtitle: p.role + ' · ' + scope, text: Object.keys(p.tabs).join(' '), icon: 'users',
-          link: editor && !p.superAdmin ? ['/', 'access', 'permissions'] : ['/', 'access', 'admin-users'], params: editor && !p.superAdmin ? { person: p.id } : undefined,
+          type: 'person',
+          title: p.name,
+          subtitle: p.role + ' · ' + scope,
+          text: Object.keys(p.tabs).join(' '),
+          icon: 'users',
+          link: editor && !p.superAdmin ? ['/', 'access', 'permissions'] : ['/', 'access', 'admin-users'],
+          params: editor && !p.superAdmin ? { person: p.id } : undefined,
         });
       }
     }
@@ -121,7 +169,15 @@ export class SearchService {
     const scope = me.superAdmin || me.scope === 'lgu' ? null : me.scope;
     for (const b of BARANGAYS) {
       if (scope && !scope.includes(b.name)) continue;
-      out.push({ type: 'barangay', title: 'Brgy. ' + b.name, subtitle: b.population.toLocaleString('en-PH') + ' people (2020) · filter the portal to this barangay', text: 'barangay', icon: 'pin', link: ['/'], scope: b.name });
+      out.push({
+        type: 'barangay',
+        title: 'Brgy. ' + b.name,
+        subtitle: b.population.toLocaleString('en-PH') + ' people (2020) · filter the portal to this barangay',
+        text: 'barangay',
+        icon: 'pin',
+        link: ['/'],
+        scope: b.name,
+      });
     }
     return out;
   });

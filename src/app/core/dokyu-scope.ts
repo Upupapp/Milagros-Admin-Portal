@@ -41,10 +41,19 @@ export class DokyuServiceState {
   load(): Promise<void> {
     if (this.inApp() || this.loading) return this.loading ?? Promise.resolve();
     // A failed or missing read says nothing (a sync throw becomes a rejection).
-    this.loading = Promise.resolve().then(() => this.api.catalogue()).then(
-      (c) => { this.inApp.set(new Set((c.dokyu ?? []).filter((x) => !switchedOff(x)).map((x) => x.key))); },
-      () => { this.inApp.set(null); },
-    ).finally(() => { this.loading = null; });
+    this.loading = Promise.resolve()
+      .then(() => this.api.catalogue())
+      .then(
+        (c) => {
+          this.inApp.set(new Set((c.dokyu ?? []).filter((x) => !switchedOff(x)).map((x) => x.key)));
+        },
+        () => {
+          this.inApp.set(null);
+        },
+      )
+      .finally(() => {
+        this.loading = null;
+      });
     return this.loading;
   }
 

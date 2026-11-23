@@ -8,7 +8,9 @@ import { ReliefReviewApi } from './relief-review-api';
 const BASE = 'http://api.test/api/v1';
 
 function client(baseUrl: string | null = BASE) {
-  TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: baseUrl ? { mode: 'api', baseUrl } : { mode: 'local', baseUrl: null } }] });
+  TestBed.configureTestingModule({
+    providers: [{ provide: API_CONFIG, useValue: baseUrl ? { mode: 'api', baseUrl } : { mode: 'local', baseUrl: null } }],
+  });
   return TestBed.inject(ApiClient);
 }
 
@@ -24,10 +26,10 @@ function stub(status: number, body: unknown, headers: Record<string, string> = {
 }
 
 describe('API configuration', () => {
-  it('refuses a consolidated connection configuration that would fall back to samples',()=>{
-    expect(()=>resolveApiConfig({apiBaseUrl:null,localMode:false,requireApi:true})).toThrow('An API connection is required');
-    expect(()=>resolveApiConfig({apiBaseUrl:'/api/v1',localMode:true,requireApi:true})).toThrow('An API connection is required');
-    expect(resolveApiConfig({apiBaseUrl:'/api/v1',localMode:false,requireApi:true})).toEqual({mode:'api',baseUrl:'/api/v1'});
+  it('refuses a consolidated connection configuration that would fall back to samples', () => {
+    expect(() => resolveApiConfig({ apiBaseUrl: null, localMode: false, requireApi: true })).toThrow('An API connection is required');
+    expect(() => resolveApiConfig({ apiBaseUrl: '/api/v1', localMode: true, requireApi: true })).toThrow('An API connection is required');
+    expect(resolveApiConfig({ apiBaseUrl: '/api/v1', localMode: false, requireApi: true })).toEqual({ mode: 'api', baseUrl: '/api/v1' });
   });
   it('uses the API when a base URL is set, and local mode when it is not or the flag is on', () => {
     expect(resolveApiConfig({ apiBaseUrl: '/api/v1/', localMode: false })).toEqual({ mode: 'api', baseUrl: '/api/v1' });
@@ -47,55 +49,112 @@ describe('the API client', () => {
   afterEach(() => s?.restore());
 
   it('does not redispatch an accountable review POST after a 401 even when session refresh is available', async () => {
-    const api = client(); api.token = () => 'initial'; api.refreshSession = vi.fn().mockResolvedValue(true); api.onUnauthorized = vi.fn();
+    const api = client();
+    api.token = () => 'initial';
+    api.refreshSession = vi.fn().mockResolvedValue(true);
+    api.onUnauthorized = vi.fn();
     s = stub(401, { error: { code: 'TOKEN_EXPIRED', message: 'Expired' } });
-    await expect(TestBed.inject(ReliefReviewApi).record('request-one', { client_uuid: crypto.randomUUID(), expected_request_version: 1, expected_review_version: 0, disposition: 'needs_information', reason: 'Reason', source: 'Source' })).rejects.toMatchObject({ status: 401 });
-    expect(s.sent).toHaveLength(1); expect(api.refreshSession).not.toHaveBeenCalled(); expect(api.onUnauthorized).toHaveBeenCalledTimes(1);
+    await expect(
+      TestBed.inject(ReliefReviewApi).record('request-one', {
+        client_uuid: crypto.randomUUID(),
+        expected_request_version: 1,
+        expected_review_version: 0,
+        disposition: 'needs_information',
+        reason: 'Reason',
+        source: 'Source',
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(s.sent).toHaveLength(1);
+    expect(api.refreshSession).not.toHaveBeenCalled();
+    expect(api.onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
   it('honours explicit no-redispatch when another request changed the token during the POST', async () => {
-    const api = client(); let token = 'initial'; api.token = () => token; api.refreshSession = vi.fn().mockResolvedValue(true); api.onUnauthorized = vi.fn();
-    const original = globalThis.fetch; const fetcher = vi.fn(async () => { token = 'changed'; return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 }); });
+    const api = client();
+    let token = 'initial';
+    api.token = () => token;
+    api.refreshSession = vi.fn().mockResolvedValue(true);
+    api.onUnauthorized = vi.fn();
+    const original = globalThis.fetch;
+    const fetcher = vi.fn(async () => {
+      token = 'changed';
+      return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 });
+    });
     globalThis.fetch = fetcher;
-    try { await expect(api.post('/accountable-command', {}, { retryUnauthorized: false })).rejects.toMatchObject({ status: 401 }); expect(fetcher).toHaveBeenCalledTimes(1); expect(api.refreshSession).not.toHaveBeenCalled(); }
-    finally { globalThis.fetch = original; }
+    try {
+      await expect(api.post('/accountable-command', {}, { retryUnauthorized: false })).rejects.toMatchObject({ status: 401 });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(api.refreshSession).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it('keeps preflight refresh before the first dispatch of an opted-out command', async () => {
-    const api = client(); let token = 'initial'; api.token = () => token; api.tokenExpiring = () => true;
-    api.refreshSession = vi.fn(async () => { token = 'renewed'; return true; });
+    const api = client();
+    let token = 'initial';
+    api.token = () => token;
+    api.tokenExpiring = () => true;
+    api.refreshSession = vi.fn(async () => {
+      token = 'renewed';
+      return true;
+    });
     s = stub(200, { ok: true });
     expect(await api.post('/accountable-command', {}, { retryUnauthorized: false })).toEqual({ ok: true });
-    expect(api.refreshSession).toHaveBeenCalledTimes(1); expect(s.sent).toHaveLength(1);
+    expect(api.refreshSession).toHaveBeenCalledTimes(1);
+    expect(s.sent).toHaveLength(1);
     expect((s.sent[0].init.headers as Record<string, string>)['authorization']).toBe('Bearer renewed');
   });
 
   it('keeps the default one refresh and retry after a 401', async () => {
-    const api = client(); let token = 'initial'; api.token = () => token; api.onUnauthorized = vi.fn();
-    api.refreshSession = vi.fn(async () => { token = 'renewed'; return true; });
-    const original = globalThis.fetch; const tokens: string[] = [];
+    const api = client();
+    let token = 'initial';
+    api.token = () => token;
+    api.onUnauthorized = vi.fn();
+    api.refreshSession = vi.fn(async () => {
+      token = 'renewed';
+      return true;
+    });
+    const original = globalThis.fetch;
+    const tokens: string[] = [];
     globalThis.fetch = (async (_url, init) => {
       tokens.push((init?.headers as Record<string, string>)['authorization']);
-      return tokens.length === 1 ? new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 }) : new Response(JSON.stringify({ ok: true }));
+      return tokens.length === 1
+        ? new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 })
+        : new Response(JSON.stringify({ ok: true }));
     }) as typeof fetch;
     try {
       expect(await api.post('/default-command', {})).toEqual({ ok: true });
-      expect(tokens).toEqual(['Bearer initial', 'Bearer renewed']); expect(api.refreshSession).toHaveBeenCalledTimes(1); expect(api.onUnauthorized).not.toHaveBeenCalled();
-    } finally { globalThis.fetch = original; }
+      expect(tokens).toEqual(['Bearer initial', 'Bearer renewed']);
+      expect(api.refreshSession).toHaveBeenCalledTimes(1);
+      expect(api.onUnauthorized).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it('keeps the default retry with a concurrently renewed token without another refresh', async () => {
-    const api = client(); let token = 'initial'; api.token = () => token; api.refreshSession = vi.fn().mockResolvedValue(true);
-    const original = globalThis.fetch; const tokens: string[] = [];
+    const api = client();
+    let token = 'initial';
+    api.token = () => token;
+    api.refreshSession = vi.fn().mockResolvedValue(true);
+    const original = globalThis.fetch;
+    const tokens: string[] = [];
     globalThis.fetch = (async (_url, init) => {
       tokens.push((init?.headers as Record<string, string>)['authorization']);
-      if (tokens.length === 1) { token = 'concurrent'; return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 }); }
+      if (tokens.length === 1) {
+        token = 'concurrent';
+        return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 });
+      }
       return new Response(JSON.stringify({ ok: true }));
     }) as typeof fetch;
     try {
       expect(await api.get('/default-read')).toEqual({ ok: true });
-      expect(tokens).toEqual(['Bearer initial', 'Bearer concurrent']); expect(api.refreshSession).not.toHaveBeenCalled();
-    } finally { globalThis.fetch = original; }
+      expect(tokens).toEqual(['Bearer initial', 'Bearer concurrent']);
+      expect(api.refreshSession).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it('joins the base URL, path and query, leaving out empty values', () => {
@@ -138,7 +197,9 @@ describe('the API client', () => {
 
   it('turns the error envelope into an ApiError with its code, message and details', async () => {
     const api = client();
-    s = stub(400, { error: { code: 'VALIDATION_FAILED', message: 'Invalid body', details: [{ path: '/identifier', message: 'Required' }] } });
+    s = stub(400, {
+      error: { code: 'VALIDATION_FAILED', message: 'Invalid body', details: [{ path: '/identifier', message: 'Required' }] },
+    });
     const err = (await api.get('/x').catch((e) => e)) as ApiError;
     expect(err).toBeInstanceOf(ApiError);
     expect([err.status, err.code, err.serverMessage]).toEqual([400, 'VALIDATION_FAILED', 'Invalid body']);
@@ -147,34 +208,58 @@ describe('the API client', () => {
   });
 
   it('names each field by its visible label when the form gives its labels', () => {
-    const labels = { '/triage/notes': 'Private triage notes', '/triage/source': 'Triage source', '/triage/requirements/*/quantity': 'Required quantity {n}' };
+    const labels = {
+      '/triage/notes': 'Private triage notes',
+      '/triage/source': 'Triage source',
+      '/triage/requirements/*/quantity': 'Required quantity {n}',
+    };
     const failed = (...details: unknown[]) => new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', details);
     // zod's default wording, as the server sends it today.
     const today = failed({ path: '/triage/notes', message: 'Too small: expected string to have >=1 characters' });
     expect(describeError(today, labels)).toBe('Some details need fixing. Private triage notes: fill this in.');
     // A friendlier server sentence is kept, with the same path.
-    const friendly = new ApiError(400, 'VALIDATION_FAILED', 'Add private triage notes', [{ path: '/triage/notes', message: 'Add private triage notes', params: { origin: 'string', minimum: 1 } }]);
+    const friendly = new ApiError(400, 'VALIDATION_FAILED', 'Add private triage notes', [
+      { path: '/triage/notes', message: 'Add private triage notes', params: { origin: 'string', minimum: 1 } },
+    ]);
     expect(describeError(friendly, labels)).toBe('Some details need fixing. Private triage notes: add private triage notes.');
     // Array items, several fields, limits and a dotted path.
     const many = failed(
       { path: '/triage/requirements/1/quantity', message: 'Too small: expected number to be >=1' },
       { path: 'triage.source', message: 'Too big: expected string to have <=1000 characters' },
     );
-    expect(describeError(many, labels)).toBe('Some details need fixing. Required quantity 2: enter 1 or more. Triage source: use 1000 characters or fewer.');
+    expect(describeError(many, labels)).toBe(
+      'Some details need fixing. Required quantity 2: enter 1 or more. Triage source: use 1000 characters or fewer.',
+    );
     // A path the form has no label for, or no labels at all: shown as before.
-    expect(describeError(failed({ path: '/client_uuid', message: 'Invalid UUID' }), labels)).toBe('Some details need fixing. Invalid UUID.');
+    expect(describeError(failed({ path: '/client_uuid', message: 'Invalid UUID' }), labels)).toBe(
+      'Some details need fixing. Invalid UUID.',
+    );
     expect(describeError(today)).toBe('Some details need fixing. Too small: expected string to have >=1 characters.');
     expect(fieldLabel('/triage/requirements/x/quantity', labels)).toBeNull();
     expect(fieldLabel('', labels)).toBeNull();
   });
 
   it('names the missing triage items of TRIAGE_EVIDENCE_REQUIRED and DUPLICATE_REVIEW_REQUIRED when labels are given', () => {
-    const labels = { '/triage/location_reviewed': 'Reviewed location_reviewed', '/triage/requirements': 'Required capability', '/triage/duplicates_checked': 'Reviewed duplicates_checked' };
-    const evidence = new ApiError(400, 'TRIAGE_EVIDENCE_REQUIRED', 'Before validating: confirm the location was reviewed; add at least one capability requirement', [
-      { path: '/triage/location_reviewed', message: 'Confirm the location was reviewed' }, { path: '/triage/requirements', message: 'Add at least one capability requirement' },
+    const labels = {
+      '/triage/location_reviewed': 'Reviewed location_reviewed',
+      '/triage/requirements': 'Required capability',
+      '/triage/duplicates_checked': 'Reviewed duplicates_checked',
+    };
+    const evidence = new ApiError(
+      400,
+      'TRIAGE_EVIDENCE_REQUIRED',
+      'Before validating: confirm the location was reviewed; add at least one capability requirement',
+      [
+        { path: '/triage/location_reviewed', message: 'Confirm the location was reviewed' },
+        { path: '/triage/requirements', message: 'Add at least one capability requirement' },
+      ],
+    );
+    expect(describeError(evidence, labels)).toBe(
+      'Some details need fixing. Reviewed location_reviewed: confirm the location was reviewed. Required capability: add at least one capability requirement.',
+    );
+    const dup = new ApiError(400, 'DUPLICATE_REVIEW_REQUIRED', 'Confirm duplicates were checked before recording triage', [
+      { path: '/triage/duplicates_checked', message: 'Confirm duplicates were checked' },
     ]);
-    expect(describeError(evidence, labels)).toBe('Some details need fixing. Reviewed location_reviewed: confirm the location was reviewed. Required capability: add at least one capability requirement.');
-    const dup = new ApiError(400, 'DUPLICATE_REVIEW_REQUIRED', 'Confirm duplicates were checked before recording triage', [{ path: '/triage/duplicates_checked', message: 'Confirm duplicates were checked' }]);
     expect(describeError(dup, labels)).toBe('Some details need fixing. Reviewed duplicates_checked: confirm duplicates were checked.');
     // Without labels the server's sentence is shown, as before.
     expect(describeError(dup)).toBe('Confirm duplicates were checked before recording triage');
@@ -197,7 +282,9 @@ describe('the API client', () => {
   it('reports an unreachable server as NETWORK', async () => {
     const api = client();
     const original = globalThis.fetch;
-    globalThis.fetch = (async () => { throw new TypeError('fetch failed'); }) as typeof fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError('fetch failed');
+    }) as typeof fetch;
     try {
       const err = (await api.get('/x').catch((e) => e)) as ApiError;
       expect([err.status, err.code]).toEqual([0, 'NETWORK']);
@@ -222,62 +309,133 @@ describe('the API client', () => {
   });
 
   it('uses the portal’s own copy for known codes, else the server’s words, and never shows a code (QA9-01)', () => {
-    expect(describeError(new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password'))).toBe('That email, mobile number, or password is not right.');
+    expect(describeError(new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email/mobile or password'))).toBe(
+      'That email, mobile number, or password is not right.',
+    );
     expect(describeError(new ApiError(403, 'MISSING_ACTION', 'x'))).toBe('Your access does not include this action.');
     expect(describeError(new ApiError(409, 'SOMETHING_NEW', 'Server words'))).toBe('Server words');
-    expect(describeError(new ApiError(409, 'SOMETHING_NEW', ''))).toBe('Something went wrong. Please try again, or contact the system administrator.');
+    expect(describeError(new ApiError(409, 'SOMETHING_NEW', ''))).toBe(
+      'Something went wrong. Please try again, or contact the system administrator.',
+    );
     expect(describeError(new Error('boom'))).toBe('Something went wrong. Try again.');
   });
 });
-
 
 describe('duplicate commands actual transport', () => {
   for (const command of ['resolve', 'reopen'] as const) {
     const send = (guard: () => boolean) => {
       const residents = TestBed.inject(ResidentsApi);
-      return command === 'resolve' ? residents.resolve('pair', 'same', 7, false, guard) : residents.reopen('pair', 'Reviewed reopening reason', guard);
+      return command === 'resolve'
+        ? residents.resolve('pair', 'same', 7, false, guard)
+        : residents.reopen('pair', 'Reviewed reopening reason', guard);
     };
-    for (const changedToken of [false, true]) it(`${command}: 401 never repeats (changed token ${changedToken})`, async () => {
-      const api = client(); let token = 'initial'; api.token = () => token;
-      api.refreshSession = vi.fn().mockResolvedValue(true);
-      const original = globalThis.fetch;
-      const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) => { if (changedToken) token = 'changed'; return new Response(JSON.stringify({error:{code:'TOKEN_EXPIRED',message:'Expired'}}), {status:401}); });
-      globalThis.fetch = fetcher;
-      try {
-        await expect(send(() => true)).rejects.toMatchObject({status:401});
-        expect(fetcher).toHaveBeenCalledTimes(1); expect(api.refreshSession).not.toHaveBeenCalled();
-        const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
-        expect(body).toEqual(command === 'resolve' ? {decision:'same',merge_requests:false,expected_version:7} : {reason:'Reviewed reopening reason'});
-      } finally {globalThis.fetch = original;}
-    });
-    for (const change of ['actor','viewAs','logout','cancel']) it(`${command}: delayed refresh ${change} prevents dispatch`, async () => {
-      const api = client(); let token: string | null = 'initial', context = 'reviewed';
-      api.token = () => token; api.tokenExpiring = () => true;
-      let release!: (value: boolean) => void;
-      api.refreshSession = () => new Promise<boolean>(resolve => release = resolve);
-      const original = globalThis.fetch; const fetcher = vi.fn(); globalThis.fetch = fetcher;
-      try {
-        const pending = send(() => context === 'reviewed');
-        context = change; if (change === 'logout') token = null;
-        if (change === 'viewAs') api.viewAs = () => 'replacement';
-        release(true);
-        await expect(pending).rejects.toMatchObject({name:'AbortError'});
-        expect(fetcher).not.toHaveBeenCalled();
-      } finally {globalThis.fetch = original;}
-    });
+    for (const changedToken of [false, true])
+      it(`${command}: 401 never repeats (changed token ${changedToken})`, async () => {
+        const api = client();
+        let token = 'initial';
+        api.token = () => token;
+        api.refreshSession = vi.fn().mockResolvedValue(true);
+        const original = globalThis.fetch;
+        const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) => {
+          if (changedToken) token = 'changed';
+          return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 });
+        });
+        globalThis.fetch = fetcher;
+        try {
+          await expect(send(() => true)).rejects.toMatchObject({ status: 401 });
+          expect(fetcher).toHaveBeenCalledTimes(1);
+          expect(api.refreshSession).not.toHaveBeenCalled();
+          const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+          expect(body).toEqual(
+            command === 'resolve'
+              ? { decision: 'same', merge_requests: false, expected_version: 7 }
+              : { reason: 'Reviewed reopening reason' },
+          );
+        } finally {
+          globalThis.fetch = original;
+        }
+      });
+    for (const change of ['actor', 'viewAs', 'logout', 'cancel'])
+      it(`${command}: delayed refresh ${change} prevents dispatch`, async () => {
+        const api = client();
+        let token: string | null = 'initial',
+          context = 'reviewed';
+        api.token = () => token;
+        api.tokenExpiring = () => true;
+        let release!: (value: boolean) => void;
+        api.refreshSession = () => new Promise<boolean>((resolve) => (release = resolve));
+        const original = globalThis.fetch;
+        const fetcher = vi.fn();
+        globalThis.fetch = fetcher;
+        try {
+          const pending = send(() => context === 'reviewed');
+          context = change;
+          if (change === 'logout') token = null;
+          if (change === 'viewAs') api.viewAs = () => 'replacement';
+          release(true);
+          await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+          expect(fetcher).not.toHaveBeenCalled();
+        } finally {
+          globalThis.fetch = original;
+        }
+      });
   }
 });
 
-
 describe('support Reply actual transport', () => {
   it('does not replay a Reply401 after the token changes', async () => {
-    const api=client();let token='first';api.token=()=>token;api.refreshSession=vi.fn().mockResolvedValue(true);
-    const original=globalThis.fetch;const send=vi.fn(async()=>{token='replacement';return new Response(JSON.stringify({error:{code:'TOKEN_EXPIRED',message:'Expired'}}),{status:401});});globalThis.fetch=send;
-    try {await expect(TestBed.inject(ContentApi).act('/staff/problem-reports','report','reply',{text:'A single reviewed reply'},undefined,()=>true)).rejects.toMatchObject({status:401});expect(send).toHaveBeenCalledTimes(1);expect(api.refreshSession).not.toHaveBeenCalled();}finally{globalThis.fetch=original;}
+    const api = client();
+    let token = 'first';
+    api.token = () => token;
+    api.refreshSession = vi.fn().mockResolvedValue(true);
+    const original = globalThis.fetch;
+    const send = vi.fn(async () => {
+      token = 'replacement';
+      return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), { status: 401 });
+    });
+    globalThis.fetch = send;
+    try {
+      await expect(
+        TestBed.inject(ContentApi).act(
+          '/staff/problem-reports',
+          'report',
+          'reply',
+          { text: 'A single reviewed reply' },
+          undefined,
+          () => true,
+        ),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(api.refreshSession).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
   });
   it('rechecks Reply context after delayed refresh before sending', async () => {
-    const api=client();api.token=()=>'first';api.tokenExpiring=()=>true;let current=true,release!:(value:boolean)=>void;api.refreshSession=()=>new Promise(resolve=>release=resolve);
-    const original=globalThis.fetch;const send=vi.fn();globalThis.fetch=send;
-    try {const pending=TestBed.inject(ContentApi).act('/staff/problem-reports','report','reply',{text:'A single reviewed reply'},undefined,()=>current);current=false;release(true);await expect(pending).rejects.toMatchObject({name:'AbortError'});expect(send).not.toHaveBeenCalled();}finally{globalThis.fetch=original;}
+    const api = client();
+    api.token = () => 'first';
+    api.tokenExpiring = () => true;
+    let current = true,
+      release!: (value: boolean) => void;
+    api.refreshSession = () => new Promise((resolve) => (release = resolve));
+    const original = globalThis.fetch;
+    const send = vi.fn();
+    globalThis.fetch = send;
+    try {
+      const pending = TestBed.inject(ContentApi).act(
+        '/staff/problem-reports',
+        'report',
+        'reply',
+        { text: 'A single reviewed reply' },
+        undefined,
+        () => current,
+      );
+      current = false;
+      release(true);
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

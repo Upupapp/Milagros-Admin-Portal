@@ -5,7 +5,14 @@ import { MiniColumns, ProgressBar, RingGauge, Segment, SegmentBar, Sparkline } f
 
 /** A section card's mini chart (GRAPH-FIDELITY §3–§7, the "Open a section" rows of the boards). */
 export type Mini =
-  | { kind: 'columns'; values: (number | null)[]; highlight?: 'peak' | 'last' | 'none' | number[]; tone?: string; highlightTone?: string; max?: number | null }
+  | {
+      kind: 'columns';
+      values: (number | null)[];
+      highlight?: 'peak' | 'last' | 'none' | number[];
+      tone?: string;
+      highlightTone?: string;
+      max?: number | null;
+    }
   | { kind: 'progress'; share: number | null; tone: string }
   | { kind: 'segments'; parts: Segment[] }
   | { kind: 'ring'; share: number | null; tone?: string }

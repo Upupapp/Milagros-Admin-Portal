@@ -9,7 +9,7 @@ export const CASE_PHASES = ['received', 'validated', 'dispatched', 'responding',
 
 /** Where a phase sits in {@link CASE_PHASES}; an unknown phase is the first. */
 export function phaseAt(phase: string | null | undefined): number {
-  const i = (CASE_PHASES as readonly string[]).indexOf(phase === 'legacy_closed' ? 'closed' : phase ?? '');
+  const i = (CASE_PHASES as readonly string[]).indexOf(phase === 'legacy_closed' ? 'closed' : (phase ?? ''));
   return i < 0 ? 0 : i;
 }
 

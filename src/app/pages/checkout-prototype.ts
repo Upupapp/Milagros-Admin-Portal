@@ -20,12 +20,9 @@ export class CheckoutPrototype implements OnDestroy {
         setItem: (k, v) => sessionStorage.setItem(k, v),
         removeItem: (k) => sessionStorage.removeItem(k),
       });
-  readonly view = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(
-      map((p) => (p.get('view') === 'outcome' ? 'outcome' : 'checkout')),
-    ),
-    { initialValue: 'checkout' },
-  );
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => (p.get('view') === 'outcome' ? 'outcome' : 'checkout'))), {
+    initialValue: 'checkout',
+  });
   readonly rooms = EXIT_ROOMS;
   readonly family = EXIT_FAMILY;
   readonly scenarios: { id: ExitScenario; label: string }[] = [

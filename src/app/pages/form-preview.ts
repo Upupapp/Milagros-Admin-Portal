@@ -53,7 +53,10 @@ export class FormPreview {
     return [
       none('Applicant Info', "Filled in from the resident's profile: name, address, birthday and contact."),
       ...d.formSpec.steps.map((s) => ({ label: s.label, note: 'No fields in this step yet.', fields: s.fields })),
-      none('Requirements & Attachments', d.requirements.length ? 'The resident attaches: ' + d.requirements.join('; ') + '.' : 'No documents to attach.'),
+      none(
+        'Requirements & Attachments',
+        d.requirements.length ? 'The resident attaches: ' + d.requirements.join('; ') + '.' : 'No documents to attach.',
+      ),
       ...(d.payment.required ? [none('Payment', 'Pays ' + d.fee + ' by ' + d.payment.methods.join(', ') + '.')] : []),
       none('Review & Submit', 'The resident checks every answer, then submits. The request starts as Submitted.'),
     ];

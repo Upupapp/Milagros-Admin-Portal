@@ -13,7 +13,10 @@ async function open(url: string, as = 'sa') {
   harness.detectChanges();
   return { harness, body: harness.routeNativeElement!.ownerDocument.body as HTMLElement };
 }
-const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => { el.value = value; el.dispatchEvent(new Event('input')); };
+const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  el.value = value;
+  el.dispatchEvent(new Event('input'));
+};
 
 describe('duplicate accounts', () => {
   it('marks matching details and records a decision', async () => {
@@ -52,7 +55,8 @@ describe('ID card template', () => {
 describe('broadcast composer', () => {
   it('needs a title, a message and an audience, then lists what was sent', async () => {
     const { harness, body } = await open('/notifications/broadcasts');
-    const send = () => Array.from(body.querySelectorAll<HTMLButtonElement>('main .btn.primary')).find((b) => b.textContent!.includes('Send'))!;
+    const send = () =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>('main .btn.primary')).find((b) => b.textContent!.includes('Send'))!;
     expect(send().disabled).toBe(true);
     type(body.querySelector('main input[type=text]')!, 'Abiso');
     type(body.querySelector('main textarea')!, 'Open Monday to Thursday.');

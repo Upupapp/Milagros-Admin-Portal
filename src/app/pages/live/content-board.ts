@@ -191,7 +191,10 @@ export class LiveContentBoard {
   private readonly snap = inject(ActivatedRoute).snapshot;
   protected readonly area: Area = { ...AREAS, ...A5_AREAS }[this.snap.data['area'] as string];
   /** Balita (until B2): /balita/balita-posts/:id opens that post, /new opens a new one. */
-  private deepLink: { id: string | null; create: boolean } | null = { id: this.snap.paramMap.get('id'), create: !!this.snap.data['create'] };
+  private deepLink: { id: string | null; create: boolean } | null = {
+    id: this.snap.paramMap.get('id'),
+    create: !!this.snap.data['create'],
+  };
   protected readonly tab = tabByKey(this.area.tab)!;
   protected readonly desc = pageFor(this.area.tab, this.area.sub)?.desc ?? '';
 
@@ -233,17 +236,29 @@ export class LiveContentBoard {
   protected readonly uploadError = signal('');
   /** A picture chosen in the editor (undefined: unchanged). */
   private readonly newImage = signal<string | null | undefined>(undefined);
-  protected readonly editImage = computed(() => (this.newImage() !== undefined ? this.newImage()! : imageOf(this.editing(), 'draft', this.area.image?.field)));
+  protected readonly editImage = computed(() =>
+    this.newImage() !== undefined ? this.newImage()! : imageOf(this.editing(), 'draft', this.area.image?.field),
+  );
   protected readonly isTall = computed(() => !!this.area.image && this.area.image.shape < 1);
-  protected readonly thumbWidth = computed(() => (!this.area.image ? null : this.area.image.shape >= 1 ? '96px' : this.area.image.shape > 0.6 ? '60px' : '44px'));
+  protected readonly thumbWidth = computed(() =>
+    !this.area.image ? null : this.area.image.shape >= 1 ? '96px' : this.area.image.shape > 0.6 ? '60px' : '44px',
+  );
   protected readonly filtered = computed(() => this.status() !== 'All' || !!this.q().trim());
   private readonly me = computed(() => this.access.current());
   protected readonly canCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
-  protected readonly missing = computed(() => (this.area.fields ?? []).filter((f) => !this.ok(f, this.vals()[f.key])).map((f) => f.label.replace(/ \(.*\)$/, '')));
-  protected readonly askMissing = computed(() => (this.acting()?.a.ask ?? []).filter((f) => !this.ok(f, this.askVals()[f.key] ?? f.options?.[0])).map((f) => f.label));
+  protected readonly missing = computed(() =>
+    (this.area.fields ?? []).filter((f) => !this.ok(f, this.vals()[f.key])).map((f) => f.label.replace(/ \(.*\)$/, '')),
+  );
+  protected readonly askMissing = computed(() =>
+    (this.acting()?.a.ask ?? []).filter((f) => !this.ok(f, this.askVals()[f.key] ?? f.options?.[0])).map((f) => f.label),
+  );
 
   constructor() {
-    if ((this.area.fields ?? []).some((f) => f.optionsFrom === 'categories') || [...this.area.columns, ...this.area.facts].some((c) => c.lookup === 'categories')) void this.loadCategories();
+    if (
+      (this.area.fields ?? []).some((f) => f.optionsFrom === 'categories') ||
+      [...this.area.columns, ...this.area.facts].some((c) => c.lookup === 'categories')
+    )
+      void this.loadCategories();
     effect(() => {
       this.status();
       this.q();
@@ -268,7 +283,13 @@ export class LiveContentBoard {
     this.error.set('');
     try {
       const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
-      const r = await this.api.list(this.area.path, { status: this.status() === 'All' ? undefined : this.status(), q: this.area.search ? this.q().trim() || undefined : undefined, barangay: scope, limit: PAGE, cursor: cursor ?? undefined });
+      const r = await this.api.list(this.area.path, {
+        status: this.status() === 'All' ? undefined : this.status(),
+        q: this.area.search ? this.q().trim() || undefined : undefined,
+        barangay: scope,
+        limit: PAGE,
+        cursor: cursor ?? undefined,
+      });
       if (!current()) return;
       const k = this.area.idKey;
       const rows = k ? r.items.map((x) => ({ ...x, id: String(x[k]) })) : r.items;
@@ -287,11 +308,17 @@ export class LiveContentBoard {
       const dl = this.deepLink;
       this.deepLink = null;
       if (dl?.create && this.canCreate()) this.startNew();
-      else if (dl?.id) { const hit = rows.find((x) => x.id === dl.id) ?? (await this.api.fresh(this.area.path, dl.id).catch(() => null)); if (hit && current()) this.pick(hit); }
+      else if (dl?.id) {
+        const hit = rows.find((x) => x.id === dl.id) ?? (await this.api.fresh(this.area.path, dl.id).catch(() => null));
+        if (hit && current()) this.pick(hit);
+      }
     } catch (e) {
       if (!current()) return;
       if (!cursor) this.items.set([]);
-      if (context) { this.counts.set({}); this.next.set(null); }
+      if (context) {
+        this.counts.set({});
+        this.next.set(null);
+      }
       this.error.set(describeError(e));
     } finally {
       if (current()) this.loading.set(false);
@@ -332,7 +359,9 @@ export class LiveContentBoard {
     try {
       const r = await this.api.list('/staff/categories');
       this.categoryNames.set(new Map(r.items.map((c) => [String(c['key']), String(c['name'] ?? '')])));
-      this.categories.set(r.items.filter((c) => c['status'] !== 'Hidden').map((c) => ({ value: String(c['key']), label: String(c['name']) })));
+      this.categories.set(
+        r.items.filter((c) => c['status'] !== 'Hidden').map((c) => ({ value: String(c['key']), label: String(c['name']) })),
+      );
     } catch {
       this.categories.set([]);
     }
@@ -346,7 +375,10 @@ export class LiveContentBoard {
       // A category the list no longer offers stays selectable, so saving does not silently drop it.
       return [...blank, ...known, ...(cur && !known.some((k) => k.value === cur) ? [{ value: cur, label: cur }] : [])];
     }
-    return [...blank, ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') }))];
+    return [
+      ...blank,
+      ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') })),
+    ];
   }
 
   protected builtIn(x: ContentItem) {
@@ -410,10 +442,20 @@ export class LiveContentBoard {
         const [w, h] = fitted.cropped.from;
         const r = w / h;
         const kind = Math.abs(r - 1) < 0.05 ? 'square' : r > 1 ? 'wide' : 'tall';
-        this.uploadNote.set(`This picture was ${w} × ${h} px (${kind}). The app shows ${spec.shapeName}, so ${r > spec.shape ? 'the sides were' : 'the top and bottom were'} trimmed to ${fitted.cropped.to[0]} × ${fitted.cropped.to[1]} px. Check the preview.`);
+        this.uploadNote.set(
+          `This picture was ${w} × ${h} px (${kind}). The app shows ${spec.shapeName}, so ${r > spec.shape ? 'the sides were' : 'the top and bottom were'} trimmed to ${fitted.cropped.to[0]} × ${fitted.cropped.to[1]} px. Check the preview.`,
+        );
       }
     } catch (e) {
-      this.uploadError.set(e instanceof ApiError && e.code === 'IMAGE_ASPECT_RATIO' ? aspectProblem(e.details, spec) : e instanceof ApiError && e.code === 'FILE_TOO_LARGE' ? 'That picture is too large to upload.' : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED' ? 'Use a JPG, PNG or WebP picture.' : describeError(e));
+      this.uploadError.set(
+        e instanceof ApiError && e.code === 'IMAGE_ASPECT_RATIO'
+          ? aspectProblem(e.details, spec)
+          : e instanceof ApiError && e.code === 'FILE_TOO_LARGE'
+            ? 'That picture is too large to upload.'
+            : e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED'
+              ? 'Use a JPG, PNG or WebP picture.'
+              : describeError(e),
+      );
     } finally {
       this.uploading.set(false);
     }
@@ -453,7 +495,10 @@ export class LiveContentBoard {
   private ok(f: Field, v: unknown): boolean {
     const t = v === null || v === undefined ? '' : String(v).trim();
     if (f.required && !t) return false;
-    if (f.type === 'number') return !t || (Number.isFinite(Number(t)) && (f.min === undefined || Number(t) >= f.min) && (f.max === undefined || Number(t) <= f.max));
+    if (f.type === 'number')
+      return (
+        !t || (Number.isFinite(Number(t)) && (f.min === undefined || Number(t) >= f.min) && (f.max === undefined || Number(t) <= f.max))
+      );
     if (t && f.min !== undefined && f.type !== 'select' && t.length < f.min) return false;
     return true;
   }
@@ -476,7 +521,9 @@ export class LiveContentBoard {
     return this.may('Publish');
   }
   protected locked(x: ContentItem) {
-    return this.actionsFor(x).filter((a) => !this.allowed(a)).map((a) => a.label);
+    return this.actionsFor(x)
+      .filter((a) => !this.allowed(a))
+      .map((a) => a.label);
   }
 
   protected choose(x: ContentItem, a: Action) {
@@ -503,44 +550,89 @@ export class LiveContentBoard {
     const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
     const body = this.area.image ? withImage(raw, this.newImage(), this.area.image.field) : raw;
     await this.write(ed, async () => {
-      const edit = () => (this.area.editMethod === 'put' ? this.api.put(this.area.path, ed.id, body, this.versionOf(ed)) : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed)));
-      const saved = ed.id ? await this.api.guarded(this.area.path, ed, edit, this.guardOpts()) : await this.api.create(this.area.path, body);
+      const edit = () =>
+        this.area.editMethod === 'put'
+          ? this.api.put(this.area.path, ed.id, body, this.versionOf(ed))
+          : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed));
+      const saved = ed.id
+        ? await this.api.guarded(this.area.path, ed, edit, this.guardOpts())
+        : await this.api.create(this.area.path, body);
       this.editing.set(null);
-      return { saved, done: ed.id ? 'Changes saved.' : this.area.drafts ? `The ${this.area.noun} was saved as a draft.` : `The ${this.area.noun} was added.` };
+      return {
+        saved,
+        done: ed.id
+          ? 'Changes saved.'
+          : this.area.drafts
+            ? `The ${this.area.noun} was saved as a draft.`
+            : `The ${this.area.noun} was added.`,
+      };
     });
   }
 
   protected async run(x: ContentItem, a: Action) {
     const v: Record<string, unknown> = {};
     for (const f of a.ask ?? []) v[f.key] = this.askVals()[f.key] ?? f.options?.[0] ?? '';
-    if (this.area.path === '/staff/problem-reports' && a.verb === 'reply') { await this.replyOnce(x, a, v); return; }
-    await this.write(x, async () => {
-      const ev = this.versionOf(x);
-      // 'delete' and 'patch' are those methods on the record (Action.verb); anything else is a POST to the verb's path.
-      const go = () => (a.verb === 'delete' ? this.api.remove(this.area.path, x.id, ev) : a.verb === 'patch' ? this.api.patch(this.area.path, x.id, (a.body ? a.body(x, v) : {}) as Record<string, unknown>, ev) : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev));
-      const saved = await this.api.guarded(this.area.path, x, go, this.guardOpts());
-      this.acting.set(null);
-      return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
-    }, Object.fromEntries((a.ask ?? []).map((f) => ['/' + f.key, f.label])));
+    if (this.area.path === '/staff/problem-reports' && a.verb === 'reply') {
+      await this.replyOnce(x, a, v);
+      return;
+    }
+    await this.write(
+      x,
+      async () => {
+        const ev = this.versionOf(x);
+        // 'delete' and 'patch' are those methods on the record (Action.verb); anything else is a POST to the verb's path.
+        const go = () =>
+          a.verb === 'delete'
+            ? this.api.remove(this.area.path, x.id, ev)
+            : a.verb === 'patch'
+              ? this.api.patch(this.area.path, x.id, (a.body ? a.body(x, v) : {}) as Record<string, unknown>, ev)
+              : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev);
+        const saved = await this.api.guarded(this.area.path, x, go, this.guardOpts());
+        this.acting.set(null);
+        return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
+      },
+      Object.fromEntries((a.ask ?? []).map((f) => ['/' + f.key, f.label])),
+    );
   }
 
   private async replyOnce(x: ContentItem, a: Action, values: Record<string, unknown>) {
     if (this.busy()) return;
-    const actor = this.access.signedIn(), person = this.access.current(), scope = this.access.scopeFilter(), status = this.status(), query = this.q();
-    const current = () => scope === this.access.scopeFilter() && status === this.status() && query === this.q() && !!actor && actor === this.access.signedIn() && person === this.access.current() && this.may('Reply');
-    this.busy.set(true); this.clearMessages();
+    const actor = this.access.signedIn(),
+      person = this.access.current(),
+      scope = this.access.scopeFilter(),
+      status = this.status(),
+      query = this.q();
+    const current = () =>
+      scope === this.access.scopeFilter() &&
+      status === this.status() &&
+      query === this.q() &&
+      !!actor &&
+      actor === this.access.signedIn() &&
+      person === this.access.current() &&
+      this.may('Reply');
+    this.busy.set(true);
+    this.clearMessages();
     try {
-      await this.api.act(this.area.path, x.id, 'reply', a.body ? a.body(x, values) as Record<string, unknown> : {}, this.versionOf(x), current);
+      await this.api.act(
+        this.area.path,
+        x.id,
+        'reply',
+        a.body ? (a.body(x, values) as Record<string, unknown>) : {},
+        this.versionOf(x),
+        current,
+      );
       if (!current()) return;
       this.acting.set(null);
       const fresh = await this.api.one(this.area.path, x.id);
       if (!current()) return;
       await this.load(null, current);
       if (!current()) return;
-      this.picked.set(fresh); this.notice.set(a.done);
+      this.picked.set(fresh);
+      this.notice.set(a.done);
     } catch (e) {
       if (!current()) return;
-      this.acting.set(null); this.picked.set(null);
+      this.acting.set(null);
+      this.picked.set(null);
       this.problem.set('The reply was not repeated. Read the current report before choosing any further action. ' + describeError(e));
       try {
         const fresh = await this.api.one(this.area.path, x.id);
@@ -548,9 +640,15 @@ export class LiveContentBoard {
         await this.load(null, current);
         if (!current()) return;
         this.picked.set(fresh);
-        this.notice.set('Current report read. Its state does not prove whether the earlier reply was saved. Review its replies before any new attempt.');
-      } catch { /* Keep details cleared when current read is unavailable. */ }
-    } finally { if (current()) this.busy.set(false); }
+        this.notice.set(
+          'Current report read. Its state does not prove whether the earlier reply was saved. Review its replies before any new attempt.',
+        );
+      } catch {
+        /* Keep details cleared when current read is unavailable. */
+      }
+    } finally {
+      if (current()) this.busy.set(false);
+    }
   }
 
   /** The version the person saw, sent as `expected_version` (v1.1.3); incident moves carry their own. */
@@ -581,11 +679,14 @@ export class LiveContentBoard {
         this.picked.set(fresh);
         if (fresh) {
           this.updated.set({ id: fresh.id, keys: e instanceof StaleError ? e.changed : new Set(['status']) });
-          this.conflict.set(`Someone else changed this ${this.area.noun} while you had it open. It has been reloaded with their changes; check it and make your change again.`);
+          this.conflict.set(
+            `Someone else changed this ${this.area.noun} while you had it open. It has been reloaded with their changes; check it and make your change again.`,
+          );
         } else this.conflict.set(`Someone else deleted this ${this.area.noun} while you had it open.`);
       } else if (e instanceof ApiError && e.status === 403) {
         this.problem.set(`Your access does not allow this here. ${describeError(e)}`);
-      } else this.problem.set(e instanceof ApiError && e.serverMessage && e.status === 409 ? e.serverMessage + '.' : describeError(e, labels));
+      } else
+        this.problem.set(e instanceof ApiError && e.serverMessage && e.status === 409 ? e.serverMessage + '.' : describeError(e, labels));
     } finally {
       this.busy.set(false);
     }
@@ -613,7 +714,8 @@ export class LiveContentBoard {
   }
   protected tone(x: ContentItem) {
     const st = String(x.status ?? '');
-    if (/^(Published|Live|Active|Open|Closed)$/.test(st)) return st === 'Closed' && this.area.key === 'incidents' ? 'slate' : st === 'Closed' ? 'rose' : 'green';
+    if (/^(Published|Live|Active|Open|Closed)$/.test(st))
+      return st === 'Closed' && this.area.key === 'incidents' ? 'slate' : st === 'Closed' ? 'rose' : 'green';
     if (/^(Draft|New|Standby)$/.test(st)) return 'gold';
     if (/^(Acknowledged)$/.test(st)) return 'blue';
     if (/^(Suspended|Expired|Full)$/.test(st)) return 'rose';
@@ -623,7 +725,13 @@ export class LiveContentBoard {
   protected history(x: ContentItem): { what: string; by: string; at: string }[] {
     const h = x['history'];
     if (!Array.isArray(h)) return [];
-    return h.map((e: Record<string, unknown>) => ({ what: String(e['what'] ?? (String(e['status'] ?? e['to'] ?? '') + (e['remarks'] ? ': ' + String(e['remarks']) : ''))), by: String(e['by'] ?? e['actor'] ?? ''), at: String(e['at'] ?? '') })).reverse();
+    return h
+      .map((e: Record<string, unknown>) => ({
+        what: String(e['what'] ?? String(e['status'] ?? e['to'] ?? '') + (e['remarks'] ? ': ' + String(e['remarks']) : '')),
+        by: String(e['by'] ?? e['actor'] ?? ''),
+        at: String(e['at'] ?? ''),
+      }))
+      .reverse();
   }
   protected date = manilaDate;
 }

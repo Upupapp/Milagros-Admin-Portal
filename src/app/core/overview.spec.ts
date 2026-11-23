@@ -1,8 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { Person } from './access';
 import {
-  barangayChoices, deniedTile, medianDays, medianWorkingDays, pesoWhole, rowRuns, rowBlock, seriesLine, canExportOverview, canOpenOverview, changeInWords, combineStates, compareWords, filtersFromQuery, kpi, overviewSubs,
-  MAX_RANGE_DAYS_OF, plural, presetOf, presetRange, queryOf, rangeProblem, rangeText, sentence, stateOf, summaryOf, toWeeks,
+  barangayChoices,
+  deniedTile,
+  medianDays,
+  medianWorkingDays,
+  pesoWhole,
+  rowRuns,
+  rowBlock,
+  seriesLine,
+  canExportOverview,
+  canOpenOverview,
+  changeInWords,
+  combineStates,
+  compareWords,
+  filtersFromQuery,
+  kpi,
+  overviewSubs,
+  MAX_RANGE_DAYS_OF,
+  plural,
+  presetOf,
+  presetRange,
+  queryOf,
+  rangeProblem,
+  rangeText,
+  sentence,
+  stateOf,
+  summaryOf,
+  toWeeks,
 } from './overview';
 
 /** Dashboard redesign D0 (OVERVIEW-SPEC §1, §2): the helpers every overview shares. Nothing missing becomes a 0. */
@@ -10,21 +35,42 @@ const NOW = new Date('2026-11-10T02:00:00.000Z'); // 10 Nov 2026, 10:00 Manila
 const T0 = '2026-11-10T02:00:00.000Z';
 const ok = <T>(data: T) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: T0, data });
 const w7 = compareWords('7', 7);
-const person = (tabs: Person['tabs'], scope: Person['scope'] = 'lgu', superAdmin = false): Person => ({ id: 'p', name: 'Synthetic staff', role: 'x', superAdmin, scope, tabs });
+const person = (tabs: Person['tabs'], scope: Person['scope'] = 'lgu', superAdmin = false): Person => ({
+  id: 'p',
+  name: 'Synthetic staff',
+  role: 'x',
+  superAdmin,
+  scope,
+  tabs,
+});
 
 describe('DB-05: the change in words', () => {
   it('counts below 20 are absolute, never a percentage (2 → 6 reads "Up 4")', () => {
-    expect(changeInWords(6, 2, { kind: 'count', words: w7 })).toMatchObject({ text: 'Up 4 on the previous 7 days', arrow: '▲', tone: 'muted' });
+    expect(changeInWords(6, 2, { kind: 'count', words: w7 })).toMatchObject({
+      text: 'Up 4 on the previous 7 days',
+      arrow: '▲',
+      tone: 'muted',
+    });
     expect(changeInWords(6, 2, { kind: 'count', words: w7 })!.text).not.toContain('%');
   });
   it('counts from 20 are whole percent; a rise from 0 is absolute; a tiny change is "less than 1%"', () => {
     expect(changeInWords(86, 77, { kind: 'count', words: w7 })!.text).toBe('Up 12% on the previous 7 days');
     expect(changeInWords(6, 0, { kind: 'count', words: w7 })!.text).toBe('Up 6 on the previous 7 days');
-    expect(changeInWords(1001, 1000, { kind: 'count', words: compareWords('30', 30) })!.text).toBe('Up less than 1% on the previous 30 days');
-    expect(changeInWords(10, 30, { kind: 'count', words: w7 })).toMatchObject({ text: 'Down 67% on the previous 7 days', arrow: '▼', tone: 'muted' });
+    expect(changeInWords(1001, 1000, { kind: 'count', words: compareWords('30', 30) })!.text).toBe(
+      'Up less than 1% on the previous 30 days',
+    );
+    expect(changeInWords(10, 30, { kind: 'count', words: w7 })).toMatchObject({
+      text: 'Down 67% on the previous 7 days',
+      arrow: '▼',
+      tone: 'muted',
+    });
   });
   it('no change says so; Today compares with yesterday; Custom names its length', () => {
-    expect(changeInWords(5, 5, { kind: 'count', words: w7 })).toMatchObject({ text: 'Same as the previous 7 days', arrow: '=', tone: 'muted' });
+    expect(changeInWords(5, 5, { kind: 'count', words: w7 })).toMatchObject({
+      text: 'Same as the previous 7 days',
+      arrow: '=',
+      tone: 'muted',
+    });
     expect(changeInWords(3, 1, { kind: 'count', words: compareWords('today', 1) })!.text).toBe('Up 2 on yesterday');
     expect(changeInWords(3, 1, { kind: 'count', words: compareWords('custom', 12) })!.text).toBe('Up 2 on the previous 12 days');
   });
@@ -36,9 +82,19 @@ describe('DB-05: the change in words', () => {
   });
   it('time medians say faster in green or slower in rose, and need n of 5 in both periods', () => {
     // QA3-P06: under a day the change reads in hours, like the figure.
-    expect(changeInWords(1.0, 1.5, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })).toMatchObject({ text: '12 hours faster than the previous 30 days', arrow: '▼', tone: 'green' });
-    expect(changeInWords(2.5, 1, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })!.text).toBe('1.5 days slower than the previous 30 days');
-    expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [5, 5] })).toMatchObject({ text: '6 min slower than the previous 7 days', arrow: '▲', tone: 'rose' });
+    expect(changeInWords(1.0, 1.5, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })).toMatchObject({
+      text: '12 hours faster than the previous 30 days',
+      arrow: '▼',
+      tone: 'green',
+    });
+    expect(changeInWords(2.5, 1, { kind: 'median', unit: 'days', words: compareWords('30', 30), n: [9, 7] })!.text).toBe(
+      '1.5 days slower than the previous 30 days',
+    );
+    expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [5, 5] })).toMatchObject({
+      text: '6 min slower than the previous 7 days',
+      arrow: '▲',
+      tone: 'rose',
+    });
     expect(changeInWords(34, 28, { kind: 'median', unit: 'min', words: w7, n: [4, 9] })).toBeNull();
   });
   it('a missing previous value is never a 0: no change line at all', () => {
@@ -67,10 +123,28 @@ describe('dates (§1.2)', () => {
     expect(MAX_RANGE_DAYS_OF.tulong).toBe(366);
     expect(rangeProblem('2016-11-25', '2026-11-20', MAX_RANGE_DAYS_OF.sakuna)).toBe('');
     expect(rangeProblem('2015-01-01', '2026-11-20', MAX_RANGE_DAYS_OF.sakuna)).toBe('Choose 3,660 days (about 10 years) or fewer.');
-    expect(seriesLine([{ start: '2026-10-01', count: 2 }, { start: '2026-11-01', count: 5 }], ['report', 'reports'], 'month')).toBe('7 reports in this range; the most in one month was 5.');
+    expect(
+      seriesLine(
+        [
+          { start: '2026-10-01', count: 2 },
+          { start: '2026-11-01', count: 5 },
+        ],
+        ['report', 'reports'],
+        'month',
+      ),
+    ).toBe('7 reports in this range; the most in one month was 5.');
   });
   it('sums days into Monday weeks for the phone', () => {
-    expect(toWeeks([{ start: '2026-11-08', count: 1 }, { start: '2026-11-09', count: 2 }, { start: '2026-11-10', count: 3 }])).toEqual([{ start: '2026-11-02', count: 1 }, { start: '2026-11-09', count: 5 }]);
+    expect(
+      toWeeks([
+        { start: '2026-11-08', count: 1 },
+        { start: '2026-11-09', count: 2 },
+        { start: '2026-11-10', count: 3 },
+      ]),
+    ).toEqual([
+      { start: '2026-11-02', count: 1 },
+      { start: '2026-11-09', count: 5 },
+    ]);
   });
 });
 
@@ -79,19 +153,38 @@ describe('filters in the web address (§1.2)', () => {
   it('defaults to the section preset and the header scope, and drops unknown values', () => {
     expect(filtersFromQuery({}, opts)).toEqual({ preset: '7', from: '2026-11-04', to: '2026-11-10', barangay: '', section: '' });
     expect(filtersFromQuery({}, { ...opts, section: 'tulong', header: 'Tawad' })).toMatchObject({ preset: '30', barangay: 'Tawad' });
-    expect(filtersFromQuery({ barangay: 'Bara', type: 'meteor' }, { ...opts, sectionValues: ['sos'] })).toMatchObject({ barangay: '', section: '' });
-    expect(filtersFromQuery({ from: '2026-11-01', to: '2026-11-03', barangay: 'Tawad', type: 'sos' }, { ...opts, sectionValues: ['sos'] })).toEqual({ preset: 'custom', from: '2026-11-01', to: '2026-11-03', barangay: 'Tawad', section: 'sos' });
+    expect(filtersFromQuery({ barangay: 'Bara', type: 'meteor' }, { ...opts, sectionValues: ['sos'] })).toMatchObject({
+      barangay: '',
+      section: '',
+    });
+    expect(
+      filtersFromQuery({ from: '2026-11-01', to: '2026-11-03', barangay: 'Tawad', type: 'sos' }, { ...opts, sectionValues: ['sos'] }),
+    ).toEqual({ preset: 'custom', from: '2026-11-01', to: '2026-11-03', barangay: 'Tawad', section: 'sos' });
   });
   it('a ten-year link works on Sakuna and falls back elsewhere', () => {
-    expect(filtersFromQuery({ from: '2016-11-25', to: '2026-11-10' }, opts)).toMatchObject({ preset: 'custom', from: '2016-11-25', to: '2026-11-10' });
+    expect(filtersFromQuery({ from: '2016-11-25', to: '2026-11-10' }, opts)).toMatchObject({
+      preset: 'custom',
+      from: '2016-11-25',
+      to: '2026-11-10',
+    });
     expect(filtersFromQuery({ from: '2016-11-25', to: '2026-11-10' }, { ...opts, section: 'tulong' })).toMatchObject({ preset: '30' });
   });
   it('a person with one barangay always has it', () => {
     expect(filtersFromQuery({}, { ...opts, barangays: ['Tawad'] }).barangay).toBe('Tawad');
   });
   it('writes the section key the list pages read', () => {
-    expect(queryOf({ preset: '7', from: '2026-11-04', to: '2026-11-10', barangay: '', section: 'sos' }, 'sakuna')).toEqual({ from: '2026-11-04', to: '2026-11-10', barangay: null, type: 'sos' });
-    expect(queryOf({ preset: '7', from: '2026-11-04', to: '2026-11-10', barangay: 'Tawad', section: '' }, 'payments')).toEqual({ from: '2026-11-04', to: '2026-11-10', barangay: 'Tawad', method: null });
+    expect(queryOf({ preset: '7', from: '2026-11-04', to: '2026-11-10', barangay: '', section: 'sos' }, 'sakuna')).toEqual({
+      from: '2026-11-04',
+      to: '2026-11-10',
+      barangay: null,
+      type: 'sos',
+    });
+    expect(queryOf({ preset: '7', from: '2026-11-04', to: '2026-11-10', barangay: 'Tawad', section: '' }, 'payments')).toEqual({
+      from: '2026-11-04',
+      to: '2026-11-10',
+      barangay: 'Tawad',
+      method: null,
+    });
   });
   it('lists all 27 for LGU-wide staff and only their own for scoped staff', () => {
     expect(barangayChoices(person({}), 'sakuna')).toMatchObject({ all: 'All barangays', fixed: false });
@@ -105,8 +198,12 @@ describe('DB-02 block states and DB-03 access', () => {
     expect(stateOf(null)).toBe('loading');
     expect(stateOf(null, { error: 'boom' })).toBe('error');
     expect(stateOf({ status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null })).toBe('denied');
-    expect(stateOf({ status: 'unavailable', reasons: ['ANALYTICS_LOCAL_LIMIT'], complete: false, checked_at: T0, data: null })).toBe('unavailable');
-    expect(stateOf({ status: 'partial', reasons: ['SOME_CENTRES_UNKNOWN'], complete: false, checked_at: T0, data: { total: 3 } })).toBe('partial');
+    expect(stateOf({ status: 'unavailable', reasons: ['ANALYTICS_LOCAL_LIMIT'], complete: false, checked_at: T0, data: null })).toBe(
+      'unavailable',
+    );
+    expect(stateOf({ status: 'partial', reasons: ['SOME_CENTRES_UNKNOWN'], complete: false, checked_at: T0, data: { total: 3 } })).toBe(
+      'partial',
+    );
     expect(stateOf(ok({ total: 0 }), { isEmpty: (d) => d.total === 0 })).toBe('empty');
     expect(stateOf(ok({ total: 0, excluded_by_filter: true }))).toBe('empty');
     expect(stateOf(ok({ total: 4 }), { isEmpty: (d) => d.total === 0 })).toBe('ok');
@@ -121,8 +218,18 @@ describe('DB-02 block states and DB-03 access', () => {
   });
   it('a tile shows "Not in your access", never 0, and a partial figure as "at least"', () => {
     const v = { value: (d: { n: number }) => d.n };
-    expect(kpi('k', 'Open', { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null }, v)).toEqual({ key: 'k', label: 'Open', state: 'denied', sub: undefined });
-    expect(kpi('k', 'Open', { status: 'partial', reasons: ['X'], complete: false, checked_at: T0, data: { n: 4 } }, v)).toMatchObject({ state: 'partial', value: '4', sub: 'At least 4; some records could not be read', change: null });
+    expect(kpi('k', 'Open', { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null }, v)).toEqual({
+      key: 'k',
+      label: 'Open',
+      state: 'denied',
+      sub: undefined,
+    });
+    expect(kpi('k', 'Open', { status: 'partial', reasons: ['X'], complete: false, checked_at: T0, data: { n: 4 } }, v)).toMatchObject({
+      state: 'partial',
+      value: '4',
+      sub: 'At least 4; some records could not be read',
+      change: null,
+    });
     expect(kpi('k', 'Open', ok({ n: 0 }), v)).toMatchObject({ state: 'ok', value: '0' });
   });
   it('opens an overview for anyone with any sub of the section, including the Sakuna subs the backend adds', () => {
@@ -137,20 +244,47 @@ describe('DB-02 block states and DB-03 access', () => {
 describe('DB-44 review helpers', () => {
   it('UX-20: a row whose every block is denied folds, and a run of them is one line with the total', () => {
     expect(rowRuns([['ok', 'denied'], ['denied', 'denied'], ['denied', 'denied'], ['denied'], ['ok']])).toEqual([
-      { show: true, note: '' }, { show: false, note: '5 more figures are not in your access.' }, { show: false, note: '' }, { show: false, note: '' }, { show: true, note: '' },
+      { show: true, note: '' },
+      { show: false, note: '5 more figures are not in your access.' },
+      { show: false, note: '' },
+      { show: false, note: '' },
+      { show: true, note: '' },
     ]);
   });
   it('QA4-P02: a folded denial keeps its own reason; only plain NO_ACCESS ones are counted together', () => {
     const d = (r: string) => ({ status: 'denied' as const, reasons: [r], complete: false, checked_at: T0, data: null });
-    expect(rowRuns([['ok'], [rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))], [rowBlock('denied', 'Evacuee flows', d('NO_ACCESS')), 'denied'], ['ok']])).toEqual([
-      { show: true, note: '' }, { show: false, note: '2 more figures are not in your access. Evacuation centres: no centre is assigned to you for readiness.' }, { show: false, note: '' }, { show: true, note: '' },
+    expect(
+      rowRuns([
+        ['ok'],
+        [rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))],
+        [rowBlock('denied', 'Evacuee flows', d('NO_ACCESS')), 'denied'],
+        ['ok'],
+      ]),
+    ).toEqual([
+      { show: true, note: '' },
+      { show: false, note: '2 more figures are not in your access. Evacuation centres: no centre is assigned to you for readiness.' },
+      { show: false, note: '' },
+      { show: true, note: '' },
     ]);
-    expect(rowRuns([[rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))]])[0].note).toBe('Evacuation centres: no centre is assigned to you for readiness.');
+    expect(rowRuns([[rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))]])[0].note).toBe(
+      'Evacuation centres: no centre is assigned to you for readiness.',
+    );
   });
   it('UX-05: a denial with a reason says "Not shown" and why; plain NO_ACCESS stays "not in your access"', () => {
-    expect(deniedTile('k', 'Capacity left', { status: 'denied', reasons: ['READINESS_CENTRE_UNASSIGNED'], complete: false, checked_at: T0, data: null }))
-      .toEqual({ key: 'k', label: 'Capacity left', state: 'denied', say: 'Not shown', sub: 'No centre is assigned to you for readiness' });
-    expect(deniedTile('k', 'x', { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null })).toEqual({ key: 'k', label: 'x', state: 'denied' });
+    expect(
+      deniedTile('k', 'Capacity left', {
+        status: 'denied',
+        reasons: ['READINESS_CENTRE_UNASSIGNED'],
+        complete: false,
+        checked_at: T0,
+        data: null,
+      }),
+    ).toEqual({ key: 'k', label: 'Capacity left', state: 'denied', say: 'Not shown', sub: 'No centre is assigned to you for readiness' });
+    expect(deniedTile('k', 'x', { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null })).toEqual({
+      key: 'k',
+      label: 'x',
+      state: 'denied',
+    });
   });
   it('UX-18 and UX-32: medians under a day in hours, whole pesos on tiles, series lines from figures only', () => {
     expect(medianDays(0.2)).toBe('5 hours');
@@ -158,7 +292,16 @@ describe('DB-44 review helpers', () => {
     expect(medianDays(1.4)).toBe('1.4 days');
     expect(medianWorkingDays(0)).toBe('Same day');
     expect(pesoWhole(500_000_00)).toBe('₱500,000');
-    expect(seriesLine([{ start: '2026-11-09', count: 2 }, { start: '2026-11-10', count: 5 }], ['report', 'reports'], 'day')).toBe('7 reports in this range; the most in one day was 5, on 10 Nov 2026.');
+    expect(
+      seriesLine(
+        [
+          { start: '2026-11-09', count: 2 },
+          { start: '2026-11-10', count: 5 },
+        ],
+        ['report', 'reports'],
+        'day',
+      ),
+    ).toBe('7 reports in this range; the most in one day was 5, on 10 Nov 2026.');
     expect(seriesLine([], ['report', 'reports'], 'day')).toBe('');
   });
 });
@@ -175,11 +318,21 @@ describe('the template summary (Q-51) and the export rule (Q-56 interim)', () =>
   it('Export shows for Sakuna with Export reports and Residents with Export; Dokyu, Tulong and Payments for the Super Admin and the heads (Q-56)', () => {
     const desk = person({ sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View', 'Export reports'] } } });
     expect(canExportOverview(desk, 'sakuna')).toBe(true);
-    expect(canExportOverview(person({ sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View'] } } }), 'sakuna')).toBe(false);
-    expect(canExportOverview(person({ residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View', 'Export'] } } }), 'residents')).toBe(true);
+    expect(canExportOverview(person({ sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View'] } } }), 'sakuna')).toBe(
+      false,
+    );
+    expect(
+      canExportOverview(
+        person({ residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View', 'Export'] } } }),
+        'residents',
+      ),
+    ).toBe(true);
     const sa = person({}, 'lgu', true);
     expect(['dokyu', 'tulong', 'payments'].map((s) => canExportOverview(sa, s as 'dokyu'))).toEqual([true, true, true]);
-    const treasurer = { ...person({ payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile', 'Refund'] } } }), roleKey: 'treasurer' };
+    const treasurer = {
+      ...person({ payments: { subs: ['transactions'], items: { Transactions: ['View', 'Reconcile', 'Refund'] } } }),
+      roleKey: 'treasurer',
+    };
     expect(canExportOverview(treasurer, 'payments')).toBe(true);
     expect(canExportOverview(treasurer, 'dokyu')).toBe(false);
     const staff = { ...treasurer, roleKey: 'treasurer-staff' };

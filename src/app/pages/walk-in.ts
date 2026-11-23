@@ -102,11 +102,13 @@ import { Icon } from '../core/ui';
       <p class="card muted">That service is not here, or you cannot open it.</p>
     }
   `,
-  styles: [`
+  styles: [
+    `
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .must { color: var(--rose); }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); border: 0; margin: 0; padding: 0; } .checks.col { flex-direction: column; } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); font-size: var(--fs-md); color: var(--ink); cursor: pointer; } .facts dd { margin: 0; font-size: var(--fs-md); }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
-  `],
+  `,
+  ],
 })
 export class WalkIn {
   private readonly access = inject(AccessService);
@@ -130,10 +132,18 @@ export class WalkIn {
   protected readonly tab = computed(() => tabByKey(this.def()?.kind ?? 'dokyu'));
   protected readonly canFile = computed(() => !!this.def() && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Process'));
   /** Slots are counted for the current window only, so a new round does not open already full. */
-  protected readonly closed = computed(() => { const d = this.def(); return d ? closedReason(d, todayIso(), this.requests.countFor(d.key, undefined, d.window.mode === 'dates' ? d.window.from : '')) : ''; });
+  protected readonly closed = computed(() => {
+    const d = this.def();
+    return d ? closedReason(d, todayIso(), this.requests.countFor(d.key, undefined, d.window.mode === 'dates' ? d.window.from : '')) : '';
+  });
 
   /** Verified residents the person may see. */
-  protected readonly residents = computed(() => this.people.forResidents().filter((r) => r.status === 'Verified').map((r) => ({ name: r.name, barangay: r.barangay, age: r.age })));
+  protected readonly residents = computed(() =>
+    this.people
+      .forResidents()
+      .filter((r) => r.status === 'Verified')
+      .map((r) => ({ name: r.name, barangay: r.barangay, age: r.age })),
+  );
   private readonly chosen = computed(() => this.residents().find((r) => r.name === this.resident()));
   protected readonly blocked = computed(() => {
     const d = this.def();
@@ -141,18 +151,29 @@ export class WalkIn {
     if (!d || !r) return '';
     // Once a year counts from 1 January; once only counts every request ever filed.
     const since = d.eligibility.oncePer === 'year' ? todayIso().slice(0, 4) + '-01-01' : '';
-    return ineligibleReason(d, { barangay: r.barangay, age: r.age, verified: true, already: this.requests.countFor(d.key, r.name, since) > 0 });
+    return ineligibleReason(d, {
+      barangay: r.barangay,
+      age: r.age,
+      verified: true,
+      already: this.requests.countFor(d.key, r.name, since) > 0,
+    });
   });
 
   protected readonly names = computed(() => {
     const d = this.def();
-    return d ? ['Resident', ...d.formSpec.steps.map((s) => s.label), 'Requirements', ...(d.payment.required ? ['Payment'] : []), 'Review'] : [];
+    return d
+      ? ['Resident', ...d.formSpec.steps.map((s) => s.label), 'Requirements', ...(d.payment.required ? ['Payment'] : []), 'Review']
+      : [];
   });
   protected readonly formStep = computed(() => this.def()?.formSpec.steps[this.step() - 1] ?? null);
   protected readonly isReq = computed(() => this.names()[this.step()] === 'Requirements');
   protected readonly isPay = computed(() => this.names()[this.step()] === 'Payment');
   protected readonly receivedCount = computed(() => (this.def()?.requirements ?? []).filter((_, i) => this.received()[i]).length);
-  protected readonly answerList = computed<[string, string][]>(() => (this.def()?.formSpec.steps ?? []).flatMap((s) => this.visible(s.fields).map((f): [string, string] => [f.label, f.type === 'derivedAge' ? this.age(f) : (this.answers()[f.key] ?? '')])));
+  protected readonly answerList = computed<[string, string][]>(() =>
+    (this.def()?.formSpec.steps ?? []).flatMap((s) =>
+      this.visible(s.fields).map((f): [string, string] => [f.label, f.type === 'derivedAge' ? this.age(f) : (this.answers()[f.key] ?? '')]),
+    ),
+  );
 
   protected visible(fields: FormField[]) {
     const all = (this.def()?.formSpec.steps ?? []).flatMap((s) => s.fields);
@@ -170,7 +191,11 @@ export class WalkIn {
     this.set(key, (cur.includes(option) ? cur.filter((o) => o !== option) : [...cur, option]).join(', '));
   }
   protected receive(i: number) {
-    this.received.update((r) => { const next = [...r]; next[i] = !next[i]; return next; });
+    this.received.update((r) => {
+      const next = [...r];
+      next[i] = !next[i];
+      return next;
+    });
   }
   /** Age worked out from the date question it points to. */
   protected age(f: FormField) {
@@ -209,12 +234,22 @@ export class WalkIn {
     const d = this.def()!;
     const r = this.chosen()!;
     const actor = this.access.actor();
-    let rec = this.requests.create({
-      tab: d.kind, item: d.name, resident: r.name, barangay: r.barangay, serviceKey: d.key, version: d.version, answers: this.answerList(),
-      requirements: d.requirements.map((label, i) => ({ label, received: !!this.received()[i], flag: '' })),
-      payment: { required: d.payment.required, fee: d.fee, method: '', reference: '' },
-    }, actor);
-    if (this.payNow() && d.fee !== 'Assessed by the office' && d.payment.methods.includes(this.payNow())) rec = this.requests.recordPayment(rec, this.payNow(), actor);
+    let rec = this.requests.create(
+      {
+        tab: d.kind,
+        item: d.name,
+        resident: r.name,
+        barangay: r.barangay,
+        serviceKey: d.key,
+        version: d.version,
+        answers: this.answerList(),
+        requirements: d.requirements.map((label, i) => ({ label, received: !!this.received()[i], flag: '' })),
+        payment: { required: d.payment.required, fee: d.fee, method: '', reference: '' },
+      },
+      actor,
+    );
+    if (this.payNow() && d.fee !== 'Assessed by the office' && d.payment.methods.includes(this.payNow()))
+      rec = this.requests.recordPayment(rec, this.payNow(), actor);
     void this.router.navigate(['/requests', rec.tab, rec.id]);
   }
 }

@@ -1,14 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CheckoutWorkbench, ExitStorage, parseCheckoutMarker } from './checkout-workbench';
-import {
-  CheckoutFixture,
-  CheckoutKind,
-  ExitCommand,
-  EXIT_ACTOR,
-  EXIT_AGGREGATE,
-  EXIT_ROOMS,
-  ExitScenario,
-} from './checkout-fixture';
+import { CheckoutFixture, CheckoutKind, ExitCommand, EXIT_ACTOR, EXIT_AGGREGATE, EXIT_ROOMS, ExitScenario } from './checkout-fixture';
 class Memory implements ExitStorage {
   data = new Map<string, string>();
   fault = '';
@@ -65,43 +57,32 @@ function command(f: CheckoutFixture, kind: CheckoutKind): ExitCommand {
   };
 }
 describe('S06-C local selected-room checkout and recovery', () => {
-  for (const designation of [
-    'exit_policy_revoked',
-    'exit_policy_missing',
-    'exit_policy_expired',
-  ] as ExitScenario[])
-    it(
-      'model rejects exact delayed checkout after policy ' +
-        designation +
-        ' then restore, without a receipt or occupancy effect',
-      () => {
-        const { m } = observed(),
-          f = m.fixture;
-        const issued = m.original()!;
-        const late = command(f, 'checkout');
-        const before = f.view();
-        f.configure(designation);
-        expect(f.policyRevision).toBe(2);
-        f.configure('ready');
-        expect(f.policyRevision).toBe(3);
-        expect(f.draft?.observation).toBeNull();
-        expect(f.observationCurrent()).toBe(false);
-        expect(() => f.apply(late)).toThrow('CHECKOUT_EXIT_POLICY_CHANGED');
-        const after = f.view();
-        expect(after.members).toEqual(before.members);
-        expect(after.aggregateVersion).toBe(before.aggregateVersion);
-        expect(after.counterVersion).toBe(before.counterVersion);
-        expect(after.journal).toEqual(before.journal);
-        expect(after.people).toBe(2);
-        expect(after.families).toBe(1);
-        expect(f.lookup({ uuid: late.uuid, kind: late.kind }, f.api, EXIT_ACTOR)).toBeNull();
-        expect(f.lookup({ uuid: issued.uuid, kind: issued.kind }, f.api, EXIT_ACTOR)).toEqual(
-          issued,
-        );
-        expect(issued.original.draft?.observation).not.toBeNull();
-        expect(issued.original.policyRevision).toBe(1);
-      },
-    );
+  for (const designation of ['exit_policy_revoked', 'exit_policy_missing', 'exit_policy_expired'] as ExitScenario[])
+    it('model rejects exact delayed checkout after policy ' + designation + ' then restore, without a receipt or occupancy effect', () => {
+      const { m } = observed(),
+        f = m.fixture;
+      const issued = m.original()!;
+      const late = command(f, 'checkout');
+      const before = f.view();
+      f.configure(designation);
+      expect(f.policyRevision).toBe(2);
+      f.configure('ready');
+      expect(f.policyRevision).toBe(3);
+      expect(f.draft?.observation).toBeNull();
+      expect(f.observationCurrent()).toBe(false);
+      expect(() => f.apply(late)).toThrow('CHECKOUT_EXIT_POLICY_CHANGED');
+      const after = f.view();
+      expect(after.members).toEqual(before.members);
+      expect(after.aggregateVersion).toBe(before.aggregateVersion);
+      expect(after.counterVersion).toBe(before.counterVersion);
+      expect(after.journal).toEqual(before.journal);
+      expect(after.people).toBe(2);
+      expect(after.families).toBe(1);
+      expect(f.lookup({ uuid: late.uuid, kind: late.kind }, f.api, EXIT_ACTOR)).toBeNull();
+      expect(f.lookup({ uuid: issued.uuid, kind: issued.kind }, f.api, EXIT_ACTOR)).toEqual(issued);
+      expect(issued.original.draft?.observation).not.toBeNull();
+      expect(issued.original.policyRevision).toBe(1);
+    });
   it('workbench delayed revoke/restore stays unknown until fenced; explicit edit and new observation are required', () => {
     const { m, storage } = observed();
     const issued = m.original()!;
@@ -140,28 +121,17 @@ describe('S06-C local selected-room checkout and recovery', () => {
     expect(issued.original.draft?.consumed).toBe(false);
     expect(issued.original.policyRevision).toBe(1);
   });
-  for (const warning of [
-    'admission_expired',
-    'admission_revoked',
-    'capacity_zero',
-    'room_archived',
-    'support_unknown',
-  ] as ExitScenario[])
-    it(
-      'admission-only warning ' +
-        warning +
-        ' preserves exit policy trust and does not block an exact held checkout',
-      () => {
-        const { m } = observed(),
-          f = m.fixture;
-        const late = command(f, 'checkout');
-        f.configure(warning);
-        expect(f.policyRevision).toBe(1);
-        expect(f.observationCurrent()).toBe(true);
-        f.apply(late);
-        expect(f.view().people).toBe(1);
-      },
-    );
+  for (const warning of ['admission_expired', 'admission_revoked', 'capacity_zero', 'room_archived', 'support_unknown'] as ExitScenario[])
+    it('admission-only warning ' + warning + ' preserves exit policy trust and does not block an exact held checkout', () => {
+      const { m } = observed(),
+        f = m.fixture;
+      const late = command(f, 'checkout');
+      f.configure(warning);
+      expect(f.policyRevision).toBe(1);
+      expect(f.observationCurrent()).toBe(true);
+      f.apply(late);
+      expect(f.view().people).toBe(1);
+    });
   it('independent exit-policy period expires normally while original recovery remains authorized', () => {
     const { m } = ready();
     m.delivery = 'lose_after_commit';
@@ -322,19 +292,10 @@ describe('S06-C local selected-room checkout and recovery', () => {
     expect(m.fixture.view()).toEqual(after);
     expect(() => m.fixture.apply({ ...c, expectedCounter: 99 })).toThrow('UUID_DIGEST_CONFLICT');
   });
-  for (const kind of [
-    'checkout_draft_create',
-    'checkout_draft_edit',
-    'checkout_observe',
-    'checkout',
-  ] as const)
+  for (const kind of ['checkout_draft_create', 'checkout_draft_edit', 'checkout_observe', 'checkout'] as const)
     it('lost result recovers exact original for ' + kind, () => {
       const { m, storage } =
-        kind === 'checkout_draft_create'
-          ? ready()
-          : kind === 'checkout_draft_edit' || kind === 'checkout_observe'
-            ? saved()
-            : observed();
+        kind === 'checkout_draft_create' ? ready() : kind === 'checkout_draft_edit' || kind === 'checkout_observe' ? saved() : observed();
       if (kind === 'checkout_observe') m.observed = true;
       m.delivery = 'lose_after_commit';
       m.execute(kind);
@@ -438,9 +399,7 @@ describe('S06-C local selected-room checkout and recovery', () => {
     m.execute('checkout_draft_create');
     const raw = [...storage.data.values()][0];
     const p = JSON.parse(raw);
-    expect(() =>
-      parseCheckoutMarker(JSON.stringify({ ...p, destination: 'PRIVATE' }), EXIT_ACTOR),
-    ).toThrow();
+    expect(() => parseCheckoutMarker(JSON.stringify({ ...p, destination: 'PRIVATE' }), EXIT_ACTOR)).toThrow();
     expect(() => parseCheckoutMarker(raw, crypto.randomUUID())).toThrow();
   });
   it('changed bytes before cleanup are preserved and fault lock even after receipt lookup', () => {

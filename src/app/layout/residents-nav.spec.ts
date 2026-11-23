@@ -15,23 +15,44 @@ import { fakeResidents } from '../../testing/fake-residents';
  * nav.ts stay the permission units, every page keeps its address, and a tab shows only when its sub opens.
  */
 const RESIDENT_SUBS = TABS.find((t) => t.key === 'residents')!.subs;
-const person = (subs: string[]): Person => ({ id: 'x', name: 'Synthetic', role: 'r', superAdmin: false, scope: 'lgu', tabs: { residents: { subs, items: {} } } });
+const person = (subs: string[]): Person => ({
+  id: 'x',
+  name: 'Synthetic',
+  role: 'r',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { residents: { subs, items: {} } },
+});
 const entries = (p: Person, mode: 'api' | 'local' = 'local') => residentEntries(p, mode, RESIDENT_SUBS).map((e) => e.label + ' ' + e.path);
 
 describe('the Residents sidebar groups', () => {
   it('keeps the seven permission sub functions, and places each in exactly one group', () => {
-    expect(RESIDENT_SUBS.map((s) => s.slug)).toEqual(['resident-registry', 'verification-queue', 'duplicate-accounts', 'households', 'barangay-updates', 'rejected-and-appeals', 'household-vulnerability']);
+    expect(RESIDENT_SUBS.map((s) => s.slug)).toEqual([
+      'resident-registry',
+      'verification-queue',
+      'duplicate-accounts',
+      'households',
+      'barangay-updates',
+      'rejected-and-appeals',
+      'household-vulnerability',
+    ]);
     const placed = RESIDENT_GROUPS.flatMap((g) => g.tabs.flatMap((t) => t.subs));
     expect([...placed].sort()).toEqual(RESIDENT_SUBS.map((s) => s.slug).sort());
   });
 
   it('gives a person one entry per group they can open, opening the first tab they can', () => {
     expect(entries(PEOPLE.find((p) => p.id === 'sa')!)).toEqual([
-      'Resident registry /residents/resident-registry', 'Verification /residents/verification-queue', 'Households /residents/households', 'Barangay updates /residents/barangay-updates',
+      'Resident registry /residents/resident-registry',
+      'Verification /residents/verification-queue',
+      'Households /residents/households',
+      'Barangay updates /residents/barangay-updates',
     ]);
     // Without the queue, Verification opens on the first tab the person has.
     expect(entries(person(['duplicate-accounts']))).toEqual(['Verification /residents/duplicate-accounts']);
-    expect(entries(person(['rejected-and-appeals', 'duplicate-accounts', 'household-vulnerability']))).toEqual(['Verification /residents/rejected-and-appeals', 'Households /residents/household-vulnerability']);
+    expect(entries(person(['rejected-and-appeals', 'duplicate-accounts', 'household-vulnerability']))).toEqual([
+      'Verification /residents/rejected-and-appeals',
+      'Households /residents/household-vulnerability',
+    ]);
     expect(entries(person([]))).toEqual([]);
   });
 
@@ -77,7 +98,9 @@ describe('the Residents pages in the shell', () => {
     if (mode === 'api') {
       api = fakeBackend();
       fakeResidents(api);
-      TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+      TestBed.configureTestingModule({
+        providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+      });
       await TestBed.inject(AccessService).signInWithPassword(as + '@milagros-admin.test', 'demo');
     } else {
       TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
@@ -86,9 +109,16 @@ describe('the Residents pages in the shell', () => {
     const h = await RouterTestingHarness.create();
     const body = document.body;
     const router = TestBed.inject(Router);
-    const go = async (url: string) => { await h.navigateByUrl(url); h.detectChanges(); };
-    const side = () => Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim() + (a.classList.contains('active') ? '*' : ''));
-    const tabs = () => Array.from(body.querySelectorAll('main nav.grouptabs a')).map((a) => a.textContent!.trim() + (a.getAttribute('aria-current') === 'page' ? '*' : ''));
+    const go = async (url: string) => {
+      await h.navigateByUrl(url);
+      h.detectChanges();
+    };
+    const side = () =>
+      Array.from(body.querySelectorAll('nav.side ul a')).map((a) => a.textContent!.trim() + (a.classList.contains('active') ? '*' : ''));
+    const tabs = () =>
+      Array.from(body.querySelectorAll('main nav.grouptabs a')).map(
+        (a) => a.textContent!.trim() + (a.getAttribute('aria-current') === 'page' ? '*' : ''),
+      );
     const tabLinks = () => Array.from(body.querySelectorAll('main nav.grouptabs a')).map((a) => a.getAttribute('href'));
     return { go, side, tabs, tabLinks, router, body };
   }

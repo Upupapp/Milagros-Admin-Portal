@@ -26,10 +26,7 @@ export class ConnectedPlanning implements OnDestroy {
   readonly api = inject(EvacuationPlanningApi);
   readonly config = inject(CentreConfigurationApi);
   readonly access = inject(AccessService);
-  readonly view = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'capacity')),
-    { initialValue: 'capacity' },
-  );
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'capacity')), { initialValue: 'capacity' });
   readonly context = signal<PlanningContext | null>(null);
   readonly offices = signal<{ id: string; name: string }[]>([]);
   readonly sources = signal<PlanningSummary[]>([]);
@@ -54,11 +51,7 @@ export class ConnectedPlanning implements OnDestroy {
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
   constructor() {
     effect(() => {
-      const key = JSON.stringify([
-        this.access.signedIn(),
-        this.access.current(),
-        this.access.viewingAs(),
-      ]);
+      const key = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs()]);
       if (key !== this.accessKey) {
         this.accessKey = key;
         this.clear();
@@ -67,9 +60,7 @@ export class ConnectedPlanning implements OnDestroy {
         this.sources.set([]);
         this.office = '';
         this.sourceId = '';
-        this.notice.set(
-          'Access context changed. Private data cleared; read current access explicitly.',
-        );
+        this.notice.set('Access context changed. Private data cleared; read current access explicitly.');
       }
     });
   }
@@ -95,9 +86,7 @@ export class ConnectedPlanning implements OnDestroy {
   invalidate() {
     this.cancel();
     this.stale.set(true);
-    this.notice.set(
-      'Inputs changed; original comparison is historical only. Explicitly compare again, even after reverting values.',
-    );
+    this.notice.set('Inputs changed; original comparison is historical only. Explicitly compare again, even after reverting values.');
   }
   private async run(work: (signal: AbortSignal, epoch: number) => Promise<void>) {
     if (!this.online()) return;
@@ -140,9 +129,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.context.set(c);
       this.offices.set(o.items);
       this.officeCursor = o.next_cursor;
-      this.notice.set(
-        'Your current access is loaded. Choose an office you are assigned to; a role name alone gives no access.',
-      );
+      this.notice.set('Your current access is loaded. Choose an office you are assigned to; a role name alone gives no access.');
     });
   }
   async moreOffices() {
@@ -172,9 +159,7 @@ export class ConnectedPlanning implements OnDestroy {
       }
       this.sources.update((v) => (more ? [...v, ...(p.items ?? [])] : (p.items ?? [])));
       this.sourceCursor = p.next_cursor;
-      this.notice.set(
-        'Sample sources for your area only. No real site check or qualification is available.',
-      );
+      this.notice.set('Sample sources for your area only. No real site check or qualification is available.');
     });
   }
   async readSource() {
@@ -183,9 +168,7 @@ export class ConnectedPlanning implements OnDestroy {
     if (!id) return;
     await this.run(async (s, n) => {
       const d = await this.api.detail(id, s);
-      const views = await Promise.all(
-        d.identity.canonical_centres.map((c) => this.config.get(c.configuration_id, s)),
-      );
+      const views = await Promise.all(d.identity.canonical_centres.map((c) => this.config.get(c.configuration_id, s)));
       if (n !== this.epoch) return;
       for (const c of d.identity.canonical_centres) {
         const v = views.find((v) => v.id === c.configuration_id);
@@ -201,9 +184,7 @@ export class ConnectedPlanning implements OnDestroy {
       }
       this.detail.set(d);
       this.configurations.set(views);
-      this.notice.set(
-        'Fresh authorized source and separate reported/proposed configuration read. No comparison or movement recorded.',
-      );
+      this.notice.set('Fresh authorized source and separate reported/proposed configuration read. No comparison or movement recorded.');
       const deadlines = [
         d.source.capacity.expires,
         d.source.baseline_provenance.expires,
@@ -244,9 +225,7 @@ export class ConnectedPlanning implements OnDestroy {
   placement(key: string): Placement | null {
     if (!key) return null;
     for (const c of this.detail()?.source.centres ?? [])
-      for (const r of c.rooms)
-        if (key === c.centre_id + '/' + r.room_id)
-          return { centre_id: c.centre_id, room_id: r.room_id };
+      for (const r of c.rooms) if (key === c.centre_id + '/' + r.room_id) return { centre_id: c.centre_id, room_id: r.room_id };
     return null;
   }
   mapMember(id: string, side: 'source' | 'destination', key: string) {
@@ -285,11 +264,7 @@ export class ConnectedPlanning implements OnDestroy {
       this.result.set(structuredClone(result));
       this.history.update((v) => [structuredClone(result), ...v].slice(0, 10));
       this.stale.set(false);
-      this.notice.set(
-        'Saved-record comparison as of ' +
-          result.server_time +
-          '. Nothing is held, moved, saved or recorded.',
-      );
+      this.notice.set('Saved-record comparison as of ' + result.server_time + '. Nothing is held, moved, saved or recorded.');
     });
   }
   json(v: unknown) {
@@ -316,9 +291,7 @@ export class ConnectedPlanning implements OnDestroy {
     this.offices.set([]);
     this.office = '';
     this.sourceId = '';
-    this.notice.set(
-      'Window context left. Private source, selection and results cleared; fresh read required.',
-    );
+    this.notice.set('Window context left. Private source, selection and results cleared; fresh read required.');
   }
   ngOnDestroy() {
     this.clear();

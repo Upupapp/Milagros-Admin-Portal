@@ -144,25 +144,40 @@ export class ChatInbox {
   /** The type filter's chips: the types this person can open. */
   protected readonly kinds = computed(() => chatTypesFor(this.access.current(), this.live));
   /** The chosen type, while the person can open it and there is a choice to make. */
-  protected readonly kind = computed(() => (this.kinds().length > 1 && this.kinds().some((k) => k.key === this.kindChoice()) ? this.kindChoice() : ''));
+  protected readonly kind = computed(() =>
+    this.kinds().length > 1 && this.kinds().some((k) => k.key === this.kindChoice()) ? this.kindChoice() : '',
+  );
   /** The offices the rows name, for the office filter (shown with two or more). */
   protected readonly offices = computed(() => [...new Set((this.rows() ?? []).map((r) => r.office_name).filter(Boolean))].sort());
   /** The chosen office, while the rows still name it. */
   protected readonly office = computed(() => (this.offices().includes(this.officeChoice()) ? this.officeChoice() : ''));
   /** Rows of the chosen type and office (either may be all). */
-  private readonly matching = computed(() => (this.rows() ?? []).filter((r) => (!this.kind() || r.kind === this.kind()) && (!this.office() || r.office_name === this.office())));
-  protected readonly visible = computed(() => (this.filter() === 'unread' ? this.matching().filter((r) => r.unread_count > 0) : this.matching()));
+  private readonly matching = computed(() =>
+    (this.rows() ?? []).filter((r) => (!this.kind() || r.kind === this.kind()) && (!this.office() || r.office_name === this.office())),
+  );
+  protected readonly visible = computed(() =>
+    this.filter() === 'unread' ? this.matching().filter((r) => r.unread_count > 0) : this.matching(),
+  );
   protected readonly unreadTotal = computed(() => this.matching().reduce((n, r) => n + (r.unread_count || 0), 0));
   protected readonly narrowed = computed(() => !!this.kind() || !!this.office());
   protected readonly shown = computed(() => pageOf(this.visible(), this.page()));
   /** "No unread incident report chats for Municipal Disaster Risk Reduction Management Office." */
   protected readonly emptyText = computed(() => {
     const noun = CHAT_TYPES.find((t) => t.key === this.kind())?.noun;
-    return 'No ' + (this.filter() === 'unread' ? 'unread ' : '') + (noun ? noun + ' ' : '') + 'chats' + (this.office() ? ' for ' + this.office() : '') + '.';
+    return (
+      'No ' +
+      (this.filter() === 'unread' ? 'unread ' : '') +
+      (noun ? noun + ' ' : '') +
+      'chats' +
+      (this.office() ? ' for ' + this.office() : '') +
+      '.'
+    );
   });
   private readonly injector = inject(Injector);
   /** Chat settings is linked only for someone with an office to set up (the sample build knows exactly; the server lists them on the page). */
-  protected readonly canSettings = computed(() => (this.live ? canManageChats(this.access.current(), true) : this.injector.get(ChatSample).offices(this.access.current()).length > 0));
+  protected readonly canSettings = computed(() =>
+    this.live ? canManageChats(this.access.current(), true) : this.injector.get(ChatSample).offices(this.access.current()).length > 0,
+  );
   private generation = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -204,7 +219,9 @@ export class ChatInbox {
 
   /** Unread messages in the rows of a type and an office (either may be all), for the counts on the filters. */
   protected unreadOf(kind: string, office: string): number {
-    return (this.rows() ?? []).filter((r) => (!kind || r.kind === kind) && (!office || r.office_name === office)).reduce((n, r) => n + (r.unread_count || 0), 0);
+    return (this.rows() ?? [])
+      .filter((r) => (!kind || r.kind === kind) && (!office || r.office_name === office))
+      .reduce((n, r) => n + (r.unread_count || 0), 0);
   }
 
   async load(quiet = false) {

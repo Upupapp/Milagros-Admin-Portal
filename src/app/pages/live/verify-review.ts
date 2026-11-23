@@ -183,7 +183,8 @@ export class LiveVerifyReview {
         if (fid && !this.urls()[fid]) void this.sign(fid);
       }
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no verification with this link.' : describeError(e));
+      if (e instanceof ApiError && (e.status === 404 || e.status === 403))
+        this.missing.set(e.status === 404 ? 'There is no verification with this link.' : describeError(e));
       else this.error.set(describeError(e));
     }
   }
@@ -230,11 +231,17 @@ export class LiveVerifyReview {
     return this.decide({ decision: 'approve', checks: this.checks() }, 'Approved. ' + this.v()!.resident.name + ' is now verified.');
   }
   protected reject() {
-    return this.decide({ decision: 'reject', reason: this.reason().trim(), fixes: this.fixes().trim(), checks: this.checks() }, 'Rejected. The resident reads your reason and can submit again.');
+    return this.decide(
+      { decision: 'reject', reason: this.reason().trim(), fixes: this.fixes().trim(), checks: this.checks() },
+      'Rejected. The resident reads your reason and can submit again.',
+    );
   }
 
   protected requestInfo() {
-    return this.decide({ decision: 'request_info', reason: this.infoReason().trim(), message: this.infoMessage().trim(), checks: this.checks() }, 'Asked the resident for more information. They get a notice in the app.');
+    return this.decide(
+      { decision: 'request_info', reason: this.infoReason().trim(), message: this.infoMessage().trim(), checks: this.checks() },
+      'Asked the resident for more information. They get a notice in the app.',
+    );
   }
 
   private async decide(body: Parameters<ResidentsApi['decide']>[1], msg: string) {

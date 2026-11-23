@@ -71,7 +71,16 @@ export interface RequestDetail extends RequestRow {
   answers: { step: string; key: string; label: string; value: unknown }[];
   requirements: Requirement[];
   /** BE-11 adds `refund_due`: the request closed undelivered after it was paid, and the money is owed back. */
-  payment: { required: boolean; fee: string; needs_fee: boolean; paid: boolean; method: string | null; reference: string | null; refund_due?: boolean; refund_payment_ids?: string[] };
+  payment: {
+    required: boolean;
+    fee: string;
+    needs_fee: boolean;
+    paid: boolean;
+    method: string | null;
+    reference: string | null;
+    refund_due?: boolean;
+    refund_payment_ids?: string[];
+  };
   history: HistoryEntry[];
   steps: Step[];
   missing_actions: string[];
@@ -88,9 +97,26 @@ export interface RequestDetail extends RequestRow {
     rejected_by_user_id: string | null;
   } | null;
   /** The claim code is never shown to staff: the resident presents it at pickup. */
-  release: { expires_at: string | null; marked_at: string; released_at: string | null; released_by: string | null; released_to: string | null; pickup: string; method: 'claim_code' | 'id_checked' | null; id_check?: { id_type: string; last4: string; label: string } | null } | null;
+  release: {
+    expires_at: string | null;
+    marked_at: string;
+    released_at: string | null;
+    released_by: string | null;
+    released_to: string | null;
+    pickup: string;
+    method: 'claim_code' | 'id_checked' | null;
+    id_check?: { id_type: string; last4: string; label: string } | null;
+  } | null;
   rejection: { reason: string | null; guidance: string | null; rejected_at: string | null } | null;
-  request?: { purpose?: string; office?: string; expectedDays?: string; fee?: string; appeal_until?: string | null; claim_code_expires_at?: string | null; [k: string]: unknown };
+  request?: {
+    purpose?: string;
+    office?: string;
+    expectedDays?: string;
+    fee?: string;
+    appeal_until?: string | null;
+    claim_code_expires_at?: string | null;
+    [k: string]: unknown;
+  };
 }
 
 /** The transition body. Only the fields the chosen step needs are sent. */
@@ -250,9 +276,22 @@ export interface WalkIn {
 
 /** The IDs an officer may record at release or payout when there is no claim code (backend 1.1.3 `id_type`). */
 export const RELEASE_ID_TYPES: { key: string; label: string }[] = [
-  ['philsys', 'PhilSys National ID'], ['drivers_license', "Driver's License"], ['passport', 'Passport'], ['umid', 'UMID'], ['sss', 'SSS ID'], ['gsis', 'GSIS ID'],
-  ['prc', 'PRC ID'], ['postal', 'Postal ID'], ['voters', "Voter's ID"], ['philhealth', 'PhilHealth ID'], ['tin', 'TIN ID'], ['pagibig', 'Pag-IBIG ID'],
-  ['senior', 'Senior Citizen ID'], ['pwd', 'PWD ID'], ['nbi', 'NBI Clearance'], ['resident_id', 'Milagros Resident ID'],
+  ['philsys', 'PhilSys National ID'],
+  ['drivers_license', "Driver's License"],
+  ['passport', 'Passport'],
+  ['umid', 'UMID'],
+  ['sss', 'SSS ID'],
+  ['gsis', 'GSIS ID'],
+  ['prc', 'PRC ID'],
+  ['postal', 'Postal ID'],
+  ['voters', "Voter's ID"],
+  ['philhealth', 'PhilHealth ID'],
+  ['tin', 'TIN ID'],
+  ['pagibig', 'Pag-IBIG ID'],
+  ['senior', 'Senior Citizen ID'],
+  ['pwd', 'PWD ID'],
+  ['nbi', 'NBI Clearance'],
+  ['resident_id', 'Milagros Resident ID'],
 ].map(([key, label]) => ({ key, label }));
 
 /** Someone else changed the record since it was read (the request endpoints say STALE, the store VERSION_CONFLICT). */
@@ -263,14 +302,15 @@ export function isConflict(e: unknown): boolean {
 /** The portal's words for the request-workflow error codes; anything else falls back to the shared copy. */
 export const REQUEST_COPY: Record<string, string> = {
   STALE: 'Someone else changed this request while you had it open. It has been reloaded; check it and try again.',
-  VERSION_CONFLICT: 'Someone else changed this request while you had it open. It has been reloaded with their changes; check it and try again.',
+  VERSION_CONFLICT:
+    'Someone else changed this request while you had it open. It has been reloaded with their changes; check it and try again.',
   ILLEGAL_TRANSITION: 'That step is no longer possible for this request. It has been reloaded.',
   STEP_BLOCKED: 'That step is blocked for now.',
   WRONG_LEVEL: 'This request is handled at another level (barangay or LGU office).',
   ALREADY_CLAIMED: 'Someone else is already working on this request.',
   CLAIM_CODE_MISMATCH: 'That claim code is not right. Ask the resident to show the code in their app.',
   FULL_ID_NOT_ALLOWED: 'Do not enter the full ID number. Choose the ID type and type only its last 4 digits.',
-  CLAIM_CODE_REQUIRED: 'Enter the claim code from the resident\'s app, or record the ID check.',
+  CLAIM_CODE_REQUIRED: "Enter the claim code from the resident's app, or record the ID check.",
   CLAIM_CODE_EXPIRED: 'That claim code has expired. Issue a new one; it goes to the resident.',
   RESIDENT_NOT_VERIFIED: 'Only verified residents can have walk-in requests.',
   DOKYU_SERVICE_NOT_OFFERED: 'This service is switched off, so it cannot be requested. Requests already filed are still being handled.',
@@ -293,7 +333,7 @@ export class ServicesApi {
     return this.api.get<RequestDetail>('/staff/requests/' + this.id(id));
   }
   transition(id: string, t: Transition, dispatchGuard?: () => boolean) {
-    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/transition', t, {retryUnauthorized:false,dispatchGuard});
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/transition', t, { retryUnauthorized: false, dispatchGuard });
   }
   claim(id: string, force = false) {
     return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/claim', force ? { force: true } : {});
@@ -341,7 +381,11 @@ export class ServicesApi {
   }
   /** `expectedVersion` is the service `version` read (409 VERSION_CONFLICT when someone else saved first). */
   saveDraft(key: string, definition: ServiceDefinition, optional: string[], expectedVersion?: number) {
-    return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', { definition, optional_requirements: optional, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) });
+    return this.api.put<ServiceDetail>('/staff/services/' + this.id(key) + '/draft', {
+      definition,
+      optional_requirements: optional,
+      ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
+    });
   }
   /** A draft copy of a service (POST /staff/services/:key/copy); Dokyu: Super Admin only (DOKYU-TWO-SERVICES). */
   copy(key: string) {
@@ -349,7 +393,11 @@ export class ServicesApi {
   }
   /** publish, pause, resume, archive, restore (the version goes in the query). */
   move(key: string, move: 'publish' | 'pause' | 'resume' | 'archive' | 'restore', expectedVersion?: number) {
-    return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/' + move, {}, expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : undefined);
+    return this.api.post<ServiceDetail>(
+      '/staff/services/' + this.id(key) + '/' + move,
+      {},
+      expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : undefined,
+    );
   }
 
   /** Payments; v1.1.2 adds `barangay`, `limit`/`cursor` with `total` and `next_cursor`. */
@@ -360,7 +408,10 @@ export class ServicesApi {
     return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', {});
   }
   refund(id: string, reason: string, amountCentavos?: number) {
-    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/refund', amountCentavos ? { reason, amount_centavos: amountCentavos } : { reason });
+    return this.api.post<Payment>(
+      '/staff/payments/' + this.id(id) + '/refund',
+      amountCentavos ? { reason, amount_centavos: amountCentavos } : { reason },
+    );
   }
 
   programs() {

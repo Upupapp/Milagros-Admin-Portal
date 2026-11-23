@@ -87,7 +87,10 @@ interface Card {
     </div>
     <p class="bnote">The hatched part of each bar is places held for families on their way.</p>
   `,
-  styles: BOARD_STYLES + SAKUNA_BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    SAKUNA_BOARD_STYLES +
+    `
     .meter { flex: 0 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--on-brand-soft); border: 1px solid var(--on-brand-line); color: var(--white); }
     .mtop { display: flex; align-items: baseline; gap: var(--s-2); font-size: var(--fs-xs); }
     .mtop span:first-child { flex: 1; opacity: .85; }
@@ -129,36 +132,78 @@ export class SakunaCentresBoard {
   private epoch = 0;
   private abort: AbortController | null = null;
 
-  protected readonly chips = computed(() => groupChips('evacuation-centres', this.access.current(), { '/sakuna/evacuation-centres': this.loading() ? null : this.cards().length }));
-  protected readonly canCheckIn = computed(() => canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') && can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'));
-  private readonly canCount = computed(() => canOpenSub(this.access.current(), 'sakuna', 'centre-readiness') && can(this.access.current(), 'sakuna', 'Centre readiness', 'View'));
+  protected readonly chips = computed(() =>
+    groupChips('evacuation-centres', this.access.current(), { '/sakuna/evacuation-centres': this.loading() ? null : this.cards().length }),
+  );
+  protected readonly canCheckIn = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
+      can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'),
+  );
+  private readonly canCount = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'centre-readiness') && can(this.access.current(), 'sakuna', 'Centre readiness', 'View'),
+  );
 
   protected readonly shown = computed(() => {
     const s = this.status();
     const list = this.cards().filter((c) => !s || c.status === s);
-    return [...list].sort(this.sort() === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => this.ratio(b) - this.ratio(a) || a.name.localeCompare(b.name));
+    return [...list].sort(
+      this.sort() === 'name'
+        ? (a, b) => a.name.localeCompare(b.name)
+        : (a, b) => this.ratio(b) - this.ratio(a) || a.name.localeCompare(b.name),
+    );
   });
   /** The banner meter: only centres with both a capacity and a readiness count are added up. */
   protected readonly totals = computed(() => {
     const known = this.cards().filter((c) => c.counts && c.capacity);
-    const present = known.reduce((n, c) => n + c.counts!.present, 0), reserved = known.reduce((n, c) => n + c.counts!.reserved, 0);
-    const families = known.reduce((n, c) => n + c.counts!.present_families, 0), capacity = known.reduce((n, c) => n + (c.capacity ?? 0), 0);
-    const why = this.loading() ? 'Loading…' : !this.canCount() ? 'People inside are counted under Centre readiness, which your access does not include.' : 'No centre has a readiness count yet.';
-    return { known: known.length > 0, present, reserved, families, capacity, usedPct: capacity ? Math.min(100, (present / capacity) * 100) : 0, heldPct: capacity ? Math.min(100 - Math.min(100, (present / capacity) * 100), (reserved / capacity) * 100) : 0, why };
+    const present = known.reduce((n, c) => n + c.counts!.present, 0),
+      reserved = known.reduce((n, c) => n + c.counts!.reserved, 0);
+    const families = known.reduce((n, c) => n + c.counts!.present_families, 0),
+      capacity = known.reduce((n, c) => n + (c.capacity ?? 0), 0);
+    const why = this.loading()
+      ? 'Loading…'
+      : !this.canCount()
+        ? 'People inside are counted under Centre readiness, which your access does not include.'
+        : 'No centre has a readiness count yet.';
+    return {
+      known: known.length > 0,
+      present,
+      reserved,
+      families,
+      capacity,
+      usedPct: capacity ? Math.min(100, (present / capacity) * 100) : 0,
+      heldPct: capacity ? Math.min(100 - Math.min(100, (present / capacity) * 100), (reserved / capacity) * 100) : 0,
+      why,
+    };
   });
   protected readonly desc = computed(() => {
-    const all = this.cards(), open = all.filter((c) => c.status === 'Open').length, t = this.totals();
+    const all = this.cards(),
+      open = all.filter((c) => c.status === 'Open').length,
+      t = this.totals();
     if (!all.length) return 'The evacuation centres on record, how full each one is and which services it reports.';
     const lead = (open === 1 ? '1 centre is' : open + ' centres are') + ' reported open';
-    return t.known ? lead + ' with ' + this.fmt(t.present) + ' people inside and ' + this.fmt(Math.max(0, t.capacity - t.present - t.reserved)) + ' places left in the centres with a count.' : lead + ' out of ' + all.length + ' on record.';
+    return t.known
+      ? lead +
+          ' with ' +
+          this.fmt(t.present) +
+          ' people inside and ' +
+          this.fmt(Math.max(0, t.capacity - t.present - t.reserved)) +
+          ' places left in the centres with a count.'
+      : lead + ' out of ' + all.length + ' on record.';
   });
 
   constructor() {
     effect(() => {
-      this.access.current(); this.access.signedIn(); this.access.scopeFilter();
+      this.access.current();
+      this.access.signedIn();
+      this.access.scopeFilter();
       untracked(() => void this.load());
     });
-    inject(DestroyRef).onDestroy(() => { this.epoch++; this.abort?.abort(); });
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.abort?.abort();
+    });
   }
 
   async load() {
@@ -169,7 +214,10 @@ export class SakunaCentresBoard {
     this.error.set('');
     this.countsNote.set('');
     try {
-      const [rows, refs] = await Promise.all([this.allProfiles(abort.signal), this.profiles.barangays(abort.signal).catch(() => ({ items: [] as { id: string; name: string }[] }))]);
+      const [rows, refs] = await Promise.all([
+        this.allProfiles(abort.signal),
+        this.profiles.barangays(abort.signal).catch(() => ({ items: [] as { id: string; name: string }[] })),
+      ]);
       if (epoch !== this.epoch) return;
       const names = new Map(refs.items.map((b) => [b.id, b.name]));
       const scope = this.access.scopeFilter();
@@ -185,7 +233,10 @@ export class SakunaCentresBoard {
       this.cards.set([]);
       this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include the centre profiles.' : describeError(e));
     } finally {
-      if (epoch === this.epoch) { this.loading.set(false); this.counting.set(false); }
+      if (epoch === this.epoch) {
+        this.loading.set(false);
+        this.counting.set(false);
+      }
     }
   }
 
@@ -212,36 +263,74 @@ export class SakunaCentresBoard {
         if (!p.next_cursor) break;
         cursor = p.next_cursor;
       }
-      const want = this.cards().filter((c) => ids.has(c.id)).slice(0, MAX_COUNTS);
-      const got = await Promise.all(want.map(async (c) => {
-        try { return [c.id, (await this.readiness.get(c.id, signal)).basis?.counts ?? null] as const; } catch { return [c.id, null] as const; }
-      }));
+      const want = this.cards()
+        .filter((c) => ids.has(c.id))
+        .slice(0, MAX_COUNTS);
+      const got = await Promise.all(
+        want.map(async (c) => {
+          try {
+            return [c.id, (await this.readiness.get(c.id, signal)).basis?.counts ?? null] as const;
+          } catch {
+            return [c.id, null] as const;
+          }
+        }),
+      );
       if (epoch !== this.epoch) return;
       const by = new Map(got);
       this.cards.update((all) => all.map((c) => (by.get(c.id) ? { ...c, counts: by.get(c.id)! } : c)));
       const missing = this.cards().length - got.filter(([, n]) => !!n).length;
-      if (missing > 0 && got.some(([, n]) => !!n)) this.countsNote.set(missing === 1 ? '1 centre has no readiness count, so it is left out of the places used.' : missing + ' centres have no readiness count, so they are left out of the places used.');
+      if (missing > 0 && got.some(([, n]) => !!n))
+        this.countsNote.set(
+          missing === 1
+            ? '1 centre has no readiness count, so it is left out of the places used.'
+            : missing + ' centres have no readiness count, so they are left out of the places used.',
+        );
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted) this.countsNote.set('The people inside could not be read. ' + describeError(e));
     }
   }
 
   private card(r: ManagedCentre, names: Map<string, string>): Card {
-    const p = r.state.profile, svc = normalizedReportedServices(p.reported_services);
-    return { id: r.id, name: p.name, barangay: names.get(p.barangay_id) ?? '', status: p.reported_status, capacity: p.reported_capacity && p.reported_capacity > 0 ? p.reported_capacity : null, counts: null,
-      contact: [p.manager, p.contact].map((x) => (x ?? '').trim()).filter(Boolean).join(' · '),
-      services: Object.values(svc).filter((v) => v === 'available').length, sample: r.state.sample_origin };
+    const p = r.state.profile,
+      svc = normalizedReportedServices(p.reported_services);
+    return {
+      id: r.id,
+      name: p.name,
+      barangay: names.get(p.barangay_id) ?? '',
+      status: p.reported_status,
+      capacity: p.reported_capacity && p.reported_capacity > 0 ? p.reported_capacity : null,
+      counts: null,
+      contact: [p.manager, p.contact]
+        .map((x) => (x ?? '').trim())
+        .filter(Boolean)
+        .join(' · '),
+      services: Object.values(svc).filter((v) => v === 'available').length,
+      sample: r.state.sample_origin,
+    };
   }
 
   /** FE-27: the centres shown (this status filter and order) as an A4 list. */
   protected print() {
     const s = this.status();
     printSheet({
-      title: 'Evacuation centres', by: this.access.current().role, empty: s ? 'No centre has this status.' : 'No centre profiles yet.',
+      title: 'Evacuation centres',
+      by: this.access.current().role,
+      empty: s ? 'No centre has this status.' : 'No centre profiles yet.',
       lines: [(s ? 'Status: ' + s + ' · ' : '') + this.shown().length + (this.shown().length === 1 ? ' centre' : ' centres')],
       heads: ['Centre', 'Barangay', 'Status', 'Capacity', 'Present now', 'Contact'],
-      rows: this.shown().map((c) => [c.name + (c.sample ? ' (sample record)' : ''), c.barangay || 'Not recorded', c.status, c.capacity ? this.fmt(c.capacity) : 'Unknown',
-        c.counts ? this.fmt(c.counts.present) + ' people, ' + this.fmt(c.counts.present_families) + (c.counts.present_families === 1 ? ' family' : ' families') : 'Not counted', c.contact || 'Not recorded']),
+      rows: this.shown().map((c) => [
+        c.name + (c.sample ? ' (sample record)' : ''),
+        c.barangay || 'Not recorded',
+        c.status,
+        c.capacity ? this.fmt(c.capacity) : 'Unknown',
+        c.counts
+          ? this.fmt(c.counts.present) +
+            ' people, ' +
+            this.fmt(c.counts.present_families) +
+            (c.counts.present_families === 1 ? ' family' : ' families')
+          : 'Not counted',
+        c.contact || 'Not recorded',
+      ]),
     });
   }
 

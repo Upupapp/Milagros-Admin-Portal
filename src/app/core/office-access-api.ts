@@ -50,12 +50,66 @@ export interface DomainSpec {
 }
 
 export const DOMAINS: readonly DomainSpec[] = [
-  { key: 'command', item: 'Command & response', slug: 'command-and-response', queue: 'incident queue', queuePath: '/sakuna/command-and-response/queue', listPath: '/staff/command-office-access', extra: 'events', superAdminOnly: false },
-  { key: 'alert', item: 'Advisories & alerts', slug: 'advisories-and-alerts', queue: 'advisory registry', queuePath: '/sakuna/advisories-and-alerts', listPath: '/staff/alert-office-access', extra: null, superAdminOnly: false },
-  { key: 'damage', item: 'Damage & needs', slug: 'damage-and-needs', queue: 'assessment registry', queuePath: '/sakuna/damage-and-needs', listPath: '/staff/damage-office-access', extra: null, superAdminOnly: false },
-  { key: 'report', item: 'Reports & executive', slug: 'reports-and-executive', queue: 'report library', queuePath: '/sakuna/reports-and-executive', listPath: '/staff/report-office-access', extra: null, superAdminOnly: false },
-  { key: 'evacuation', item: 'Evacuee monitoring', slug: 'evacuee-monitoring', queue: 'evacuee registry and receiving inbox', queuePath: '/sakuna/evacuee-monitoring', listPath: '/staff/evacuation-office-access', extra: 'centres', superAdminOnly: true },
-  { key: 'relief', item: 'Relief & logistics', slug: 'relief-and-logistics', queue: 'stock and relief work', queuePath: '/sakuna/relief-and-logistics', listPath: '/staff/relief-access', extra: 'warehouses', superAdminOnly: true },
+  {
+    key: 'command',
+    item: 'Command & response',
+    slug: 'command-and-response',
+    queue: 'incident queue',
+    queuePath: '/sakuna/command-and-response/queue',
+    listPath: '/staff/command-office-access',
+    extra: 'events',
+    superAdminOnly: false,
+  },
+  {
+    key: 'alert',
+    item: 'Advisories & alerts',
+    slug: 'advisories-and-alerts',
+    queue: 'advisory registry',
+    queuePath: '/sakuna/advisories-and-alerts',
+    listPath: '/staff/alert-office-access',
+    extra: null,
+    superAdminOnly: false,
+  },
+  {
+    key: 'damage',
+    item: 'Damage & needs',
+    slug: 'damage-and-needs',
+    queue: 'assessment registry',
+    queuePath: '/sakuna/damage-and-needs',
+    listPath: '/staff/damage-office-access',
+    extra: null,
+    superAdminOnly: false,
+  },
+  {
+    key: 'report',
+    item: 'Reports & executive',
+    slug: 'reports-and-executive',
+    queue: 'report library',
+    queuePath: '/sakuna/reports-and-executive',
+    listPath: '/staff/report-office-access',
+    extra: null,
+    superAdminOnly: false,
+  },
+  {
+    key: 'evacuation',
+    item: 'Evacuee monitoring',
+    slug: 'evacuee-monitoring',
+    queue: 'evacuee registry and receiving inbox',
+    queuePath: '/sakuna/evacuee-monitoring',
+    listPath: '/staff/evacuation-office-access',
+    extra: 'centres',
+    superAdminOnly: true,
+  },
+  {
+    key: 'relief',
+    item: 'Relief & logistics',
+    slug: 'relief-and-logistics',
+    queue: 'stock and relief work',
+    queuePath: '/sakuna/relief-and-logistics',
+    listPath: '/staff/relief-access',
+    extra: 'warehouses',
+    superAdminOnly: true,
+  },
 ];
 export const domainSpec = (key: string): DomainSpec | undefined => DOMAINS.find((d) => d.key === key);
 
@@ -70,21 +124,43 @@ export interface Holding {
   /** When the row last changed (ISO), or null when there is no row. */
   at: string | null;
 }
-export const noHolding = (person_id: string, domain: DomainSpec): Holding => ({ person_id, office_ids: [], extra: domain.extra === 'events' ? null : [], version: 0, at: null });
+export const noHolding = (person_id: string, domain: DomainSpec): Holding => ({
+  person_id,
+  office_ids: [],
+  extra: domain.extra === 'events' ? null : [],
+  version: 0,
+  at: null,
+});
 
 /** One row of a function's GET list, as the backend sends it. */
 export interface AccessItem {
-  person_id: string; office_ids: string[]; version: number; updated_at: string;
-  event_ids?: string[] | null; receiving_centre_ids?: string[]; warehouse_ids?: string[];
+  person_id: string;
+  office_ids: string[];
+  version: number;
+  updated_at: string;
+  event_ids?: string[] | null;
+  receiving_centre_ids?: string[];
+  warehouse_ids?: string[];
 }
-export interface AccessList { items: AccessItem[]; offices: Ref[]; next_cursor: string | null }
+export interface AccessList {
+  items: AccessItem[];
+  offices: Ref[];
+  next_cursor: string | null;
+}
 
 /** The current holding from one row of the function's list. */
 export function holdingFromItem(item: AccessItem, domain: DomainSpec): Holding {
   const sorted = (v: string[] | undefined) => [...(v ?? [])].sort();
-  const extra = domain.extra === 'events' ? (item.event_ids == null ? null : sorted(item.event_ids))
-    : domain.extra === 'centres' ? sorted(item.receiving_centre_ids)
-    : domain.extra === 'warehouses' ? sorted(item.warehouse_ids) : [];
+  const extra =
+    domain.extra === 'events'
+      ? item.event_ids == null
+        ? null
+        : sorted(item.event_ids)
+      : domain.extra === 'centres'
+        ? sorted(item.receiving_centre_ids)
+        : domain.extra === 'warehouses'
+          ? sorted(item.warehouse_ids)
+          : [];
   return { person_id: item.person_id, office_ids: sorted(item.office_ids), extra, version: item.version, at: item.updated_at };
 }
 
@@ -102,8 +178,15 @@ export function hasFunction(p: Pick<Person, 'superAdmin' | 'tabs'>, domain: Doma
   return !!t && t.subs.includes(domain.slug) && (t.items[domain.item]?.includes('View') ?? false);
 }
 
-export interface AssignmentDraft { office_ids: string[]; extra: string[] | null }
-export interface AssignmentChange { kind: 'office' | TargetKind | 'all-events'; id: string; give: boolean }
+export interface AssignmentDraft {
+  office_ids: string[];
+  extra: string[] | null;
+}
+export interface AssignmentChange {
+  kind: 'office' | TargetKind | 'all-events';
+  id: string;
+  give: boolean;
+}
 
 /** What a save would give and take away, compared with the current holding. */
 export function assignmentChanges(before: AssignmentDraft, after: AssignmentDraft, extra: TargetKind | null): AssignmentChange[] {
@@ -121,9 +204,16 @@ export function assignmentChanges(before: AssignmentDraft, after: AssignmentDraf
   return out;
 }
 
-export interface Ref { id: string; name: string; office_id?: string }
+export interface Ref {
+  id: string;
+  name: string;
+  office_id?: string;
+}
 export interface OfficeRefs {
-  offices: Ref[]; events: Ref[]; centres: Ref[]; warehouses: Ref[];
+  offices: Ref[];
+  events: Ref[];
+  centres: Ref[];
+  warehouses: Ref[];
   /** Lists the account cannot read (shown by reference only). */
   missing: string[];
   /** Lists longer than this screen reads (only the first REF_LIMIT are offered). */
@@ -131,8 +221,14 @@ export interface OfficeRefs {
 }
 
 export interface StaffRow {
-  id: string; person_id: string; name: string; email: string | null; role: string; super_admin: boolean;
-  disabled_at: string | null; person?: Pick<Person, 'superAdmin' | 'tabs'>;
+  id: string;
+  person_id: string;
+  name: string;
+  email: string | null;
+  role: string;
+  super_admin: boolean;
+  disabled_at: string | null;
+  person?: Pick<Person, 'superAdmin' | 'tabs'>;
 }
 export interface ReliefTarget {
   contract: 'S07-RELIEF-ACCESS-1';
@@ -142,7 +238,10 @@ export interface ReliefTarget {
 }
 
 /** The signed-in person's own assignment in one function: null = unrestricted (Super Admin). */
-export interface OwnScope { offices: number | null; extra: number | null }
+export interface OwnScope {
+  offices: number | null;
+  extra: number | null;
+}
 
 const MAX_PAGES = 20;
 /** Events and receiving centres are read 50 at a time, up to this many. */
@@ -157,7 +256,10 @@ export class OfficeAccessApi {
     const out: StaffRow[] = [];
     let cursor: string | undefined;
     for (let i = 0; i < MAX_PAGES; i++) {
-      const page = await this.client.get<{ items: StaffRow[]; next_cursor: string | null }>('/staff/users', { query: { include: 'access', limit: 50, cursor }, signal });
+      const page = await this.client.get<{ items: StaffRow[]; next_cursor: string | null }>('/staff/users', {
+        query: { include: 'access', limit: 50, cursor },
+        signal,
+      });
       out.push(...page.items);
       if (!page.next_cursor) return out;
       cursor = page.next_cursor;
@@ -197,12 +299,36 @@ export class OfficeAccessApi {
     };
     let r: { version: number };
     switch (domain.key) {
-      case 'command': r = await this.client.put(by('/staff/command-office-access/'), { expected_version: version, office_ids: offices, event_ids: extra }); break;
-      case 'alert': r = await this.client.put(by('/staff/alert-office-access/'), { expected_version: version, office_ids: offices }); break;
-      case 'damage': r = await this.client.put(by('/staff/damage-office-access/'), { expected_version: version, office_ids: offices }); break;
-      case 'report': r = await this.client.put(by('/staff/report-office-access/'), { expected_version: version, office_ids: offices }); break;
-      case 'evacuation': r = await this.client.put(byProfile('/staff/evacuation-office-access/'), { expected_version: version, office_ids: offices, receiving_centre_ids: extra ?? [] }); break;
-      case 'relief': r = await this.client.put(byProfile('/staff/relief-access/'), { expected_version: version, office_ids: offices, warehouse_ids: extra ?? [] }); break;
+      case 'command':
+        r = await this.client.put(by('/staff/command-office-access/'), {
+          expected_version: version,
+          office_ids: offices,
+          event_ids: extra,
+        });
+        break;
+      case 'alert':
+        r = await this.client.put(by('/staff/alert-office-access/'), { expected_version: version, office_ids: offices });
+        break;
+      case 'damage':
+        r = await this.client.put(by('/staff/damage-office-access/'), { expected_version: version, office_ids: offices });
+        break;
+      case 'report':
+        r = await this.client.put(by('/staff/report-office-access/'), { expected_version: version, office_ids: offices });
+        break;
+      case 'evacuation':
+        r = await this.client.put(byProfile('/staff/evacuation-office-access/'), {
+          expected_version: version,
+          office_ids: offices,
+          receiving_centre_ids: extra ?? [],
+        });
+        break;
+      case 'relief':
+        r = await this.client.put(byProfile('/staff/relief-access/'), {
+          expected_version: version,
+          office_ids: offices,
+          warehouse_ids: extra ?? [],
+        });
+        break;
     }
     return r.version;
   }
@@ -212,9 +338,16 @@ export class OfficeAccessApi {
    * the Super Admin everything; a list the account cannot read is named in `missing`, never filled with samples.
    */
   async references(signal?: AbortSignal): Promise<OfficeRefs> {
-    const missing: string[] = [], partial: string[] = [];
+    const missing: string[] = [],
+      partial: string[] = [];
     const attempt = async <T>(what: string, run: () => Promise<T>, fallback: T): Promise<T> => {
-      try { return await run(); } catch (e) { if (e instanceof ApiError && [401].includes(e.status)) throw e; missing.push(what); return fallback; }
+      try {
+        return await run();
+      } catch (e) {
+        if (e instanceof ApiError && [401].includes(e.status)) throw e;
+        missing.push(what);
+        return fallback;
+      }
     };
     const listed = async <T>(what: string, path: string) => {
       const r = await this.all<T>(path, signal);
@@ -223,21 +356,68 @@ export class OfficeAccessApi {
     };
     const offices = await attempt('offices', () => this.offices(signal), [] as Ref[]);
     const events = await attempt('events', () => listed<{ id: string; name: string }>('events', '/staff/command-events'), [] as Ref[]);
-    const centres = await attempt('receiving centres', async () => (await listed<{ id: string; state?: { profile?: { name?: string } } }>('receiving centres', '/staff/centre-profiles')).map((c) => ({ id: c.id, name: c.state?.profile?.name ?? c.id })), [] as Ref[]);
-    const warehouses = await attempt('warehouses', async () => (await this.client.get<{ inventory: { warehouses: { id: string; name: string; office_id: string }[] } }>('/staff/relief-context', { signal })).inventory.warehouses.map((w) => ({ id: w.id, name: w.name, office_id: w.office_id })), [] as Ref[]);
-    return { offices: sortRefs(offices), events: sortRefs(events), centres: sortRefs(centres), warehouses: sortRefs(warehouses), missing, partial };
+    const centres = await attempt(
+      'receiving centres',
+      async () =>
+        (await listed<{ id: string; state?: { profile?: { name?: string } } }>('receiving centres', '/staff/centre-profiles')).map((c) => ({
+          id: c.id,
+          name: c.state?.profile?.name ?? c.id,
+        })),
+      [] as Ref[],
+    );
+    const warehouses = await attempt(
+      'warehouses',
+      async () =>
+        (
+          await this.client.get<{ inventory: { warehouses: { id: string; name: string; office_id: string }[] } }>('/staff/relief-context', {
+            signal,
+          })
+        ).inventory.warehouses.map((w) => ({ id: w.id, name: w.name, office_id: w.office_id })),
+      [] as Ref[],
+    );
+    return {
+      offices: sortRefs(offices),
+      events: sortRefs(events),
+      centres: sortRefs(centres),
+      warehouses: sortRefs(warehouses),
+      missing,
+      partial,
+    };
   }
 
   /** The signed-in person's own assignment in one function, from that function's context route. */
   async ownScope(domain: DomainSpec, signal?: AbortSignal): Promise<OwnScope> {
     const n = (v: unknown) => (Array.isArray(v) ? v.length : null);
     switch (domain.key) {
-      case 'command': { const c = await this.client.get<{ offices: Ref[]; event_ids: string[] | null }>('/staff/command-context', { signal }); return { offices: c.offices.length, extra: n(c.event_ids) }; }
-      case 'alert': return { offices: (await this.client.get<{ offices: Ref[] }>('/staff/alert-context', { signal })).offices.length, extra: null };
-      case 'damage': return { offices: (await this.client.get<{ office_ids: string[] }>('/staff/damage-context', { signal })).office_ids.length, extra: null };
-      case 'report': return { offices: (await this.client.get<{ offices: Ref[] }>('/staff/disaster-report-context', { signal })).offices.length, extra: null };
-      case 'evacuation': { const c = await this.client.get<{ office_ids: string[] | null; receiving_centre_ids: string[] | null }>('/staff/evacuation-context', { signal }); return { offices: n(c.office_ids), extra: n(c.receiving_centre_ids) }; }
-      case 'relief': { const c = await this.client.get<{ office_ids: string[] | null; warehouse_ids: string[] | null }>('/staff/relief-context', { signal }); return { offices: n(c.office_ids), extra: n(c.warehouse_ids) }; }
+      case 'command': {
+        const c = await this.client.get<{ offices: Ref[]; event_ids: string[] | null }>('/staff/command-context', { signal });
+        return { offices: c.offices.length, extra: n(c.event_ids) };
+      }
+      case 'alert':
+        return { offices: (await this.client.get<{ offices: Ref[] }>('/staff/alert-context', { signal })).offices.length, extra: null };
+      case 'damage':
+        return {
+          offices: (await this.client.get<{ office_ids: string[] }>('/staff/damage-context', { signal })).office_ids.length,
+          extra: null,
+        };
+      case 'report':
+        return {
+          offices: (await this.client.get<{ offices: Ref[] }>('/staff/disaster-report-context', { signal })).offices.length,
+          extra: null,
+        };
+      case 'evacuation': {
+        const c = await this.client.get<{ office_ids: string[] | null; receiving_centre_ids: string[] | null }>(
+          '/staff/evacuation-context',
+          { signal },
+        );
+        return { offices: n(c.office_ids), extra: n(c.receiving_centre_ids) };
+      }
+      case 'relief': {
+        const c = await this.client.get<{ office_ids: string[] | null; warehouse_ids: string[] | null }>('/staff/relief-context', {
+          signal,
+        });
+        return { offices: n(c.office_ids), extra: n(c.warehouse_ids) };
+      }
     }
   }
 
@@ -247,7 +427,9 @@ export class OfficeAccessApi {
    */
   private async offices(signal?: AbortSignal): Promise<Ref[]> {
     const reads: (() => Promise<Ref[]>)[] = [
-      ...DOMAINS.filter((d) => !d.superAdminOnly).map((d) => async () => (await this.client.get<AccessList>(d.listPath, { query: { limit: 1 }, signal })).offices),
+      ...DOMAINS.filter((d) => !d.superAdminOnly).map(
+        (d) => async () => (await this.client.get<AccessList>(d.listPath, { query: { limit: 1 }, signal })).offices,
+      ),
       async () => (await this.client.get<{ offices: Ref[] }>('/staff/command-context', { signal })).offices,
       async () => (await this.client.get<{ offices: Ref[] }>('/staff/alert-context', { signal })).offices,
       async () => (await this.client.get<{ offices: Ref[] }>('/staff/disaster-report-context', { signal })).offices,
@@ -255,7 +437,12 @@ export class OfficeAccessApi {
     ];
     let last: unknown;
     for (const read of reads) {
-      try { return (await read()).map((o) => ({ id: o.id, name: o.name })); } catch (e) { if (e instanceof ApiError && e.status === 401) throw e; last = e; }
+      try {
+        return (await read()).map((o) => ({ id: o.id, name: o.name }));
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) throw e;
+        last = e;
+      }
     }
     throw last;
   }

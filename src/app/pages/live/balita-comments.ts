@@ -118,7 +118,13 @@ export class BalitaComments {
   private seq = 0;
 
   constructor() {
-    effect(() => { this.access.current(); untracked(() => { void this.load(); void this.readPosts(); }); });
+    effect(() => {
+      this.access.current();
+      untracked(() => {
+        void this.load();
+        void this.readPosts();
+      });
+    });
   }
 
   private query(cursor?: string | null) {
@@ -130,7 +136,10 @@ export class BalitaComments {
     this.state.set('loading');
     this.moreError.set('');
     try {
-      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>('/staff/comments', this.query());
+      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>(
+        '/staff/comments',
+        this.query(),
+      );
       if (n !== this.seq) return;
       this.items.set(r.items);
       this.next.set(r.next_cursor ?? null);
@@ -139,35 +148,67 @@ export class BalitaComments {
     } catch (e) {
       if (n !== this.seq) return;
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) this.state.set('denied');
-      else { this.error.set(describeError(e)); this.state.set('error'); }
+      else {
+        this.error.set(describeError(e));
+        this.state.set('error');
+      }
     }
   }
   protected async more() {
     const n = this.seq;
-    this.moreBusy.set(true); this.moreError.set('');
+    this.moreBusy.set(true);
+    this.moreError.set('');
     try {
-      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>('/staff/comments', this.query(this.next()));
+      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>(
+        '/staff/comments',
+        this.query(this.next()),
+      );
       if (n !== this.seq) return;
       const seen = new Set(this.items().map((x) => x.id));
       this.items.update((v) => [...v, ...r.items.filter((x) => !seen.has(x.id))]);
       this.next.set(r.next_cursor ?? null);
       this.total.set(r.total ?? this.total());
-    } catch (e) { this.moreError.set(describeError(e)); } finally { this.moreBusy.set(false); }
+    } catch (e) {
+      this.moreError.set(describeError(e));
+    } finally {
+      this.moreBusy.set(false);
+    }
   }
   /** The post select lists every post by title (the comments are paged, so they cannot list their posts). */
   private async readPosts() {
     try {
       const r = await this.api.list('/staff/posts', { sort: 'created' });
-      this.posts.set(r.items.map((p) => ({ id: p.id, title: String(p['title'] ?? '') || 'Untitled' })).sort((a, b) => a.title.localeCompare(b.title)));
-    } catch { this.posts.set([]); }
+      this.posts.set(
+        r.items.map((p) => ({ id: p.id, title: String(p['title'] ?? '') || 'Untitled' })).sort((a, b) => a.title.localeCompare(b.title)),
+      );
+    } catch {
+      this.posts.set([]);
+    }
   }
-  protected pickStatus(s: 'Visible' | 'Hidden' | 'All') { this.status.set(s); void this.load(); }
-  protected pickPost(id: string) { this.post.set(id); void this.load(); }
-  protected ageOf(c: StaffComment) { return age(c.created_at); }
+  protected pickStatus(s: 'Visible' | 'Hidden' | 'All') {
+    this.status.set(s);
+    void this.load();
+  }
+  protected pickPost(id: string) {
+    this.post.set(id);
+    void this.load();
+  }
+  protected ageOf(c: StaffComment) {
+    return age(c.created_at);
+  }
 
-  protected ask(c: StaffComment) { this.reason.set(''); this.problem.set(''); this.hiding.set(c); }
-  protected async hide(c: StaffComment) { await this.moderate(c, { action: 'hide', reason: this.reason().trim() }); this.hiding.set(null); }
-  protected restore(c: StaffComment) { return this.moderate(c, { action: 'restore' }); }
+  protected ask(c: StaffComment) {
+    this.reason.set('');
+    this.problem.set('');
+    this.hiding.set(c);
+  }
+  protected async hide(c: StaffComment) {
+    await this.moderate(c, { action: 'hide', reason: this.reason().trim() });
+    this.hiding.set(null);
+  }
+  protected restore(c: StaffComment) {
+    return this.moderate(c, { action: 'restore' });
+  }
   private async moderate(c: StaffComment, body: { action: 'hide' | 'restore'; reason?: string }) {
     this.busy.set(true);
     this.problem.set('');
@@ -177,6 +218,8 @@ export class BalitaComments {
       this.items.update((all) => all.map((x) => (x.id === c.id ? { ...x, ...saved } : x)));
     } catch (e) {
       this.problem.set('That did not save: ' + describeError(e));
-    } finally { this.busy.set(false); }
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

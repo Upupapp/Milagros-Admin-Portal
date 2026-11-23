@@ -4,27 +4,51 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
-import { CIVIL_STATUS, CLASSES, CLASS_FLAGS, HOUSEHOLD_OPTIONS, HouseholdDetail, HouseholdMember, MemberWrite, REGISTRY_NUMBERS, RELATIONSHIPS, ResidentDetail, ResidentsApi, SEX, ageFrom, manilaDate, registryNo } from '../../core/residents-api';
+import {
+  CIVIL_STATUS,
+  CLASSES,
+  CLASS_FLAGS,
+  HOUSEHOLD_OPTIONS,
+  HouseholdDetail,
+  HouseholdMember,
+  MemberWrite,
+  REGISTRY_NUMBERS,
+  RELATIONSHIPS,
+  ResidentDetail,
+  ResidentsApi,
+  SEX,
+  ageFrom,
+  manilaDate,
+  registryNo,
+} from '../../core/residents-api';
 import { ConfirmDialog } from './live-bits';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 
 const INFO: [string, string][] = [
-  ['housing_ownership', 'Housing'], ['housing_type', 'House type'], ['number_of_rooms', 'Rooms'], ['water_source', 'Water'],
-  ['toilet_facility', 'Toilet'], ['electricity_source', 'Electricity'], ['has_internet_access', 'Internet'], ['monthly_income', 'Monthly income'],
+  ['housing_ownership', 'Housing'],
+  ['housing_type', 'House type'],
+  ['number_of_rooms', 'Rooms'],
+  ['water_source', 'Water'],
+  ['toilet_facility', 'Toilet'],
+  ['electricity_source', 'Electricity'],
+  ['has_internet_access', 'Internet'],
+  ['monthly_income', 'Monthly income'],
 ];
 
 /** One household from the server (API mode). Read-only: residents keep their household details in the app. */
 @Component({
   selector: 'app-live-household-page',
   imports: [RouterLink, NotHere, Icon, ConfirmDialog],
-  styles: [`
+  styles: [
+    `
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
     .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .upd { margin-left: var(--s-1); font-size: var(--fs-xs); vertical-align: middle; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
-  `],
+  `,
+  ],
   template: `
     @if (missing()) {
       <app-not-here what="household" [why]="missing()" to="/residents/households" label="Back to households" />
@@ -177,7 +201,13 @@ export class LiveHouseholdPage {
   protected readonly home = signal<Record<string, string>>({ family_name: '' });
   protected readonly mf = signal<MemberForm>(blankMember());
   protected readonly options = HOUSEHOLD_OPTIONS as unknown as Record<string, readonly string[]>;
-  protected readonly optionFields: [string, string][] = [['housing_ownership', 'Housing'], ['housing_type', 'House type'], ['water_source', 'Water'], ['toilet_facility', 'Toilet'], ['electricity_source', 'Electricity']];
+  protected readonly optionFields: [string, string][] = [
+    ['housing_ownership', 'Housing'],
+    ['housing_type', 'House type'],
+    ['water_source', 'Water'],
+    ['toilet_facility', 'Toilet'],
+    ['electricity_source', 'Electricity'],
+  ];
   protected readonly relationships = RELATIONSHIPS;
   protected readonly sexes = SEX;
   protected readonly civil = CIVIL_STATUS;
@@ -192,9 +222,16 @@ export class LiveHouseholdPage {
     const i = d.info;
     const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
     this.home.set({
-      family_name: d.families[0]?.family_name ?? '', sitio_purok: d.purok ?? '', complete_address: d.address ?? '',
-      housing_ownership: str(i['housing_ownership']), housing_type: str(i['housing_type']), water_source: str(i['water_source']), toilet_facility: str(i['toilet_facility']),
-      electricity_source: str(i['electricity_source']), number_of_rooms: str(i['number_of_rooms']), monthly_income: str(i['monthly_income']),
+      family_name: d.families[0]?.family_name ?? '',
+      sitio_purok: d.purok ?? '',
+      complete_address: d.address ?? '',
+      housing_ownership: str(i['housing_ownership']),
+      housing_type: str(i['housing_type']),
+      water_source: str(i['water_source']),
+      toilet_facility: str(i['toilet_facility']),
+      electricity_source: str(i['electricity_source']),
+      number_of_rooms: str(i['number_of_rooms']),
+      monthly_income: str(i['monthly_income']),
       has_internet_access: i['has_internet_access'] === true ? 'yes' : i['has_internet_access'] === false ? 'no' : '',
     });
     this.start('home');
@@ -208,12 +245,18 @@ export class LiveHouseholdPage {
     const h = this.home();
     const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
     const household: Record<string, string | number | boolean | null> = {
-      sitio_purok: orNull(h['sitio_purok']), complete_address: orNull(h['complete_address']), monthly_income: orNull(h['monthly_income']),
+      sitio_purok: orNull(h['sitio_purok']),
+      complete_address: orNull(h['complete_address']),
+      monthly_income: orNull(h['monthly_income']),
       number_of_rooms: h['number_of_rooms'] === '' ? null : Number(h['number_of_rooms']),
       has_internet_access: h['has_internet_access'] === '' ? null : h['has_internet_access'] === 'yes',
     };
     for (const [k] of this.optionFields) household[k] = orNull(h[k]);
-    void this.write(() => this.api.editHousehold(d.id, { family_name: h['family_name'].trim(), household, expected_version: d.version }), 'Household saved.', 'household');
+    void this.write(
+      () => this.api.editHousehold(d.id, { family_name: h['family_name'].trim(), household, expected_version: d.version }),
+      'Household saved.',
+      'household',
+    );
   }
 
   protected addMember() {
@@ -223,7 +266,19 @@ export class LiveHouseholdPage {
   }
   protected editMember(m: HouseholdMember) {
     this.member.set(m);
-    this.mf.set({ ...blankMember(), classes: [...(m.classes ?? [])], rsbsa_no: m.rsbsa_no ?? '', fishr_no: m.fishr_no ?? '', full_name: m.full_name, relationship_to_head: m.relationship_to_head, sex: m.sex ?? '', birthdate: m.birthdate ?? '', civil_status: m.civil_status ?? '', occupation: m.occupation ?? '', channel: m.registration_channel ?? '' });
+    this.mf.set({
+      ...blankMember(),
+      classes: [...(m.classes ?? [])],
+      rsbsa_no: m.rsbsa_no ?? '',
+      fishr_no: m.fishr_no ?? '',
+      full_name: m.full_name,
+      relationship_to_head: m.relationship_to_head,
+      sex: m.sex ?? '',
+      birthdate: m.birthdate ?? '',
+      civil_status: m.civil_status ?? '',
+      occupation: m.occupation ?? '',
+      channel: m.registration_channel ?? '',
+    });
     this.start('member');
   }
   protected setM<K extends keyof MemberForm>(k: K, v: MemberForm[K]) {
@@ -261,7 +316,10 @@ export class LiveHouseholdPage {
     if (this.editing() === 'add') {
       const body: MemberWrite = { relationship_to_head: f.relationship_to_head, expected_version: d.version };
       if (f.link.trim()) body.linked_account_id = f.link.trim();
-      else { body.full_name = f.full_name.trim(); if (f.channel) body.registration_channel = f.channel; }
+      else {
+        body.full_name = f.full_name.trim();
+        if (f.channel) body.registration_channel = f.channel;
+      }
       if (f.sex) body.sex = f.sex;
       if (f.birthdate) body.birthdate = f.birthdate;
       if (f.civil_status) body.civil_status = f.civil_status;
@@ -281,14 +339,22 @@ export class LiveHouseholdPage {
     if (f.unlink) body.linked_account_id = null;
     else if (f.link.trim()) body.linked_account_id = f.link.trim();
     // A staff-entered person's channel may be corrected; the server audits it.
-    if (!m.linked_account_id && !f.link.trim() && f.channel && f.channel !== (m.registration_channel ?? '')) body.registration_channel = f.channel;
+    if (!m.linked_account_id && !f.link.trim() && f.channel && f.channel !== (m.registration_channel ?? ''))
+      body.registration_channel = f.channel;
     void this.write(() => this.api.editMember(d.id, m.id, body), m.full_name + ' saved.', 'member', m.full_name);
   }
   /** Q-53: Walk-in, Outreach, or "Channel not recorded" for a person added before it was asked. */
-  protected channelWord(c: string | null | undefined) { return c === 'walk_in' ? 'Walk-in' : c === 'outreach' ? 'Outreach' : 'Channel not recorded'; }
+  protected channelWord(c: string | null | undefined) {
+    return c === 'walk_in' ? 'Walk-in' : c === 'outreach' ? 'Outreach' : 'Channel not recorded';
+  }
   protected remove(m: HouseholdMember) {
     const d = this.h()!;
-    void this.write(() => this.api.removeMember(d.id, m.id, m.version), m.full_name + ' was removed from the household.', 'member', m.full_name);
+    void this.write(
+      () => this.api.removeMember(d.id, m.id, m.version),
+      m.full_name + ' was removed from the household.',
+      'member',
+      m.full_name,
+    );
   }
 
   private start(mode: 'home' | 'member' | 'add') {
@@ -320,7 +386,10 @@ export class LiveHouseholdPage {
         await this.load();
         this.updated.set(changedKeys(before, this.h()));
         this.conflict.set(true);
-        this.failed.set((what === 'member' ? 'Someone else changed ' + name : 'Someone else changed this household') + ' while you had it open. It has been reloaded with their changes; check it and make your change again.');
+        this.failed.set(
+          (what === 'member' ? 'Someone else changed ' + name : 'Someone else changed this household') +
+            ' while you had it open. It has been reloaded with their changes; check it and make your change again.',
+        );
       } else this.failed.set(householdError(e));
     } finally {
       this.busy.set(false);
@@ -336,7 +405,22 @@ export class LiveHouseholdPage {
     const head = d?.head;
     if (!head || f.head_name !== head.name || f.members.some((m) => m.linked_account_id === head.account_id)) return f.members;
     const r = this.headRecord();
-    return [{ id: 'head-' + head.account_id, full_name: head.name, relationship_to_head: 'Head', sex: r?.sex ?? null, age: r?.age ?? null, birthdate: r?.birthdate ?? null, occupation: r?.occupation ?? null, linked_account_id: head.account_id, deceased_on: r?.deceasedOn ?? null, moved_out_on: r?.movedOutOn ?? null, moved_to: r?.movedTo ?? null }, ...f.members];
+    return [
+      {
+        id: 'head-' + head.account_id,
+        full_name: head.name,
+        relationship_to_head: 'Head',
+        sex: r?.sex ?? null,
+        age: r?.age ?? null,
+        birthdate: r?.birthdate ?? null,
+        occupation: r?.occupation ?? null,
+        linked_account_id: head.account_id,
+        deceased_on: r?.deceasedOn ?? null,
+        moved_out_on: r?.movedOutOn ?? null,
+        moved_to: r?.movedTo ?? null,
+      },
+      ...f.members,
+    ];
   }
   protected ageOf(m: HouseholdMember) {
     return m.age ?? ageFrom(m.birthdate);
@@ -355,9 +439,14 @@ export class LiveHouseholdPage {
       const d = await this.api.household(this.id());
       this.headRecord.set(null);
       this.h.set(d);
-      if (d.head && this.canRegistry()) this.api.resident(d.head.account_id).then((r) => this.headRecord.set(r)).catch(() => {});
+      if (d.head && this.canRegistry())
+        this.api
+          .resident(d.head.account_id)
+          .then((r) => this.headRecord.set(r))
+          .catch(() => {});
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.missing.set(e.status === 404 ? 'There is no household with this link.' : describeError(e));
+      if (e instanceof ApiError && (e.status === 404 || e.status === 403))
+        this.missing.set(e.status === 404 ? 'There is no household with this link.' : describeError(e));
       else this.error.set(describeError(e));
     }
   }
@@ -373,12 +462,22 @@ export class LiveHouseholdPage {
 function changedKeys(before: HouseholdDetail | null, after: HouseholdDetail | null): Set<string> {
   const out = new Set<string>();
   if (!before || !after) return out;
-  for (const k of Object.keys(after.info)) if (JSON.stringify(after.info[k] ?? null) !== JSON.stringify(before.info[k] ?? null)) out.add('info:' + k);
-  const old = new Map(before.families.concat(before.other_families).flatMap((f) => f.members).map((m) => [m.id, m]));
+  for (const k of Object.keys(after.info))
+    if (JSON.stringify(after.info[k] ?? null) !== JSON.stringify(before.info[k] ?? null)) out.add('info:' + k);
+  const old = new Map(
+    before.families
+      .concat(before.other_families)
+      .flatMap((f) => f.members)
+      .map((m) => [m.id, m]),
+  );
   for (const m of after.families.concat(after.other_families).flatMap((f) => f.members)) {
     const o = old.get(m.id);
-    if (!o) { out.add(m.id + ':new'); continue; }
-    for (const k of ['relationship_to_head', 'birthdate', 'occupation', 'full_name', 'sex', 'civil_status'] as const) if ((o[k] ?? null) !== (m[k] ?? null)) out.add(m.id + ':' + k);
+    if (!o) {
+      out.add(m.id + ':new');
+      continue;
+    }
+    for (const k of ['relationship_to_head', 'birthdate', 'occupation', 'full_name', 'sex', 'civil_status'] as const)
+      if ((o[k] ?? null) !== (m[k] ?? null)) out.add(m.id + ':' + k);
   }
   return out;
 }
@@ -399,7 +498,20 @@ interface MemberForm {
   rsbsa_no: string;
   fishr_no: string;
 }
-const blankMember = (): MemberForm => ({ full_name: '', relationship_to_head: '', sex: '', birthdate: '', civil_status: '', occupation: '', link: '', unlink: false, channel: '', classes: [], rsbsa_no: '', fishr_no: '' });
+const blankMember = (): MemberForm => ({
+  full_name: '',
+  relationship_to_head: '',
+  sex: '',
+  birthdate: '',
+  civil_status: '',
+  occupation: '',
+  link: '',
+  unlink: false,
+  channel: '',
+  classes: [],
+  rsbsa_no: '',
+  fishr_no: '',
+});
 
 const HOUSEHOLD_COPY: Record<string, string> = {
   MEMBER_EXISTS: 'That person is already listed in this family (same name and birth date).',

@@ -1,42 +1,243 @@
-import {TestBed} from '@angular/core/testing';
-import {signal} from '@angular/core';
-import {BehaviorSubject} from 'rxjs';
-import {ActivatedRoute,provideRouter} from '@angular/router';
-import {AccessService} from '../../core/access';
-import {ApiClient,ApiError} from '../../core/api-client';
-import {CentreProfilesApi,blankCentreProfile,unknownReportedServices} from '../../core/centre-profiles-api';
-import {LiveCentreProfiles} from './centre-profiles';
-import {API_CONFIG} from '../../core/api-config';
-const centre=(version=1)=>({id:'centre',version,state:{profile:blankCentreProfile(),content_revision:1,sample_origin:true},sharing_current:false,location_review:'unconfirmed',operational_authority:'unavailable'});
-async function setup(){const params=new BehaviorSubject(new Map([['id','centre']])),current=signal({id:'actor',superAdmin:true}),signedIn=signal({id:'actor',superAdmin:true}),viewingAs=signal(false);const api={context:vi.fn().mockResolvedValue({actions:['View','Edit centre profiles','Share centre profiles','View centre private','View centre history']}),barangays:vi.fn().mockResolvedValue({items:[{id:'barangay',name:'Test barangay'}]}),get:vi.fn().mockResolvedValue(centre()),edit:vi.fn(),share:vi.fn(),withdraw:vi.fn(),publicDetail:vi.fn()};TestBed.configureTestingModule({imports:[LiveCentreProfiles],providers:[provideRouter([]),{provide:API_CONFIG,useValue:{mode:'api',baseUrl:'http://api.test/api/v1'}},{provide:ActivatedRoute,useValue:{paramMap:params,snapshot:{data:{view:'profile'},paramMap:new Map([['id','centre']])}}},{provide:AccessService,useValue:{current,signedIn,viewingAs}},{provide:CentreProfilesApi,useValue:api}]});const fixture=TestBed.createComponent(LiveCentreProfiles);fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(fixture.componentInstance.busy()).toBe(false));return{page:fixture.componentInstance,fixture,api,params,current,signedIn,viewingAs};}
-describe('S05-A1 connected centre screens',()=>{
- afterEach(()=>vi.unstubAllGlobals());
- it.each(['actual actor','permission','version','draft','sharing evidence'])('does not dispatch after %s changes during token refresh',async(change)=>{
-  const {page,api,signedIn}=await setup(),real=TestBed.runInInjectionContext(()=>new CentreProfilesApi()),client=TestBed.inject(ApiClient);
-  let release!:(v:boolean)=>void,calls=0;client.token=()=> 'token';client.tokenExpiring=()=>true;client.refreshSession=()=>new Promise<boolean>(r=>release=r);
-  api.edit.mockImplementation((id,profile,key,guard)=> real.edit(id,profile,key,guard));
-  vi.stubGlobal('fetch',async()=>{calls++;return new Response(JSON.stringify({entity_id:'centre',version:2}));});
-  page.setText('name','Synthetic reviewed');page.save();if(change==='actual actor')signedIn.set({id:'another-actual',superAdmin:true});if(change==='permission')page.context.update(c=>({...c!,actions:[]}));if(change==='version')page.record.set(centre(3) as any);if(change==='draft')page.setText('name','Changed');if(change==='sharing evidence')page.shareEvidence.set('Changed');release(true);
-  await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(calls).toBe(0);
- });
- it('renders nine labelled unknown selects without backfilling a legacy profile and invalidates sharing on a service edit',async()=>{
-  const {page,fixture}=await setup();fixture.detectChanges();expect(fixture.nativeElement.querySelectorAll('select option[value="unavailable"]').length).toBe(9);
-  expect(page.draft()).not.toHaveProperty('reported_services');page.attested.set(true);page.setService('water','available');page.setService('generator','unavailable');fixture.detectChanges();
-  expect(page.draft().reported_services).toEqual({...unknownReportedServices(),water:'available',generator:'unavailable'});expect(page.dirty()).toBe(true);expect(page.attested()).toBe(false);
-  // FE-17: the 'staff-reported, not independently verified' note is a Sakuna FAQ answer now (#centre-profile).
-  expect(fixture.nativeElement.textContent).toContain('Reported facilities and service gaps');expect(fixture.nativeElement.textContent).not.toContain('not independently verified or certified');
- });
- it('does not claim service availability without the explicit sharing check timestamp',async()=>{
-  const {page}=await setup(),facts={...unknownReportedServices(),water:'available' as const},p={reported_services:facts,server_time:'2026-11-04T05:00:00Z'} as any;
-  expect(page.publicServices(p)).toEqual(unknownReportedServices());expect(page.publicServices({...p,services_checked_at:'2026-11-04T04:00:00Z'})).toEqual(facts);
-  expect(page.publicServices({...p,services_checked_at:'2026-11-04T06:00:00Z'})).toEqual(unknownReportedServices());
- });
- it('rechecks current shared location and requires new review when its point changes',async()=>{const{page,api}=await setup();vi.spyOn(document,'hidden','get').mockReturnValue(false);const now=Date.now(),p={id:'centre',version:1,content_revision:1,name:'Synthetic',barangay:'Test',address:'Synthetic address',latitude:0,longitude:0,location_state:'supplied_unconfirmed' as const,reported_capacity:null,reported_status:'Standby' as const,occupancy:null,usable_capacity:null,admission:'unavailable' as const,navigation_authority:'unavailable' as const,shared_at:new Date(now-1000).toISOString(),expires_at:new Date(now+60000).toISOString(),server_time:new Date(now).toISOString(),valid_until:new Date(now+30000).toISOString()};page.publicRecord.set(p);api.publicDetail.mockResolvedValue(p);expect(await page.recheckDestination()).toBe(true);api.publicDetail.mockResolvedValue({...p,version:2,longitude:1});expect(await page.recheckDestination()).toBe(false);expect(page.publicRecord()?.longitude).toBe(1);api.publicDetail.mockRejectedValue(new ApiError(404,'CENTRE_UNAVAILABLE','withdrawn'));expect(await page.recheckDestination()).toBe(false);expect(page.publicRecord()).toBeNull();vi.restoreAllMocks();});
- it('requires fine actions/private grant and actual actor rather than generic historical grants',async()=>{const{page,viewingAs}=await setup();expect(page.canEdit()).toBe(true);viewingAs.set(true);expect(page.canEdit()).toBe(false);expect(page.canShare()).toBe(false);viewingAs.set(false);page.context.set({person_id:'p',actions:['View','Edit','Publish'],operational_authority:'unavailable',server_time:''});expect(page.canEdit()).toBe(false);});
- it('retains exact UUID and input for uncertain retry then explicitly reads current state',async()=>{const{page,api,fixture}=await setup();api.edit.mockRejectedValueOnce(new ApiError(0,'NETWORK','offline')).mockResolvedValueOnce({entity_id:'centre',version:2});page.setText('name','Retained');page.shareEvidence.set('Retained private evidence');page.save();await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(page.draft().name).toBe('Retained');expect(page.shareEvidence()).toBe('Retained private evidence');page.save();await fixture.whenStable();await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(api.edit.mock.calls[0][2].client_uuid).toBe(api.edit.mock.calls[1][2].client_uuid);expect(api.get).toHaveBeenCalledTimes(2);expect(page.shareEvidence()).toBe('');});
- it('holds a409 draft and sharing inputs through compare until explicit discard/adopt',async()=>{const{page,api}=await setup();page.setText('name','Retained');page.shareEvidence.set('Private');api.edit.mockRejectedValue(new ApiError(409,'VERSION_CONFLICT','changed'));page.save();await vi.waitFor(()=>expect(page.busy()).toBe(false));page.save();expect(api.edit).toHaveBeenCalledTimes(1);api.get.mockResolvedValue(centre(3));page.compare();await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(page.record()?.version).toBe(1);expect(page.shareEvidence()).toBe('Private');page.adoptLatest();expect(page.record()?.version).toBe(3);expect(page.shareEvidence()).toBe('');expect(page.conflict()).toBe(false);});
- it.each([401,403])('clears protected profile and action input on denied current read (%s)',async status=>{const{page,api}=await setup();page.shareEvidence.set('Private');api.edit.mockResolvedValue({entity_id:'centre',version:2});api.get.mockRejectedValue(new ApiError(status,'NO_ACCESS','denied'));page.save();await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(page.record()).toBeNull();expect(page.draft()).toEqual(blankCentreProfile());expect(page.shareEvidence()).toBe('');expect(page.readRequired()).toBe(true);});
- it('clears every contextual action input on route, actual actor, session identity and view-as change',async()=>{const{page,fixture,params,current,signedIn,viewingAs}=await setup();for(const change of [()=>params.next(new Map([['id','new']])),()=>current.set({id:'other',superAdmin:true}),()=>signedIn.set({id:'actor',superAdmin:true}),()=>viewingAs.set(true)]){page.shareEvidence.set('Private previous evidence');page.checked.set('2026-10-16T00:00:00Z');page.expires.set('2026-10-17T00:00:00Z');page.attested.set(true);change();fixture.detectChanges();await fixture.whenStable();await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(page.shareEvidence()).toBe('');expect(page.checked()).toBe('');expect(page.expires()).toBe('');expect(page.attested()).toBe(false);expect(page.record()).toBeNull();}});
- it('does not fabricate a public fallback or operational data after404',async()=>{const{page,api}=await setup();api.publicDetail.mockRejectedValue(new ApiError(404,'CENTRE_UNAVAILABLE','withheld'));page.previewPublic();await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(page.publicRecord()).toBeNull();expect(page.publicNotice()).toContain('No older or sample copy');expect(api.publicDetail).toHaveBeenCalledTimes(1);});
- it('blocks further mutation when immutable receipt succeeded but current read failed',async()=>{const{page,api}=await setup();api.edit.mockResolvedValue({entity_id:'centre',version:2});api.get.mockRejectedValue(new ApiError(0,'NETWORK','offline'));page.save();await vi.waitFor(()=>expect(page.busy()).toBe(false));expect(page.readRequired()).toBe(true);expect(page.receipt()?.version).toBe(2);page.save();expect(api.edit).toHaveBeenCalledTimes(1);});
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { AccessService } from '../../core/access';
+import { ApiClient, ApiError } from '../../core/api-client';
+import { CentreProfilesApi, blankCentreProfile, unknownReportedServices } from '../../core/centre-profiles-api';
+import { LiveCentreProfiles } from './centre-profiles';
+import { API_CONFIG } from '../../core/api-config';
+const centre = (version = 1) => ({
+  id: 'centre',
+  version,
+  state: { profile: blankCentreProfile(), content_revision: 1, sample_origin: true },
+  sharing_current: false,
+  location_review: 'unconfirmed',
+  operational_authority: 'unavailable',
+});
+async function setup() {
+  const params = new BehaviorSubject(new Map([['id', 'centre']])),
+    current = signal({ id: 'actor', superAdmin: true }),
+    signedIn = signal({ id: 'actor', superAdmin: true }),
+    viewingAs = signal(false);
+  const api = {
+    context: vi.fn().mockResolvedValue({
+      actions: ['View', 'Edit centre profiles', 'Share centre profiles', 'View centre private', 'View centre history'],
+    }),
+    barangays: vi.fn().mockResolvedValue({ items: [{ id: 'barangay', name: 'Test barangay' }] }),
+    get: vi.fn().mockResolvedValue(centre()),
+    edit: vi.fn(),
+    share: vi.fn(),
+    withdraw: vi.fn(),
+    publicDetail: vi.fn(),
+  };
+  TestBed.configureTestingModule({
+    imports: [LiveCentreProfiles],
+    providers: [
+      provideRouter([]),
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } },
+      {
+        provide: ActivatedRoute,
+        useValue: { paramMap: params, snapshot: { data: { view: 'profile' }, paramMap: new Map([['id', 'centre']]) } },
+      },
+      { provide: AccessService, useValue: { current, signedIn, viewingAs } },
+      { provide: CentreProfilesApi, useValue: api },
+    ],
+  });
+  const fixture = TestBed.createComponent(LiveCentreProfiles);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  await vi.waitFor(() => expect(fixture.componentInstance.busy()).toBe(false));
+  return { page: fixture.componentInstance, fixture, api, params, current, signedIn, viewingAs };
+}
+describe('S05-A1 connected centre screens', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each(['actual actor', 'permission', 'version', 'draft', 'sharing evidence'])(
+    'does not dispatch after %s changes during token refresh',
+    async (change) => {
+      const { page, api, signedIn } = await setup(),
+        real = TestBed.runInInjectionContext(() => new CentreProfilesApi()),
+        client = TestBed.inject(ApiClient);
+      let release!: (v: boolean) => void,
+        calls = 0;
+      client.token = () => 'token';
+      client.tokenExpiring = () => true;
+      client.refreshSession = () => new Promise<boolean>((r) => (release = r));
+      api.edit.mockImplementation((id, profile, key, guard) => real.edit(id, profile, key, guard));
+      vi.stubGlobal('fetch', async () => {
+        calls++;
+        return new Response(JSON.stringify({ entity_id: 'centre', version: 2 }));
+      });
+      page.setText('name', 'Synthetic reviewed');
+      page.save();
+      if (change === 'actual actor') signedIn.set({ id: 'another-actual', superAdmin: true });
+      if (change === 'permission') page.context.update((c) => ({ ...c!, actions: [] }));
+      if (change === 'version') page.record.set(centre(3) as any);
+      if (change === 'draft') page.setText('name', 'Changed');
+      if (change === 'sharing evidence') page.shareEvidence.set('Changed');
+      release(true);
+      await vi.waitFor(() => expect(page.busy()).toBe(false));
+      expect(calls).toBe(0);
+    },
+  );
+  it('renders nine labelled unknown selects without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
+    const { page, fixture } = await setup();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('select option[value="unavailable"]').length).toBe(9);
+    expect(page.draft()).not.toHaveProperty('reported_services');
+    page.attested.set(true);
+    page.setService('water', 'available');
+    page.setService('generator', 'unavailable');
+    fixture.detectChanges();
+    expect(page.draft().reported_services).toEqual({ ...unknownReportedServices(), water: 'available', generator: 'unavailable' });
+    expect(page.dirty()).toBe(true);
+    expect(page.attested()).toBe(false);
+    // FE-17: the 'staff-reported, not independently verified' note is a Sakuna FAQ answer now (#centre-profile).
+    expect(fixture.nativeElement.textContent).toContain('Reported facilities and service gaps');
+    expect(fixture.nativeElement.textContent).not.toContain('not independently verified or certified');
+  });
+  it('does not claim service availability without the explicit sharing check timestamp', async () => {
+    const { page } = await setup(),
+      facts = { ...unknownReportedServices(), water: 'available' as const },
+      p = { reported_services: facts, server_time: '2026-11-04T05:00:00Z' } as any;
+    expect(page.publicServices(p)).toEqual(unknownReportedServices());
+    expect(page.publicServices({ ...p, services_checked_at: '2026-11-04T04:00:00Z' })).toEqual(facts);
+    expect(page.publicServices({ ...p, services_checked_at: '2026-11-04T06:00:00Z' })).toEqual(unknownReportedServices());
+  });
+  it('rechecks current shared location and requires new review when its point changes', async () => {
+    const { page, api } = await setup();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const now = Date.now(),
+      p = {
+        id: 'centre',
+        version: 1,
+        content_revision: 1,
+        name: 'Synthetic',
+        barangay: 'Test',
+        address: 'Synthetic address',
+        latitude: 0,
+        longitude: 0,
+        location_state: 'supplied_unconfirmed' as const,
+        reported_capacity: null,
+        reported_status: 'Standby' as const,
+        occupancy: null,
+        usable_capacity: null,
+        admission: 'unavailable' as const,
+        navigation_authority: 'unavailable' as const,
+        shared_at: new Date(now - 1000).toISOString(),
+        expires_at: new Date(now + 60000).toISOString(),
+        server_time: new Date(now).toISOString(),
+        valid_until: new Date(now + 30000).toISOString(),
+      };
+    page.publicRecord.set(p);
+    api.publicDetail.mockResolvedValue(p);
+    expect(await page.recheckDestination()).toBe(true);
+    api.publicDetail.mockResolvedValue({ ...p, version: 2, longitude: 1 });
+    expect(await page.recheckDestination()).toBe(false);
+    expect(page.publicRecord()?.longitude).toBe(1);
+    api.publicDetail.mockRejectedValue(new ApiError(404, 'CENTRE_UNAVAILABLE', 'withdrawn'));
+    expect(await page.recheckDestination()).toBe(false);
+    expect(page.publicRecord()).toBeNull();
+    vi.restoreAllMocks();
+  });
+  it('requires fine actions/private grant and actual actor rather than generic historical grants', async () => {
+    const { page, viewingAs } = await setup();
+    expect(page.canEdit()).toBe(true);
+    viewingAs.set(true);
+    expect(page.canEdit()).toBe(false);
+    expect(page.canShare()).toBe(false);
+    viewingAs.set(false);
+    page.context.set({ person_id: 'p', actions: ['View', 'Edit', 'Publish'], operational_authority: 'unavailable', server_time: '' });
+    expect(page.canEdit()).toBe(false);
+  });
+  it('retains exact UUID and input for uncertain retry then explicitly reads current state', async () => {
+    const { page, api, fixture } = await setup();
+    api.edit.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline')).mockResolvedValueOnce({ entity_id: 'centre', version: 2 });
+    page.setText('name', 'Retained');
+    page.shareEvidence.set('Retained private evidence');
+    page.save();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    expect(page.draft().name).toBe('Retained');
+    expect(page.shareEvidence()).toBe('Retained private evidence');
+    page.save();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    expect(api.edit.mock.calls[0][2].client_uuid).toBe(api.edit.mock.calls[1][2].client_uuid);
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(page.shareEvidence()).toBe('');
+  });
+  it('holds a409 draft and sharing inputs through compare until explicit discard/adopt', async () => {
+    const { page, api } = await setup();
+    page.setText('name', 'Retained');
+    page.shareEvidence.set('Private');
+    api.edit.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    page.save();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    page.save();
+    expect(api.edit).toHaveBeenCalledTimes(1);
+    api.get.mockResolvedValue(centre(3));
+    page.compare();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    expect(page.record()?.version).toBe(1);
+    expect(page.shareEvidence()).toBe('Private');
+    page.adoptLatest();
+    expect(page.record()?.version).toBe(3);
+    expect(page.shareEvidence()).toBe('');
+    expect(page.conflict()).toBe(false);
+  });
+  it.each([401, 403])('clears protected profile and action input on denied current read (%s)', async (status) => {
+    const { page, api } = await setup();
+    page.shareEvidence.set('Private');
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockRejectedValue(new ApiError(status, 'NO_ACCESS', 'denied'));
+    page.save();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    expect(page.record()).toBeNull();
+    expect(page.draft()).toEqual(blankCentreProfile());
+    expect(page.shareEvidence()).toBe('');
+    expect(page.readRequired()).toBe(true);
+  });
+  it('clears every contextual action input on route, actual actor, session identity and view-as change', async () => {
+    const { page, fixture, params, current, signedIn, viewingAs } = await setup();
+    for (const change of [
+      () => params.next(new Map([['id', 'new']])),
+      () => current.set({ id: 'other', superAdmin: true }),
+      () => signedIn.set({ id: 'actor', superAdmin: true }),
+      () => viewingAs.set(true),
+    ]) {
+      page.shareEvidence.set('Private previous evidence');
+      page.checked.set('2026-10-16T00:00:00Z');
+      page.expires.set('2026-10-17T00:00:00Z');
+      page.attested.set(true);
+      change();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(page.busy()).toBe(false));
+      expect(page.shareEvidence()).toBe('');
+      expect(page.checked()).toBe('');
+      expect(page.expires()).toBe('');
+      expect(page.attested()).toBe(false);
+      expect(page.record()).toBeNull();
+    }
+  });
+  it('does not fabricate a public fallback or operational data after404', async () => {
+    const { page, api } = await setup();
+    api.publicDetail.mockRejectedValue(new ApiError(404, 'CENTRE_UNAVAILABLE', 'withheld'));
+    page.previewPublic();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    expect(page.publicRecord()).toBeNull();
+    expect(page.publicNotice()).toContain('No older or sample copy');
+    expect(api.publicDetail).toHaveBeenCalledTimes(1);
+  });
+  it('blocks further mutation when immutable receipt succeeded but current read failed', async () => {
+    const { page, api } = await setup();
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+    page.save();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    expect(page.readRequired()).toBe(true);
+    expect(page.receipt()?.version).toBe(2);
+    page.save();
+    expect(api.edit).toHaveBeenCalledTimes(1);
+  });
 });

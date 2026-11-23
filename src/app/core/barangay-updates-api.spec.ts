@@ -9,7 +9,9 @@ function setup() {
   const sent: { url: string; init: RequestInit }[] = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     sent.push({ url, init });
-    return new Response(JSON.stringify({ items: [], next_cursor: null, counts: { all: 0, born: 0, died: 0, moved_in: 0, moved_out: 0 } }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ items: [], next_cursor: null, counts: { all: 0, born: 0, died: 0, moved_in: 0, moved_out: 0 } }), {
+      headers: { 'content-type': 'application/json' },
+    });
   });
   return { api: TestBed.inject(BarangayUpdatesApi), sent };
 }
@@ -22,7 +24,13 @@ describe('barangay updates client (Sakuna step 7)', () => {
     await api.list({ status: 'Pending Review', kind: 'died', barangay_id: 'brgy-1', cursor: 'c2', limit: 20 });
     const u = new URL(sent[0].url);
     expect(u.pathname).toBe('/api/v1/staff/barangay-updates');
-    expect(Object.fromEntries(u.searchParams)).toEqual({ status: 'Pending Review', kind: 'died', barangay_id: 'brgy-1', cursor: 'c2', limit: '20' });
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      status: 'Pending Review',
+      kind: 'died',
+      barangay_id: 'brgy-1',
+      cursor: 'c2',
+      limit: '20',
+    });
     await api.list({});
     expect(new URL(sent[1].url).search).toBe('');
   });
@@ -44,7 +52,15 @@ describe('barangay updates client (Sakuna step 7)', () => {
 
   it('sends an update and a decision as JSON, and uploads proof with its purpose', async () => {
     const { api, sent } = setup();
-    const body = { client_uuid: '00000000-0000-4000-8000-000000000001', kind: 'died' as const, barangay_id: 'brgy-1', event_on: '2026-11-18', person: { kind: 'member' as const, id: 'm-1' }, proof_kind: 'death_certificate' as const, proof_file_ids: ['f-1'] };
+    const body = {
+      client_uuid: '00000000-0000-4000-8000-000000000001',
+      kind: 'died' as const,
+      barangay_id: 'brgy-1',
+      event_on: '2026-11-18',
+      person: { kind: 'member' as const, id: 'm-1' },
+      proof_kind: 'death_certificate' as const,
+      proof_file_ids: ['f-1'],
+    };
     await api.submit(body);
     await api.decide('u-1', { expected_version: 2, decision: 'reject', reason: 'Synthetic reason' });
     await api.upload(new File(['SYNTHETIC'], 'synthetic.pdf', { type: 'application/pdf' }));
@@ -57,8 +73,19 @@ describe('barangay updates client (Sakuna step 7)', () => {
   });
 
   it('says refusals plainly: the server sentence for a missing action, field labels for a form problem', () => {
-    expect(updateProblem(new ApiError(403, 'MISSING_ACTION', 'Deciding a death needs the Approve births and deaths action (the Civil Registrar’s office).'))).toContain('Approve births and deaths');
-    expect(updateProblem(new ApiError(400, 'PROOF_REQUIRED', 'Attach the registered death certificate (Municipal Form 103).'))).toBe('Attach the registered death certificate (Municipal Form 103).');
-    expect(updateProblem(new ApiError(400, 'VALIDATION_FAILED', 'bad', [{ path: '/moved_to', message: 'Say where the person moved to.' }]), SUBMIT_LABELS)).toContain('Moved to: say where the person moved to.');
+    expect(
+      updateProblem(
+        new ApiError(403, 'MISSING_ACTION', 'Deciding a death needs the Approve births and deaths action (the Civil Registrar’s office).'),
+      ),
+    ).toContain('Approve births and deaths');
+    expect(updateProblem(new ApiError(400, 'PROOF_REQUIRED', 'Attach the registered death certificate (Municipal Form 103).'))).toBe(
+      'Attach the registered death certificate (Municipal Form 103).',
+    );
+    expect(
+      updateProblem(
+        new ApiError(400, 'VALIDATION_FAILED', 'bad', [{ path: '/moved_to', message: 'Say where the person moved to.' }]),
+        SUBMIT_LABELS,
+      ),
+    ).toContain('Moved to: say where the person moved to.');
   });
 });

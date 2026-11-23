@@ -10,12 +10,38 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Icon } from '../../core/ui';
 
 /** API-DASHBOARDS §4: one item the dashboard points at. */
-export interface DashboardItem { kind: 'incident' | 'command_incident' | 'dokyu' | 'tulong' | 'verification'; id: string; ref: string; title: string; barangay: string; status: string; since: string; days_waiting: number; link: string;
-  /** v0.7 */ incident_type?: string | null; target_working_days?: number | null; working_days_waiting?: number | null }
+export interface DashboardItem {
+  kind: 'incident' | 'command_incident' | 'dokyu' | 'tulong' | 'verification';
+  id: string;
+  ref: string;
+  title: string;
+  barangay: string;
+  status: string;
+  since: string;
+  days_waiting: number;
+  link: string;
+  /** v0.7 */ incident_type?: string | null;
+  target_working_days?: number | null;
+  working_days_waiting?: number | null;
+}
 export type UrgentCategory = 'safety' | 'overdue' | 'pickup' | 'oldest_open';
-export interface UrgentCandidate extends DashboardItem { rank: number; category: UrgentCategory; why: string }
-export interface Urgent { rule: string; state: 'has_tasks' | 'all_clear' | 'partial' | 'no_sources'; sources: Record<string, 'available' | 'denied' | 'unavailable'>; candidates: UrgentCandidate[] }
-export interface KindFigures { oldest_open?: DashboardItem | null; mark_to_release: number | null; oldest_mark_to_release: DashboardItem | null; overdue: { count: number | null; reason: string | null; oldest: DashboardItem | null } | null }
+export interface UrgentCandidate extends DashboardItem {
+  rank: number;
+  category: UrgentCategory;
+  why: string;
+}
+export interface Urgent {
+  rule: string;
+  state: 'has_tasks' | 'all_clear' | 'partial' | 'no_sources';
+  sources: Record<string, 'available' | 'denied' | 'unavailable'>;
+  candidates: UrgentCandidate[];
+}
+export interface KindFigures {
+  oldest_open?: DashboardItem | null;
+  mark_to_release: number | null;
+  oldest_mark_to_release: DashboardItem | null;
+  overdue: { count: number | null; reason: string | null; oldest: DashboardItem | null } | null;
+}
 export interface DashboardExtras {
   incidents?: { unvalidated: number; oldest_unvalidated: DashboardItem | null; newest_unvalidated: DashboardItem | null } | null;
   requests?: Partial<Record<'dokyu' | 'tulong', KindFigures>>;
@@ -23,23 +49,67 @@ export interface DashboardExtras {
   urgent?: Urgent | null;
 }
 
-const TAG: Record<UrgentCategory, string> = { safety: 'Safety', overdue: 'Overdue', pickup: 'Ready for pickup', oldest_open: 'Oldest open' };
+const TAG: Record<UrgentCategory, string> = {
+  safety: 'Safety',
+  overdue: 'Overdue',
+  pickup: 'Ready for pickup',
+  oldest_open: 'Oldest open',
+};
 /**
  * The app's three Home banners, in its order, with its own words (Milagros-Mobile `home_feature_carousel.dart`, art from
  * `assets/images/milagros/banners/<id>-designer-v2.webp`). The app's button opens the matching portal page here.
  */
 const APP_BANNERS = [
-  { id: 'tulong', src: 'img/app-banners/tulong.webp', title: 'An serbisyo sa tawo, direcho.', body: 'Request municipal services and help.', action: 'Explore Tulong', tab: 'tulong', sub: 'programs', link: '/tulong/programs' },
-  { id: 'christmas', src: 'img/app-banners/christmas.webp', title: 'Maligayang Pasko!', body: 'Warm wishes to every Milagros family.', action: 'Community events', tab: 'balita', sub: 'events', link: '/balita/events' },
-  { id: 'disaster', src: 'img/app-banners/disaster.webp', title: 'Handa, ligtas, sama-sama.', body: 'Keep emergency contacts within reach.', action: 'View hotlines', tab: 'sakuna', sub: 'hotlines', link: '/sakuna/hotlines' },
+  {
+    id: 'tulong',
+    src: 'img/app-banners/tulong.webp',
+    title: 'An serbisyo sa tawo, direcho.',
+    body: 'Request municipal services and help.',
+    action: 'Explore Tulong',
+    tab: 'tulong',
+    sub: 'programs',
+    link: '/tulong/programs',
+  },
+  {
+    id: 'christmas',
+    src: 'img/app-banners/christmas.webp',
+    title: 'Maligayang Pasko!',
+    body: 'Warm wishes to every Milagros family.',
+    action: 'Community events',
+    tab: 'balita',
+    sub: 'events',
+    link: '/balita/events',
+  },
+  {
+    id: 'disaster',
+    src: 'img/app-banners/disaster.webp',
+    title: 'Handa, ligtas, sama-sama.',
+    body: 'Keep emergency contacts within reach.',
+    action: 'View hotlines',
+    tab: 'sakuna',
+    sub: 'hotlines',
+    link: '/sakuna/hotlines',
+  },
 ] as const;
 const NOT_MEASURED = "overdue work isn't measured until published processing times are entered";
 
-export interface Link { label: string; commands: string[]; query?: Record<string, string> }
+export interface Link {
+  label: string;
+  commands: string[];
+  query?: Record<string, string>;
+}
 export interface UrgentView {
   state: 'loading' | 'task' | 'all_clear' | 'partial' | 'error' | 'hidden';
-  key?: string; tag?: string; category?: UrgentCategory; headline?: string; detail?: string; main?: Link | null; second?: Link | null;
-  next?: { text: string; link: Link | null }[]; note?: string; clear?: { body: string; balita: boolean };
+  key?: string;
+  tag?: string;
+  category?: UrgentCategory;
+  headline?: string;
+  detail?: string;
+  main?: Link | null;
+  second?: Link | null;
+  next?: { text: string; link: Link | null }[];
+  note?: string;
+  clear?: { body: string; balita: boolean };
 }
 
 /** Whether overdue work can be measured anywhere in the person's access (a service has a published time). */
@@ -49,13 +119,28 @@ function overdueMeasured(x: DashboardExtras): boolean {
 }
 /** The record a dashboard item opens (the same route as the work queue's). */
 function recordLink(c: DashboardItem): Link | null {
-  const d = workDestination({ kind: c.kind, id: c.id, ref: c.ref, title: c.title, who: null, barangay: c.barangay, status: c.status, since: c.since, action: '', link: c.link });
+  const d = workDestination({
+    kind: c.kind,
+    id: c.id,
+    ref: c.ref,
+    title: c.title,
+    who: null,
+    barangay: c.barangay,
+    status: c.status,
+    since: c.since,
+    action: '',
+    link: c.link,
+  });
   return d ? { label: c.ref, commands: d.commands, query: d.query } : null;
 }
 /** QA2-08: "No unvalidated safety reports, overdue work or pickups in your sections.", from the sources the person has. */
 function allClearBody(sources: Urgent['sources'], measured: boolean): string {
   const has = (k: string) => sources?.[k] === 'available';
-  const parts = [has('safety') ? 'unvalidated safety reports' : '', has('overdue') && measured ? 'overdue work' : '', has('pickup') ? 'pickups' : ''].filter(Boolean);
+  const parts = [
+    has('safety') ? 'unvalidated safety reports' : '',
+    has('overdue') && measured ? 'overdue work' : '',
+    has('pickup') ? 'pickups' : '',
+  ].filter(Boolean);
   const list = parts.length <= 1 ? parts.join('') : parts.slice(0, -1).join(', ') + ' or ' + parts[parts.length - 1];
   const head = list ? 'No ' + list + ' in your sections' : 'Nothing is waiting in your sections';
   return head + (has('overdue') && !measured ? '; ' + NOT_MEASURED : '') + '.';
@@ -70,7 +155,11 @@ const ago = (iso: string, now: number) => {
  * own sources, already ranked by the server (safety, overdue, ready for pickup, oldest open; oldest first within a
  * category). The words are the spec's: no causes, no advice, no "handled" state.
  */
-export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?: boolean; error?: boolean; now?: number } = {}): UrgentView {
+export function urgentView(
+  x: DashboardExtras | null,
+  me: Person,
+  o: { loading?: boolean; error?: boolean; now?: number } = {},
+): UrgentView {
   if (o.loading && !x) return { state: 'loading' };
   if (o.error && !x) return { state: 'error' };
   const u = x?.urgent;
@@ -79,55 +168,116 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
   const unavailable = Object.values(u.sources ?? {}).some((s) => s === 'unavailable');
   const partialNote = 'Some sections could not be read, so this may not be the most urgent task.';
   if (u.state === 'all_clear' && !unavailable) {
-    return { state: 'all_clear', clear: {
-      body: allClearBody(u.sources, measured),
-      balita: canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write'),
-    } };
+    return {
+      state: 'all_clear',
+      clear: {
+        body: allClearBody(u.sources, measured),
+        balita: canOpenSub(me, 'balita', 'balita-posts') && can(me, 'balita', 'Balita posts', 'Write'),
+      },
+    };
   }
   const top = u.candidates[0];
   if (!top) return { state: 'partial', note: partialNote };
   const now = o.now ?? Date.now();
   const kind = top.kind === 'tulong' ? 'tulong' : 'dokyu';
   const figs = x.requests?.[kind];
-  let headline = '', detail = '', main: Link | null = null;
+  let headline = '',
+    detail = '',
+    main: Link | null = null;
   switch (top.category) {
     case 'safety': {
       const n = x.incidents?.unvalidated ?? u.candidates.filter((c) => c.category === 'safety').length;
       headline = plural(n, 'incident report is', 'incident reports are') + ' waiting for validation';
-      detail = 'Oldest: ' + [top.ref, top.incident_type ? INCIDENT_TYPE_LABELS[top.incident_type] ?? top.incident_type : top.title, top.barangay, ago(top.since, now)].filter(Boolean).join(' · ');
-      main = canOpenSub(me, 'sakuna', 'command-and-response') && top.kind === 'command_incident' ? { label: 'Open command queue', commands: ['/sakuna/command-and-response/queue'] }
-        : canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response') ? { label: 'Open incident reports', commands: ['/sakuna/incident-reports'] } : null;
+      detail =
+        'Oldest: ' +
+        [
+          top.ref,
+          top.incident_type ? (INCIDENT_TYPE_LABELS[top.incident_type] ?? top.incident_type) : top.title,
+          top.barangay,
+          ago(top.since, now),
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      main =
+        canOpenSub(me, 'sakuna', 'command-and-response') && top.kind === 'command_incident'
+          ? { label: 'Open command queue', commands: ['/sakuna/command-and-response/queue'] }
+          : canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response')
+            ? { label: 'Open incident reports', commands: ['/sakuna/incident-reports'] }
+            : null;
       break;
     }
     case 'overdue': {
       const n = figs?.overdue?.count ?? u.candidates.filter((c) => c.category === 'overdue' && c.kind === top.kind).length;
-      headline = plural(n, kind === 'dokyu' ? 'request is' : 'application is', kind === 'dokyu' ? 'requests are' : 'applications are') + ' past ' + (n === 1 ? 'its' : 'their') + ' published processing time';
-      detail = 'Oldest: ' + [top.ref, top.title, typeof top.working_days_waiting === 'number' && typeof top.target_working_days === 'number'
-        ? plural(top.working_days_waiting, 'working day', 'working days') + ' (published: ' + plural(top.target_working_days, 'working day', 'working days') + ')' : 'waiting ' + waitDays(top.days_waiting)].join(' · ');
-      main = kind === 'dokyu' ? (canOpenSub(me, 'dokyu', 'request-queue') ? { label: 'Open request queue', commands: ['/dokyu/request-queue'] } : null)
-        : canOpenSub(me, 'tulong', 'applications') ? { label: 'Open applications', commands: ['/tulong/applications'] } : null;
+      headline =
+        plural(n, kind === 'dokyu' ? 'request is' : 'application is', kind === 'dokyu' ? 'requests are' : 'applications are') +
+        ' past ' +
+        (n === 1 ? 'its' : 'their') +
+        ' published processing time';
+      detail =
+        'Oldest: ' +
+        [
+          top.ref,
+          top.title,
+          typeof top.working_days_waiting === 'number' && typeof top.target_working_days === 'number'
+            ? plural(top.working_days_waiting, 'working day', 'working days') +
+              ' (published: ' +
+              plural(top.target_working_days, 'working day', 'working days') +
+              ')'
+            : 'waiting ' + waitDays(top.days_waiting),
+        ].join(' · ');
+      main =
+        kind === 'dokyu'
+          ? canOpenSub(me, 'dokyu', 'request-queue')
+            ? { label: 'Open request queue', commands: ['/dokyu/request-queue'] }
+            : null
+          : canOpenSub(me, 'tulong', 'applications')
+            ? { label: 'Open applications', commands: ['/tulong/applications'] }
+            : null;
       break;
     }
     case 'pickup': {
       const n = figs?.mark_to_release ?? u.candidates.filter((c) => c.category === 'pickup' && c.kind === top.kind).length;
-      headline = plural(n, kind === 'dokyu' ? 'document is' : 'application is', kind === 'dokyu' ? 'documents are' : 'applications are') + ' marked to release';
+      headline =
+        plural(n, kind === 'dokyu' ? 'document is' : 'application is', kind === 'dokyu' ? 'documents are' : 'applications are') +
+        ' marked to release';
       detail = 'Longest waiting ' + waitDays(top.days_waiting);
-      main = kind === 'dokyu' ? (canOpenSub(me, 'dokyu', 'release-and-pickup') ? { label: 'Open Release & pickup', commands: ['/dokyu/release-and-pickup'] } : null)
-        : canOpenSub(me, 'tulong', 'payouts') ? { label: 'Open Payouts', commands: ['/tulong/payouts'] }
-        // An API build has no Payouts page (API_HIDDEN_SUBS): the applications marked to release open on Applications.
-        : canOpenSub(me, 'tulong', 'applications') ? { label: 'Open applications', commands: ['/tulong/applications'], query: { status: 'Mark to Release' } } : null;
+      main =
+        kind === 'dokyu'
+          ? canOpenSub(me, 'dokyu', 'release-and-pickup')
+            ? { label: 'Open Release & pickup', commands: ['/dokyu/release-and-pickup'] }
+            : null
+          : canOpenSub(me, 'tulong', 'payouts')
+            ? { label: 'Open Payouts', commands: ['/tulong/payouts'] }
+            : // An API build has no Payouts page (API_HIDDEN_SUBS): the applications marked to release open on Applications.
+              canOpenSub(me, 'tulong', 'applications')
+              ? { label: 'Open applications', commands: ['/tulong/applications'], query: { status: 'Mark to Release' } }
+              : null;
       break;
     }
     default:
-      headline = top.kind === 'verification' ? 'The oldest waiting verification' : 'The oldest open ' + (top.kind === 'tulong' ? 'application' : 'request');
+      headline =
+        top.kind === 'verification'
+          ? 'The oldest waiting verification'
+          : 'The oldest open ' + (top.kind === 'tulong' ? 'application' : 'request');
       detail = [top.title, top.ref, 'waiting ' + waitDays(top.days_waiting)].join(' · ');
   }
   const dest = recordLink(top);
   const second: Link | null = dest ? { ...dest, label: top.category === 'oldest_open' ? 'Open record' : 'Open ' + top.ref } : null;
-  if (top.category === 'oldest_open') { main = second; }
+  if (top.category === 'oldest_open') {
+    main = second;
+  }
   return {
-    state: 'task', key: top.kind + ':' + top.id, tag: TAG[top.category], category: top.category, headline, detail, main, second: top.category === 'oldest_open' ? null : second,
-    next: u.candidates.slice(1, 3).map((c) => ({ text: TAG[c.category] + ': ' + [c.title, c.ref, c.barangay].filter(Boolean).join(' · '), link: recordLink(c) })),
+    state: 'task',
+    key: top.kind + ':' + top.id,
+    tag: TAG[top.category],
+    category: top.category,
+    headline,
+    detail,
+    main,
+    second: top.category === 'oldest_open' ? null : second,
+    next: u.candidates
+      .slice(1, 3)
+      .map((c) => ({ text: TAG[c.category] + ': ' + [c.title, c.ref, c.barangay].filter(Boolean).join(' · '), link: recordLink(c) })),
     note: unavailable || u.state === 'partial' ? partialNote : undefined,
   };
 }
@@ -228,7 +378,12 @@ export function urgentView(x: DashboardExtras | null, me: Person, o: { loading?:
 export class UrgentBanner {
   private readonly access = inject(AccessService);
   /** The board's tone per task kind: rose for safety, gold for overdue, green for pickup, brand for the open queue. */
-  protected readonly tone = computed(() => ({ safety: 'tone-rose', overdue: 'tone-gold', pickup: 'tone-green', oldest_open: 'tone-brand-soft' } as const)[this.view().category ?? 'oldest_open']);
+  protected readonly tone = computed(
+    () =>
+      (({ safety: 'tone-rose', overdue: 'tone-gold', pickup: 'tone-green', oldest_open: 'tone-brand-soft' }) as const)[
+        this.view().category ?? 'oldest_open'
+      ],
+  );
   readonly data = input<DashboardExtras | null>(null);
   readonly loading = input(false);
   readonly error = input(false);
@@ -246,7 +401,9 @@ export class UrgentBanner {
     // The slideshow moves on every 5 s, except while the pointer or focus is on it or the person prefers less motion.
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!still && typeof setInterval === 'function') {
-      const timer = setInterval(() => { if (!this.paused()) this.current.update((i) => (i + 1) % APP_BANNERS.length); }, 5000);
+      const timer = setInterval(() => {
+        if (!this.paused()) this.current.update((i) => (i + 1) % APP_BANNERS.length);
+      }, 5000);
       inject(DestroyRef).onDestroy(() => clearInterval(timer));
     }
     effect(() => {
@@ -257,7 +414,11 @@ export class UrgentBanner {
       const first = this.lastKey === '';
       this.lastKey = key;
       if (first) return;
-      untracked(() => this.announced.set(v.state === 'task' ? 'Most urgent now: ' + v.headline + '.' : v.state === 'all_clear' ? 'Nothing urgent is waiting.' : ''));
+      untracked(() =>
+        this.announced.set(
+          v.state === 'task' ? 'Most urgent now: ' + v.headline + '.' : v.state === 'all_clear' ? 'Nothing urgent is waiting.' : '',
+        ),
+      );
     });
   }
 }

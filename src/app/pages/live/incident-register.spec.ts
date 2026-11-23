@@ -19,22 +19,79 @@ import { until } from '../../../testing/until';
 const T0 = '2026-11-09T02:15:00.000Z';
 const CMD_ID = '6d6ccf04-6fc6-49d9-8e79-c23872079698';
 const row = (over: Partial<RegisterItem>): RegisterItem => ({
-  kind: 'command', id: CMD_ID, ref: 'IR-2026-0002', title: 'TEST synthetic app flood report', type: 'flood', barangay_id: 'b-tawad', barangay: 'Tawad',
-  location: { description: 'Sample landmark (test only)', lat: null, lng: null, mode: 'manual' }, reported_urgency: 'moderate', reviewed_severity: null,
-  phase: 'received', legacy_status: null, resolution: null, source: { channel: 'resident_app', staff_channel: null }, reporter_name: 'Synthetic Resident A',
-  evidence_count: 2, event_id: null, received_at: T0, adopted_at: null, updated_at: T0, version: 1, open: { route: '/sakuna/command-and-response/incident/' + CMD_ID }, ...over,
+  kind: 'command',
+  id: CMD_ID,
+  ref: 'IR-2026-0002',
+  title: 'TEST synthetic app flood report',
+  type: 'flood',
+  barangay_id: 'b-tawad',
+  barangay: 'Tawad',
+  location: { description: 'Sample landmark (test only)', lat: null, lng: null, mode: 'manual' },
+  reported_urgency: 'moderate',
+  reviewed_severity: null,
+  phase: 'received',
+  legacy_status: null,
+  resolution: null,
+  source: { channel: 'resident_app', staff_channel: null },
+  reporter_name: 'Synthetic Resident A',
+  evidence_count: 2,
+  event_id: null,
+  received_at: T0,
+  adopted_at: null,
+  updated_at: T0,
+  version: 1,
+  open: { route: '/sakuna/command-and-response/incident/' + CMD_ID },
+  ...over,
 });
 const APP = row({});
-const STAFF = row({ id: '11111111-2222-4333-8444-555555555555', ref: 'IR-2026-0003', title: 'TEST synthetic hotline call', type: 'fire', source: { channel: 'staff_intake', staff_channel: 'hotline' }, reporter_name: 'Synthetic caller', evidence_count: 0, open: { route: '/sakuna/command-and-response/incident/11111111-2222-4333-8444-555555555555' } });
-const LEGACY = row({ kind: 'legacy', id: 'i1', ref: 'IR-2026-0001', title: 'TEST synthetic legacy flood report', phase: null, legacy_status: 'New', reported_urgency: 'medium', source: { channel: 'legacy_resident', staff_channel: null }, evidence_count: 1, open: { route: '/sakuna/incident-reports/i1' } });
+const STAFF = row({
+  id: '11111111-2222-4333-8444-555555555555',
+  ref: 'IR-2026-0003',
+  title: 'TEST synthetic hotline call',
+  type: 'fire',
+  source: { channel: 'staff_intake', staff_channel: 'hotline' },
+  reporter_name: 'Synthetic caller',
+  evidence_count: 0,
+  open: { route: '/sakuna/command-and-response/incident/11111111-2222-4333-8444-555555555555' },
+});
+const LEGACY = row({
+  kind: 'legacy',
+  id: 'i1',
+  ref: 'IR-2026-0001',
+  title: 'TEST synthetic legacy flood report',
+  phase: null,
+  legacy_status: 'New',
+  reported_urgency: 'medium',
+  source: { channel: 'legacy_resident', staff_channel: null },
+  evidence_count: 1,
+  open: { route: '/sakuna/incident-reports/i1' },
+});
 const ok = (n: number) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: T0, data: { matched: n } });
 const denied = { status: 'denied' as const, reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null };
 
 const legacyRecord = (over: Record<string, unknown> = {}) => ({
-  id: 'i1', ref: 'IR-2026-0001', type_key: 'flood', type: 'Flooding', title: 'TEST synthetic legacy flood report', severity: 'medium', barangay: 'Tawad', sitio: 'Sample sitio',
-  description: 'Synthetic: water rising near the sample road.', lat: null, lng: null, photo_file_id: 'f-photo', status: 'New', office: 'MDRRMO', submitted_at: T0, updated_at: T0,
-  reporter_name: 'Synthetic Resident B', reporter_mobile: '09000000000', source: 'Mobile App', version: 1,
-  history: [{ status: 'New', by: 'Synthetic Resident B', at: T0, remarks: null }], ...over,
+  id: 'i1',
+  ref: 'IR-2026-0001',
+  type_key: 'flood',
+  type: 'Flooding',
+  title: 'TEST synthetic legacy flood report',
+  severity: 'medium',
+  barangay: 'Tawad',
+  sitio: 'Sample sitio',
+  description: 'Synthetic: water rising near the sample road.',
+  lat: null,
+  lng: null,
+  photo_file_id: 'f-photo',
+  status: 'New',
+  office: 'MDRRMO',
+  submitted_at: T0,
+  updated_at: T0,
+  reporter_name: 'Synthetic Resident B',
+  reporter_mobile: '09000000000',
+  source: 'Mobile App',
+  version: 1,
+  history: [{ status: 'New', by: 'Synthetic Resident B', at: T0, remarks: null }],
+  ...over,
 });
 
 describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
@@ -48,17 +105,36 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     localStorage.clear();
     api = fakeBackend();
     legacy = legacyRecord();
-    register = () => ({ status: 200, body: { items: [APP, STAFF, LEGACY], next_cursor: null, sources: { command: ok(2), legacy: ok(1) } } satisfies RegisterPage });
+    register = () => ({
+      status: 200,
+      body: { items: [APP, STAFF, LEGACY], next_cursor: null, sources: { command: ok(2), legacy: ok(1) } } satisfies RegisterPage,
+    });
     api.on((c) => {
       if (c.method === 'GET' && c.path === '/staff/incident-register') return register(c);
       if (c.method === 'GET' && c.path === '/staff/sakuna-analytics/incidents') return analytics(c);
-      if (c.method === 'GET' && c.path === '/barangays') return { status: 200, body: { items: [{ id: 'b-tawad', name: 'Tawad' }, { id: 'b-bacolod', name: 'Bacolod' }] } };
-      if (c.method === 'GET' && (c.path === '/staff/incidents/i1' || c.path === '/staff/incidents/IR-2026-0001')) return { status: 200, body: legacy };
-      if (c.method === 'GET' && c.path === '/staff/incidents/i1/photo') return { status: 200, body: 'synthetic-bytes', headers: { 'content-type': 'image/png' } };
+      if (c.method === 'GET' && c.path === '/barangays')
+        return {
+          status: 200,
+          body: {
+            items: [
+              { id: 'b-tawad', name: 'Tawad' },
+              { id: 'b-bacolod', name: 'Bacolod' },
+            ],
+          },
+        };
+      if (c.method === 'GET' && (c.path === '/staff/incidents/i1' || c.path === '/staff/incidents/IR-2026-0001'))
+        return { status: 200, body: legacy };
+      if (c.method === 'GET' && c.path === '/staff/incidents/i1/photo')
+        return { status: 200, body: 'synthetic-bytes', headers: { 'content-type': 'image/png' } };
       if (c.method === 'POST' && c.path === '/staff/incidents/i1/transition') {
         const b = c.body as { to: string; version: number; remarks?: string };
         if (b.version !== legacy.version) return envelope(409, 'STALE', 'Someone else changed this report');
-        legacy = { ...legacy, status: b.to, version: legacy.version + 1, history: [...(legacy.history as object[]), { status: b.to, by: 'Brgy. Tawad Staff 1', at: T0, remarks: b.remarks ?? null }] } as typeof legacy;
+        legacy = {
+          ...legacy,
+          status: b.to,
+          version: legacy.version + 1,
+          history: [...(legacy.history as object[]), { status: b.to, by: 'Brgy. Tawad Staff 1', at: T0, remarks: b.remarks ?? null }],
+        } as typeof legacy;
         return { status: 200, body: legacy };
       }
       return undefined;
@@ -71,7 +147,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   });
 
   async function open(who: string, url: string) {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     const access = TestBed.inject(AccessService);
     await access.signInWithPassword(who + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
@@ -81,7 +159,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     const text = () => body.querySelector('main')?.textContent?.replace(/\s+/g, ' ') ?? body.textContent!.replace(/\s+/g, ' ');
     const router = TestBed.inject(Router);
     const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
-    const button = (label: string, root: ParentNode = body) => Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === label);
+    const button = (label: string, root: ParentNode = body) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === label);
     return { harness, body, settle, text, router, access, calls, button };
   }
 
@@ -106,7 +185,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     t.button('Residents (app)')!.click();
     await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('source=resident')));
     const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
-    status.value = 'phase:validated'; status.dispatchEvent(new Event('change'));
+    status.value = 'phase:validated';
+    status.dispatchEvent(new Event('change'));
     await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('phase=validated')));
     t.access.scopeFilter.set('Tawad');
     await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('barangay_id=b-tawad')));
@@ -126,7 +206,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.body.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Imported');
   });
 
-  it('ignores a source in the address that is not one of the filter\'s', async () => {
+  it("ignores a source in the address that is not one of the filter's", async () => {
     const t = await open('sa', '/sakuna/incident-reports?source=everything');
     await t.settle(() => t.calls('/staff/incident-register').length > 0);
     expect(new URLSearchParams(t.calls('/staff/incident-register')[0].search).get('source')).toBeNull();
@@ -136,14 +216,26 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     register = () => ({ status: 200, body: { items: [LEGACY], next_cursor: null, sources: { command: denied, legacy: ok(1) } } });
     const t = await open('tawad1', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
-    expect(t.text()).toContain('Reports from the app and from staff are handled in Command & response, and your access does not include them');
+    expect(t.text()).toContain(
+      'Reports from the app and from staff are handled in Command & response, and your access does not include them',
+    );
     // The total counts only the store the person can read; the other is named above, never counted as zero.
     expect(t.text()).toContain('1 report');
     expect(t.text()).not.toContain('IR-2026-0002');
   });
 
   it('shows a source the server could not fully read, the empty state, and a retryable error', async () => {
-    register = () => ({ status: 200, body: { items: [], next_cursor: null, sources: { command: { status: 'unavailable', reasons: ['REGISTER_LOCAL_LIMIT'], complete: false, checked_at: T0, data: null }, legacy: ok(0) } } });
+    register = () => ({
+      status: 200,
+      body: {
+        items: [],
+        next_cursor: null,
+        sources: {
+          command: { status: 'unavailable', reasons: ['REGISTER_LOCAL_LIMIT'], complete: false, checked_at: T0, data: null },
+          legacy: ok(0),
+        },
+      },
+    });
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('could not be listed'));
     expect(t.text()).toContain('choose a shorter date range');
@@ -166,17 +258,32 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   });
 
   it('shows the range the server applied (the last 90 days by default), and why a store is not listed (contract v1.1)', async () => {
-    register = () => ({ status: 200, body: { items: [LEGACY], next_cursor: null, range: { from: '2026-08-12', to: '2026-11-09', defaulted: true },
-      sources: { command: { ...denied, reasons: ['COMMAND_OFFICE_UNASSIGNED'] }, legacy: ok(1) } } });
+    register = () => ({
+      status: 200,
+      body: {
+        items: [LEGACY],
+        next_cursor: null,
+        range: { from: '2026-08-12', to: '2026-11-09', defaulted: true },
+        sources: { command: { ...denied, reasons: ['COMMAND_OFFICE_UNASSIGNED'] }, legacy: ok(1) },
+      },
+    });
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
     expect(t.text()).toContain('Reports received 12 Aug 2026 to 9 Nov 2026 (the last 90 days; choose dates to see older reports)');
     expect(t.text()).toContain('no office is assigned to you in Command & response');
     // A store the person's own filter rules out is not a warning.
-    register = () => ({ status: 200, body: { items: [APP], next_cursor: null, range: { from: null, to: null, defaulted: false },
-      sources: { command: ok(1), legacy: { ...ok(0), data: { matched: 0, excluded_by_filter: true } } } } });
+    register = () => ({
+      status: 200,
+      body: {
+        items: [APP],
+        next_cursor: null,
+        range: { from: null, to: null, defaulted: false },
+        sources: { command: ok(1), legacy: { ...ok(0), data: { matched: 0, excluded_by_filter: true } } },
+      },
+    });
     const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
-    status.value = 'phase:received'; status.dispatchEvent(new Event('change'));
+    status.value = 'phase:received';
+    status.dispatchEvent(new Event('change'));
     await t.settle(() => t.text().includes('IR-2026-0002'));
     expect(t.text()).not.toContain('are not listed');
     expect(t.text()).not.toContain('handled in Command & response');
@@ -184,12 +291,31 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
 
   it('shows four figures and a Summary from the analytics over the same filters, and dashes for a store not in access (§3)', async () => {
     const blk = (data: unknown) => ({ status: 'available', reasons: [], complete: true, checked_at: T0, data });
-    analytics = () => ({ status: 200, body: {
-      contract: 'sakuna-analytics-incidents-v1', range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
-      command: blk({ total: 2, by_phase: { received: 2 }, by_type: { flood: 1, fire: 1 }, by_barangay: [{ barangay: 'Tawad', count: 2 }], by_source: { resident_app: 1, staff_intake: 1 }, trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 2 }] }, timings: {} }),
-      legacy: blk({ total: 1, by_status: { New: 1 }, by_type: { flood: 1 }, by_barangay: [{ barangay: 'Tawad', count: 1 }], trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 1 }] }, timings: {} }),
-      not_available: [],
-    } });
+    analytics = () => ({
+      status: 200,
+      body: {
+        contract: 'sakuna-analytics-incidents-v1',
+        range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
+        command: blk({
+          total: 2,
+          by_phase: { received: 2 },
+          by_type: { flood: 1, fire: 1 },
+          by_barangay: [{ barangay: 'Tawad', count: 2 }],
+          by_source: { resident_app: 1, staff_intake: 1 },
+          trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 2 }] },
+          timings: {},
+        }),
+        legacy: blk({
+          total: 1,
+          by_status: { New: 1 },
+          by_type: { flood: 1 },
+          by_barangay: [{ barangay: 'Tawad', count: 1 }],
+          trend: { bucket: 'day', points: [{ start: '2026-11-09', count: 1 }] },
+          timings: {},
+        }),
+        not_available: [],
+      },
+    });
     const t = await open('sa', '/sakuna/incident-reports');
     // FE-01: the four figures are the board banner's cards (label, then value).
     await t.settle(() => t.body.querySelectorAll('.bfigs .bfig').length === 4);
@@ -198,10 +324,20 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     // No dates chosen: the figures use the register's own 90 days, so they match the list.
     const q = new URLSearchParams(t.calls('/staff/sakuna-analytics/incidents')[0].search);
     expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    t.button('Summary')!.click(); t.harness.detectChanges();
+    t.button('Summary')!.click();
+    t.harness.detectChanges();
     await t.settle(() => t.text().includes('By status'));
     expect(t.text()).toContain('New (older app)');
-    analytics = () => ({ status: 200, body: { contract: 'x', range: { from: '2026-08-12', to: '2026-11-09' }, command: { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null }, legacy: blk({ total: 1, by_status: { New: 1 }, by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} }), not_available: [] } });
+    analytics = () => ({
+      status: 200,
+      body: {
+        contract: 'x',
+        range: { from: '2026-08-12', to: '2026-11-09' },
+        command: { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null },
+        legacy: blk({ total: 1, by_status: { New: 1 }, by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} }),
+        not_available: [],
+      },
+    });
     t.access.scopeFilter.set('Tawad');
     await t.settle(() => t.text().includes('From residents (app): not in your access'));
     expect(t.text()).toContain('Reports in range (your access)');
@@ -217,7 +353,10 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   it('pages with the server cursor, forwards and back', async () => {
     register = (c) => {
       const cur = new URLSearchParams(c.search).get('cursor');
-      return { status: 200, body: { items: cur ? [LEGACY] : [APP], next_cursor: cur ? null : 'c2', sources: { command: ok(1), legacy: ok(1) } } };
+      return {
+        status: 200,
+        body: { items: cur ? [LEGACY] : [APP], next_cursor: cur ? null : 'c2', sources: { command: ok(1), legacy: ok(1) } },
+      };
     };
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0002'));
@@ -239,14 +378,21 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     t.button('Acknowledge')!.click();
     await t.settle(() => t.text().includes('Acknowledged. The resident sees'));
     expect(t.calls('/staff/incidents/i1/transition', 'POST')[0].body).toEqual({ to: 'Acknowledged', version: 1 });
-    t.button('Close')!.click(); t.harness.detectChanges();
+    t.button('Close')!.click();
+    t.harness.detectChanges();
     const dialog = t.body.querySelector('[role=alertdialog]')!;
     expect(t.button('Close', dialog)!.disabled).toBe(true);
     const box = dialog.querySelector('textarea')!;
-    box.value = 'Synthetic: pumped out; road open again.'; box.dispatchEvent(new Event('input')); t.harness.detectChanges();
+    box.value = 'Synthetic: pumped out; road open again.';
+    box.dispatchEvent(new Event('input'));
+    t.harness.detectChanges();
     t.button('Close', dialog)!.click();
     await t.settle(() => t.text().includes('The report is closed.'));
-    expect(t.calls('/staff/incidents/i1/transition', 'POST')[1].body).toEqual({ to: 'Closed', remarks: 'Synthetic: pumped out; road open again.', version: 2 });
+    expect(t.calls('/staff/incidents/i1/transition', 'POST')[1].body).toEqual({
+      to: 'Closed',
+      remarks: 'Synthetic: pumped out; road open again.',
+      version: 2,
+    });
   });
 
   it('reloads instead of overwriting when someone else changed the report', async () => {
@@ -269,39 +415,66 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   });
 
   it('a report handled under Command & response opens its case there', async () => {
-    api.on((c) => (c.method === 'GET' && c.path === '/staff/incidents/' + CMD_ID ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined), true);
+    api.on(
+      (c) => (c.method === 'GET' && c.path === '/staff/incidents/' + CMD_ID ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined),
+      true,
+    );
     api.on((c) => (c.path.startsWith('/staff/command') ? envelope(403, 'NO_ACCESS') : undefined), true);
     const t = await open('sa', '/sakuna/incident-reports/' + CMD_ID);
     await t.settle(() => t.router.url === '/sakuna/command-and-response/incident/' + CMD_ID);
   });
 
   it('a work-queue ref for a report now handled in Command & response opens the case, found through the register (QA F-a)', async () => {
-    api.on((c) => (c.method === 'GET' && c.path === '/staff/incidents/IR-2026-0002' ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined), true);
+    api.on(
+      (c) => (c.method === 'GET' && c.path === '/staff/incidents/IR-2026-0002' ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined),
+      true,
+    );
     api.on((c) => (c.path.startsWith('/staff/command') ? envelope(403, 'NO_ACCESS') : undefined), true);
     const t = await open('sa', '/sakuna/incident-reports?open=IR-2026-0002');
     await t.settle(() => t.router.url === '/sakuna/command-and-response/incident/' + CMD_ID);
-    const lookup = t.calls('/staff/incident-register').map((c) => new URLSearchParams(c.search)).find((q) => q.get('q') === 'IR-2026-0002');
+    const lookup = t
+      .calls('/staff/incident-register')
+      .map((c) => new URLSearchParams(c.search))
+      .find((q) => q.get('q') === 'IR-2026-0002');
     expect(lookup).toBeTruthy();
   });
 
   it('a ref the person cannot see under Command & response says so instead of guessing', async () => {
-    api.on((c) => (c.method === 'GET' && c.path === '/staff/incidents/IR-2026-0009' ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined), true);
+    api.on(
+      (c) => (c.method === 'GET' && c.path === '/staff/incidents/IR-2026-0009' ? envelope(409, 'COMMAND_ENDPOINT_REQUIRED') : undefined),
+      true,
+    );
     register = () => ({ status: 200, body: { items: [], next_cursor: null, sources: { command: denied, legacy: ok(0) } } });
     const t = await open('tawad1', '/sakuna/incident-reports/IR-2026-0009');
     await t.settle(() => t.text().includes('your access does not include it there'));
     expect(t.router.url).toBe('/sakuna/incident-reports/IR-2026-0009');
   });
 
-  it('says a figure is ruled out by the person\'s own filter, not by access, and that status and search do not narrow the figures (QA R2, R3)', async () => {
+  it("says a figure is ruled out by the person's own filter, not by access, and that status and search do not narrow the figures (QA R2, R3)", async () => {
     const blk = (data: unknown) => ({ status: 'available', reasons: [], complete: true, checked_at: T0, data });
     analytics = (c) => {
       const src = new URLSearchParams(c.search).get('source');
-      return { status: 200, body: {
-        contract: 'sakuna-analytics-incidents-v1', range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
-        command: blk({ total: 1, by_phase: { received: 1 }, by_type: {}, by_barangay: [], by_source: { resident_app: 1 }, trend: { bucket: 'day', points: [] }, timings: {} }),
-        legacy: src === 'resident' ? blk({ excluded_by_filter: true }) : blk({ total: 1, by_status: { New: 1 }, by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} }),
-        not_available: [],
-      } };
+      return {
+        status: 200,
+        body: {
+          contract: 'sakuna-analytics-incidents-v1',
+          range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
+          command: blk({
+            total: 1,
+            by_phase: { received: 1 },
+            by_type: {},
+            by_barangay: [],
+            by_source: { resident_app: 1 },
+            trend: { bucket: 'day', points: [] },
+            timings: {},
+          }),
+          legacy:
+            src === 'resident'
+              ? blk({ excluded_by_filter: true })
+              : blk({ total: 1, by_status: { New: 1 }, by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} }),
+          not_available: [],
+        },
+      };
     };
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.body.querySelectorAll('.bfigs .bfig').length === 4);
@@ -312,44 +485,86 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.text()).not.toContain('(your access)');
     expect(t.text()).not.toContain('narrow the list below');
     const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
-    status.value = 'phase:received'; status.dispatchEvent(new Event('change'));
+    status.value = 'phase:received';
+    status.dispatchEvent(new Event('change'));
     await t.settle(() => t.text().includes('The status, disaster and search filters narrow the list below, not the figures.'));
   });
 
   describe('Sakuna step 6: the Disaster filter and column', () => {
-    const OLD = 'a1a1a1a1-0000-4000-8000-000000000001', NEW = 'b2b2b2b2-0000-4000-8000-000000000002', GONE = 'c3c3c3c3-0000-4000-8000-000000000003';
+    const OLD = 'a1a1a1a1-0000-4000-8000-000000000001',
+      NEW = 'b2b2b2b2-0000-4000-8000-000000000002',
+      GONE = 'c3c3c3c3-0000-4000-8000-000000000003';
     let events: (c: Call) => { status: number; body: unknown };
     beforeEach(() => {
       // Two pages of disaster names; the older one comes first so the newest-first order is the page's own.
-      events = (c) => new URLSearchParams(c.search).get('cursor')
-        ? { status: 200, body: { items: [{ id: NEW, version: 1, name: 'Sample typhoon (test)', started_on: '2026-11-01' }], next_cursor: null } }
-        : { status: 200, body: { items: [{ id: OLD, version: 1, name: 'Sample flood (test)', started_on: '2026-09-24' }], next_cursor: 'p2' } };
+      events = (c) =>
+        new URLSearchParams(c.search).get('cursor')
+          ? {
+              status: 200,
+              body: { items: [{ id: NEW, version: 1, name: 'Sample typhoon (test)', started_on: '2026-11-01' }], next_cursor: null },
+            }
+          : {
+              status: 200,
+              body: { items: [{ id: OLD, version: 1, name: 'Sample flood (test)', started_on: '2026-09-24' }], next_cursor: 'p2' },
+            };
       api.on((c) => (c.method === 'GET' && c.path === '/staff/command-events' ? events(c) : undefined), true);
       register = (c) => {
         const e = new URLSearchParams(c.search).get('event_id');
-        const items = e === 'none' ? [{ ...STAFF, event_id: null }, LEGACY] : e === NEW ? [{ ...APP, event_id: NEW }] : [{ ...APP, event_id: NEW }, { ...STAFF, event_id: GONE }, LEGACY];
-        return { status: 200, body: { items, next_cursor: null, sources: { command: ok(items.length - (items.includes(LEGACY) ? 1 : 0)), legacy: e && e !== 'none' ? { ...ok(0), data: { matched: 0, excluded_by_filter: true } } : ok(1) } } };
+        const items =
+          e === 'none'
+            ? [{ ...STAFF, event_id: null }, LEGACY]
+            : e === NEW
+              ? [{ ...APP, event_id: NEW }]
+              : [{ ...APP, event_id: NEW }, { ...STAFF, event_id: GONE }, LEGACY];
+        return {
+          status: 200,
+          body: {
+            items,
+            next_cursor: null,
+            sources: {
+              command: ok(items.length - (items.includes(LEGACY) ? 1 : 0)),
+              legacy: e && e !== 'none' ? { ...ok(0), data: { matched: 0, excluded_by_filter: true } } : ok(1),
+            },
+          },
+        };
       };
     });
-    const disasterSelect = (body: HTMLElement) => Array.from(body.querySelectorAll<HTMLLabelElement>('.toolbar label.pick')).find((l) => l.querySelector('span')?.textContent?.trim() === 'Disaster')!.querySelector('select')!;
+    const disasterSelect = (body: HTMLElement) =>
+      Array.from(body.querySelectorAll<HTMLLabelElement>('.toolbar label.pick'))
+        .find((l) => l.querySelector('span')?.textContent?.trim() === 'Disaster')!
+        .querySelector('select')!;
 
-    it('names each report\'s disaster, filters by a disaster or by not linked, and clears', async () => {
+    it("names each report's disaster, filters by a disaster or by not linked, and clears", async () => {
       const t = await open('sa', '/sakuna/incident-reports');
       await t.settle(() => t.text().includes('Sample typhoon (test)') && t.text().includes('IR-2026-0001'));
       // Names are read page by page (both pages here), newest first, after "All reports" and "Not linked to a disaster".
       expect(t.calls('/staff/command-events').length).toBe(2);
       const select = disasterSelect(t.body);
-      expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All reports', 'Not linked to a disaster', 'Sample typhoon (test)', 'Sample flood (test)']);
+      expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual([
+        'All reports',
+        'Not linked to a disaster',
+        'Sample typhoon (test)',
+        'Sample flood (test)',
+      ]);
       // The column: a known disaster by name, one not in the names as "Linked" (never its id), an older-app report as "Not linked".
-      expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual(['Sample typhoon (test)', 'Linked', 'Not linked']);
+      expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual([
+        'Sample typhoon (test)',
+        'Linked',
+        'Not linked',
+      ]);
       expect(t.text()).not.toContain(GONE);
-      select.value = 'none'; select.dispatchEvent(new Event('change'));
+      select.value = 'none';
+      select.dispatchEvent(new Event('change'));
       await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === 'none'));
       await t.settle(() => !t.text().includes('IR-2026-0002'));
-      expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual(['Not linked', 'Not linked']);
+      expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual([
+        'Not linked',
+        'Not linked',
+      ]);
       // The figures do not use the disaster filter, and say so.
       expect(t.text()).toContain('The status, disaster and search filters narrow the list below, not the figures.');
-      select.value = NEW; select.dispatchEvent(new Event('change'));
+      select.value = NEW;
+      select.dispatchEvent(new Event('change'));
       await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === NEW));
       await t.settle(() => t.text().includes('IR-2026-0002') && !t.text().includes('IR-2026-0001'));
       t.button('Clear filters')!.click();
@@ -386,8 +601,20 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     const t = await open('tawad1', '/sakuna/incident-reports?open=IR-2026-0001');
     await t.settle(() => t.router.url === '/sakuna/incident-reports/IR-2026-0001');
     await t.settle(() => t.text().includes('Synthetic: water rising'));
-    expect(workDestination({ kind: 'incident', id: 'i1', ref: 'IR-2026-0001', title: 'x', who: null, barangay: 'Tawad', status: 'New', since: T0, action: 'Acknowledge', link: '/sakuna/incident-reports?open=IR-2026-0001' }))
-      .toEqual({ commands: ['/sakuna/incident-reports', 'i1'], exact: true });
+    expect(
+      workDestination({
+        kind: 'incident',
+        id: 'i1',
+        ref: 'IR-2026-0001',
+        title: 'x',
+        who: null,
+        barangay: 'Tawad',
+        status: 'New',
+        since: T0,
+        action: 'Acknowledge',
+        link: '/sakuna/incident-reports?open=IR-2026-0001',
+      }),
+    ).toEqual({ commands: ['/sakuna/incident-reports', 'i1'], exact: true });
   });
 
   it('never follows an outside or odd server link, and keeps the existing status words (Q-05)', () => {
@@ -403,11 +630,20 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
 
 describe('Sakuna v2 D1: Evacuation centres for someone without Centre profiles', () => {
   let api: ReturnType<typeof fakeBackend>;
-  beforeEach(() => { sessionStorage.clear(); api = fakeBackend(); });
-  afterEach(() => { TestBed.inject(AccessService).signOut(); api.restore(); sessionStorage.clear(); });
+  beforeEach(() => {
+    sessionStorage.clear();
+    api = fakeBackend();
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+    sessionStorage.clear();
+  });
 
   it('explains instead of ending on "no access", and offers the Sakuna pages the person can open', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('viewer@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/sakuna/evacuation-centres');
@@ -416,13 +652,17 @@ describe('Sakuna v2 D1: Evacuation centres for someone without Centre profiles',
     const text = harness.routeNativeElement!.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('The centre directory is not available to you');
     expect(text).toContain('Centre profiles');
-    const links = Array.from(harness.routeNativeElement!.querySelectorAll('nav[aria-label="Sakuna pages you can open"] a')).map((a) => a.getAttribute('href'));
+    const links = Array.from(harness.routeNativeElement!.querySelectorAll('nav[aria-label="Sakuna pages you can open"] a')).map((a) =>
+      a.getAttribute('href'),
+    );
     expect(links).toContain('/sakuna/incident-reports');
     expect(links).not.toContain('/sakuna/evacuation-centres');
   });
 
   it('someone with no Sakuna centre access at all still gets "no access"', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     await TestBed.inject(AccessService).signInWithPassword('tawad1@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/sakuna/evacuation-centres');

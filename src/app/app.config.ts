@@ -8,6 +8,6 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     // A tab still on a previous deploy cannot load the new page files: load the address afresh once.
-    provideRouter(routes, withNavigationErrorHandler(handleStaleBuild))
-  ]
+    provideRouter(routes, withNavigationErrorHandler(handleStaleBuild)),
+  ],
 };

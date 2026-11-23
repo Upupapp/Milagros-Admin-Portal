@@ -3,14 +3,7 @@ export type ArrivalKind = 'draft_create' | 'draft_edit' | 'confirmation' | 'arri
 export type FixtureActor = 'operator' | 'limited';
 export type Transport = 'deliver' | 'lose_after_commit' | 'drop_before_forward' | 'delay';
 export type ArrivalScenario =
-  | 'ready'
-  | 'baseline_unknown'
-  | 'needs_zero'
-  | 'room_zero'
-  | 'shared_low'
-  | 'linked_active'
-  | 'room_archived'
-  | 'source_expired';
+  'ready' | 'baseline_unknown' | 'needs_zero' | 'room_zero' | 'shared_low' | 'linked_active' | 'room_archived' | 'source_expired';
 export interface RecoveryRef {
   actor: string;
   api: string;
@@ -235,16 +228,14 @@ export class ArrivalFixture {
     });
   }
   private eligible(ids: string[], roomId: string, state: FixtureState) {
-    if (!ids.length || ids.length > 31 || new Set(ids).size !== ids.length)
-      fail('SELECT_1_TO_31_UNIQUE_MEMBERS');
+    if (!ids.length || ids.length > 31 || new Set(ids).size !== ids.length) fail('SELECT_1_TO_31_UNIQUE_MEMBERS');
     const room = this.rooms.find((r) => r.id === roomId);
     if (!room) fail('CANONICAL_ROOM_REQUIRED');
     if (this.scenario === 'room_archived') fail('ROOM_ARCHIVED');
     if (!this.qualified()) fail('QUALIFICATION_UNAVAILABLE');
     if (this.scenario === 'baseline_unknown') fail('BASELINE_UNKNOWN_NOT_ZERO');
     if (!this.needs_revision) fail('NEEDS_REVISION_ZERO_UNKNOWN');
-    if (this.scenario === 'linked_active' && ids.includes(this.members[0].id))
-      fail('LINKED_PERSON_ALREADY_ACTIVE');
+    if (this.scenario === 'linked_active' && ids.includes(this.members[0].id)) fail('LINKED_PERSON_ALREADY_ACTIVE');
     for (const id of ids) {
       const m = this.members.find((m) => m.id === id);
       if (!m) fail('FOREIGN_CANONICAL_MEMBER');
@@ -255,15 +246,10 @@ export class ArrivalFixture {
     const limit = this.scenario === 'room_zero' && room.id === this.rooms[0].id ? 0 : room.limit;
     const count = state.present.filter((p) => p.room_id === room.id).length;
     if (count + ids.length > limit) fail('CURRENT_ROOM_LIMIT_EXCEEDED');
-    if (state.present.length + ids.length > (this.scenario === 'shared_low' ? 1 : 3))
-      fail('CURRENT_SHARED_LIMIT_EXCEEDED');
+    if (state.present.length + ids.length > (this.scenario === 'shared_low' ? 1 : 3)) fail('CURRENT_SHARED_LIMIT_EXCEEDED');
     return room;
   }
-  private receipt(
-    c: FixtureCommand,
-    s: FixtureState,
-    outcome: ArrivalReceipt['outcome'],
-  ): ArrivalReceipt {
+  private receipt(c: FixtureCommand, s: FixtureState, outcome: ArrivalReceipt['outcome']): ArrivalReceipt {
     return immutable({
       uuid: c.uuid,
       kind: c.kind,
@@ -293,16 +279,9 @@ export class ArrivalFixture {
       if (c.expected_aggregate !== s.aggregate_version) fail('AGGREGATE_VERSION_CHANGED');
       if (c.kind === 'draft_create' || c.kind === 'draft_edit') {
         this.eligible(c.member_ids ?? [], c.room_id ?? '', s);
-        if (
-          c.kind === 'draft_edit' &&
-          (!s.draft ||
-            s.draft.id !== c.draft_id ||
-            s.draft.version !== c.expected_draft ||
-            s.draft.consumed)
-        )
+        if (c.kind === 'draft_edit' && (!s.draft || s.draft.id !== c.draft_id || s.draft.version !== c.expected_draft || s.draft.consumed))
           fail('DRAFT_VERSION_OR_STATE_CHANGED');
-        if (c.kind === 'draft_create' && s.draft && !s.draft.consumed)
-          fail('EXISTING_DRAFT_REQUIRES_EDIT');
+        if (c.kind === 'draft_create' && s.draft && !s.draft.consumed) fail('EXISTING_DRAFT_REQUIRES_EDIT');
         s.draft = {
           id: c.kind === 'draft_edit' ? s.draft!.id : crypto.randomUUID(),
           version: c.kind === 'draft_edit' ? s.draft!.version + 1 : 1,
@@ -319,13 +298,7 @@ export class ArrivalFixture {
         s.events.push({ kind: c.kind, member_ids: [...c.member_ids!], room_id: c.room_id! });
       } else {
         const d = s.draft;
-        if (
-          !d ||
-          d.id !== c.draft_id ||
-          d.version !== c.expected_draft ||
-          d.actor !== c.actor ||
-          d.consumed
-        )
+        if (!d || d.id !== c.draft_id || d.version !== c.expected_draft || d.actor !== c.actor || d.consumed)
           fail('OWN_CURRENT_DRAFT_REQUIRED');
         if (
           d.aggregate_version !== s.aggregate_version ||
@@ -335,8 +308,7 @@ export class ArrivalFixture {
           fail('DRAFT_MANIFEST_CHANGED_REPREPARE');
         this.eligible(d.member_ids, d.room_id, s);
         if (c.kind === 'confirmation') {
-          if (c.observed !== true || !c.manual_source?.trim())
-            fail('EXPLICIT_OBSERVATION_AND_PRIVATE_MANUAL_SOURCE_REQUIRED');
+          if (c.observed !== true || !c.manual_source?.trim()) fail('EXPLICIT_OBSERVATION_AND_PRIVATE_MANUAL_SOURCE_REQUIRED');
           d.confirmation = {
             id: crypto.randomUUID(),
             actor: c.actor,
@@ -387,12 +359,7 @@ export class ArrivalFixture {
         if (old.kind !== ref.kind) fail('UUID_KIND_MISMATCH');
         return immutable(old.receipt);
       }
-      if (
-        !original ||
-        original.actor !== ref.actor ||
-        original.uuid !== ref.uuid ||
-        original.kind !== ref.kind
-      )
+      if (!original || original.actor !== ref.actor || original.uuid !== ref.uuid || original.kind !== ref.kind)
         fail('EXACT_ORIGINAL_BINDING_UNAVAILABLE');
       const s = structuredClone(this.state);
       s.events.push({ kind: 'terminal_nonexecution_fence', member_ids: [], room_id: null });

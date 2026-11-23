@@ -50,9 +50,7 @@ describe('own original receipt presentation', () => {
     });
     expect(f.nativeElement.textContent).toContain('Unconsumed in this original');
     expect(f.nativeElement.textContent).toContain('Private explicit source');
-    expect(f.nativeElement.textContent).toContain(
-      'does not prove that this observation remains current',
-    );
+    expect(f.nativeElement.textContent).toContain('does not prove that this observation remains current');
     f.destroy();
   });
   it('a fence names only its own exact target without claiming the root graph settled', () => {

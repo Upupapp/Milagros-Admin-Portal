@@ -17,7 +17,10 @@ function hostWidth(fallback: number): Signal<number> {
   const el = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
   const w = signal(fallback);
   if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver((e) => { const x = Math.floor(e[0]?.contentRect.width ?? 0); if (x > 40 && x !== w()) w.set(x); });
+    const ro = new ResizeObserver((e) => {
+      const x = Math.floor(e[0]?.contentRect.width ?? 0);
+      if (x > 40 && x !== w()) w.set(x);
+    });
     ro.observe(el);
     inject(DestroyRef).onDestroy(() => ro.disconnect());
   }
@@ -27,14 +30,18 @@ function hostWidth(fallback: number): Signal<number> {
 const fmt = (n: number) => n.toLocaleString('en-PH');
 /** "4 Nov" and "4": the board's day labels (dates are Manila calendar days already). */
 /** "Nov 2026": the label of a monthly bucket. */
-export const monthShort = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-export const dayShort = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const monthShort = (d: string) =>
+  new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const dayShort = (d: string) =>
+  new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const dayNumber = (d: string) => String(Number(d.slice(8, 10)));
 
 /** Gridline values from 0: a "nice" step so `count` steps reach the largest value (whole steps for counts). */
 export function niceTicks(max: number, count = 3, whole = true): number[] {
   if (!(max > 0)) return Array.from({ length: count + 1 }, (_, i) => i);
-  const raw = max / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), norm = raw / mag;
+  const raw = max / count,
+    mag = Math.pow(10, Math.floor(Math.log10(raw))),
+    norm = raw / mag;
   let step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 3 ? 3 : norm <= 5 ? 5 : 10) * mag;
   if (whole) step = Math.max(1, Math.ceil(step));
   const out = [0];
@@ -45,9 +52,12 @@ export function niceTicks(max: number, count = 3, whole = true): number[] {
 /** Gridline values for a line that need not start at zero (a running total): nice steps around [min, max]. */
 export function niceRange(min: number, max: number, count = 3): number[] {
   if (!(max > min)) return min > 0 ? niceTicks(min, count) : niceTicks(0, count);
-  const raw = (max - min) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), norm = raw / mag;
+  const raw = (max - min) / count,
+    mag = Math.pow(10, Math.floor(Math.log10(raw))),
+    norm = raw / mag;
   const step = Math.max(1, (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag);
-  const lo = Math.floor(min / step) * step, out = [lo];
+  const lo = Math.floor(min / step) * step,
+    out = [lo];
   while (out[out.length - 1] < max) out.push(lo + out.length * step);
   return out;
 }
@@ -56,29 +66,48 @@ export function niceRange(min: number, max: number, count = 3): number[] {
 export function largestRemainder(values: number[], of = 100): number[] {
   const total = values.reduce((n, v) => n + Math.max(0, v), 0);
   if (!total) return values.map(() => 0);
-  const raw = values.map((v) => (Math.max(0, v) * of) / total), out = raw.map(Math.floor);
+  const raw = values.map((v) => (Math.max(0, v) * of) / total),
+    out = raw.map(Math.floor);
   let left = of - out.reduce((n, v) => n + v, 0);
-  raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => { if (left > 0) { out[i]++; left--; } });
+  raw
+    .map((r, i) => [r - Math.floor(r), i] as const)
+    .sort((a, b) => b[0] - a[0] || a[1] - b[1])
+    .forEach(([, i]) => {
+      if (left > 0) {
+        out[i]++;
+        left--;
+      }
+    });
   return out;
 }
 
 /** Which x labels to print when there are too many for the width: every k-th, and always the last. */
 function labelEvery(n: number, step: number, minGap = 44): (i: number) => boolean {
   const k = Math.max(1, Math.ceil(minGap / Math.max(1, step)));
-  return (i) => i % k === 0 || i === n - 1 && (n - 1) % k >= Math.ceil(k / 2);
+  return (i) => i % k === 0 || (i === n - 1 && (n - 1) % k >= Math.ceil(k / 2));
 }
 
 /** A polyline through the defined points, split at each gap. */
 function segments(xs: number[], ys: (number | null)[]): { x: number; y: number }[][] {
   const out: { x: number; y: number }[][] = [];
   let cur: { x: number; y: number }[] = [];
-  ys.forEach((y, i) => { if (y === null) { if (cur.length) out.push(cur); cur = []; } else cur.push({ x: xs[i], y }); });
+  ys.forEach((y, i) => {
+    if (y === null) {
+      if (cur.length) out.push(cur);
+      cur = [];
+    } else cur.push({ x: xs[i], y });
+  });
   if (cur.length) out.push(cur);
   return out;
 }
 const pathOf = (pts: { x: number; y: number }[]) => pts.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
 
-export interface LegendItem { label: string; tone: string; kind?: 'line' | 'square' | 'dot' | 'ring'; value?: string }
+export interface LegendItem {
+  label: string;
+  tone: string;
+  kind?: 'line' | 'square' | 'dot' | 'ring';
+  value?: string;
+}
 
 // ------------------------------------------------------------------ the shared table and legend
 
@@ -155,16 +184,23 @@ export class Sparkline {
     const ys = this.points();
     const vals = ys.filter((v): v is number => v !== null);
     if (!vals.length) return null;
-    const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+    const lo = Math.min(...vals),
+      hi = Math.max(...vals),
+      span = hi - lo || 1;
     const xs = ys.map((_, i) => (ys.length === 1 ? this.w - 2 : 2 + (i * (this.w - 4)) / (ys.length - 1)));
     const y = (v: number) => (hi === lo ? this.h / 2 : 5 + (1 - (v - lo) / span) * (this.h - 9));
-    const segs = segments(xs, ys.map((v) => (v === null ? null : y(v))));
+    const segs = segments(
+      xs,
+      ys.map((v) => (v === null ? null : y(v))),
+    );
     const last = [...ys.keys()].reverse().find((i) => ys[i] !== null)!;
     // QA5-03: a known value between two gaps (a median between days with too few cases) is a dot, never dropped.
     return {
       dots: segs.filter((s) => s.length === 1 && s[0].x !== xs[last]).map((s) => s[0]),
       lines: segs.filter((s) => s.length > 1).map(pathOf),
-      areas: segs.filter((s) => s.length > 1).map((s) => pathOf(s) + ' L' + s[s.length - 1].x.toFixed(1) + ' ' + this.h + ' L' + s[0].x.toFixed(1) + ' ' + this.h + ' Z'),
+      areas: segs
+        .filter((s) => s.length > 1)
+        .map((s) => pathOf(s) + ' L' + s[s.length - 1].x.toFixed(1) + ' ' + this.h + ' L' + s[0].x.toFixed(1) + ' ' + this.h + ' Z'),
       end: { x: xs[last], y: y(ys[last]!) },
     };
   });
@@ -193,11 +229,22 @@ export class MiniColumns {
   readonly max = input<number | null>(null);
   protected readonly w = computed(() => 110);
   protected readonly bars = computed(() => {
-    const v = this.values(), n = Math.max(1, v.length), nums = v.map((x) => x ?? 0), max = this.max() ?? Math.max(1, ...nums);
-    const step = this.w() / n, width = Math.max(2, step * 0.82), hl = this.highlight();
+    const v = this.values(),
+      n = Math.max(1, v.length),
+      nums = v.map((x) => x ?? 0),
+      max = this.max() ?? Math.max(1, ...nums);
+    const step = this.w() / n,
+      width = Math.max(2, step * 0.82),
+      hl = this.highlight();
     const peak = nums.reduce((m, x, i) => (x >= nums[m] ? i : m), 0);
-    const on = (i: number) => (hl === 'peak' ? i === peak && nums[i] > 0 : hl === 'last' ? i === v.length - 1 : hl === 'none' ? false : hl.includes(i));
-    return v.map((x, i) => ({ x: +(i * step + (step - width) / 2).toFixed(1), width: +width.toFixed(1), height: x === null ? 0 : +((Math.min(x, max) / max) * (this.h - 4)).toFixed(1), tone: on(i) ? this.highlightTone() : this.tone() }));
+    const on = (i: number) =>
+      hl === 'peak' ? i === peak && nums[i] > 0 : hl === 'last' ? i === v.length - 1 : hl === 'none' ? false : hl.includes(i);
+    return v.map((x, i) => ({
+      x: +(i * step + (step - width) / 2).toFixed(1),
+      width: +width.toFixed(1),
+      height: x === null ? 0 : +((Math.min(x, max) / max) * (this.h - 4)).toFixed(1),
+      tone: on(i) ? this.highlightTone() : this.tone(),
+    }));
   });
 }
 
@@ -213,10 +260,19 @@ export class ProgressBar {
   readonly width = input('110px');
   readonly height = input(10);
   readonly label = input('');
-  protected readonly pct = computed(() => { const s = this.share(); return s === null || !(s > 0) ? 0 : Math.max(2, Math.min(100, s * 100)); });
+  protected readonly pct = computed(() => {
+    const s = this.share();
+    return s === null || !(s > 0) ? 0 : Math.max(2, Math.min(100, s * 100));
+  });
 }
 
-export interface Segment { label: string; value: number; tone: string; ink?: string; text?: string }
+export interface Segment {
+  label: string;
+  value: number;
+  tone: string;
+  ink?: string;
+  text?: string;
+}
 
 /** A segmented bar with 2 px gaps (S-s4, P-s3, R-s2, R-4, R-6): each part's width is its share. Optional labels inside. */
 @Component({
@@ -247,9 +303,18 @@ export class SegmentBar {
   /** Section-card minis are decorative: the card's figure and sub-line already say it. */
   readonly decorative = input(false);
   protected readonly parts = computed(() => this.segments().filter((s) => s.value > 0));
-  protected readonly sentence = computed(() => this.name() + ': ' + (this.segments().map((s) => s.label + ' ' + fmt(s.value)).join(', ') || 'none'));
+  protected readonly sentence = computed(
+    () =>
+      this.name() +
+      ': ' +
+      (this.segments()
+        .map((s) => s.label + ' ' + fmt(s.value))
+        .join(', ') || 'none'),
+  );
   protected readonly tableRows = computed(() => this.segments().map((s) => [s.label, s.text ?? fmt(s.value)]));
-  protected fmtN(n: number) { return fmt(n); }
+  protected fmtN(n: number) {
+    return fmt(n);
+  }
 }
 
 /** A ring gauge (S-s2, R-s3, P-s2): `share` of a full circle, the percent in the middle. */
@@ -271,9 +336,13 @@ export class RingGauge {
   readonly label = input('');
   /** Off where the percent is printed beside the ring (D-2's 18 px rings). */
   readonly showText = input(true);
-  protected readonly text = computed(() => { const s = this.share(); return s === null ? '–' : Math.round(s * 100) + '%'; });
+  protected readonly text = computed(() => {
+    const s = this.share();
+    return s === null ? '–' : Math.round(s * 100) + '%';
+  });
   protected readonly dash = computed(() => {
-    const s = this.share(), c = 2 * Math.PI * 18;
+    const s = this.share(),
+      c = 2 * Math.PI * 18;
     if (s === null || !(s > 0)) return '';
     const len = Math.min(1, s) * c;
     return len.toFixed(1) + ' ' + c.toFixed(1);
@@ -296,18 +365,29 @@ export class SemiGauge {
   readonly share = input<number | null>(0);
   readonly tone = input('var(--green)');
   readonly label = input('');
-  protected readonly text = computed(() => { const s = this.share(); return s === null ? '' : Math.round(s * 100) + '%'; });
+  protected readonly text = computed(() => {
+    const s = this.share();
+    return s === null ? '' : Math.round(s * 100) + '%';
+  });
   protected readonly arc = computed(() => {
     const s = this.share();
     if (s === null || !(s > 0)) return '';
-    const a = Math.PI * (1 - Math.min(1, s)), x = 70 + 54 * Math.cos(a), y = 74 - 54 * Math.sin(a);
+    const a = Math.PI * (1 - Math.min(1, s)),
+      x = 70 + 54 * Math.cos(a),
+      y = 74 - 54 * Math.sin(a);
     return 'M 16 74 A 54 54 0 0 1 ' + x.toFixed(2) + ' ' + y.toFixed(2);
   });
 }
 
 // ------------------------------------------------------------------ parts of a whole
 
-export interface Part { key: string; label: string; value: number; tone: string; pct?: number }
+export interface Part {
+  key: string;
+  label: string;
+  value: number;
+  tone: string;
+  pct?: number;
+}
 
 /** A donut (M-2, S-4): fixed colours per part, 2-unit gaps, the total and its unit in the middle, the legend beside it. */
 @Component({
@@ -347,21 +427,46 @@ export class DonutChart {
   readonly showPct = input(false);
   protected readonly total = computed(() => this.parts().reduce((n, p) => n + p.value, 0));
   /** Shares in whole percent that add up to 100; equal counts get equal shares where the rounding allows (UX-29). */
-  protected readonly withPct = computed(() => { const pct = largestRemainder(this.parts().map((p) => p.value)); return this.parts().map((p, i) => ({ ...p, pct: p.pct ?? pct[i] })); });
-  protected readonly sentence = computed(() => this.name() + ': ' + this.parts().map((p) => p.label + ' ' + fmt(p.value)).join(', ') + ', ' + fmt(this.total()) + ' ' + this.unit() + ' in all');
-  protected readonly tableRows = computed(() => [...this.withPct().map((p) => (this.showPct() ? [p.label, fmt(p.value), p.pct + '%'] : [p.label, fmt(p.value)])), this.showPct() ? ['Total', fmt(this.total()), '100%'] : ['Total', fmt(this.total())]]);
+  protected readonly withPct = computed(() => {
+    const pct = largestRemainder(this.parts().map((p) => p.value));
+    return this.parts().map((p, i) => ({ ...p, pct: p.pct ?? pct[i] }));
+  });
+  protected readonly sentence = computed(
+    () =>
+      this.name() +
+      ': ' +
+      this.parts()
+        .map((p) => p.label + ' ' + fmt(p.value))
+        .join(', ') +
+      ', ' +
+      fmt(this.total()) +
+      ' ' +
+      this.unit() +
+      ' in all',
+  );
+  protected readonly tableRows = computed(() => [
+    ...this.withPct().map((p) => (this.showPct() ? [p.label, fmt(p.value), p.pct + '%'] : [p.label, fmt(p.value)])),
+    this.showPct() ? ['Total', fmt(this.total()), '100%'] : ['Total', fmt(this.total())],
+  ]);
   protected readonly arcs = computed(() => {
-    const c = 2 * Math.PI * 46, total = this.total(), gap = this.parts().filter((p) => p.value > 0).length > 1 ? 2 : 0;
+    const c = 2 * Math.PI * 46,
+      total = this.total(),
+      gap = this.parts().filter((p) => p.value > 0).length > 1 ? 2 : 0;
     let at = 0;
     if (!total) return [];
-    return this.parts().filter((p) => p.value > 0).map((p) => {
-      const len = (p.value / total) * c, d = Math.max(0.5, len - gap);
-      const a = { key: p.key, tone: p.tone, dash: d.toFixed(2) + ' ' + (c - d).toFixed(2), offset: (-at).toFixed(2) };
-      at += len;
-      return a;
-    });
+    return this.parts()
+      .filter((p) => p.value > 0)
+      .map((p) => {
+        const len = (p.value / total) * c,
+          d = Math.max(0.5, len - gap);
+        const a = { key: p.key, tone: p.tone, dash: d.toFixed(2) + ' ' + (c - d).toFixed(2), offset: (-at).toFixed(2) };
+        at += len;
+        return a;
+      });
   });
-  protected fmtN(n: number) { return fmt(n); }
+  protected fmtN(n: number) {
+    return fmt(n);
+  }
 }
 
 /** Rows of a label and value on one line, then a 6 px track and bar in the row's own tone (M-3, R-6, S-5 legend). */
@@ -390,14 +495,25 @@ export class LabelBars {
   readonly of = input<number | null>(null);
   readonly height = input(6);
   readonly name = input('');
-  protected pct(v: number) { const m = this.of() ?? Math.max(1, ...this.rows().map((r) => r.value)); return v > 0 && m > 0 ? Math.max(2, Math.min(100, (v / m) * 100)) : 0; }
-  protected fmtN(n: number) { return fmt(n); }
+  protected pct(v: number) {
+    const m = this.of() ?? Math.max(1, ...this.rows().map((r) => r.value));
+    return v > 0 && m > 0 ? Math.max(2, Math.min(100, (v / m) * 100)) : 0;
+  }
+  protected fmtN(n: number) {
+    return fmt(n);
+  }
 }
 
 // ------------------------------------------------------------------ columns over time
 
-export interface Column { label: string; parts: number[] }
-export interface Layer { name: string; tone: string }
+export interface Column {
+  label: string;
+  parts: number[];
+}
+export interface Layer {
+  name: string;
+  tone: string;
+}
 
 /**
  * Stacked columns per day (S-1), with the total printed above each column, gridlines and y labels at the left. Layers
@@ -439,7 +555,8 @@ export class StackedColumns {
   readonly bucket = input('Day');
   protected readonly totals = computed(() => this.columns().map((c) => c.parts.reduce((n, v) => n + v, 0)));
   private readonly hi = computed(() => {
-    const t = this.totals(), h = this.highlight();
+    const t = this.totals(),
+      h = this.highlight();
     if (h === 'none' || !t.length) return -1;
     if (h === 'last') return t.length - 1;
     if (typeof h === 'number') return h;
@@ -447,29 +564,86 @@ export class StackedColumns {
     return m > 0 ? t.lastIndexOf(m) : -1;
   });
   protected readonly g = computed(() => {
-    const W = Math.max(120, this.width()), H = this.height(), grid = this.grid();
-    const padL = grid ? 32 : 0, padT = 22, padB = 24, plotH = H - padT - padB, base = padT + plotH;
-    const cols = this.columns(), n = Math.max(1, cols.length), step = (W - padL) / n, w = Math.max(2, Math.min(this.maxBar(), step * 0.62));
-    const tv = niceTicks(Math.max(0, ...this.totals()), 2), top = tv[tv.length - 1] || 1;
+    const W = Math.max(120, this.width()),
+      H = this.height(),
+      grid = this.grid();
+    const padL = grid ? 32 : 0,
+      padT = 22,
+      padB = 24,
+      plotH = H - padT - padB,
+      base = padT + plotH;
+    const cols = this.columns(),
+      n = Math.max(1, cols.length),
+      step = (W - padL) / n,
+      w = Math.max(2, Math.min(this.maxBar(), step * 0.62));
+    const tv = niceTicks(Math.max(0, ...this.totals()), 2),
+      top = tv[tv.length - 1] || 1;
     const y = (v: number) => base - (v / top) * plotH;
-    const show = labelEvery(n, step), roomy = step >= 20;
+    const show = labelEvery(n, step),
+      roomy = step >= 20;
     return {
-      W, padL, base,
+      W,
+      padL,
+      base,
       ticks: tv.map((v) => ({ v, y: +y(v).toFixed(1), label: fmt(v) })),
       cols: cols.map((c, i) => {
         let at = 0;
-        const rects = c.parts.map((v, j) => { const r = { y: +y(at + v).toFixed(1), h: +((v / top) * plotH).toFixed(1), tone: j === 0 && i === this.hi() ? this.highlightTone() : this.layers()[j]?.tone ?? 'var(--brand)' }; at += v; return r; });
-        return { x: +(padL + i * step + (step - w) / 2).toFixed(1), w: +w.toFixed(1), rects, total: fmt(at), top: y(at), label: c.label, showLabel: show(i), showValue: roomy || i === this.hi() };
+        const rects = c.parts.map((v, j) => {
+          const r = {
+            y: +y(at + v).toFixed(1),
+            h: +((v / top) * plotH).toFixed(1),
+            tone: j === 0 && i === this.hi() ? this.highlightTone() : (this.layers()[j]?.tone ?? 'var(--brand)'),
+          };
+          at += v;
+          return r;
+        });
+        return {
+          x: +(padL + i * step + (step - w) / 2).toFixed(1),
+          w: +w.toFixed(1),
+          rects,
+          total: fmt(at),
+          top: y(at),
+          label: c.label,
+          showLabel: show(i),
+          showValue: roomy || i === this.hi(),
+        };
       }),
     };
   });
   protected readonly sentence = computed(() => {
-    const t = this.totals(), sum = t.reduce((n, v) => n + v, 0), hi = this.hi(), [one, many] = this.noun();
-    const layers = this.layers().length > 1 ? ' (' + this.layers().map((l, j) => l.name + ' ' + fmt(this.columns().reduce((n, c) => n + (c.parts[j] ?? 0), 0))).join(', ') + ')' : '';
-    return this.name() + ': ' + fmt(sum) + ' ' + (sum === 1 ? one : many) + layers + (hi >= 0 && t[hi] > 0 ? ', the most on ' + this.columns()[hi].label + ' with ' + fmt(t[hi]) : '') + '.';
+    const t = this.totals(),
+      sum = t.reduce((n, v) => n + v, 0),
+      hi = this.hi(),
+      [one, many] = this.noun();
+    const layers =
+      this.layers().length > 1
+        ? ' (' +
+          this.layers()
+            .map((l, j) => l.name + ' ' + fmt(this.columns().reduce((n, c) => n + (c.parts[j] ?? 0), 0)))
+            .join(', ') +
+          ')'
+        : '';
+    return (
+      this.name() +
+      ': ' +
+      fmt(sum) +
+      ' ' +
+      (sum === 1 ? one : many) +
+      layers +
+      (hi >= 0 && t[hi] > 0 ? ', the most on ' + this.columns()[hi].label + ' with ' + fmt(t[hi]) : '') +
+      '.'
+    );
   });
-  protected readonly tableHead = computed(() => (this.layers().length > 1 ? [this.bucket(), ...this.layers().map((l) => l.name), 'Total'] : [this.bucket(), this.layers()[0]?.name ?? 'Count']));
-  protected readonly tableRows = computed(() => this.columns().map((c, i) => (this.layers().length > 1 ? [c.label, ...c.parts.map(fmt), fmt(this.totals()[i])] : [c.label, fmt(c.parts[0] ?? 0)])));
+  protected readonly tableHead = computed(() =>
+    this.layers().length > 1
+      ? [this.bucket(), ...this.layers().map((l) => l.name), 'Total']
+      : [this.bucket(), this.layers()[0]?.name ?? 'Count'],
+  );
+  protected readonly tableRows = computed(() =>
+    this.columns().map((c, i) =>
+      this.layers().length > 1 ? [c.label, ...c.parts.map(fmt), fmt(this.totals()[i])] : [c.label, fmt(c.parts[0] ?? 0)],
+    ),
+  );
 }
 
 /**
@@ -504,34 +678,100 @@ export class DivergingColumns {
   protected nameOf = (l: Layer) => l.name;
   private sum = (v: number[]) => v.reduce((n, x) => n + x, 0);
   protected readonly g = computed(() => {
-    const W = Math.max(120, this.width()), H = this.height(), padL = 40, padT = 22, padB = 24, plotH = H - padT - padB;
-    const cols = this.columns(), n = Math.max(1, cols.length), step = (W - padL) / n, w = Math.max(2, Math.min(40, step * 0.5));
-    const upT = niceTicks(Math.max(0, ...cols.map((c) => this.sum(c.up))), 1), dnT = niceTicks(Math.max(0, ...cols.map((c) => this.sum(c.down))), 1);
-    const upMax = upT[upT.length - 1] || 1, dnMax = dnT[dnT.length - 1] || 1, k = plotH / (upMax + dnMax), zero = padT + upMax * k;
-    const show = labelEvery(n, step), roomy = step >= 24;
+    const W = Math.max(120, this.width()),
+      H = this.height(),
+      padL = 40,
+      padT = 22,
+      padB = 24,
+      plotH = H - padT - padB;
+    const cols = this.columns(),
+      n = Math.max(1, cols.length),
+      step = (W - padL) / n,
+      w = Math.max(2, Math.min(40, step * 0.5));
+    const upT = niceTicks(Math.max(0, ...cols.map((c) => this.sum(c.up))), 1),
+      dnT = niceTicks(Math.max(0, ...cols.map((c) => this.sum(c.down))), 1);
+    const upMax = upT[upT.length - 1] || 1,
+      dnMax = dnT[dnT.length - 1] || 1,
+      k = plotH / (upMax + dnMax),
+      zero = padT + upMax * k;
+    const show = labelEvery(n, step),
+      roomy = step >= 24;
     return {
-      W, padL, zero,
-      ticks: [{ label: '+' + fmt(upMax), y: padT }, { label: '0', y: zero }, { label: '−' + fmt(dnMax), y: padT + plotH }],
+      W,
+      padL,
+      zero,
+      ticks: [
+        { label: '+' + fmt(upMax), y: padT },
+        { label: '0', y: zero },
+        { label: '−' + fmt(dnMax), y: padT + plotH },
+      ],
       cols: cols.map((c, i) => {
-        let up = 0, dn = 0;
+        let up = 0,
+          dn = 0;
         const rects = [
-          ...c.up.map((v, j) => { const r = { y: zero - (up + v) * k, h: v * k, tone: this.upLayers()[j]?.tone ?? 'var(--brand)' }; up += v; return r; }),
-          ...c.down.map((v, j) => { const r = { y: zero + dn * k, h: v * k, tone: this.downLayers()[j]?.tone ?? 'var(--gold-600)' }; dn += v; return r; }),
+          ...c.up.map((v, j) => {
+            const r = { y: zero - (up + v) * k, h: v * k, tone: this.upLayers()[j]?.tone ?? 'var(--brand)' };
+            up += v;
+            return r;
+          }),
+          ...c.down.map((v, j) => {
+            const r = { y: zero + dn * k, h: v * k, tone: this.downLayers()[j]?.tone ?? 'var(--gold-600)' };
+            dn += v;
+            return r;
+          }),
         ];
         const net = up - dn;
-        return { x: padL + i * step + (step - w) / 2, w, rects, top: zero - up * k, label: c.label, showLabel: show(i), showValue: roomy && (up > 0 || dn > 0),
-          net: net > 0 ? '+' + fmt(net) : net < 0 ? '−' + fmt(-net) : '0', netTone: net > 0 ? 'var(--green)' : net < 0 ? 'var(--rose)' : 'var(--muted)' };
+        return {
+          x: padL + i * step + (step - w) / 2,
+          w,
+          rects,
+          top: zero - up * k,
+          label: c.label,
+          showLabel: show(i),
+          showValue: roomy && (up > 0 || dn > 0),
+          net: net > 0 ? '+' + fmt(net) : net < 0 ? '−' + fmt(-net) : '0',
+          netTone: net > 0 ? 'var(--green)' : net < 0 ? 'var(--rose)' : 'var(--muted)',
+        };
       }),
     };
   });
   protected readonly sentence = computed(() => {
-    const cols = this.columns(), up = cols.reduce((n, c) => n + this.sum(c.up), 0), dn = cols.reduce((n, c) => n + this.sum(c.down), 0), net = up - dn;
-    return this.name() + ': ' + fmt(up) + ' ' + this.unit() + ' in, ' + fmt(dn) + ' out, net ' + (net > 0 ? '+' : net < 0 ? '−' : '') + fmt(Math.abs(net)) + '.';
+    const cols = this.columns(),
+      up = cols.reduce((n, c) => n + this.sum(c.up), 0),
+      dn = cols.reduce((n, c) => n + this.sum(c.down), 0),
+      net = up - dn;
+    return (
+      this.name() +
+      ': ' +
+      fmt(up) +
+      ' ' +
+      this.unit() +
+      ' in, ' +
+      fmt(dn) +
+      ' out, net ' +
+      (net > 0 ? '+' : net < 0 ? '−' : '') +
+      fmt(Math.abs(net)) +
+      '.'
+    );
   });
-  protected readonly tableRows = computed(() => this.columns().map((c) => { const net = this.sum(c.up) - this.sum(c.down); return [c.label, ...c.up.map(fmt), ...c.down.map(fmt), (net > 0 ? '+' : net < 0 ? '−' : '') + fmt(Math.abs(net))]; }));
+  protected readonly tableRows = computed(() =>
+    this.columns().map((c) => {
+      const net = this.sum(c.up) - this.sum(c.down);
+      return [c.label, ...c.up.map(fmt), ...c.down.map(fmt), (net > 0 ? '+' : net < 0 ? '−' : '') + fmt(Math.abs(net))];
+    }),
+  );
 }
 
-export interface LineSeries { name: string; tone: string; values: (number | null)[]; area?: string; areaOpacity?: number; width?: number; end?: 'dot' | 'ring' | null; endLabel?: string }
+export interface LineSeries {
+  name: string;
+  tone: string;
+  values: (number | null)[];
+  area?: string;
+  areaOpacity?: number;
+  width?: number;
+  end?: 'dot' | 'ring' | null;
+  endLabel?: string;
+}
 
 /**
  * A line chart (M-1, R-1, T-3): one or more series on shared x labels, optional area under a series, gridlines with
@@ -573,37 +813,85 @@ export class LineChart {
   readonly emptyMax = input(0);
   protected readonly seriesNames = computed(() => this.series().map((s) => s.name));
   protected readonly g = computed(() => {
-    const W = Math.max(120, this.width()), H = this.height(), padL = 44, padR = 12, padT = 16, padB = 26, plotH = H - padT - padB, plotW = W - padL - padR;
+    const W = Math.max(120, this.width()),
+      H = this.height(),
+      padL = 44,
+      padR = 12,
+      padT = 16,
+      padB = 26,
+      plotH = H - padT - padB,
+      plotW = W - padL - padR;
     const vals = this.series().flatMap((s) => s.values.filter((v): v is number => v !== null));
-    const tv = this.zero() ? niceTicks(Math.max(0, ...vals) || this.emptyMax(), this.ticks()) : niceRange(vals.length ? Math.min(...vals) : 0, vals.length ? Math.max(...vals) : 0, this.ticks());
-    const lo = tv[0], hi = tv[tv.length - 1], span = hi - lo || 1;
+    const tv = this.zero()
+      ? niceTicks(Math.max(0, ...vals) || this.emptyMax(), this.ticks())
+      : niceRange(vals.length ? Math.min(...vals) : 0, vals.length ? Math.max(...vals) : 0, this.ticks());
+    const lo = tv[0],
+      hi = tv[tv.length - 1],
+      span = hi - lo || 1;
     const n = Math.max(1, this.labels().length, ...this.series().map((s) => s.values.length));
     const xs = Array.from({ length: n }, (_, i) => (n === 1 ? padL + plotW / 2 : padL + (i * plotW) / (n - 1)));
-    const y = (v: number) => padT + (1 - (v - lo) / span) * plotH, base = padT + plotH, show = labelEvery(n, n > 1 ? plotW / (n - 1) : plotW, 52);
+    const y = (v: number) => padT + (1 - (v - lo) / span) * plotH,
+      base = padT + plotH,
+      show = labelEvery(n, n > 1 ? plotW / (n - 1) : plotW, 52);
     return {
-      W, padL, padR,
+      W,
+      padL,
+      padR,
       ticks: tv.map((v) => ({ v, y: +y(v).toFixed(1), label: this.yFormat()(v) })),
       xs: xs.map((x, i) => ({ x, label: this.labels()[i] ?? '', show: show(i) })),
       series: this.series().map((s) => {
-        const segs = segments(xs, s.values.map((v) => (v === null ? null : y(v))));
+        const segs = segments(
+          xs,
+          s.values.map((v) => (v === null ? null : y(v))),
+        );
         const last = [...s.values.keys()].reverse().find((i) => s.values[i] !== null);
         return {
-          name: s.name, tone: s.tone, width: s.width ?? 2.5, area: s.area ?? '', areaOpacity: s.areaOpacity ?? 1,
+          name: s.name,
+          tone: s.tone,
+          width: s.width ?? 2.5,
+          area: s.area ?? '',
+          areaOpacity: s.areaOpacity ?? 1,
           lines: segs.map((p) => (p.length === 1 ? 'M' + (p[0].x - 0.5) + ' ' + p[0].y + ' L' + (p[0].x + 0.5) + ' ' + p[0].y : pathOf(p))),
-          areas: s.area ? segs.filter((p) => p.length > 1).map((p) => pathOf(p) + ' L' + p[p.length - 1].x.toFixed(1) + ' ' + base + ' L' + p[0].x.toFixed(1) + ' ' + base + ' Z') : [],
+          areas: s.area
+            ? segs
+                .filter((p) => p.length > 1)
+                .map((p) => pathOf(p) + ' L' + p[p.length - 1].x.toFixed(1) + ' ' + base + ' L' + p[0].x.toFixed(1) + ' ' + base + ' Z')
+            : [],
           end: s.end && last !== undefined ? { kind: s.end, x: xs[last], y: y(s.values[last]!), label: s.endLabel ?? '' } : null,
         };
       }),
     };
   });
-  protected readonly sentence = computed(() => this.name() + ': ' + this.series().map((s) => {
-    const v = s.values.filter((x): x is number => x !== null);
-    if (!v.length) return s.name + ' has no figures';
-    return s.name + ' from ' + this.yFormat()(v[0]) + ' to ' + this.yFormat()(v[v.length - 1]) + ', highest ' + this.yFormat()(Math.max(...v));
-  }).join('; ') + '.');
+  protected readonly sentence = computed(
+    () =>
+      this.name() +
+      ': ' +
+      this.series()
+        .map((s) => {
+          const v = s.values.filter((x): x is number => x !== null);
+          if (!v.length) return s.name + ' has no figures';
+          return (
+            s.name +
+            ' from ' +
+            this.yFormat()(v[0]) +
+            ' to ' +
+            this.yFormat()(v[v.length - 1]) +
+            ', highest ' +
+            this.yFormat()(Math.max(...v))
+          );
+        })
+        .join('; ') +
+      '.',
+  );
   protected readonly tableRows = computed(() => {
     const n = Math.max(this.labels().length, ...this.series().map((s) => s.values.length));
-    return Array.from({ length: n }, (_, i) => [this.labels()[i] ?? '', ...this.series().map((s) => { const v = s.values[i]; return v === null || v === undefined ? 'Not recorded' : this.yFormat()(v); })]);
+    return Array.from({ length: n }, (_, i) => [
+      this.labels()[i] ?? '',
+      ...this.series().map((s) => {
+        const v = s.values[i];
+        return v === null || v === undefined ? 'Not recorded' : this.yFormat()(v);
+      }),
+    ]);
   });
 }
 
@@ -635,27 +923,77 @@ export class StackedArea {
   protected readonly layerNames = computed(() => this.layers().map((l) => l.name));
   private readonly totals = computed(() => this.labels().map((_, i) => this.layers().reduce((n, l) => n + (l.values[i] ?? 0), 0)));
   protected readonly g = computed(() => {
-    const W = Math.max(120, this.width()), H = this.height(), padL = 48, padT = 22, padB = 26, plotH = H - padT - padB, plotW = W - padL - 12;
-    const n = Math.max(1, this.labels().length), tv = niceTicks(Math.max(0, ...this.totals()), 4, false), top = tv[tv.length - 1] || 1;
+    const W = Math.max(120, this.width()),
+      H = this.height(),
+      padL = 48,
+      padT = 22,
+      padB = 26,
+      plotH = H - padT - padB,
+      plotW = W - padL - 12;
+    const n = Math.max(1, this.labels().length),
+      tv = niceTicks(Math.max(0, ...this.totals()), 4, false),
+      top = tv[tv.length - 1] || 1;
     const xs = Array.from({ length: n }, (_, i) => (n === 1 ? padL + plotW / 2 : padL + (i * plotW) / (n - 1)));
-    const y = (v: number) => padT + (1 - v / top) * plotH, show = labelEvery(n, n > 1 ? plotW / (n - 1) : plotW, 52);
+    const y = (v: number) => padT + (1 - v / top) * plotH,
+      show = labelEvery(n, n > 1 ? plotW / (n - 1) : plotW, 52);
     const lower = Array<number>(n).fill(0);
     const areas = this.layers().map((l) => {
       const upper = lower.map((b, i) => b + (l.values[i] ?? 0));
-      const d = n === 1 ? '' : xs.map((x, i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y(upper[i]).toFixed(1)).join(' ') + ' ' + [...xs.keys()].reverse().map((i) => 'L' + xs[i].toFixed(1) + ' ' + y(lower[i]).toFixed(1)).join(' ') + ' Z';
+      const d =
+        n === 1
+          ? ''
+          : xs.map((x, i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y(upper[i]).toFixed(1)).join(' ') +
+            ' ' +
+            [...xs.keys()]
+              .reverse()
+              .map((i) => 'L' + xs[i].toFixed(1) + ' ' + y(lower[i]).toFixed(1))
+              .join(' ') +
+            ' Z';
       upper.forEach((v, i) => (lower[i] = v));
       return { d, tone: l.tone };
     });
     const roomy = n > 1 && plotW / (n - 1) >= 40;
-    return { W, padL, ticks: tv.map((v) => ({ v, y: y(v), label: this.yFormat()(v) })), areas, xs: xs.map((x, i) => ({ x, label: this.labels()[i] ?? '', show: show(i), top: y(this.totals()[i] ?? 0), total: this.valueFormat()(this.totals()[i] ?? 0), showValue: roomy && (this.totals()[i] ?? 0) > 0 })) };
+    return {
+      W,
+      padL,
+      ticks: tv.map((v) => ({ v, y: y(v), label: this.yFormat()(v) })),
+      areas,
+      xs: xs.map((x, i) => ({
+        x,
+        label: this.labels()[i] ?? '',
+        show: show(i),
+        top: y(this.totals()[i] ?? 0),
+        total: this.valueFormat()(this.totals()[i] ?? 0),
+        showValue: roomy && (this.totals()[i] ?? 0) > 0,
+      })),
+    };
   });
-  protected readonly sentence = computed(() => this.name() + ': ' + this.layers().map((l) => l.name + ' ' + this.valueFormat()(l.values.reduce((n, v) => n + v, 0))).join(', ') + '.');
-  protected readonly tableRows = computed(() => this.labels().map((d, i) => [d, ...this.layers().map((l) => this.valueFormat()(l.values[i] ?? 0)), this.valueFormat()(this.totals()[i] ?? 0)]));
+  protected readonly sentence = computed(
+    () =>
+      this.name() +
+      ': ' +
+      this.layers()
+        .map((l) => l.name + ' ' + this.valueFormat()(l.values.reduce((n, v) => n + v, 0)))
+        .join(', ') +
+      '.',
+  );
+  protected readonly tableRows = computed(() =>
+    this.labels().map((d, i) => [
+      d,
+      ...this.layers().map((l) => this.valueFormat()(l.values[i] ?? 0)),
+      this.valueFormat()(this.totals()[i] ?? 0),
+    ]),
+  );
 }
 
 // ------------------------------------------------------------------ distributions
 
-export interface HistBucket { label: string; within: number; over: number; none?: number }
+export interface HistBucket {
+  label: string;
+  within: number;
+  over: number;
+  none?: number;
+}
 
 /**
  * A histogram (D-5): one bar per bucket with its total printed on top; each bar split within (bottom) and over its own
@@ -692,23 +1030,47 @@ export class Histogram {
   readonly name = input('');
   readonly partNames = input<[string, string, string]>(['Within target', 'Over target', 'No target']);
   protected readonly g = computed(() => {
-    const W = Math.max(120, this.width()), H = this.height(), padT = 28, padB = 26, plotH = H - padT - padB, base = padT + plotH;
-    const bs = this.buckets(), n = Math.max(1, bs.length), step = W / n, w = Math.min(72, step * 0.86);
-    const tot = bs.map((b) => b.within + b.over + (b.none ?? 0)), top = Math.max(1, ...tot);
+    const W = Math.max(120, this.width()),
+      H = this.height(),
+      padT = 28,
+      padB = 26,
+      plotH = H - padT - padB,
+      base = padT + plotH;
+    const bs = this.buckets(),
+      n = Math.max(1, bs.length),
+      step = W / n,
+      w = Math.min(72, step * 0.86);
+    const tot = bs.map((b) => b.within + b.over + (b.none ?? 0)),
+      top = Math.max(1, ...tot);
     const k = plotH / top;
     return {
-      W, base,
+      W,
+      base,
       bars: bs.map((b, i) => {
         let at = 0;
-        const rects = [b.within, b.over, b.none ?? 0].map((v, j) => { const r = { y: base - (at + v) * k, h: v * k, tone: this.tones()[j] }; at += v; return r; });
+        const rects = [b.within, b.over, b.none ?? 0].map((v, j) => {
+          const r = { y: base - (at + v) * k, h: v * k, tone: this.tones()[j] };
+          at += v;
+          return r;
+        });
         return { x: i * step + (step - w) / 2, w, rects, total: fmt(tot[i]), top: base - at * k, label: b.label };
       }),
       target: this.targetAfter() >= 0 && this.targetAfter() < n - 1 ? { x: (this.targetAfter() + 1) * step } : null,
     };
   });
-  protected readonly sentence = computed(() => this.name() + ': ' + this.buckets().map((b) => b.label + ' ' + fmt(b.within + b.over + (b.none ?? 0))).join(', ') + '.');
+  protected readonly sentence = computed(
+    () =>
+      this.name() +
+      ': ' +
+      this.buckets()
+        .map((b) => b.label + ' ' + fmt(b.within + b.over + (b.none ?? 0)))
+        .join(', ') +
+      '.',
+  );
   protected readonly tableHead = computed(() => ['Bucket', ...this.partNames(), 'Total']);
-  protected readonly tableRows = computed(() => this.buckets().map((b) => [b.label, fmt(b.within), fmt(b.over), fmt(b.none ?? 0), fmt(b.within + b.over + (b.none ?? 0))]));
+  protected readonly tableRows = computed(() =>
+    this.buckets().map((b) => [b.label, fmt(b.within), fmt(b.over), fmt(b.none ?? 0), fmt(b.within + b.over + (b.none ?? 0))]),
+  );
 }
 
 /** A heatmap (D-4): weekday rows × week columns, the count in each cell, five shades, "Fewer … More". Null: no day yet. */
@@ -744,18 +1106,37 @@ export class Heatmap {
   readonly cells = input<(number | null)[][]>([]);
   readonly name = input('');
   protected readonly shades = ['var(--brand-50)', 'var(--brand-100)', 'var(--brand-300)', 'var(--brand)', 'var(--brand-700)'];
-  private readonly max = computed(() => Math.max(0, ...this.cells().flat().filter((v): v is number => v !== null)));
+  private readonly max = computed(() =>
+    Math.max(
+      0,
+      ...this.cells()
+        .flat()
+        .filter((v): v is number => v !== null),
+    ),
+  );
   protected cell(i: number, j: number) {
     const v = this.cells()[i]?.[j];
     if (v === null || v === undefined) return null;
-    const m = this.max(), bin = m > 0 ? Math.min(4, Math.floor((v / m) * 5 - 1e-9)) : 0;
+    const m = this.max(),
+      bin = m > 0 ? Math.min(4, Math.floor((v / m) * 5 - 1e-9)) : 0;
     return { text: fmt(v), tone: this.shades[Math.max(0, bin)], ink: bin >= 3 ? 'var(--white)' : 'var(--ink)' };
   }
   protected readonly sentence = computed(() => {
-    const all = this.cells().flat().filter((v): v is number => v !== null), sum = all.reduce((n, v) => n + v, 0);
+    const all = this.cells()
+        .flat()
+        .filter((v): v is number => v !== null),
+      sum = all.reduce((n, v) => n + v, 0);
     return this.name() + ': ' + fmt(sum) + ' in ' + this.cols().length + ' weeks, at most ' + fmt(this.max()) + ' in one day.';
   });
-  protected readonly tableRows = computed(() => this.rows().map((r, i) => [r, ...this.cols().map((_, j) => { const v = this.cells()[i]?.[j]; return v === null || v === undefined ? '–' : fmt(v); })]));
+  protected readonly tableRows = computed(() =>
+    this.rows().map((r, i) => [
+      r,
+      ...this.cols().map((_, j) => {
+        const v = this.cells()[i]?.[j];
+        return v === null || v === undefined ? '–' : fmt(v);
+      }),
+    ]),
+  );
 }
 
 /** A 10 × 10 waffle (T-2): squares rounded to 100 by largest remainder, rx 3, 3 px gaps; the legend prints real counts. */
@@ -787,16 +1168,31 @@ export class Waffle {
   protected readonly per100 = computed(() => largestRemainder(this.parts().map((p) => p.value)));
   protected readonly squares = computed(() => {
     const out: string[] = [];
-    this.parts().forEach((p, i) => { for (let k = 0; k < this.per100()[i]; k++) out.push(p.tone); });
+    this.parts().forEach((p, i) => {
+      for (let k = 0; k < this.per100()[i]; k++) out.push(p.tone);
+    });
     while (out.length < 100) out.push('var(--slate-50)');
     return out;
   });
   protected readonly sentence = computed(() => {
     const total = this.parts().reduce((n, p) => n + p.value, 0);
-    return this.name() + ': out of ' + fmt(total) + ' ' + this.unit() + ', ' + this.parts().map((p, i) => p.label + ' ' + fmt(p.value) + ' (' + this.per100()[i] + ' in 100)').join(', ') + '.';
+    return (
+      this.name() +
+      ': out of ' +
+      fmt(total) +
+      ' ' +
+      this.unit() +
+      ', ' +
+      this.parts()
+        .map((p, i) => p.label + ' ' + fmt(p.value) + ' (' + this.per100()[i] + ' in 100)')
+        .join(', ') +
+      '.'
+    );
   });
   protected readonly tableRows = computed(() => this.parts().map((p, i) => [p.label, fmt(p.value), String(this.per100()[i])]));
-  protected fmtN(n: number) { return fmt(n); }
+  protected fmtN(n: number) {
+    return fmt(n);
+  }
 }
 
 /** The icon scale of a pictogram: the smallest of 1, 10, 100 or 1,000 people per icon that keeps a row to 20 icons. */
@@ -844,13 +1240,21 @@ export class Pictogram {
   readonly noun = input<[string, string]>(['person', 'people']);
   protected readonly scale = computed(() => iconScale(Math.max(0, ...this.rows().map((r) => r.value))));
   protected readonly scaleText = computed(() => fmt(this.scale()) + ' ' + (this.scale() === 1 ? this.noun()[0] : this.noun()[1]));
-  protected readonly shown = computed(() => this.rows().map((r) => {
-    const units = r.value / this.scale(), whole = Math.floor(units), part = +(units - whole).toFixed(2);
-    return { ...r, icons: [...Array(whole).fill(1), ...(part > 0 ? [part] : [])] as number[] };
-  }));
-  protected clipId(f: number) { return this.uid + '-' + Math.round(f * 100); }
+  protected readonly shown = computed(() =>
+    this.rows().map((r) => {
+      const units = r.value / this.scale(),
+        whole = Math.floor(units),
+        part = +(units - whole).toFixed(2);
+      return { ...r, icons: [...Array(whole).fill(1), ...(part > 0 ? [part] : [])] as number[] };
+    }),
+  );
+  protected clipId(f: number) {
+    return this.uid + '-' + Math.round(f * 100);
+  }
   protected readonly tableRows = computed(() => this.rows().map((r) => [r.label, fmt(r.value) + (r.text ? ' · ' + r.text : '')]));
-  protected fmtN(n: number) { return fmt(n); }
+  protected fmtN(n: number) {
+    return fmt(n);
+  }
 }
 
 /**
@@ -890,12 +1294,21 @@ export class Funnel {
       const w = s.value === null ? prev : first > 0 ? Math.max(48, Math.min(100, (s.value / first) * 100)) : 100;
       prev = w;
       const tone = this.tones()[Math.min(i, this.tones().length - 1)];
-      return { ...s, width: w, tone, ink: s.value === null ? null : tone === 'var(--brand-300)' || tone === 'var(--brand-200)' ? 'var(--ink)' : 'var(--white)' };
+      return {
+        ...s,
+        width: w,
+        tone,
+        ink: s.value === null ? null : tone === 'var(--brand-300)' || tone === 'var(--brand-200)' ? 'var(--ink)' : 'var(--white)',
+      };
     });
   });
 }
 
-export interface PyramidCell { min: number; max: number; display: string }
+export interface PyramidCell {
+  min: number;
+  max: number;
+  display: string;
+}
 
 /**
  * A population pyramid (R-5): the left group to the left, the right group to the right, the band labels between. An
@@ -933,15 +1346,52 @@ export interface PyramidCell { min: number; max: number; display: string }
 })
 export class Pyramid {
   readonly bands = input<string[]>([]);
-  readonly left = input<{ label: string; tone: string; light: string; total: string; cells: (PyramidCell | null)[] }>({ label: '', tone: '', light: '', total: '', cells: [] });
-  readonly right = input<{ label: string; tone: string; light: string; total: string; cells: (PyramidCell | null)[] }>({ label: '', tone: '', light: '', total: '', cells: [] });
+  readonly left = input<{ label: string; tone: string; light: string; total: string; cells: (PyramidCell | null)[] }>({
+    label: '',
+    tone: '',
+    light: '',
+    total: '',
+    cells: [],
+  });
+  readonly right = input<{ label: string; tone: string; light: string; total: string; cells: (PyramidCell | null)[] }>({
+    label: '',
+    tone: '',
+    light: '',
+    total: '',
+    cells: [],
+  });
   readonly name = input('');
   private readonly max = computed(() => Math.max(1, ...[...this.left().cells, ...this.right().cells].map((c) => c?.max ?? 0)));
-  protected cellOf(s: { cells: (PyramidCell | null)[] }, i: number) { return s.cells[i] ?? null; }
+  protected cellOf(s: { cells: (PyramidCell | null)[] }, i: number) {
+    return s.cells[i] ?? null;
+  }
   /** Bars use at most 82 % of a side, leaving room for the end label. */
-  protected pct(v: number) { return v > 0 ? (v / this.max()) * 82 : 0; }
-  protected readonly sentence = computed(() => this.name() + ': ' + this.bands().map((b, i) => b + ' ' + this.left().label + ' ' + (this.left().cells[i]?.display ?? '–') + ', ' + this.right().label + ' ' + (this.right().cells[i]?.display ?? '–')).join('; ') + '.');
-  protected readonly tableRows = computed(() => this.bands().map((b, i) => [b, this.left().cells[i]?.display ?? '–', this.right().cells[i]?.display ?? '–']));
+  protected pct(v: number) {
+    return v > 0 ? (v / this.max()) * 82 : 0;
+  }
+  protected readonly sentence = computed(
+    () =>
+      this.name() +
+      ': ' +
+      this.bands()
+        .map(
+          (b, i) =>
+            b +
+            ' ' +
+            this.left().label +
+            ' ' +
+            (this.left().cells[i]?.display ?? '–') +
+            ', ' +
+            this.right().label +
+            ' ' +
+            (this.right().cells[i]?.display ?? '–'),
+        )
+        .join('; ') +
+      '.',
+  );
+  protected readonly tableRows = computed(() =>
+    this.bands().map((b, i) => [b, this.left().cells[i]?.display ?? '–', this.right().cells[i]?.display ?? '–']),
+  );
 }
 
 // ------------------------------------------------------------------ comparisons
@@ -975,11 +1425,22 @@ export class Pyramid {
   `,
 })
 export class PairedBars {
-  readonly rows = input<{ label: string; prev: number; cur: number; prevText: string; curText: string; change?: { arrow: string; short: string; words: string; tone: string } | null }[]>([]);
+  readonly rows = input<
+    {
+      label: string;
+      prev: number;
+      cur: number;
+      prevText: string;
+      curText: string;
+      change?: { arrow: string; short: string; words: string; tone: string } | null;
+    }[]
+  >([]);
   readonly names = input<[string, string]>(['Before', 'This range']);
   readonly name = input('');
   private readonly max = computed(() => Math.max(1, ...this.rows().flatMap((r) => [r.prev, r.cur])));
-  protected pct(v: number) { return v > 0 ? Math.max(1, (v / this.max()) * 100) : 0; }
+  protected pct(v: number) {
+    return v > 0 ? Math.max(1, (v / this.max()) * 100) : 0;
+  }
 }
 
 /**
@@ -1017,8 +1478,12 @@ export class PairedBars {
   `,
 })
 export class Dumbbell {
-  readonly rows = input<{ label: string; median: number | null; p90: number | null; medianText: string; p90Text: string; n: string; note?: string }[]>([]);
-  protected pos(m: number, p: number) { return p > 0 ? Math.max(2, Math.min(96, (m / p) * 96)) : 2; }
+  readonly rows = input<
+    { label: string; median: number | null; p90: number | null; medianText: string; p90Text: string; n: string; note?: string }[]
+  >([]);
+  protected pos(m: number, p: number) {
+    return p > 0 ? Math.max(2, Math.min(96, (m / p) * 96)) : 2;
+  }
 }
 
 /**
@@ -1058,8 +1523,10 @@ export class Stepper {
   readonly highlightWords = input('most open cases');
   readonly name = input('');
   protected readonly shown = computed(() => {
-    const s = this.steps(), max = Math.max(1, ...s.map((x) => x.value));
-    const open = s.filter((x) => !x.done), top = Math.max(0, ...open.map((x) => x.value));
+    const s = this.steps(),
+      max = Math.max(1, ...s.map((x) => x.value));
+    const open = s.filter((x) => !x.done),
+      top = Math.max(0, ...open.map((x) => x.value));
     const hlKey = top > 0 ? open.find((x) => x.value === top)?.key : undefined;
     return s.map((x) => ({ ...x, text: fmt(x.value), pct: x.value > 0 ? Math.max(3, (x.value / max) * 100) : 0, hl: x.key === hlKey }));
   });
@@ -1091,11 +1558,48 @@ export class Lollipop {
   readonly name = input('');
   readonly unit = input('Count');
   private readonly max = computed(() => Math.max(1, ...this.rows().map((r) => r.value)));
-  protected pct(v: number) { return v > 0 ? Math.max(3, (v / this.max()) * 94) : 0; }
-  protected readonly sentence = computed(() => this.name() + ': ' + this.rows().map((r) => r.label + ' ' + fmt(r.value)).join(', ') + '.');
+  protected pct(v: number) {
+    return v > 0 ? Math.max(3, (v / this.max()) * 94) : 0;
+  }
+  protected readonly sentence = computed(
+    () =>
+      this.name() +
+      ': ' +
+      this.rows()
+        .map((r) => r.label + ' ' + fmt(r.value))
+        .join(', ') +
+      '.',
+  );
   protected readonly tableRows = computed(() => this.rows().map((r) => [r.label, fmt(r.value)]));
-  protected fmtN(n: number) { return fmt(n); }
+  protected fmtN(n: number) {
+    return fmt(n);
+  }
 }
 
 /** The whole kit, for a page's `imports`. */
-export const CHARTS = [ChartTable, Legend, Sparkline, MiniColumns, ProgressBar, SegmentBar, RingGauge, SemiGauge, DonutChart, LabelBars, StackedColumns, DivergingColumns, LineChart, StackedArea, Histogram, Heatmap, Waffle, Pictogram, Funnel, Pyramid, PairedBars, Dumbbell, Stepper, Lollipop] as const;
+export const CHARTS = [
+  ChartTable,
+  Legend,
+  Sparkline,
+  MiniColumns,
+  ProgressBar,
+  SegmentBar,
+  RingGauge,
+  SemiGauge,
+  DonutChart,
+  LabelBars,
+  StackedColumns,
+  DivergingColumns,
+  LineChart,
+  StackedArea,
+  Histogram,
+  Heatmap,
+  Waffle,
+  Pictogram,
+  Funnel,
+  Pyramid,
+  PairedBars,
+  Dumbbell,
+  Stepper,
+  Lollipop,
+] as const;

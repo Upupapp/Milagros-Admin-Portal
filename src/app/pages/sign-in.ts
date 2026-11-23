@@ -119,12 +119,18 @@ export class SignIn implements OnInit {
   ngOnInit() {
     if (!this.api) return;
     this.access.endedReason.set(null);
-    this.client.get<{ provider: string; dev_accounts?: { items?: { kind: string; email?: string }[] } }>('/auth/methods', { anonymous: true })
+    this.client
+      .get<{ provider: string; dev_accounts?: { items?: { kind: string; email?: string }[] } }>('/auth/methods', { anonymous: true })
       .then((r) => {
         this.emailOnly.set(r.provider !== 'mock');
-        this.demo.set(r.provider === 'mock' ? (r.dev_accounts?.items ?? []).filter((u) => u.kind === 'staff' && !!u.email).map((u) => u.email!) : []);
+        this.demo.set(
+          r.provider === 'mock' ? (r.dev_accounts?.items ?? []).filter((u) => u.kind === 'staff' && !!u.email).map((u) => u.email!) : [],
+        );
       })
-      .catch(() => { this.emailOnly.set(true); this.demo.set([]); });
+      .catch(() => {
+        this.emailOnly.set(true);
+        this.demo.set([]);
+      });
   }
 
   private endedNotice() {
@@ -153,7 +159,11 @@ export class SignIn implements OnInit {
   }
   protected readonly people = () =>
     this.access.all().map((p) => ({
-      id: p.id, name: p.name, role: p.role, superAdmin: p.superAdmin, initials: initials(p.name),
+      id: p.id,
+      name: p.name,
+      role: p.role,
+      superAdmin: p.superAdmin,
+      initials: initials(p.name),
       scope: p.scope === 'lgu' ? 'Whole LGU' : p.scope.length ? 'Brgy. ' + p.scope.join(', ') : 'No barangay yet',
       tabs: p.superAdmin ? TABS.length : Object.keys(p.tabs).length,
     }));
@@ -161,7 +171,10 @@ export class SignIn implements OnInit {
   protected sure = false;
   /** Clears every saved change and starts again from the sample data. */
   protected reset() {
-    if (!this.sure) { this.sure = true; return; }
+    if (!this.sure) {
+      this.sure = true;
+      return;
+    }
     resetAll();
     location.reload();
   }

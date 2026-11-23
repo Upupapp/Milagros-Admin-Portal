@@ -46,12 +46,7 @@ export const exerciseActor = (role: ExerciseRole): ExerciseActor => ({
   superAdmin: false,
 });
 export type ExerciseScenario =
-  | 'configured'
-  | 'missing_policy'
-  | 'criteria_unset'
-  | 'designation_missing'
-  | 'separation_unset'
-  | 'qualification_unknown';
+  'configured' | 'missing_policy' | 'criteria_unset' | 'designation_missing' | 'separation_unset' | 'qualification_unknown';
 export interface ReviewManifest {
   centre_id: string;
   profile_revision: number;
@@ -109,15 +104,7 @@ export interface ExerciseEvent {
   result_version: number | null;
   snapshot: ExerciseCase | null;
 }
-export type ExerciseCommand =
-  | 'create'
-  | 'capture'
-  | 'submit'
-  | 'approve'
-  | 'reject'
-  | 'revoke'
-  | 'replacement'
-  | 'policy_draft';
+export type ExerciseCommand = 'create' | 'capture' | 'submit' | 'approve' | 'reject' | 'revoke' | 'replacement' | 'policy_draft';
 export interface ExerciseReceipt {
   uuid: string;
   kind: ExerciseCommand;
@@ -178,11 +165,7 @@ export class AuthorityReviewExercise {
   };
   role(a: ExerciseActor): ExerciseRole | null {
     if (a.viewAs || a.superAdmin) return null;
-    return (
-      (Object.keys(ROSTER) as ExerciseRole[]).find(
-        (r) => ROSTER[r].user === a.user && ROSTER[r].person === a.person,
-      ) ?? null
-    );
+    return (Object.keys(ROSTER) as ExerciseRole[]).find((r) => ROSTER[r].user === a.user && ROSTER[r].person === a.person) ?? null;
   }
   private readable(a: ExerciseActor) {
     const r = this.role(a);
@@ -192,8 +175,7 @@ export class AuthorityReviewExercise {
     if (
       !this.readable(a) ||
       !roles.includes(this.role(a)!) ||
-      (roles.some((r) => r === 'reviewer' || r === 'second_reviewer') &&
-        this.scenario === 'designation_missing')
+      (roles.some((r) => r === 'reviewer' || r === 'second_reviewer') && this.scenario === 'designation_missing')
     )
       throw new ExerciseFailure(
         'denied',
@@ -210,19 +192,13 @@ export class AuthorityReviewExercise {
       effective: '2026-10-16T00:00:00Z',
       expires: '2026-10-17T00:00:00Z',
       criteria:
-        this.scenario === 'criteria_unset'
-          ? 'Unset'
-          : 'Sample rule C1: a current source for this purpose, and the exact inputs it covers',
+        this.scenario === 'criteria_unset' ? 'Unset' : 'Sample rule C1: a current source for this purpose, and the exact inputs it covers',
       separation:
-        this.scenario === 'separation_unset'
-          ? 'Unset'
-          : 'Sample rule: the preparer, source editor and reviewer must be different people',
+        this.scenario === 'separation_unset' ? 'Unset' : 'Sample rule: the preparer, source editor and reviewer must be different people',
       reviewers: [ROSTER.reviewer, ROSTER.second_reviewer],
       configurer: ROSTER.configurer,
       qualification:
-        this.scenario === 'qualification_unknown'
-          ? 'Unverified'
-          : 'Accepted for SIMULATED purpose only; not professional qualification',
+        this.scenario === 'qualification_unknown' ? 'Unverified' : 'Accepted for SIMULATED purpose only; not professional qualification',
       bytes_available: this.bytesAvailable,
       provenance_draft: clone(this.draft),
     };
@@ -261,13 +237,11 @@ export class AuthorityReviewExercise {
   }
   blockers() {
     const b: string[] = [];
-    if (this.scenario === 'missing_policy')
-      b.push('Actual policy unavailable; no LGU authority is configured.');
+    if (this.scenario === 'missing_policy') b.push('Actual policy unavailable; no LGU authority is configured.');
     if (this.scenario === 'criteria_unset') b.push('Required simulation criteria are unset.');
     if (this.scenario === 'designation_missing') b.push('Reviewer designation unavailable.');
     if (this.scenario === 'separation_unset') b.push('Actor separation policy is unset.');
-    if (this.scenario === 'qualification_unknown')
-      b.push('Source purpose/qualification is unverified; a file hash is not qualification.');
+    if (this.scenario === 'qualification_unknown') b.push('Source purpose/qualification is unverified; a file hash is not qualification.');
     if (!this.bytesAvailable) b.push('The sample original file is not available.');
     if (this.clock >= this.expiry) b.push('The sample policy or source has expired.');
     return b;
@@ -280,9 +254,7 @@ export class AuthorityReviewExercise {
       events: included ? clone(this.events) : null,
       policy: included ? this.policyView() : null,
       manifest: included ? this.manifest() : null,
-      blockers: included
-        ? this.blockers()
-        : ['Private review details withheld; this does not mean no policy or cases exist.'],
+      blockers: included ? this.blockers() : ['Private review details withheld; this does not mean no policy or cases exist.'],
       clock: new Date(this.clock).toISOString(),
       operational_authority: 'unavailable',
     };
@@ -294,12 +266,9 @@ export class AuthorityReviewExercise {
     if (this.superseded.has(id)) return 'Superseded by a separate sample case';
     if (this.invalid.has(id)) return 'Invalidated: ' + this.invalid.get(id);
     if (this.clock >= this.expiry) return 'Expired on the test clock';
-    if (c.decision?.result === 'administrative_approved')
-      return 'Sample approval recorded. It gives no real authority.';
+    if (c.decision?.result === 'administrative_approved') return 'Sample approval recorded. It gives no real authority.';
     if (c.decision?.result === 'rejected') return 'Sample rejection recorded';
-    return c.state === 'submitted'
-      ? 'Submitted for sample review'
-      : 'Sample draft. No decision yet.';
+    return c.state === 'submitted' ? 'Submitted for sample review' : 'Sample draft. No decision yet.';
   }
   private event(a: ExerciseActor, action: string, reason: string, c: ExerciseCase | null) {
     this.events = [
@@ -318,16 +287,13 @@ export class AuthorityReviewExercise {
     ];
   }
   private invalidate(reason: string) {
-    for (const c of this.cases)
-      if (c.state !== 'draft' && !this.invalid.has(c.id)) this.invalid.set(c.id, reason);
+    for (const c of this.cases) if (c.state !== 'draft' && !this.invalid.has(c.id)) this.invalid.set(c.id, reason);
   }
   /** Explicitly local fixture controls, never product policy registration or an API operation. */
   simulate(scenario: ExerciseScenario) {
     this.scenario = scenario;
     this.revision++;
-    this.invalidate(
-      'A simulation policy/designation/source dependency changed; reverting values cannot restore the original decision.',
-    );
+    this.invalidate('A simulation policy/designation/source dependency changed; reverting values cannot restore the original decision.');
   }
   changeRoom() {
     this.people = this.people === 0 ? 2 : 0;
@@ -349,10 +315,7 @@ export class AuthorityReviewExercise {
     const c = this.cases.find((c) => c.id === id);
     if (!c) throw new ExerciseFailure('unknown', 'Sample case not available.');
     if (c.version !== expected)
-      throw new ExerciseFailure(
-        'conflict',
-        'Case version changed. Outcome must be reconciled; no automatic replacement intent.',
-      );
+      throw new ExerciseFailure('conflict', 'Case version changed. Outcome must be reconciled; no automatic replacement intent.');
     return c;
   }
   private replace(c: ExerciseCase) {
@@ -372,26 +335,18 @@ export class AuthorityReviewExercise {
     body: unknown,
     work: () => { id: string; version: number },
   ): ExerciseReceipt {
-    if (!this.readable(a))
-      throw new ExerciseFailure('denied', 'Current actual-user private access is required.');
-    if (!/^[0-9a-f-]{36}$/i.test(uuid))
-      throw new ExerciseFailure('invalid', 'A valid action reference is required.');
+    if (!this.readable(a)) throw new ExerciseFailure('denied', 'Current actual-user private access is required.');
+    if (!/^[0-9a-f-]{36}$/i.test(uuid)) throw new ExerciseFailure('invalid', 'A valid action reference is required.');
     const key = a.user + ':' + uuid,
       value = JSON.stringify({ kind, body }),
       prior = this.receipts.get(key);
     if (prior) {
       if (prior.person !== a.person || prior.body !== value)
-        throw new ExerciseFailure(
-          'conflict',
-          'This action reference was already used for a different action or user.',
-        );
+        throw new ExerciseFailure('conflict', 'This action reference was already used for a different action or user.');
       return clone(prior.receipt);
     }
     if (this.events.length >= 100 || this.cases.length >= 20)
-      throw new ExerciseFailure(
-        'invalid',
-        'The sample limit is reached. It does not show real capacity.',
-      );
+      throw new ExerciseFailure('invalid', 'The sample limit is reached. It does not show real capacity.');
     const r = work(),
       receipt = freeze({
         uuid,
@@ -405,24 +360,16 @@ export class AuthorityReviewExercise {
     return clone(receipt);
   }
   recover(a: ExerciseActor, uuid: string) {
-    if (!this.readable(a))
-      throw new ExerciseFailure('denied', 'Current private access unavailable.');
+    if (!this.readable(a)) throw new ExerciseFailure('denied', 'Current private access unavailable.');
     const p = this.receipts.get(a.user + ':' + uuid);
-    if (!p || p.person !== a.person)
-      throw new ExerciseFailure('unknown', 'No known own receipt. Unknown does not prove absence.');
+    if (!p || p.person !== a.person) throw new ExerciseFailure('unknown', 'No known own receipt. Unknown does not prove absence.');
     return clone(p.receipt);
   }
   create(a: ExerciseActor, uuid: string, replaces: string | null = null, reason = '') {
     this.require(a, ['author']);
     return this.execute(a, uuid, replaces ? 'replacement' : 'create', { replaces, reason }, () => {
-      if (
-        (replaces && !this.cases.some((c) => c.id === replaces && c.decision)) ||
-        (replaces && !reason.trim())
-      )
-        throw new ExerciseFailure(
-          'invalid',
-          'Replacement requires an existing decided case and a reason.',
-        );
+      if ((replaces && !this.cases.some((c) => c.id === replaces && c.decision)) || (replaces && !reason.trim()))
+        throw new ExerciseFailure('invalid', 'Replacement requires an existing decided case and a reason.');
       const c = freeze({
         id: crypto.randomUUID(),
         version: 1,
@@ -447,12 +394,7 @@ export class AuthorityReviewExercise {
         throw new ExerciseFailure('denied', 'Only its preparer may explicitly recapture a draft.');
       const next = { ...c, version: c.version + 1, bound: this.manifest() };
       this.replace(next);
-      this.event(
-        a,
-        'draft_inputs_recaptured',
-        'Current comparison used for this draft only',
-        next,
-      );
+      this.event(a, 'draft_inputs_recaptured', 'Current comparison used for this draft only', next);
       return { id, version: next.version };
     });
   }
@@ -460,8 +402,7 @@ export class AuthorityReviewExercise {
     this.require(a, ['author']);
     return this.execute(a, uuid, 'submit', { id, expected }, () => {
       const c = this.current(id, expected);
-      if (c.state !== 'draft' || c.author_user !== a.user)
-        throw new ExerciseFailure('denied', 'Only its actual preparer submits a draft.');
+      if (c.state !== 'draft' || c.author_user !== a.user) throw new ExerciseFailure('denied', 'Only its actual preparer submits a draft.');
       this.ready(c);
       const next = { ...c, version: c.version + 1, state: 'submitted' as const };
       this.replace(next);
@@ -469,25 +410,14 @@ export class AuthorityReviewExercise {
       return { id, version: next.version };
     });
   }
-  decide(
-    a: ExerciseActor,
-    uuid: string,
-    id: string,
-    expected: number,
-    result: 'administrative_approved' | 'rejected',
-    reason: string,
-  ) {
+  decide(a: ExerciseActor, uuid: string, id: string, expected: number, result: 'administrative_approved' | 'rejected', reason: string) {
     this.require(a, ['reviewer', 'second_reviewer']);
     const kind = result === 'administrative_approved' ? 'approve' : 'reject';
     return this.execute(a, uuid, kind, { id, expected, result, reason }, () => {
       const c = this.current(id, expected);
       if (c.state !== 'submitted' || c.author_user === a.user || a.user === ROSTER.configurer.user)
-        throw new ExerciseFailure(
-          'denied',
-          'Distinct actual designated reviewer required; another acting person is not separation.',
-        );
-      if (!reason.trim())
-        throw new ExerciseFailure('invalid', 'Enter a reason for the decision.');
+        throw new ExerciseFailure('denied', 'Distinct actual designated reviewer required; another acting person is not separation.');
+      if (!reason.trim()) throw new ExerciseFailure('invalid', 'Enter a reason for the decision.');
       this.ready(c);
       const decision = freeze({
           result,
@@ -515,15 +445,8 @@ export class AuthorityReviewExercise {
     this.require(a, ['reviewer', 'second_reviewer']);
     return this.execute(a, uuid, 'revoke', { id, expected, reason }, () => {
       const c = this.current(id, expected);
-      if (
-        c.decision?.result !== 'administrative_approved' ||
-        this.revoked.has(id) ||
-        this.superseded.has(id)
-      )
-        throw new ExerciseFailure(
-          'conflict',
-          'Only a current sample approval can be revoked.',
-        );
+      if (c.decision?.result !== 'administrative_approved' || this.revoked.has(id) || this.superseded.has(id))
+        throw new ExerciseFailure('conflict', 'Only a current sample approval can be revoked.');
       if (!reason.trim()) throw new ExerciseFailure('invalid', 'Revocation reason required.');
       const next = { ...c, version: c.version + 1 };
       this.revoked.add(id);
@@ -532,11 +455,7 @@ export class AuthorityReviewExercise {
       return { id, version: next.version };
     });
   }
-  saveProvenance(
-    a: ExerciseActor,
-    uuid: string,
-    input: { source: string; revision: string; notes: string },
-  ) {
+  saveProvenance(a: ExerciseActor, uuid: string, input: { source: string; revision: string; notes: string }) {
     this.require(a, ['configurer']);
     return this.execute(a, uuid, 'policy_draft', input, () => {
       if (
@@ -552,12 +471,7 @@ export class AuthorityReviewExercise {
           'Only the source fields of the draft can be changed; no designation or authority is assigned.',
         );
       this.draft = { ...clone(input), version: this.draft.version + 1 };
-      this.event(
-        a,
-        'provenance_draft_saved',
-        'Sample draft only. The set reviewers did not change.',
-        null,
-      );
+      this.event(a, 'provenance_draft_saved', 'Sample draft only. The set reviewers did not change.', null);
       return { id: EXERCISE_POLICY, version: this.draft.version };
     });
   }

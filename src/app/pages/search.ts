@@ -88,13 +88,19 @@ export class Search {
   private readonly expanded = signal<Record<string, boolean>>({});
 
   constructor() {
-    effect(() => { this.q(); this.only.set(null); this.expanded.set({}); });
+    effect(() => {
+      this.q();
+      this.only.set(null);
+      this.expanded.set({});
+    });
   }
 
   protected readonly hits = computed(() => this.svc.search(this.q()));
   protected readonly size = computed(() => this.svc.size());
   protected readonly suggestion = computed(() => (this.hits().length ? '' : this.svc.suggestion(this.q())));
-  protected readonly counts = computed(() => TYPE_ORDER.map((type) => ({ type, label: TYPE_LABEL[type], n: this.hits().filter((h) => h.type === type).length })).filter((g) => g.n));
+  protected readonly counts = computed(() =>
+    TYPE_ORDER.map((type) => ({ type, label: TYPE_LABEL[type], n: this.hits().filter((h) => h.type === type).length })).filter((g) => g.n),
+  );
   protected readonly groups = computed(() =>
     TYPE_ORDER.filter((t) => !this.only() || this.only() === t)
       .map((type) => {

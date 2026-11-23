@@ -11,11 +11,25 @@ import { manilaDateTime } from '../../core/dates';
 
 const BASE = '/sakuna/damage-and-needs';
 /** The damage page's own words for the server's statuses (damage-live statusLabels; "validated" in short). */
-const STATUS_LABEL: Record<DamageAssessment['status'], string> = { draft: 'Draft', submitted: 'Submitted', correction: 'Needs correction', validated: 'Validated' };
-const STATUS_TONE: Record<DamageAssessment['status'], string> = { draft: 'tone-slate', submitted: 'tone-blue', correction: 'tone-gold', validated: 'tone-green' };
+const STATUS_LABEL: Record<DamageAssessment['status'], string> = {
+  draft: 'Draft',
+  submitted: 'Submitted',
+  correction: 'Needs correction',
+  validated: 'Validated',
+};
+const STATUS_TONE: Record<DamageAssessment['status'], string> = {
+  draft: 'tone-slate',
+  submitted: 'tone-blue',
+  correction: 'tone-gold',
+  validated: 'tone-green',
+};
 const STATUSES: DamageAssessment['status'][] = ['submitted', 'correction', 'validated', 'draft'];
 
-interface Tile { id: string; name: string; row: DamageAssessment | null }
+interface Tile {
+  id: string;
+  name: string;
+  row: DamageAssessment | null;
+}
 
 /**
  * FE-01 Sakuna › Damage & needs board (API builds). The tiles are the person's barangays (`GET /staff/damage-context`)
@@ -111,7 +125,9 @@ interface Tile { id: string; name: string; row: DamageAssessment | null }
       <p class="bempty">This page needs Damage &amp; needs access. Ask an administrator for it.</p>
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .col { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
     .bhead p { margin-top: var(--s-0); }
     .evpick select { max-width: 16rem; }
@@ -153,8 +169,12 @@ export class DamageBoard {
   protected readonly base = BASE;
   protected readonly when = manilaDateTime;
 
-  protected readonly canView = computed(() => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs') && can(this.access.current(), 'sakuna', 'Damage & needs', 'View'));
-  private permission(action: string) { return this.canView() && can(this.access.current(), 'sakuna', 'Damage & needs', action); }
+  protected readonly canView = computed(
+    () => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs') && can(this.access.current(), 'sakuna', 'Damage & needs', 'View'),
+  );
+  private permission(action: string) {
+    return this.canView() && can(this.access.current(), 'sakuna', 'Damage & needs', action);
+  }
   private readonly municipal = computed(() => this.access.current().superAdmin || this.access.current().scope === 'lgu');
   protected readonly canCapture = computed(() => this.permission('Edit assessment'));
   protected readonly canReview = computed(() => this.municipal() && this.permission('Validate assessment'));
@@ -176,8 +196,12 @@ export class DamageBoard {
     const by = new Map(this.rows().map((r) => [r.barangay_id, r]));
     return (this.context()?.barangays ?? []).map((b) => ({ id: b.id, name: b.name, row: by.get(b.id) ?? null }));
   });
-  protected readonly picked = computed(() => (this.events().length ? this.tiles().find((t) => t.id === this.pickedId()) ?? null : null));
-  protected readonly waiting = computed(() => this.rows().filter((r) => r.status === 'submitted').sort((a, b) => (b.data.families ?? -1) - (a.data.families ?? -1)));
+  protected readonly picked = computed(() => (this.events().length ? (this.tiles().find((t) => t.id === this.pickedId()) ?? null) : null));
+  protected readonly waiting = computed(() =>
+    this.rows()
+      .filter((r) => r.status === 'submitted')
+      .sort((a, b) => (b.data.families ?? -1) - (a.data.families ?? -1)),
+  );
   protected readonly views = computed<BoardTab[]>(() => [
     { label: 'Review board', link: BASE, value: 'board', count: this.rows().length ? this.waiting().length : null },
     ...(this.canCapture() ? [{ label: 'Capture', link: BASE + '/capture' }] : []),
@@ -192,7 +216,9 @@ export class DamageBoard {
     return known.length ? String(known.reduce((a, b) => a + b, 0)) : '–';
   }
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const rows = this.rows(), valid = rows.filter((r) => r.status === 'validated'), pre = rows.filter((r) => r.status !== 'validated');
+    const rows = this.rows(),
+      valid = rows.filter((r) => r.status === 'validated'),
+      pre = rows.filter((r) => r.status !== 'validated');
     return [
       { value: this.sum(valid, 'families'), label: 'families, validated' },
       { value: this.sum(pre, 'families'), label: 'families, preliminary' },
@@ -200,10 +226,19 @@ export class DamageBoard {
     ];
   });
   protected readonly desc = computed(() => {
-    const n = new Set(this.rows().map((r) => r.barangay_id)).size, all = this.context()?.barangays.length;
+    const n = new Set(this.rows().map((r) => r.barangay_id)).size,
+      all = this.context()?.barangays.length;
     if (!this.rows().length) return 'Barangay damage and needs reports for each disaster event, reviewed by the municipality.';
-    return n + ' of ' + (all ?? n) + ' barangays have reported damage and ' + this.waiting().length + ' report' + (this.waiting().length === 1 ? ' waits' : 's wait') +
-      ' for municipal review.';
+    return (
+      n +
+      ' of ' +
+      (all ?? n) +
+      ' barangays have reported damage and ' +
+      this.waiting().length +
+      ' report' +
+      (this.waiting().length === 1 ? ' waits' : 's wait') +
+      ' for municipal review.'
+    );
   });
 
   constructor() {
@@ -214,7 +249,8 @@ export class DamageBoard {
     });
     // The panel starts on the largest report waiting for review, else the first barangay with a report.
     effect(() => {
-      const tiles = this.tiles(), waiting = this.waiting();
+      const tiles = this.tiles(),
+        waiting = this.waiting();
       untracked(() => {
         if (tiles.some((t) => t.id === this.pickedId())) return;
         this.pickedId.set(waiting[0]?.barangay_id ?? tiles.find((t) => t.row)?.id ?? tiles[0]?.id ?? '');
@@ -224,7 +260,10 @@ export class DamageBoard {
 
   async load() {
     const epoch = ++this.epoch;
-    this.context.set(null); this.events.set([]); this.rows.set([]); this.error.set('');
+    this.context.set(null);
+    this.events.set([]);
+    this.rows.set([]);
+    this.error.set('');
     if (!this.canView()) return;
     this.busy.set(true);
     try {
@@ -242,7 +281,8 @@ export class DamageBoard {
   }
 
   private async loadRows(epoch: number) {
-    const event = this.eventId(), out: DamageAssessment[] = [];
+    const event = this.eventId(),
+      out: DamageAssessment[] = [];
     let cursor: string | undefined;
     for (let i = 0; i < 4; i++) {
       const page = await this.api.list(event, cursor);
@@ -259,7 +299,13 @@ export class DamageBoard {
     this.rows.set([]);
     const epoch = this.epoch;
     this.busy.set(true);
-    try { await this.loadRows(epoch); } catch (e) { if (epoch === this.epoch) this.error.set(damageError(e)); } finally { if (epoch === this.epoch) this.busy.set(false); }
+    try {
+      await this.loadRows(epoch);
+    } catch (e) {
+      if (epoch === this.epoch) this.error.set(damageError(e));
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
   }
 
   protected matches(t: Tile) {
@@ -273,9 +319,14 @@ export class DamageBoard {
     return f < 20 ? 's1' : f < 50 ? 's2' : f < 80 ? 's3' : 's4';
   }
   protected houses(r: DamageAssessment) {
-    const total = r.data.houses_total ?? 0, partial = r.data.houses_partial ?? 0;
+    const total = r.data.houses_total ?? 0,
+      partial = r.data.houses_partial ?? 0;
     return total + partial > 0 ? { total, partial } : null;
   }
-  protected label(s: DamageAssessment['status']) { return STATUS_LABEL[s] ?? s; }
-  protected tone(s: DamageAssessment['status']) { return STATUS_TONE[s] ?? 'tone-slate'; }
+  protected label(s: DamageAssessment['status']) {
+    return STATUS_LABEL[s] ?? s;
+  }
+  protected tone(s: DamageAssessment['status']) {
+    return STATUS_TONE[s] ?? 'tone-slate';
+  }
 }

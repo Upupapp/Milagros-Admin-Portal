@@ -10,7 +10,18 @@ import { until } from '../../testing/until';
 /** FE-17: the staff Sakuna FAQ holds the reading notes that used to sit on the Sakuna screens. */
 describe('Sakuna FAQ content', () => {
   it('has the agreed groups, each with questions and plain answers, and unique anchors', () => {
-    expect(SAKUNA_FAQ.map((g) => g.title)).toEqual(['Reading figures', 'Incidents & response', 'Evacuation centres & evacuees', 'Relief & stock', 'Damage & needs', 'Preparedness & household support', 'Advisories', 'Hotlines & directory', 'Reports', 'Before a storm']);
+    expect(SAKUNA_FAQ.map((g) => g.title)).toEqual([
+      'Reading figures',
+      'Incidents & response',
+      'Evacuation centres & evacuees',
+      'Relief & stock',
+      'Damage & needs',
+      'Preparedness & household support',
+      'Advisories',
+      'Hotlines & directory',
+      'Reports',
+      'Before a storm',
+    ]);
     const ids = [...SAKUNA_FAQ.map((g) => g.id), ...FAQ_ITEMS.map(({ item }) => item.id)];
     expect(new Set(ids).size).toBe(ids.length);
     for (const { item } of FAQ_ITEMS) {
@@ -22,7 +33,13 @@ describe('Sakuna FAQ content', () => {
 
   it('carries the notes the owner named', () => {
     const all = FAQ_ITEMS.map(({ item }) => item.a.join(' ')).join(' ');
-    for (const note of ['Unknown is not zero', 'A reservation is not an arrival', 'An empty advisory list is not an all-clear', 'Capacity residual is not a guarantee of assignable beds', 'A saved draft is not a submitted request']) {
+    for (const note of [
+      'Unknown is not zero',
+      'A reservation is not an arrival',
+      'An empty advisory list is not an all-clear',
+      'Capacity residual is not a guarantee of assignable beds',
+      'A saved draft is not a submitted request',
+    ]) {
       expect(all, note).toContain(note);
     }
   });
@@ -39,7 +56,10 @@ describe('Sakuna FAQ content', () => {
 });
 
 describe('the Sakuna FAQ page', () => {
-  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
 
   async function open(as: string) {
     localStorage.clear();
@@ -48,11 +68,18 @@ describe('the Sakuna FAQ page', () => {
     const harness = await RouterTestingHarness.create();
     TestBed.inject(AccessService).signIn(as);
     const body = document.body;
-    const go = async (url: string) => { await harness.navigateByUrl(url); harness.detectChanges(); };
+    const go = async (url: string) => {
+      await harness.navigateByUrl(url);
+      harness.detectChanges();
+    };
     return { harness, body, go, router: TestBed.inject(Router) };
   }
-  const sideLinks = (body: HTMLElement) => Array.from(body.querySelectorAll<HTMLAnchorElement>('nav.side ul a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
-  const openGroups = (body: HTMLElement) => Array.from(body.querySelectorAll<HTMLDetailsElement>('main details.group')).filter((d) => d.open).map((d) => d.id);
+  const sideLinks = (body: HTMLElement) =>
+    Array.from(body.querySelectorAll<HTMLAnchorElement>('nav.side ul a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+  const openGroups = (body: HTMLElement) =>
+    Array.from(body.querySelectorAll<HTMLDetailsElement>('main details.group'))
+      .filter((d) => d.open)
+      .map((d) => d.id);
 
   it('is listed last under Sakuna and opens with one group open', async () => {
     const { body, go, router } = await open('sa');
@@ -70,7 +97,10 @@ describe('the Sakuna FAQ page', () => {
   it('opens the group and the answer a link names', async () => {
     const { body, go, harness } = await open('sa');
     await go('/sakuna/faq#reservations');
-    await until(() => openGroups(body).join() === 'faq-centres', () => harness.detectChanges());
+    await until(
+      () => openGroups(body).join() === 'faq-centres',
+      () => harness.detectChanges(),
+    );
     expect(body.querySelector<HTMLDetailsElement>('#faq-reservations')?.open).toBe(true);
     expect(body.querySelector<HTMLDetailsElement>('#faq-capacity')?.open).toBe(false);
   });
@@ -89,7 +119,7 @@ describe('the Sakuna FAQ page', () => {
     input.dispatchEvent(new Event('input'));
     harness.detectChanges();
     expect(body.querySelector('main [role=status]')?.textContent).toContain('No answer matches "zzzz".');
-    (body.querySelector<HTMLButtonElement>('main [role=status] button'))!.click();
+    body.querySelector<HTMLButtonElement>('main [role=status] button')!.click();
     harness.detectChanges();
     expect(body.querySelectorAll('main details.group').length).toBe(SAKUNA_FAQ.length);
   });
@@ -99,11 +129,19 @@ describe('the Sakuna FAQ page', () => {
     await t.go('/sakuna/faq');
     expect(t.router.url).toBe('/sakuna/faq');
     expect(sideLinks(t.body).map((l) => l[0])).toContain('FAQ');
-    expect(TestBed.inject(SearchService).search('reserved places').some((h) => h.title === 'Sakuna FAQ')).toBe(true);
+    expect(
+      TestBed.inject(SearchService)
+        .search('reserved places')
+        .some((h) => h.title === 'Sakuna FAQ'),
+    ).toBe(true);
     TestBed.resetTestingModule();
     const m = await open('mswdo2');
     await m.go('/sakuna/faq');
     expect(m.router.url).toBe('/no-access');
-    expect(TestBed.inject(SearchService).search('reserved places').some((h) => h.title === 'Sakuna FAQ')).toBe(false);
+    expect(
+      TestBed.inject(SearchService)
+        .search('reserved places')
+        .some((h) => h.title === 'Sakuna FAQ'),
+    ).toBe(false);
   });
 });

@@ -10,7 +10,9 @@ import { NavigationError } from '@angular/router';
 export function isStaleBuildError(error: unknown): boolean {
   const e = error as { name?: string; message?: string } | null | undefined;
   const text = `${e?.name ?? ''} ${e?.message ?? String(error ?? '')}`;
-  return /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk [\w-]+ failed/i.test(text);
+  return /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk [\w-]+ failed/i.test(
+    text,
+  );
 }
 
 const KEY = 'milagros.stale-build-reload';

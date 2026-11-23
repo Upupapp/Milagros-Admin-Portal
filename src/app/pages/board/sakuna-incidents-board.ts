@@ -14,8 +14,24 @@ import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 
 /** A command case's phases in order (the words Command & response shows). */
 const PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
-const PHASE_SHORT: Record<string, string> = { received: 'Received', validated: 'Validated', dispatched: 'Dispatched', responding: 'Responding', closure_review: 'Closure review', closed: 'Closed' };
-const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood: 'alert', fire: 'alert', landslide: 'alert', medical: 'heart', road: 'pin', other: 'dash' };
+const PHASE_SHORT: Record<string, string> = {
+  received: 'Received',
+  validated: 'Validated',
+  dispatched: 'Dispatched',
+  responding: 'Responding',
+  closure_review: 'Closure review',
+  closed: 'Closed',
+};
+const TYPE_ICON: Record<string, string> = {
+  sos: 'bell',
+  rescue: 'shield',
+  flood: 'alert',
+  fire: 'alert',
+  landslide: 'alert',
+  medical: 'heart',
+  road: 'pin',
+  other: 'dash',
+};
 
 /**
  * FE-01 Sakuna › Incident reports board (API builds). The register's logic is the page it replaces
@@ -166,7 +182,10 @@ const TYPE_ICON: Record<string, string> = { sos: 'bell', rescue: 'shield', flood
       </div>
     </ng-template>
   `,
-  styles: BOARD_STYLES + SAKUNA_BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    SAKUNA_BOARD_STYLES +
+    `
     .toolbar { gap: var(--s-3); }
     .toolbar .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .pick { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
@@ -205,11 +224,16 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   protected readonly waited = waited;
   protected readonly exportOpen = signal(false);
 
-  protected readonly chips = computed(() => groupChips('incident-reports', this.who.current(), { '/sakuna/incident-reports': this.matched() }));
+  protected readonly chips = computed(() =>
+    groupChips('incident-reports', this.who.current(), { '/sakuna/incident-reports': this.matched() }),
+  );
   /** The register's four figures (with their "not in your access" and "your filter" words) as banner cards. */
   protected readonly bannerFigures = computed<BannerFigure[]>(() => this.figures().map(([label, value]) => ({ value, label })));
   /** Staff intake records a report from a call or a walk-in (Command & response). */
-  protected readonly canRecord = computed(() => canOpenSub(this.who.current(), 'sakuna', 'command-and-response') && can(this.who.current(), 'sakuna', 'Command & response', 'Edit'));
+  protected readonly canRecord = computed(
+    () =>
+      canOpenSub(this.who.current(), 'sakuna', 'command-and-response') && can(this.who.current(), 'sakuna', 'Command & response', 'Edit'),
+  );
 
   private readonly pickedKey = signal('');
   protected readonly picked = computed(() => this.rows().find((r) => r.kind + r.id === this.pickedKey()) ?? null);
@@ -219,7 +243,9 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     // The first row is shown in the panel, as on the board; a row that left the list is dropped.
     effect(() => {
       const rows = this.rows();
-      untracked(() => { if (!rows.some((r) => r.kind + r.id === this.pickedKey())) this.pickedKey.set(rows[0] ? rows[0].kind + rows[0].id : ''); });
+      untracked(() => {
+        if (!rows.some((r) => r.kind + r.id === this.pickedKey())) this.pickedKey.set(rows[0] ? rows[0].kind + rows[0].id : '');
+      });
     });
   }
 
@@ -242,7 +268,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     return s === 'critical' || s === 'high' ? 'rose' : s === 'moderate' || s === 'medium' ? 'gold' : 'slate';
   }
   protected phaseAt(x: RegisterItem) {
-    const i = PHASES.indexOf(x.phase === 'legacy_closed' ? 'closed' : x.phase ?? '');
+    const i = PHASES.indexOf(x.phase === 'legacy_closed' ? 'closed' : (x.phase ?? ''));
     return i < 0 ? 0 : i;
   }
   protected legacyAt(x: RegisterItem) {
@@ -259,6 +285,11 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   /** Validation is a Command & response step (Verify); the case's own validate page takes it. */
   protected canValidate(x: RegisterItem) {
     const me = this.who.current();
-    return x.kind === 'command' && x.phase === 'received' && canOpenSub(me, 'sakuna', 'command-and-response') && can(me, 'sakuna', 'Command & response', 'Verify');
+    return (
+      x.kind === 'command' &&
+      x.phase === 'received' &&
+      canOpenSub(me, 'sakuna', 'command-and-response') &&
+      can(me, 'sakuna', 'Command & response', 'Verify')
+    );
   }
 }

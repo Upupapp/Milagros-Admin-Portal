@@ -3,7 +3,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import { DisasterSitrepSnapshot, DisastersApi, HAZARD_LABEL, LEVEL_LABEL, SECTORS, SECTOR_LABEL, STATE_LABEL, SitrepFormat } from '../../core/disasters-api';
+import {
+  DisasterSitrepSnapshot,
+  DisastersApi,
+  HAZARD_LABEL,
+  LEVEL_LABEL,
+  SECTORS,
+  SECTOR_LABEL,
+  STATE_LABEL,
+  SitrepFormat,
+} from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
@@ -13,7 +22,8 @@ import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { manilaShort } from '../../core/dates';
 
-const fmt = (v: number | string | null | undefined) => (v === null || v === undefined ? 'Not available' : typeof v === 'number' ? v.toLocaleString('en-PH') : v);
+const fmt = (v: number | string | null | undefined) =>
+  v === null || v === undefined ? 'Not available' : typeof v === 'number' ? v.toLocaleString('en-PH') : v;
 
 /**
  * Sakuna step 5b (Kim, 19 Nov 2026): one saved SitRep of a disaster (`/sakuna/disasters/:id/sitreps/:sitrep`). Its
@@ -61,7 +71,9 @@ const fmt = (v: number | string | null | undefined) => (v === null || v === unde
       </div>
     }
   `,
-  styles: BOARD_STYLES + `
+  styles:
+    BOARD_STYLES +
+    `
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-3); }
     .figs { display: grid; gap: var(--s-1); margin: 0; }
     .figs div { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) 0; border-bottom: 1px dashed var(--line); font-size: var(--fs-sm); }
@@ -90,9 +102,12 @@ export class DisasterSitrepPage {
   private epoch = 0;
 
   protected readonly views = computed(() => disasterViews(this.eventId(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
-  protected readonly desc = computed(() => (this.s() ? this.s()!.content.disaster.name + ' · its own figures at ' + manilaShort(this.s()!.cutoff_at) : ''));
+  protected readonly desc = computed(() =>
+    this.s() ? this.s()!.content.disaster.name + ' · its own figures at ' + manilaShort(this.s()!.cutoff_at) : '',
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const c = this.s()?.content; if (!c) return [];
+    const c = this.s()?.content;
+    if (!c) return [];
     return [
       { value: fmt(c.damage?.families), label: 'families affected' },
       { value: fmt(c.incidents?.open), label: 'open incidents' },
@@ -101,20 +116,41 @@ export class DisasterSitrepPage {
   });
 
   constructor() {
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => { this.eventId.set(p.get('id') ?? ''); this.sid.set(p.get('sitrep') ?? ''); void this.load(); });
+    inject(ActivatedRoute)
+      .paramMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((p) => {
+        this.eventId.set(p.get('id') ?? '');
+        this.sid.set(p.get('sitrep') ?? '');
+        void this.load();
+      });
   }
   async load() {
-    const epoch = ++this.epoch; if (!this.sid()) return;
-    this.busy.set(true); this.error.set('');
-    try { const r = await this.api.sitrep(this.sid()); if (epoch === this.epoch) this.s.set(r); }
-    catch (e) { if (epoch === this.epoch) this.error.set(describeError(e)); }
-    finally { if (epoch === this.epoch) this.busy.set(false); }
+    const epoch = ++this.epoch;
+    if (!this.sid()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const r = await this.api.sitrep(this.sid());
+      if (epoch === this.epoch) this.s.set(r);
+    } catch (e) {
+      if (epoch === this.epoch) this.error.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
   }
   protected async download(format: SitrepFormat) {
     if (this.exporting()) return;
-    this.exporting.set(format); this.note.set('');
-    try { const r = await this.api.exportSitrep(this.sid(), format); const name = fileNameOf(r.headers, 'sitrep.' + format); saveBlob(r.blob, name); this.note.set('Downloaded ' + name + '.'); }
-    catch (e) { this.note.set(describeError(e)); }
-    finally { this.exporting.set(''); }
+    this.exporting.set(format);
+    this.note.set('');
+    try {
+      const r = await this.api.exportSitrep(this.sid(), format);
+      const name = fileNameOf(r.headers, 'sitrep.' + format);
+      saveBlob(r.blob, name);
+      this.note.set('Downloaded ' + name + '.');
+    } catch (e) {
+      this.note.set(describeError(e));
+    } finally {
+      this.exporting.set('');
+    }
   }
 }

@@ -93,7 +93,9 @@ export class SakunaFaqPage {
     const m = this.matches();
     return SAKUNA_FAQ.map((g) => ({ ...g, items: g.items.filter((i) => m.has(i.id)) })).filter((g) => g.items.length);
   });
-  total(id: string) { return SAKUNA_FAQ.find((g) => g.id === id)?.items.length ?? 0; }
+  total(id: string) {
+    return SAKUNA_FAQ.find((g) => g.id === id)?.items.length ?? 0;
+  }
 
   constructor() {
     // A link to `#<group>` or `#<answer>` opens it and scrolls to it.
@@ -105,12 +107,17 @@ export class SakunaFaqPage {
         this.query.set('');
         this.open.set(g.id);
         this.item.set(anchor !== g.id ? anchor : null);
-        afterNextRender(() => this.host.nativeElement.querySelector('#faq-' + anchor)?.scrollIntoView?.({ block: 'start' }), { injector: this.injector });
+        afterNextRender(() => this.host.nativeElement.querySelector('#faq-' + anchor)?.scrollIntoView?.({ block: 'start' }), {
+          injector: this.injector,
+        });
       });
     });
   }
 
-  show(id: string) { this.query.set(''); this.open.set(id); }
+  show(id: string) {
+    this.query.set('');
+    this.open.set(id);
+  }
   /** Opening a group closes the others; closing the open one leaves none open. Searching opens every match, so it is left alone. */
   toggled(id: string, isOpen: boolean) {
     if (this.searching()) return;

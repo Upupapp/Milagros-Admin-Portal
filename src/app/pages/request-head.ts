@@ -100,4 +100,3 @@ export class RequestHead {
     return s >= 0 && (i < s || (i === s && s === REQUEST_STAGES.length - 1));
   }
 }
-

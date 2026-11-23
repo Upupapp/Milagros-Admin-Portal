@@ -72,7 +72,10 @@ type Edit = { key: string; kind: 'window' | 'close' };
       }
     </div>
   `,
-  styles: LIST_STYLES + FIELD_STYLES + `
+  styles:
+    LIST_STYLES +
+    FIELD_STYLES +
+    `
     .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; } .title .pill { flex: none; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); }
     .upd { margin-left: var(--s-1); }
@@ -86,7 +89,8 @@ export class LiveWindows {
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   protected readonly tab = tabByKey('tulong')!;
-  protected readonly desc = pageFor('tulong', 'windows-and-eligibility')?.desc ?? 'When each program takes applications, how many, and who can apply.';
+  protected readonly desc =
+    pageFor('tulong', 'windows-and-eligibility')?.desc ?? 'When each program takes applications, how many, and who can apply.';
   protected readonly items = signal<Program[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
@@ -149,8 +153,18 @@ export class LiveWindows {
   protected save(p: Program) {
     const e = this.editing();
     if (!e) return;
-    if (e.kind === 'close') return this.change(p, { open: false, reason: this.reason().trim(), version: p.version }, 'Applications closed. Residents see the reason in the app.');
-    const window = { mode: this.mode(), from: this.mode() === 'dates' ? this.from() : '', to: this.mode() === 'dates' ? this.to() : '', slots: this.slots() === '' ? null : +this.slots() };
+    if (e.kind === 'close')
+      return this.change(
+        p,
+        { open: false, reason: this.reason().trim(), version: p.version },
+        'Applications closed. Residents see the reason in the app.',
+      );
+    const window = {
+      mode: this.mode(),
+      from: this.mode() === 'dates' ? this.from() : '',
+      to: this.mode() === 'dates' ? this.to() : '',
+      slots: this.slots() === '' ? null : +this.slots(),
+    };
     return this.change(p, { window, version: p.version }, 'Window saved. It applies in the app straight away.');
   }
 
@@ -171,7 +185,13 @@ export class LiveWindows {
         await this.load();
         const fresh = this.items().find((x) => x.key === p.key);
         this.updated.set(new Set(fresh ? changedFields(p, fresh).map((f) => p.key + ':' + f) : []));
-        this.conflict.set('Someone else changed ' + p.name + ' while you had it open. Their version is shown' + (this.updated().size ? ' with the changes tagged Updated' : '') + '; check it and try again.');
+        this.conflict.set(
+          'Someone else changed ' +
+            p.name +
+            ' while you had it open. Their version is shown' +
+            (this.updated().size ? ' with the changes tagged Updated' : '') +
+            '; check it and try again.',
+        );
       } else this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
     } finally {
       this.busy.set(false);
@@ -190,7 +210,14 @@ export class LiveWindows {
   protected whoText(p: Program) {
     const e = p.eligibility;
     const parts: string[] = [];
-    if (e.minAge !== null || e.maxAge !== null) parts.push(e.minAge !== null && e.maxAge !== null ? `Ages ${e.minAge}–${e.maxAge}` : e.minAge !== null ? `Age ${e.minAge} and up` : `Up to age ${e.maxAge}`);
+    if (e.minAge !== null || e.maxAge !== null)
+      parts.push(
+        e.minAge !== null && e.maxAge !== null
+          ? `Ages ${e.minAge}–${e.maxAge}`
+          : e.minAge !== null
+            ? `Age ${e.minAge} and up`
+            : `Up to age ${e.maxAge}`,
+      );
     parts.push(e.barangays.length ? 'Brgy. ' + e.barangays.join(', ') : 'Every barangay');
     if (e.oncePer !== 'none') parts.push(e.oncePer === 'year' ? 'once a year' : 'once only');
     return 'Verified residents · ' + parts.join(' · ');
@@ -201,6 +228,7 @@ const WATCHED = ['window', 'slots', 'eligibility', 'assistance', 'window_status'
 
 /** The fields shown on a program card that differ between what the person saw and the reloaded program. */
 function changedFields(before: Program, after: Program): string[] {
-  const pick = (x: Program, f: (typeof WATCHED)[number]) => JSON.stringify(f === 'window' ? { ...x.window, slots: undefined } : f === 'slots' ? [x.window.slots, x.slots_taken] : x[f]);
+  const pick = (x: Program, f: (typeof WATCHED)[number]) =>
+    JSON.stringify(f === 'window' ? { ...x.window, slots: undefined } : f === 'slots' ? [x.window.slots, x.slots_taken] : x[f]);
   return WATCHED.filter((f) => pick(before, f) !== pick(after, f));
 }

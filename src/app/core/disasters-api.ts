@@ -11,15 +11,29 @@ export type Hazard = 'typhoon' | 'flood' | 'storm_surge' | 'earthquake' | 'lands
 export type Level = 'none' | 'signal_1' | 'signal_2' | 'signal_3' | 'signal_4' | 'signal_5';
 export type DisasterState = 'active' | 'monitoring' | 'completed';
 export interface Disaster {
-  id: string; version: number; client_uuid: string; name: string; started_on: string; ended_on: string | null;
+  id: string;
+  version: number;
+  client_uuid: string;
+  name: string;
+  started_on: string;
+  ended_on: string | null;
   /** Where the record comes from; optional since 23 Nov 2026 (null when none was given). */
   source: string | null;
-  hazard: Hazard; level: Level; state: DisasterState; created_at: string; updated_at: string;
+  hazard: Hazard;
+  level: Level;
+  state: DisasterState;
+  created_at: string;
+  updated_at: string;
 }
 export interface DisasterFigures {
   incidents: { total: number; open: number; by_barangay: { barangay: string; total: number; open: number }[] } | null;
   damage: {
-    assessments: number; validated: number; families: number | null; people: number | null; houses_total: number | null; houses_partial: number | null;
+    assessments: number;
+    validated: number;
+    families: number | null;
+    people: number | null;
+    houses_total: number | null;
+    houses_partial: number | null;
     by_barangay: { barangay: string; families: number | null; people: number | null }[];
   } | null;
   relief: { cycles: number } | null;
@@ -29,43 +43,102 @@ export interface DisasterFigures {
 /** Sakuna step 3 (Kim, 19 Nov 2026): when the disaster's next situation report is due; null without Reports & executive. */
 export type SitrepTier = 'highest' | 'middle' | 'monitoring';
 export interface DisasterSitrep {
-  tier: SitrepTier | null; every_hours: number | null; count: number; last_at: string | null; next_due_at: string | null; overdue: boolean;
+  tier: SitrepTier | null;
+  every_hours: number | null;
+  count: number;
+  last_at: string | null;
+  next_due_at: string | null;
+  overdue: boolean;
   reports: { id: string; number: number; created_at: string; kind: 'sitrep' | 'report' }[];
 }
-export interface SitrepSchedule { highest_hours: number; middle_hours: number; monitoring_hours: number; version: number; levels: Record<SitrepTier, string[]> }
-export interface DisasterItem { disaster: Disaster; figures: DisasterFigures; sitrep: DisasterSitrep | null }
+export interface SitrepSchedule {
+  highest_hours: number;
+  middle_hours: number;
+  monitoring_hours: number;
+  version: number;
+  levels: Record<SitrepTier, string[]>;
+}
+export interface DisasterItem {
+  disaster: Disaster;
+  figures: DisasterFigures;
+  sitrep: DisasterSitrep | null;
+}
 /** Sakuna step 4 (Kim, 19 Nov 2026): a centre's team for one disaster; staff accounts for now, one leader and up to 4 members. */
-export interface TeamMember { kind: 'staff'; person_id: string; role: 'leader' | 'member'; name: string; title: string }
-export interface CentreTeam { id: string; version: number; members: TeamMember[]; updated_at: string }
+export interface TeamMember {
+  kind: 'staff';
+  person_id: string;
+  role: 'leader' | 'member';
+  name: string;
+  title: string;
+}
+export interface CentreTeam {
+  id: string;
+  version: number;
+  members: TeamMember[];
+  updated_at: string;
+}
 export interface CentreTeams {
-  disaster: { id: string; name: string; state: DisasterState }; can_assign: boolean;
+  disaster: { id: string; name: string; state: DisasterState };
+  can_assign: boolean;
   centres: { centre: { id: string; name: string; barangay: string; status: string }; team: CentreTeam | null }[];
   staff: { person_id: string; name: string; title: string }[];
 }
-export interface TeamChange { id: string; recorded_at: string; by: string; before: TeamMember[]; after: TeamMember[] }
+export interface TeamChange {
+  id: string;
+  recorded_at: string;
+  by: string;
+  before: TeamMember[];
+  after: TeamMember[];
+}
 export const MAX_TEAM = 5;
 
 /** Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected (the families named in its validated damage assessments). */
 export const SECTORS = ['seniors', 'pwd', 'solo_parents', 'four_ps', 'farmers', 'fisherfolk'] as const;
 export type Sector = (typeof SECTORS)[number];
-export const SECTOR_LABEL: Record<Sector, string> = { seniors: 'Senior citizens', pwd: 'PWD', solo_parents: 'Solo parents', four_ps: '4Ps', farmers: 'Farmers', fisherfolk: 'Fisherfolk' };
+export const SECTOR_LABEL: Record<Sector, string> = {
+  seniors: 'Senior citizens',
+  pwd: 'PWD',
+  solo_parents: 'Solo parents',
+  four_ps: '4Ps',
+  farmers: 'Farmers',
+  fisherfolk: 'Fisherfolk',
+};
 /** A sector count, or "<5" for 1 to 4 (so nobody can be picked out). */
 export type SectorCell = number | '<5';
 export interface Affected {
-  coverage: { assessments_validated: number; families_named: number; people_named: number; families_reported: number | null; people_reported: number | null };
+  coverage: {
+    assessments_validated: number;
+    families_named: number;
+    people_named: number;
+    families_reported: number | null;
+    people_reported: number | null;
+  };
   by_barangay: ({ barangay: string; families: number; people: number } & Record<Sector, SectorCell>)[];
   totals: { families: number; people: number } & Record<Sector, SectorCell>;
-  farmers_fisherfolk: { name: string; barangay: string; farmer: boolean; fisherfolk: boolean; rsbsa_no: string | null; fishr_no: string | null }[] | null;
+  farmers_fisherfolk:
+    { name: string; barangay: string; farmer: boolean; fisherfolk: boolean; rsbsa_no: string | null; fishr_no: string | null }[] | null;
 }
 export type SitrepFormat = 'pdf' | 'xlsx' | 'csv';
 /** A disaster's own SitRep: its figures frozen at a cut-off. */
 export interface DisasterSitrepSnapshot {
-  id: string; event_id: string; number: number; by_name: string; from_at: string; cutoff_at: string;
+  id: string;
+  event_id: string;
+  number: number;
+  by_name: string;
+  from_at: string;
+  cutoff_at: string;
   content: {
     disaster: { name: string; hazard: Hazard; level: Level; state: DisasterState; started_on: string; ended_on: string | null };
     every_hours: number | null;
     incidents: { total: number; open: number } | null;
-    damage: { assessments: number; validated: number; families: number | null; people: number | null; houses_total: number | null; houses_partial: number | null } | null;
+    damage: {
+      assessments: number;
+      validated: number;
+      families: number | null;
+      people: number | null;
+      houses_total: number | null;
+      houses_partial: number | null;
+    } | null;
     affected: { families: number; people: number; sectors: Record<string, SectorCell | null> } | null;
     teams: { centres: number; with_team: number; without_leader: number; officers: number };
     relief: { cycles: number } | null;
@@ -78,31 +151,78 @@ export interface DisasterSitrepSnapshot {
  * Profile form). A record of who stayed where; live centre check-ins are counted separately.
  */
 export interface EvacueeRecord {
-  id: string; import_id: string; centre: string; family_key: string; is_head: boolean; name: string;
-  last_name: string; first_name: string; middle_name: string | null; suffix: string | null; relationship: string | null;
-  birthdate: string | null; sex: 'Male' | 'Female' | null; place_of_birth: string | null; civil_status: string | null;
-  education: string | null; occupation: string | null; contact: string | null; address: string | null;
-  pregnant: boolean; lactating: boolean; pwd: boolean; solo_parent: boolean; four_ps: boolean;
+  id: string;
+  import_id: string;
+  centre: string;
+  family_key: string;
+  is_head: boolean;
+  name: string;
+  last_name: string;
+  first_name: string;
+  middle_name: string | null;
+  suffix: string | null;
+  relationship: string | null;
+  birthdate: string | null;
+  sex: 'Male' | 'Female' | null;
+  place_of_birth: string | null;
+  civil_status: string | null;
+  education: string | null;
+  occupation: string | null;
+  contact: string | null;
+  address: string | null;
+  pregnant: boolean;
+  lactating: boolean;
+  pwd: boolean;
+  solo_parent: boolean;
+  four_ps: boolean;
   person_link: { kind: 'individual' | 'member'; id: string } | null;
 }
 /** The whole disaster's imported lists (not narrowed by the centre or name filter). */
 export interface EvacueeTotals {
-  families: number; people: number;
+  families: number;
+  people: number;
   by_centre: { centre: string; families: number; people: number }[];
   sectors: { pwd: number; solo_parents: number; four_ps: number; pregnant: number; lactating: number; seniors: number };
 }
-export interface EvacueeRecords { items: EvacueeRecord[]; next_cursor: string | null; totals: EvacueeTotals }
+export interface EvacueeRecords {
+  items: EvacueeRecord[];
+  next_cursor: string | null;
+  totals: EvacueeTotals;
+}
 /** Generate a disaster SitRep: the server's canGenerateSitrep. */
-export const canMakeSitrep = (p: Person) => p.superAdmin || (p.scope === 'lgu' && (can(p, 'sakuna', 'Reports & executive', 'Generate reports') || can(p, 'sakuna', 'Reports & executive', 'Manage disasters')));
-export interface NewDisaster { client_uuid: string; name: string; hazard: Hazard; level: Level; state: 'active' | 'monitoring'; started_on: string; source?: string | null }
+export const canMakeSitrep = (p: Person) =>
+  p.superAdmin ||
+  (p.scope === 'lgu' &&
+    (can(p, 'sakuna', 'Reports & executive', 'Generate reports') || can(p, 'sakuna', 'Reports & executive', 'Manage disasters')));
+export interface NewDisaster {
+  client_uuid: string;
+  name: string;
+  hazard: Hazard;
+  level: Level;
+  state: 'active' | 'monitoring';
+  started_on: string;
+  source?: string | null;
+}
 
 export const HAZARDS: Hazard[] = ['typhoon', 'flood', 'storm_surge', 'earthquake', 'landslide', 'fire', 'drought', 'other'];
 export const HAZARD_LABEL: Record<Hazard, string> = {
-  typhoon: 'Typhoon', flood: 'Flood', storm_surge: 'Storm surge', earthquake: 'Earthquake', landslide: 'Landslide', fire: 'Fire', drought: 'Drought', other: 'Other',
+  typhoon: 'Typhoon',
+  flood: 'Flood',
+  storm_surge: 'Storm surge',
+  earthquake: 'Earthquake',
+  landslide: 'Landslide',
+  fire: 'Fire',
+  drought: 'Drought',
+  other: 'Other',
 };
 export const LEVELS: Level[] = ['none', 'signal_1', 'signal_2', 'signal_3', 'signal_4', 'signal_5'];
 export const LEVEL_LABEL: Record<Level, string> = {
-  none: 'No signal', signal_1: 'Signal no. 1', signal_2: 'Signal no. 2', signal_3: 'Signal no. 3', signal_4: 'Signal no. 4', signal_5: 'Signal no. 5',
+  none: 'No signal',
+  signal_1: 'Signal no. 1',
+  signal_2: 'Signal no. 2',
+  signal_3: 'Signal no. 3',
+  signal_4: 'Signal no. 4',
+  signal_5: 'Signal no. 5',
 };
 /** Disaster states: "Active" and "Monitoring" approved by Kim (19 Nov 2026, Sakuna question 2); "Completed" when closed. */
 export const STATE_LABEL: Record<DisasterState, string> = { active: 'Active', monitoring: 'Monitoring', completed: 'Completed' };
@@ -115,46 +235,85 @@ export const canReadDisasters = (p: Person) => DISASTER_SUBS.some((s) => canOpen
 /** Kim, 19 Nov 2026: the MDRRMO head and the Super Admin set the SitRep schedule (the server's canSetSchedule). */
 export const canSetSitrepSchedule = (p: Person) => p.superAdmin || can(p, 'sakuna', 'Reports & executive', 'Manage disasters');
 /** Who sees SitReps and may open the situation report builder. */
-export const opensReports = (p: Person) => p.superAdmin || (canOpenSub(p, 'sakuna', 'reports-and-executive') && can(p, 'sakuna', 'Reports & executive', 'View'));
-export const canGenerateSitrep = (p: Person) => p.superAdmin || (opensReports(p) && can(p, 'sakuna', 'Reports & executive', 'Generate reports'));
+export const opensReports = (p: Person) =>
+  p.superAdmin || (canOpenSub(p, 'sakuna', 'reports-and-executive') && can(p, 'sakuna', 'Reports & executive', 'View'));
+export const canGenerateSitrep = (p: Person) =>
+  p.superAdmin || (opensReports(p) && can(p, 'sakuna', 'Reports & executive', 'Generate reports'));
 /** "in 35 min", "in 2 h 10 min"; past times as "35 min ago". */
 export function untilText(iso: string, now = Date.now()): string {
-  const ms = Date.parse(iso) - now, abs = Math.abs(ms), m = Math.round(abs / 60000), h = Math.floor(m / 60), r = m % 60;
+  const ms = Date.parse(iso) - now,
+    abs = Math.abs(ms),
+    m = Math.round(abs / 60000),
+    h = Math.floor(m / 60),
+    r = m % 60;
   const span = h ? (r ? `${h} h ${r} min` : `${h} h`) : `${Math.max(m, 1)} min`;
   return ms >= 0 ? 'in ' + span : span + ' ago';
 }
-export const TIER_LABEL: Record<SitrepTier, string> = { highest: 'Signal no. 3 to 5', middle: 'Signal no. 1 and 2', monitoring: 'No signal or monitoring' };
+export const TIER_LABEL: Record<SitrepTier, string> = {
+  highest: 'Signal no. 3 to 5',
+  middle: 'Signal no. 1 and 2',
+  monitoring: 'No signal or monitoring',
+};
 /** Start, change or close a disaster: Manage disasters, or who could add a disaster event before; whole municipality. */
 export const canManageDisasters = (p: Person) =>
-  p.superAdmin || ((p.scope === 'lgu') && (can(p, 'sakuna', 'Reports & executive', 'Manage disasters') || can(p, 'sakuna', 'Damage & needs', 'Consolidate assessments')));
+  p.superAdmin ||
+  (p.scope === 'lgu' &&
+    (can(p, 'sakuna', 'Reports & executive', 'Manage disasters') || can(p, 'sakuna', 'Damage & needs', 'Consolidate assessments')));
 
 @Injectable({ providedIn: 'root' })
 export class DisastersApi {
   private readonly api = inject(ApiClient);
-  list(signal?: AbortSignal) { return this.api.get<{ items: DisasterItem[] }>('/staff/disasters', { signal }); }
-  get(id: string, signal?: AbortSignal) { return this.api.get<DisasterItem>('/staff/disasters/' + encodeURIComponent(id), { signal }); }
-  create(body: NewDisaster) { return this.api.post<Disaster>('/staff/disasters', body); }
+  list(signal?: AbortSignal) {
+    return this.api.get<{ items: DisasterItem[] }>('/staff/disasters', { signal });
+  }
+  get(id: string, signal?: AbortSignal) {
+    return this.api.get<DisasterItem>('/staff/disasters/' + encodeURIComponent(id), { signal });
+  }
+  create(body: NewDisaster) {
+    return this.api.post<Disaster>('/staff/disasters', body);
+  }
   update(id: string, body: { expected_version: number; level?: Level; state?: DisasterState; ended_on?: string | null }) {
     return this.api.patch<Disaster>('/staff/disasters/' + encodeURIComponent(id), body);
   }
-  teams(id: string, signal?: AbortSignal) { return this.api.get<CentreTeams>('/staff/disasters/' + encodeURIComponent(id) + '/teams', { signal }); }
+  teams(id: string, signal?: AbortSignal) {
+    return this.api.get<CentreTeams>('/staff/disasters/' + encodeURIComponent(id) + '/teams', { signal });
+  }
   setTeam(id: string, centre: string, body: { expected_version: number; members: { person_id: string; role: 'leader' | 'member' }[] }) {
     return this.api.put<CentreTeam>('/staff/disasters/' + encodeURIComponent(id) + '/teams/' + encodeURIComponent(centre), body);
   }
   teamHistory(id: string, centre: string, signal?: AbortSignal) {
-    return this.api.get<{ items: TeamChange[] }>('/staff/disasters/' + encodeURIComponent(id) + '/teams/' + encodeURIComponent(centre) + '/history', { signal });
+    return this.api.get<{ items: TeamChange[] }>(
+      '/staff/disasters/' + encodeURIComponent(id) + '/teams/' + encodeURIComponent(centre) + '/history',
+      { signal },
+    );
   }
-  affected(id: string, signal?: AbortSignal) { return this.api.get<Affected>('/staff/disasters/' + encodeURIComponent(id) + '/affected', { signal }); }
+  affected(id: string, signal?: AbortSignal) {
+    return this.api.get<Affected>('/staff/disasters/' + encodeURIComponent(id) + '/affected', { signal });
+  }
   evacueeRecords(id: string, q: { centre?: string; q?: string; cursor?: string | null; limit?: number } = {}) {
-    return this.api.get<EvacueeRecords>('/staff/disasters/' + encodeURIComponent(id) + '/evacuee-records', { query: { centre: q.centre, q: q.q || undefined, cursor: q.cursor ?? undefined, limit: q.limit } });
+    return this.api.get<EvacueeRecords>('/staff/disasters/' + encodeURIComponent(id) + '/evacuee-records', {
+      query: { centre: q.centre, q: q.q || undefined, cursor: q.cursor ?? undefined, limit: q.limit },
+    });
   }
-  exportAffected(id: string, part: 'sectors' | 'farmers') { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/affected/export', { query: { part } }); }
-  createSitrep(id: string, client_uuid: string) { return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', { client_uuid }); }
-  sitrep(id: string, signal?: AbortSignal) { return this.api.get<DisasterSitrepSnapshot>('/staff/disaster-sitreps/' + encodeURIComponent(id), { signal }); }
+  exportAffected(id: string, part: 'sectors' | 'farmers') {
+    return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/affected/export', { query: { part } });
+  }
+  createSitrep(id: string, client_uuid: string) {
+    return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', { client_uuid });
+  }
+  sitrep(id: string, signal?: AbortSignal) {
+    return this.api.get<DisasterSitrepSnapshot>('/staff/disaster-sitreps/' + encodeURIComponent(id), { signal });
+  }
   /** A saved SitRep as a file: the written PDF report, an Excel workbook or a CSV (SitRep exports, Kim 20 Nov 2026). */
-  exportSitrep(id: string, format: SitrepFormat = 'csv') { return this.api.download('/staff/disaster-sitreps/' + encodeURIComponent(id) + '/export', { query: { format } }); }
-  exportTeams(id: string) { return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/teams/export'); }
-  schedule(signal?: AbortSignal) { return this.api.get<SitrepSchedule>('/staff/sitrep-schedule', { signal }); }
+  exportSitrep(id: string, format: SitrepFormat = 'csv') {
+    return this.api.download('/staff/disaster-sitreps/' + encodeURIComponent(id) + '/export', { query: { format } });
+  }
+  exportTeams(id: string) {
+    return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/teams/export');
+  }
+  schedule(signal?: AbortSignal) {
+    return this.api.get<SitrepSchedule>('/staff/sitrep-schedule', { signal });
+  }
   setSchedule(body: { expected_version: number; highest_hours: number; middle_hours: number; monitoring_hours: number }) {
     return this.api.put<SitrepSchedule>('/staff/sitrep-schedule', body);
   }
@@ -170,10 +329,20 @@ export class PinnedDisasters {
   /** Load once per signed-in person (API builds only); `force` after a disaster is started or changed. */
   async refresh(force = false) {
     const me = this.access.current();
-    if (this.access.mode !== 'api' || !canReadDisasters(me)) { this.items.set([]); this.loadedFor = ''; return; }
+    if (this.access.mode !== 'api' || !canReadDisasters(me)) {
+      this.items.set([]);
+      this.loadedFor = '';
+      return;
+    }
     if (!force && this.loadedFor === me.id) return;
     this.loadedFor = me.id;
-    try { this.set((await this.api.list()).items.map((i) => i.disaster)); } catch { this.loadedFor = ''; }
+    try {
+      this.set((await this.api.list()).items.map((i) => i.disaster));
+    } catch {
+      this.loadedFor = '';
+    }
   }
-  set(all: Disaster[]) { this.items.set(all.filter((d) => d.state !== 'completed')); }
+  set(all: Disaster[]) {
+    this.items.set(all.filter((d) => d.state !== 'completed'));
+  }
 }

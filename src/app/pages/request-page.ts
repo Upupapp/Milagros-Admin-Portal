@@ -156,12 +156,17 @@ type Decision = null | { kind: DecisionKind; preselect: string };
 export class RequestPage {
   private readonly access = inject(AccessService);
   /** DOKYU-TWO-SERVICES (sample build): a request filed under one of the switched-off Dokyu services. */
-  protected offService() { const r = this.rec(); return !!r && r.tab === 'dokyu' && !DOKYU_ACTIVE_ITEMS.includes(r.item); }
+  protected offService() {
+    const r = this.rec();
+    return !!r && r.tab === 'dokyu' && !DOKYU_ACTIVE_ITEMS.includes(r.item);
+  }
   private readonly data = inject(PageData);
   private readonly requests = inject(RequestStore);
   private readonly services = inject(ServiceStore);
   private readonly route = inject(ActivatedRoute);
-  private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', id: p.get('id') ?? '' }))), { initialValue: { tab: '', id: '' } });
+  private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', id: p.get('id') ?? '' }))), {
+    initialValue: { tab: '', id: '' },
+  });
   /** `?panel=chat` (a chat inbox row) opens the request on its Chat tab. */
   private readonly askedPanel = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('panel') ?? '')), { initialValue: '' });
   protected readonly panel = signal<Panel>('details');
@@ -183,14 +188,20 @@ export class RequestPage {
     const row = this.data.rows(tab, this.slug()).find((r) => String(r.cells[col('ref')]) === id);
     if (!row) return null;
     const get = (k: string) => String(row.cells[col(k)]);
-    return this.requests.find(tab, id) ?? this.requests.ensure(tab, { id, item: get('item'), resident: get('resident'), barangay: get('barangay'), status: get('status') });
+    return (
+      this.requests.find(tab, id) ??
+      this.requests.ensure(tab, { id, item: get('item'), resident: get('resident'), barangay: get('barangay'), status: get('status') })
+    );
   });
 
   protected readonly status = computed(() => (this.rec() ? this.requests.statusOf(this.rec()!) : ''));
   protected readonly done = computed(() => !nextSteps('dokyu', this.status()).length);
   protected readonly panels = computed(() => {
     const r = this.rec();
-    const list: { key: Panel; label: string; count?: string }[] = [{ key: 'details', label: 'Details' }, { key: 'requirements', label: 'Requirements', count: r?.requirements.length ? receivedCount(r.requirements) : '' }];
+    const list: { key: Panel; label: string; count?: string }[] = [
+      { key: 'details', label: 'Details' },
+      { key: 'requirements', label: 'Requirements', count: r?.requirements.length ? receivedCount(r.requirements) : '' },
+    ];
     if (r?.payment.required) list.push({ key: 'payment', label: 'Payment' });
     if (r?.appeal) list.push({ key: 'appeal', label: 'Appeal' });
     list.push({ key: 'history', label: 'History' });
@@ -202,12 +213,20 @@ export class RequestPage {
     effect(() => {
       const asked = this.askedPanel();
       this.params();
-      untracked(() => { this.panel.set(asked === 'chat' ? 'chat' : 'details'); this.notice.set(''); });
+      untracked(() => {
+        this.panel.set(asked === 'chat' ? 'chat' : 'details');
+        this.notice.set('');
+      });
     });
   }
 
   /** The sample service's own rejection reasons (Service builder), offered after the standard suggestions. */
-  protected readonly serviceReasons = computed(() => (this.services.byKey(this.rec()?.serviceKey ?? '')?.rejectionReasons ?? DEFAULT_REJECTION_REASONS).map((text, i) => ({ name: 'Service reason ' + (i + 1), text })));
+  protected readonly serviceReasons = computed(() =>
+    (this.services.byKey(this.rec()?.serviceKey ?? '')?.rejectionReasons ?? DEFAULT_REJECTION_REASONS).map((text, i) => ({
+      name: 'Service reason ' + (i + 1),
+      text,
+    })),
+  );
 
   /** FE-13: Approve, Reject, Flag a requirement and the appeal decisions are confirmed in a dialog first. */
   protected readonly decision = signal<Decision>(null);
@@ -217,10 +236,14 @@ export class RequestPage {
   });
   protected readonly flaggable = computed(() => (this.rec()?.requirements ?? []).map((q) => ({ label: q.label, flagged: !!q.flag })));
   /** The "Flag a requirement" step when this person can take it now: the Requirements tab offers it per requirement. */
-  protected readonly flagStep = computed(() => this.steps().find((s) => s.to === 'Under Review' && s.label === 'Flag a requirement' && s.allowed && !s.blocked) ?? null);
+  protected readonly flagStep = computed(
+    () => this.steps().find((s) => s.to === 'Under Review' && s.label === 'Flag a requirement' && s.allowed && !s.blocked) ?? null,
+  );
   /** The step a decision runs, while it can still be taken. */
   private stepFor(kind: DecisionKind) {
-    const label = { approve: 'Approve', reject: 'Reject', flag: 'Flag a requirement', grant: 'Grant the appeal', deny: 'Deny the appeal' }[kind];
+    const label = { approve: 'Approve', reject: 'Reject', flag: 'Flag a requirement', grant: 'Grant the appeal', deny: 'Deny the appeal' }[
+      kind
+    ];
     return this.steps().find((s) => s.label === label && s.allowed && !s.blocked) ?? null;
   }
   protected openDecision(kind: DecisionKind, preselect = '') {
@@ -242,12 +265,20 @@ export class RequestPage {
         break;
       case 'reject':
         if (v.text.length < 10) return;
-        this.requests.change(r, { adminRemarks: v.text, guidance: v.guidance || 'Submit a new ' + r.item + ' application.' }, { to: 'Rejected', actor, remarks: v.text });
+        this.requests.change(
+          r,
+          { adminRemarks: v.text, guidance: v.guidance || 'Submit a new ' + r.item + ' application.' },
+          { to: 'Rejected', actor, remarks: v.text },
+        );
         break;
       case 'flag': {
         const i = r.requirements.findIndex((q) => q.label === v.requirement);
         if (i < 0 || r.requirements[i].flag || v.text.length < 5) return;
-        this.requests.change(r, { requirements: r.requirements.map((q, j) => (j === i ? { ...q, received: false, flag: v.text } : q)) }, { to: 'Under Review', actor, remarks: v.requirement + ': ' + v.text });
+        this.requests.change(
+          r,
+          { requirements: r.requirements.map((q, j) => (j === i ? { ...q, received: false, flag: v.text } : q)) },
+          { to: 'Under Review', actor, remarks: v.requirement + ': ' + v.text },
+        );
         this.panel.set('requirements');
         break;
       }
@@ -284,16 +315,37 @@ export class RequestPage {
         { label: 'Deny the appeal', action: 'Approve', to: 'Rejected', danger: true, allowed: this.canDo('Approve'), blocked: same },
       ];
     }
-    if (this.status() === 'Rejected' && !r.appeal) return [{ label: 'Record an appeal', action: 'Process', to: 'Under Review', allowed: this.canDo('Process'), blocked: this.appealClosed() ? 'The ' + APPEAL_DAYS + ' days to appeal ended on ' + fmtDate(appealDeadline(r)) + '. The resident may file a new request.' : '' }];
+    if (this.status() === 'Rejected' && !r.appeal)
+      return [
+        {
+          label: 'Record an appeal',
+          action: 'Process',
+          to: 'Under Review',
+          allowed: this.canDo('Process'),
+          blocked: this.appealClosed()
+            ? 'The ' + APPEAL_DAYS + ' days to appeal ended on ' + fmtDate(appealDeadline(r)) + '. The resident may file a new request.'
+            : '',
+        },
+      ];
     return nextSteps(r.tab, this.status()).map((s) => {
       let blocked = '';
       if (s.to === 'Approved' && r.requirements.some((q) => !q.received)) blocked = 'Tick every requirement as received first.';
-      if (s.to === 'Mark to Release' && r.payment.required && !r.payment.reference) blocked = this.needsFee() ? 'Set the fee and record the payment first.' : 'Record the payment first.';
-      if (s.to === 'Under Review' && !r.requirements.some((q) => !q.flag)) blocked = r.requirements.length ? 'Every requirement is already flagged.' : 'This service has no requirements to flag.';
+      if (s.to === 'Mark to Release' && r.payment.required && !r.payment.reference)
+        blocked = this.needsFee() ? 'Set the fee and record the payment first.' : 'Record the payment first.';
+      if (s.to === 'Under Review' && !r.requirements.some((q) => !q.flag))
+        blocked = r.requirements.length ? 'Every requirement is already flagged.' : 'This service has no requirements to flag.';
       return { ...s, allowed: this.canDo(s.action), blocked };
     });
   });
-  protected readonly missing = computed(() => Array.from(new Set(this.steps().filter((s) => !s.allowed).map((s) => s.action))).join(', '));
+  protected readonly missing = computed(() =>
+    Array.from(
+      new Set(
+        this.steps()
+          .filter((s) => !s.allowed)
+          .map((s) => s.action),
+      ),
+    ).join(', '),
+  );
 
   private actor() {
     return this.access.actor();
@@ -309,17 +361,33 @@ export class RequestPage {
     if (s.to === 'Rejected') return this.openDecision('reject');
     if (s.to === 'Under Review') return this.openDecision('flag');
     if (s.to === 'Approved') return this.openDecision('approve');
-    if (s.to === 'Released') { this.claimant.set(r.resident); return this.ask.set({ kind: 'release' }); }
+    if (s.to === 'Released') {
+      this.claimant.set(r.resident);
+      return this.ask.set({ kind: 'release' });
+    }
     // The resident's corrected papers count as received again, and read Replaced (as in the app's own flow).
-    const patch = s.to === 'Resubmitted' ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true, replaced: true } : q)) } : {};
-    this.requests.change(r, patch, { to: s.to, actor: this.actor(), remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '' });
+    const patch =
+      s.to === 'Resubmitted'
+        ? { requirements: r.requirements.map((q) => (q.flag ? { ...q, flag: '', received: true, replaced: true } : q)) }
+        : {};
+    this.requests.change(r, patch, {
+      to: s.to,
+      actor: this.actor(),
+      remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '',
+    });
     this.notice.set(stepDone(s.label, s.to));
   }
 
   protected readonly appealDays = APPEAL_DAYS;
   /** The last day to appeal, as "2 Nov 2026"; '' for a sample row with no rejection date. */
-  protected readonly appealUntil = computed(() => { const d = this.rec() ? appealDeadline(this.rec()!) : ''; return d ? fmtDate(d) : ''; });
-  protected readonly appealClosed = computed(() => { const d = this.rec() ? appealDeadline(this.rec()!) : ''; return !!d && todayIso() > d; });
+  protected readonly appealUntil = computed(() => {
+    const d = this.rec() ? appealDeadline(this.rec()!) : '';
+    return d ? fmtDate(d) : '';
+  });
+  protected readonly appealClosed = computed(() => {
+    const d = this.rec() ? appealDeadline(this.rec()!) : '';
+    return !!d && todayIso() > d;
+  });
 
   protected fileAppeal() {
     if (!this.steps().some((x) => x.label === 'Record an appeal' && x.allowed)) return;
@@ -332,9 +400,15 @@ export class RequestPage {
   /** True while a fee the office assesses per request has no amount yet. */
   protected readonly needsFee = computed(() => !!this.rec()?.payment.required && this.rec()!.payment.fee === 'Assessed by the office');
   /** Whole pesos, from 1 to 1,000,000. */
-  protected readonly feeOk = computed(() => { const n = Number(this.amount()); return Number.isInteger(n) && n >= 1 && n <= 1_000_000; });
+  protected readonly feeOk = computed(() => {
+    const n = Number(this.amount());
+    return Number.isInteger(n) && n >= 1 && n <= 1_000_000;
+  });
   /** The ways this service takes payment; a request from the app's own catalogue takes all three. */
-  protected readonly methods = computed(() => { const m = this.services.byKey(this.rec()?.serviceKey ?? '')?.payment.methods; return m?.length ? m : ['Onsite', 'GCash', 'Maya']; });
+  protected readonly methods = computed(() => {
+    const m = this.services.byKey(this.rec()?.serviceKey ?? '')?.payment.methods;
+    return m?.length ? m : ['Onsite', 'GCash', 'Maya'];
+  });
   /** Requirements are ticked while the request is being checked, not after the approval they gated. */
   protected readonly canTick = computed(() => this.canDo('Process') && TICKABLE.includes(this.status()));
   protected openPay() {
@@ -358,15 +432,30 @@ export class RequestPage {
   }
 
   protected pay() {
-    if (!this.canDo('Process') || this.needsFee() || this.rec()!.payment.reference || this.done() || !this.methods().includes(this.method())) return;
+    if (
+      !this.canDo('Process') ||
+      this.needsFee() ||
+      this.rec()!.payment.reference ||
+      this.done() ||
+      !this.methods().includes(this.method())
+    )
+      return;
     this.requests.recordPayment(this.rec()!, this.method(), this.actor());
-    this.notice.set(this.method() === 'Onsite' ? 'Payment recorded at the counter. The resident\'s receipt was issued.' : 'Test payment recorded. A receipt was issued.');
+    this.notice.set(
+      this.method() === 'Onsite'
+        ? "Payment recorded at the counter. The resident's receipt was issued."
+        : 'Test payment recorded. A receipt was issued.',
+    );
     this.ask.set(null);
   }
 
   protected release() {
     if (!this.steps().some((x) => x.to === 'Released' && x.allowed) || !this.claimant().trim()) return;
-    this.requests.change(this.rec()!, { claimedBy: this.claimant().trim() }, { to: 'Released', actor: this.actor(), remarks: 'Released to ' + this.claimant().trim() + '.' });
+    this.requests.change(
+      this.rec()!,
+      { claimedBy: this.claimant().trim() },
+      { to: 'Released', actor: this.actor(), remarks: 'Released to ' + this.claimant().trim() + '.' },
+    );
     this.notice.set(stepDone('Release', 'Released'));
     this.ask.set(null);
   }
@@ -380,14 +469,25 @@ export class RequestPage {
   }
 
   /** The requirements list's rows: state, and the staff reason on a flagged one. */
-  protected readonly reqRows = computed<ReqRow[]>(() => (this.rec()?.requirements ?? []).map((q) => ({ label: q.label, optional: false, received: q.received, state: reqState(q.received, !!q.flag, !!q.replaced), reason: q.flag, fileIds: [] })));
+  protected readonly reqRows = computed<ReqRow[]>(() =>
+    (this.rec()?.requirements ?? []).map((q) => ({
+      label: q.label,
+      optional: false,
+      received: q.received,
+      state: reqState(q.received, !!q.flag, !!q.replaced),
+      reason: q.flag,
+      fileIds: [],
+    })),
+  );
   /** The resident's Purpose answer, where the details of a record being requested are written. */
   protected readonly purposeText = computed(() => String((this.rec()?.answers ?? []).find((a) => a[0] === 'Purpose')?.[1] ?? ''));
   /** Under the list: how ticking works while it applies, otherwise why it does not. */
   protected readonly tickNote = computed(() => {
     if (!this.rec()?.requirements.length) return '';
     if (this.canTick()) return TICK_NOTE;
-    return TICKABLE.includes(this.status()) ? 'Your access does not include ticking requirements here.' : 'Requirements are ticked while the request is being checked.';
+    return TICKABLE.includes(this.status())
+      ? 'Your access does not include ticking requirements here.'
+      : 'Requirements are ticked while the request is being checked.';
   });
 
   /** The result of the last action on this page, shown beside the progress. */

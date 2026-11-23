@@ -1,6 +1,13 @@
 import { Entry, alternatives, didYouMean, distance, highlight, index, normalize, search, tokens, wordScore } from './search';
 
-const e = (type: Entry['type'], title: string, text = '', subtitle = ''): Entry => ({ type, title, subtitle, text, icon: 'doc', link: ['/'] });
+const e = (type: Entry['type'], title: string, text = '', subtitle = ''): Entry => ({
+  type,
+  title,
+  subtitle,
+  text,
+  icon: 'doc',
+  link: ['/'],
+});
 const IDX = index([
   e('page', 'Request queue', 'Every document request from the app', 'Services › Dokyu'),
   e('page', 'Fees', 'What each service costs', 'Services › Dokyu'),
@@ -59,7 +66,11 @@ describe('search text matching', () => {
   });
 
   it('marks the matching parts for highlighting', () => {
-    expect(highlight('Barangay Clearance', 'clear')).toEqual([{ text: 'Barangay ', hit: false }, { text: 'Clear', hit: true }, { text: 'ance', hit: false }]);
+    expect(highlight('Barangay Clearance', 'clear')).toEqual([
+      { text: 'Barangay ', hit: false },
+      { text: 'Clear', hit: true },
+      { text: 'ance', hit: false },
+    ]);
     expect(highlight('No match', '')).toEqual([{ text: 'No match', hit: false }]);
   });
 });

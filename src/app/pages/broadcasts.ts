@@ -101,10 +101,20 @@ export class Broadcasts {
   protected readonly allLabel = computed(() => (this.whole() ? 'Whole LGU' : 'All my barangays'));
   protected readonly audience = computed(() => {
     if (this.everyone()) return this.whole() ? 'Whole LGU' : this.options().join(', ');
-    return this.picked().filter((b) => this.options().includes(b)).join(', ') || 'no barangay chosen';
+    return (
+      this.picked()
+        .filter((b) => this.options().includes(b))
+        .join(', ') || 'no barangay chosen'
+    );
   });
   protected readonly canSend = computed(() => can(this.access.current(), 'notifications', 'Broadcasts', 'Send'));
-  protected readonly ready = computed(() => this.canSend() && !!this.title().trim() && !!this.message().trim() && (this.everyone() || this.picked().some((b) => this.options().includes(b))));
+  protected readonly ready = computed(
+    () =>
+      this.canSend() &&
+      !!this.title().trim() &&
+      !!this.message().trim() &&
+      (this.everyone() || this.picked().some((b) => this.options().includes(b))),
+  );
   protected readonly hint = computed(() => {
     if (!this.canSend()) return 'You can view this, but your access does not include: Send.';
     if (!this.title().trim() || !this.message().trim()) return 'Add a title and a message.';
@@ -121,7 +131,10 @@ export class Broadcasts {
     const title = this.title().trim();
     this.pages.setRows('notifications/broadcasts', [[title, this.audience(), 'Just now', 'Sent'], ...this.rows()]);
     const log = 'notifications/delivery-log';
-    this.pages.setRows(log, [[title, this.audience(), 'Just now', 'Sending', 'Sent', 0], ...this.pages.rows(log, pageFor('notifications', 'delivery-log')?.rows ?? [])]);
+    this.pages.setRows(log, [
+      [title, this.audience(), 'Just now', 'Sending', 'Sent', 0],
+      ...this.pages.rows(log, pageFor('notifications', 'delivery-log')?.rows ?? []),
+    ]);
     this.flow.note(this.access.actor(), 'sent the broadcast "' + title + '" to ' + this.audience() + '.');
     this.title.set('');
     this.message.set('');

@@ -13,7 +13,9 @@ import { until } from '../../testing/until';
 describe('refresh tokens (API mode, backend 1.1)', () => {
   let api: ReturnType<typeof fakeBackend>;
   function setup() {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     return { access: TestBed.inject(AccessService), client: TestBed.inject(ApiClient) };
   }
   const stored = () => JSON.parse(sessionStorage.getItem(API_SESSION_KEY)!);
@@ -55,7 +57,12 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
     const { access, client } = setup();
     await access.signInWithPassword('sa@milagros-admin.test', 'demo');
     api.expireAccess();
-    const replies = await Promise.all([client.get('/staff/me'), client.get('/staff/users'), client.get('/staff/me'), client.get('/staff/users/tawad1')]);
+    const replies = await Promise.all([
+      client.get('/staff/me'),
+      client.get('/staff/users'),
+      client.get('/staff/me'),
+      client.get('/staff/users/tawad1'),
+    ]);
     expect(replies).toHaveLength(4);
     expect(api.refreshes).toBe(1); // a second use of the same refresh token would close the session
     expect(access.signedIn()?.id).toBe('sa');
@@ -98,9 +105,27 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
   });
 
   it('drops a saved session when both tokens have expired', () => {
-    sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 't', expiresAt: '2000-01-01T00:00:00.000Z', viewAs: null, refreshToken: 'rt', refreshExpiresAt: '2000-02-01T00:00:00.000Z' }));
+    sessionStorage.setItem(
+      API_SESSION_KEY,
+      JSON.stringify({
+        token: 't',
+        expiresAt: '2000-01-01T00:00:00.000Z',
+        viewAs: null,
+        refreshToken: 'rt',
+        refreshExpiresAt: '2000-02-01T00:00:00.000Z',
+      }),
+    );
     expect(loadApiSession()).toBeNull();
-    sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 't', expiresAt: '2000-01-01T00:00:00.000Z', viewAs: null, refreshToken: 'rt', refreshExpiresAt: '2099-02-01T00:00:00.000Z' }));
+    sessionStorage.setItem(
+      API_SESSION_KEY,
+      JSON.stringify({
+        token: 't',
+        expiresAt: '2000-01-01T00:00:00.000Z',
+        viewAs: null,
+        refreshToken: 'rt',
+        refreshExpiresAt: '2099-02-01T00:00:00.000Z',
+      }),
+    );
     expect(loadApiSession()?.refreshToken).toBe('rt');
   });
 
@@ -110,12 +135,22 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
     function setupTabs() {
       tabs = browser();
       thisTab = tabs.tab();
-      TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }, { provide: REFRESH_SYNC, useValue: thisTab }] });
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter(routes),
+          { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } },
+          { provide: REFRESH_SYNC, useValue: thisTab },
+        ],
+      });
       return { access: TestBed.inject(AccessService), client: TestBed.inject(ApiClient) };
     }
     /** The other tab spends the refresh token itself, straight against the (fake) server. */
     const otherRefresh = (client: ApiClient, from: string) => async (): Promise<Rotation | null> => {
-      const r = await client.post<{ token: string; expires_at: string; refresh_token: string; refresh_expires_at: string }>('/auth/refresh', { refresh_token: from }, { anonymous: true });
+      const r = await client.post<{ token: string; expires_at: string; refresh_token: string; refresh_expires_at: string }>(
+        '/auth/refresh',
+        { refresh_token: from },
+        { anonymous: true },
+      );
       return { from, token: r.token, expiresAt: r.expires_at, refreshToken: r.refresh_token, refreshExpiresAt: r.refresh_expires_at };
     };
 
@@ -137,7 +172,10 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
       api.expireAccess();
       await client.get('/staff/me');
       expect(api.refreshes).toBe(2);
-      expect(api.calls.filter((c) => c.path === '/auth/refresh').map((c) => (c.body as { refresh_token: string }).refresh_token)).toEqual([s.refreshToken, r!.refreshToken]);
+      expect(api.calls.filter((c) => c.path === '/auth/refresh').map((c) => (c.body as { refresh_token: string }).refresh_token)).toEqual([
+        s.refreshToken,
+        r!.refreshToken,
+      ]);
       expect(access.signedIn()?.id).toBe('editor1');
     });
 

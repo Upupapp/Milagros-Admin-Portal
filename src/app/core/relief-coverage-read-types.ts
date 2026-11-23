@@ -1,9 +1,9 @@
 /** Additive SOURCE PREPARATION ONLY. B1/V7 and prior extension bytes retained. */
-import type {CoverageContext} from './relief-coverage-types';
-import type {CoverageOriginalR2} from './relief-coverage-extension';
-import type {IntakeStage} from './relief-program-proposal';
-export type CoverageContextR3=CoverageContext&{intake_stage:IntakeStage};
-export type CoverageOutcomeR3={original:CoverageOriginalR2;current:CoverageContextR3};
+import type { CoverageContext } from './relief-coverage-types';
+import type { CoverageOriginalR2 } from './relief-coverage-extension';
+import type { IntakeStage } from './relief-program-proposal';
+export type CoverageContextR3 = CoverageContext & { intake_stage: IntakeStage };
+export type CoverageOutcomeR3 = { original: CoverageOriginalR2; current: CoverageContextR3 };
 /** Coverage context, scoped pages and original GET remain readable after later intake transitions
  * while CURRENT actual assignment/fine/geographical/source access still authorizes the read.
  * All coverage write capabilities are false outside under_review; every write rechecks stage.

@@ -24,7 +24,9 @@ describe('access refresh while signed in (API mode)', () => {
   const gap = AccessService.FOCUS_GAP_MS;
 
   function setup() {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
     return TestBed.inject(AccessService);
   }
 
@@ -33,7 +35,11 @@ describe('access refresh while signed in (API mode)', () => {
     api = fakeBackend();
     served = null;
     // Once `served` is set, /staff/me (without view-as) answers with it: the access the Super Admin changed.
-    api.on((c) => (served && c.method === 'GET' && c.path === '/staff/me' && !c.headers['x-view-as'] && c.headers['authorization'] ? { status: 200, body: served } : undefined));
+    api.on((c) =>
+      served && c.method === 'GET' && c.path === '/staff/me' && !c.headers['x-view-as'] && c.headers['authorization']
+        ? { status: 200, body: served }
+        : undefined,
+    );
   });
   afterEach(() => {
     AccessService.FOCUS_GAP_MS = gap;
@@ -64,7 +70,9 @@ describe('access refresh while signed in (API mode)', () => {
     await access.refresh();
     await until(() => router.url === '/no-access');
     harness.detectChanges();
-    const side = Array.from(harness.routeNativeElement!.ownerDocument.body.querySelectorAll('nav.side a.tab')).map((a) => a.textContent!.trim());
+    const side = Array.from(harness.routeNativeElement!.ownerDocument.body.querySelectorAll('nav.side a.tab')).map((a) =>
+      a.textContent!.trim(),
+    );
     expect(side).toEqual(['Dashboard', 'Residents', 'Dokyu']);
   });
 

@@ -11,22 +11,77 @@ import { Group, GroupTab, Mode, SidebarEntry, tabOfUrl, visibleTabs } from './sa
  */
 export const RESIDENT_GROUPS: Group[] = [
   // The registry, a resident's page and the resident imports (opened from the registry).
-  { key: 'resident-registry', label: 'Resident registry', tab: 'residents', tabs: [{ label: 'Resident registry', path: '/residents/resident-registry', subs: ['resident-registry'], match: /^\/residents\/(resident-registry(\/|$)|imports(\/|$)|resident\/[^/]+\/?$)/ }] },
   {
-    key: 'verification', label: 'Verification', tab: 'residents', tabs: [
+    key: 'resident-registry',
+    label: 'Resident registry',
+    tab: 'residents',
+    tabs: [
+      {
+        label: 'Resident registry',
+        path: '/residents/resident-registry',
+        subs: ['resident-registry'],
+        match: /^\/residents\/(resident-registry(\/|$)|imports(\/|$)|resident\/[^/]+\/?$)/,
+      },
+    ],
+  },
+  {
+    key: 'verification',
+    label: 'Verification',
+    tab: 'residents',
+    tabs: [
       // The queue, a verification review, and the sample build's older review of a resident.
-      { label: 'To review', path: '/residents/verification-queue', subs: ['verification-queue'], match: /^\/residents\/(verification-queue(\/|$)|verification\/|resident\/[^/]+\/review)/ },
-      { label: 'Rejected & appeals', path: '/residents/rejected-and-appeals', subs: ['rejected-and-appeals'], match: /^\/residents\/rejected-and-appeals(\/|$)/ },
-      { label: 'Duplicates', path: '/residents/duplicate-accounts', subs: ['duplicate-accounts'], match: /^\/residents\/duplicate-accounts(\/|$)/ },
+      {
+        label: 'To review',
+        path: '/residents/verification-queue',
+        subs: ['verification-queue'],
+        match: /^\/residents\/(verification-queue(\/|$)|verification\/|resident\/[^/]+\/review)/,
+      },
+      {
+        label: 'Rejected & appeals',
+        path: '/residents/rejected-and-appeals',
+        subs: ['rejected-and-appeals'],
+        match: /^\/residents\/rejected-and-appeals(\/|$)/,
+      },
+      {
+        label: 'Duplicates',
+        path: '/residents/duplicate-accounts',
+        subs: ['duplicate-accounts'],
+        match: /^\/residents\/duplicate-accounts(\/|$)/,
+      },
     ],
   },
   {
-    key: 'households', label: 'Households', tab: 'residents', tabs: [
-      { label: 'All households', path: '/residents/households', subs: ['households'], match: /^\/residents\/(households(\/|$)|household\/)/ },
-      { label: 'Vulnerability', path: '/residents/household-vulnerability', subs: ['household-vulnerability'], match: /^\/residents\/household-vulnerability(\/|$)/ },
+    key: 'households',
+    label: 'Households',
+    tab: 'residents',
+    tabs: [
+      {
+        label: 'All households',
+        path: '/residents/households',
+        subs: ['households'],
+        match: /^\/residents\/(households(\/|$)|household\/)/,
+      },
+      {
+        label: 'Vulnerability',
+        path: '/residents/household-vulnerability',
+        subs: ['household-vulnerability'],
+        match: /^\/residents\/household-vulnerability(\/|$)/,
+      },
     ],
   },
-  { key: 'barangay-updates', label: 'Barangay updates', tab: 'residents', tabs: [{ label: 'Barangay updates', path: '/residents/barangay-updates', subs: ['barangay-updates'], match: /^\/residents\/barangay-updates(\/|$)/ }] },
+  {
+    key: 'barangay-updates',
+    label: 'Barangay updates',
+    tab: 'residents',
+    tabs: [
+      {
+        label: 'Barangay updates',
+        path: '/residents/barangay-updates',
+        subs: ['barangay-updates'],
+        match: /^\/residents\/barangay-updates(\/|$)/,
+      },
+    ],
+  },
 ];
 
 const GROUPED = new Set(RESIDENT_GROUPS.flatMap((g) => g.tabs.flatMap((t) => t.subs)));
@@ -41,7 +96,8 @@ export function residentEntries(p: Person, mode: Mode, subs: { label: string; sl
     const first = visibleTabs(g, p, mode)[0];
     if (first) out.push({ key: g.key, label: g.label, path: first.path });
   }
-  for (const s of subs) if (!GROUPED.has(s.slug) && canOpenSub(p, 'residents', s.slug)) out.push({ key: s.slug, label: s.label, path: '/residents/' + s.slug });
+  for (const s of subs)
+    if (!GROUPED.has(s.slug) && canOpenSub(p, 'residents', s.slug)) out.push({ key: s.slug, label: s.label, path: '/residents/' + s.slug });
   return out;
 }
 

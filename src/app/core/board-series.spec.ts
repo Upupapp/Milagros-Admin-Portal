@@ -3,13 +3,31 @@ import { BoardSeries, CardSeries, cardSeries, seriesOf, sparkPoints, weekAgoChan
 
 /** API-DASHBOARDS v0.9 §6: the board series are drawn only under their block's gate, and a null stays a gap. */
 const card = (points: (number | null)[], kind: CardSeries['kind'] = 'per_day', ago: number | null = null): CardSeries => ({
-  card: 'X', kind, unit: 'requests', basis: 'x', points: points.map((value, i) => ({ date: '2026-11-0' + (i + 1), value })), value_7d_ago: ago, value_30d_ago: null, null_reasons: [],
+  card: 'X',
+  kind,
+  unit: 'requests',
+  basis: 'x',
+  points: points.map((value, i) => ({ date: '2026-11-0' + (i + 1), value })),
+  value_7d_ago: ago,
+  value_30d_ago: null,
+  null_reasons: [],
 });
-const src = <T>(data: T, status: 'available' | 'partial' | 'denied' | 'unavailable' = 'available') => ({ status, reasons: [], complete: status === 'available', checked_at: '', data: status === 'denied' || status === 'unavailable' ? null : data });
-const S = (cards: Record<string, ReturnType<typeof src<CardSeries>>>): BoardSeries => ({ bucket: 'day', today: '2026-11-11', min_n: 5, cards: cards as BoardSeries['cards'] });
+const src = <T>(data: T, status: 'available' | 'partial' | 'denied' | 'unavailable' = 'available') => ({
+  status,
+  reasons: [],
+  complete: status === 'available',
+  checked_at: '',
+  data: status === 'denied' || status === 'unavailable' ? null : data,
+});
+const S = (cards: Record<string, ReturnType<typeof src<CardSeries>>>): BoardSeries => ({
+  bucket: 'day',
+  today: '2026-11-11',
+  min_n: 5,
+  cards: cards as BoardSeries['cards'],
+});
 
 describe('GF-30 board series', () => {
-  it('reads a reply\'s series, and a card only when its block is readable', () => {
+  it("reads a reply's series, and a card only when its block is readable", () => {
     const s = S({ open: src(card([1, 2])), cap: src(card([1]), 'unavailable') });
     expect(seriesOf({ series: s })).toBe(s);
     expect(seriesOf({})).toBeNull();

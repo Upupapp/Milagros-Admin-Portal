@@ -26,9 +26,32 @@ export function dateTime(iso: string | null | undefined): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return fmtDate(iso);
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return iso;
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
-    .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
-  return p['day'] + ' ' + MONTHS[Number(p['month']) - 1] + ' ' + p['year'] + ', ' + p['hour'] + ':' + p['minute'] + ' ' + String(p['dayPeriod']).toUpperCase();
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+      .formatToParts(new Date(t))
+      .map((x) => [x.type, x.value]),
+  );
+  return (
+    p['day'] +
+    ' ' +
+    MONTHS[Number(p['month']) - 1] +
+    ' ' +
+    p['year'] +
+    ', ' +
+    p['hour'] +
+    ':' +
+    p['minute'] +
+    ' ' +
+    String(p['dayPeriod']).toUpperCase()
+  );
 }
 
 /** True for a timestamp that is missing or at (or before) 1 Jan 1970: a placeholder, not a real date. */
@@ -46,12 +69,22 @@ export function manilaDateTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const t = Date.parse(iso);
   if (!/^\d{4}-\d{2}-\d{2}T/.test(iso) || !Number.isFinite(t)) return iso;
-  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(t));
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date(t));
 }
 
 /** Manila day and time without the year ("Nov 19, 2:05 PM"). (Moved here from `disasters-api.ts`.) */
 export const manilaShort = (iso: string) =>
-  new Intl.DateTimeFormat('en-PH', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date(iso));
+  new Intl.DateTimeFormat('en-PH', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(
+    new Date(iso),
+  );
 
 /**
  * A timestamp with seconds, 24-hour, and the zone said in full ("Oct 15, 2026, 00:05:00 PHT (UTC+8)"), for records where
@@ -60,6 +93,7 @@ export const manilaShort = (iso: string) =>
 export function formatPHT(value: string): string {
   const d = new Date(value);
   return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Manila', hourCycle: 'h23' }).format(d) + ' PHT (UTC+8)'
+    ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Manila', hourCycle: 'h23' }).format(d) +
+        ' PHT (UTC+8)'
     : 'Not recorded';
 }

@@ -2,8 +2,32 @@ import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
-  DivergingColumns, DonutChart, Dumbbell, Funnel, Heatmap, Histogram, LabelBars, LineChart, Lollipop, MiniColumns, PairedBars, Pictogram, ProgressBar, Pyramid, RingGauge,
-  SegmentBar, SemiGauge, Sparkline, StackedArea, StackedColumns, Stepper, Waffle, iconScale, largestRemainder, niceRange, niceTicks,
+  DivergingColumns,
+  DonutChart,
+  Dumbbell,
+  Funnel,
+  Heatmap,
+  Histogram,
+  LabelBars,
+  LineChart,
+  Lollipop,
+  MiniColumns,
+  PairedBars,
+  Pictogram,
+  ProgressBar,
+  Pyramid,
+  RingGauge,
+  SegmentBar,
+  SemiGauge,
+  Sparkline,
+  StackedArea,
+  StackedColumns,
+  Stepper,
+  Waffle,
+  iconScale,
+  largestRemainder,
+  niceRange,
+  niceTicks,
 } from './charts';
 import { CLOSE_WORKING_DAYS, OCCUPANCY_BANDS, occupancyBand, pickupBand, targetBand, verifyBand } from './bands';
 import { PLAIN_CHANGE_BELOW, changeInWords, compareWords } from '../../core/overview';
@@ -22,7 +46,10 @@ function render<T>(c: Type<T>, inputs: Record<string, unknown>) {
   const el = f.nativeElement as HTMLElement;
   return { el, text: words(el), aria: (sel = '[role="img"]') => el.querySelector(sel)?.getAttribute('aria-label') ?? '' };
 }
-const tones = (el: Element, sel: string) => Array.from(el.querySelectorAll<HTMLElement | SVGElement>(sel)).map((x) => (x as HTMLElement).style.fill || (x as HTMLElement).style.background || (x as HTMLElement).style.backgroundColor);
+const tones = (el: Element, sel: string) =>
+  Array.from(el.querySelectorAll<HTMLElement | SVGElement>(sel)).map(
+    (x) => (x as HTMLElement).style.fill || (x as HTMLElement).style.background || (x as HTMLElement).style.backgroundColor,
+  );
 
 describe('GF-01 helpers', () => {
   it('nice ticks reach the largest value in whole steps, and an empty series still has a scale', () => {
@@ -59,7 +86,11 @@ describe('GF-01 minis', () => {
     const r = render(MiniColumns, { values: [2, 5, 3] });
     const rects = Array.from(r.el.querySelectorAll('rect')) as unknown as SVGElement[];
     expect(rects.length).toBe(3);
-    expect(rects.map((x) => (x as unknown as HTMLElement).style.fill)).toEqual(['var(--brand-300)', 'var(--brand-700)', 'var(--brand-300)']);
+    expect(rects.map((x) => (x as unknown as HTMLElement).style.fill)).toEqual([
+      'var(--brand-300)',
+      'var(--brand-700)',
+      'var(--brand-300)',
+    ]);
     // QA5-13: a day with no figure is no column, not a 0.
     expect(render(MiniColumns, { values: [2, null, 3] }).el.querySelectorAll('rect').length).toBe(2);
     const z = render(MiniColumns, { values: [0, 0, 0] });
@@ -83,7 +114,15 @@ describe('GF-01 minis', () => {
     expect(none.text).toBe('');
   });
   it('SegmentBar: one part per non-zero value with its label inside, the sentence and a hidden table', () => {
-    const r = render(SegmentBar, { name: 'Waiting', inside: true, segments: [{ label: 'Today', value: 96, tone: 'var(--brand)' }, { label: '1 day', value: 104, tone: 'var(--gold)' }, { label: '2 days or more', value: 0, tone: 'var(--rose)' }] });
+    const r = render(SegmentBar, {
+      name: 'Waiting',
+      inside: true,
+      segments: [
+        { label: 'Today', value: 96, tone: 'var(--brand)' },
+        { label: '1 day', value: 104, tone: 'var(--gold)' },
+        { label: '2 days or more', value: 0, tone: 'var(--rose)' },
+      ],
+    });
     expect(r.el.querySelectorAll('.seg').length).toBe(2);
     expect(r.aria()).toBe('Waiting: Today 96, 1 day 104, 2 days or more 0');
     expect(r.el.querySelector('table.sr-only')).not.toBeNull();
@@ -93,8 +132,21 @@ describe('GF-01 minis', () => {
 
 describe('GF-01 parts of a whole', () => {
   it('DonutChart: an arc per part in its own tone, the total in the middle, shares that add up to 100', () => {
-    const r = render(DonutChart, { name: 'Open work', unit: 'open items', showPct: true, parts: [{ key: 'd', label: 'Dokyu', value: 373, tone: 'var(--brand)' }, { key: 'v', label: 'Verification', value: 256, tone: 'var(--gold-600)' }, { key: 't', label: 'Tulong', value: 171, tone: 'var(--processing)' }] });
-    expect(Array.from(r.el.querySelectorAll('circle')).map((c) => (c as unknown as HTMLElement).style.stroke).filter(Boolean)).toEqual(['var(--brand)', 'var(--gold-600)', 'var(--processing)']);
+    const r = render(DonutChart, {
+      name: 'Open work',
+      unit: 'open items',
+      showPct: true,
+      parts: [
+        { key: 'd', label: 'Dokyu', value: 373, tone: 'var(--brand)' },
+        { key: 'v', label: 'Verification', value: 256, tone: 'var(--gold-600)' },
+        { key: 't', label: 'Tulong', value: 171, tone: 'var(--processing)' },
+      ],
+    });
+    expect(
+      Array.from(r.el.querySelectorAll('circle'))
+        .map((c) => (c as unknown as HTMLElement).style.stroke)
+        .filter(Boolean),
+    ).toEqual(['var(--brand)', 'var(--gold-600)', 'var(--processing)']);
     expect(r.el.querySelector('.tot')?.textContent).toBe('800');
     expect(r.aria()).toBe('Open work: Dokyu 373, Verification 256, Tulong 171, 800 open items in all');
     expect(r.text).toContain('Dokyu 373 47%');
@@ -102,17 +154,33 @@ describe('GF-01 parts of a whole', () => {
     expect(z.el.querySelector('.tot')?.textContent).toBe('0');
     expect(z.el.querySelectorAll('circle').length).toBe(1);
   });
-  it('Waffle: 100 squares in the parts\' tones by largest remainder; the legend prints the real counts', () => {
-    const r = render(Waffle, { name: 'Applications', parts: [{ label: 'Approved', value: 68, tone: 'var(--green)' }, { label: 'Rejected', value: 6, tone: 'var(--rose)' }] });
+  it("Waffle: 100 squares in the parts' tones by largest remainder; the legend prints the real counts", () => {
+    const r = render(Waffle, {
+      name: 'Applications',
+      parts: [
+        { label: 'Approved', value: 68, tone: 'var(--green)' },
+        { label: 'Rejected', value: 6, tone: 'var(--rose)' },
+      ],
+    });
     const sq = Array.from(r.el.querySelectorAll('.wf span')) as HTMLElement[];
     expect(sq.length).toBe(100);
     expect(sq.filter((s) => s.style.background === 'var(--green)').length).toBe(92);
     expect(r.text).toContain('Approved 68');
     expect(r.aria()).toContain('out of 74 applications, Approved 68 (92 in 100), Rejected 6 (8 in 100)');
-    expect((Array.from(render(Waffle, { parts: [] }).el.querySelectorAll('.wf span')) as HTMLElement[]).every((s) => s.style.background === 'var(--slate-50)')).toBe(true);
+    expect(
+      (Array.from(render(Waffle, { parts: [] }).el.querySelectorAll('.wf span')) as HTMLElement[]).every(
+        (s) => s.style.background === 'var(--slate-50)',
+      ),
+    ).toBe(true);
   });
   it('Pictogram: icons at the scale with a partial last icon, "of N approved"', () => {
-    const r = render(Pictogram, { name: 'Who received', rows: [{ label: 'Senior Citizen', value: 166, tone: 'var(--brand)', text: 'of 437 approved' }, { label: 'Solo Parent', value: 0, tone: 'var(--processing)' }] });
+    const r = render(Pictogram, {
+      name: 'Who received',
+      rows: [
+        { label: 'Senior Citizen', value: 166, tone: 'var(--brand)', text: 'of 437 approved' },
+        { label: 'Solo Parent', value: 0, tone: 'var(--processing)' },
+      ],
+    });
     expect(r.text).toContain('= 10 people');
     expect(r.el.querySelectorAll('li')[0].querySelectorAll('.icons svg').length).toBe(17);
     expect(r.el.querySelectorAll('clipPath').length).toBe(1);
@@ -120,36 +188,92 @@ describe('GF-01 parts of a whole', () => {
     expect(r.text).toContain('None');
   });
   it('LabelBars: label and value, then a bar in the row tone', () => {
-    const r = render(LabelBars, { rows: [{ key: 's', label: 'Submitted', value: 120, tone: 'var(--slate)' }, { key: 'r', label: 'Released this week', value: 0, tone: 'var(--brand)' }] });
+    const r = render(LabelBars, {
+      rows: [
+        { key: 's', label: 'Submitted', value: 120, tone: 'var(--slate)' },
+        { key: 'r', label: 'Released this week', value: 0, tone: 'var(--brand)' },
+      ],
+    });
     expect(r.text).toBe('Submitted 120 Released this week 0');
     expect(tones(r.el, '.tr span')).toEqual(['var(--slate)']);
   });
 });
 
 describe('GF-01 columns, lines and areas', () => {
-  const cols = [{ label: '4 Nov', parts: [5, 2] }, { label: '5 Nov', parts: [16, 4] }, { label: '6 Nov', parts: [3, 0] }];
-  it('StackedColumns: layers stacked in their tones, the total over each column, the peak\'s base layer highlighted, gridlines', () => {
-    const r = render(StackedColumns, { name: 'Incident reports per day', columns: cols, layers: [{ name: 'Command', tone: 'var(--brand)' }, { name: 'Older app', tone: 'var(--brand-300)' }] });
+  const cols = [
+    { label: '4 Nov', parts: [5, 2] },
+    { label: '5 Nov', parts: [16, 4] },
+    { label: '6 Nov', parts: [3, 0] },
+  ];
+  it("StackedColumns: layers stacked in their tones, the total over each column, the peak's base layer highlighted, gridlines", () => {
+    const r = render(StackedColumns, {
+      name: 'Incident reports per day',
+      columns: cols,
+      layers: [
+        { name: 'Command', tone: 'var(--brand)' },
+        { name: 'Older app', tone: 'var(--brand-300)' },
+      ],
+    });
     expect(Array.from(r.el.querySelectorAll('text.vl')).map((t) => t.textContent)).toEqual(['7', '20', '3']);
     const rects = Array.from(r.el.querySelectorAll('rect')) as unknown as HTMLElement[];
-    expect(rects.map((x) => x.style.fill)).toEqual(['var(--brand)', 'var(--brand-300)', 'var(--brand-700)', 'var(--brand-300)', 'var(--brand)']);
+    expect(rects.map((x) => x.style.fill)).toEqual([
+      'var(--brand)',
+      'var(--brand-300)',
+      'var(--brand-700)',
+      'var(--brand-300)',
+      'var(--brand)',
+    ]);
     expect(Array.from(r.el.querySelectorAll('text.yl')).map((t) => t.textContent)).toEqual(['0', '10', '20']);
     expect(r.aria()).toBe('Incident reports per day: 30 reports (Command 24, Older app 6), the most on 5 Nov with 20.');
     expect(r.el.querySelector('table')!.classList.contains('sr-only')).toBe(true);
     expect(render(StackedColumns, { columns: cols, table: true }).el.querySelector('table')!.classList.contains('sr-only')).toBe(false);
-    const z = render(StackedColumns, { columns: [{ label: '4 Nov', parts: [0] }, { label: '5 Nov', parts: [0] }] });
+    const z = render(StackedColumns, {
+      columns: [
+        { label: '4 Nov', parts: [0] },
+        { label: '5 Nov', parts: [0] },
+      ],
+    });
     expect(z.el.querySelectorAll('rect').length).toBe(0);
     expect(Array.from(z.el.querySelectorAll('text.vl')).map((t) => t.textContent)).toEqual(['0', '0']);
     expect(z.el.querySelectorAll('line.gl').length).toBe(3);
   });
   it('DivergingColumns: in above the zero line, out below, the signed net over each day', () => {
-    const r = render(DivergingColumns, { name: 'Evacuee movements', columns: [{ label: '4 Nov', up: [30, 4], down: [0, 0] }, { label: '5 Nov', up: [2, 0], down: [20, 4] }], upLayers: [{ name: 'Arrived', tone: 'var(--brand)' }, { name: 'Transfer in', tone: 'var(--brand-300)' }], downLayers: [{ name: 'Checked out', tone: 'var(--gold-600)' }, { name: 'Transfer out', tone: 'var(--gold-300)' }] });
+    const r = render(DivergingColumns, {
+      name: 'Evacuee movements',
+      columns: [
+        { label: '4 Nov', up: [30, 4], down: [0, 0] },
+        { label: '5 Nov', up: [2, 0], down: [20, 4] },
+      ],
+      upLayers: [
+        { name: 'Arrived', tone: 'var(--brand)' },
+        { name: 'Transfer in', tone: 'var(--brand-300)' },
+      ],
+      downLayers: [
+        { name: 'Checked out', tone: 'var(--gold-600)' },
+        { name: 'Transfer out', tone: 'var(--gold-300)' },
+      ],
+    });
     expect(Array.from(r.el.querySelectorAll('text.vl')).map((t) => t.textContent)).toEqual(['+34', '−22']);
     expect(r.aria()).toBe('Evacuee movements: 36 people in, 24 out, net +12.');
     expect(r.el.querySelector('line.zero')).not.toBeNull();
   });
   it('LineChart: a path per series, an area where asked, the end ring with its label, weekday labels; a gap stays a gap', () => {
-    const r = render(LineChart, { name: 'Requests this week', labels: ['Mon', 'Tue', 'Wed'], series: [{ name: 'Dokyu', tone: 'var(--brand)', values: [52, 70, 58], area: 'var(--brand-100)', areaOpacity: 0.6, end: 'ring', endLabel: '58' }, { name: 'Tulong', tone: 'var(--gold-600)', values: [30, null, 29] }] });
+    const r = render(LineChart, {
+      name: 'Requests this week',
+      labels: ['Mon', 'Tue', 'Wed'],
+      series: [
+        {
+          name: 'Dokyu',
+          tone: 'var(--brand)',
+          values: [52, 70, 58],
+          area: 'var(--brand-100)',
+          areaOpacity: 0.6,
+          end: 'ring',
+          endLabel: '58',
+        },
+        { name: 'Tulong', tone: 'var(--gold-600)', values: [30, null, 29] },
+      ],
+    });
     expect(r.el.querySelectorAll('path[fill="none"]').length).toBe(3);
     expect(r.el.querySelectorAll('path:not([fill])').length).toBe(1);
     expect(r.el.querySelector('circle.ring')).not.toBeNull();
@@ -160,22 +284,45 @@ describe('GF-01 columns, lines and areas', () => {
     expect(z.el.querySelectorAll('line.gl').length).toBeGreaterThan(1);
   });
   it('StackedArea: a band per layer, the day totals and a table', () => {
-    const r = render(StackedArea, { name: 'Collections by method', labels: ['Mon', 'Tue'], layers: [{ name: 'GCash', tone: 'var(--brand-700)', values: [100, 200] }, { name: 'Onsite', tone: 'var(--gold)', values: [50, 0] }] });
+    const r = render(StackedArea, {
+      name: 'Collections by method',
+      labels: ['Mon', 'Tue'],
+      layers: [
+        { name: 'GCash', tone: 'var(--brand-700)', values: [100, 200] },
+        { name: 'Onsite', tone: 'var(--gold)', values: [50, 0] },
+      ],
+    });
     expect(r.el.querySelectorAll('path').length).toBe(2);
     expect(r.aria()).toBe('Collections by method: GCash 300, Onsite 50.');
     expect(r.text).toContain('Mon 100 50 150');
   });
   it('Histogram: a total over every bucket, bars split within and over, the target line only when asked', () => {
-    const b = [{ label: 'Same day', within: 30, over: 0 }, { label: '1 day', within: 50, over: 10 }, { label: '2 days', within: 0, over: 5 }];
+    const b = [
+      { label: 'Same day', within: 30, over: 0 },
+      { label: '1 day', within: 50, over: 10 },
+      { label: '2 days', within: 0, over: 5 },
+    ];
     const r = render(Histogram, { name: 'Releases', buckets: b, targetAfter: 0, targetLabel: '1-day target' });
     expect(Array.from(r.el.querySelectorAll('text.vl')).map((t) => t.textContent)).toEqual(['30', '60', '5']);
     expect(r.el.querySelector('line.tg')).not.toBeNull();
     expect(r.text).toContain('1-day target');
     expect(render(Histogram, { buckets: b }).el.querySelector('line.tg')).toBeNull();
-    expect(Array.from(render(Histogram, { buckets: [{ label: 'Same day', within: 0, over: 0 }] }).el.querySelectorAll('text.vl')).map((t) => t.textContent)).toEqual(['0']);
+    expect(
+      Array.from(render(Histogram, { buckets: [{ label: 'Same day', within: 0, over: 0 }] }).el.querySelectorAll('text.vl')).map(
+        (t) => t.textContent,
+      ),
+    ).toEqual(['0']);
   });
   it('Heatmap: a cell per day with its count, five shades, white text on the two darkest, dashed cells for days not yet', () => {
-    const r = render(Heatmap, { name: 'Requests by day', rows: ['Mon', 'Tue'], cols: ['5 Oct', '12 Oct'], cells: [[58, 80], [12, null]] });
+    const r = render(Heatmap, {
+      name: 'Requests by day',
+      rows: ['Mon', 'Tue'],
+      cols: ['5 Oct', '12 Oct'],
+      cells: [
+        [58, 80],
+        [12, null],
+      ],
+    });
     const cells = Array.from(r.el.querySelectorAll('.cell')) as HTMLElement[];
     expect(cells.map((c) => c.textContent?.trim())).toEqual(['58', '80', '12', '']);
     expect(cells[1].style.background).toBe('var(--brand-700)');
@@ -187,7 +334,14 @@ describe('GF-01 columns, lines and areas', () => {
 
 describe('GF-01 rows', () => {
   it('Funnel: widths in proportion to the first step; the light last step uses ink text (AA); a missing step says why', () => {
-    const r = render(Funnel, { steps: [{ label: 'Signed up', value: 1640, display: '1,640' }, { label: 'Verified', value: 820, display: '820', note: '50% of the step before' }, { label: 'Claimed', value: null, display: 'Not recorded' }], tones: ['var(--brand-700)', 'var(--brand-300)', 'var(--brand-200)'] });
+    const r = render(Funnel, {
+      steps: [
+        { label: 'Signed up', value: 1640, display: '1,640' },
+        { label: 'Verified', value: 820, display: '820', note: '50% of the step before' },
+        { label: 'Claimed', value: null, display: 'Not recorded' },
+      ],
+      tones: ['var(--brand-700)', 'var(--brand-300)', 'var(--brand-200)'],
+    });
     const bars = Array.from(r.el.querySelectorAll('.bar')) as HTMLElement[];
     expect(bars.map((b) => b.style.width)).toEqual(['100%', '50%', '50%']);
     expect(bars[1].style.color).toBe('var(--ink)');
@@ -195,9 +349,30 @@ describe('GF-01 rows', () => {
     expect(r.text).toContain('Claimed Not recorded');
   });
   it('Pyramid: solid to the minimum, a light extension to the maximum, labelled as sent', () => {
-    const r = render(Pyramid, { name: 'Age and sex', bands: ['60+', '18–24'],
-      left: { label: 'Women', tone: 'var(--gold-300)', light: 'var(--gold-50)', total: '17', cells: [{ min: 12, max: 12, display: '12' }, { min: 1, max: 4, display: '<5' }] },
-      right: { label: 'Men', tone: 'var(--brand-700)', light: 'var(--brand-100)', total: '12–20', cells: [{ min: 12, max: 20, display: '12–20' }, { min: 0, max: 0, display: '0' }] } });
+    const r = render(Pyramid, {
+      name: 'Age and sex',
+      bands: ['60+', '18–24'],
+      left: {
+        label: 'Women',
+        tone: 'var(--gold-300)',
+        light: 'var(--gold-50)',
+        total: '17',
+        cells: [
+          { min: 12, max: 12, display: '12' },
+          { min: 1, max: 4, display: '<5' },
+        ],
+      },
+      right: {
+        label: 'Men',
+        tone: 'var(--brand-700)',
+        light: 'var(--brand-100)',
+        total: '12–20',
+        cells: [
+          { min: 12, max: 20, display: '12–20' },
+          { min: 0, max: 0, display: '0' },
+        ],
+      },
+    });
     expect(r.text).toContain('Women · 17');
     expect(r.text).toContain('<5');
     const ext = Array.from(r.el.querySelectorAll('.side.r .ext')) as HTMLElement[];
@@ -205,23 +380,52 @@ describe('GF-01 rows', () => {
     expect(r.aria()).toContain('60+ Women 12, Men 12–20');
   });
   it('PairedBars: before and this range on one scale, both labelled, the change chip with its words', () => {
-    const r = render(PairedBars, { names: ['Before', 'This range'], rows: [{ label: 'Barangay Clearance', prev: 100, cur: 150, prevText: '₱100', curText: '₱150', change: { arrow: '↑', short: '50%', words: 'Up 50% on the previous 7 days', tone: 'green' } }] });
+    const r = render(PairedBars, {
+      names: ['Before', 'This range'],
+      rows: [
+        {
+          label: 'Barangay Clearance',
+          prev: 100,
+          cur: 150,
+          prevText: '₱100',
+          curText: '₱150',
+          change: { arrow: '↑', short: '50%', words: 'Up 50% on the previous 7 days', tone: 'green' },
+        },
+      ],
+    });
     expect(r.text).toContain('Barangay Clearance ↑ 50% Up 50% on the previous 7 days');
     expect(r.aria()).toBe('Barangay Clearance: Before ₱100, This range ₱150');
   });
   it('Dumbbell: median dot to p90 ring, each row on its own scale; too few cases say so', () => {
-    const r = render(Dumbbell, { rows: [{ label: 'Received → Validated', median: 22, p90: 48, medianText: '22 min', p90Text: '48 min', n: 'n=61' }, { label: 'Closure review → Closed', median: null, p90: null, medianText: '', p90Text: '', n: 'n=3' }] });
+    const r = render(Dumbbell, {
+      rows: [
+        { label: 'Received → Validated', median: 22, p90: 48, medianText: '22 min', p90Text: '48 min', n: 'n=61' },
+        { label: 'Closure review → Closed', median: null, p90: null, medianText: '', p90Text: '', n: 'n=3' },
+      ],
+    });
     expect(r.el.querySelectorAll('.dot').length).toBe(1);
     expect(r.aria()).toBe('Received → Validated: median 22 min, 90th percentile 48 min, n=61');
     expect(r.text).toContain('Too few cases to measure n=3');
   });
   it('Stepper: rings for open phases, a dot for Closed, the busiest open phase highlighted in words', () => {
-    const r = render(Stepper, { steps: [{ key: 'a', label: 'Received', value: 5 }, { key: 'b', label: 'Responding', value: 16 }, { key: 'c', label: 'Closed', value: 22, done: true }] });
+    const r = render(Stepper, {
+      steps: [
+        { key: 'a', label: 'Received', value: 5 },
+        { key: 'b', label: 'Responding', value: 16 },
+        { key: 'c', label: 'Closed', value: 22, done: true },
+      ],
+    });
     expect(r.el.querySelector('li.hl')?.textContent).toContain('Responding · most open cases');
     expect(r.el.querySelectorAll('.mk.done').length).toBe(1);
   });
   it('Lollipop: a dot per row with its count, one colour', () => {
-    const r = render(Lollipop, { name: 'Registered residents by barangay', rows: [{ label: 'Tawad', value: 318 }, { label: 'Bara', value: 52 }] });
+    const r = render(Lollipop, {
+      name: 'Registered residents by barangay',
+      rows: [
+        { label: 'Tawad', value: 318 },
+        { label: 'Bara', value: 52 },
+      ],
+    });
     expect(r.aria()).toBe('Registered residents by barangay: Tawad 318, Bara 52.');
     expect(r.el.querySelectorAll('.dot').length).toBe(2);
   });
@@ -230,7 +434,12 @@ describe('GF-01 rows', () => {
 describe('Q-67 to Q-70 (decided 11 Nov 2026): one constant each, every band with its word', () => {
   it('occupancy: under 70% green, 70–90% gold, over 90% rose', () => {
     expect(OCCUPANCY_BANDS).toEqual({ gold: 70, rose: 90 });
-    expect([occupancyBand(62), occupancyBand(70), occupancyBand(90), occupancyBand(99)].map((b) => b.word + ' ' + b.tone)).toEqual(['under 70% green', '70–90% gold', '70–90% gold', 'over 90% rose']);
+    expect([occupancyBand(62), occupancyBand(70), occupancyBand(90), occupancyBand(99)].map((b) => b.word + ' ' + b.tone)).toEqual([
+      'under 70% green',
+      '70–90% gold',
+      '70–90% gold',
+      'over 90% rose',
+    ]);
   });
   it('waits: pickup grey to 2 days, gold at 3, rose from 4; verification today, 1 day gold, 2 days or more rose', () => {
     expect([1.5, 3.2, 4, 9].map((d) => pickupBand(d).tone)).toEqual(['slate', 'gold', 'rose', 'rose']);

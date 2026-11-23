@@ -13,12 +13,7 @@ import {
   CheckoutFields,
   CheckoutDetail,
 } from './synthetic-checkout-api';
-import {
-  CheckoutMarker,
-  CheckoutMarkerStore,
-  CheckoutRef,
-  CheckoutFenceRef,
-} from './checkout-marker';
+import { CheckoutMarker, CheckoutMarkerStore, CheckoutRef, CheckoutFenceRef } from './checkout-marker';
 import { ReferenceStorage } from './arrival-workbench';
 import { CHECKOUT_TARGET } from './checkout-target';
 type Target = { readonly api: string; readonly cohort: string; readonly commandsReleased: boolean };
@@ -26,9 +21,7 @@ type AnyRef = CheckoutRef | CheckoutFenceRef;
 const copy = <T>(v: T): T => structuredClone(v);
 export class ConnectedCheckout {
   readonly context = signal<CheckoutContext | null>(null);
-  readonly choices = signal<
-    { aggregate_id: string; family_id: string; label: string; version: number }[]
-  >([]);
+  readonly choices = signal<{ aggregate_id: string; family_id: string; label: string; version: number }[]>([]);
   readonly family = signal<CheckoutFamily | null>(null);
   readonly draft = signal<CheckoutServerDraft | null>(null);
   readonly pending = signal<CheckoutMarker | null>(null);
@@ -41,9 +34,7 @@ export class ConnectedCheckout {
   readonly busy = signal(false);
   readonly online = signal(true);
   readonly stale = signal(true);
-  readonly notice = signal(
-    'Load your current access to begin. Controls stay off until this stage is approved.',
-  );
+  readonly notice = signal('Load your current access to begin. Controls stay off until this stage is approved.');
   aggregateId = '';
   sourceId = '';
   roomId = '';
@@ -106,11 +97,7 @@ export class ConnectedCheckout {
     this.stale.set(true);
   }
   private error(e: unknown) {
-    return e instanceof ApiError
-      ? describeError(e)
-      : e instanceof Error
-        ? e.message
-        : 'Not available right now.';
+    return e instanceof ApiError ? describeError(e) : e instanceof Error ? e.message : 'Not available right now.';
   }
   private syncMarker() {
     // Storage faults remain independent from known server outcomes.
@@ -135,9 +122,7 @@ export class ConnectedCheckout {
           current: { ...copy(latest.current), observation_current: false },
         });
       this.stale.set(true);
-      this.notice.set(
-        'The departure check expired. The original stays as issued; reload the family and check again. Nothing was sent.',
-      );
+      this.notice.set('The departure check expired. The original stays as issued; reload the family and check again. Nothing was sent.');
     };
     const remaining = Date.parse(observation.expires_at) - Date.now();
     if (!Number.isFinite(remaining) || remaining <= 0) expire();
@@ -155,10 +140,7 @@ export class ConnectedCheckout {
       if (n !== this.epoch) return;
       this.manualSource = '';
       this.observed = false;
-      this.notice.set(
-        this.error(e) +
-          '. No nonexecution inferred; keep original references, no automatic replay or replacement.',
-      );
+      this.notice.set(this.error(e) + '. No nonexecution inferred; keep original references, no automatic replay or replacement.');
       if (e instanceof ApiError && [401, 403, 503].includes(e.status)) {
         const store = this.store;
         this.clear();
@@ -225,9 +207,7 @@ export class ConnectedCheckout {
       this.context.set(c);
       this.fault.set(store.fault);
       if (!c.actions.includes('View checkout private')) {
-        this.notice.set(
-          'Private checkout details withheld.',
-        );
+        this.notice.set('Private checkout details withheld.');
         return;
       }
       const list = await this.api.families(c.cohort_id, s);
@@ -243,8 +223,7 @@ export class ConnectedCheckout {
     });
   }
   async readFamily() {
-    if (this.knownOutcome() && this.knownOutcome()!.original.aggregate_id !== this.aggregateId)
-      this.clearKnownResult();
+    if (this.knownOutcome() && this.knownOutcome()!.original.aggregate_id !== this.aggregateId) this.clearKnownResult();
     const c = this.context(),
       id = this.aggregateId;
     if (!c || !id || this.busy()) return;
@@ -267,8 +246,7 @@ export class ConnectedCheckout {
     await this.run(async (s, n) => {
       const f = await this.api.family(id, c.cohort_id, s);
       if (n !== this.epoch) return;
-      if (f.cohort_id !== c.cohort_id || f.aggregate.id !== id)
-        throw Error('FAMILY_IDENTITY_MISMATCH');
+      if (f.cohort_id !== c.cohort_id || f.aggregate.id !== id) throw Error('FAMILY_IDENTITY_MISMATCH');
       validateCheckoutFamily(f, c, id);
       this.family.set(copy(f));
       this.stale.set(false);
@@ -314,9 +292,7 @@ export class ConnectedCheckout {
       !this.source()!.policy!.revoked &&
       Date.parse(this.source()!.policy!.effective) <= Date.now() &&
       this.source()!.policy!.grants.some(
-        (g) =>
-          g?.actor_user_id === this.context()!.actor_user_id &&
-          g.acting_person_id === this.context()!.acting_person_id,
+        (g) => g?.actor_user_id === this.context()!.actor_user_id && g.acting_person_id === this.context()!.acting_person_id,
       ) &&
       Date.parse(this.source()!.policy!.expires) > Date.now() &&
       !this.pending() &&
@@ -379,9 +355,7 @@ export class ConnectedCheckout {
       ) &&
       !s.warnings.includes('recorded_room_mapping_unresolved:' + this.roomId) &&
       !f.aggregate.state.transfers.some(
-        (t) =>
-          ['reserved', 'in_transit'].includes(t.state) &&
-          t.member_ids.some((id) => this.selected.includes(id)),
+        (t) => ['reserved', 'in_transit'].includes(t.state) && t.member_ids.some((id) => this.selected.includes(id)),
       )
     );
   }
@@ -389,18 +363,14 @@ export class ConnectedCheckout {
     return (
       this.selectedPresent() &&
       [this.destination, this.followUp].every(
-        (d) =>
-          ['stated', 'unknown', 'refused'].includes(d.status) &&
-          !!d.detail.trim() &&
-          d.detail.trim().length <= 2000,
+        (d) => ['stated', 'unknown', 'refused'].includes(d.status) && !!d.detail.trim() && d.detail.trim().length <= 2000,
       )
     );
   }
   private fields(): CheckoutFields {
     const f = this.family(),
       s = this.source();
-    if (!f || !s || !s.policy || !this.validSelection())
-      throw Error('EXPLICIT_CANONICAL_SELECTION_SOURCE_ROOM_REQUIRED');
+    if (!f || !s || !s.policy || !this.validSelection()) throw Error('EXPLICIT_CANONICAL_SELECTION_SOURCE_ROOM_REQUIRED');
     return {
       aggregate_version: f.aggregate.version,
       source_id: s.source.id,
@@ -551,12 +521,14 @@ export class ConnectedCheckout {
     );
   }
   currentOutcomeSuperseded() {
-    const latest = this.latestCurrent(), family = this.family();
+    const latest = this.latestCurrent(),
+      family = this.family();
     if (!latest || !family) return false;
     if (latest.current.aggregate_version !== family.aggregate.version) return true;
     const counter = latest.current.counter;
-    return !!counter && !family.sources.some(
-      (source) => source.counter.source_id === counter.source_id && source.counter.version === counter.version,
+    return (
+      !!counter &&
+      !family.sources.some((source) => source.counter.source_id === counter.source_id && source.counter.version === counter.version)
     );
   }
   async checkout() {
@@ -647,15 +619,8 @@ export class ConnectedCheckout {
       kind: this.knownKind,
       aggregate_id: this.aggregateId,
     };
-    if (
-      !uuid.test(ref.uuid) ||
-      !['checkout_draft_create', 'checkout_draft_edit', 'checkout_observe', 'checkout'].includes(
-        ref.kind,
-      )
-    ) {
-      this.notice.set(
-        'Enter the exact action reference and its type. Nothing is assumed about whether it ran.',
-      );
+    if (!uuid.test(ref.uuid) || !['checkout_draft_create', 'checkout_draft_edit', 'checkout_observe', 'checkout'].includes(ref.kind)) {
+      this.notice.set('Enter the exact action reference and its type. Nothing is assumed about whether it ran.');
       return;
     }
     await this.run(async (signal, n) => {
@@ -666,11 +631,7 @@ export class ConnectedCheckout {
       if (n !== this.epoch) return;
       const after = this.readKnownMarker();
       if (after || this.fault()) throw Error('PENDING_OR_STORAGE_FAULT_USE_GRAPH_RECOVERY');
-      if (
-        this.aggregateId !== ref.aggregate_id ||
-        this.knownUuid.trim() !== ref.uuid ||
-        this.knownKind !== ref.kind
-      )
+      if (this.aggregateId !== ref.aggregate_id || this.knownUuid.trim() !== ref.uuid || this.knownKind !== ref.kind)
         throw Error('LOOKUP_INPUT_CHANGED');
       this.validateKnownReceipt(r, ref);
       this.knownOutcome.set(copy(r));
@@ -712,8 +673,7 @@ export class ConnectedCheckout {
     this.scheduleObservationExpiry();
     this.manualSource = '';
     this.observed = false;
-    if (ref.kind === 'checkout_draft_create' || ref.kind === 'checkout_draft_edit')
-      this.formChanged = false;
+    if (ref.kind === 'checkout_draft_create' || ref.kind === 'checkout_draft_edit') this.formChanged = false;
     if (ref.kind === 'checkout_observe') this.formChanged = false;
     this.stale.set(true);
     const marker = this.pending()!;
@@ -727,10 +687,7 @@ export class ConnectedCheckout {
         );
       } catch (e) {
         this.syncMarker();
-        this.notice.set(
-          this.error(e) +
-            '. Original outcomes known, marker storage unreconciled; no new command or raw erasure.',
-        );
+        this.notice.set(this.error(e) + '. Original outcomes known, marker storage unreconciled; no new command or raw erasure.');
       }
     } else
       this.notice.set(
@@ -786,9 +743,7 @@ export class ConnectedCheckout {
     };
     await this.run(async (s, n) => {
       try {
-        this.pending.set(
-          this.store!.write({ ...previous, fences: [...previous.fences, ref] }, previous),
-        );
+        this.pending.set(this.store!.write({ ...previous, fences: [...previous.fences, ref] }, previous));
       } catch (e) {
         this.syncMarker();
         throw e;

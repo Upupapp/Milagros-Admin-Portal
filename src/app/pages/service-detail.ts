@@ -110,12 +110,14 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
       <app-not-here what="service" why="It may have been removed, or you may not have access to it." />
     }
   `,
-  styles: [`
+  styles: [
+    `
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s-3); }
     .q { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-md); } .must { color: var(--rose); }
     .row { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); text-decoration: none; color: var(--ink); } .row:hover { background: var(--paper); } .row b { display: block; font-weight: 500; } .row small { font-size: var(--fs-xs); color: var(--muted); }
-  `],
+  `,
+  ],
 })
 export class ServiceDetail {
   private readonly store = inject(ServiceStore);
@@ -132,7 +134,9 @@ export class ServiceDetail {
   });
   protected readonly tab = computed(() => tabByKey(this.def()?.kind ?? 'dokyu'));
   /** A published service outside its window or out of slots reads as closed, the same as the note below it. */
-  protected readonly shown = computed(() => (this.def()?.status === 'Published' && this.closed() ? 'Closed' : STATUS_IN_CATALOGUE[this.def()?.status ?? 'Draft']));
+  protected readonly shown = computed(() =>
+    this.def()?.status === 'Published' && this.closed() ? 'Closed' : STATUS_IN_CATALOGUE[this.def()?.status ?? 'Draft'],
+  );
   /** Only the requests this person could open from the queue: their barangays, and the queue in their access. */
   protected readonly requests = computed(() => {
     const d = this.def();
@@ -142,19 +146,42 @@ export class ServiceDetail {
   });
   /** Whether any request exists at all, seen or not: a service with requests is archived, never deleted. */
   protected readonly hasRequests = computed(() => this.reqs.all().some((r) => r.serviceKey === this.def()?.key));
-  protected readonly closed = computed(() => (this.def() ? closedReason(this.def()!, todayIso(), this.reqs.countFor(this.def()!.key, undefined, this.def()!.window.mode === 'dates' ? this.def()!.window.from : '')) : ''));
+  protected readonly closed = computed(() =>
+    this.def()
+      ? closedReason(
+          this.def()!,
+          todayIso(),
+          this.reqs.countFor(this.def()!.key, undefined, this.def()!.window.mode === 'dates' ? this.def()!.window.from : ''),
+        )
+      : '',
+  );
   // DOKYU-TWO-SERVICES (Kim, answer 4): a Dokyu service is changed, copied, published or switched back on by the Super Admin only.
-  protected readonly canManage = computed(() => this.access.current().superAdmin || (!!this.def() && this.def()!.kind !== 'dokyu' && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Approve')));
+  protected readonly canManage = computed(
+    () =>
+      this.access.current().superAdmin ||
+      (!!this.def() && this.def()!.kind !== 'dokyu' && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Approve')),
+  );
   protected readonly canFile = computed(() => !!this.def() && can(this.access.current(), this.def()!.kind, this.def()!.name, 'Process'));
   protected readonly views = computed<{ key: View; label: string }[]>(() => [
-    { key: 'overview', label: 'Overview' }, { key: 'form', label: 'Form' }, { key: 'requests', label: 'Requests (' + this.requests().length + ')' }, { key: 'staff', label: 'Staff (' + this.staff().length + ')' }, { key: 'history', label: 'History' },
+    { key: 'overview', label: 'Overview' },
+    { key: 'form', label: 'Form' },
+    { key: 'requests', label: 'Requests (' + this.requests().length + ')' },
+    { key: 'staff', label: 'Staff (' + this.staff().length + ')' },
+    { key: 'history', label: 'History' },
   ]);
 
   /** Read from the live access settings, so it shows grants made after publishing too. */
   protected readonly staff = computed(() => {
     const d = this.def();
     if (!d) return [];
-    return this.access.all().filter((p) => !p.superAdmin && p.tabs[d.kind]?.items[d.name]?.length).map((p) => ({ name: p.name, scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', '), actions: p.tabs[d.kind].items[d.name].join(', ') }));
+    return this.access
+      .all()
+      .filter((p) => !p.superAdmin && p.tabs[d.kind]?.items[d.name]?.length)
+      .map((p) => ({
+        name: p.name,
+        scope: p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', '),
+        actions: p.tabs[d.kind].items[d.name].join(', '),
+      }));
   });
 
   protected readonly gets = computed(() => describeGets(this.def()!) + (this.def()!.kind === 'tulong' ? ' · no payment' : ''));
@@ -162,10 +189,27 @@ export class ServiceDetail {
   protected readonly when = computed(() => describeWhen(this.def()!));
 
   protected typeLabel(t: string) {
-    return ({ text: 'Short text', textarea: 'Long text', number: 'Number', date: 'Date', select: 'Choose one', multiselect: 'Choose several', checkbox: 'Tick box', derivedAge: 'Age, worked out' } as Record<string, string>)[t] ?? t;
+    return (
+      (
+        {
+          text: 'Short text',
+          textarea: 'Long text',
+          number: 'Number',
+          date: 'Date',
+          select: 'Choose one',
+          multiselect: 'Choose several',
+          checkbox: 'Tick box',
+          derivedAge: 'Age, worked out',
+        } as Record<string, string>
+      )[t] ?? t
+    );
   }
   protected labelOf(key: string) {
-    return this.def()!.formSpec.steps.flatMap((s) => s.fields).find((f) => f.key === key)?.label ?? key;
+    return (
+      this.def()!
+        .formSpec.steps.flatMap((s) => s.fields)
+        .find((f) => f.key === key)?.label ?? key
+    );
   }
   protected set(status: 'Published' | 'Paused' | 'Archived') {
     if (!this.canManage()) return;

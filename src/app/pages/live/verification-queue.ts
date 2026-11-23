@@ -71,7 +71,9 @@ export class LiveVerificationQueue {
   /** §9: a status and barangay from an overview tile's link (the stored word or open/all). */
   private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'residents');
   protected readonly undated = undatedNote(this.fromOverview);
-  protected readonly status = signal(Object.keys(STATUS).find((k) => STATUS[k].toLowerCase() === this.fromOverview.status.toLowerCase()) ?? 'Open');
+  protected readonly status = signal(
+    Object.keys(STATUS).find((k) => STATUS[k].toLowerCase() === this.fromOverview.status.toLowerCase()) ?? 'Open',
+  );
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -102,7 +104,11 @@ export class LiveVerificationQueue {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
   }
-  protected readonly emptyText = computed(() => (this.status() === 'Open' && !this.query() ? 'Nobody is waiting for verification in your barangays.' : 'No verification matches these filters.'));
+  protected readonly emptyText = computed(() =>
+    this.status() === 'Open' && !this.query()
+      ? 'Nobody is waiting for verification in your barangays.'
+      : 'No verification matches these filters.',
+  );
   protected initialsOf = initials;
   protected date = manilaDate;
   protected tone = statusTone;

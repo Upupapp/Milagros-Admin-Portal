@@ -107,10 +107,15 @@ export class LiveDokyuCatalogueReference {
   async load() {
     this.abort?.abort();
     const abort = (this.abort = new AbortController());
-    this.loading.set(true); this.error.set('');
+    this.loading.set(true);
+    this.error.set('');
     try {
       // A 304 (the browser's cached copy is current) comes back empty: keep what is shown.
-      const r = await this.api.get<{ dokyu: CatalogService[] } | undefined>('/catalog', { query: { kind: 'dokyu' }, anonymous: true, signal: abort.signal });
+      const r = await this.api.get<{ dokyu: CatalogService[] } | undefined>('/catalog', {
+        query: { kind: 'dokyu' },
+        anonymous: true,
+        signal: abort.signal,
+      });
       if (r?.dokyu) this.items.set([...r.dokyu].sort((a, b) => a.name.localeCompare(b.name)));
     } catch (e) {
       if (abort.signal.aborted) return;

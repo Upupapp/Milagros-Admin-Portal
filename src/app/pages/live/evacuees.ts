@@ -1,111 +1,902 @@
 import { plainKey } from '../../core/plain-words';
-import {CentreSummary} from './centre-summary';
-import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
-import {FormsModule} from '@angular/forms';
-import {ActivatedRoute,Router,RouterLink} from '@angular/router';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {map} from 'rxjs';
-import {AccessService,can,canOpenSub} from '../../core/access';
-import {ApiError,FieldLabels,describeError} from '../../core/api-client';
+import { CentreSummary } from './centre-summary';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 /** E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). */
-export const EVAC_LABELS:FieldLabels={'/fields/kind':'Assistance kind','/fields/provider':'Recorded provider','/fields/occurred_at':'Performed at','/fields/follow_up':'Required follow-up','/fields/citizen_summary':'Citizen-safe summary','/fields/private_note':'Private staff note'};
-import {loadApiSession} from '../../core/session';
-import {EvacuationApi,EvacContext,EvacIdentity,EvacBundle,EvacAssistance,EvacAssistanceFields,EvacHistory,EvacRequest,EvacAssistanceHistory,EvacPreparation,EvacPreparationFields,EvacCommandReceipt,EvacKey} from '../../core/evacuation-api';
-import {parseFamilyRecordLocator,LocatorInputMode} from '../../core/family-record-locator';
-import {validFamilyIdentity} from '../../core/family-record-validation';
-import {FamilyRecordCapture} from '../family-record-capture';
-import {OfficeAssignmentHint} from './office-access';
-import {tabByKey} from '../../core/nav';
-import {Icon} from '../../core/ui';
-import {BannerFigure,PageFrame} from '../page-frame';
-import {BOARD_STYLES,BoardTabs} from '../board/board-kit';
-import {SAKUNA_BOARD_STYLES,groupChips} from '../board/sakuna-chips';
-import {OPS_BOARD_STYLES} from '../board/ops-board';
+export const EVAC_LABELS: FieldLabels = {
+  '/fields/kind': 'Assistance kind',
+  '/fields/provider': 'Recorded provider',
+  '/fields/occurred_at': 'Performed at',
+  '/fields/follow_up': 'Required follow-up',
+  '/fields/citizen_summary': 'Citizen-safe summary',
+  '/fields/private_note': 'Private staff note',
+};
+import { loadApiSession } from '../../core/session';
+import {
+  EvacuationApi,
+  EvacContext,
+  EvacIdentity,
+  EvacBundle,
+  EvacAssistance,
+  EvacAssistanceFields,
+  EvacHistory,
+  EvacRequest,
+  EvacAssistanceHistory,
+  EvacPreparation,
+  EvacPreparationFields,
+  EvacCommandReceipt,
+  EvacKey,
+} from '../../core/evacuation-api';
+import { parseFamilyRecordLocator, LocatorInputMode } from '../../core/family-record-locator';
+import { validFamilyIdentity } from '../../core/family-record-validation';
+import { FamilyRecordCapture } from '../family-record-capture';
+import { OfficeAssignmentHint } from './office-access';
+import { tabByKey } from '../../core/nav';
+import { Icon } from '../../core/ui';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
+import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
+import { OPS_BOARD_STYLES } from '../board/ops-board';
 import { manilaDateTime } from '../../core/dates';
-type Kind='registration'|'assistance'|'complete'|'preparation';
-interface PendingRef {uuid:string;kind:Kind;}
-const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const blankAid=():EvacAssistanceFields=>({kind:'',provider:'',occurred_at:'',follow_up:'',citizen_summary:'',private_note:''});
-const blankPreparation=():EvacPreparationFields=>({purpose:'arrival',member_ids:[],placement:null,transfer_id:null,destination:'',follow_up:''});
-@Component({selector:'app-live-evacuees',imports:[FormsModule,RouterLink,FamilyRecordCapture,OfficeAssignmentHint,CentreSummary,PageFrame,BoardTabs,Icon],templateUrl:'./evacuees.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}',BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES+'.fam .btn{min-height:var(--ctl)}']})
+type Kind = 'registration' | 'assistance' | 'complete' | 'preparation';
+interface PendingRef {
+  uuid: string;
+  kind: Kind;
+}
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const blankAid = (): EvacAssistanceFields => ({
+  kind: '',
+  provider: '',
+  occurred_at: '',
+  follow_up: '',
+  citizen_summary: '',
+  private_note: '',
+});
+const blankPreparation = (): EvacPreparationFields => ({
+  purpose: 'arrival',
+  member_ids: [],
+  placement: null,
+  transfer_id: null,
+  destination: '',
+  follow_up: '',
+});
+@Component({
+  selector: 'app-live-evacuees',
+  imports: [FormsModule, RouterLink, FamilyRecordCapture, OfficeAssignmentHint, CentreSummary, PageFrame, BoardTabs, Icon],
+  templateUrl: './evacuees.html',
+  styleUrls: ['../vulnerability.css', '../centres.css'],
+  styles: [
+    'pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}',
+    BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
+  ],
+})
 export class LiveEvacuees {
- readonly w = plainKey; readonly when = manilaDateTime;
- readonly access=inject(AccessService);private api=inject(EvacuationApi);
- /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
- readonly canOpenCentreDirectory=computed(()=>canOpenSub(this.access.current(),'sakuna','centre-profiles'));private route=inject(ActivatedRoute);private router=inject(Router);private destroy=inject(DestroyRef);
- readonly view=this.route.snapshot.data['view'] as 'registry'|'identity'|'family'|'preparation'|'unavailable';private params=toSignal(this.route.paramMap.pipe(map(p=>({id:p.get('id'),draft:p.get('draftId')}))),{initialValue:{id:this.route.snapshot.paramMap.get('id'),draft:this.route.snapshot.paramMap.get('draftId')}});get id(){return this.params().id;}get draftId(){return this.params().draft;}
- /** FE-06 board: the Sakuna tab, the Evacuation centres group's chips and this view's title. */
- readonly tab=tabByKey('sakuna')!;
- readonly title=this.view==='registry'?'Family identity registry':this.view==='identity'?'Register a family identity':this.view==='preparation'?'Arrival / departure preparation':this.view==='family'?'Family registry and assistance':'Physical evacuation capability unavailable';
- readonly chips=computed(()=>groupChips('evacuation-centres',this.access.current()));
- /** The registry's selected row (the first until one is picked). */
- readonly pickedId=signal('');readonly picked=computed(()=>this.rows().find(c=>c.aggregate.id===this.pickedId())??this.rows()[0]??null);
- stateText(c:EvacBundle){return c.aggregate.state.stays.length===0&&c.aggregate.state.transfers.length===0?'Registered identity · Not physically checked in':'Physical state withheld in this independent view';}
- head(c:EvacBundle){return c.display.members.find(m=>m.is_head)?.name??'Not recorded';}
- /** Banner figures: what this screen has read from the server (a "+" means more pages are not loaded yet). */
- readonly figures=computed<BannerFigure[]>(()=>{
-  const more=(n:number,next:string|null)=>String(n)+(next?'+':'');
-  if(this.view==='registry'){const changed=this.rows().filter(c=>!c.identity_current).length;return this.context()?[{label:'Registered identities',value:more(this.rows().length,this.next())},{label:'Identity changed',value:String(changed),tone:changed?'warning':undefined}]:[];}
-  const c=this.record();if(!c)return [];
-  return [{label:'Current members',value:String(c.display.members.length)},{label:'Assistance records',value:more(this.assistance().length,this.assistanceNext())},{label:'Citizen requests',value:more(this.requests().length,this.requestNext()),tone:'info'}];
- });
- readonly context=signal<EvacContext|null>(null);readonly offices=signal<{id:string;name:string}[]>([]);readonly officeNext=signal<string|null>(null);readonly office=signal('');readonly identities=signal<EvacIdentity[]>([]);readonly identityNext=signal<string|null>(null);readonly identity=signal<EvacIdentity|null>(null);readonly reviewed=signal(false);readonly rows=signal<EvacBundle[]>([]);readonly next=signal<string|null>(null);readonly record=signal<EvacBundle|null>(null);readonly latest=signal<EvacBundle|null>(null);
- readonly aid=signal(blankAid());readonly assistance=signal<EvacAssistance[]>([]);readonly assistanceNext=signal<string|null>(null);readonly requests=signal<EvacRequest[]>([]);readonly requestNext=signal<string|null>(null);readonly history=signal<EvacHistory[]>([]);readonly historyNext=signal<string|null>(null);readonly assistanceHistory=signal<EvacAssistanceHistory[]>([]);readonly assistanceHistoryNext=signal<string|null>(null);readonly assistanceHistoryId=signal('');readonly completing=signal<EvacAssistance|null>(null);readonly completionSource=signal('');readonly preparation=signal<EvacPreparation|null>(null);readonly preparationFields=signal(blankPreparation());
- readonly pendingRef=signal<PendingRef|null>(null);readonly recoveryInput=signal('');readonly recovered=signal<{receipt:EvacCommandReceipt;current:EvacBundle;assistance:EvacAssistance}|null>(null);readonly receipt=signal<{uuid:string;id:string;version:number;kind:Kind}|null>(null);readonly conflict=signal(false);readonly readRequired=signal(false);readonly busy=signal(false);readonly error=signal('');readonly notice=signal('');
- readonly locatorEpoch=signal(0);readonly locator=signal('');readonly locatorMode=signal<LocatorInputMode>('manual');readonly locatorNotice=signal('');readonly registryMatch=signal<EvacBundle|null>(null);readonly registryChecked=signal(false);
- private generation=0;private controller=new AbortController();private pending:{ref:PendingRef;execute:()=>Promise<unknown>}|null=null;private knownConflict=false;
- private locatorHidden=()=>{if(document.hidden&&this.view==='identity'){this.generation++;this.controller.abort();this.controller=new AbortController();this.busy.set(false);this.identity.set(null);this.identities.set([]);this.reviewed.set(false);this.clearLocatorFields();this.notice.set(this.pendingRef()?'Identity display cleared. The unresolved operation reference remains pending.':'Identity display cleared while hidden. Recheck the current family record.');}};
- private clearLocatorFields(){this.locatorEpoch.update(e=>e+1);this.locator.set('');this.locatorMode.set('manual');this.locatorNotice.set('');this.registryMatch.set(null);this.registryChecked.set(false);}
- private async locatorRead<T>(request:Promise<T>):Promise<T>{try{return await request;}catch(e){if(e instanceof ApiError)throw new ApiError(e.status,e.code,'Current family information could not be checked. Review your access and retry.');throw Error('Current family information could not be checked. Retry after reconnecting.');}}
- canLocate(){return !!this.context()&&!this.access.viewingAs()&&this.access.signedIn()?.id===this.access.current().id&&this.can('View')&&this.can('Register evacuees');}
- updateLocator(value:string){if(this.busy()||this.pendingRef())return;this.locatorEpoch.update(e=>e+1);this.identity.set(null);this.reviewed.set(false);this.registryMatch.set(null);this.registryChecked.set(false);this.locator.set(value.slice(0,256));this.locatorMode.set('manual');this.locatorNotice.set('');this.error.set('');}
- scannedLocator(value:string){if(this.busy()||this.pendingRef())return;const parsed=parseFamilyRecordLocator(value,'scan');this.updateLocator('');if(!parsed.ok){this.locatorNotice.set(parsed.reason==='manual_entry_required'?'A bare family ID must be entered in the labelled manual field. This QR was not accepted.':'This QR is not an evacuation family record reference. Use the readable family reference or manual family review.');return;}this.locator.set(parsed.readable);this.locatorMode.set('scan');this.locatorNotice.set('Reference read only. Check the current record for your selected office.');}
- clearLocator(){if(this.busy()||this.pendingRef())return;this.updateLocator('');}
- lookupLocator(){if(this.busy()||this.pendingRef()||!this.office()||!this.canLocate())return;const parsed=parseFamilyRecordLocator(this.locator(),this.locatorMode());this.identity.set(null);this.reviewed.set(false);this.registryMatch.set(null);this.registryChecked.set(false);if(!parsed.ok){this.error.set('Enter the full MLG-EVAC-FAMILY1: reference, or the family ID on its own. Other codes and links are not supported.');return;}const office=this.office();void this.run(async g=>{const f=await this.locatorRead(this.api.identity(parsed.family_id,office,this.controller.signal));if(g!==this.generation||office!==this.office())return;if(!validFamilyIdentity(f,parsed.family_id))throw Error('The current family response could not be verified. No admission action was enabled.');this.identity.set(f);this.locatorNotice.set('Current family record loaded.');});}
- findRegistry(){const f=this.identity();if(!f||this.busy()||this.pendingRef()||!this.canLocate())return;this.registryMatch.set(null);this.registryChecked.set(false);void this.run(async g=>{let cursor:string|undefined;const seen=new Set<string>();for(let page=0;page<20;page++){const p=await this.locatorRead(this.api.list(cursor,this.controller.signal));if(g!==this.generation||this.identity()!==f)return;if(!p||!Array.isArray(p.items)||!p.items.every(c=>c&&c.aggregate&&uuidPattern.test(c.aggregate.id)&&uuidPattern.test(c.aggregate.family_id)&&uuidPattern.test(c.aggregate.household_id))||!(p.next_cursor===null||typeof p.next_cursor==='string'&&p.next_cursor.length>0&&p.next_cursor.length<=2000))throw Error('The scoped registry response could not be verified.');const found=p.items.find(c=>c&&c.aggregate&&c.aggregate.family_id===f.family_id);if(found){if(found.aggregate.household_id!==f.household_id||!uuidPattern.test(found.aggregate.id)||!found.office||typeof found.office.name!=='string'||!Number.isSafeInteger(found.aggregate.version)||found.aggregate.version<1)throw Error('The existing registry does not match this current family record. Use the scoped registry review.');this.registryMatch.set(found);this.registryChecked.set(true);return;}if(!p.next_cursor){this.registryChecked.set(true);return;}if(seen.has(p.next_cursor))break;seen.add(p.next_cursor);cursor=p.next_cursor;}throw Error('The complete scoped registry could not be checked. Use the family registry; do not create a duplicate.');});}
- openReviewedRegistry(){const c=this.registryMatch(),f=this.identity();if(c&&f&&c.aggregate.family_id===f.family_id&&this.reviewed()&&this.canLocate()&&!this.busy()&&!this.pendingRef())void this.router.navigate(['/sakuna/evacuee-monitoring/family',c.aggregate.id]);}
- refreshIdentityAccess(){if(this.busy()||this.pendingRef())return;this.reset();void this.initial();}
- constructor(){effect(()=>{this.access.current();this.access.signedIn();this.access.viewingAs();this.params();untracked(()=>{this.reset();void this.initial();});});const offline=()=>{this.generation++;this.controller.abort();this.controller=new AbortController();this.busy.set(false);this.recovered.set(null);this.record.set(null);this.rows.set([]);this.latest.set(null);this.assistance.set([]);this.requests.set([]);this.history.set([]);this.assistanceHistory.set([]);this.identity.set(null);this.identities.set([]);this.clearLocatorFields();this.context.set(null);this.notice.set('Offline. Current information withheld; refresh after reconnecting. Retained input is not saved.');};window.addEventListener('offline',offline);document.addEventListener('visibilitychange',this.locatorHidden);this.destroy.onDestroy(()=>{this.generation++;this.controller.abort();this.clearProtected();this.pending=null;window.removeEventListener('offline',offline);document.removeEventListener('visibilitychange',this.locatorHidden);});}
- private storageKey(){const actor=this.access.signedIn()?.id,session=loadApiSession()?.sessionId;return actor&&session?'milagros-s06-pending:'+actor+':'+session:null;}
- private restoreRef(){this.pendingRef.set(null);const key=this.storageKey();if(!key)return;try{const raw=sessionStorage.getItem(key);if(raw){const p=JSON.parse(raw);if(uuidPattern.test(p.uuid)&&['registration','assistance','complete','preparation'].includes(p.kind))this.pendingRef.set({uuid:p.uuid,kind:p.kind});}}catch{/* No private payload is stored or restored. */}}
- private remember(ref:PendingRef){const key=this.storageKey();if(!key)throw Error('Sign in again before saving so this operation can be bound to your session.');sessionStorage.setItem(key,JSON.stringify(ref));this.pendingRef.set(ref);}
- private clearPending(){const key=this.storageKey();if(key)sessionStorage.removeItem(key);this.pendingRef.set(null);this.pending=null;this.knownConflict=false;}
- private clearActions(){this.aid.set(blankAid());this.completing.set(null);this.completionSource.set('');this.preparationFields.set(blankPreparation());this.reviewed.set(false);}
- private clearProtected(){this.clearLocatorFields();this.context.set(null);this.offices.set([]);this.officeNext.set(null);this.office.set('');this.identities.set([]);this.identityNext.set(null);this.identity.set(null);this.rows.set([]);this.next.set(null);this.record.set(null);this.latest.set(null);this.assistance.set([]);this.assistanceNext.set(null);this.requests.set([]);this.requestNext.set(null);this.history.set([]);this.historyNext.set(null);this.assistanceHistory.set([]);this.assistanceHistoryNext.set(null);this.assistanceHistoryId.set('');this.preparation.set(null);this.recovered.set(null);this.recoveryInput.set('');this.receipt.set(null);this.clearActions();}
- private reset(){this.generation++;this.controller.abort();this.controller=new AbortController();this.clearProtected();this.pending=null;this.knownConflict=false;this.restoreRef();this.busy.set(false);this.error.set('');this.notice.set('');this.conflict.set(false);this.readRequired.set(false);}
- private async run(task:(g:number)=>Promise<void>){if(this.busy())return;const g=this.generation;this.busy.set(true);this.error.set('');try{await task(g);}catch(e){if(g===this.generation){this.error.set(e instanceof ApiError?describeError(e,EVAC_LABELS):e instanceof Error?e.message:'The request could not be completed.');if(e instanceof ApiError&&[401,403,503].includes(e.status)){this.generation++;this.controller.abort();this.controller=new AbortController();this.clearProtected();this.pending=null;this.restoreRef();this.busy.set(false);this.notice.set('Current access or dependency is unavailable. Protected information cleared; any unresolved operation reference remains pending.');}}}finally{if(g===this.generation)this.busy.set(false);}}
- can(action:string){return can(this.access.current(),'sakuna','Evacuee monitoring',action);}
- canWrite(action:string){return this.context()?.admission==='unavailable'&&!this.access.viewingAs()&&this.can(action)&&!this.pendingRef()&&!this.conflict()&&!this.readRequired();}
- private async initial(){if(this.view==='unavailable')return;await this.run(async g=>{const c=await this.api.context(this.controller.signal);if(g!==this.generation)return;this.context.set(c);if(this.view==='registry'){const p=await this.api.list(undefined,this.controller.signal);if(g===this.generation){this.rows.set(p.items);this.next.set(p.next_cursor);}}else if(this.view==='identity'){const p=await this.api.offices(undefined,this.controller.signal);if(g===this.generation){this.offices.set(p.items);this.officeNext.set(p.next_cursor);}}else if(this.id){await this.loadFamily(g);if(g===this.generation&&this.view==='preparation'&&this.draftId){const d=await this.api.preparation(this.draftId,this.controller.signal);if(g!==this.generation)return;this.applyPreparation(d);}}});}
- private applyPreparation(d:EvacPreparation){if(d.aggregate_id!==this.id||d.purpose==='receipt'||d.placement!==null||d.transfer_id!==null||d.consumed_at||d.confirmation!==null)throw Error('This preparation is outside the independent arrival/departure scope. No physical action is available.');this.preparation.set(d);this.preparationFields.set({purpose:d.purpose,member_ids:[...d.member_ids],placement:null,transfer_id:null,destination:d.destination,follow_up:d.follow_up});}
- private async loadFamily(g:number){const id=this.id;if(!id)return;this.record.set(null);this.assistance.set([]);this.requests.set([]);const c=await this.api.get(id,this.controller.signal);if(g!==this.generation)return;const[a,r]=await Promise.all([this.api.assistance(id,undefined,this.controller.signal),this.api.requests(id,undefined,this.controller.signal)]);if(g!==this.generation)return;this.record.set(c);this.assistance.set(a.items);this.assistanceNext.set(a.next_cursor);this.requests.set(r.items);this.requestNext.set(r.next_cursor);this.latest.set(null);this.history.set([]);this.historyNext.set(null);this.assistanceHistory.set([]);this.assistanceHistoryNext.set(null);this.assistanceHistoryId.set('');this.conflict.set(false);this.readRequired.set(false);this.clearActions();}
- chooseOffice(id:string){if(this.busy()||this.pendingRef())return;this.clearLocatorFields();this.office.set(id);this.identity.set(null);this.identities.set([]);this.identityNext.set(null);this.reviewed.set(false);if(id)this.loadIdentities();}
- loadOffices(){void this.run(async g=>{const p=await this.api.offices(this.officeNext()??undefined,this.controller.signal);if(g===this.generation){this.offices.update(x=>[...x,...p.items]);this.officeNext.set(p.next_cursor);}});}
- loadIdentities(more=false){if(!this.office()||!this.can('Register evacuees')||this.pendingRef())return;if(!more){this.clearLocatorFields();this.identity.set(null);this.reviewed.set(false);}const office=this.office();void this.run(async g=>{const p=await this.api.identities(office,more?this.identityNext()??undefined:undefined,this.controller.signal);if(g===this.generation&&office===this.office()){this.identities.set(more?[...this.identities(),...p.items]:p.items);this.identityNext.set(p.next_cursor);}});}
- chooseFamily(id:string){if(this.busy()||this.pendingRef())return;this.clearLocatorFields();this.identity.set(null);this.reviewed.set(false);const office=this.office();void this.run(async g=>{const f=await this.api.identity(id,office,this.controller.signal);if(g===this.generation&&office===this.office())this.identity.set(f);});}
- private async send(g:number,p:{ref:PendingRef;execute:()=>Promise<unknown>}){let result:unknown;try{result=await p.execute();}catch(e){if(g===this.generation&&e instanceof ApiError){if(e.code==='EVAC_FAMILY_EXISTS'){this.clearPending();this.notice.set('This family is already registered. Open its registration before you continue.');}else if(e.status===409){this.conflict.set(true);this.knownConflict=['VERSION_CONFLICT','EVAC_SOURCE_CHANGED'].includes(e.code);}}throw e;}if(g!==this.generation)return;const kind=p.ref.kind;this.clearPending();this.clearActions();if(kind==='registration'){const r=result as {snapshot:{id:string;version:number}};this.receipt.set({uuid:p.ref.uuid,id:r.snapshot.id,version:r.snapshot.version,kind});await this.router.navigate(['/sakuna/evacuee-monitoring/family',r.snapshot.id]);return;}if(kind==='preparation'){const d=result as EvacPreparation;this.receipt.set({uuid:p.ref.uuid,id:d.id,version:d.version,kind});await this.router.navigate(['/sakuna/evacuee-monitoring/preparation',this.id,'draft',d.id]);if(g===this.generation){const fresh=await this.api.preparation(d.id,this.controller.signal);if(g===this.generation)this.applyPreparation(fresh);}return;}const a=result as EvacAssistance;this.receipt.set({uuid:p.ref.uuid,id:a.id,version:a.version,kind});this.readRequired.set(true);await this.loadFamily(g);if(g===this.generation)this.notice.set('Operation recorded. Current family, assistance and requests re-read; a receipt is the original result, not a delivery claim.');}
- private write(kind:Kind,execute:(key:EvacKey)=>Promise<unknown>,expected_version:number){if(this.pendingRef()||this.conflict()||this.readRequired())return;const ref={uuid:crypto.randomUUID(),kind};void this.run(async g=>{this.remember(ref);const key={client_uuid:ref.uuid,expected_version};const p={ref,execute:()=>execute(key)};this.pending=p;await this.send(g,p);});}
- register(){const f=this.identity(),office=this.office();if(!f||!office||!this.reviewed()||!this.canWrite('Register evacuees'))return;this.write('registration',k=>this.api.register(f.family_id,office,k.client_uuid),1);}
- saveAssistance(){const c=this.record();if(!c||!c.identity_current||!this.canWrite('Record evacuee assistance'))return;const f=structuredClone(this.aid());if(f.private_note&&!this.can('View evacuee needs'))return;this.write('assistance',k=>this.api.recordAssistance(c.aggregate.id,f,k),c.aggregate.version);}
- chooseCompletion(a:EvacAssistance){if(!this.canWrite('Record evacuee assistance'))return;this.completing.set(a);this.completionSource.set('');}
- complete(){const a=this.completing(),source=this.completionSource();if(!a||!source.trim()||!this.canWrite('Record evacuee assistance')||(a.private_note&&!this.can('View evacuee needs')))return;this.write('complete',k=>this.api.completeAssistance(a.id,source,k),a.version);}
- setAid(key:keyof EvacAssistanceFields,value:string){if(!this.pendingRef()&&!this.busy())this.aid.update(f=>({...f,[key]:value}));}
- setPreparation(key:'purpose'|'destination'|'follow_up',value:string){if(key==='purpose'&&!['arrival','departure'].includes(value))return;if(!this.pendingRef()&&!this.busy())this.preparationFields.update(f=>({...f,[key]:value}));}
- selectMember(id:string,selected:boolean){if(!this.pendingRef()&&!this.busy())this.preparationFields.update(f=>({...f,member_ids:selected?[...new Set([...f.member_ids,id])]:f.member_ids.filter(x=>x!==id)}));}
- savePreparation(){const c=this.record(),draft=this.preparation();if(!c||!c.identity_current||!this.canWrite('Manage evacuation')||!this.preparationFields().member_ids.length)return;const f=structuredClone(this.preparationFields());f.placement=null;f.transfer_id=null;this.write('preparation',k=>draft?this.api.editPreparation(draft.id,f,k):this.api.createPreparation(c.aggregate.id,f,k),draft?.version??c.aggregate.version);}
- retry(){const p=this.pending;if(!p||this.conflict()||this.access.viewingAs()||!this.context())return;void this.run(g=>this.send(g,p));}
- canRetry(){return !!this.pending&&!this.conflict()&&!this.access.viewingAs()&&!!this.context();}
- recoverySupported(){return ['assistance','complete'].includes(this.pendingRef()?.kind??'assistance');}
- recover(){const ref=this.pendingRef(),uuid=ref?.uuid??this.recoveryInput().trim();if(!uuidPattern.test(uuid)||!this.recoverySupported()||!this.can('Record evacuee assistance')||this.access.viewingAs())return;void this.run(async g=>{const receipt=await this.api.command(uuid,this.controller.signal);if(g!==this.generation)return;const current=await this.api.get(receipt.aggregate_id,this.controller.signal);if(g!==this.generation)return;if(receipt.client_uuid!==uuid||receipt.kind!=='assistance')throw Error('Command receipt does not match this assistance reference.');let cursor:string|undefined;let found:EvacAssistance|undefined;const seen=new Set<string>();for(let page=0;page<20;page++){const p=await this.api.assistance(receipt.aggregate_id,cursor,this.controller.signal);if(g!==this.generation)return;found=p.items.find(a=>a.id===receipt.result_id);if(found||!p.next_cursor)break;if(seen.has(p.next_cursor)||p.next_cursor===cursor)throw Error('Recovery paging repeated; the operation remains unresolved.');seen.add(p.next_cursor);cursor=p.next_cursor;}if(!found)throw Error('Original receipt found but current assistance is unavailable. The operation remains pending.');this.recovered.set({receipt,current,assistance:found});if(ref){this.clearPending();this.clearActions();this.conflict.set(false);this.readRequired.set(true);if(this.id===receipt.aggregate_id)await this.loadFamily(g);}this.notice.set('Original command receipt found and current family read separately. No write or automatic retry was performed.');});}
- compare(){if(!this.id)return;void this.run(async g=>{const c=await this.api.get(this.id!,this.controller.signal);if(g===this.generation)this.latest.set(c);});}
- knownConflictForAdoption(){return !this.pendingRef()||this.knownConflict;}
- adoptLatest(){const c=this.latest();if(!c||(this.pendingRef()&&!this.knownConflict))return;this.clearPending();this.clearActions();this.record.set(c);this.latest.set(null);this.conflict.set(false);this.readRequired.set(true);this.refreshFamily();}
- refreshFamily(){if(this.busy())return;this.record.set(null);this.assistance.set([]);this.requests.set([]);this.history.set([]);this.assistanceHistory.set([]);void this.run(async g=>{const c=await this.api.context(this.controller.signal);if(g!==this.generation)return;this.context.set(c);await this.loadFamily(g);if(g===this.generation&&this.view==='preparation'&&this.draftId){const d=await this.api.preparation(this.draftId,this.controller.signal);if(g===this.generation)this.applyPreparation(d);}});}
- refreshRegistry(more=false){this.rows.set(more?this.rows():[]);void this.run(async g=>{const context=await this.api.context(this.controller.signal);if(g!==this.generation)return;this.context.set(context);const p=await this.api.list(more?this.next()??undefined:undefined,this.controller.signal);if(g===this.generation){this.rows.set(more?[...this.rows(),...p.items]:p.items);this.next.set(p.next_cursor);}});}
- loadAssistance(){if(!this.id)return;void this.run(async g=>{const p=await this.api.assistance(this.id!,this.assistanceNext()??undefined,this.controller.signal);if(g===this.generation){this.assistance.set(this.mergePage(this.assistance(),p.items,this.assistanceNext()??undefined,p.next_cursor));this.assistanceNext.set(p.next_cursor);}});}
- loadRequests(){if(!this.id)return;void this.run(async g=>{const p=await this.api.requests(this.id!,this.requestNext()??undefined,this.controller.signal);if(g===this.generation){this.requests.set(this.mergePage(this.requests(),p.items,this.requestNext()??undefined,p.next_cursor));this.requestNext.set(p.next_cursor);}});}
- loadHistory(more=false){if(!this.id)return;void this.run(async g=>{const p=await this.api.history(this.id!,more?this.historyNext()??undefined:undefined,this.controller.signal);if(g===this.generation){this.history.set(this.mergePage(more?this.history():[],p.items,more?this.historyNext()??undefined:undefined,p.next_cursor));this.historyNext.set(p.next_cursor);}});}
- loadAssistanceHistory(a:EvacAssistance,more=false){void this.run(async g=>{const p=await this.api.assistanceHistory(a.id,more?this.assistanceHistoryNext()??undefined:undefined,this.controller.signal);if(g===this.generation){this.assistanceHistoryId.set(a.id);this.assistanceHistory.set(this.mergePage(more?this.assistanceHistory():[],p.items,more?this.assistanceHistoryNext()??undefined:undefined,p.next_cursor));this.assistanceHistoryNext.set(p.next_cursor);}});}
- private mergePage<T extends {id:string}>(previous:T[],items:T[],requested?:string,next?:string|null){if(requested&&next===requested)throw Error('The page cursor repeated. Refresh from the beginning.');const ids=new Set(previous.map(i=>i.id));for(const item of items){if(ids.has(item.id))throw Error('The page changed or repeated a record. Refresh from the beginning.');ids.add(item.id);}return [...previous,...items];}
- json(value:unknown){return JSON.stringify(value,null,2);}
+  readonly w = plainKey;
+  readonly when = manilaDateTime;
+  readonly access = inject(AccessService);
+  private api = inject(EvacuationApi);
+  /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
+  readonly canOpenCentreDirectory = computed(() => canOpenSub(this.access.current(), 'sakuna', 'centre-profiles'));
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private destroy = inject(DestroyRef);
+  readonly view = this.route.snapshot.data['view'] as 'registry' | 'identity' | 'family' | 'preparation' | 'unavailable';
+  private params = toSignal(this.route.paramMap.pipe(map((p) => ({ id: p.get('id'), draft: p.get('draftId') }))), {
+    initialValue: { id: this.route.snapshot.paramMap.get('id'), draft: this.route.snapshot.paramMap.get('draftId') },
+  });
+  get id() {
+    return this.params().id;
+  }
+  get draftId() {
+    return this.params().draft;
+  }
+  /** FE-06 board: the Sakuna tab, the Evacuation centres group's chips and this view's title. */
+  readonly tab = tabByKey('sakuna')!;
+  readonly title =
+    this.view === 'registry'
+      ? 'Family identity registry'
+      : this.view === 'identity'
+        ? 'Register a family identity'
+        : this.view === 'preparation'
+          ? 'Arrival / departure preparation'
+          : this.view === 'family'
+            ? 'Family registry and assistance'
+            : 'Physical evacuation capability unavailable';
+  readonly chips = computed(() => groupChips('evacuation-centres', this.access.current()));
+  /** The registry's selected row (the first until one is picked). */
+  readonly pickedId = signal('');
+  readonly picked = computed(() => this.rows().find((c) => c.aggregate.id === this.pickedId()) ?? this.rows()[0] ?? null);
+  stateText(c: EvacBundle) {
+    return c.aggregate.state.stays.length === 0 && c.aggregate.state.transfers.length === 0
+      ? 'Registered identity · Not physically checked in'
+      : 'Physical state withheld in this independent view';
+  }
+  head(c: EvacBundle) {
+    return c.display.members.find((m) => m.is_head)?.name ?? 'Not recorded';
+  }
+  /** Banner figures: what this screen has read from the server (a "+" means more pages are not loaded yet). */
+  readonly figures = computed<BannerFigure[]>(() => {
+    const more = (n: number, next: string | null) => String(n) + (next ? '+' : '');
+    if (this.view === 'registry') {
+      const changed = this.rows().filter((c) => !c.identity_current).length;
+      return this.context()
+        ? [
+            { label: 'Registered identities', value: more(this.rows().length, this.next()) },
+            { label: 'Identity changed', value: String(changed), tone: changed ? 'warning' : undefined },
+          ]
+        : [];
+    }
+    const c = this.record();
+    if (!c) return [];
+    return [
+      { label: 'Current members', value: String(c.display.members.length) },
+      { label: 'Assistance records', value: more(this.assistance().length, this.assistanceNext()) },
+      { label: 'Citizen requests', value: more(this.requests().length, this.requestNext()), tone: 'info' },
+    ];
+  });
+  readonly context = signal<EvacContext | null>(null);
+  readonly offices = signal<{ id: string; name: string }[]>([]);
+  readonly officeNext = signal<string | null>(null);
+  readonly office = signal('');
+  readonly identities = signal<EvacIdentity[]>([]);
+  readonly identityNext = signal<string | null>(null);
+  readonly identity = signal<EvacIdentity | null>(null);
+  readonly reviewed = signal(false);
+  readonly rows = signal<EvacBundle[]>([]);
+  readonly next = signal<string | null>(null);
+  readonly record = signal<EvacBundle | null>(null);
+  readonly latest = signal<EvacBundle | null>(null);
+  readonly aid = signal(blankAid());
+  readonly assistance = signal<EvacAssistance[]>([]);
+  readonly assistanceNext = signal<string | null>(null);
+  readonly requests = signal<EvacRequest[]>([]);
+  readonly requestNext = signal<string | null>(null);
+  readonly history = signal<EvacHistory[]>([]);
+  readonly historyNext = signal<string | null>(null);
+  readonly assistanceHistory = signal<EvacAssistanceHistory[]>([]);
+  readonly assistanceHistoryNext = signal<string | null>(null);
+  readonly assistanceHistoryId = signal('');
+  readonly completing = signal<EvacAssistance | null>(null);
+  readonly completionSource = signal('');
+  readonly preparation = signal<EvacPreparation | null>(null);
+  readonly preparationFields = signal(blankPreparation());
+  readonly pendingRef = signal<PendingRef | null>(null);
+  readonly recoveryInput = signal('');
+  readonly recovered = signal<{ receipt: EvacCommandReceipt; current: EvacBundle; assistance: EvacAssistance } | null>(null);
+  readonly receipt = signal<{ uuid: string; id: string; version: number; kind: Kind } | null>(null);
+  readonly conflict = signal(false);
+  readonly readRequired = signal(false);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly locatorEpoch = signal(0);
+  readonly locator = signal('');
+  readonly locatorMode = signal<LocatorInputMode>('manual');
+  readonly locatorNotice = signal('');
+  readonly registryMatch = signal<EvacBundle | null>(null);
+  readonly registryChecked = signal(false);
+  private generation = 0;
+  private controller = new AbortController();
+  private pending: { ref: PendingRef; execute: () => Promise<unknown> } | null = null;
+  private knownConflict = false;
+  private locatorHidden = () => {
+    if (document.hidden && this.view === 'identity') {
+      this.generation++;
+      this.controller.abort();
+      this.controller = new AbortController();
+      this.busy.set(false);
+      this.identity.set(null);
+      this.identities.set([]);
+      this.reviewed.set(false);
+      this.clearLocatorFields();
+      this.notice.set(
+        this.pendingRef()
+          ? 'Identity display cleared. The unresolved operation reference remains pending.'
+          : 'Identity display cleared while hidden. Recheck the current family record.',
+      );
+    }
+  };
+  private clearLocatorFields() {
+    this.locatorEpoch.update((e) => e + 1);
+    this.locator.set('');
+    this.locatorMode.set('manual');
+    this.locatorNotice.set('');
+    this.registryMatch.set(null);
+    this.registryChecked.set(false);
+  }
+  private async locatorRead<T>(request: Promise<T>): Promise<T> {
+    try {
+      return await request;
+    } catch (e) {
+      if (e instanceof ApiError)
+        throw new ApiError(e.status, e.code, 'Current family information could not be checked. Review your access and retry.');
+      throw Error('Current family information could not be checked. Retry after reconnecting.');
+    }
+  }
+  canLocate() {
+    return (
+      !!this.context() &&
+      !this.access.viewingAs() &&
+      this.access.signedIn()?.id === this.access.current().id &&
+      this.can('View') &&
+      this.can('Register evacuees')
+    );
+  }
+  updateLocator(value: string) {
+    if (this.busy() || this.pendingRef()) return;
+    this.locatorEpoch.update((e) => e + 1);
+    this.identity.set(null);
+    this.reviewed.set(false);
+    this.registryMatch.set(null);
+    this.registryChecked.set(false);
+    this.locator.set(value.slice(0, 256));
+    this.locatorMode.set('manual');
+    this.locatorNotice.set('');
+    this.error.set('');
+  }
+  scannedLocator(value: string) {
+    if (this.busy() || this.pendingRef()) return;
+    const parsed = parseFamilyRecordLocator(value, 'scan');
+    this.updateLocator('');
+    if (!parsed.ok) {
+      this.locatorNotice.set(
+        parsed.reason === 'manual_entry_required'
+          ? 'A bare family ID must be entered in the labelled manual field. This QR was not accepted.'
+          : 'This QR is not an evacuation family record reference. Use the readable family reference or manual family review.',
+      );
+      return;
+    }
+    this.locator.set(parsed.readable);
+    this.locatorMode.set('scan');
+    this.locatorNotice.set('Reference read only. Check the current record for your selected office.');
+  }
+  clearLocator() {
+    if (this.busy() || this.pendingRef()) return;
+    this.updateLocator('');
+  }
+  lookupLocator() {
+    if (this.busy() || this.pendingRef() || !this.office() || !this.canLocate()) return;
+    const parsed = parseFamilyRecordLocator(this.locator(), this.locatorMode());
+    this.identity.set(null);
+    this.reviewed.set(false);
+    this.registryMatch.set(null);
+    this.registryChecked.set(false);
+    if (!parsed.ok) {
+      this.error.set('Enter the full MLG-EVAC-FAMILY1: reference, or the family ID on its own. Other codes and links are not supported.');
+      return;
+    }
+    const office = this.office();
+    void this.run(async (g) => {
+      const f = await this.locatorRead(this.api.identity(parsed.family_id, office, this.controller.signal));
+      if (g !== this.generation || office !== this.office()) return;
+      if (!validFamilyIdentity(f, parsed.family_id))
+        throw Error('The current family response could not be verified. No admission action was enabled.');
+      this.identity.set(f);
+      this.locatorNotice.set('Current family record loaded.');
+    });
+  }
+  findRegistry() {
+    const f = this.identity();
+    if (!f || this.busy() || this.pendingRef() || !this.canLocate()) return;
+    this.registryMatch.set(null);
+    this.registryChecked.set(false);
+    void this.run(async (g) => {
+      let cursor: string | undefined;
+      const seen = new Set<string>();
+      for (let page = 0; page < 20; page++) {
+        const p = await this.locatorRead(this.api.list(cursor, this.controller.signal));
+        if (g !== this.generation || this.identity() !== f) return;
+        if (
+          !p ||
+          !Array.isArray(p.items) ||
+          !p.items.every(
+            (c) =>
+              c &&
+              c.aggregate &&
+              uuidPattern.test(c.aggregate.id) &&
+              uuidPattern.test(c.aggregate.family_id) &&
+              uuidPattern.test(c.aggregate.household_id),
+          ) ||
+          !(p.next_cursor === null || (typeof p.next_cursor === 'string' && p.next_cursor.length > 0 && p.next_cursor.length <= 2000))
+        )
+          throw Error('The scoped registry response could not be verified.');
+        const found = p.items.find((c) => c && c.aggregate && c.aggregate.family_id === f.family_id);
+        if (found) {
+          if (
+            found.aggregate.household_id !== f.household_id ||
+            !uuidPattern.test(found.aggregate.id) ||
+            !found.office ||
+            typeof found.office.name !== 'string' ||
+            !Number.isSafeInteger(found.aggregate.version) ||
+            found.aggregate.version < 1
+          )
+            throw Error('The existing registry does not match this current family record. Use the scoped registry review.');
+          this.registryMatch.set(found);
+          this.registryChecked.set(true);
+          return;
+        }
+        if (!p.next_cursor) {
+          this.registryChecked.set(true);
+          return;
+        }
+        if (seen.has(p.next_cursor)) break;
+        seen.add(p.next_cursor);
+        cursor = p.next_cursor;
+      }
+      throw Error('The complete scoped registry could not be checked. Use the family registry; do not create a duplicate.');
+    });
+  }
+  openReviewedRegistry() {
+    const c = this.registryMatch(),
+      f = this.identity();
+    if (c && f && c.aggregate.family_id === f.family_id && this.reviewed() && this.canLocate() && !this.busy() && !this.pendingRef())
+      void this.router.navigate(['/sakuna/evacuee-monitoring/family', c.aggregate.id]);
+  }
+  refreshIdentityAccess() {
+    if (this.busy() || this.pendingRef()) return;
+    this.reset();
+    void this.initial();
+  }
+  constructor() {
+    effect(() => {
+      this.access.current();
+      this.access.signedIn();
+      this.access.viewingAs();
+      this.params();
+      untracked(() => {
+        this.reset();
+        void this.initial();
+      });
+    });
+    const offline = () => {
+      this.generation++;
+      this.controller.abort();
+      this.controller = new AbortController();
+      this.busy.set(false);
+      this.recovered.set(null);
+      this.record.set(null);
+      this.rows.set([]);
+      this.latest.set(null);
+      this.assistance.set([]);
+      this.requests.set([]);
+      this.history.set([]);
+      this.assistanceHistory.set([]);
+      this.identity.set(null);
+      this.identities.set([]);
+      this.clearLocatorFields();
+      this.context.set(null);
+      this.notice.set('Offline. Current information withheld; refresh after reconnecting. Retained input is not saved.');
+    };
+    window.addEventListener('offline', offline);
+    document.addEventListener('visibilitychange', this.locatorHidden);
+    this.destroy.onDestroy(() => {
+      this.generation++;
+      this.controller.abort();
+      this.clearProtected();
+      this.pending = null;
+      window.removeEventListener('offline', offline);
+      document.removeEventListener('visibilitychange', this.locatorHidden);
+    });
+  }
+  private storageKey() {
+    const actor = this.access.signedIn()?.id,
+      session = loadApiSession()?.sessionId;
+    return actor && session ? 'milagros-s06-pending:' + actor + ':' + session : null;
+  }
+  private restoreRef() {
+    this.pendingRef.set(null);
+    const key = this.storageKey();
+    if (!key) return;
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (uuidPattern.test(p.uuid) && ['registration', 'assistance', 'complete', 'preparation'].includes(p.kind))
+          this.pendingRef.set({ uuid: p.uuid, kind: p.kind });
+      }
+    } catch {
+      /* No private payload is stored or restored. */
+    }
+  }
+  private remember(ref: PendingRef) {
+    const key = this.storageKey();
+    if (!key) throw Error('Sign in again before saving so this operation can be bound to your session.');
+    sessionStorage.setItem(key, JSON.stringify(ref));
+    this.pendingRef.set(ref);
+  }
+  private clearPending() {
+    const key = this.storageKey();
+    if (key) sessionStorage.removeItem(key);
+    this.pendingRef.set(null);
+    this.pending = null;
+    this.knownConflict = false;
+  }
+  private clearActions() {
+    this.aid.set(blankAid());
+    this.completing.set(null);
+    this.completionSource.set('');
+    this.preparationFields.set(blankPreparation());
+    this.reviewed.set(false);
+  }
+  private clearProtected() {
+    this.clearLocatorFields();
+    this.context.set(null);
+    this.offices.set([]);
+    this.officeNext.set(null);
+    this.office.set('');
+    this.identities.set([]);
+    this.identityNext.set(null);
+    this.identity.set(null);
+    this.rows.set([]);
+    this.next.set(null);
+    this.record.set(null);
+    this.latest.set(null);
+    this.assistance.set([]);
+    this.assistanceNext.set(null);
+    this.requests.set([]);
+    this.requestNext.set(null);
+    this.history.set([]);
+    this.historyNext.set(null);
+    this.assistanceHistory.set([]);
+    this.assistanceHistoryNext.set(null);
+    this.assistanceHistoryId.set('');
+    this.preparation.set(null);
+    this.recovered.set(null);
+    this.recoveryInput.set('');
+    this.receipt.set(null);
+    this.clearActions();
+  }
+  private reset() {
+    this.generation++;
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.clearProtected();
+    this.pending = null;
+    this.knownConflict = false;
+    this.restoreRef();
+    this.busy.set(false);
+    this.error.set('');
+    this.notice.set('');
+    this.conflict.set(false);
+    this.readRequired.set(false);
+  }
+  private async run(task: (g: number) => Promise<void>) {
+    if (this.busy()) return;
+    const g = this.generation;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await task(g);
+    } catch (e) {
+      if (g === this.generation) {
+        this.error.set(
+          e instanceof ApiError ? describeError(e, EVAC_LABELS) : e instanceof Error ? e.message : 'The request could not be completed.',
+        );
+        if (e instanceof ApiError && [401, 403, 503].includes(e.status)) {
+          this.generation++;
+          this.controller.abort();
+          this.controller = new AbortController();
+          this.clearProtected();
+          this.pending = null;
+          this.restoreRef();
+          this.busy.set(false);
+          this.notice.set(
+            'Current access or dependency is unavailable. Protected information cleared; any unresolved operation reference remains pending.',
+          );
+        }
+      }
+    } finally {
+      if (g === this.generation) this.busy.set(false);
+    }
+  }
+  can(action: string) {
+    return can(this.access.current(), 'sakuna', 'Evacuee monitoring', action);
+  }
+  canWrite(action: string) {
+    return (
+      this.context()?.admission === 'unavailable' &&
+      !this.access.viewingAs() &&
+      this.can(action) &&
+      !this.pendingRef() &&
+      !this.conflict() &&
+      !this.readRequired()
+    );
+  }
+  private async initial() {
+    if (this.view === 'unavailable') return;
+    await this.run(async (g) => {
+      const c = await this.api.context(this.controller.signal);
+      if (g !== this.generation) return;
+      this.context.set(c);
+      if (this.view === 'registry') {
+        const p = await this.api.list(undefined, this.controller.signal);
+        if (g === this.generation) {
+          this.rows.set(p.items);
+          this.next.set(p.next_cursor);
+        }
+      } else if (this.view === 'identity') {
+        const p = await this.api.offices(undefined, this.controller.signal);
+        if (g === this.generation) {
+          this.offices.set(p.items);
+          this.officeNext.set(p.next_cursor);
+        }
+      } else if (this.id) {
+        await this.loadFamily(g);
+        if (g === this.generation && this.view === 'preparation' && this.draftId) {
+          const d = await this.api.preparation(this.draftId, this.controller.signal);
+          if (g !== this.generation) return;
+          this.applyPreparation(d);
+        }
+      }
+    });
+  }
+  private applyPreparation(d: EvacPreparation) {
+    if (
+      d.aggregate_id !== this.id ||
+      d.purpose === 'receipt' ||
+      d.placement !== null ||
+      d.transfer_id !== null ||
+      d.consumed_at ||
+      d.confirmation !== null
+    )
+      throw Error('This preparation is outside the independent arrival/departure scope. No physical action is available.');
+    this.preparation.set(d);
+    this.preparationFields.set({
+      purpose: d.purpose,
+      member_ids: [...d.member_ids],
+      placement: null,
+      transfer_id: null,
+      destination: d.destination,
+      follow_up: d.follow_up,
+    });
+  }
+  private async loadFamily(g: number) {
+    const id = this.id;
+    if (!id) return;
+    this.record.set(null);
+    this.assistance.set([]);
+    this.requests.set([]);
+    const c = await this.api.get(id, this.controller.signal);
+    if (g !== this.generation) return;
+    const [a, r] = await Promise.all([
+      this.api.assistance(id, undefined, this.controller.signal),
+      this.api.requests(id, undefined, this.controller.signal),
+    ]);
+    if (g !== this.generation) return;
+    this.record.set(c);
+    this.assistance.set(a.items);
+    this.assistanceNext.set(a.next_cursor);
+    this.requests.set(r.items);
+    this.requestNext.set(r.next_cursor);
+    this.latest.set(null);
+    this.history.set([]);
+    this.historyNext.set(null);
+    this.assistanceHistory.set([]);
+    this.assistanceHistoryNext.set(null);
+    this.assistanceHistoryId.set('');
+    this.conflict.set(false);
+    this.readRequired.set(false);
+    this.clearActions();
+  }
+  chooseOffice(id: string) {
+    if (this.busy() || this.pendingRef()) return;
+    this.clearLocatorFields();
+    this.office.set(id);
+    this.identity.set(null);
+    this.identities.set([]);
+    this.identityNext.set(null);
+    this.reviewed.set(false);
+    if (id) this.loadIdentities();
+  }
+  loadOffices() {
+    void this.run(async (g) => {
+      const p = await this.api.offices(this.officeNext() ?? undefined, this.controller.signal);
+      if (g === this.generation) {
+        this.offices.update((x) => [...x, ...p.items]);
+        this.officeNext.set(p.next_cursor);
+      }
+    });
+  }
+  loadIdentities(more = false) {
+    if (!this.office() || !this.can('Register evacuees') || this.pendingRef()) return;
+    if (!more) {
+      this.clearLocatorFields();
+      this.identity.set(null);
+      this.reviewed.set(false);
+    }
+    const office = this.office();
+    void this.run(async (g) => {
+      const p = await this.api.identities(office, more ? (this.identityNext() ?? undefined) : undefined, this.controller.signal);
+      if (g === this.generation && office === this.office()) {
+        this.identities.set(more ? [...this.identities(), ...p.items] : p.items);
+        this.identityNext.set(p.next_cursor);
+      }
+    });
+  }
+  chooseFamily(id: string) {
+    if (this.busy() || this.pendingRef()) return;
+    this.clearLocatorFields();
+    this.identity.set(null);
+    this.reviewed.set(false);
+    const office = this.office();
+    void this.run(async (g) => {
+      const f = await this.api.identity(id, office, this.controller.signal);
+      if (g === this.generation && office === this.office()) this.identity.set(f);
+    });
+  }
+  private async send(g: number, p: { ref: PendingRef; execute: () => Promise<unknown> }) {
+    let result: unknown;
+    try {
+      result = await p.execute();
+    } catch (e) {
+      if (g === this.generation && e instanceof ApiError) {
+        if (e.code === 'EVAC_FAMILY_EXISTS') {
+          this.clearPending();
+          this.notice.set('This family is already registered. Open its registration before you continue.');
+        } else if (e.status === 409) {
+          this.conflict.set(true);
+          this.knownConflict = ['VERSION_CONFLICT', 'EVAC_SOURCE_CHANGED'].includes(e.code);
+        }
+      }
+      throw e;
+    }
+    if (g !== this.generation) return;
+    const kind = p.ref.kind;
+    this.clearPending();
+    this.clearActions();
+    if (kind === 'registration') {
+      const r = result as { snapshot: { id: string; version: number } };
+      this.receipt.set({ uuid: p.ref.uuid, id: r.snapshot.id, version: r.snapshot.version, kind });
+      await this.router.navigate(['/sakuna/evacuee-monitoring/family', r.snapshot.id]);
+      return;
+    }
+    if (kind === 'preparation') {
+      const d = result as EvacPreparation;
+      this.receipt.set({ uuid: p.ref.uuid, id: d.id, version: d.version, kind });
+      await this.router.navigate(['/sakuna/evacuee-monitoring/preparation', this.id, 'draft', d.id]);
+      if (g === this.generation) {
+        const fresh = await this.api.preparation(d.id, this.controller.signal);
+        if (g === this.generation) this.applyPreparation(fresh);
+      }
+      return;
+    }
+    const a = result as EvacAssistance;
+    this.receipt.set({ uuid: p.ref.uuid, id: a.id, version: a.version, kind });
+    this.readRequired.set(true);
+    await this.loadFamily(g);
+    if (g === this.generation)
+      this.notice.set(
+        'Operation recorded. Current family, assistance and requests re-read; a receipt is the original result, not a delivery claim.',
+      );
+  }
+  private write(kind: Kind, execute: (key: EvacKey) => Promise<unknown>, expected_version: number) {
+    if (this.pendingRef() || this.conflict() || this.readRequired()) return;
+    const ref = { uuid: crypto.randomUUID(), kind };
+    void this.run(async (g) => {
+      this.remember(ref);
+      const key = { client_uuid: ref.uuid, expected_version };
+      const p = { ref, execute: () => execute(key) };
+      this.pending = p;
+      await this.send(g, p);
+    });
+  }
+  register() {
+    const f = this.identity(),
+      office = this.office();
+    if (!f || !office || !this.reviewed() || !this.canWrite('Register evacuees')) return;
+    this.write('registration', (k) => this.api.register(f.family_id, office, k.client_uuid), 1);
+  }
+  saveAssistance() {
+    const c = this.record();
+    if (!c || !c.identity_current || !this.canWrite('Record evacuee assistance')) return;
+    const f = structuredClone(this.aid());
+    if (f.private_note && !this.can('View evacuee needs')) return;
+    this.write('assistance', (k) => this.api.recordAssistance(c.aggregate.id, f, k), c.aggregate.version);
+  }
+  chooseCompletion(a: EvacAssistance) {
+    if (!this.canWrite('Record evacuee assistance')) return;
+    this.completing.set(a);
+    this.completionSource.set('');
+  }
+  complete() {
+    const a = this.completing(),
+      source = this.completionSource();
+    if (!a || !source.trim() || !this.canWrite('Record evacuee assistance') || (a.private_note && !this.can('View evacuee needs'))) return;
+    this.write('complete', (k) => this.api.completeAssistance(a.id, source, k), a.version);
+  }
+  setAid(key: keyof EvacAssistanceFields, value: string) {
+    if (!this.pendingRef() && !this.busy()) this.aid.update((f) => ({ ...f, [key]: value }));
+  }
+  setPreparation(key: 'purpose' | 'destination' | 'follow_up', value: string) {
+    if (key === 'purpose' && !['arrival', 'departure'].includes(value)) return;
+    if (!this.pendingRef() && !this.busy()) this.preparationFields.update((f) => ({ ...f, [key]: value }));
+  }
+  selectMember(id: string, selected: boolean) {
+    if (!this.pendingRef() && !this.busy())
+      this.preparationFields.update((f) => ({
+        ...f,
+        member_ids: selected ? [...new Set([...f.member_ids, id])] : f.member_ids.filter((x) => x !== id),
+      }));
+  }
+  savePreparation() {
+    const c = this.record(),
+      draft = this.preparation();
+    if (!c || !c.identity_current || !this.canWrite('Manage evacuation') || !this.preparationFields().member_ids.length) return;
+    const f = structuredClone(this.preparationFields());
+    f.placement = null;
+    f.transfer_id = null;
+    this.write(
+      'preparation',
+      (k) => (draft ? this.api.editPreparation(draft.id, f, k) : this.api.createPreparation(c.aggregate.id, f, k)),
+      draft?.version ?? c.aggregate.version,
+    );
+  }
+  retry() {
+    const p = this.pending;
+    if (!p || this.conflict() || this.access.viewingAs() || !this.context()) return;
+    void this.run((g) => this.send(g, p));
+  }
+  canRetry() {
+    return !!this.pending && !this.conflict() && !this.access.viewingAs() && !!this.context();
+  }
+  recoverySupported() {
+    return ['assistance', 'complete'].includes(this.pendingRef()?.kind ?? 'assistance');
+  }
+  recover() {
+    const ref = this.pendingRef(),
+      uuid = ref?.uuid ?? this.recoveryInput().trim();
+    if (!uuidPattern.test(uuid) || !this.recoverySupported() || !this.can('Record evacuee assistance') || this.access.viewingAs()) return;
+    void this.run(async (g) => {
+      const receipt = await this.api.command(uuid, this.controller.signal);
+      if (g !== this.generation) return;
+      const current = await this.api.get(receipt.aggregate_id, this.controller.signal);
+      if (g !== this.generation) return;
+      if (receipt.client_uuid !== uuid || receipt.kind !== 'assistance')
+        throw Error('Command receipt does not match this assistance reference.');
+      let cursor: string | undefined;
+      let found: EvacAssistance | undefined;
+      const seen = new Set<string>();
+      for (let page = 0; page < 20; page++) {
+        const p = await this.api.assistance(receipt.aggregate_id, cursor, this.controller.signal);
+        if (g !== this.generation) return;
+        found = p.items.find((a) => a.id === receipt.result_id);
+        if (found || !p.next_cursor) break;
+        if (seen.has(p.next_cursor) || p.next_cursor === cursor) throw Error('Recovery paging repeated; the operation remains unresolved.');
+        seen.add(p.next_cursor);
+        cursor = p.next_cursor;
+      }
+      if (!found) throw Error('Original receipt found but current assistance is unavailable. The operation remains pending.');
+      this.recovered.set({ receipt, current, assistance: found });
+      if (ref) {
+        this.clearPending();
+        this.clearActions();
+        this.conflict.set(false);
+        this.readRequired.set(true);
+        if (this.id === receipt.aggregate_id) await this.loadFamily(g);
+      }
+      this.notice.set('Original command receipt found and current family read separately. No write or automatic retry was performed.');
+    });
+  }
+  compare() {
+    if (!this.id) return;
+    void this.run(async (g) => {
+      const c = await this.api.get(this.id!, this.controller.signal);
+      if (g === this.generation) this.latest.set(c);
+    });
+  }
+  knownConflictForAdoption() {
+    return !this.pendingRef() || this.knownConflict;
+  }
+  adoptLatest() {
+    const c = this.latest();
+    if (!c || (this.pendingRef() && !this.knownConflict)) return;
+    this.clearPending();
+    this.clearActions();
+    this.record.set(c);
+    this.latest.set(null);
+    this.conflict.set(false);
+    this.readRequired.set(true);
+    this.refreshFamily();
+  }
+  refreshFamily() {
+    if (this.busy()) return;
+    this.record.set(null);
+    this.assistance.set([]);
+    this.requests.set([]);
+    this.history.set([]);
+    this.assistanceHistory.set([]);
+    void this.run(async (g) => {
+      const c = await this.api.context(this.controller.signal);
+      if (g !== this.generation) return;
+      this.context.set(c);
+      await this.loadFamily(g);
+      if (g === this.generation && this.view === 'preparation' && this.draftId) {
+        const d = await this.api.preparation(this.draftId, this.controller.signal);
+        if (g === this.generation) this.applyPreparation(d);
+      }
+    });
+  }
+  refreshRegistry(more = false) {
+    this.rows.set(more ? this.rows() : []);
+    void this.run(async (g) => {
+      const context = await this.api.context(this.controller.signal);
+      if (g !== this.generation) return;
+      this.context.set(context);
+      const p = await this.api.list(more ? (this.next() ?? undefined) : undefined, this.controller.signal);
+      if (g === this.generation) {
+        this.rows.set(more ? [...this.rows(), ...p.items] : p.items);
+        this.next.set(p.next_cursor);
+      }
+    });
+  }
+  loadAssistance() {
+    if (!this.id) return;
+    void this.run(async (g) => {
+      const p = await this.api.assistance(this.id!, this.assistanceNext() ?? undefined, this.controller.signal);
+      if (g === this.generation) {
+        this.assistance.set(this.mergePage(this.assistance(), p.items, this.assistanceNext() ?? undefined, p.next_cursor));
+        this.assistanceNext.set(p.next_cursor);
+      }
+    });
+  }
+  loadRequests() {
+    if (!this.id) return;
+    void this.run(async (g) => {
+      const p = await this.api.requests(this.id!, this.requestNext() ?? undefined, this.controller.signal);
+      if (g === this.generation) {
+        this.requests.set(this.mergePage(this.requests(), p.items, this.requestNext() ?? undefined, p.next_cursor));
+        this.requestNext.set(p.next_cursor);
+      }
+    });
+  }
+  loadHistory(more = false) {
+    if (!this.id) return;
+    void this.run(async (g) => {
+      const p = await this.api.history(this.id!, more ? (this.historyNext() ?? undefined) : undefined, this.controller.signal);
+      if (g === this.generation) {
+        this.history.set(
+          this.mergePage(more ? this.history() : [], p.items, more ? (this.historyNext() ?? undefined) : undefined, p.next_cursor),
+        );
+        this.historyNext.set(p.next_cursor);
+      }
+    });
+  }
+  loadAssistanceHistory(a: EvacAssistance, more = false) {
+    void this.run(async (g) => {
+      const p = await this.api.assistanceHistory(
+        a.id,
+        more ? (this.assistanceHistoryNext() ?? undefined) : undefined,
+        this.controller.signal,
+      );
+      if (g === this.generation) {
+        this.assistanceHistoryId.set(a.id);
+        this.assistanceHistory.set(
+          this.mergePage(
+            more ? this.assistanceHistory() : [],
+            p.items,
+            more ? (this.assistanceHistoryNext() ?? undefined) : undefined,
+            p.next_cursor,
+          ),
+        );
+        this.assistanceHistoryNext.set(p.next_cursor);
+      }
+    });
+  }
+  private mergePage<T extends { id: string }>(previous: T[], items: T[], requested?: string, next?: string | null) {
+    if (requested && next === requested) throw Error('The page cursor repeated. Refresh from the beginning.');
+    const ids = new Set(previous.map((i) => i.id));
+    for (const item of items) {
+      if (ids.has(item.id)) throw Error('The page changed or repeated a record. Refresh from the beginning.');
+      ids.add(item.id);
+    }
+    return [...previous, ...items];
+  }
+  json(value: unknown) {
+    return JSON.stringify(value, null, 2);
+  }
 }

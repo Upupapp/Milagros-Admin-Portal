@@ -110,17 +110,39 @@ export class ContentApi {
     return this.api.patch<ContentItem>(path + '/' + encodeURIComponent(id), withVersion(body, expectedVersion));
   }
   /** A verb with a body carries `expectedVersion` in it; a bodiless one in the query. */
-  act(path: string, id: string, verb: string, body?: Record<string, unknown>, expectedVersion?: number, dispatchGuard?: () => boolean): Promise<ContentItem> {
+  act(
+    path: string,
+    id: string,
+    verb: string,
+    body?: Record<string, unknown>,
+    expectedVersion?: number,
+    dispatchGuard?: () => boolean,
+  ): Promise<ContentItem> {
     const url = path + '/' + encodeURIComponent(id) + '/' + verb;
     const supportReply = path === '/staff/problem-reports' && verb === 'reply';
-    if (body) return this.api.post<ContentItem>(url, withVersion(body, expectedVersion), supportReply ? { retryUnauthorized: false, dispatchGuard } : {});
-    return this.api.post<ContentItem>(url, {}, { ...(expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {}), ...(supportReply ? { retryUnauthorized: false, dispatchGuard } : {}) });
+    if (body)
+      return this.api.post<ContentItem>(
+        url,
+        withVersion(body, expectedVersion),
+        supportReply ? { retryUnauthorized: false, dispatchGuard } : {},
+      );
+    return this.api.post<ContentItem>(
+      url,
+      {},
+      {
+        ...(expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {}),
+        ...(supportReply ? { retryUnauthorized: false, dispatchGuard } : {}),
+      },
+    );
   }
   put(path: string, id: string, body: Record<string, unknown>, expectedVersion?: number): Promise<ContentItem> {
     return this.api.put<ContentItem>(path + '/' + encodeURIComponent(id), withVersion(body, expectedVersion));
   }
   remove(path: string, id: string, expectedVersion?: number): Promise<unknown> {
-    return this.api.delete(path + '/' + encodeURIComponent(id), expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {});
+    return this.api.delete(
+      path + '/' + encodeURIComponent(id),
+      expectedVersion !== undefined ? { query: { expected_version: expectedVersion } } : {},
+    );
   }
 
   /** The server's current copy through its single GET (v1.1.3). Null when it is gone. */

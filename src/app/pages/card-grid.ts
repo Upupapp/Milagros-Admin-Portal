@@ -14,7 +14,10 @@ const PORTRAIT = /(^|\/)img\/(mayor|vice_mayor)\.jpg$/;
 
 /** "Hon. Oscar P. Alba, Jr." -> "OA": titles, middle initials and suffixes are skipped. */
 export function initialsOf(name: string): string {
-  const words = name.replace(/,.*$/, '').split(/\s+/).filter((w) => w && !/^(hon|engr|dr|atty|mr|mrs|ms)\.?$/i.test(w) && !/^[A-Z]\.$/.test(w));
+  const words = name
+    .replace(/,.*$/, '')
+    .split(/\s+/)
+    .filter((w) => w && !/^(hon|engr|dr|atty|mr|mrs|ms)\.?$/i.test(w) && !/^[A-Z]\.$/.test(w));
   const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
   return pick.map((w) => w[0]!.toUpperCase()).join('') || '?';
 }

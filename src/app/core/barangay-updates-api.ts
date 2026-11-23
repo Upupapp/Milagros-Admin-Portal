@@ -12,7 +12,10 @@ export type ProofKind = 'death_certificate' | 'barangay_certification' | 'birth_
 export type SupportingKind = 'medical_certificate' | 'burial_permit';
 export type ChildRelationship = 'Son' | 'Daughter' | 'Grandchild' | 'Other Relative' | 'Non-Relative';
 
-export interface PersonRef { kind: 'individual' | 'member'; id: string }
+export interface PersonRef {
+  kind: 'individual' | 'member';
+  id: string;
+}
 
 export interface BarangayUpdate {
   id: string;
@@ -54,7 +57,12 @@ export interface PickPerson {
   moved_out_on: string | null;
 }
 
-export interface PickFamily { id: string; family_name: string; head_name: string; members: number }
+export interface PickFamily {
+  id: string;
+  family_name: string;
+  head_name: string;
+  members: number;
+}
 
 export interface BarangayUpdateDetail extends BarangayUpdate {
   subject: {
@@ -64,11 +72,27 @@ export interface BarangayUpdateDetail extends BarangayUpdate {
   proof: { id: string; name: string; mime: string; size: number }[];
 }
 
-export interface UpdateCounts { all: number; born: number; died: number; moved_in: number; moved_out: number }
+export interface UpdateCounts {
+  all: number;
+  born: number;
+  died: number;
+  moved_in: number;
+  moved_out: number;
+}
 
-export interface UpdatePage { items: BarangayUpdate[]; next_cursor: string | null; counts: UpdateCounts }
+export interface UpdatePage {
+  items: BarangayUpdate[];
+  next_cursor: string | null;
+  counts: UpdateCounts;
+}
 
-export interface UpdateQuery { status?: UpdateStatus; kind?: UpdateKind; barangay_id?: string; cursor?: string | null; limit?: number }
+export interface UpdateQuery {
+  status?: UpdateStatus;
+  kind?: UpdateKind;
+  barangay_id?: string;
+  cursor?: string | null;
+  limit?: number;
+}
 
 export interface UpdateSubmit {
   client_uuid: string;
@@ -86,7 +110,12 @@ export interface UpdateSubmit {
   note?: string;
 }
 
-export interface UploadedProof { id: string; original_name: string | null; mime: string; size: number }
+export interface UploadedProof {
+  id: string;
+  original_name: string | null;
+  mime: string;
+  size: number;
+}
 
 /** The kinds in the order the page shows them. */
 export const UPDATE_KINDS: { key: UpdateKind; chip: string; label: string }[] = [
@@ -104,7 +133,10 @@ export const PROOF_LABELS: Record<ProofKind, string> = {
   birth_certificate: 'Birth certificate',
   other: 'Other document',
 };
-export const SUPPORTING_LABELS: Record<SupportingKind, string> = { medical_certificate: 'Medical certificate of death', burial_permit: 'Burial permit' };
+export const SUPPORTING_LABELS: Record<SupportingKind, string> = {
+  medical_certificate: 'Medical certificate of death',
+  burial_permit: 'Burial permit',
+};
 
 /** Who the update is about, in a few words. */
 export function subjectOf(u: BarangayUpdate): string {
@@ -116,11 +148,25 @@ export function subjectOf(u: BarangayUpdate): string {
 
 /** The submit form's fields by the server's paths, so a refusal names what to fix. */
 export const SUBMIT_LABELS: FieldLabels = {
-  '/kind': 'Update', '/barangay_id': 'Barangay', '/event_on': 'Date', '/person': 'Person', '/family_id': 'Family',
-  '/child': 'Child', '/child/full_name': "Child's full name", '/child/sex': 'Sex', '/child/relationship_to_head': 'Place in the family',
-  '/moved_to': 'Moved to', '/arrival': 'Arrival', '/arrival/head_name': 'Head of the family', '/arrival/people': 'Number of people',
-  '/arrival/came_from': 'Came from', '/arrival/purok': 'Purok', '/proof_kind': 'Proof', '/supporting_kind': 'Supporting document',
-  '/proof_file_ids': 'Proof files', '/note': 'Note',
+  '/kind': 'Update',
+  '/barangay_id': 'Barangay',
+  '/event_on': 'Date',
+  '/person': 'Person',
+  '/family_id': 'Family',
+  '/child': 'Child',
+  '/child/full_name': "Child's full name",
+  '/child/sex': 'Sex',
+  '/child/relationship_to_head': 'Place in the family',
+  '/moved_to': 'Moved to',
+  '/arrival': 'Arrival',
+  '/arrival/head_name': 'Head of the family',
+  '/arrival/people': 'Number of people',
+  '/arrival/came_from': 'Came from',
+  '/arrival/purok': 'Purok',
+  '/proof_kind': 'Proof',
+  '/supporting_kind': 'Supporting document',
+  '/proof_file_ids': 'Proof files',
+  '/note': 'Note',
 };
 
 /** A refusal in plain words. The server's own sentence is kept where it says more than the portal's copy would. */
@@ -135,7 +181,10 @@ export class BarangayUpdatesApi {
   private readonly base = '/staff/barangay-updates';
 
   list(q: UpdateQuery, signal?: AbortSignal) {
-    return this.api.get<UpdatePage>(this.base, { query: { status: q.status, kind: q.kind, barangay_id: q.barangay_id, cursor: q.cursor ?? undefined, limit: q.limit }, signal });
+    return this.api.get<UpdatePage>(this.base, {
+      query: { status: q.status, kind: q.kind, barangay_id: q.barangay_id, cursor: q.cursor ?? undefined, limit: q.limit },
+      signal,
+    });
   }
   get(id: string, signal?: AbortSignal) {
     return this.api.get<BarangayUpdateDetail>(this.base + '/' + encodeURIComponent(id), { signal });

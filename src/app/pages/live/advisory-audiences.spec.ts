@@ -11,38 +11,123 @@ import { ResidentStore } from '../../core/resident-store';
 import { until } from '../../../testing/until';
 import { AdvisoryAudiences } from './advisory-audiences';
 
-const person = (actions: string[], scope: Person['scope'] = 'lgu'): Person => ({ id: 'mdrrmo1', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', superAdmin: false, scope, tabs: { sakuna: { subs: ['advisories-and-alerts'], items: { 'Advisories & alerts': actions } } } });
+const person = (actions: string[], scope: Person['scope'] = 'lgu'): Person => ({
+  id: 'mdrrmo1',
+  name: 'MDRRMO Staff 1',
+  role: 'MDRRMO staff',
+  superAdmin: false,
+  scope,
+  tabs: { sakuna: { subs: ['advisories-and-alerts'], items: { 'Advisories & alerts': actions } } },
+});
 const later = new Date(Date.now() + 60 * 86400000).toISOString();
-const community = (over: Partial<AlertCommunity> = {}): AlertCommunity => ({ id: 'c1', version: 1, created_at: '', updated_at: '', office_id: 'o1', barangay_id: 'b-tawad', name: 'Tawad creekside households (sample)', provenance: { source: 'Sample list', checked_at: new Date().toISOString(), expires_at: later }, active: true, member_count: 1, ...over });
+const community = (over: Partial<AlertCommunity> = {}): AlertCommunity => ({
+  id: 'c1',
+  version: 1,
+  created_at: '',
+  updated_at: '',
+  office_id: 'o1',
+  barangay_id: 'b-tawad',
+  name: 'Tawad creekside households (sample)',
+  provenance: { source: 'Sample list', checked_at: new Date().toISOString(), expires_at: later },
+  active: true,
+  member_count: 1,
+  ...over,
+});
 
 describe('Advisory audiences (FE-24), API build', () => {
   function setup(actions = ['View', 'Manage advisory targeting']) {
     const api = {
-      context: vi.fn().mockResolvedValue({ offices: [{ id: 'o1', name: 'MDRRMO' }], barangays: [{ id: 'b-tawad', name: 'Tawad' }], provider: 'unavailable', server_time: new Date().toISOString(), notice: '' }),
-      communities: vi.fn().mockResolvedValue({ items: [community(), community({ id: 'c2', name: 'Old list (sample)', active: false, member_count: 0 })], next_cursor: null }),
-      members: vi.fn().mockResolvedValue({ items: [{ user_id: 'u1', membership_id: 'm1', version: 3, display_name: 'Sample Resident One', purok: 'Purok 1', resident_no: 'MM-RES-1', current: true, checked_at: '', expires_at: later }], next_cursor: null, total: 1 }),
-      candidates: vi.fn().mockResolvedValue({ items: [
-        { user_id: 'u2', display_name: 'Sample Resident Two', purok: 'Purok 2', resident_no: 'MM-RES-2', account_status: 'Approved', membership: null, memberships: [] },
-        // FE-28: in another audience, and removed from this one earlier (version 4): adding keeps the other one.
-        { user_id: 'u3', display_name: 'Sample Resident Three', purok: null, resident_no: 'MM-RES-3', account_status: 'Approved', membership: { community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 4, active: false }, memberships: [{ community_id: 'c9', community_name: 'Riverside (sample)', version: 2, active: true }, { community_id: 'c8', community_name: null, version: 1, active: true }, { community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 4, active: false }] },
-        { user_id: 'u4', display_name: 'Sample Resident Four', purok: null, resident_no: 'MM-RES-4', account_status: 'Approved', membership: { community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 1, active: true }, memberships: [{ community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 1, active: true }] },
-      ] }),
+      context: vi.fn().mockResolvedValue({
+        offices: [{ id: 'o1', name: 'MDRRMO' }],
+        barangays: [{ id: 'b-tawad', name: 'Tawad' }],
+        provider: 'unavailable',
+        server_time: new Date().toISOString(),
+        notice: '',
+      }),
+      communities: vi.fn().mockResolvedValue({
+        items: [community(), community({ id: 'c2', name: 'Old list (sample)', active: false, member_count: 0 })],
+        next_cursor: null,
+      }),
+      members: vi.fn().mockResolvedValue({
+        items: [
+          {
+            user_id: 'u1',
+            membership_id: 'm1',
+            version: 3,
+            display_name: 'Sample Resident One',
+            purok: 'Purok 1',
+            resident_no: 'MM-RES-1',
+            current: true,
+            checked_at: '',
+            expires_at: later,
+          },
+        ],
+        next_cursor: null,
+        total: 1,
+      }),
+      candidates: vi.fn().mockResolvedValue({
+        items: [
+          {
+            user_id: 'u2',
+            display_name: 'Sample Resident Two',
+            purok: 'Purok 2',
+            resident_no: 'MM-RES-2',
+            account_status: 'Approved',
+            membership: null,
+            memberships: [],
+          },
+          // FE-28: in another audience, and removed from this one earlier (version 4): adding keeps the other one.
+          {
+            user_id: 'u3',
+            display_name: 'Sample Resident Three',
+            purok: null,
+            resident_no: 'MM-RES-3',
+            account_status: 'Approved',
+            membership: { community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 4, active: false },
+            memberships: [
+              { community_id: 'c9', community_name: 'Riverside (sample)', version: 2, active: true },
+              { community_id: 'c8', community_name: null, version: 1, active: true },
+              { community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 4, active: false },
+            ],
+          },
+          {
+            user_id: 'u4',
+            display_name: 'Sample Resident Four',
+            purok: null,
+            resident_no: 'MM-RES-4',
+            account_status: 'Approved',
+            membership: { community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 1, active: true },
+            memberships: [{ community_id: 'c1', community_name: 'Tawad creekside households (sample)', version: 1, active: true }],
+          },
+        ],
+      }),
       setMember: vi.fn().mockResolvedValue({}),
       createCommunity: vi.fn(),
       editCommunity: vi.fn(),
     };
     const me = signal(person(actions));
-    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AccessService, useValue: { current: me, signedIn: me, mode: 'api' } }, { provide: AlertsApi, useValue: api }, { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ back: 'compose' }) } } }] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current: me, signedIn: me, mode: 'api' } },
+        { provide: AlertsApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ back: 'compose' }) } } },
+      ],
+    });
     const f = TestBed.createComponent(AdvisoryAudiences);
     const el = f.nativeElement as HTMLElement;
     const text = () => el.textContent!.replace(/\s+/g, ' ');
-    const button = (label: string, root: ParentNode = el) => [...root.querySelectorAll('button')].find((b) => b.textContent!.trim() === label)!;
+    const button = (label: string, root: ParentNode = el) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent!.trim() === label)!;
     return { f, el, api, text, button };
   }
 
   it('lists active audiences with their counts, archived ones apart, and goes back to the composer', async () => {
     const { f, el, text, button } = setup();
-    await until(() => text().includes('Tawad creekside households (sample)'), () => f.detectChanges());
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
     expect(text()).toContain('Active · 1');
     expect(text()).not.toContain('Old list (sample)');
     expect(el.querySelector('a.back')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose');
@@ -52,17 +137,26 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(text()).toContain('Old list (sample)');
   });
 
-  it('adds with this audience\'s membership version, shows other audiences as information only, and removes only after the confirm step', async () => {
+  it("adds with this audience's membership version, shows other audiences as information only, and removes only after the confirm step", async () => {
     const { f, el, api, text, button } = setup();
-    await until(() => text().includes('Tawad creekside households (sample)'), () => f.detectChanges());
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
     button('Tawad creekside households (sample)').click();
-    await until(() => text().includes('Sample Resident One'), () => f.detectChanges());
+    await until(
+      () => text().includes('Sample Resident One'),
+      () => f.detectChanges(),
+    );
     const input = el.querySelector<HTMLInputElement>('aside input[type=search]')!;
     input.value = 'sample';
     input.dispatchEvent(new Event('input'));
     f.detectChanges();
     button('Find').click();
-    await until(() => text().includes('Sample Resident Three'), () => f.detectChanges());
+    await until(
+      () => text().includes('Sample Resident Three'),
+      () => f.detectChanges(),
+    );
     const row = (name: string) => [...el.querySelectorAll('aside li')].find((li) => li.textContent!.includes(name))!;
     expect(row('Sample Resident Three').textContent!.replace(/\s+/g, ' ')).toContain('Also in: Riverside (sample), another audience');
     expect(text()).not.toContain('moves');
@@ -71,11 +165,21 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(row('Sample Resident Four').textContent).toContain('In this audience');
     expect(row('Sample Resident Four').querySelector('button')).toBeNull();
     button('Add', row('Sample Resident Three')).click();
-    await until(() => api.setMember.mock.calls.length === 1, () => f.detectChanges());
+    await until(
+      () => api.setMember.mock.calls.length === 1,
+      () => f.detectChanges(),
+    );
     expect(api.setMember.mock.calls[0].slice(0, 2)).toEqual(['c1', 'u3']);
-    expect(api.setMember.mock.calls[0][2]).toMatchObject({ expected_version: 4, active: true, provenance: { source: 'Sample list', expires_at: later } });
+    expect(api.setMember.mock.calls[0][2]).toMatchObject({
+      expected_version: 4,
+      active: true,
+      provenance: { source: 'Sample list', expires_at: later },
+    });
     expect(api.setMember.mock.calls[0][2]).not.toHaveProperty('community_id');
-    await until(() => text().includes('was added') && !button('Remove').disabled, () => f.detectChanges());
+    await until(
+      () => text().includes('was added') && !button('Remove').disabled,
+      () => f.detectChanges(),
+    );
     button('Remove').click();
     f.detectChanges();
     expect(api.setMember).toHaveBeenCalledTimes(1);
@@ -83,19 +187,29 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(dialog.textContent).toContain('Remove Sample Resident One?');
     expect(dialog.textContent).toContain('Any other audiences they are in stay as they are.');
     button('Remove', dialog).click();
-    await until(() => api.setMember.mock.calls.length === 2, () => f.detectChanges());
+    await until(
+      () => api.setMember.mock.calls.length === 2,
+      () => f.detectChanges(),
+    );
     expect(api.setMember.mock.calls[1].slice(0, 2)).toEqual(['c1', 'u1']);
     expect(api.setMember.mock.calls[1][2]).toMatchObject({ expected_version: 3, active: false });
   });
 
   it('names the field a VALIDATION_FAILED points at', async () => {
     const { f, el, api, text, button } = setup();
-    await until(() => text().includes('Tawad creekside households (sample)'), () => f.detectChanges());
-    api.createCommunity.mockRejectedValue(new ApiError(400, 'VALIDATION_FAILED', 'bad', [{ path: '/data/provenance/source', message: 'Targeting source is required' }]));
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    api.createCommunity.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'bad', [{ path: '/data/provenance/source', message: 'Targeting source is required' }]),
+    );
     button('New audience').click();
     f.detectChanges();
     const set = (label: string, value: string) => {
-      const field = [...el.querySelectorAll('aside label.field')].find((l) => l.textContent!.trim().startsWith(label))!.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+      const field = [...el.querySelectorAll('aside label.field')]
+        .find((l) => l.textContent!.trim().startsWith(label))!
+        .querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
       field.value = value;
       field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input'));
     };
@@ -104,7 +218,10 @@ describe('Advisory audiences (FE-24), API build', () => {
     set('Checked against', 'x');
     f.detectChanges();
     button('Create audience').click();
-    await until(() => text().includes('Checked against: targeting source is required.'), () => f.detectChanges());
+    await until(
+      () => text().includes('Checked against: targeting source is required.'),
+      () => f.detectChanges(),
+    );
   });
 
   it('says so, and loads nothing, without Manage advisory targeting', async () => {
@@ -125,16 +242,41 @@ describe('Advisory audiences (FE-24), sample-data build', () => {
     const store = TestBed.inject(SampleAudiences);
     expect(canManageAudiences(access.current(), 'local')).toBe(true);
     const tawad = (await store.context()).barangays.find((b) => b.name === 'Tawad')!;
-    const made = await store.createCommunity({ client_uuid: crypto.randomUUID(), data: { office_id: 'sample-mdrrmo', barangay_id: tawad.id, name: 'Tawad creekside households (sample)', provenance: { source: 'Sample list', checked_at: new Date().toISOString(), expires_at: later }, active: true } });
-    const two = TestBed.inject(ResidentStore).everyone().filter((r) => r.barangay === 'Tawad' && !r.blocked).slice(0, 2);
+    const made = await store.createCommunity({
+      client_uuid: crypto.randomUUID(),
+      data: {
+        office_id: 'sample-mdrrmo',
+        barangay_id: tawad.id,
+        name: 'Tawad creekside households (sample)',
+        provenance: { source: 'Sample list', checked_at: new Date().toISOString(), expires_at: later },
+        active: true,
+      },
+    });
+    const two = TestBed.inject(ResidentStore)
+      .everyone()
+      .filter((r) => r.barangay === 'Tawad' && !r.blocked)
+      .slice(0, 2);
     expect(two.length).toBe(2);
     const found = { items: (await Promise.all(two.map((r) => store.candidates(made.id, r.name)))).map((x) => x.items[0]) };
     expect(found.items.map((r) => r.display_name)).toEqual(two.map((r) => r.name));
-    for (const r of found.items) await store.setMember(made.id, r.user_id, { client_uuid: crypto.randomUUID(), expected_version: r.membership?.version ?? 0, provenance: made.provenance, active: true });
+    for (const r of found.items)
+      await store.setMember(made.id, r.user_id, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: r.membership?.version ?? 0,
+        provenance: made.provenance,
+        active: true,
+      });
     expect((await store.members(made.id)).total).toBe(2);
     expect((await store.communities()).items.find((c) => c.id === made.id)!.member_count).toBe(2);
     // One membership per audience and resident: the same resident again needs the version they now hold here.
-    await expect(store.setMember(made.id, found.items[0].user_id, { client_uuid: crypto.randomUUID(), expected_version: 0, provenance: made.provenance, active: false })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    await expect(
+      store.setMember(made.id, found.items[0].user_id, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: 0,
+        provenance: made.provenance,
+        active: false,
+      }),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
     // The sample composer lists it (scope applied) and accepts it as an advisory's audience.
     expect(communitiesFor(access.current(), store.affected()).some((c) => c.id === made.id)).toBe(true);
     const review = TestBed.inject(AlertReviewStore);
@@ -150,11 +292,24 @@ describe('Advisory audiences (FE-24), sample-data build', () => {
     TestBed.inject(AccessService).signIn('sa');
     const store = TestBed.inject(SampleAudiences);
     const tawad = (await store.context()).barangays.find((b) => b.name === 'Tawad')!;
-    const make = (name: string) => store.createCommunity({ client_uuid: crypto.randomUUID(), data: { office_id: 'sample-mdrrmo', barangay_id: tawad.id, name, provenance: { source: 'Sample list', checked_at: new Date().toISOString(), expires_at: later }, active: true } });
+    const make = (name: string) =>
+      store.createCommunity({
+        client_uuid: crypto.randomUUID(),
+        data: {
+          office_id: 'sample-mdrrmo',
+          barangay_id: tawad.id,
+          name,
+          provenance: { source: 'Sample list', checked_at: new Date().toISOString(), expires_at: later },
+          active: true,
+        },
+      });
     const creek = await make('Tawad creekside (sample)');
     const school = await make('Tawad school zone (sample)');
-    const r = TestBed.inject(ResidentStore).everyone().find((x) => x.barangay === 'Tawad' && !x.blocked)!;
-    const add = (id: string, version: number, active = true) => store.setMember(id, r.id, { client_uuid: crypto.randomUUID(), expected_version: version, provenance: creek.provenance, active });
+    const r = TestBed.inject(ResidentStore)
+      .everyone()
+      .find((x) => x.barangay === 'Tawad' && !x.blocked)!;
+    const add = (id: string, version: number, active = true) =>
+      store.setMember(id, r.id, { client_uuid: crypto.randomUUID(), expected_version: version, provenance: creek.provenance, active });
     await add(creek.id, 0);
     await add(school.id, 0);
     expect((await store.members(creek.id)).total).toBe(1);
@@ -165,7 +320,10 @@ describe('Advisory audiences (FE-24), sample-data build', () => {
     await add(school.id, 1, false);
     expect((await store.members(school.id)).total).toBe(0);
     expect((await store.members(creek.id)).total).toBe(1);
-    expect((await store.candidates(creek.id, r.name)).items.find((x) => x.user_id === r.id)!.memberships.map((m) => m.active)).toEqual([true, false]);
+    expect((await store.candidates(creek.id, r.name)).items.find((x) => x.user_id === r.id)!.memberships.map((m) => m.active)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it('a resident search needs at least two letters', async () => {

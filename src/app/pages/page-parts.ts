@@ -1,6 +1,9 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, computed, inject, input, signal } from '@angular/core';
 
-interface Part { el: HTMLElement; label: string }
+interface Part {
+  el: HTMLElement;
+  label: string;
+}
 
 /**
  * Owner's page rules 2 and 3 (docs/STYLE.md): a page that would run past two scrolls shows its parts one at a time, as
@@ -93,7 +96,10 @@ export class PageParts implements AfterViewInit {
   private queue() {
     if (this.queued) return;
     this.queued = true;
-    queueMicrotask(() => { this.queued = false; this.scan(); });
+    queueMicrotask(() => {
+      this.queued = false;
+      this.scan();
+    });
   }
 
   private scan() {
@@ -109,7 +115,10 @@ export class PageParts implements AfterViewInit {
     // The page's main step opens first once it is drawn, unless the person has already picked a step.
     if (!this.picked && this.open()) {
       const first = parts.find((p) => p.label.startsWith(this.open()));
-      if (first && first.el !== this.opened) { this.opened = first.el; this.chosen.set({ el: first.el, label: first.label }); }
+      if (first && first.el !== this.opened) {
+        this.opened = first.el;
+        this.chosen.set({ el: first.el, label: first.label });
+      }
     }
     // A new alert inside a step that is not shown brings that step forward.
     const current = parts[this.indexOf(parts, this.chosen())];
@@ -120,7 +129,8 @@ export class PageParts implements AfterViewInit {
         if (p !== current && parts.length > 1) this.chosen.set({ el: p.el, label: p.label });
       }
     }
-    const same = parts.length === this.parts().length && parts.every((p, i) => p.el === this.parts()[i].el && p.label === this.parts()[i].label);
+    const same =
+      parts.length === this.parts().length && parts.every((p, i) => p.el === this.parts()[i].el && p.label === this.parts()[i].label);
     if (!same) this.parts.set(parts);
     const keep = parts[this.indexOf(parts, this.chosen())];
     if (keep && keep.el !== this.chosen().el) this.chosen.set({ el: keep.el, label: keep.label });
@@ -130,11 +140,15 @@ export class PageParts implements AfterViewInit {
   private indexOf(parts: Part[], c: { el: HTMLElement | null; label: string }) {
     const byEl = parts.findIndex((p) => p.el === c.el);
     if (byEl >= 0) return byEl;
-    return Math.max(0, parts.findIndex((p) => p.label === c.label));
+    return Math.max(
+      0,
+      parts.findIndex((p) => p.label === c.label),
+    );
   }
 
   private apply() {
-    const parts = this.parts(), at = this.at();
+    const parts = this.parts(),
+      at = this.at();
     parts.forEach((p, i) => {
       if (parts.length < 2 || i === at) p.el.style.removeProperty('display');
       else p.el.style.setProperty('display', 'none');

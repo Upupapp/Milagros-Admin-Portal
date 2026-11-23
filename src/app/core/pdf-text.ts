@@ -1,5 +1,10 @@
 /** A piece of text on a PDF page, with where it starts. PDF y runs upward. */
-export interface TextPiece { str: string; x: number; y: number; width: number }
+export interface TextPiece {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+}
 
 /**
  * Puts a page's text pieces back into lines, top to bottom and left to right.
