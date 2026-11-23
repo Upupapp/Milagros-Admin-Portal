@@ -1,6 +1,6 @@
 import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, canManageChats } from '../core/access';
+import { AccessService, Person, canManageChats, canOpenSub, canReadIncidentChat } from '../core/access';
 import { StaffChatRow, chatError, chatLink, previewOf, rowTime } from '../core/chat';
 import { RequestChats } from '../core/chat-api';
 import { ChatSample } from '../core/chat-sample';
@@ -10,12 +10,28 @@ import { Pager, pageOf } from './pager';
 /** How often the inbox asks for new chats while it is open. */
 export const INBOX_POLL_MS = 30_000;
 
+/** The chat types, in the order the filter shows them, with the portal's names for them. */
+export const CHAT_TYPES = [
+  { key: 'dokyu', label: 'Dokyu', noun: 'Dokyu' },
+  { key: 'tulong', label: 'Tulong', noun: 'Tulong' },
+  { key: 'incident', label: 'Incident reports', noun: 'incident report' },
+] as const;
+export type ChatType = (typeof CHAT_TYPES)[number]['key'];
+
+/** The chat types this person can open: a request queue's, and (API builds) incident reports for Command & response readers. */
+export function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
+  return CHAT_TYPES.filter((t) => (t.key === 'dokyu' ? canOpenSub(p, 'dokyu', 'request-queue') : t.key === 'tulong' ? canOpenSub(p, 'tulong', 'applications') : live && canReadIncidentChat(p)));
+}
+
 /**
  * The staff chat inbox, like a shop's web chat list: one row per request that has a conversation, newest first,
  * limited to the requests the person can open (the server's list in API builds; the person's barangays and items in
  * the sample build). A row opens the request on its Chat tab, where the request itself is the conversation's context.
  * API builds also list Sakuna incident reports' chats (owner, 23 Nov 2026) for Command & response readers; such a row
  * opens the report's Chat screen. Rows of a kind the portal cannot open are left out (`RequestChats.list`).
+ * Filters (owner, 23 Nov 2026): All or Unread, the type (only the types the person can open, and only when there are
+ * two or more) and the office (only when the rows name two or more). The whole list is read once (the server sends it
+ * in one answer) and filtered here, so every count on a filter is the rows' own unread messages.
  */
 @Component({
   selector: 'app-chat-inbox',
@@ -42,12 +58,39 @@ export const INBOX_POLL_MS = 30_000;
           <button type="button" class="filter" [class.on]="filter() === 'unread'" [attr.aria-pressed]="filter() === 'unread'" (click)="choose('unread')">Unread@if (unreadTotal()) { ({{ unreadTotal() }}) }</button>
         </div>
       </div>
+      @if (kinds().length > 1 || offices().length > 1) {
+        <div class="wrap" style="gap: var(--s-2) var(--s-4); align-items: flex-end">
+          @if (kinds().length > 1) {
+            <div class="wrap" style="gap: var(--s-2)" role="group" aria-label="Type">
+              <button type="button" class="filter" [class.on]="!kind()" [attr.aria-pressed]="!kind()" (click)="pickKind('')">All types</button>
+              @for (k of kinds(); track k.key) {
+                <button type="button" class="filter" [class.on]="kind() === k.key" [attr.aria-pressed]="kind() === k.key" (click)="pickKind(k.key)">{{ k.label }}@if (unreadOf(k.key, office())) { ({{ unreadOf(k.key, office()) }}) }</button>
+              }
+            </div>
+          }
+          @if (offices().length > 1) {
+            <label class="field office">Office
+              <select (change)="pickOffice($any($event.target).value)">
+                <option value="" [selected]="!office()">All offices</option>
+                @for (o of offices(); track o) { <option [value]="o" [selected]="o === office()">{{ o }}@if (unreadOf(kind(), o)) { ({{ unreadOf(kind(), o) }} unread) }</option> }
+              </select>
+            </label>
+          }
+        </div>
+      }
       @if (error()) {
         <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div>
       } @else if (rows() === null) {
         <p class="muted" role="status">Loading the chats…</p>
-      } @else if (!rows()!.length) {
-        <p class="muted">{{ filter() === 'unread' ? 'No unread messages. Every resident message has been seen.' : 'No conversations yet. A chat appears here when a resident writes about a ' + (live ? 'request or report' : 'request') + ' you can open.' }}</p>
+      } @else if (!visible().length) {
+        @if (narrowed()) {
+          <div class="stack empty" style="gap: var(--s-2); align-items: flex-start">
+            <p class="muted">{{ emptyText() }}</p>
+            <button type="button" class="btn small" (click)="clearFilters()">Show all chats</button>
+          </div>
+        } @else {
+          <p class="muted">{{ filter() === 'unread' ? 'No unread messages. Every resident message has been seen.' : 'No conversations yet. A chat appears here when a resident writes about a ' + (live ? 'request or report' : 'request') + ' you can open.' }}</p>
+        }
       } @else {
         <ul class="rows">
           @for (r of shown().rows; track r.kind + r.request_id) {
@@ -68,12 +111,13 @@ export const INBOX_POLL_MS = 30_000;
             </li>
           }
         </ul>
-        <app-pager [total]="rows()!.length" [(page)]="page" label="Pages of chats" />
+        <app-pager [total]="visible().length" [(page)]="page" label="Pages of chats" />
       }
     </section>
   `,
   styles: `
     ${FILTER_CSS}
+    .field.office { flex: 0 1 360px; }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .row { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3) var(--s-2); border-top: 1px solid var(--slate-50); text-decoration: none; color: var(--ink); border-radius: var(--r-md); }
     .row:hover { background: var(--brand-wash); }
@@ -93,10 +137,29 @@ export class ChatInbox {
   protected readonly live = this.chats.live;
   protected readonly filter = signal<'all' | 'unread'>('all');
   protected readonly rows = signal<StaffChatRow[] | null>(null);
-  protected readonly unreadTotal = signal(0);
   protected readonly error = signal('');
   protected readonly page = signal(0);
-  protected readonly shown = computed(() => pageOf(this.rows() ?? [], this.page()));
+  private readonly kindChoice = signal<ChatType | ''>('');
+  protected readonly officeChoice = signal('');
+  /** The type filter's chips: the types this person can open. */
+  protected readonly kinds = computed(() => chatTypesFor(this.access.current(), this.live));
+  /** The chosen type, while the person can open it and there is a choice to make. */
+  protected readonly kind = computed(() => (this.kinds().length > 1 && this.kinds().some((k) => k.key === this.kindChoice()) ? this.kindChoice() : ''));
+  /** The offices the rows name, for the office filter (shown with two or more). */
+  protected readonly offices = computed(() => [...new Set((this.rows() ?? []).map((r) => r.office_name).filter(Boolean))].sort());
+  /** The chosen office, while the rows still name it. */
+  protected readonly office = computed(() => (this.offices().includes(this.officeChoice()) ? this.officeChoice() : ''));
+  /** Rows of the chosen type and office (either may be all). */
+  private readonly matching = computed(() => (this.rows() ?? []).filter((r) => (!this.kind() || r.kind === this.kind()) && (!this.office() || r.office_name === this.office())));
+  protected readonly visible = computed(() => (this.filter() === 'unread' ? this.matching().filter((r) => r.unread_count > 0) : this.matching()));
+  protected readonly unreadTotal = computed(() => this.matching().reduce((n, r) => n + (r.unread_count || 0), 0));
+  protected readonly narrowed = computed(() => !!this.kind() || !!this.office());
+  protected readonly shown = computed(() => pageOf(this.visible(), this.page()));
+  /** "No unread incident report chats for Municipal Disaster Risk Reduction Management Office." */
+  protected readonly emptyText = computed(() => {
+    const noun = CHAT_TYPES.find((t) => t.key === this.kind())?.noun;
+    return 'No ' + (this.filter() === 'unread' ? 'unread ' : '') + (noun ? noun + ' ' : '') + 'chats' + (this.office() ? ' for ' + this.office() : '') + '.';
+  });
   private readonly injector = inject(Injector);
   /** Chat settings is linked only for someone with an office to set up (the sample build knows exactly; the server lists them on the page). */
   protected readonly canSettings = computed(() => (this.live ? canManageChats(this.access.current(), true) : this.injector.get(ChatSample).offices(this.access.current()).length > 0));
@@ -121,8 +184,27 @@ export class ChatInbox {
     if (f === this.filter()) return;
     this.filter.set(f);
     this.page.set(0);
-    this.rows.set(null);
-    void this.load();
+  }
+
+  protected pickKind(k: ChatType | '') {
+    this.kindChoice.set(k);
+    this.page.set(0);
+  }
+
+  protected pickOffice(o: string) {
+    this.officeChoice.set(o);
+    this.page.set(0);
+  }
+
+  protected clearFilters() {
+    this.kindChoice.set('');
+    this.officeChoice.set('');
+    this.page.set(0);
+  }
+
+  /** Unread messages in the rows of a type and an office (either may be all), for the counts on the filters. */
+  protected unreadOf(kind: string, office: string): number {
+    return (this.rows() ?? []).filter((r) => (!kind || r.kind === kind) && (!office || r.office_name === office)).reduce((n, r) => n + (r.unread_count || 0), 0);
   }
 
   async load(quiet = false) {
@@ -130,10 +212,10 @@ export class ChatInbox {
     const gen = ++this.generation;
     if (!quiet) this.error.set('');
     try {
-      const r = await this.chats.list(this.filter());
+      // Always the whole list: the filters work on it here, so their counts are the rows' own.
+      const r = await this.chats.list('all');
       if (gen !== this.generation) return;
       this.rows.set(r.items);
-      this.unreadTotal.set(r.unread_total);
       this.error.set('');
     } catch (e) {
       if (gen !== this.generation || quiet) return;

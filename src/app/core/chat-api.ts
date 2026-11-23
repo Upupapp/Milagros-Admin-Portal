@@ -1,7 +1,7 @@
 import { Injectable, Injector, inject } from '@angular/core';
-import { AccessService, canReadIncidentChat } from './access';
+import { AccessService, canOpenSub, canReadIncidentChat } from './access';
 import { ApiClient } from './api-client';
-import { ChatMessage, ChatPost, ChatSettings, INCIDENT_KIND, QuickReply, QuickReplyList, StaffChatList, StaffChatRow, StaffChatThread, isChatKind } from './chat';
+import { CHAT_QUEUES, ChatMessage, ChatPost, ChatSettings, INCIDENT_KIND, QuickReply, QuickReplyList, StaffChatList, StaffChatRow, StaffChatThread, isChatKind } from './chat';
 import { ChatSample } from './chat-sample';
 
 /** The body of `PUT /staff/chat-settings`: the settings as read, with the version they were read at. */
@@ -36,9 +36,12 @@ export class RequestChats {
     return (kind === INCIDENT_KIND ? '/staff/command-incidents/' : '/staff/requests/') + this.id(id) + '/chat';
   }
 
-  /** A row this portal can open: a Dokyu or Tulong request, or (API builds, Command & response readers) an incident report. */
+  /**
+   * A row this portal can open: a Dokyu or Tulong request in a queue the person opens, or (API builds, Command & response
+   * readers) an incident report.
+   */
   private opens(r: StaffChatRow): boolean {
-    if (isChatKind(r.kind)) return true;
+    if (isChatKind(r.kind)) return canOpenSub(this.access.current(), r.kind, CHAT_QUEUES[r.kind]);
     return r.kind === INCIDENT_KIND && this.live && canReadIncidentChat(this.access.current());
   }
 

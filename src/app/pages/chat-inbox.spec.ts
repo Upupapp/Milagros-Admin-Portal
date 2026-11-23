@@ -96,6 +96,50 @@ describe('the request chat inbox (sample-data build)', () => {
     expect(t.router.url).toBe('/no-access');
   });
 
+  describe('filters (owner, 23 Nov 2026)', () => {
+    const types = (t: Awaited<ReturnType<typeof local>>) => Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).map(text);
+    const type = (t: Awaited<ReturnType<typeof local>>, label: string) => Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).find((b) => text(b).startsWith(label))!;
+    const office = (t: Awaited<ReturnType<typeof local>>) => t.body.querySelector<HTMLSelectElement>('main select');
+    const pickOffice = (t: Awaited<ReturnType<typeof local>>, name: string) => { const sel = office(t)!; sel.value = name; sel.dispatchEvent(new Event('change')); t.tick(); };
+
+    it('offers Dokyu and Tulong only (no incident chat in this build), combines a type with Unread and with an office, and says when nothing matches', async () => {
+      const t = await local('sa');
+      await until(() => t.rows().length === 6, t.tick);
+      expect(types(t)).toEqual(['All types', 'Dokyu (1)', 'Tulong (3)']);
+      expect(type(t, 'All types').getAttribute('aria-pressed')).toBe('true');
+      type(t, 'Tulong').click();
+      await until(() => t.rows().length === 4, t.tick);
+      expect(t.refs()).toEqual(['TUL-0236', 'TUL-0241', 'TUL-0231', 'TUL-0198']);
+      expect(type(t, 'Tulong').getAttribute('aria-pressed')).toBe('true');
+      expect(text(t.chip('Unread'))).toBe('Unread (3)');
+      t.chip('Unread').click();
+      await until(() => t.rows().length === 2, t.tick);
+      expect(t.refs()).toEqual(['TUL-0236', 'TUL-0241']);
+      // The rows name more than one office, so the office filter is there.
+      const offices = Array.from(office(t)!.options).map((o) => o.value);
+      expect(offices).toContain('Office of the Municipal Civil Registrar');
+      pickOffice(t, 'Office of the Municipal Civil Registrar');
+      await until(() => t.rows().length === 0, t.tick);
+      expect(text(t.body.querySelector('main'))).toContain('No unread Tulong chats for Office of the Municipal Civil Registrar.');
+      // The empty state's one control leads back to the list.
+      Array.from(t.body.querySelectorAll<HTMLButtonElement>('main button')).find((b) => text(b) === 'Show all chats')!.click();
+      await until(() => t.rows().length === 3, t.tick);
+      expect(type(t, 'All types').getAttribute('aria-pressed')).toBe('true');
+      t.chip('All').click();
+      await until(() => t.rows().length === 6, t.tick);
+      type(t, 'Dokyu').click();
+      await until(() => t.rows().length === 2, t.tick);
+      expect(t.refs()).toEqual(['DOK-1188', 'DOK-1192']);
+    });
+
+    it('shows no type filter to someone who opens one type only', async () => {
+      const t = await local('tawad1');
+      await until(() => text(t.body.querySelector('main')).includes('No conversations yet'), t.tick);
+      expect(t.body.querySelector('main [role=group][aria-label=Type]')).toBeNull();
+      expect(office(t)).toBeNull();
+    });
+  });
+
   it('is not offered to the MDRRMO here: the sample-data build has no incident report chat', async () => {
     const t = await local('mdrrmo1', '/sakuna/command-and-response');
     t.tick();
@@ -113,7 +157,7 @@ describe('the request chat inbox against the API', () => {
     last_message: { from: 'resident', body_preview: 'Message about ' + ref, has_photo: false, at: '2026-11-12T01:00:00Z' },
   });
 
-  it('asks the server for all or unread chats and shows what it sends', async () => {
+  it('asks the server for the whole list once and filters it here, All or Unread', async () => {
     const get = vi.fn(async (_p: string, o: { query: { filter: string } }) => (o.query.filter === 'unread' ? { items: [row('AR-2026-0011', 2)], unread_total: 2 } : { items: [row('AR-2026-0011', 2), row('AR-2026-0012', 0)], unread_total: 2 }));
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -133,8 +177,12 @@ describe('the request chat inbox against the API', () => {
     expect(el.querySelector('a.row')!.getAttribute('href')).toBe('/requests/tulong/AR-2026-0011?panel=chat');
     Array.from(el.querySelectorAll<HTMLButtonElement>('button.filter')).find((b) => text(b).startsWith('Unread'))!.click();
     await until(() => el.querySelectorAll('a.row').length === 1, tick);
-    expect(get).toHaveBeenLastCalledWith('/staff/request-chats', { query: { filter: 'unread', kind: undefined, office: undefined } });
+    // Filtered here: the server is not asked again, and the count is the rows' own.
+    expect(get).toHaveBeenCalledTimes(1);
     expect(text(el)).toContain('Unread (2)');
+    // One type and one office: no type or office filter to choose from.
+    expect(el.querySelector('[role=group][aria-label=Type]')).toBeNull();
+    expect(el.querySelector('select')).toBeNull();
   });
 
   describe('with incident report chats (23 Nov 2026)', () => {
@@ -175,6 +223,33 @@ describe('the request chat inbox against the API', () => {
       expect(text(t.el)).toContain('Messages residents send about their Dokyu requests, Tulong applications and incident reports. Open one to answer it on its Chat tab.');
       // Respond on Command & response sets up the MDRRMO's chat tools.
       expect(t.el.querySelector('a[href="/chats/settings"]')).not.toBeNull();
+    });
+
+    it('filters by type (only the types the person opens) and office, keeping the unread counts right', async () => {
+      const t = open(mdrrmo);
+      await until(() => t.el.querySelectorAll('a.row').length === 2, t.tick);
+      const typeButtons = () => Array.from(t.el.querySelectorAll<HTMLButtonElement>('[role=group][aria-label=Type] button'));
+      // Tulong (View on an item) and Command & response: two types, never Dokyu.
+      expect(typeButtons().map(text)).toEqual(['All types', 'Tulong (2)', 'Incident reports (1)']);
+      const sel = t.el.querySelector<HTMLSelectElement>('select')!;
+      expect(Array.from(sel.options).map((o) => o.value)).toEqual(['', MDRRMO, 'Municipal Social Welfare and Development Office']);
+      typeButtons()[2].click();
+      await until(() => t.el.querySelectorAll('a.row').length === 1, t.tick);
+      expect(text(t.el.querySelector('a.row'))).toContain('SAMPLE-IR-0001');
+      expect(text(t.el)).toContain('Unread (1)');
+      sel.value = 'Municipal Social Welfare and Development Office';
+      sel.dispatchEvent(new Event('change'));
+      await until(() => t.el.querySelectorAll('a.row').length === 0, t.tick);
+      expect(text(t.el)).toContain('No incident report chats for Municipal Social Welfare and Development Office.');
+      expect(t.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows neither filter to an MDRRMO person who opens incident chats only, all from one office', async () => {
+      const only: Person = { ...mdrrmo, tabs: { sakuna: mdrrmo.tabs['sakuna'] } };
+      const t = open(only);
+      await until(() => t.el.querySelectorAll('a.row').length === 1, t.tick);
+      expect(t.el.querySelector('[role=group][aria-label=Type]')).toBeNull();
+      expect(t.el.querySelector('select')).toBeNull();
     });
 
     it('leaves incident chats out for someone who does not read Command & response', async () => {
