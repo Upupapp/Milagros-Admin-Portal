@@ -8,7 +8,9 @@
     "build": "ng build --configuration consolidated",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
-    "check": "node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs scripts/original-viewer.test.mjs scripts/staff-wording.test.mjs scripts/security-headers.test.mjs && ng test --watch=false && ng build",
+    "format": "prettier --write \"src/**/*.{ts,css}\" \"scripts/**/*.mjs\" vitest-base.config.ts",
+    "format:check": "prettier --check \"src/**/*.{ts,css}\" \"scripts/**/*.mjs\" vitest-base.config.ts",
+    "check": "npm run format:check && node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs scripts/original-viewer.test.mjs scripts/staff-wording.test.mjs scripts/security-headers.test.mjs && ng test --watch=false && ng build",
     "build:consolidated": "ng build --configuration consolidated"
   },
   "private": true,

@@ -31,8 +31,13 @@ sh scripts/install-hooks.sh   # once per clone: the pre-push gate
 npm install
 npm start                     # http://localhost:4200, API build: needs the backend on 127.0.0.1:3000
 npm run start:local           # the sample-data build, no backend, no passwords
-npm run check                 # the style and build-skip checks, the unit tests, then the API build
+npm run check                 # formatting, the style and build-skip checks, the unit tests, then the API build
+npm run format                # Prettier (.prettierrc) on src/**/*.{ts,css} and scripts/*.mjs
 ```
+
+Prettier leaves Angular templates as they are (`embeddedLanguageFormatting: off`, and the `.html` templates are not in
+its globs): its template printer puts line breaks inside inline `@if { }` blocks, which shows on the page as a stray
+space ("incident reports ."), so formatting templates changed what residents and staff read.
 
 **API mode.** Start the backend (`npm run dev` in Milagros-Backend), then `npm start`. The dev server proxies
 `/api` to `http://127.0.0.1:3000` (`proxy.conf.json`), so no CORS setup is needed. Sign in as a demo staff
