@@ -71,6 +71,19 @@
   for = "/index.html"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
+# Security headers on every page and file (owner, 23 Nov 2026). The CSP is what the built portal needs, checked against a
+# build served with these headers (no violations on sign-in, the dashboard, Sakuna, chats, a chart page, a file preview):
+# - script-src 'self': no inline script (angular.json turns off critical-CSS inlining, which adds one; the original
+#   viewer has none).
+# - style-src 'self' 'unsafe-inline': Angular puts each component's styles in a <style> element and writes static
+#   style="" attributes, which a static host cannot give a nonce or a hash. Inline style cannot run script.
+# - font-src 'self': Inter is served from this site (public/fonts/inter).
+# - img-src: pictures and files come from this site (the API is proxied at /api), data: and blob: previews, and the
+#   OpenStreetMap tiles a centre's map loads only when staff press "Load external basemap".
+# - connect-src 'self': every API call goes to /api/v1 on this site (the redirect above forwards it).
+# - media-src and frame-src blob:: a picked video or photo is previewed from memory, and the original viewer shows a PDF
+#   from memory in a frame. worker-src 'self': the PDF text reader's worker (pdf.worker.min.mjs).
+# Permissions-Policy: only the camera (QR scanning and record capture), for this site; no microphone or location.
 [[headers]]
   for = "/*"
   [headers.values]
@@ -78,3 +91,6 @@
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; frame-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()"

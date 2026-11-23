@@ -114,6 +114,12 @@ This uploads the local build and uses no build minutes. If the repo is ever link
 (`scripts/netlify-ignore.mjs`, which builds whenever it is unsure); and caches the hashed files for good while
 keeping `index.html` fresh.
 
+`netlify.toml` also sets the security headers on every page (23 Nov 2026): a Content-Security-Policy (script, fonts
+and API calls from the site only; the comment above it says what each part allows and why), Strict-Transport-Security,
+a Permissions-Policy (the camera only, for QR scanning), Referrer-Policy and X-Content-Type-Options.
+`scripts/security-headers.test.mjs` keeps them, and keeps the build inside them: Inter is served from
+`public/fonts/inter`, and critical-CSS inlining (which adds an inline script) is off.
+
 An API build served from the site would call `/api/v1` on its own site; `netlify.toml` forwards `/api/*` to the
 staging backend (`milagros-api.staging.lguids.com.ph`), so the browser never makes a cross-origin call. Staging
 signs staff in with Firebase: only accounts created there work, not the local demo logins. The forwarding

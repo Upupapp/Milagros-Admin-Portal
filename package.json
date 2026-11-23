@@ -8,7 +8,7 @@
     "build": "ng build --configuration consolidated",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
-    "check": "node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs scripts/original-viewer.test.mjs scripts/staff-wording.test.mjs && ng test --watch=false && ng build",
+    "check": "node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs scripts/original-viewer.test.mjs scripts/staff-wording.test.mjs scripts/security-headers.test.mjs && ng test --watch=false && ng build",
     "build:consolidated": "ng build --configuration consolidated"
   },
   "private": true,
