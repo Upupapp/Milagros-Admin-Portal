@@ -1,4 +1,4 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import {CentreSummary} from './centre-summary';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
@@ -21,6 +21,7 @@ import {BannerFigure,PageFrame} from '../page-frame';
 import {BOARD_STYLES,BoardTabs} from '../board/board-kit';
 import {SAKUNA_BOARD_STYLES,groupChips} from '../board/sakuna-chips';
 import {OPS_BOARD_STYLES} from '../board/ops-board';
+import { manilaDateTime } from '../../core/dates';
 type Kind='registration'|'assistance'|'complete'|'preparation';
 interface PendingRef {uuid:string;kind:Kind;}
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

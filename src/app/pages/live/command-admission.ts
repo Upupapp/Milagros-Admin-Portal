@@ -1,4 +1,4 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import {Component,DestroyRef,computed,effect,inject,input,output,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
@@ -6,7 +6,8 @@ import {AccessService,can} from '../../core/access';
 import {ApiError,describeError} from '../../core/api-client';
 import {CommandBundle} from '../../core/command-api';
 import {AdmissionCommand,AdmissionContext,AdmissionReviewState,AdmissionSource,CommandAdmissionApi} from '../../core/command-admission-api';
-import {formatPHT} from '../../core/command-review';
+import { formatPHT, manilaDateTime } from '../../core/dates';
+
 
 @Component({selector:'app-command-admission',imports:[FormsModule,RouterLink],templateUrl:'./command-admission.html',styleUrls:['../vulnerability.css','../command.css','./command-admission.css']})
 export class CommandAdmissionPanel {

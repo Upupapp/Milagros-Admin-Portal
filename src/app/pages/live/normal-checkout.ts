@@ -7,7 +7,8 @@ import {API_CONFIG} from '../../core/api-config';
 import {describeError} from '../../core/api-client';
 import {NormalCheckoutApi} from '../../core/normal-checkout-api';
 import {NormalCheckoutModel} from '../../core/normal-checkout-model';
-import {plainKey,manilaDateTime} from '../../core/plain-words';
+import {plainKey} from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
 @Component({selector:'app-normal-checkout',imports:[FormsModule,RouterLink],templateUrl:'./normal-checkout.html',styleUrl:'./normal-checkout.css'})
 export class NormalCheckoutPage{
  readonly w=plainKey;readonly when=manilaDateTime;

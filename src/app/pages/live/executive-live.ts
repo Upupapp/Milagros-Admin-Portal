@@ -1,4 +1,4 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked,viewChildren} from '@angular/core';
 import {FormsModule,NgModel} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
@@ -7,12 +7,12 @@ import {map} from 'rxjs';
 import {AccessService,can,canOpenSub} from '../../core/access';
 import {ApiClient,ApiError,describeError} from '../../core/api-client';
 import {ExecutiveApi,ExecutiveComparison,ExecutiveContext,ExecutiveHistory,ExecutiveImprovement,ExecutiveKind,ExecutiveParams,ExecutivePlan,ExecutiveReport,emptyExecutivePlan} from '../../core/executive-api';
-import {formatPHT} from '../../core/command-review';
 import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
 import {OfficeAssignmentHint} from './office-access';
 const sameReportParams=(a:ExecutiveParams,b:ExecutiveParams)=>a.kind===b.kind&&a.event_id===b.event_id&&a.source_basis===b.source_basis&&(['from','through'] as const).every(k=>Number.isFinite(Date.parse(a[k]))&&Date.parse(a[k])===Date.parse(b[k]))&&(a.cutoff===null?b.cutoff===null:b.cutoff!==null&&Number.isFinite(Date.parse(a.cutoff))&&Date.parse(a.cutoff)===Date.parse(b.cutoff))&&(['office_ids','barangay_ids'] as const).every(k=>JSON.stringify([...a[k]].sort())===JSON.stringify([...b[k]].sort()));
 const initialParams=():ExecutiveParams=>{const end=new Date(Math.floor(Date.now()/1000)*1000).toISOString();return{kind:'executive',event_id:'',office_ids:[],barangay_ids:[],from:new Date(Date.parse(end)-86400000).toISOString(),through:end,cutoff:null};};
 import {PageParts} from '../page-parts';
+import { formatPHT, manilaDateTime } from '../../core/dates';
 @Component({selector:'app-live-executive',imports:[PageParts,FormsModule,RouterLink,OfficeAssignmentHint],templateUrl:'./executive-live.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr));gap:var(--s-1) var(--s-3)} pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }']})
 export class LiveExecutivePage{
  readonly api=inject(ExecutiveApi);readonly client=inject(ApiClient);readonly access=inject(AccessService);private route=inject(ActivatedRoute);readonly view=this.route.snapshot.data['view'] as ExecutiveKind|'library';readonly queryId=toSignal(this.route.queryParamMap.pipe(map(p=>p.get('snapshot'))));

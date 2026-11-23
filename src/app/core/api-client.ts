@@ -118,7 +118,7 @@ export function plainProblem(message: string): string {
 }
 
 /** When the server sends no message (QA9-01). */
-export const GENERIC_ERROR = 'Something went wrong. Please try again, or contact the system administrator.';
+const GENERIC_ERROR = 'Something went wrong. Please try again, or contact the system administrator.';
 
 /** Codes whose `details[]` name form fields as `{path, message}`: schema validation, and the command triage checks. */
 const FIELD_DETAIL_CODES = ['VALIDATION_FAILED', 'TRIAGE_EVIDENCE_REQUIRED', 'DUPLICATE_REVIEW_REQUIRED'];

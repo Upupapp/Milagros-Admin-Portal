@@ -23,7 +23,7 @@ export interface RuleEditorContext {
  server_time:string;
 }
 export const blankRuleDraft=():RuleEditorDraft=>({eligibility:'',cycle:'',item:'',quantityKind:'',quantity:'',citizenSelectable:'',citizenQuantityMode:'',citizenQuantities:'',coverage:'',repeat:'',lifetime:'',seconds:'',expiry:'',separateApproverIssuer:'',separateIssuerReceiver:'',receipt:'',delivery:'',supportingReference:'',sourceNote:''});
-export const ruleChoices=(draft:RuleEditorDraft)=>draft.citizenQuantities.split(/[\n,]/).map(value=>value.trim()).filter(Boolean);
+const ruleChoices=(draft:RuleEditorDraft)=>draft.citizenQuantities.split(/[\n,]/).map(value=>value.trim()).filter(Boolean);
 export function ruleDraftProblems(draft:RuleEditorDraft,context:RuleEditorContext):string[]{
  const problems:string[]=[],item=context.items.find(item=>item.id===draft.item);
  if(!context.eligibility.some(source=>source.key===draft.eligibility))problems.push('Choose a current published eligibility source.');

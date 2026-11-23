@@ -2,7 +2,7 @@ import {Component,input,output} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import type {ReliefQrResolution} from '../core/relief-qr';
 import {reliefQrReason} from '../core/relief-qr-copy';
-export const qrResultLabels:Record<ReliefQrResolution['result'],string>={matched:'Request matched — verify the recipient',recipient_unresolved:'Recipient identity needs review',already_released:'Already released — check receipt status',already_received:'Receipt already recorded',blocked:'Current request cannot proceed'};
+const qrResultLabels:Record<ReliefQrResolution['result'],string>={matched:'Request matched — verify the recipient',recipient_unresolved:'Recipient identity needs review',already_released:'Already released — check receipt status',already_received:'Receipt already recorded',blocked:'Current request cannot proceed'};
 @Component({selector:'app-relief-qr-result',imports:[DatePipe],template:`
  <section class="card stack" aria-labelledby="qr-result-title">
   <h2 id="qr-result-title">{{labels[result().result]}}</h2>

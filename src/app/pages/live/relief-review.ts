@@ -6,7 +6,8 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { ReliefReviewApi, ReliefReviewDetail, ReliefReviewSummary, ReviewDisposition, StaffReliefReview } from '../../core/relief-review-api';
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
 
 interface PendingReview { uuid: string; request_id: string; actor: string }
 @Component({ selector: 'app-relief-review', imports: [FormsModule, RouterLink], templateUrl: './relief-review.html', styleUrl: './relief-review.css' })

@@ -8,9 +8,9 @@ import { Icon } from '../core/ui';
  * How long a PDF or download object URL is kept after it is handed over. The new tab or the download reads it at
  * once; it is then released instead of living until the person leaves the page.
  */
-export const BLOB_KEEP_MS = 30_000;
-export const ZOOM_MIN = 0.5;
-export const ZOOM_MAX = 2;
+const BLOB_KEEP_MS = 30_000;
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 2;
 const ZOOM_STEP = 0.25;
 
 /** One file the preview can show, with the requirement it was sent for. */

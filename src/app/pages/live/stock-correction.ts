@@ -7,13 +7,14 @@ import {ApiError, describeError} from '../../core/api-client';
 import {InventoryContext, LedgerEntry, ReliefStockApi, StockLot, exactDecimalEquivalent, exactDecimalValid, stockLedgerLabel} from '../../core/relief-stock-api';
 import {CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount} from '../../core/stock-correction-api';
 import {reliefLocalTime, reliefTimeFromPHT} from '../../core/relief-time';
-import {manilaDateTime} from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
+
 
 type Input = {count: string; occurred: string; source: string; reason: string};
 type Pending = {schema: 1; actor: string; lot: string; body: CorrectStock; binding: {item: string; warehouse: string; unit: string; precision: number; before: string; held: string; quarantined: string}};
 const blank = (): Input => ({count: '', occurred: '', source: '', reason: ''});
 const string = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
-export function validCorrectionPending(value: unknown, actor: string): value is Pending {
+function validCorrectionPending(value: unknown, actor: string): value is Pending {
   if (!value || typeof value !== 'object') return false;
   const p = value as Partial<Pending>, b = p.body, u = p.binding, f = b?.fields;
   return p.schema === 1 && p.actor === actor && string(p.lot, 200) && !!b && !!u && !!f && string(b.client_uuid, 100) &&

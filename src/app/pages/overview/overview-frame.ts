@@ -35,7 +35,7 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
 };
 
 /** GF-02: for each figure, which way is worse (the boards' change colours). Unlisted figures: more is worse. */
-export const WORSE_WHEN: Record<string, 'up' | 'down'> = {
+const WORSE_WHEN: Record<string, 'up' | 'down'> = {
   'sakuna:capacity': 'down',
   'dokyu:released': 'down', 'dokyu:within': 'down', 'dokyu:fees': 'down',
   'tulong:decided': 'down', 'tulong:cash': 'down', 'tulong:budget': 'down',

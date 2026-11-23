@@ -200,7 +200,7 @@ export class LiveWindows {
 const WATCHED = ['window', 'slots', 'eligibility', 'assistance', 'window_status', 'closed_reason'] as const;
 
 /** The fields shown on a program card that differ between what the person saw and the reloaded program. */
-export function changedFields(before: Program, after: Program): string[] {
+function changedFields(before: Program, after: Program): string[] {
   const pick = (x: Program, f: (typeof WATCHED)[number]) => JSON.stringify(f === 'window' ? { ...x.window, slots: undefined } : f === 'slots' ? [x.window.slots, x.slots_taken] : x[f]);
   return WATCHED.filter((f) => pick(before, f) !== pick(after, f));
 }

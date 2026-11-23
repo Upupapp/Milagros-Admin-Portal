@@ -5,14 +5,14 @@ import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
 import {AccessService} from '../core/access';
 import {CentreReviewStore} from '../core/centre-review';
-import {CheckInWrite,EVAC_IDENTITIES,EvacAssistance,EvacIdentity,EvacRegistration,EvacResult,RegistrationReviewStore,TransferWrite,registrationPermission,registrationState} from '../core/registration-review';
-import {formatPHT} from '../core/command-review';
+import {EVAC_IDENTITIES,EvacAssistance,EvacIdentity,EvacRegistration,EvacResult,RegistrationReviewStore,TransferWrite,registrationPermission,registrationState} from '../core/registration-review';
 import {tabByKey} from '../core/nav';
 import {Icon} from '../core/ui';
 import {BannerFigure,PageFrame} from './page-frame';
 import {BOARD_STYLES,BoardTab,BoardTabs} from './board/board-kit';
 import {SAKUNA_BOARD_STYLES,groupChips} from './board/sakuna-chips';
 import {OPS_BOARD_STYLES} from './board/ops-board';
+import { formatPHT } from '../core/dates';
 const occurred=()=>new Date(Math.floor(Date.now()/1000)*1000).toISOString();
 @Component({selector:'app-evacuees',imports:[FormsModule,RouterLink,PageFrame,BoardTabs,Icon],templateUrl:'./evacuees.html',styleUrls:['./vulnerability.css','./centres.css'],styles:[BOARD_STYLES+SAKUNA_BOARD_STYLES+OPS_BOARD_STYLES+'.mlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s-1);font-size:var(--fs-sm)}.mlist li{display:flex;justify-content:space-between;gap:var(--s-2);padding:var(--s-1) 0;border-bottom:1px solid var(--line)}']})
 export class EvacueesPage {

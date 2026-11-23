@@ -5,7 +5,7 @@ import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
 import {AccessService} from '../core/access';
 import {ComposeStash,SampleAudiences} from '../core/audiences';
-import {AlertDraft,AlertResult,AlertReviewStore,ReviewCheck,alertCurrent,alertPermission,alertTime,blankAlert,canReadAlert,communitiesFor} from '../core/alert-review';
+import {AlertDraft,AlertResult,AlertReviewStore,alertCurrent,alertPermission,alertTime,blankAlert,canReadAlert,communitiesFor} from '../core/alert-review';
 @Component({selector:'app-alerts',imports:[FormsModule,RouterLink],templateUrl:'./alerts.html',styleUrls:['./vulnerability.css','./alerts.css']})
 export class AlertsPage {
  readonly access=inject(AccessService);readonly store=inject(AlertReviewStore);readonly audiences=inject(SampleAudiences);private stash=inject(ComposeStash);private route=inject(ActivatedRoute);private router=inject(Router);readonly view=this.route.snapshot.data['view'] as string;readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));readonly local=this.access.mode==='local';readonly state=signal('ready');readonly errors=signal<string[]>([]);readonly notice=signal('');readonly query=signal('');readonly status=signal('All');readonly draft=signal<AlertDraft>(blankAlert());readonly saved=signal<AlertDraft|null>(null);readonly latest=signal<AlertDraft|null>(null);readonly conflict=signal(false);readonly checks=signal({audience:false,action:false,equivalence:false});readonly reviewSource=signal('');readonly outreachCommunity=signal('');readonly outreachSource=signal('');readonly now=signal(Date.now());

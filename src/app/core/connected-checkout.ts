@@ -10,7 +10,6 @@ import {
   CheckoutServerDraft,
   CheckoutServerCommand,
   CheckoutRootKind,
-  CheckoutCommandKind,
   CheckoutFields,
   CheckoutDetail,
 } from './synthetic-checkout-api';

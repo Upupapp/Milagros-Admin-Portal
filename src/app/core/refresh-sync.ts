@@ -58,7 +58,7 @@ export interface RefreshSyncOptions {
   stepMs?: number;
 }
 
-export const CHANNEL_NAME = 'milagros-admin.refresh.v1';
+const CHANNEL_NAME = 'milagros-admin.refresh.v1';
 const LOCK_KEY = 'milagros-admin.refresh-lock.v1:';
 const DONE_KEY = 'milagros-admin.refresh-done.v1:';
 

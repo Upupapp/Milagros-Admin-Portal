@@ -2,7 +2,6 @@ import { Component, DestroyRef, computed, effect, inject, input, signal, untrack
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { formatPHT } from '../../core/command-review';
 import { tabByKey } from '../../core/nav';
 import {
   AssignmentDraft, DOMAINS, DomainSpec, Holding, OfficeAccessApi, OfficeRefs, OwnScope, REF_LIMIT, Ref, StaffRow,
@@ -12,9 +11,10 @@ import { load, save } from '../../core/persist';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog } from './live-bits';
+import { formatPHT } from '../../core/dates';
 
 /** Where the assignment screen lives (the one route lane A adds). */
-export const OFFICE_ACCESS_PATH = '/access/permissions/office-access';
+const OFFICE_ACCESS_PATH = '/access/permissions/office-access';
 
 type QueueState = 'empty' | 'assigned' | 'waiting' | 'none' | 'all';
 interface Row { staff: StaffRow; fn: boolean; holding: Holding; state: QueueState }

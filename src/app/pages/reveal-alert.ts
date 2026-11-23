@@ -1,7 +1,7 @@
 import {afterNextRender,type ElementRef,type Injector} from '@angular/core';
 
 /** Marks the message that {@link revealAlert} moves the reader to. Put it on the action's error or notice. */
-export const REVEAL_ATTRIBUTE='data-reveal';
+const REVEAL_ATTRIBUTE='data-reveal';
 
 /**
  * Moves the reader to the message an action just produced (Final-QA L-1). A long form shows its error at the top,

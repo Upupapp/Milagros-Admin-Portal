@@ -1,4 +1,4 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import {CentreSummary} from './centre-summary';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
@@ -11,6 +11,7 @@ import {CentreProfilesApi,CentreProfile,ManagedCentre,CentreContext,CentreReceip
 import {SavedCentreLocationView} from './saved-centre-location';
 
 import {PageParts} from '../page-parts';
+import { manilaDateTime } from '../../core/dates';
 @Component({selector:'app-live-centre-profiles',imports:[PageParts,FormsModule,RouterLink,SavedCentreLocationView,CentreSummary],templateUrl:'./centre-profiles.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['.twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--s-3)} .twocol>:not(label){grid-column:1/-1} pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
 export class LiveCentreProfiles {
  readonly w = plainKey; readonly when = manilaDateTime;

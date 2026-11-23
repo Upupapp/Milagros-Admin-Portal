@@ -19,7 +19,7 @@ const KIND_LABELS: Record<string, string> = { executive: 'Executive', sb_member:
 const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
 const num = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
 /** "Residents (2 lists), Dokyu (5 lists)…" from a role's grant tree. */
-export function grantSummary(g: unknown): string {
+function grantSummary(g: unknown): string {
   if (!g || typeof g !== 'object' || !Object.keys(g).length) return 'No access yet';
   return Object.entries(g as Record<string, { subs?: string[] }>).map(([tab, v]) => (tabByKey(tab)?.label ?? tab) + ' (' + (v.subs?.length ?? 0) + ')').join(', ');
 }

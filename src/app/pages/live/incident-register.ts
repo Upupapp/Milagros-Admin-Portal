@@ -19,11 +19,11 @@ import { ExportButtons } from './export-buttons';
 import { readOverviewQuery } from '../../core/list-filters';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
-export const REGISTER_PAGE = 10;
+const REGISTER_PAGE = 10;
 /** How long typing pauses before the search is sent. */
-export const SEARCH_PAUSE_MS = 350;
+const SEARCH_PAUSE_MS = 350;
 /** Pages of disaster names read for the Disaster filter (50 a page). */
-export const DISASTER_PAGES = 10;
+const DISASTER_PAGES = 10;
 /** A disaster the filter and the Disaster column can name. */
 export interface DisasterName { id: string; name: string; started_on: string }
 

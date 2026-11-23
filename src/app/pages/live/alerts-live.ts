@@ -6,12 +6,13 @@ import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
 import {AccessService,can,canOpenSub} from '../../core/access';
 import {ApiError,describeError} from '../../core/api-client';
-import {manilaDateTime,plainKey} from '../../core/plain-words';
+import {plainKey} from '../../core/plain-words';
 import {AlertBundle,AlertChecks,AlertCommunity,AlertContent,AlertDelivery,AlertHistory,AlertKey,AlertStage,AlertTask,AlertsApi,CanonicalAlert,deliveryReason,emptyAlertContent,isSmsProvider,skippedNote} from '../../core/alerts-api';
 import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
 import {OfficeAssignmentHint} from './office-access';
 import {ComposeStash} from '../../core/audiences';
 import {PageParts} from '../page-parts';
+import { manilaDateTime } from '../../core/dates';
 @Component({selector:'app-live-alerts',imports:[PageParts,FormsModule,RouterLink,OfficeAssignmentHint,AdvisorySummary],templateUrl:'./alerts-live.html',styleUrls:['../vulnerability.css','../alerts.css','./alerts-live.css']})
 export class LiveAlertsPage{
   /** QA9-02: server keys in plain words, times in Manila. */

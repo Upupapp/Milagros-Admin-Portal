@@ -25,8 +25,8 @@ export type ReferencePending=
 export interface ReferenceLock{fields:DraftField[];referenced_by:string[]}
 
 export const blankReferenceDraft=():ReferenceDraft=>({office_id:'',barangay_id:'',name:'',unit_code:'',precision:'0',low_buffer:'0',code:'',opens_at:'',closes_at:'',event_id:'',active:true,source:'',checked_at:'',expires_at:''});
-export const referenceKindLabel:Record<ReliefReferenceKind,string>={warehouse:'Warehouse',item:'Item',cycle:'Relief cycle'};
-export const referenceFieldLabel:Record<DraftField,string>={office_id:'Office',barangay_id:'Barangay',name:'Name',unit_code:'Unit',precision:'Decimal places',low_buffer:'Low-stock level',code:'Cycle code',opens_at:'Opens',closes_at:'Closes',event_id:'Damage event ID',active:'Active',source:'Where these details come from',checked_at:'Details checked',expires_at:'Check again by'};
+const referenceKindLabel:Record<ReliefReferenceKind,string>={warehouse:'Warehouse',item:'Item',cycle:'Relief cycle'};
+const referenceFieldLabel:Record<DraftField,string>={office_id:'Office',barangay_id:'Barangay',name:'Name',unit_code:'Unit',precision:'Decimal places',low_buffer:'Low-stock level',code:'Cycle code',opens_at:'Opens',closes_at:'Closes',event_id:'Damage event ID',active:'Active',source:'Where these details come from',checked_at:'Details checked',expires_at:'Check again by'};
 const usedByLabel:Record<string,string>={stock_batches:'stock batches',stock_movements:'stock movements',relief_requests:'relief request drafts',coverage_entries:'coverage entries',coverage_claims:'coverage claims',rule_publications:'published relief rules',staff_assignments:'staff relief assignments'};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text=(v:string,max=2000)=>!!v.trim()&&v.length<=max;
@@ -96,7 +96,7 @@ function alreadyExists(e:unknown){
  return is(e,409,'DUPLICATE')&&Array.isArray(fields)&&fields.length===1&&fields[0]==='id';
 }
 /** Plain words for the refusals this form can meet, with the fields they concern; everything else uses the shared wording. */
-export function referenceError(e:unknown):Problem{
+function referenceError(e:unknown):Problem{
  if(is(e,409,'RELIEF_CYCLE_CODE_EXISTS'))return{problem:'This office already has a relief cycle with that code. Use a different code.',fields:['code']};
  if(is(e,409,'DUPLICATE')){const fields=detail<unknown>(e,'fields');if(Array.isArray(fields)&&fields.includes('code'))return{problem:'This office already has a relief cycle with that code. Use a different code.',fields:['code']};}
  if(is(e,422,'RELIEF_SOURCE_NOT_CURRENT'))return{problem:'The checked time must not be in the future, and the re-check time must still be ahead.',fields:['checked_at','expires_at']};

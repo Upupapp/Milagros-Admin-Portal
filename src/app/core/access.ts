@@ -70,7 +70,7 @@ export function can(p: Person, tabKey: string, item: string, action: string): bo
  * says so (`can_reply`); these helpers only decide what is shown.
  */
 export const CHAT_REPLY_ACTIONS = ['Process', 'Approve', 'Release'] as const;
-export const CHAT_TABS: Record<'dokyu' | 'tulong', string> = { dokyu: 'request-queue', tulong: 'applications' };
+const CHAT_TABS: Record<'dokyu' | 'tulong', string> = { dokyu: 'request-queue', tulong: 'applications' };
 
 /**
  * Incident report chat (owner, 23 Nov 2026; the backend's `request-chat/incident.ts`): the same chat on a Sakuna incident
@@ -79,7 +79,7 @@ export const CHAT_TABS: Record<'dokyu' | 'tulong', string> = { dokyu: 'request-q
  * are the server's (it lists and opens only the reports the person can open). API builds only: the sample-data build's
  * Command & response is a practice exercise with no resident reports, so it has no incident chat.
  */
-export const INCIDENT_CHAT = { tab: 'sakuna', sub: 'command-and-response', item: 'Command & response', reply: 'Respond' } as const;
+const INCIDENT_CHAT = { tab: 'sakuna', sub: 'command-and-response', item: 'Command & response', reply: 'Respond' } as const;
 
 /** Reads incident report chats: Sakuna › Command & response, with View there. */
 export function canReadIncidentChat(p: Person): boolean {
@@ -160,7 +160,7 @@ export function canManageChats(p: Person, incidents = false): boolean {
  * the counter and issue its receipt. A person counts by the role last applied to them (`roleKey`); per-person grants
  * cannot add this, and adjusting a Treasurer's tabs does not remove it.
  */
-export const CASHIER_ROLE_KEYS = ['treasurer', 'treasurer-staff', 'barangay-treasurer'] as const;
+const CASHIER_ROLE_KEYS = ['treasurer', 'treasurer-staff', 'barangay-treasurer'] as const;
 
 /**
  * Who may record a counter payment (Onsite cash, or GCash/Maya at the counter) or mark a pending one paid. The same rule
@@ -200,7 +200,7 @@ export function itemsOf(tab: Tab): string[] {
  * search, links and typed addresses (which go to Not found) until each works end to end. The sub functions stay in
  * `nav.ts` and the roles, and the sample-data build keeps its sample pages.
  */
-export const API_HIDDEN_SUBS: Readonly<Record<string, readonly string[]>> = {
+const API_HIDDEN_SUBS: Readonly<Record<string, readonly string[]>> = {
   dashboard: ['reports-and-exports'],
   'digital-id': ['government-id-wallet', 'qr-scan-log', 'id-card-templates'],
   tulong: ['payouts'],
@@ -216,7 +216,7 @@ const WITHHELD = Object.entries(API_HIDDEN_SUBS).flatMap(([tab, subs]) => subs.m
  * the live contact history of the Coordination directory (`/access/audit-log/operational`), reached from that
  * directory. Not in the sidebar or search; `/access/audit-log` itself goes to Not found.
  */
-export const API_HIDDEN_PAGES: Readonly<Record<string, readonly string[]>> = { access: ['audit-log'] };
+const API_HIDDEN_PAGES: Readonly<Record<string, readonly string[]>> = { access: ['audit-log'] };
 export const apiHiddenPage = (tabKey: string, slug: string) => apiHidden(tabKey, slug) || (API_HIDDEN_PAGES[tabKey]?.includes(slug) ?? false);
 
 /** One sidebar entry of `GET /staff/me`: a tab the server lets the person open, with the subs it allows. */
@@ -274,7 +274,7 @@ export function tabsFromSidebar(sidebar: SidebarTab[]): Tab[] {
 }
 
 /** Barangays a sidebar entry shows; `undefined` when the tab is not in the sidebar. */
-export function sidebarBarangays(sidebar: SidebarTab[], tabKey: string): string[] | null | undefined {
+function sidebarBarangays(sidebar: SidebarTab[], tabKey: string): string[] | null | undefined {
   const t = sidebar.find((x) => x.key === tabKey);
   return t ? t.visible_barangays : undefined;
 }

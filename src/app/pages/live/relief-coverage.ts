@@ -1,5 +1,5 @@
 import {Component,DestroyRef,ViewChild,computed,effect,inject,untracked} from '@angular/core';
-import {ActivatedRoute,Router,RouterLink} from '@angular/router';
+import {ActivatedRoute,RouterLink} from '@angular/router';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {AccessService,can,canOpenSub} from '../../core/access';
 import {API_CONFIG} from '../../core/api-config';
@@ -20,7 +20,7 @@ import type {CoverageEditorIntent} from '../relief-coverage-editor';
 @if(model.original();as original){<section class="card stack"><h2>Original recorded coverage action</h2><p>This receipt shows the original action. Current workflow evidence may have advanced since it was recorded.</p><code>{{original.client_uuid}}</code></section>}
 }`,styleUrl:'../relief-rule-editor.css'})
 export class ReliefCoveragePage{
-readonly access=inject(AccessService);private readonly config=inject(API_CONFIG);private readonly route=inject(ActivatedRoute);private readonly router=inject(Router);private readonly params=toSignal(this.route.paramMap);
+readonly access=inject(AccessService);private readonly config=inject(API_CONFIG);private readonly route=inject(ActivatedRoute);private readonly params=toSignal(this.route.paramMap);
 readonly id=computed(()=>this.params()?.get('id')??'');readonly enabled=this.config.mode==='api'&&!!this.config.baseUrl;
 readonly canView=computed(()=>!!this.access.signedIn()&&this.access.signedIn()?.id===this.access.current().id&&!this.access.viewingAs()&&canOpenSub(this.access.current(),'sakuna','relief-and-logistics')&&can(this.access.current(),'sakuna','Relief & logistics','View'));
 readonly model=new ReliefCoverageModel(inject(ReliefCoverageApi),{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},this.config.baseUrl??'unconfigured');

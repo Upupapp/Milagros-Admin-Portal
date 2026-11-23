@@ -6,13 +6,14 @@ import {API_CONFIG} from '../../core/api-config';
 import {ApiError,describeError} from '../../core/api-client';
 import {AdminPermissionsApi,PermissionCatalog,PermissionCatalogTab,PermissionUser,PermissionUserDetail,SavePermissionGrants} from '../../core/admin-permissions-api';
 import {GrantDraft,permissionDiff,catalogueUnknowns,changePermissionAction,changePermissionSub,changePermissionTab} from '../../core/permission-draft';
-import {plainKey,manilaDateTime} from '../../core/plain-words';
+import {plainKey} from '../../core/plain-words';
 import {sidebarPlace} from '../../core/resident-groups';
+import { manilaDateTime } from '../../core/dates';
 
 type Pending={schema:1;actor:string;target_id:string;person_id:string;body:SavePermissionGrants};
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const strings=(v:unknown):v is string[]=>Array.isArray(v)&&v.every(x=>typeof x==='string');
-export function validPermissionPending(v:unknown,actor:string):v is Pending{
+function validPermissionPending(v:unknown,actor:string):v is Pending{
  if(!object(v)||v['schema']!==1||v['actor']!==actor||typeof v['target_id']!=='string'||!v['target_id']||typeof v['person_id']!=='string'||!v['person_id']||!object(v['body']))return false;
  const b=v['body'];if(!Number.isSafeInteger(b['expected_version'])||Number(b['expected_version'])<1||!(b['scope']==='lgu'||strings(b['scope']))||!object(b['tabs']))return false;
  return Object.values(b['tabs']).every(g=>object(g)&&strings(g['subs'])&&object(g['items'])&&Object.values(g['items']).every(strings));

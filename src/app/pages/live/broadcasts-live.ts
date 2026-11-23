@@ -31,8 +31,8 @@ export interface Broadcast {
 /** `total` residents picked; `sent` inbox notices written; `skipped` turned the channel off; `failed` in chunks that failed for good. */
 export interface BroadcastProgress { status: 'queued' | 'sending' | 'done' | 'cancelled'; total: number; sent: number; skipped: number; failed: number; pending: number; chunks_total: number; chunks_done: number; chunks_failed: number; percent: number }
 
-export const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
-export const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone', muted: 'Turned off by resident', paused: 'Held (template paused)' };
+const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
+const DELIVERY_LABELS: Record<string, string> = { sent: 'Sent to a phone', failed: 'Failed', no_device: 'No phone', muted: 'Turned off by resident', paused: 'Held (template paused)' };
 /** The phone part of Reached: "3 sent to a phone, 3 have no phone". */
 const REACHED_WORDS: Record<string, string> = { sent: 'sent to a phone', no_device: 'have no phone', muted: 'phone alert turned off', paused: 'held (template paused)', failed: 'failed' };
 
@@ -45,9 +45,9 @@ const REACHED_WORDS: Record<string, string> = { sent: 'sent to a phone', no_devi
  *   still gets the inbox item, but their phone is not alerted (delivery `muted`).
  * The UI only reports this; who receives what is server policy (defaults: Q-39).
  */
-export const OPT_IN_CATEGORIES: readonly string[] = ['balita', 'events'];
+const OPT_IN_CATEGORIES: readonly string[] = ['balita', 'events'];
 /** Each category's setting as the resident app names it (mobile `notificationChannelLabels`). */
-export const CHANNEL_SETTING: Record<string, string> = { advisories: 'General advisories', balita: 'Balita', events: 'Events' };
+const CHANNEL_SETTING: Record<string, string> = { advisories: 'General advisories', balita: 'Balita', events: 'Events' };
 
 /** The confirm dialog's sentence for a category; `where` is "the whole LGU" or "Brgy. …", `when` is " now" or " on …". */
 export function confirmText(category: string, title: string, where: string, when: string): string {
@@ -109,7 +109,6 @@ export function progressText(p: BroadcastProgress | undefined): string {
   return `${p.percent}% · ${p.total - p.pending} of ${p.total} done` + (p.skipped ? ` · ${p.skipped} skipped` : '') + (p.failed ? ` · ${p.failed} failed` : '');
 }
 const PHASE_TONE: Record<string, string> = { Scheduled: 'blue', Sending: 'gold', Sent: 'green', Cancelled: 'slate' };
-export const deliveredTotal = (d: Delivery) => Object.values(d).reduce((a: number, n) => a + (n ?? 0), 0);
 
 /** Polling while something is sending: 2 s, doubling to 30 s; back to 2 s whenever a count moves. */
 export const POLL_MIN = 2000;

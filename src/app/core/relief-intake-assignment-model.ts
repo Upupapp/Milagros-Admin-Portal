@@ -10,7 +10,7 @@ const positive=(value:unknown)=>Number.isSafeInteger(value)&&Number(value)>0;
 const timestamp=(value:unknown)=>typeof value==='string'&&Number.isFinite(Date.parse(value));
 const same=(a:unknown,b:unknown)=>canonical(a)===canonical(b);
 const mismatch=()=>new ApiError(409,'INTAKE_ASSIGNMENT_UNVERIFIED','Review-assignment records could not be verified. Refresh current records before another change.');
-export const inputScope=(scope:T.AssignmentRecord['scope']):T.AssignmentScopeInput=>scope.kind==='tulong_overall'?{kind:'tulong_overall'}:{kind:'program',program_key:scope.program.key};
+const inputScope=(scope:T.AssignmentRecord['scope']):T.AssignmentScopeInput=>scope.kind==='tulong_overall'?{kind:'tulong_overall'}:{kind:'program',program_key:scope.program.key};
 export const scopeLabel=(scope:T.AssignmentRecord['scope'])=>scope.kind==='tulong_overall'?'Overall Tulong intake':scope.program.label;
 
 export class ReliefIntakeAssignmentModel {

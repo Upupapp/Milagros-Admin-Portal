@@ -6,7 +6,8 @@ import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { SyntheticArrivalApi } from '../../core/synthetic-arrival-api';
 import { ConnectedArrival } from '../../core/connected-arrival';
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
 @Component({
   selector: 'app-live-synthetic-arrival',
   imports: [FormsModule, RouterLink],

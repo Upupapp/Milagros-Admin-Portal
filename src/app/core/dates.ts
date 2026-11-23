@@ -37,3 +37,29 @@ export function placeholderDate(iso: string | null | undefined): boolean {
   const t = Date.parse(iso);
   return !Number.isFinite(t) || t <= 0;
 }
+
+/**
+ * An ISO timestamp as a Manila date and time in the browser's words for en-PH ("Nov 11, 2026, 4:09 PM"). A bare date or
+ * anything else is returned as it is. (Moved here from `plain-words.ts`.)
+ */
+export function manilaDateTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(iso) || !Number.isFinite(t)) return iso;
+  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(t));
+}
+
+/** Manila day and time without the year ("Nov 19, 2:05 PM"). (Moved here from `disasters-api.ts`.) */
+export const manilaShort = (iso: string) =>
+  new Intl.DateTimeFormat('en-PH', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date(iso));
+
+/**
+ * A timestamp with seconds, 24-hour, and the zone said in full ("Oct 15, 2026, 00:05:00 PHT (UTC+8)"), for records where
+ * the exact moment matters; "Not recorded" when there is none. (Moved here from `command-review.ts`.)
+ */
+export function formatPHT(value: string): string {
+  const d = new Date(value);
+  return Number.isFinite(d.getTime())
+    ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Manila', hourCycle: 'h23' }).format(d) + ' PHT (UTC+8)'
+    : 'Not recorded';
+}

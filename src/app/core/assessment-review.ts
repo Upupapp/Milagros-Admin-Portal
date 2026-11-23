@@ -3,7 +3,7 @@ import {Person,can,canOpenSub} from './access';
 import {BARANGAYS} from './barangays';
 export const ASSESSMENT_EVENTS=[{id:'EVENT-EX-01',name:'Sample event 01'},{id:'EVENT-EX-02',name:'Sample event 02'}];
 export const ASSESSMENT_IDENTITIES=[{family:'FAMILY-EX-A',people:['MEMBER-EX-A1','MEMBER-EX-A2'],barangay:'Matanglad'},{family:'FAMILY-EX-B',people:['MEMBER-EX-B1'],barangay:'Matanglad'},{family:'FAMILY-EX-C',people:['MEMBER-EX-C1'],barangay:'Tawad'}];
-export const DAMAGE_CATEGORIES=['Housing','Infrastructure','Agriculture','Livelihood'] as const;
+const DAMAGE_CATEGORIES=['Housing','Infrastructure','Agriculture','Livelihood'] as const;
 export interface DamageCategory{name:typeof DAMAGE_CATEGORIES[number];estimate:string;description:string;source:string;}
 export interface AssessmentNeed{id:string;kind:string;quantity:number|null;unit:string;detail:string;owner:string;requestRef:string;}
 export interface AssessmentEvidence{id:string;name:string;type:string;size:number;source:string;}
@@ -13,7 +13,7 @@ export type AssessmentResult={ok:true;record:AssessmentRecord;replayed?:boolean}
 export const assessmentPermission=(p:Person,action='View')=>canOpenSub(p,'sakuna','damage-and-needs')&&can(p,'sakuna','Damage & needs',action);
 export const assessmentScope=(p:Person,barangay:string)=>p.superAdmin||p.scope==='lgu'||p.scope.includes(barangay);
 export const assessmentMunicipal=(p:Person)=>p.superAdmin||p.scope==='lgu';
-export const assessmentIds=(value:string)=>value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean);
+const assessmentIds=(value:string)=>value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean);
 export function assessmentCents(value:string):number|null {if(value==='')return null;if(!/^\d{1,10}(\.\d{1,2})?$/.test(value))return NaN;const [whole,decimal='']=value.split('.');return Number(whole)*100+Number(decimal.padEnd(2,'0'));}
 export const emptyAssessment=():AssessmentData=>({event:'EVENT-EX-01',barangay:'Matanglad',at:'',families:null,people:null,familyIds:'',personIds:'',completeCoverage:false,housesTotal:null,housesPartial:null,method:'',source:'',categories:DAMAGE_CATEGORIES.map(name=>({name,estimate:'',description:'',source:''})),needs:[],evidence:[]});
 const fail=(code:'invalid'|'conflict'|'denied',...errors:string[]):AssessmentResult=>({ok:false,code,errors});

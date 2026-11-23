@@ -20,7 +20,7 @@ import { ServiceStore } from './service-store';
  */
 
 /** Each Dokyu and Tulong item's office, as the mobile app's catalogue names it (Milagros-Mobile `lib/services/mock_catalog.dart`). */
-export const OFFICE_OF_ITEM: Record<string, string> = {
+const OFFICE_OF_ITEM: Record<string, string> = {
   'Barangay Clearance': 'Barangay Hall', 'Brgy Business Clearance': 'Barangay Hall', 'Brgy Certification': 'Barangay Hall',
   'First Time Job Seeker': 'Barangay Hall', 'Late Birth brgy cert': 'Barangay Hall', 'Death registration brgy cert': 'Barangay Hall',
   Residency: 'Civil Registrar', Indigency: 'Municipal Social Welfare and Development Office',
@@ -161,7 +161,7 @@ const refuse = (status: number, code: string, details?: unknown) => new ApiError
  * When a sample chat closes: 30 days after its request was Released, Completed or Cancelled, or after a rejection
  * became final (the appeal was denied, or the 30 days to appeal passed). Open while an appeal is possible or pending.
  */
-export function sampleChatState(status: string, rec: RequestRecord | undefined, closedAt: string | undefined, now = Date.now()): ChatState {
+function sampleChatState(status: string, rec: RequestRecord | undefined, closedAt: string | undefined, now = Date.now()): ChatState {
   const lastIso = (s: string) => [...(rec?.history ?? [])].reverse().find((h) => h.status === s)?.iso;
   let since: string | undefined;
   if (CLOSED_STATUSES.includes(status)) since = lastIso(status) ?? closedAt;

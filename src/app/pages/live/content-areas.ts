@@ -115,12 +115,12 @@ export const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 export const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
 export const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
 /** The backend's advisory levels, in words. */
-export const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
-export const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
+const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
+const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
 const audienceOf = (x: ContentItem) => (Array.isArray(x['audience_barangays']) && x['audience_barangays'].length ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ') : 'the Whole LGU');
 const nf = (n: unknown) => Number(n ?? 0).toLocaleString('en-PH');
 /** "Send a Warning to 1,234 residents in Brgy. Tawad?" from GET /staff/advisories/audience-count. */
-export function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>): string {
+function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>): string {
   const n = Number(d['residents'] ?? 0);
   const push = Number(d['push_recipients'] ?? 0);
   let t = `Send ${/^[aeiou]/i.test(levelLabel(x)) ? 'an' : 'a'} ${levelLabel(x)} to ${nf(n)} ${n === 1 ? 'resident' : 'residents'} in ${audienceOf(x)}?`;
@@ -135,7 +135,7 @@ const BRGY = BARANGAYS.map((b) => b.name);
  * The app's tabs that have a pop-up poster, as residents see them (Milagros-Mobile `lib/widgets/milagros_promotion.dart`):
  * Home, Tulong, Balita and Events from the bottom bar, and Dokyu, opened from Home. The app has no Services or Profile tab.
  */
-export const APP_TABS: Record<string, string> = { home: 'Home', tulong: 'Tulong', balita: 'Balita', events: 'Events', dokyu: 'Dokyu' };
+const APP_TABS: Record<string, string> = { home: 'Home', tulong: 'Tulong', balita: 'Balita', events: 'Events', dokyu: 'Dokyu' };
 const tabName = (v: unknown) => APP_TABS[s(v)] ?? cap(s(v));
 /**
  * The LGU photos the app bundles for slots with no uploaded picture (Milagros-Mobile `home_banner_carousel.dart`,

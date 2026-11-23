@@ -8,7 +8,6 @@ import {
   ArrivalServerDraft,
   ArrivalServerCommand,
   ArrivalRootKind,
-  ArrivalCommandKind,
   ArrivalFields,
 } from './synthetic-arrival-api';
 import { ArrivalMarker, ArrivalMarkerStore, ArrivalRef, ArrivalFenceRef } from './arrival-marker';

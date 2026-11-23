@@ -103,7 +103,6 @@ export const REGISTRY_NUMBERS = [
   { sector: 'Farmer', key: 'rsbsa_no', label: 'RSBSA number' },
   { sector: 'Fisherfolk', key: 'fishr_no', label: 'FishR number' },
 ] as const;
-export type RegistryKey = (typeof REGISTRY_NUMBERS)[number]['key'];
 /** A registry number as sent: trimmed, empty → null, and null while its sector is not ticked. */
 export function registryNo(value: string | null | undefined, sectorTicked: boolean): string | null {
   const v = (value ?? '').trim();

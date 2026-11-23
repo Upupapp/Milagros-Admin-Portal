@@ -2,7 +2,7 @@ import type * as T from './relief-operations-types';
 import type {RuleEditorContext} from './relief-rule-editor';
 import type {ReliefAssessmentContext} from '../pages/relief-assessment-editor';
 import {ruleFormToDraft} from './relief-rule-form';
-export function assignmentLabel(a:T.RuleContext['applicable_assignment']){return !a?'No applicable assignment':a.scope.kind==='tulong_overall'?'Overall Tulong assignment':a.scope.program.label+' program assignment';}
+function assignmentLabel(a:T.RuleContext['applicable_assignment']){return !a?'No applicable assignment':a.scope.kind==='tulong_overall'?'Overall Tulong assignment':a.scope.program.label+' program assignment';}
 export function projectRules(c:T.RuleContext,actorLabel:string):RuleEditorContext {
  const h=c.head,d=h?.draft,a=h?.active,line=a?.material.items[0],label=line?c.options.items.find(x=>x.id===line.item_id&&x.unit.item_version===line.unit.item_version)?.label:null;
  return {program:c.program,actor:{person_id:c.actor.person_id,label:actorLabel},assignment:c.applicable_assignment?{id:c.applicable_assignment.id,version:c.applicable_assignment.version,label:assignmentLabel(c.applicable_assignment)}:null,

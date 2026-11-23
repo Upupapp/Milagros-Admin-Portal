@@ -1,4 +1,4 @@
-import { Person, can, visibleBarangays } from './access';
+import { Person, visibleBarangays } from './access';
 import { describeError } from './api-client';
 import { BARANGAYS } from './barangays';
 import { MONTHS } from './dates';
@@ -7,7 +7,6 @@ import { TAB_ITEMS, tabByKey } from './nav';
 import { GROUPED_SUBS } from './sakuna-groups';
 import { duration } from './sakuna-analytics-api';
 import { roleByKey } from './roles';
-import { peso } from './services-api';
 
 /**
  * Dashboard redesign (OVERVIEW-SPEC.md, DB-00): what every section overview shares. Pure helpers only: the date
@@ -44,8 +43,8 @@ export const PRESETS: { key: RangePreset; label: string; days: number }[] = [
   { key: 'today', label: 'Today', days: 1 }, { key: '7', label: 'Last 7 days', days: 7 }, { key: '30', label: 'Last 30 days', days: 30 },
   { key: '90', label: 'Last 90 days', days: 90 }, { key: 'custom', label: 'Custom', days: 0 },
 ];
-export const DEFAULT_PRESET: Record<OverviewSection, RangePreset> = { sakuna: '7', dokyu: '7', payments: '7', tulong: '30', residents: '30' };
-export const MAX_RANGE_DAYS = 366;
+const DEFAULT_PRESET: Record<OverviewSection, RangePreset> = { sakuna: '7', dokyu: '7', payments: '7', tulong: '30', residents: '30' };
+const MAX_RANGE_DAYS = 366;
 /** Longest custom range per overview. Sakuna takes ten years (Kim, 20 Nov 2026: historical disasters); its server allows 3660 days. */
 export const MAX_RANGE_DAYS_OF: Record<OverviewSection, number> = { sakuna: 3660, dokyu: MAX_RANGE_DAYS, payments: MAX_RANGE_DAYS, tulong: MAX_RANGE_DAYS, residents: MAX_RANGE_DAYS };
 
@@ -278,9 +277,6 @@ export function summaryOf(sentences: (string | null)[]): string[] {
 export function plural(n: number, one: string, many: string): string {
   return num(n) + ' ' + (n === 1 ? one : many);
 }
-/** "is"/"are" after a count. */
-export const isAre = (n: number) => (n === 1 ? 'is' : 'are');
-export const wasWere = (n: number) => (n === 1 ? 'was' : 'were');
 export { num as formatCount };
 
 // ---------------------------------------------------------------- filters in the web address (§1.2)
@@ -358,7 +354,6 @@ export type ExportFormat = (typeof EXPORT_FORMATS)[number]['key'];
 export const PREPARED_FOR_MAX = 120;
 export const exportFileName = (section: OverviewSection, from: string, to: string, f: ExportFormat) => 'milagros-' + section + '-overview-' + from + '-to-' + to + '.' + f;
 /** Can Can can(): re-exported for pages that check one item. */
-export { can };
 
 // ---------------------------------------------------------------- blocks fed by more than one source
 
@@ -483,7 +478,7 @@ export function blockProblems(reply: unknown, blocks: Record<string, Shape>): Re
   return out;
 }
 /** What is wrong with a reply, or '' when every listed block and figure has its expected form. */
-export function shapeProblem(reply: unknown, blocks: Record<string, Shape>): string {
+function shapeProblem(reply: unknown, blocks: Record<string, Shape>): string {
   if (!reply || typeof reply !== 'object') return 'no reply body';
   for (const [key, shape] of Object.entries(blocks)) {
     const b = (reply as Record<string, unknown>)[key] as { status?: unknown; data?: unknown } | undefined;

@@ -1,4 +1,4 @@
-export const MERCATOR_LIMIT=85.05112878;
+const MERCATOR_LIMIT=85.05112878;
 export const MAP_WIDTH=768,MAP_HEIGHT=512;
 export function completePoint(lat:number|null,lng:number|null):lat is number{return lat!==null&&lng!==null&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;}
 export function projectPoint(lat:number,lng:number,zoom:number){const n=256*2**zoom,r=lat*Math.PI/180;return{x:(lng+180)/360*n,y:(1-Math.asinh(Math.tan(r))/Math.PI)/2*n};}

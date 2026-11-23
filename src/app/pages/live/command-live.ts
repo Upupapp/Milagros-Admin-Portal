@@ -10,9 +10,8 @@ import {API_CONFIG} from '../../core/api-config';
 import {CommandPendingReference,commandPendingKey,readCommandPending} from '../../core/command-pending';
 import {ApiError,FieldLabels,describeError} from '../../core/api-client';
 import {CommandApi,CommandAssignment,CommandBundle,CommandCase,CommandClosure,CommandContext,CommandEvidence,CommandFields,CommandHistory,CommandKey,CommandNeed,CommandOverview,CommandPhase,CommandReadiness,CommandResource,CommandResourceBundle,CommandResourceFields,CommandTriage,CommandUploaded,emptyCommandFields,emptyCommandTriage} from '../../core/command-api';
-import {formatPHT} from '../../core/command-review';
 import {typeLabel} from '../../core/incident-register-api';
-import {manilaDateTime,plainKey} from '../../core/plain-words';
+import {plainKey} from '../../core/plain-words';
 import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
 import {CommandFieldsEditor} from './command-fields';
 import {CommandOriginal} from './command-original';
@@ -30,6 +29,7 @@ import {BannerFigure,PageFrame} from '../page-frame';
 import {BOARD_STYLES,BoardTab,BoardTabs} from '../board/board-kit';
 import {SAKUNA_BOARD_STYLES,groupChips} from '../board/sakuna-chips';
 import {CASE_PHASES,OPS_BOARD_STYLES,phaseAt,phaseBar,severityTone} from '../board/ops-board';
+import { formatPHT, manilaDateTime } from '../../core/dates';
 const CR='/sakuna/command-and-response';
 /** FE-06: the incident's own screens, in order (the chips above a selected incident). Chat: the report's chat with its resident (23 Nov 2026). */
 const CASE_VIEWS=['incident','validate','dispatch','response','closure','closure-review','chat'];
@@ -41,7 +41,7 @@ interface UploadJob{id:string;file:File;stage:'assessment'|'response'|'closure';
 /** The four triage review boxes, with the label each shows and errors use (Final-QA L-3). */
 export const TRIAGE_CHECKS=[['location_reviewed','Location reviewed'],['source_checked','Source checked'],['needs_reviewed','Needs reviewed'],['duplicates_checked','Duplicates checked']] as const;
 /** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
-export const COMMAND_FIELD_LABELS:Record<string,FieldLabels>={
+const COMMAND_FIELD_LABELS:Record<string,FieldLabels>={
  validate:{'/triage/decision':'Triage decision','/triage/severity':'Reviewed severity','/triage/source':'Triage source','/triage/notes':'Private triage notes','/triage/duplicate_of':'Duplicate of incident',
   '/triage/requirements':'Required capability','/triage/requirements/*/capability':'Required capability {n}','/triage/requirements/*/quantity':'Required quantity {n}','/triage/requirements/*/unit':'Required unit {n}',
   '/triage/location_reviewed':'Location reviewed','/triage/source_checked':'Source checked','/triage/needs_reviewed':'Needs reviewed','/triage/duplicates_checked':'Duplicates checked'},

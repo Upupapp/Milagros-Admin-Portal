@@ -1,4 +1,4 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import {Component,DestroyRef,computed,effect,inject,signal,untracked,viewChildren} from '@angular/core';
 import {FormsModule,NgModel} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
@@ -7,12 +7,12 @@ import {map} from 'rxjs';
 import {AccessService,can,canOpenSub} from '../../core/access';
 import {ApiError} from '../../core/api-client';
 import {DamageAggregate,DamageApi,DamageAssessment,DamageBundle,DamageContent,DamageContext,DamageEvent,DamageEvidence,DamageFamily,DamageFile,DamageHistory,DamageNeed,DamageOwner,DAMAGE_LABELS,damageContentEntries,damageError,damageMoney,emptyDamageContent} from '../../core/damage-api';
-import {formatPHT} from '../../core/command-review';
 import {reliefLocalTime,reliefTimeFromPHT} from '../../core/relief-time';
 import {DamageOriginal} from './damage-original';
 import {OfficeAssignmentHint} from './office-access';
 interface UploadJob{id:string;file:File;state:'pending'|'uploaded'|'failed';message:string;fileId?:string;}
 import {PageParts} from '../page-parts';
+import { formatPHT, manilaDateTime } from '../../core/dates';
 /** QA-04 M8: the step each view opens on (its main task). */
 const OPEN_PART:Record<string,string>={capture:'Assessment details',review:'Submitted and current evidence',summary:'Current validated summary',registry:'Assessment list'};
 @Component({selector:'app-live-damage',imports:[FormsModule,RouterLink,DamageOriginal,OfficeAssignmentHint,PageParts],templateUrl:'./damage-live.html',styleUrls:['../vulnerability.css','../centres.css']})

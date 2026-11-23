@@ -5,10 +5,10 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { IncidentRegisterApi, LegacyIncident, typeLabel } from '../../core/incident-register-api';
-import { formatPHT } from '../../core/command-review';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
+import { formatPHT } from '../../core/dates';
 
 /**
  * One older-app (legacy) incident report, at `/sakuna/incident-reports/<id or ref>` (Sakuna v2 §2). Reads

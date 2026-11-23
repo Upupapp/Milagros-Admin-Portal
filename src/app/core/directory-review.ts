@@ -17,7 +17,7 @@ const validDay=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinit
 export const emptyCoordination=():CoordinationData=>({name:'',organization:'',group:'Agency',barangay:'',address:'',phone:'',website:'',availability:'unknown',availabilitySource:'',availabilityUntil:'',visibility:'internal',source:'',fallback:'',internalNotes:''});
 export const directoryPermission=(p:Person,action='View')=>canOpenSub(p,'sakuna','hotlines')&&can(p,'sakuna','Hotlines','View')&&can(p,'sakuna','Hotlines',action);
 export const operationalPermission=(p:Person,item:'Roles'|'Permissions'|'Audit log',action='View')=>canOpenSub(p,'access',item==='Audit log'?'audit-log':item.toLowerCase())&&can(p,'access',item,'View')&&can(p,'access',item,action);
-export const contactScope=(p:Person,b:string)=>!b||p.superAdmin||p.scope==='lgu'||p.scope.includes(b);
+const contactScope=(p:Person,b:string)=>!b||p.superAdmin||p.scope==='lgu'||p.scope.includes(b);
 const contactWriteScope=(p:Person,b:string)=>p.superAdmin||p.scope==='lgu'||!!b&&p.scope.includes(b);
 export function contactCurrent(c:CoordinationContact,today=day()){const v=c.verification;return !!v&&v.revision===c.contentRevision&&v.checkedOn<=today&&v.expiresOn>=today;}
 export function contactPublished(c:CoordinationContact,today=day()){return c.data.visibility==='public'&&contactCurrent(c,today)&&c.publication?.revision===c.contentRevision;}

@@ -1,6 +1,7 @@
 import { Component, input } from '@angular/core';
 import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
 @Component({
   selector: 'app-checkout-receipt',
   template: ` <section class="receipt" aria-label="Your original checkout record">

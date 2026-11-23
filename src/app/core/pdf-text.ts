@@ -29,7 +29,7 @@ export function linesFromPieces(pieces: TextPiece[]): string[] {
 }
 
 /** Where the PDF library's worker file is served from (copied there by angular.json). */
-export const PDF_WORKER = 'pdf.worker.min.mjs';
+const PDF_WORKER = 'pdf.worker.min.mjs';
 
 /**
  * The text of a PDF, page by page. A scanned PDF has no text and returns ''.

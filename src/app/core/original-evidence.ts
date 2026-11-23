@@ -2,7 +2,7 @@
 export type Stage='empty'|'selected'|'reserved'|'transferring'|'validating'|'cancelling'|'unknown'|'uploaded'|'attached'|'conflict';
 export interface Original {id:string; name:string; mime:string; size:number; sha256:string; uploader:string; created:string; available:boolean; configurationVersion:number; evidenceVersion:number}
 export interface RecoveryRef {uuid:string;kind:'upload'|'attach';centre:string}
-export const ORIGINAL:Original={id:'synthetic-original-01',name:'Synthetic-capacity-note.pdf',mime:'application/pdf',size:2048,sha256:'a'.repeat(64),uploader:'Sample evidence recorder',created:'2026-10-16T12:00:00Z',available:true,configurationVersion:12,evidenceVersion:2};
+const ORIGINAL:Original={id:'synthetic-original-01',name:'Synthetic-capacity-note.pdf',mime:'application/pdf',size:2048,sha256:'a'.repeat(64),uploader:'Sample evidence recorder',created:'2026-10-16T12:00:00Z',available:true,configurationVersion:12,evidenceVersion:2};
 export const EXAMPLES={valid:{name:ORIGINAL.name,size:2048,type:'application/pdf'},empty:{name:'Synthetic-empty.pdf',size:0,type:'application/pdf'},oversize:{name:'Synthetic-large.pdf',size:10*1024*1024+1,type:'application/pdf'},spoof:{name:'Synthetic-spoof.pdf',size:2048,type:'application/x-msdownload'},malformed:{name:'Synthetic-invalid.pdf',size:2048,type:'application/pdf'}};
 export class OriginalEvidenceExercise {
  referenceUnavailable=false;unlinkEvents:Readonly<{reason:string;actor:string;at:string;configurationVersion:number;evidenceVersion:number}>[]=[];

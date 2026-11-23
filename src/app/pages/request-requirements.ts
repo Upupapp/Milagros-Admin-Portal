@@ -17,7 +17,7 @@ export interface ReqRow {
   fileIds: string[];
 }
 
-export const REQ_CHIP: Record<ReqState, { label: string; tone: string }> = {
+const REQ_CHIP: Record<ReqState, { label: string; tone: string }> = {
   received: { label: 'Received', tone: 'green' },
   missing: { label: 'Missing', tone: 'slate' },
   flagged: { label: 'Flagged', tone: 'gold' },
@@ -35,7 +35,7 @@ export const receivedCount = (rows: { received: boolean }[]) => rows.filter((q) 
 /** Under the list while requirements can be ticked. */
 export const TICK_NOTE = 'Open each file before you tick it. Requirements are ticked while the request is under verification.';
 /** The same, when some requirement is details written in Purpose rather than a file. */
-export const TICK_NOTE_DETAILS = 'Open each file, or read the details in Purpose, before you tick it. Requirements are ticked while the request is under verification.';
+const TICK_NOTE_DETAILS = 'Open each file, or read the details in Purpose, before you tick it. Requirements are ticked while the request is under verification.';
 
 /**
  * What a requirement asks of the resident, by its wording (the app's rule, `requirement_document_type.dart`,
@@ -52,7 +52,7 @@ export function requirementKind(label: string): ReqKind {
 const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: string }> = { received: { label: 'Checked', tone: 'green' }, missing: { label: 'To check', tone: 'slate' } };
 
 /** Images up to this size get a real thumbnail; bigger ones (and anything else) show a type icon. */
-export const THUMB_MAX_BYTES = 1024 * 1024;
+const THUMB_MAX_BYTES = 1024 * 1024;
 
 interface FileState {
   meta: FileMeta | null;

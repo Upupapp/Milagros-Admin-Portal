@@ -97,7 +97,7 @@ const freeze = <T>(x: T): T => {
   }
   return x;
 };
-export const PLANNING_MEMBERS: PlanningMember[] = Array.from({ length: 33 }, (_, i) => ({
+const PLANNING_MEMBERS: PlanningMember[] = Array.from({ length: 33 }, (_, i) => ({
   id: '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'),
   family_id: 'fixture-family-A',
   label: 'Sample member ' + (i + 1),

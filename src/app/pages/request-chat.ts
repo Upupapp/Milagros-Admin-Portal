@@ -68,7 +68,7 @@ interface Pending {
     .viewer img, .viewer .big { width: 100%; height: auto; border-radius: var(--r-md); }
   `,
 })
-export class ChatPhotoView {
+class ChatPhotoView {
   readonly photo = input.required<ChatPhoto>();
   readonly who = input('the resident');
   private readonly files = inject(FilesApi);

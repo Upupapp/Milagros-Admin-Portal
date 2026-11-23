@@ -11,7 +11,7 @@ import { ExportButtons } from './export-buttons';
 import { can } from '../../core/access';
 
 /** Why a centre is left out of the readiness counts, from the server's reason codes. */
-export function excludedReason(code: string): string {
+function excludedReason(code: string): string {
   const say: Record<string, string> = {
     READINESS_NOT_APPROVED: 'readiness not approved',
     READINESS_MEMBER_SCOPE: 'some people recorded there are outside your access',

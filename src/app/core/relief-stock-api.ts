@@ -78,7 +78,7 @@ export function exactDecimalEquivalent(left: unknown, right: unknown, precision:
   return atoms(left) === atoms(right);
 }
 
-export const STOCK_PAGE_LIMIT = 50;
+const STOCK_PAGE_LIMIT = 50;
 
 @Injectable({ providedIn: 'root' })
 export class ReliefStockApi {

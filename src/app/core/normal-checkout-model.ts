@@ -1,6 +1,6 @@
 import {computed,signal} from '@angular/core';
 import {ApiError} from './api-client';
-import {NORMAL_CHECKOUT_CONTRACT as C,NormalCheckoutApi,NCActor,NCCommandKind,NCContext,NCCurrent,NCOptions,NCDraft,NCDeparture,NCDepartureInput,NCNoteField,NCSelection,NCCounters,NCCounterResult,NCOutcome,NCOriginal,NCKey,NCRejection} from './normal-checkout-api';
+import {NORMAL_CHECKOUT_CONTRACT as C,NormalCheckoutApi,NCActor,NCCommandKind,NCContext,NCCurrent,NCOptions,NCDraft,NCDeparture,NCDepartureInput,NCNoteField,NCSelection,NCCounters,NCCounterResult,NCOutcome,NCKey,NCRejection} from './normal-checkout-api';
 export interface NCStorage{getItem(k:string):string|null;setItem(k:string,v:string):void;removeItem(k:string):void}
 export interface NCPending{namespace:typeof C;environment:string;actor:NCActor;aggregate_id:string;kind:NCCommandKind;uuid:string;attempt_id:string}
 const blank=():NCDepartureInput=>({reported_destination:{status:null,detail:''},follow_up_note:{status:null,detail:''}});

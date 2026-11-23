@@ -36,7 +36,7 @@ const strings = (value: unknown): value is string[] => Array.isArray(value) && v
 const unavailable = () => new ApiError(503, 'PERMISSION_CATALOG_UNAVAILABLE', 'The current permission catalogue is unavailable');
 
 /** Unknown/missing catalogue versions cannot fall back to an unrelated static action list. */
-export function validPermissionCatalog(value: unknown): value is PermissionCatalog {
+function validPermissionCatalog(value: unknown): value is PermissionCatalog {
   if (!object(value) || value['schema_version'] !== 1 || !string(value['server_time']) || !Number.isFinite(Date.parse(value['server_time'])) ||
       !object(value['capabilities']) || typeof value['capabilities']['grant'] !== 'boolean' || typeof value['capabilities']['revoke'] !== 'boolean' ||
       !Array.isArray(value['tabs']) || !Array.isArray(value['barangays'])) return false;

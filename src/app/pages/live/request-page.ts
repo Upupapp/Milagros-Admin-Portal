@@ -29,7 +29,7 @@ const TICKABLE = new Set(['Submitted', 'Pending Review', 'Under Verification', '
 const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed']);
 
 /** What changed on a request between two reads, for the Updated tags after a conflict. */
-export function requestChanges(a: RequestDetail | null, b: RequestDetail | null): { key: string; text: string }[] {
+function requestChanges(a: RequestDetail | null, b: RequestDetail | null): { key: string; text: string }[] {
   if (!a || !b) return [];
   const out: { key: string; text: string }[] = [];
   if (a.status !== b.status) out.push({ key: 'status', text: 'Status is now ' + b.status });
@@ -42,7 +42,7 @@ export function requestChanges(a: RequestDetail | null, b: RequestDetail | null)
 }
 
 /** Requirements whose flag the resident resolved by sending a new file (the request's own flaggedRequirements). */
-export function resolvedFlags(d: RequestDetail): Set<string> {
+function resolvedFlags(d: RequestDetail): Set<string> {
   const list = (d.request as { flaggedRequirements?: unknown } | undefined)?.flaggedRequirements;
   const out = new Set<string>();
   if (!Array.isArray(list)) return out;
@@ -55,7 +55,7 @@ export function resolvedFlags(d: RequestDetail): Set<string> {
 const RECORD_LOST = new Set(['NO_ACCESS', 'OUT_OF_SCOPE', 'SESSION_REVOKED']);
 
 /** Why a request cannot be opened: the item it is for is not in the person's access (E2E2-15). */
-export function requestAccessText(e: ApiError): string {
+function requestAccessText(e: ApiError): string {
   const item = (e.details as { item?: string } | undefined)?.item;
   return (item ? 'This request is for ' + item + ', which your access does not include.' : 'This request is for an item your access does not include.') + ' Requests for it are handled by its own office. If you should handle them, ask the person who manages Access control.';
 }

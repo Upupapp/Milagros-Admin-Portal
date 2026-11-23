@@ -8,7 +8,8 @@ import {AccessService} from '../core/access';
 import {BARANGAYS} from '../core/barangays';
 import {CentreResult,CentreReviewStore,ExerciseCentre,canReadCentre,centrePermission,pressure,profileOf} from '../core/centre-review';
 import {CentreIntakeStore} from '../core/centre-intake';
-import {formatPHT} from '../core/command-review';
+import { formatPHT } from '../core/dates';
+
 @Component({selector:'app-centres',imports:[FormsModule,RouterLink,CentreMap],templateUrl:'./centres.html',styleUrls:['./vulnerability.css','./centres.css']})
 export class CentresPage {
  readonly intakeStore=inject(CentreIntakeStore); readonly access=inject(AccessService);readonly store=inject(CentreReviewStore);private route=inject(ActivatedRoute);readonly view=this.route.snapshot.data['view'] as string;readonly id=toSignal(this.route.paramMap.pipe(map(p=>p.get('id'))));readonly local=this.access.mode==='local';readonly state=signal('ready');readonly query=signal('');readonly status=signal('All');readonly errors=signal<string[]>([]);readonly notice=signal('');readonly saved=signal<ExerciseCentre|null>(null);readonly draft=signal<ExerciseCentre|null>(null);readonly latest=signal<ExerciseCentre|null>(null);readonly conflict=signal(false);readonly snapshotPeople=signal<number|null>(null);readonly snapshotFamilies=signal<number|null>(null);readonly pressure=pressure;readonly time=formatPHT;

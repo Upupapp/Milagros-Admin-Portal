@@ -4,7 +4,7 @@ import {API_CONFIG} from '../core/api-config';
 import type {DistributionEvidence,DistributionView} from '../core/relief-distribution-view';
 import {ReliefDistributionView} from './relief-distribution-view';
 
-export const distributionScenarios=['policy-required','eligible-review','coverage-overlap','reserved','in-transit','variance','received','changed','uncertain','denied'] as const;
+const distributionScenarios=['policy-required','eligible-review','coverage-overlap','reserved','in-transit','variance','received','changed','uncertain','denied'] as const;
 export type DistributionScenario=typeof distributionScenarios[number];
 const stamp='2026-10-18T10:00:00Z';
 /** Generated review records only. Never imported by a normal transport adapter. */

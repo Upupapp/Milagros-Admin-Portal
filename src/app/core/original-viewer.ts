@@ -19,7 +19,7 @@ import { openInNewTab } from './new-tab';
  */
 export const ORIGINALS_CHANNEL = 'milagros-originals';
 /** The viewer page, next to index.html (public/). */
-export const VIEWER_PAGE = 'original-viewer.html';
+const VIEWER_PAGE = 'original-viewer.html';
 /** How often this tab tells its open viewers it is still here. The viewer gives up after 60 s of silence. */
 export const HEARTBEAT_MS = 15_000;
 /** How long bytes, or an unanswered nonce, wait for their viewer before they are dropped. */

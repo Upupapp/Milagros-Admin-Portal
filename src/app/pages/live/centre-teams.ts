@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import { CentreTeams, DisastersApi, MAX_TEAM, TeamChange, TeamMember, manilaShort } from '../../core/disasters-api';
+import { CentreTeams, DisastersApi, MAX_TEAM, TeamChange, TeamMember } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
@@ -11,6 +11,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
+import { manilaShort } from '../../core/dates';
 
 type Row = CentreTeams['centres'][number];
 const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');

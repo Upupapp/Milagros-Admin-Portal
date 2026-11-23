@@ -8,7 +8,8 @@ import { SyntheticCheckoutApi } from '../../core/synthetic-checkout-api';
 import { ConnectedCheckout } from '../../core/connected-checkout';
 import { checkoutWarning } from '../../core/checkout-warning';
 import { CheckoutReceipt } from './checkout-receipt';
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
 @Component({
   selector: 'app-live-synthetic-checkout',
   imports: [FormsModule, RouterLink, CheckoutReceipt],

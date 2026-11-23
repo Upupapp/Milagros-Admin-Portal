@@ -3,11 +3,11 @@ import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { DamageApi, DamageAssessment, DamageContext, DamageEvent, damageError } from '../../core/damage-api';
 import { tabByKey } from '../../core/nav';
-import { manilaDateTime } from '../../core/plain-words';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+import { manilaDateTime } from '../../core/dates';
 
 const BASE = '/sakuna/damage-and-needs';
 /** The damage page's own words for the server's statuses (damage-live statusLabels; "validated" in short). */

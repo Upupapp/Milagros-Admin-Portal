@@ -370,7 +370,7 @@ export class LiveHouseholdPage {
 }
 
 /** What differs between the household the person had open and the one reloaded after a conflict. */
-export function changedKeys(before: HouseholdDetail | null, after: HouseholdDetail | null): Set<string> {
+function changedKeys(before: HouseholdDetail | null, after: HouseholdDetail | null): Set<string> {
   const out = new Set<string>();
   if (!before || !after) return out;
   for (const k of Object.keys(after.info)) if (JSON.stringify(after.info[k] ?? null) !== JSON.stringify(before.info[k] ?? null)) out.add('info:' + k);
@@ -410,7 +410,7 @@ const HOUSEHOLD_COPY: Record<string, string> = {
   NOT_FOUND: 'That resident or member was not found. Check the resident number.',
 };
 /** What a person reads for a failed household write. */
-export function householdError(e: unknown): string {
+function householdError(e: unknown): string {
   if (e instanceof ApiError && HOUSEHOLD_COPY[e.code]) return HOUSEHOLD_COPY[e.code];
   if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
   return describeError(e, MEMBER_LABELS);

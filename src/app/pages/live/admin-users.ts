@@ -28,7 +28,7 @@ type Act = { kind: 'role' } | { kind: 'scope' } | { kind: 'disable' } | { kind: 
 const scopeText = (s: Scope) => (s === 'lgu' ? 'Whole LGU' : s.length ? 'Brgy. ' + s.join(', ') : 'No barangays chosen');
 /** The fields shown for a person, for the Updated tags after a conflict. */
 const WATCH: (keyof AdminUser)[] = ['name', 'role', 'scope', 'tab_count', 'disabled_at'];
-export function userChanges(a: AdminUser, b: AdminUser): Set<string> {
+function userChanges(a: AdminUser, b: AdminUser): Set<string> {
   return new Set(WATCH.filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])) as string[]);
 }
 

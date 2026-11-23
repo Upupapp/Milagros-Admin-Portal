@@ -1,7 +1,7 @@
 import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
-import { TABS, tabByKey } from './nav';
+import { tabByKey } from './nav';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, visibleTabs } from './sakuna-groups';
 
 /** The portal needs a signed-in person. In API mode a saved session is checked with the server first. */

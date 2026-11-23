@@ -39,7 +39,7 @@ export function isExpired(s: StoredSession, now = Date.now(), early = 0): boolea
 }
 
 /** Nothing left to continue the session with: the access token expired and there is no usable refresh token. */
-export function isOver(s: StoredSession, now = Date.now()): boolean {
+function isOver(s: StoredSession, now = Date.now()): boolean {
   return isExpired(s, now) && (!s.refreshToken || past(s.refreshExpiresAt, now));
 }
 

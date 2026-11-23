@@ -1,7 +1,7 @@
 import {Injectable,computed,signal} from '@angular/core';
 import {Person,can,canOpenSub} from './access';
 import {BARANGAYS} from './barangays';
-export const CENTRE_SERVICES=['Water supply','Toilets & hygiene','Medical station','Generator power','Food area','Child-friendly space','PWD-accessible zones','Security post','Relief distribution point'] as const;
+const CENTRE_SERVICES=['Water supply','Toilets & hygiene','Medical station','Generator power','Food area','Child-friendly space','PWD-accessible zones','Security post','Relief distribution point'] as const;
 export interface CentreZone {id:string;name:string;capacity:number|null;accessible:'Unknown'|'Yes'|'No';restrictions:string}
 export interface CentreService {id:string;name:string;status:'Not assessed'|'Ready'|'Being set up'|'Attention'|'Unavailable';checker:string;at:string;evidence:string;action:string;facility_revision:number|null}
 export interface CentreProfile {name:string;barangay:string;address:string;manager:string;contact:string;capacity:number|null;status:'Standby'|'Open'|'Full'|'Closed';inspection:'Not assessed'|'Reviewed safe'|'Restricted'|'Unsafe';inspector:string;inspection_at:string;inspection_source:string;restrictions:string;proposed_lat:number|null;proposed_lng:number|null;location_source:string}
@@ -13,7 +13,7 @@ export const centrePermission=(p:Person,action='View')=>canOpenSub(p,'sakuna','e
 export const canReadCentre=(p:Person,c:ExerciseCentre)=>centrePermission(p)&&(p.superAdmin||p.scope==='lgu'||p.scope.includes(c.barangay));
 const unknownOverflow=():OverflowProposal=>({target_id:'',arrivals:null,transport:'',route:'',receiver:'',family_access:'',source:'',reviewed:false,dependency:null});
 export function exerciseCentre(id:string,name:string,barangay:string):ExerciseCentre{return{id,name,barangay,address:'',version:1,facility_revision:1,manager:'',contact:'',capacity:null,status:'Standby',inspection:'Not assessed',inspector:'',inspection_at:'',inspection_source:'',restrictions:'',proposed_lat:null,proposed_lng:null,location_source:'',occupancy:{people:null,families:null,source:'Registration integration pending',at:null},zones:[],services:CENTRE_SERVICES.map((name,i)=>({id:id+'-service-'+i,name,status:'Not assessed',checker:'',at:'',evidence:'',action:'',facility_revision:null})),overflow:unknownOverflow()};}
-export function countError(value:number|null){return value!==null&&(!Number.isSafeInteger(value)||value<0);}
+function countError(value:number|null){return value!==null&&(!Number.isSafeInteger(value)||value<0);}
 export function pressure(c:ExerciseCentre){const occupied=c.occupancy.people,arrivals=c.overflow.arrivals;return{available:c.capacity===null||occupied===null?null:Math.max(0,c.capacity-occupied-(c.occupancy.reservedPeople??0)),overCapacity:c.capacity===null||occupied===null?null:Math.max(0,occupied-c.capacity),projected:occupied===null||arrivals===null?null:occupied+arrivals,shortfall:c.capacity===null||occupied===null||arrivals===null?null:Math.max(0,occupied+arrivals-c.capacity)};}
 const profileKeys:(keyof CentreProfile)[]=['name','barangay','address','manager','contact','capacity','status','inspection','inspector','inspection_at','inspection_source','restrictions','proposed_lat','proposed_lng','location_source'];
 export function profileOf(c:ExerciseCentre):CentreProfile{return Object.fromEntries(profileKeys.map(k=>[k,c[k]])) as unknown as CentreProfile;}

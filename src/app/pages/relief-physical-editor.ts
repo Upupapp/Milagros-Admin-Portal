@@ -16,7 +16,7 @@ import {physicalBasis,physicalBasisChanges,physicalStockBasis} from '../core/rel
 type CommandIntent={[K in T.B2Kind]:{kind:K;fields:PhysicalFields<K>}}[T.B2Kind];
 export type PhysicalEditorIntent=CommandIntent|{kind:'refresh'|'stock'|'stock_more'|'history'|'recover'|'compare'};
 type FormKind=Exclude<T.B2Kind,'reserve'>;
-export const physicalActionLabels:Record<FormKind,string>={cancel:'Cancel approved assistance',expire:'Release expired stock hold',release:'Record physical release',deliver:'Record actual delivery',receive:'Record verified receipt',resolve_variance:'Record variance resolution'};
+const physicalActionLabels:Record<FormKind,string>={cancel:'Cancel approved assistance',expire:'Release expired stock hold',release:'Record physical release',deliver:'Record actual delivery',receive:'Record verified receipt',resolve_variance:'Record variance resolution'};
 export const physicalRecordLabels:Record<T.B2Kind,string>={reserve:'Stock reserved',cancel:'Approved assistance cancelled',expire:'Expired stock hold released',release:'Physical release recorded',deliver:'Delivery recorded',receive:'Verified receipt recorded',resolve_variance:'Variance resolution recorded'};
 const textValid=(value:string,required=true)=>value.length<=2000&&(!required||!!value.trim());
 const ref=(value:{id:string;version:number})=>({id:value.id,version:value.version});

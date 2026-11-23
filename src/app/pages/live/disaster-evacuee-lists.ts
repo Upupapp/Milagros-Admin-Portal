@@ -18,9 +18,9 @@ const SECTOR_FIGS: { key: keyof EvacueeTotals['sectors']; label: string }[] = [
   { key: 'pregnant', label: 'Pregnant' }, { key: 'lactating', label: 'Lactating' }, { key: 'seniors', label: 'Senior citizens' },
 ];
 /** A centre as staff read it; "" is a row with no centre named. */
-export const centreName = (c: string) => c || 'No centre named';
+const centreName = (c: string) => c || 'No centre named';
 /** The short tags of one person: PWD · Solo parent · 4Ps · Pregnant · Lactating. */
-export const notesOf = (r: EvacueeRecord) =>
+const notesOf = (r: EvacueeRecord) =>
   [r.pwd && 'PWD', r.solo_parent && 'Solo parent', r.four_ps && '4Ps', r.pregnant && 'Pregnant', r.lactating && 'Lactating'].filter((t): t is string => !!t);
 
 /**

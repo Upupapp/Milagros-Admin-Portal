@@ -6,12 +6,13 @@ import {ActivatedRoute,RouterLink} from '@angular/router';
 import {AccessService,canOpenSub} from '../../core/access';
 import {ApiError,describeError} from '../../core/api-client';
 import {tabByKey} from '../../core/nav';
-import {plainKey, manilaDateTime} from '../../core/plain-words';
+import {plainKey} from '../../core/plain-words';
 import {CoordinationApi,CoordinationContact,CoordinationContext,CoordinationCatalogue,CoordinationAssignment,CoordinationScope,CoordinationData,CoordinationReceipt,CoordinationAudit,CoordinationHistory,CoordinationAvailability,PublicCoordinationContact,coordinationLeaseRemaining,emptyCoordinationScope,emptyCoordinationData,noDirectoryScope,NO_DIRECTORY_SCOPE} from '../../core/coordination-api';
 
 import {PageParts} from '../page-parts';
 import {printSheet} from '../../core/print';
 import {localPhone} from '../../core/phone';
+import { manilaDateTime } from '../../core/dates';
 @Component({selector:'app-coordination-live',imports:[PageParts,FormsModule,RouterLink],templateUrl:'./coordination-live.html',styleUrls:['../vulnerability.css','../centres.css'],styles:['pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}']})
 export class LiveCoordinationPage{
   /** QA9-02: tab names, sub-function names and keys in plain words. */

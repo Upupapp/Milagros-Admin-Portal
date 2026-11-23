@@ -26,10 +26,3 @@ export function plainKey(k: string | null | undefined): string {
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
-/** An ISO timestamp as a Manila date and time ("11 Nov 2026, 4:09 PM"); anything else is shown as it is. */
-export function manilaDateTime(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(iso) || !Number.isFinite(t)) return iso;
-  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(t));
-}

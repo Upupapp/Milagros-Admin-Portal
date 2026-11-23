@@ -194,4 +194,4 @@ export class RequestCharts {
 }
 
 /** "Released this week" etc. need words for a kind. */
-export const kindNoun = (k: Kind, n: number) => plural(n, k === 'dokyu' ? 'request' : 'application', k === 'dokyu' ? 'requests' : 'applications');
+const kindNoun = (k: Kind, n: number) => plural(n, k === 'dokyu' ? 'request' : 'application', k === 'dokyu' ? 'requests' : 'applications');

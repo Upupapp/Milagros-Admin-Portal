@@ -7,7 +7,7 @@ import {
 } from '../../core/overview';
 import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
 import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort, monthShort } from './charts';
-import { readableKeys, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
+import { readableKeys, seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { ApiError } from '../../core/api-client';

@@ -1,9 +1,10 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import {Component,DestroyRef,HostListener,computed,effect,inject,signal,untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';import {ActivatedRoute,Router,RouterLink} from '@angular/router';import {toSignal} from '@angular/core/rxjs-interop';import {map} from 'rxjs';
 import {AccessService} from '../../core/access';import {API_CONFIG} from '../../core/api-config';import {ApiError,describeError} from '../../core/api-client';import {loadApiSession} from '../../core/session';
 import {CentreConfigurationApi,OContext,OCentre,OOffice,OView,OHistory,OReceipt,OInventory,OEFields,OEvidence,OPolicy,emptyOE,emptyOP,OPage,configurationReason} from '../../core/centre-configuration-api';
 import {LiveConfigurationSummary} from './configuration-summary';
+import { manilaDateTime } from '../../core/dates';
 type CommandKind='create'|'inventory'|'policy'|'evidence'|'submit'|'withdraw'|'rebind';
 type Pending={uuid:string;kind:CommandKind|'lookup';centre_id:string};
 @Component({selector:'app-live-centre-configuration',imports:[FormsModule,RouterLink,LiveConfigurationSummary],templateUrl:'./centre-configuration.html',styleUrls:['../centre-configuration.css']})

@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import { DisasterSitrepSnapshot, DisastersApi, HAZARD_LABEL, LEVEL_LABEL, SECTORS, SECTOR_LABEL, STATE_LABEL, SitrepFormat, manilaShort } from '../../core/disasters-api';
+import { DisasterSitrepSnapshot, DisastersApi, HAZARD_LABEL, LEVEL_LABEL, SECTORS, SECTOR_LABEL, STATE_LABEL, SitrepFormat } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
@@ -11,6 +11,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BASE, disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
+import { manilaShort } from '../../core/dates';
 
 const fmt = (v: number | string | null | undefined) => (v === null || v === undefined ? 'Not available' : typeof v === 'number' ? v.toLocaleString('en-PH') : v);
 

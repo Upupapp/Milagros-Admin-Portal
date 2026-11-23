@@ -74,7 +74,7 @@ export function parseRemoteArrivalMarker(raw: string): ArrivalMarker {
   }
   return p;
 }
-export function sameMarker(a: ArrivalMarker, b: ArrivalMarker) {
+function sameMarker(a: ArrivalMarker, b: ArrivalMarker) {
   return (
     JSON.stringify([
       a.version,

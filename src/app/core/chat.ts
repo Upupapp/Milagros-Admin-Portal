@@ -133,7 +133,7 @@ export const INCIDENT_KIND = 'incident';
 /** The office incident report chats answer for (the contract's `office_name` for app reports): its chat tools in Chat settings. */
 export const INCIDENT_OFFICE = 'Municipal Disaster Risk Reduction Management Office';
 /** Where an incident report's chat is: its Chat screen in Command & response. */
-export const INCIDENT_CHAT_PATH = '/sakuna/command-and-response/chat';
+const INCIDENT_CHAT_PATH = '/sakuna/command-and-response/chat';
 
 export const BODY_MAX = 2000;
 export const MAX_QUICK_REPLIES = 30;

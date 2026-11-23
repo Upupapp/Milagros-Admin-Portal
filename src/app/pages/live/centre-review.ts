@@ -13,7 +13,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import { API_CONFIG } from '../../core/api-config';
 import { loadApiSession } from '../../core/session';
 import { describeError } from '../../core/api-client';
@@ -29,6 +29,7 @@ import {
   ReviewEvent,
   ReviewKind,
 } from '../../core/centre-review-api';
+import { manilaDateTime } from '../../core/dates';
 export interface ReviewReference {
   uuid: string;
   kind: ReviewKind;

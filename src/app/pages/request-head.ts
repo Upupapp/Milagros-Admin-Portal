@@ -4,7 +4,7 @@ import { Icon } from '../core/ui';
 import { REQUEST_STAGES, stageOf } from '../core/workflow';
 
 /** What the resident is told after a step, said after the new status (the request page's confirmation line). */
-export function afterStep(to: string): string {
+function afterStep(to: string): string {
   if (to === 'Mark to Release') return 'A claim code was sent to the resident; they show it at pickup.';
   if (to === 'Released') return 'The resident was told it was released.';
   if (to === 'Rejected') return 'The resident was told why.';

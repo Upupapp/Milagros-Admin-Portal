@@ -3,7 +3,7 @@ import type * as T from './relief-physical-extension';
 export const physicalId=(n:number)=>'00000000-0000-4000-8000-'+n.toString(16).padStart(12,'0');
 export const physicalFixtureTime=new Date(Date.now()-60000).toISOString();
 export const physicalFixtureActor={user_id:physicalId(1),person_id:'synthetic-physical-staff'};
-export const physicalFixtureUnit={unit_code:'kg',precision:3,item_version:1};
+const physicalFixtureUnit={unit_code:'kg',precision:3,item_version:1};
 export const physicalClone=<V>(value:V):V=>structuredClone(value);
 type Mode='approved'|'reserved'|'due'|'released'|'delivery_recorded'|'received'|'resolved'|'cancelled';
 export function physicalFixture(mode:Mode='approved'):T.B2Context{

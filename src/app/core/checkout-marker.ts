@@ -79,7 +79,7 @@ export function parseRemoteCheckoutMarker(raw: string): CheckoutMarker {
   }
   return p;
 }
-export function sameMarker(a: CheckoutMarker, b: CheckoutMarker) {
+function sameMarker(a: CheckoutMarker, b: CheckoutMarker) {
   return (
     JSON.stringify([
       a.version,

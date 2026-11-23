@@ -13,7 +13,7 @@ import { Component, DestroyRef, ElementRef, Signal, computed, inject, input, sig
 // ------------------------------------------------------------------ helpers
 
 /** The host's content width, following resizes (jsdom and the first paint use the fallback). */
-export function hostWidth(fallback: number): Signal<number> {
+function hostWidth(fallback: number): Signal<number> {
   const el = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
   const w = signal(fallback);
   if (typeof ResizeObserver !== 'undefined') {
@@ -78,7 +78,6 @@ function segments(xs: number[], ys: (number | null)[]): { x: number; y: number }
 }
 const pathOf = (pts: { x: number; y: number }[]) => pts.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
 
-export interface Tone { tone: string }
 export interface LegendItem { label: string; tone: string; kind?: 'line' | 'square' | 'dot' | 'ring'; value?: string }
 
 // ------------------------------------------------------------------ the shared table and legend
@@ -95,7 +94,7 @@ export interface LegendItem { label: string; tone: string; kind?: 'line' | 'squa
   `,
   styles: `:host { display: contents; } .ct { width: 100%; font-variant-numeric: tabular-nums; } .ct caption { text-align: left; font-size: var(--fs-sm); color: var(--muted); padding-bottom: var(--s-1); } .ct th[scope="row"] { font-weight: 400; text-align: left; }`,
 })
-export class ChartTable {
+class ChartTable {
   readonly caption = input('');
   readonly head = input<string[]>([]);
   readonly rows = input<(string | number)[][]>([]);

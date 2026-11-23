@@ -123,8 +123,6 @@ export function untilText(iso: string, now = Date.now()): string {
   const span = h ? (r ? `${h} h ${r} min` : `${h} h`) : `${Math.max(m, 1)} min`;
   return ms >= 0 ? 'in ' + span : span + ' ago';
 }
-/** "19 Nov, 2:05 PM" in Manila time. */
-export const manilaShort = (iso: string) => new Intl.DateTimeFormat('en-PH', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date(iso));
 export const TIER_LABEL: Record<SitrepTier, string> = { highest: 'Signal no. 3 to 5', middle: 'Signal no. 1 and 2', monitoring: 'No signal or monitoring' };
 /** Start, change or close a disaster: Manage disasters, or who could add a disaster event before; whole municipality. */
 export const canManageDisasters = (p: Person) =>

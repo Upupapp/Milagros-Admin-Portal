@@ -25,8 +25,8 @@ export interface CommandIncident {
 }
 export const SEVERITIES=['Critical','High','Moderate','Low','Unknown'];
 export const RESPONSE_ACTIONS=['En route','Arrived on scene','Assistance started','Departed with evacuees','Handoff complete','Needs escalation'];
-export const blankAssignment=():Assignment=>({team:'',vehicle:'',equipment:'',versions:{},lead:'',destination:'',instructions:'',suitable:false});
-export const blankClosure=():IncidentClosure=>({outcome:'Resolved',summary:'',people:null,destination:'',receiver:'',reference:'',handoffRequired:true,handoffConfirmed:false,noHandoffReason:'',evidence:[],exception:'',followup:''});
+const blankAssignment=():Assignment=>({team:'',vehicle:'',equipment:'',versions:{},lead:'',destination:'',instructions:'',suitable:false});
+const blankClosure=():IncidentClosure=>({outcome:'Resolved',summary:'',people:null,destination:'',receiver:'',reference:'',handoffRequired:true,handoffConfirmed:false,noHandoffReason:'',evidence:[],exception:'',followup:''});
 export function newIncident():CommandIncident {
  const now=new Date().toISOString();
  return {id:'',version:0,title:'',source:'Hotline',reporter:'',barangay:'',category:'Rescue request',severity:'Unknown',location:'',latitude:null,longitude:null,people:null,households:null,reportedRelation:{kind:'None',id:'',source:''},notes:'',media:[],stage:'Received',decision:'Needs more information',verificationSource:'',verificationNotes:'',locationConfirmed:false,sourceChecked:false,needsReviewed:false,duplicatesChecked:false,duplicateOf:'',assignment:blankAssignment(),timeline:[],closure:blankClosure(),evidenceReviewed:false,handoffReviewed:false,createdAt:now,updatedAt:now};
@@ -35,7 +35,6 @@ export function commandPermission(p:Person,action:string):boolean {return canOpe
 export function canReadIncident(p:Person,i:CommandIncident):boolean {return commandPermission(p,'View')&&(p.superAdmin||p.scope==='lgu'||p.scope.includes(i.barangay));}
 export function resourceAvailable(r:CommandResource):boolean{return !r.assignedTo&&r.status==='Available'&&r.rosterReady&&r.equipmentReady&&r.commsReady&&!!(r.lead.trim()&&r.roster.trim()&&r.shift.trim()&&r.capabilities.trim()&&r.notes.trim()&&r.checkedAt);}
 export function incidentActive(i:CommandIncident):boolean{return i.stage!=='Closed'&&!['Duplicate report','Not actionable'].includes(i.decision);}
-export function formatPHT(value:string):string {const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Manila',hourCycle:'h23'}).format(d)+' PHT (UTC+8)':'Not recorded';}
 export function prioritizeIncidents(rows:CommandIncident[]):CommandIncident[]{return [...rows].sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity)||a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));}
 /** Legacy acknowledgement is not proof of validation or dispatch. Historical closure is not new closure evidence. */
 export function legacyIncidentStage(value:string):{stage:IncidentStage;notice:string}{return value==='Closed'?{stage:'Closed',notice:'Closed in the older app. Check the response and handoff records.'}:{stage:'Received',notice:value==='Acknowledged'?'Acknowledged in the older app. Not yet validated.':'New in the older app. Received and waiting for validation.'};}

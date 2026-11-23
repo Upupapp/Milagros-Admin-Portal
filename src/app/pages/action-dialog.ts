@@ -15,7 +15,7 @@ export interface DecisionValues {
 const REQUIREMENT_LABEL = 'Requirement to flag';
 
 /** The form's visible labels by the transition body's JSON pointer, for {@link describeError}. */
-export function decisionLabels(kind: DecisionKind): FieldLabels {
+function decisionLabels(kind: DecisionKind): FieldLabels {
   const c = DECISION_COPY[kind];
   return { [kind === 'approve' ? '/remarks' : '/reason']: c.text.label, '/guidance': c.guidance?.label ?? 'What they can do next', '/requirement': REQUIREMENT_LABEL };
 }

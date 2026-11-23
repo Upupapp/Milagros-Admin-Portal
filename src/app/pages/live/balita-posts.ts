@@ -32,7 +32,7 @@ const MAX_PAGE = 50;
  * with its counts for the Posts card, and the three newest visible comments.
  */
 /** Every day the same: a flat line says nothing, so the tile says "No change" instead. */
-export const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === d[0]);
+const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === d[0]);
 
 @Component({
   selector: 'app-balita-posts',

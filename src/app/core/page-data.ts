@@ -17,7 +17,7 @@ export interface DataRow { cells: Row; idx: number }
 export interface Work { id: string; what: string; tab: string; tabLabel: string; slug: string; barangay: string; status: string; canAct: boolean; page: (string | number)[]; query?: Record<string, string> }
 
 /** The four pages whose rows are records that move through statuses. */
-export const QUEUES = [
+const QUEUES = [
   { tab: 'residents', slug: 'verification-queue' },
   { tab: 'dokyu', slug: 'request-queue' },
   { tab: 'tulong', slug: 'applications' },

@@ -14,7 +14,7 @@ import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits'
 const IMPORTED_SPAN_DAYS = 3660;
 const manilaDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 /** The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). */
-export function importedIncidentRange(now = new Date()): { from: string; to: string } {
+function importedIncidentRange(now = new Date()): { from: string; to: string } {
   return { from: manilaDay(new Date(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000)), to: manilaDay(now) };
 }
 /** Who opens a disaster's Evacuee lists tab and reads the lists there (municipal staff; the server's canReadEvacueeRecords). */

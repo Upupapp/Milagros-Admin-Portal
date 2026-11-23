@@ -24,7 +24,7 @@ export function occupancyBand(usedPct: number): Band {
 }
 
 /** Q-68: days waiting for pickup (Dokyu Mark to Release, Tulong waiting for release): grey, then gold, then red. */
-export const PICKUP_WAIT_DAYS = { gold: 3, rose: 4 } as const;
+const PICKUP_WAIT_DAYS = { gold: 3, rose: 4 } as const;
 export function pickupBand(days: number): Band {
   const d = Math.floor(Math.max(0, days));
   if (d >= PICKUP_WAIT_DAYS.rose) return { word: PICKUP_WAIT_DAYS.rose + ' days or more', ...B.rose };
@@ -33,7 +33,7 @@ export function pickupBand(days: number): Band {
 }
 
 /** Q-68: days waiting for verification (Residents): today green, then gold, then red. */
-export const VERIFY_WAIT_DAYS = { gold: 1, rose: 2 } as const;
+const VERIFY_WAIT_DAYS = { gold: 1, rose: 2 } as const;
 export function verifyBand(days: number): Band {
   const d = Math.floor(Math.max(0, days));
   if (d >= VERIFY_WAIT_DAYS.rose) return { word: VERIFY_WAIT_DAYS.rose + ' days or more', ...B.rose };

@@ -9,14 +9,15 @@ import {ReliefReferencesPanel} from './relief-references';
 import {ReliefStockApi,InventoryContext,StockLot,LedgerEntry,StockOutcome,DeclareOpening,ReceiveStock,exactDecimalValid,exactDecimalEquivalent,stockLedgerLabel} from '../../core/relief-stock-api';
 import {OfficeAssignmentHint} from './office-access';
 import {revealAlert} from '../reveal-alert';
-import {plainKey,manilaDateTime} from '../../core/plain-words';
+import {plainKey} from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
 
 type Input={quantity:string;source:string;provider:string;reason:string;occurred_at:string;confirmed:boolean};
 type Pending={schema:1;actor:string;lot:string;kind:'opening'|'receive';binding:{item_id:string;warehouse_id:string;unit_code:string;precision:number};body:DeclareOpening|ReceiveStock};
 const text=(v:unknown,max:number)=>typeof v==='string'&&v.length>0&&v.length<=max;
 const revision=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1;
 /** A damaged/old marker never becomes a new command or an executable partial body. */
-export function validStockPending(value:unknown,actor:string):value is Pending{
+function validStockPending(value:unknown,actor:string):value is Pending{
  if(!value||typeof value!=='object')return false;
  const p=value as Partial<Pending>,b=p.body,u=p.binding,f=b?.fields;
  if(p.schema!==1||p.actor!==actor||!text(p.lot,200)||!['opening','receive'].includes(p.kind??'')||!b||!u||!f)return false;

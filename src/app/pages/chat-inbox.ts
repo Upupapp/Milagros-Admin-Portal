@@ -8,10 +8,10 @@ import { FILTER_CSS, Icon, initials } from '../core/ui';
 import { Pager, pageOf } from './pager';
 
 /** How often the inbox asks for new chats while it is open. */
-export const INBOX_POLL_MS = 30_000;
+const INBOX_POLL_MS = 30_000;
 
 /** The chat types, in the order the filter shows them, with the portal's names for them. */
-export const CHAT_TYPES = [
+const CHAT_TYPES = [
   { key: 'dokyu', label: 'Dokyu', noun: 'Dokyu' },
   { key: 'tulong', label: 'Tulong', noun: 'Tulong' },
   { key: 'incident', label: 'Incident reports', noun: 'incident report' },
@@ -19,7 +19,7 @@ export const CHAT_TYPES = [
 export type ChatType = (typeof CHAT_TYPES)[number]['key'];
 
 /** The chat types this person can open: a request queue's, and (API builds) incident reports for Command & response readers. */
-export function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
+function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
   return CHAT_TYPES.filter((t) => canOpenChatKind(p, t.key, live));
 }
 

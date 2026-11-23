@@ -37,7 +37,7 @@ export interface ImageSpec {
 }
 
 /** The server accepts ±3% of the ratio (v1.1.4 IMAGE_ASPECT_TOLERANCE); the portal crops anything past 1%. */
-export const CROP_TOLERANCE = 0.01;
+const CROP_TOLERANCE = 0.01;
 
 /** The centred part of a w × h picture that has the target shape (width / height), or null when it already fits. */
 export function cropBox(w: number, h: number, shape: number, tolerance = CROP_TOLERANCE): { x: number; y: number; w: number; h: number } | null {
@@ -139,7 +139,7 @@ export function readImage(v: unknown): string | null {
 }
 
 /** A value from `imageOf` that is already a URL rather than a file id. */
-export const isImageUrl = (v: string) => /^(https?:)?\/\//.test(v) || v.startsWith('/');
+const isImageUrl = (v: string) => /^(https?:)?\/\//.test(v) || v.startsWith('/');
 
 /** The draft picture differs from the live one (an unpublished picture change). */
 export function pictureChanged(x: ContentItem | null | undefined): boolean {

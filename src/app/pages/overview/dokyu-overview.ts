@@ -8,7 +8,6 @@ import { ServiceAnalyticsApi, ServiceRowFigures, days, releaseBuckets, waitDays 
 /** UX-48: "1 service of 20 has one", "3 services of 20 have one". */
 const servicesHave = (k: number, s: number, what: string) => (k === 1 ? '1 service of ' + s + ' has ' : k + ' services of ' + s + ' have ') + what;
 import { previous } from '../../core/sakuna-analytics-api';
-import { peso } from '../../core/services-api';
 import { TrendColumns } from '../live/sakuna-charts';
 import { Heatmap, Histogram, Legend, LegendItem, RingGauge, dayShort } from './charts';
 import { readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';

@@ -1,4 +1,4 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import { readinessStateLabel, readinessActionLabel, readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -8,6 +8,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreReadinessApi, isReadinessPhysicalExecution, RPhysicalExecution, RView, RMaterial, RCentre, RHistory, RReceipt, ROutcome } from '../../core/centre-readiness-api';
+import { manilaDateTime } from '../../core/dates';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
 type Fact = 'unknown' | 'yes' | 'no';

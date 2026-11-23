@@ -11,8 +11,6 @@ import { Icon, toneOf } from '../core/ui';
  */
 export const RETIRED = /(^|\/)img\/(hero|banner1|banner2|banner3|park|pagdangan|parish|coast|mayor|vice_mayor)\.jpg$/;
 const PORTRAIT = /(^|\/)img\/(mayor|vice_mayor)\.jpg$/;
-/** A picture the portal may show: anything except the retired originals. */
-export const photoAllowed = (src: string | null | undefined) => !!src && !RETIRED.test(src);
 
 /** "Hon. Oscar P. Alba, Jr." -> "OA": titles, middle initials and suffixes are skipped. */
 export function initialsOf(name: string): string {

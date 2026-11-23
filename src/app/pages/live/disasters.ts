@@ -3,23 +3,21 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import {
-  Disaster, DisasterItem, DisasterState, DisastersApi, HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, LEVEL_TONE, Level, PinnedDisasters,
-  STATE_LABEL, STATE_TONE, SitrepSchedule, TIER_LABEL, canGenerateSitrep, canMakeSitrep, canManageDisasters, canReadDisasters, canSetSitrepSchedule, manilaShort, opensReports, untilText,
-} from '../../core/disasters-api';
+import {Disaster, DisasterItem, DisasterState, DisastersApi, HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, LEVEL_TONE, Level, PinnedDisasters, STATE_LABEL, STATE_TONE, SitrepSchedule, TIER_LABEL, canGenerateSitrep, canMakeSitrep, canManageDisasters, canReadDisasters, canSetSitrepSchedule, opensReports, untilText} from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
+import { manilaShort } from '../../core/dates';
 
 export const BASE = '/sakuna/disasters';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "2026-09-24" → "24 Sep 2026". */
 export const day = (iso: string | null) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`; };
 /** Who sees a disaster's imported evacuee lists (the server also wants View there, for the whole municipality). */
-export const EVACUEE_LIST_SUBS = ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'];
+const EVACUEE_LIST_SUBS = ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'];
 /** A disaster's tabs: its Overview and Centre teams, then today's pages the person can open (Sakuna steps 2 and 4). Incidents opens the reports linked to it (step 6). */
 export function disasterViews(id: string, opens: (slug: string) => boolean, incidents: number | null = null): BoardTab[] {
   const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }];

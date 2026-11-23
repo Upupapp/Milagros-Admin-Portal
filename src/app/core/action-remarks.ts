@@ -41,7 +41,7 @@ export interface DecisionCopy {
 }
 
 /** At most this many characters in remarks, reason and guidance (the server's own limit). */
-export const REMARK_MAX = 1000;
+const REMARK_MAX = 1000;
 
 export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
   approve: {

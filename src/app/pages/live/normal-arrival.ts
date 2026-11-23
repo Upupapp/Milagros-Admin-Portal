@@ -1,4 +1,4 @@
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -8,6 +8,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
 import { NormalArrivalApi } from '../../core/normal-arrival-api';
 import { NormalArrivalModel } from '../../core/normal-arrival-model';
+import { manilaDateTime } from '../../core/dates';
 
 @Component({selector:'app-normal-arrival',imports:[FormsModule,RouterLink],templateUrl:'./normal-arrival.html',styleUrl:'./normal-arrival.css'})
 export class NormalArrivalPage {

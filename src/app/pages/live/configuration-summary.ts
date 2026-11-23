@@ -1,6 +1,7 @@
 import {Component,input} from '@angular/core';
 import {OView,OEvidence,configurationReason} from '../../core/centre-configuration-api';
-import { plainKey, manilaDateTime } from '../../core/plain-words';
+import { plainKey } from '../../core/plain-words';
+import { manilaDateTime } from '../../core/dates';
 @Component({selector:'app-live-configuration-summary',template:`
 @if(full()){
 <h3>Original snapshot and current source</h3><dl><div><dt>Proposal / current profile</dt><dd>{{w(value().proposal_status)}} · {{value().profile_matches?'Profile matches':'Source mismatch'}}</dd></div><div><dt>Original centre profile</dt><dd>{{value().profile_snapshot.name}} · {{value().profile_snapshot.address}} · reported capacity {{value().profile_snapshot.reported_capacity??'Unknown'}}</dd></div><div><dt>Current centre profile</dt><dd>{{value().current_profile.name}} · {{value().current_profile.address}} · reported capacity {{value().current_profile.reported_capacity??'Unknown'}}</dd></div></dl>

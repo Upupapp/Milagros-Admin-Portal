@@ -11,7 +11,7 @@ export type CoverageEditorIntent={kind:'add_entry';fields:Omit<AddCoverageEntryR
 type FactForm={source:string;externalKey:string;link:''|'new'|'existing';assistanceKey:string;quantity:string;stage:''|'issued'|'received';occurredAt:string;effectiveAt:string;reference:string};
 const blankFact=():FactForm=>({source:'',externalKey:'',link:'',assistanceKey:'',quantity:'',stage:'',occurredAt:'',effectiveAt:'',reference:''});
 /** Explicit local date/time, rejecting calendar rollover and nonexistent local times. */
-export function coverageLocalTime(value:string):string|null {const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);if(!m)return null;const d=new Date(value),p=m.slice(1).map(x=>Number(x??0));return Number.isFinite(d.valueOf())&&d.getFullYear()===p[0]&&d.getMonth()+1===p[1]&&d.getDate()===p[2]&&d.getHours()===p[3]&&d.getMinutes()===p[4]&&d.getSeconds()===p[5]?d.toISOString():null;}
+function coverageLocalTime(value:string):string|null {const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);if(!m)return null;const d=new Date(value),p=m.slice(1).map(x=>Number(x??0));return Number.isFinite(d.valueOf())&&d.getFullYear()===p[0]&&d.getMonth()+1===p[1]&&d.getDate()===p[2]&&d.getHours()===p[3]&&d.getMinutes()===p[4]&&d.getSeconds()===p[5]?d.toISOString():null;}
 @Component({selector:'app-relief-coverage-editor',imports:[DatePipe,FormsModule],templateUrl:'./relief-coverage-editor.html',styleUrl:'./relief-rule-editor.css'})
 export class ReliefCoverageEditor {
  readonly context=input.required<CoverageContextR3>();readonly sources=input<T.CoverageSource[]>([]);readonly entries=input<T.CoverageEntry[]>([]);readonly sourcesComplete=input(false);readonly entriesComplete=input(false);

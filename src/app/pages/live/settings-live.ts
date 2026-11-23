@@ -6,12 +6,12 @@ import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 
-export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export interface HoursDay { day: string; open: string | null; close: string | null; closed?: boolean; label?: string }
 export type Schedule = 'standard' | 'five_day';
 /** `GET /staff/directory/hours`; v1.1.5 adds each week's `versions` (sent back as `expected_version`). */
 export type Hours = Record<Schedule, HoursDay[]> & { versions?: Partial<Record<Schedule, number>> };
-export const SCHEDULES: { key: Schedule; name: string; hint: string }[] = [
+const SCHEDULES: { key: Schedule; name: string; hint: string }[] = [
   { key: 'standard', name: '4-day work week', hint: 'The schedule offices use now (Monday to Thursday).' },
   { key: 'five_day', name: '5-day work week', hint: 'Used when the LGU goes back to five days.' },
 ];
@@ -178,7 +178,7 @@ interface Week { schedule: string; days: HoursDay[]; version: number }
 
 export interface Branding { app_name: string; brand_line: string; primary_color: string; seal_file_id: string | null; seal_approved: boolean }
 /** The official Milagros seal shipped with the portal (downscaled only); used while no seal file is set. */
-export const DEFAULT_SEAL = 'img/seal.png';
+const DEFAULT_SEAL = 'img/seal.png';
 
 /**
  * System settings › Branding (API mode): `GET`/`PUT /staff/settings/branding`. The seal is locked to the LGU's
