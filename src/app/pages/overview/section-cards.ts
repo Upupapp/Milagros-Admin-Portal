@@ -73,22 +73,20 @@ export interface SectionCard {
     .sc { display: flex; flex-direction: column; gap: var(--s-2); }
     .sc h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
     .cards { display: flex; flex-wrap: wrap; gap: var(--s-3); }
-    /* Owner, 19 Nov 2026: the section cards stand out as the page header does: solid brand green, white words, the mini
-       chart on a light panel so its colours read as before. */
-    .card-s { position: relative; overflow: hidden; flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); border-radius: var(--r-lg); border: 0; background: var(--banner); color: var(--white); text-decoration: none; box-shadow: var(--shadow-brand); transition: transform .18s ease, box-shadow .18s ease; }
-    .card-s::after { content: ''; position: absolute; right: calc(var(--s-8) * -1); top: calc(var(--s-8) * -1); width: calc(var(--s-8) * 3); height: calc(var(--s-8) * 3); border-radius: 50%; background: var(--on-brand-chip); pointer-events: none; }
-    .card-s > * { position: relative; }
-    @media (hover: hover) { .card-s:hover { transform: translateY(-2px); box-shadow: var(--shadow-feature); } }
+    /* Owner, 23 Nov 2026: the section cards are white like the key-figure cards (styles.css): a brand line along the
+       top edge, the lifted shadow, the icon on a solid brand tile, dark words and a brand-green "Open …" link. */
+    .card-s { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--brand), var(--shadow); transition: transform .18s ease, border-color .18s ease; }
+    @media (hover: hover) { .card-s:hover { transform: translateY(-2px); border-color: var(--brand-200); } }
     .hd { display: flex; align-items: center; gap: var(--s-2); }
-    .ico { flex: none; width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--on-brand-chip); color: var(--white); display: flex; align-items: center; justify-content: center; }
-    .t { flex: 1; font-size: var(--fs-md); font-weight: 600; min-width: 0; color: var(--white); }
-    .go { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--white); color: var(--brand-700); display: flex; align-items: center; justify-content: center; }
+    .ico { flex: none; width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--brand); color: var(--white); display: flex; align-items: center; justify-content: center; }
+    .t { flex: 1; font-size: var(--fs-md); font-weight: 600; min-width: 0; color: var(--ink); }
+    .go { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-50); color: var(--brand-700); display: flex; align-items: center; justify-content: center; }
     .body { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--s-2) + var(--s-0)); }
     .fig { display: flex; flex-direction: column; min-width: 0; }
-    .v { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--white); }
-    .say { font-size: var(--fs-sm); color: var(--white); } .sub { font-size: var(--fs-xs); color: var(--brand-100); line-height: 1.4; }
-    .mini { flex: none; display: flex; align-items: flex-end; padding: var(--s-2); border-radius: var(--r-md); background: var(--white); box-shadow: var(--shadow-sm); }
-    .open { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--on-brand-line); font-size: var(--fs-sm); font-weight: 500; color: var(--gold-300); }
+    .v { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+    .say { font-size: var(--fs-sm); color: var(--text); } .sub { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
+    .mini { flex: none; display: flex; align-items: flex-end; }
+    .open { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); }
     @media (prefers-reduced-motion: reduce) { .card-s { transition: none; } }
   `,
 })
