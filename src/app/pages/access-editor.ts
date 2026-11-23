@@ -6,6 +6,7 @@ import { AccessService, Person, can, itemsOf, toggleAction } from '../core/acces
 import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, TABS, TAB_ITEMS, Tab, tabByKey } from '../core/nav';
 import { PageFrame } from './page-frame';
+import { sidebarPlace } from '../core/resident-groups';
 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
 
@@ -81,7 +82,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
             <legend>Sub functions they can open</legend>
             <div class="wrap" style="gap: var(--s-1) var(--s-4)">
               @for (s of current().subs; track s.slug) {
-                <label class="check"><input type="checkbox" [checked]="grant()!.subs.includes(s.slug)" (change)="toggleSub(s.slug)" /><span>{{ s.label }}</span></label>
+                <label class="check"><input type="checkbox" [checked]="grant()!.subs.includes(s.slug)" (change)="toggleSub(s.slug)" /><span>{{ s.label }}@if (place(s.slug); as pl) { <small class="muted">· in the sidebar: {{ pl }}</small> }</span></label>
               }
             </div>
           </fieldset>
@@ -182,6 +183,8 @@ export class AccessEditor {
   protected readonly current = computed<Tab>(() => tabByKey(this.selected()) ?? TABS[0]);
   protected readonly grant = computed(() => this.person().tabs[this.current().key]);
   protected readonly hasItems = computed(() => !!TAB_ITEMS[this.current().key]);
+  /** Where a sub function sits in the sidebar when that differs from its name (Residents, owner 23 Nov 2026). */
+  protected place(slug: string) { return sidebarPlace(this.current().key, slug); }
   protected readonly groups = computed(() => TAB_ITEMS[this.current().key] ?? [{ group: '', items: this.current().subs.map((s) => s.label) }]);
 
   protected readonly clusters = computed(() => {

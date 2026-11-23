@@ -29,6 +29,8 @@ export interface GroupTab {
 export interface Group {
   key: string;
   label: string;
+  /** The portal tab whose subs the group's tabs name (default `sakuna`; the Residents groups say `residents`). */
+  tab?: string;
   tabs: GroupTab[];
   /** Synthetic test stages, shown as one small line, not as tabs (R5). */
   tools?: GroupTab[];
@@ -92,14 +94,14 @@ export const SAKUNA_GROUPS: Group[] = [
 /** Every sub that has a place in a group (as a tab or a test-stage tool). */
 export const GROUPED_SUBS = new Set(SAKUNA_GROUPS.flatMap((g) => [...g.tabs, ...(g.tools ?? [])].flatMap((t) => t.subs)));
 
-const allowed = (p: Person, mode: Mode) => (t: GroupTab) => (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, 'sakuna', s));
+const allowed = (p: Person, mode: Mode, tab = 'sakuna') => (t: GroupTab) => (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, tab, s));
 
 /** The tabs of a group this person can open, in order. */
 export function visibleTabs(g: Group, p: Person, mode: Mode): GroupTab[] {
-  return g.tabs.filter(allowed(p, mode));
+  return g.tabs.filter(allowed(p, mode, g.tab));
 }
 export function visibleTools(g: Group, p: Person, mode: Mode): GroupTab[] {
-  return (g.tools ?? []).filter(allowed(p, mode));
+  return (g.tools ?? []).filter(allowed(p, mode, g.tab));
 }
 
 export interface SidebarEntry {

@@ -1,6 +1,14 @@
 # Residents and Digital ID: inner pages and flows
 
 Tabs 2 and 3. Each list row opens a page of its own; nothing is edited in a side form any more.
+
+**Sidebar (owner, 23 Nov 2026).** Residents has four entries: Resident registry; Verification, with the tabs To review
+(Verification queue), Rejected & appeals and Duplicates (Duplicate accounts); Households, with All households and
+Vulnerability (Household vulnerability); and Barangay updates. Every page keeps its address, so old links open on their
+tab; a tab shows only for a sub function the person can open, and with one tab there is no tab row
+(`core/resident-groups.ts`, `layout/residents-nav.spec.ts`). The seven sub functions in `core/nav.ts` are unchanged:
+they are what roles and grants name. The household list has no "Vulnerable" filter: the server's household rows carry no
+vulnerability, so it would have to be invented; Households › Vulnerability lists the families with one.
 Fields, option lists and wording follow the mobile app (`lib/models/resident_profile.dart`,
 `lib/models/government_id_type.dart`, `lib/screens/auth/register_screen.dart`).
 

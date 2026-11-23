@@ -32,6 +32,11 @@ Rules:
 - **Closing a problem report (FE-26, FE-29)**: whoever holds Close on Support › Problem reports closes a new or a replied
   report, with a closing note (5 to 500 characters) the resident reads on the report. With no reply yet the note is the
   only answer they get, so the dialog says so and the server refuses a close without one (`VALIDATION_FAILED` on `note`).
+- The sidebar may group sub functions for display, never for access (Sakuna v2; Residents, owner 23 Nov 2026:
+  Resident registry, Verification = Verification queue, Rejected & appeals and Duplicate accounts, Households = Households
+  and Household vulnerability, Barangay updates; `core/resident-groups.ts`). A group's tab shows only for a sub the
+  person can open, its entry only when one tab shows, and grants still name each sub function (Access control ›
+  Permissions adds "in the sidebar: Verification › Duplicates").
 - A person only sees their tabs and sub functions in the sidebar; a typed address they were
   not given goes to "No access".
 - Table rows are limited to the person's barangays and, for Dokyu, Tulong and Digital ID, to items they can View.

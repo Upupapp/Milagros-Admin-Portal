@@ -99,7 +99,7 @@ Buttons, pills and avatars are fully round, as in the mobile app.
    in `core/sakuna-faq.ts`). Add a new one there, not as a note on the page.
 6. **Name once.** A page shows its name once, in its H1. A list card under it does not repeat it visibly (keep the H2 as
    `sr-only` for screen readers). No page has a row of sub-function pills (FE-17: the sidebar lists them). Rows that are
-   not the sidebar's entries stay: Sakuna's group tabs (pages the sidebar shows as one group entry), a board's view chips,
+   not the sidebar's entries stay: Sakuna's and Residents' group tabs (pages the sidebar shows as one group entry), a board's view chips,
    a record's own tabs and filters.
 
 ## Shared pieces

@@ -7,6 +7,7 @@ import {ApiError,describeError} from '../../core/api-client';
 import {AdminPermissionsApi,PermissionCatalog,PermissionCatalogTab,PermissionUser,PermissionUserDetail,SavePermissionGrants} from '../../core/admin-permissions-api';
 import {GrantDraft,permissionDiff,catalogueUnknowns,changePermissionAction,changePermissionSub,changePermissionTab} from '../../core/permission-draft';
 import {plainKey,manilaDateTime} from '../../core/plain-words';
+import {sidebarPlace} from '../../core/resident-groups';
 
 type Pending={schema:1;actor:string;target_id:string;person_id:string;body:SavePermissionGrants};
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -54,6 +55,8 @@ export class LivePermissionsPage{readonly w=plainKey;readonly when=manilaDateTim
  toggleSub(tab:PermissionCatalogTab,slug:string){if(this.canToggle(this.draft().tabs[tab.key]?.subs.includes(slug)??false))this.edit(d=>changePermissionSub(d,tab,slug));}
  toggleAction(tab:PermissionCatalogTab,item:string,action:string){if(this.canToggle(this.hasAction(tab.key,item,action)))this.edit(d=>changePermissionAction(d,tab,item,action));}
  hasAction(tab:string,item:string,action:string){return this.draft().tabs[tab]?.items[item]?.includes(action)??false;}
+ /** Where a sub function sits in the sidebar when that differs from its name (Residents, owner 23 Nov 2026); grants still name the sub function. */
+ place(tab:string,slug:string){return sidebarPlace(tab,slug);}
  groups(tab:PermissionCatalogTab){return tab.item_groups.length?tab.item_groups:[{group:'Functions',items:tab.subs.map(s=>s.label)}];}
  scopeLGU(whole:boolean){if(this.canToggle(this.draft().scope==='lgu'))this.edit(d=>({...structuredClone(d),scope:whole?'lgu':[]}));}
  scopeHas(id:string,name:string){const scope=this.draft().scope;return scope!=='lgu'&&(scope.includes(id)||scope.includes(name));}

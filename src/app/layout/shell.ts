@@ -10,6 +10,7 @@ import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { PinnedDisasters } from '../core/disasters-api';
 import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { PageData } from '../core/page-data';
+import { residentEntries, residentGroupOfUrl } from '../core/resident-groups';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
@@ -118,7 +119,7 @@ import { describeError } from '../core/api-client';
         }
         @if (viewError()) { <p class="viewing" role="alert">{{ viewError() }}</p> }
         <main id="main" tabindex="-1">
-          <!-- Sakuna v2: one row of tabs for the open Sakuna group (display only; each tab keeps its own route and permission). -->
+          <!-- Sakuna v2 (and Residents, 23 Nov 2026): one row of tabs for the open group (display only; each tab keeps its own route and permission). -->
           @if (groupRow(); as row) {
             <!-- FE-01: a board page draws the group's tabs itself, as chips under its banner. -->
             @if (!boardPage()) {
@@ -257,6 +258,8 @@ export class Shell {
         const withPins = sakuna.flatMap((e) => (e.key === 'disasters' ? [e, ...pins] : [e]));
         const own: { key: string; label: string; path: string; pin?: string }[] = t.key === 'sakuna'
           ? (withPins.length ? [...withPins, SAKUNA_FAQ_ENTRY] : [])
+          // Owner, 23 Nov 2026: Residents shows four entries (core/resident-groups.ts), not its seven sub functions.
+          : t.key === 'residents' ? residentEntries(me, this.mode, t.subs)
           : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
         // Q-55 (display only): API builds list "Overview" first in the five sections, and the header opens it.
         const links = this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)
@@ -267,8 +270,9 @@ export class Shell {
   });
 
   private readonly mode: Mode = this.access.mode === 'local' ? 'local' : 'api';
-  /** The sidebar entry to highlight: a Sakuna group (any of its member pages), or the sub function elsewhere. */
+  /** The sidebar entry to highlight: a Sakuna or Residents group (any of its member pages), or the sub function elsewhere. */
   protected readonly activeEntry = computed(() => {
+    if (this.activeTab() === 'residents') return residentGroupOfUrl(this.url())?.key ?? this.activeSub();
     if (this.activeTab() !== 'sakuna') return this.activeSub();
     const pinned = /^\/sakuna\/disasters\/([^/?#]+)/.exec(this.url())?.[1];
     if (pinned && this.pinnedDisasters.items().some((d) => d.id === pinned)) return 'disaster:' + pinned;
@@ -281,10 +285,11 @@ export class Shell {
     while (r.firstChild) r = r.firstChild;
     return !!r.data['board'];
   });
-  /** The tab row of the open Sakuna group: shown when the person has more than one tab there, or a test-stage tool. */
+  /** The tab row of the open Sakuna or Residents group: shown when the person has more than one tab there, or a test-stage tool. */
   protected readonly groupRow = computed(() => {
-    if (this.activeTab() !== 'sakuna') return null;
-    const g = groupOfUrl(this.url());
+    const tab = this.activeTab();
+    if (tab !== 'sakuna' && tab !== 'residents') return null;
+    const g = tab === 'sakuna' ? groupOfUrl(this.url()) : residentGroupOfUrl(this.url());
     if (!g) return null;
     const me = this.access.current();
     const tabs = visibleTabs(g, me, this.mode), tools = visibleTools(g, me, this.mode);

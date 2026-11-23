@@ -11,6 +11,7 @@ import { pageFor } from './pages';
 import { Entry, Hit, ResultType, didYouMean, index, search } from './search';
 import { canOpenSakunaFaq } from './sakuna-groups';
 import { FAQ_ITEMS } from './sakuna-faq';
+import { sidebarPlace } from './resident-groups';
 
 const RECENT_KEY = 'searches.v2';
 export const TYPE_LABEL: Record<ResultType, string> = { page: 'Pages', action: 'Things to do', record: 'Records', service: 'Services and programs', person: 'People', barangay: 'Barangays' };
@@ -45,9 +46,12 @@ export class SearchService {
       for (const s of t.subs) {
         if (!canOpenSub(me, t.key, s.slug) || (api && apiHiddenPage(t.key, s.slug))) continue;
         const p = pageFor(t.key, s.slug);
-        const where = t.cluster + ' › ' + t.label;
+        // Residents (owner, 23 Nov 2026): a page grouped in the sidebar says where ("People › Residents › Verification"),
+        // and its sidebar name ("Duplicates") finds it too.
+        const place = sidebarPlace(t.key, s.slug);
+        const where = t.cluster + ' › ' + t.label + (place ? ' › ' + place.split(' › ')[0] : '');
         const link = ['/', t.key, s.slug];
-        out.push({ type: 'page', title: s.label, subtitle: where, text: [t.label, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '), icon: t.icon, link });
+        out.push({ type: 'page', title: s.label, subtitle: where, text: [t.label, place, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '), icon: t.icon, link });
         if (api) continue;
 
         const writes = me.superAdmin || Object.values(me.tabs[t.key]?.items ?? {}).some((a) => a.some((x) => x !== 'View'));
