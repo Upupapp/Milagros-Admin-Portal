@@ -180,7 +180,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .tb { gap: var(--s-2); }
      .tb .search { flex: 0 1 300px; }
      .tb .search input { min-height: var(--ctl-sm); padding-left: var(--s-7); font-size: var(--fs-xs); }
-     .seg { display: inline-flex; align-items: center; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--white); }
+     .seg { display: inline-flex; align-items: center; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
      .seg button { min-height: calc(var(--ctl-sm) - var(--s-1) - 2px); padding: 0 calc(var(--s-2) + var(--s-0)); border: 0; border-radius: calc(var(--r-sm) - var(--s-0)); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
      .seg button.on { background: var(--brand); color: var(--white); }
      .seg .n { margin-left: var(--s-0); font-variant-numeric: tabular-nums; opacity: .8; }
@@ -208,7 +208,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .panel { position: sticky; top: var(--s-3); display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--brand-200); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow); overflow: hidden; }
      .ph { display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); background: var(--brand-wash); border-bottom: 1px solid var(--line); }
      .id { display: flex; align-items: center; gap: calc(var(--s-2) + var(--s-0)); } .idt { display: flex; flex-direction: column; min-width: 0; }
-     .idt h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+     .idt h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
      .acts { display: flex; gap: calc(var(--s-1) + var(--s-0)); } .acts .btn { flex: 1; justify-content: center; min-height: var(--ctl-sm); font-size: var(--fs-xs); }
      .go { align-self: flex-start; min-height: var(--ctl-sm); padding: 0; border: 0; background: transparent; color: var(--brand-700); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
      .go:hover { color: var(--brand-800); text-decoration: underline; } .go:disabled { color: var(--muted); cursor: progress; }
@@ -219,7 +219,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: right; color: var(--ink); }
      .rq { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin-top: var(--s-1); padding-top: calc(var(--s-2) + var(--s-0)); border-top: 1px solid var(--line); }
      .rq h3 { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink); } .rq p { margin: 0; } .rq b { font-weight: 500; color: var(--ink); }
-     @media (max-width: 999px) { .split { grid-template-columns: minmax(0, 1fr); } .panel { position: static; order: -1; } .exports { margin-left: 0; } }
+     @media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } .panel { position: static; order: -1; } .exports { margin-left: 0; } }
      @media (prefers-reduced-motion: reduce) { .pc { transition: none; } }`,
   ],
 })

@@ -28,7 +28,7 @@ export const SPLIT_STYLES = `
   .pick small, .pick .meta { color: var(--muted); font-size: var(--fs-xs); }
   .pick .ref { font-variant-numeric: tabular-nums; }
   .panel { position: sticky; top: var(--s-3); max-height: calc(100vh - var(--s-6)); overflow-y: auto; border: 1px solid var(--brand-200); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow); }
-  .panel-head { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); background: var(--brand-50); }
+  .panel-head { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); background: var(--brand-wash); }
   .panel-head .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .panel-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
   .panel-head .meta { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); }

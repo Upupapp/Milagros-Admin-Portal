@@ -103,7 +103,7 @@ const BANDS = [
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .bar .search { flex: 0 1 300px; }
     .bar .search input { min-height: var(--ctl-sm); border-radius: var(--r-sm); }
-    .seg { display: inline-flex; align-items: center; gap: var(--s-0); min-height: var(--ctl-sm); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--white); }
+    .seg { display: inline-flex; align-items: center; gap: var(--s-0); min-height: var(--ctl-sm); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
     .seg button { min-height: calc(var(--ctl-sm) - 2 * var(--s-0) - 2px); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
     .seg button:hover { color: var(--brand-700); }
     .seg button.on { background: var(--brand); color: var(--white); }
