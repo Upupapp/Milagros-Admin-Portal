@@ -176,7 +176,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     @if (foldedKpis()) { <p class="muted">{{ foldedKpis() }}</p> }
 
     <!-- GF-03: "Open a section" as the boards' section cards, each with its figure and mini chart, only for pages the person can open. -->
-    @if (sections().length) { <app-section-cards [cards]="sections()" /> }
+    @if (sections().length) { <app-section-cards [cards]="sections()" [look]="sectionLook()" /> }
     <div class="blocks"><ng-content /></div>
   `,
   styles: `
@@ -323,6 +323,8 @@ export class OverviewFrame {
   readonly serverExport = input<boolean | null | undefined>(undefined);
   /** GF-03: the page's section cards (each page builds its own from its figures). */
   readonly sections = input<SectionCard[]>([]);
+  /** `kpi`: the section cards in the key-figure look, chart along the bottom (Residents board, owner 24 Nov 2026). */
+  readonly sectionLook = input<'mini' | 'kpi'>('mini');
   protected readonly presets = PRESETS;
   protected readonly tab = computed(() => tabByKey(this.section())!);
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);

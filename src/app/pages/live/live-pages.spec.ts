@@ -65,14 +65,14 @@ describe('residents from the server (API mode, A2)', () => {
     status.value = 'Verified';
     status.dispatchEvent(new Event('change'));
     await settle(() => query('/staff/registry/people').get('status') === 'Verified' && !text().includes('Nicanor'));
-    expect(body.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(body.querySelectorAll('app-live-resident-registry .pc')).toHaveLength(1);
     status.value = '';
     status.dispatchEvent(new Event('change'));
     const input = body.querySelector<HTMLInputElement>('app-live-resident-registry input[type=search]')!;
     input.value = 'nican';
     input.dispatchEvent(new Event('input'));
     await settle(() => query('/staff/registry/people').get('q') === 'nican');
-    await settle(() => body.querySelectorAll('tbody tr').length === 1);
+    await settle(() => body.querySelectorAll('app-live-resident-registry .pc').length === 1);
     access.scopeFilter.set('Matanglad');
     await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
     await settle(() => text().includes('No one matches these filters.'));
@@ -286,7 +286,7 @@ describe('residents from the server (API mode, A2)', () => {
   it('tags the second sign-up of an open pair as a possible duplicate in the registry', async () => {
     const { settle, body } = await open('sa', '/residents/resident-registry');
     await settle(() => body.querySelectorAll('.dup').length > 0);
-    const rows = Array.from(body.querySelectorAll('.dup')).map((d) => d.closest('tr')!.textContent!);
+    const rows = Array.from(body.querySelectorAll('.dup')).map((d) => d.closest('.pc')!.textContent!);
     expect(rows.some((t) => t.includes('MM-RES-2024-9002-DUP'))).toBe(true); // from the row's has_open_duplicate (v1.1.2)
     expect(api.calls.some((c) => c.path === '/staff/duplicates')).toBe(false); // no separate read any more
   });

@@ -213,25 +213,27 @@ async function render(page: typeof ResidentsOverview | typeof PaymentsOverview, 
       words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!),
     block: (h: string) =>
       words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!),
+    /** A section card under "Open a section", by its title. */
+    card: (title: string) =>
+      words(Array.from(el.querySelectorAll('app-section-cards a')).find((a) => a.querySelector('.t')?.textContent === title)!),
   };
 }
 
 describe('DB-31 Residents overview', () => {
   it('says "Registered residents" with counts only: no population, census or per-100 figure (Q-52)', async () => {
-    const { tile, text, block } = await render(ResidentsOverview, RESIDENTS);
+    const { card, text, block } = await render(ResidentsOverview, RESIDENTS);
     expect(text).not.toMatch(/Q-d/);
     // UX-16: barangays with residents only; the zeros fold into one line.
     expect(block('Registered residents by barangay')).not.toMatch(/0/);
-    expect(tile('Registered residents')).toBe('Registered residents 10,359 Resident accounts in your access');
+    expect(card('Resident registry')).toBe(
+      'Resident registry 10,359 registered +120 in this range Resident accounts in your access Open the registry',
+    );
     expect(text).not.toMatch(/census|population|per 100|PSA|57,538/i);
     expect(block('Registered residents by barangay')).toContain('Tawad 412 Bacolod 300');
   });
 
-  it('carries "Recorded since" for Digital IDs claimed, counting the older ones as not recorded (Q-53)', async () => {
-    const { tile, block } = await render(ResidentsOverview, RESIDENTS);
-    expect(tile('Digital IDs claimed')).toBe(
-      'Digital IDs claimed 678 Opened by the resident at least once · Recorded since 11 Nov 2026 · 133 not recorded',
-    );
+  it('carries "Recorded since" for Digital IDs claimed in the funnel (Q-53)', async () => {
+    const { block } = await render(ResidentsOverview, RESIDENTS);
     // The range starts before recording did, so the claimed step has no share.
     expect(block('From sign-up to Digital ID')).toContain(
       'ID issued 85 98% of the step before Claimed 40 Recorded since 11 Nov 2026 Claimed: recorded since 11 Nov 2026, so no share is shown.',
@@ -261,28 +263,72 @@ describe('DB-31 Residents overview', () => {
   });
 
   it('follows the board’s block order and shows the server’s sentences', async () => {
-    const { el, tile, block } = await render(ResidentsOverview, RESIDENTS);
+    const { el, block } = await render(ResidentsOverview, RESIDENTS);
     // Kim's Residents board order: the registrations line and the funnel lead; the queue sits beside the barangay counts.
     expect(el.querySelector('app-overview-block h2')?.textContent).toBe('Registered residents over time');
     // GF-10 (R-4): the age tiles and the stacked bar; 3 to 6 days and 7 or more are added into "3 days or more", never split.
     expect(block('Waiting for verification')).toContain('80 Under 1 day 150 1 to 2 days 26 3 days or more');
     expect(block('Waiting for verification')).toContain('Part Count Under 1 day 80 1 to 2 days 150 3 days or more 26');
-    expect(tile('Verified')).toBe('Verified 300 ↑ 7% Up 7% on the previous 30 days In range');
-    expect(tile('Median time to verify')).toBe('Median time to verify 1.4 days Submitted to verified · n=300');
     expect(words(el.querySelector('.banner p')!)).toBe(
       '10,359 residents are registered. 256 residents are waiting for verification now; the oldest has waited 2 days. 300 residents were verified in this range.',
     );
   });
 
   it('a person without the verification queue sees that block denied, never 0', async () => {
-    const { block, el, text } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
+    const { block, card } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
     expect(block('Waiting for verification')).toContain('Residents waiting for verification are not in your access.');
-    // UX-20: three tiles out of access fold into one line under the readable ones; none reads 0.
-    expect(Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent!.trim())).toEqual([
-      'Registered residents',
-      'Digital IDs claimed',
+    // The Verification card says so in the figure's place; no bars, no 0.
+    expect(card('Verification')).toBe('Verification Not in your access Open the queue');
+  });
+
+  it('Residents board (owner, 24 Nov 2026): no key-figure row; "Open a section" leads with three cards in the key-figure look', async () => {
+    const { el, card } = await render(ResidentsOverview, RESIDENTS);
+    expect(el.querySelector('section.kpis')).toBeNull();
+    expect(el.querySelector('app-kpi-card')).toBeNull();
+    // "Open a section" comes straight after the filter bar, before the blocks.
+    const order = Array.from(el.querySelectorAll('.fbar, app-section-cards, .blocks')).map((e) => e.className || e.tagName.toLowerCase());
+    expect(order).toEqual(['fbar', 'app-section-cards', 'blocks']);
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('app-section-cards a'));
+    expect(links.map((a) => a.querySelector('.t')!.textContent)).toEqual(['Resident registry', 'Verification', 'Households']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/residents/resident-registry',
+      '/residents/verification-queue',
+      '/residents/households',
     ]);
-    expect(text).toContain('4 more figures are not in your access.');
+    // Registry: the line of the running total, from the weekly registrations.
+    expect(links[0].querySelector('app-kpi-chart')).not.toBeNull();
+    // Verification: the waiting block's own bands as three bars; 3 to 6 days and 7 or more are added, never split.
+    expect(card('Verification')).toBe(
+      'Verification 256 waiting oldest 2 days How long they have waited Under 1 day · 80 1–2 days · 150 3+ days · 26 Open the queue',
+    );
+    expect(links[1].querySelectorAll('.kbar').length).toBe(3);
+    // Households: the share with another member on the app (1,982 of 2,915).
+    expect(card('Households')).toBe(
+      'Households 2,915 households 1,982 have another member on the app Another member on the app 68% Open households',
+    );
+    expect(links[2].querySelector<HTMLElement>('.fill')!.style.width).toBe('68%');
+    // One week only: the faint dashed line, no line drawn.
+    expect(links[0].querySelector('app-kpi-chart svg.empty')).not.toBeNull();
+    TestBed.resetTestingModule();
+    const weeks = {
+      bucket: 'week',
+      points: [
+        { start: '2026-11-02', count: 20 },
+        { start: '2026-11-09', count: 31 },
+      ],
+    };
+    const two = await render(ResidentsOverview, { ...RESIDENTS, registrations: ok({ ...RESIDENTS.registrations.data, by_week: weeks }) });
+    const reg = two.el.querySelector('app-section-cards a')!;
+    expect(reg.querySelector('app-kpi-chart .line')).not.toBeNull();
+    expect(reg.querySelector('app-kpi-chart .dot')).not.toBeNull();
+  });
+
+  it('shows a section card only for a page the person can open', async () => {
+    const { el } = await render(ResidentsOverview, RESIDENTS, {
+      superAdmin: false,
+      tabs: { residents: { subs: ['overview', 'resident-registry'], items: { 'Resident registry': ['View'] } } },
+    });
+    expect(Array.from(el.querySelectorAll('app-section-cards a .t')).map((t) => t.textContent)).toEqual(['Resident registry']);
   });
 });
 
@@ -405,7 +451,7 @@ describe('DB-33 Payments overview', () => {
     expect(b).not.toMatch(/10,6dd/);
   });
   it('QA3-P02: contract-allowed nulls read "Not recorded" and fail nothing else', async () => {
-    const { tile, block } = await render(ResidentsOverview, {
+    const { card, block } = await render(ResidentsOverview, {
       ...RESIDENTS,
       digital_id: ok({ ...RESIDENTS.digital_id.data, claimed: null, recorded_since: null }),
       channels: ok({
@@ -414,8 +460,7 @@ describe('DB-33 Payments overview', () => {
         groups: RESIDENTS.channels.data.groups.map((g) => ({ ...g, recorded_since: null })),
       }),
     });
-    expect(tile('Digital IDs claimed')).toContain('Not recorded');
-    expect(tile('Registered residents')).toContain('10,359');
+    expect(card('Resident registry')).toContain('10,359');
     expect(block('How residents registered')).toContain('Household members added by staff Walk-in 12');
   });
   it('v0.7: a table too small to show safely shows the server sentence; a narrower Digital ID scope is said', async () => {

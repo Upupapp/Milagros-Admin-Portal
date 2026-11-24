@@ -2,27 +2,12 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { manilaDate } from '../../core/residents-api';
-import {
-  Kpi,
-  changeInWords,
-  daysIn,
-  medianDays,
-  rowRuns,
-  rowBlock,
-  seriesLine,
-  kpi,
-  figuresOf,
-  formatCount,
-  plural,
-  toWeeks,
-} from '../../core/overview';
+import { daysIn, rowRuns, rowBlock, seriesLine, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { QueueRow, ResidentsApi } from '../../core/residents-api';
 import { toneOf } from '../../core/ui';
 import { RouterLink } from '@angular/router';
-import { previous } from '../../core/sakuna-analytics-api';
 import { waitDays } from '../../core/service-analytics-api';
-import { seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
 import {
   Funnel,
   LabelBars,
@@ -44,7 +29,6 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame } from './overview-frame';
 
-const MIN_N = 5;
 const AGE_BANDS: Record<string, string> = {
   under_1_day: 'Under 1 day',
   '1_to_2_days': '1 to 2 days',
@@ -65,7 +49,7 @@ const SUPPRESSION =
   selector: 'app-residents-overview',
   imports: [OverviewFrame, OverviewBlock, RouterLink, LineChart, Legend, Funnel, SegmentBar, LabelBars, Pyramid, Lollipop],
   template: `
-    <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
+    <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
       @if (rows()[0].show) {
       <app-overview-block heading="Registered residents over time" span="two" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
         caption="Resident accounts in your access at the end of each {{ trend()?.bucket ?? 'week' }}" emptyText="No one registered in this range.">
@@ -229,7 +213,6 @@ export class ResidentsOverview {
   readonly reg = computed(() => sourceFrom(this.r, (d) => d.registrations));
   readonly ver = computed(() => sourceFrom(this.r, (d) => d.verification));
   readonly fun = computed(() => sourceFrom(this.r, (d) => d.funnel));
-  readonly ids = computed(() => sourceFrom(this.r, (d) => d.digital_id));
   readonly chan = computed(() => sourceFrom(this.r, (d) => d.channels));
   readonly demo = computed(() => sourceFrom(this.r, (d) => d.demographics));
   protected readonly v = computed(() => figuresOf(this.ver()));
@@ -247,108 +230,15 @@ export class ResidentsOverview {
   });
   readonly demoState = computed(() => stateFrom(this.r, this.demo()));
 
-  private readonly links = computed(() => {
-    const me = this.access.current(),
-      f = this.ctl.filters();
-    const q: Record<string, string> = { from: f.from, to: f.to, ...(f.barangay ? { barangay: f.barangay } : {}) };
-    return {
-      registry: canOpenSub(me, 'residents', 'resident-registry')
-        ? { path: '/residents/resident-registry', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> }
-        : null,
-      queue: canOpenSub(me, 'residents', 'verification-queue')
-        ? { path: '/residents/verification-queue', query: (f.barangay ? { barangay: f.barangay } : {}) as Record<string, string> }
-        : null,
-      verified: canOpenSub(me, 'residents', 'verification-queue')
-        ? { path: '/residents/verification-queue', query: { ...q, status: 'Approved' } }
-        : null,
-      ids: canOpenSub(me, 'digital-id', 'resident-ids') ? { path: '/digital-id/resident-ids' } : null,
-    };
-  });
-  protected readonly queueLink = computed(() =>
-    this.links().queue ? { label: 'Open the verification queue', ...this.links().queue! } : null,
-  );
-
-  readonly kpis = computed<Kpi[]>(() => {
-    const a = this.r.data(),
-      w = this.ctl.words(),
-      e = this.r.error() ? 'x' : '',
-      l = this.links(),
-      v = this.v();
-    const registered = kpi('registered', 'Registered residents', this.reg(), {
-      error: e,
-      value: (d) => d.registered,
-      sub: () => 'Resident accounts in your access',
-      link: l.registry,
-    });
-    const waiting = kpi('waiting', 'Waiting for verification', this.ver(), {
-      error: e,
-      value: (d) => d.waiting,
-      sub: (d) => (d.oldest_waiting_days === null ? undefined : 'Oldest waiting ' + waitDays(d.oldest_waiting_days)),
-      link: l.queue,
-    });
-    const verified = kpi('verified', 'Verified', this.ver(), {
-      error: e,
-      value: (d) => d.verified_in_range,
-      sub: () => 'In range',
-      change: v ? changeInWords(v.verified_in_range, previous(a, 'verification', 'verified_in_range'), { kind: 'count', words: w }) : null,
-      link: l.verified,
-    });
-    const toVerify = kpi('time', 'Median time to verify', this.ver(), { error: e, value: (d) => d.time_to_verify.n });
-    if (v && (toVerify.state === 'ok' || toVerify.state === 'partial')) {
-      const t = v.time_to_verify;
-      toVerify.sub = 'Submitted to verified · n=' + t.n;
-      if (t.n < MIN_N || t.median_days === null) toVerify.say = 'Too few cases to measure';
-      else toVerify.value = medianDays(t.median_days);
-      // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
-      toVerify.change =
-        toVerify.state === 'ok' && !toVerify.say
-          ? changeInWords(t.median_days, previous(a, 'verification', 'time_to_verify.median_days'), {
-              kind: 'median',
-              unit: 'days',
-              words: w,
-              n: [t.n, previous(a, 'verification', 'time_to_verify.n')],
-            })
-          : null;
-    }
-    const claimed = kpi('claimed', 'Digital IDs claimed', this.ids(), {
-      error: e,
-      value: (d) => d.claimed,
-      nullAs: { state: 'not_recorded', sub: 'Not recorded yet' },
-      sub: (d) =>
-        'Opened by the resident at least once' +
-        (d.recorded_since ? ' · Recorded since ' + manilaDate(d.recorded_since) : '') +
-        (d.not_recorded ? ' · ' + formatCount(d.not_recorded) + ' not recorded' : ''),
-    });
-    // GF-30: the board's cards in its order; R-k6 is resubmissions (sent back to the resident; reasons aren't recorded).
-    const resub = kpi('resub', 'Resubmissions', this.ver(), {
-      error: e,
-      value: (d) => d.by_status['Resubmitted'] ?? 0,
-      sub: () => 'Sent back to the resident, waiting again',
-      link: l.queue,
-    });
-    const s = seriesOf(a),
-      live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
-    if (live(registered)) {
-      const c = this.cumulative();
-      registered.spark = c.length > 1 ? c : null;
-      registered.sparkUnit = 'residents';
-      registered.sparkDates = (this.trend()?.points ?? []).map((p) => p.start);
-    }
-    if (live(waiting)) {
-      withSpark(waiting, s, 'waiting');
-      waiting.change ??= weekAgoChange(s, ['waiting'], v?.waiting);
-    }
-    if (live(verified)) withSpark(verified, s, 'verified');
-    if (live(claimed)) {
-      withSpark(claimed, s, 'claimed');
-      claimed.change ??= weekAgoChange(s, ['claimed'], figuresOf(this.ids())?.claimed);
-    }
-    if (live(toVerify) && !toVerify.say) withSpark(toVerify, s, 'median_to_verify');
-    if (live(resub)) {
-      withSpark(resub, s, 'resubmitted');
-      resub.change ??= weekAgoChange(s, ['resubmitted'], v?.by_status['Resubmitted'] ?? 0);
-    }
-    return [registered, waiting, verified, claimed, toVerify, resub];
+  protected readonly queueLink = computed(() => {
+    const b = this.ctl.filters().barangay;
+    return canOpenSub(this.access.current(), 'residents', 'verification-queue')
+      ? {
+          label: 'Open the verification queue',
+          path: '/residents/verification-queue',
+          query: (b ? { barangay: b } : {}) as Record<string, string>,
+        }
+      : null;
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
@@ -635,7 +525,8 @@ export class ResidentsOverview {
       others,
     };
   });
-  // GF-03 (R-s1 to R-s3): the board's section cards, each only for a page the person can open.
+  // GF-03 (R-s1 to R-s3), Residents board (owner, 24 Nov 2026): the section cards lead the page in the key-figure look,
+  // each with its chart along the bottom, and only for a page the person can open. The figures are the blocks' own.
   protected readonly sections = computed<SectionCard[]>(() => {
     const me = this.access.current(),
       out: SectionCard[] = [],
@@ -647,40 +538,65 @@ export class ResidentsOverview {
         key: 'registry',
         title: 'Resident registry',
         icon: 'users',
+        tone: 'var(--brand)',
         path: '/residents/resident-registry',
         value: reg ? formatCount(reg.registered) : '',
+        unit: 'registered',
+        delta: reg
+          ? { text: '+' + formatCount(reg.registered_in_range) + ' in this range', tone: reg.registered_in_range ? 'green' : 'slate' }
+          : null,
         say: !reg && this.growthState() === 'denied' ? 'Not in your access' : '',
-        sub: reg ? 'Registered · +' + formatCount(reg.registered_in_range) + ' in this range' : '',
-        mini: reg && this.cumulative().length > 1 ? { kind: 'spark', points: this.cumulative(), tone: 'var(--brand)' } : null,
+        sub: reg ? 'Resident accounts in your access' : '',
+        // One week or none: the card's faint dashed line, so the three charts still line up.
+        chart: reg ? { kind: 'line', points: this.cumulative() } : null,
+        open: 'Open the registry',
       });
     if (canOpenSub(me, 'residents', 'verification-queue'))
       out.push({
         key: 'queue',
-        title: 'Verification queue',
+        title: 'Verification',
         icon: 'check',
+        tone: 'var(--gold)',
         path: '/residents/verification-queue',
         value: v ? formatCount(v.waiting) : '',
+        unit: 'waiting',
+        delta: v && v.oldest_waiting_days !== null ? { text: 'oldest ' + waitDays(v.oldest_waiting_days), tone: 'gold' } : null,
         say: !v && this.verState() === 'denied' ? 'Not in your access' : '',
-        sub: v ? 'Waiting' + (v.oldest_waiting_days !== null ? ' · oldest ' + waitDays(v.oldest_waiting_days) : '') : '',
-        mini: v && v.waiting ? { kind: 'segments', parts: this.ageParts() } : null,
+        sub: v ? 'How long they have waited' : '',
+        chart: v ? { kind: 'bars', bars: this.waitBars() } : null,
+        open: 'Open the queue',
       });
     if (canOpenSub(me, 'residents', 'households'))
       out.push({
         key: 'households',
         title: 'Households',
         icon: 'home',
+        tone: 'var(--brand)',
         path: '/residents/households',
         value: hh ? formatCount(hh.households) : '',
+        unit: 'households',
         sub:
           hh && hh.with_another_member_on_the_app !== null
             ? formatCount(hh.with_another_member_on_the_app) + ' have another member on the app'
             : '',
-        mini:
+        chart:
           hh && hh.households && hh.with_another_member_on_the_app !== null
-            ? { kind: 'ring', share: hh.with_another_member_on_the_app / hh.households }
+            ? { kind: 'share', label: 'Another member on the app', share: hh.with_another_member_on_the_app / hh.households }
             : null,
+        open: 'Open households',
       });
     return out;
+  });
+  /** The Verification card's three bars: the waiting block's own bands, in short words, in the board's gold to rose. */
+  private readonly waitBars = computed(() => {
+    const short: Record<string, string> = {
+      '2 days or more': '2+ days',
+      'Under 1 day': 'Under 1 day',
+      '1 to 2 days': '1–2 days',
+      '3 days or more': '3+ days',
+    };
+    const tones = ['var(--gold)', 'var(--gold-300)', 'var(--rose)'];
+    return this.ageParts().map((a, i) => ({ label: short[a.label] ?? a.label, value: a.value, tone: tones[i] ?? 'var(--rose)' }));
   });
   /** UX-16 */
   protected readonly barangayWith = computed(() => this.barangayRows().filter((b) => b.value > 0));

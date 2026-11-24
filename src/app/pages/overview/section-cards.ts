@@ -1,6 +1,7 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../core/ui';
+import { KpiChart } from '../kpi-card';
 import { MiniColumns, ProgressBar, RingGauge, Segment, SegmentBar, Sparkline } from './charts';
 
 /** A section card's mini chart (GRAPH-FIDELITY §3–§7, the "Open a section" rows of the boards). */
@@ -18,6 +19,16 @@ export type Mini =
   | { kind: 'ring'; share: number | null; tone?: string }
   | { kind: 'spark'; points: (number | null)[]; tone: string };
 
+/**
+ * The key-figure look of a section card (Residents board, owner 24 Nov 2026): the chart along the bottom of the card,
+ * edge to edge, as on the Option B key-figure cards. A line (with the latest point), up to three waiting bars, or one
+ * share bar. Each is drawn only from figures the overview already has.
+ */
+export type CardChart =
+  | { kind: 'line'; points: (number | null)[] }
+  | { kind: 'bars'; bars: { label: string; value: number; tone: string }[] }
+  | { kind: 'share'; label: string; share: number };
+
 export interface SectionCard {
   key: string;
   title: string;
@@ -31,6 +42,12 @@ export interface SectionCard {
   say?: string;
   mini?: Mini | null;
   chips?: string[];
+  /** Key-figure look only: the card's tone (top line, icon tile, chart), a word after the figure, its chip, the chart and the link words. */
+  tone?: string;
+  unit?: string;
+  delta?: { text: string; tone: 'green' | 'gold' | 'rose' | 'slate' } | null;
+  chart?: CardChart | null;
+  open?: string;
 }
 
 /**
@@ -40,10 +57,40 @@ export interface SectionCard {
  */
 @Component({
   selector: 'app-section-cards',
-  imports: [RouterLink, Icon, MiniColumns, ProgressBar, SegmentBar, RingGauge, Sparkline],
+  imports: [RouterLink, Icon, KpiChart, MiniColumns, ProgressBar, SegmentBar, RingGauge, Sparkline],
   template: `
     <section class="sc" aria-labelledby="ov-links-h">
       <h2 id="ov-links-h">Open a section</h2>
+      @if (look() === 'kpi') {
+        <div class="kcards">
+          @for (c of cards(); track c.key) {
+            <a class="card-s kc" [routerLink]="c.path" [queryParams]="c.query ?? null" [style.--kpi-tone]="c.tone ?? 'var(--brand)'">
+              <span class="kt">
+                <span class="hd"><span class="kico" aria-hidden="true"><app-icon [name]="c.icon" [size]="14" /></span><b class="t">{{ c.title }}</b><span class="go" aria-hidden="true"><app-icon name="chevron" [size]="14" /></span></span>
+                <span class="num">
+                  @if (c.value) { <b class="val">{{ c.value }}</b>@if (c.unit) { <span class="unit">{{ c.unit }}</span> } } @else if (c.say) { <span class="say">{{ c.say }}</span> }
+                  @if (c.value && c.delta; as d) { <span [class]="'chg ' + d.tone">{{ d.text }}</span> }
+                </span>
+                @if (c.sub) { <span class="note">{{ c.sub }}</span> }
+              </span>
+              @if (c.chart; as g) {
+                @switch (g.kind) {
+                  @case ('line') { <span class="kline" aria-hidden="true"><app-kpi-chart [points]="g.points" /></span> }
+                  @case ('bars') {
+                    <span class="kbars">@for (b of g.bars; track b.label) {
+                      <span class="kbar"><span class="col" aria-hidden="true" [style.height.%]="barHeight(g.bars, b.value)" [style.background]="b.value ? b.tone : 'var(--line)'"></span><span class="bl">{{ b.label }} · {{ b.value }}</span></span>
+                    }</span>
+                  }
+                  @case ('share') {
+                    <span class="kshare"><span class="sl"><span>{{ g.label }}</span><b>{{ pct(g.share) }}%</b></span><span class="trk" aria-hidden="true"><span class="fill" [style.width.%]="pct(g.share)"></span></span></span>
+                  }
+                }
+              }
+              <span class="kopen">{{ c.open ?? 'Open ' + c.title }}</span>
+            </a>
+          }
+        </div>
+      } @else {
       <div class="cards">
         @for (c of cards(); track c.key) {
           <a class="card-s" [routerLink]="c.path" [queryParams]="c.query ?? null">
@@ -66,6 +113,7 @@ export interface SectionCard {
           </a>
         }
       </div>
+      }
     </section>
   `,
   styles: `
@@ -87,9 +135,45 @@ export interface SectionCard {
     .say { font-size: var(--fs-sm); color: var(--text); } .sub { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
     .mini { flex: none; display: flex; align-items: flex-end; }
     .open { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); }
+    /* The key-figure look (Residents board, owner 24 Nov 2026): Option B's card, its text compressed at the top and the
+       chart edge to edge along the bottom; the "Open …" words sit over the chart's bottom right corner. */
+    .kcards { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+    .kc { position: relative; height: 214px; padding: 0; gap: 0; overflow: hidden; box-shadow: inset 0 3px 0 var(--kpi-tone), var(--shadow); }
+    .kt { display: flex; flex-direction: column; gap: var(--s-1); padding: calc(var(--s-3) + var(--s-0)) var(--s-4) 0; min-width: 0; }
+    .kico { flex: none; width: var(--s-6); height: var(--s-6); border-radius: var(--r-sm); background: var(--kpi-tone); color: var(--white); display: flex; align-items: center; justify-content: center; }
+    .kc .t { font-size: var(--fs-md); }
+    .kc .go { width: calc(var(--s-6) + var(--s-0)); height: calc(var(--s-6) + var(--s-0)); }
+    .num { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); min-width: 0; }
+    .val { flex: none; font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--ink); }
+    .unit { font-size: var(--fs-xs); color: var(--muted); }
+    .chg { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 500; }
+    .chg.green { background: var(--green-50); color: var(--green); } .chg.gold { background: var(--gold-50); color: var(--gold-800); }
+    .chg.rose { background: var(--rose-50); color: var(--rose); } .chg.slate { background: var(--slate-50); color: var(--slate); }
+    .note { font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kline { position: relative; display: block; flex: 1 1 0; min-height: 0; margin-top: var(--s-2); }
+    .kline app-kpi-chart { position: absolute; inset: 0; }
+    .kbars { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--s-2) + var(--s-0)); align-items: end; padding: var(--s-2) var(--s-4) calc(var(--s-6) + var(--s-1)); }
+    .kbar { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s-1); height: 100%; min-width: 0; }
+    .kbar .col { display: block; flex: 0 1 auto; min-height: var(--s-1); border-radius: calc(var(--r-sm) - var(--s-0)) calc(var(--r-sm) - var(--s-0)) var(--s-0) var(--s-0); }
+    .kbar .bl { font-size: var(--fs-2xs); color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kshare { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(var(--s-1) + var(--s-0)); padding: 0 var(--s-4) calc(var(--s-7) + var(--s-1)); }
+    .kshare .sl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-2xs); color: var(--muted); } .kshare b { font-weight: 600; color: var(--ink); }
+    .kshare .trk { display: block; height: 14px; border-radius: var(--r-pill); background: var(--brand-50); overflow: hidden; }
+    .kshare .fill { display: block; height: 100%; border-radius: var(--r-pill); background: var(--kpi-tone); }
+    .kopen { position: absolute; right: var(--s-4); bottom: calc(var(--s-2) + var(--s-0)); padding: var(--s-0) calc(var(--s-1) + var(--s-0)); border-radius: calc(var(--r-sm) - var(--s-0)); background: var(--white); font-size: var(--fs-xs); font-weight: 500; color: var(--brand-700); }
     @media (prefers-reduced-motion: reduce) { .card-s { transition: none; } }
   `,
 })
 export class SectionCards {
   readonly cards = input<SectionCard[]>([]);
+  /** `kpi`: the key-figure look with the chart along the bottom (Residents); `mini`: the figure beside a small chart. */
+  readonly look = input<'mini' | 'kpi'>('mini');
+  /** A waiting bar's height, as a share of the tallest (a bar of 0 keeps a sliver, in the pale line colour). */
+  protected barHeight(bars: { value: number }[], v: number): number {
+    const max = Math.max(1, ...bars.map((b) => b.value));
+    return Math.round((v / max) * 100);
+  }
+  protected pct(share: number): number {
+    return Math.round(Math.max(0, Math.min(1, share)) * 100);
+  }
 }

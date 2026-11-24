@@ -1,10 +1,12 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService, can, canOpenSub, canOpenTab } from '../../core/access';
+import { describeError } from '../../core/api-client';
 import { canImportResidents } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
-import { statusTone } from '../../core/residents-api';
+import { ResidentsApi, statusTone } from '../../core/residents-api';
+import { peso } from '../../core/services-api';
 import {
   AGE_OPTIONS,
   RegistryApi,
@@ -14,16 +16,29 @@ import {
   canExportRegistry,
   type RegistryPerson,
   type RegistryQuery,
+  type ResidentRequests,
 } from '../../core/registry-api';
 import { Icon, initials } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 
+/** A registry query without its record kind or page: the filters the kind counts belong to. */
+type Rest = Omit<RegistryQuery, 'kind'>;
+const restKey = (q: Rest) => JSON.stringify([q.q, q.status, q.sector, q.sex, q.age, q.life, q.imported, q.barangay]);
+const LIFE: Record<RegistryPerson['life'], string> = { living: 'Living here', deceased: 'Deceased', moved_out: 'Moved out' };
+/** A resident record still waiting for a decision (the stored labels the queue lists as open). */
+const WAITING = /^(Pending|Resubmitted|Under)/;
+
 /**
  * Residents › Resident registry (API mode), as Esperanza keeps its registry (Kim, 24 Nov 2026): everyone, resident
  * records (with an MM-RES number) and household members alike, with Esperanza's filters (record, status, sector, sex,
  * age, deceased or moved out, imported) and its list exports (CSV, PDF). The server limits it to the person's barangays.
+ *
+ * Residents board (owner, 24 Nov 2026): a split page. On the left the list as compact two-line cards, a page at a time,
+ * with the pager beside the count; on the right a panel for the selected person that stays in view, its actions at the
+ * top (the record, the household, the verification when it waits), then the details. The first person is selected
+ * when the list loads. Below 1000 px the panel sits above the list and a chosen card scrolls it into view.
  */
 @Component({
   selector: 'app-live-resident-registry',
@@ -35,90 +50,185 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       @if (canExport()) { <a inBanner class="btn light" routerLink="/residents/resident-registry/reports">Reports</a> }
     </app-page-frame>
     @if (!allowed()) { <p class="card" role="status">Your current access does not include the resident registry. No resident details are displayed.</p> } @else {
-    <div class="toolbar rise">
+    <div class="toolbar tb rise">
       <label class="search">
         <span class="sr-only">Search the registry</span>
-        <app-icon name="search" [size]="16" />
+        <app-icon name="search" [size]="14" />
         <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Name or resident number" />
       </label>
-      <label class="sel"><span class="sr-only">Record</span>
-        <select [value]="kind()" (change)="kind.set($any($event.target).value)">
-          <option value="">Everyone</option><option value="resident">Registered residents</option><option value="member">Household members</option>
-        </select></label>
-      <label class="sel"><span class="sr-only">Status</span>
-        <select [value]="status()" (change)="status.set($any($event.target).value)">
-          <option value="">Any status</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
-        </select></label>
-      <label class="sel"><span class="sr-only">Sector</span>
-        <select [value]="sector()" (change)="sector.set($any($event.target).value)">
-          <option value="">All sectors</option>@for (s of sectors; track s.key) { <option [value]="s.key">{{ s.label }}</option> }
-        </select></label>
-      <label class="sel"><span class="sr-only">Sex</span>
-        <select [value]="sex()" (change)="sex.set($any($event.target).value)">
-          <option value="">Any sex</option><option value="Male">Male</option><option value="Female">Female</option><option value="not_recorded">Sex not recorded</option>
-        </select></label>
-      <label class="sel"><span class="sr-only">Age</span>
-        <select [value]="age()" (change)="age.set($any($event.target).value)">
-          <option value="">All ages</option>@for (a of ages; track a.key) { <option [value]="a.key">{{ a.label }}</option> }
-        </select></label>
-      <label class="sel"><span class="sr-only">Living, deceased or moved out</span>
-        <select [value]="life()" (change)="life.set($any($event.target).value)">
-          <option value="living">Living here</option><option value="deceased">Deceased</option><option value="moved_out">Moved out</option><option value="all">Everyone on record</option>
-        </select></label>
-      <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="imported.set(!imported())">Imported</button>
-    </div>
-    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="rr-h" [attr.aria-busy]="list.loading()">
-      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-        <div class="stack" style="gap: var(--s-0)"><h2 id="rr-h">Everyone in the registry</h2><span class="muted">{{ shown() }}</span></div>
-        @if (canExport()) {
-          <div class="wrap" style="gap: var(--s-1); align-items: center">
-            <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
-            <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
-          </div>
+      <div class="seg" role="group" aria-label="Record">
+        @for (k of kinds(); track k.value) {
+          <button type="button" [class.on]="kind() === k.value" [attr.aria-pressed]="kind() === k.value" (click)="kind.set(k.value)">{{ k.label }}@if (k.n !== null) { <span class="n"> {{ k.n }}</span> }</button>
         }
       </div>
-      @if (note()) { <p class="note" [class.err]="noteErr()" role="status">{{ note() }}</p> }
-      <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="people" [empty]="emptyText()" (retry)="list.retry()" />
-      @if (list.items().length) {
-        <div class="scroll-x">
-          <table style="min-width: 860px"><caption class="sr-only">Everyone in the registry</caption>
-            <thead><tr><th>Name</th><th>Record</th><th>Barangay</th><th>Sex · age</th><th>Household</th><th>Sectors</th><th>Status</th></tr></thead>
-            <tbody>
-              @for (p of list.items(); track p.key) {
-                <tr>
-                  <td><span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar" [class]="'avatar ' + (p.kind === 'resident' ? 'tone-blue' : 'tone-slate')">{{ initialsOf(p.name) }}</span>
-                    @if (link(p); as l) { <a class="link" [routerLink]="l">{{ p.name }}</a> } @else { <span>{{ p.name }}</span> }</span></td>
-                  <td class="nowrap">@if (p.resident_no) { {{ p.resident_no }} } @else { <span class="muted">Household member</span> }</td>
-                  <td>{{ p.barangay }}@if (p.purok) { <span class="muted"> · {{ p.purok }}</span> }</td>
-                  <td>{{ p.sex ?? 'Not recorded' }} · {{ p.age === null ? 'age not recorded' : p.age }}</td>
-                  <td>@if (p.household) { {{ p.household }}@if (p.relationship) { <span class="muted"> · {{ p.relationship }}</span> } } @else { <span class="muted">None yet</span> }</td>
-                  <td><span class="wrap" style="gap: var(--s-1)">@for (s of p.sectors; track s) { <span class="pill plain tone-green">{{ short(s) }}</span> }</span></td>
-                  <td><span class="wrap" style="gap: var(--s-1); align-items: center">
-                    @if (p.kind === 'resident') { <span [class]="'pill tone-' + tone(label(p))">{{ label(p) }}</span> }
-                    @if (p.has_open_duplicate) { <span class="pill tone-rose dup" title="Flagged in Duplicate accounts">Possible duplicate</span> }
-                    @if (p.life === 'deceased') { <span class="pill plain tone-slate">Deceased</span> }
-                    @if (p.life === 'moved_out') { <span class="pill plain tone-slate">Moved out</span> }
-                    @if (p.imported) { <span class="pill plain tone-slate" title="Brought in from a file">Imported</span> }
-                  </span></td>
-                </tr>
-              }
-            </tbody>
-          </table>
+      @if (canExport()) {
+        <div class="exports">
+          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
+          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
         </div>
       }
-      <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of the registry" (prev)="list.prev()" (next)="list.next()" />
-    </section>
+    </div>
+    <div class="toolbar tb chips rise">
+      <label class="cs" [class.on]="!!status()"><span class="sr-only">Status</span>
+        <select [value]="status()" (change)="status.set($any($event.target).value)">
+          <option value="">Any status</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+        </select><app-icon class="chev" name="down" [size]="12" /></label>
+      <label class="cs" [class.on]="!!sector()"><span class="sr-only">Sector</span>
+        <select [value]="sector()" (change)="sector.set($any($event.target).value)">
+          <option value="">All sectors</option>@for (s of sectors; track s.key) { <option [value]="s.key">{{ s.label }}</option> }
+        </select><app-icon class="chev" name="down" [size]="12" /></label>
+      <label class="cs" [class.on]="!!sex()"><span class="sr-only">Sex</span>
+        <select [value]="sex()" (change)="sex.set($any($event.target).value)">
+          <option value="">Any sex</option><option value="Male">Male</option><option value="Female">Female</option><option value="not_recorded">Sex not recorded</option>
+        </select><app-icon class="chev" name="down" [size]="12" /></label>
+      <label class="cs" [class.on]="!!age()"><span class="sr-only">Age</span>
+        <select [value]="age()" (change)="age.set($any($event.target).value)">
+          <option value="">All ages</option>@for (a of ages; track a.key) { <option [value]="a.key">{{ a.label }}</option> }
+        </select><app-icon class="chev" name="down" [size]="12" /></label>
+      <label class="cs" [class.on]="life() !== 'all'"><span class="sr-only">Living, deceased or moved out</span>
+        <select [value]="life()" (change)="life.set($any($event.target).value)">
+          <option value="living">Living here</option><option value="deceased">Deceased</option><option value="moved_out">Moved out</option><option value="all">Everyone on record</option>
+        </select><app-icon class="chev" name="down" [size]="12" /></label>
+      <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="imported.set(!imported())">Imported</button>
+    </div>
+    @if (note()) { <p class="note" [class.err]="noteErr()" role="status">{{ note() }}</p> }
+    <div class="split rise d2">
+      <section class="listcol" aria-labelledby="rr-h" [attr.aria-busy]="list.loading()">
+        <div class="lhead">
+          <div class="cnt"><h2 id="rr-h">Everyone in the registry</h2><span class="muted">{{ shown() }}</span></div>
+          <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of the registry" (prev)="list.prev()" (next)="list.next()" />
+        </div>
+        <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="people" [empty]="emptyText()" (retry)="list.retry()" />
+        @if (list.items().length) {
+          <ul class="cards" aria-label="People on this page">
+            @for (p of list.items(); track p.key) {
+              <li>
+                <button type="button" class="pc" [class.sel]="p.key === selected()?.key" [attr.aria-pressed]="p.key === selected()?.key" (click)="select(p)">
+                  <span class="av" [class.res]="p.kind === 'resident'" aria-hidden="true">{{ initialsOf(p.name) }}</span>
+                  <span class="who">
+                    <span class="nm">{{ p.name }}</span>
+                    <span class="sub">{{ p.resident_no ?? 'Household member' }} · {{ p.barangay }} · {{ sexAge(p) }}</span>
+                  </span>
+                  <span class="tags">
+                    @if (p.kind === 'resident') { <span [class]="'pill plain tone-' + tone(label(p))">{{ label(p) }}</span> }
+                    @if (p.has_open_duplicate) { <span class="pill plain tone-rose dup" title="Possible duplicate: flagged in Duplicate accounts"><span aria-hidden="true">Duplicate?</span><span class="sr-only">Possible duplicate</span></span> }
+                    @else if (p.life !== 'living') { <span class="pill plain tone-slate">{{ lifeWords(p) }}</span> }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+      @if (selected(); as p) {
+        <aside #panel class="panel" aria-labelledby="rp-h">
+          <div class="ph">
+            <div class="id">
+              <span class="av big" [class.res]="p.kind === 'resident'" aria-hidden="true">{{ initialsOf(p.name) }}</span>
+              <div class="idt"><h2 id="rp-h">{{ p.name }}</h2><span class="muted">{{ p.resident_no ?? 'Household member' }}</span></div>
+            </div>
+            @if (recordLink(p) || householdLink(p)) {
+              <div class="acts">
+                @if (recordLink(p); as l) { <a class="btn primary small" [routerLink]="l">Open the record</a> }
+                @if (householdLink(p); as l) { <a class="btn small" [routerLink]="l">Household</a> }
+              </div>
+            }
+            @if (waiting(p)) {
+              <button type="button" class="go" [disabled]="verifying() === p.key" (click)="openVerification(p)">{{ verifying() === p.key ? 'Finding the verification…' : verifyWords() }} ›</button>
+              @if (verifyNote()?.key === p.key) { <p class="note err" role="alert">{{ verifyNote()!.text }}</p> }
+            }
+          </div>
+          <div class="pb">
+            <div class="ptags">
+              @if (p.kind === 'resident') { <span [class]="'pill tone-' + tone(label(p))">{{ label(p) }}</span> }
+              @if (p.has_open_duplicate) { <span class="pill tone-rose">Possible duplicate</span> }
+            </div>
+            <dl class="facts">
+              <div><dt>Record</dt><dd>{{ p.kind === 'resident' ? 'Registered resident' : 'Household member' }}</dd></div>
+              <div><dt>Barangay</dt><dd>{{ p.barangay }}@if (p.purok) { · {{ p.purok }} }</dd></div>
+              <div><dt>Sex · age</dt><dd>{{ sexAge(p) }}</dd></div>
+              <div><dt>Household</dt><dd>@if (p.household) { {{ p.household }}@if (p.relationship) { · {{ p.relationship }} } } @else { None yet }</dd></div>
+              <div><dt>Sectors</dt><dd>{{ sectorWords(p) }}</dd></div>
+              <div><dt>Living, deceased or moved out</dt><dd>{{ lifeWords(p) }}</dd></div>
+              <div><dt>Imported</dt><dd>{{ p.imported ? 'Yes, brought in from a file' : 'No' }}</dd></div>
+            </dl>
+            @if (mayAskRequests(p)) {
+              <div class="rq" [attr.aria-busy]="reqs()?.key === p.key && reqs()!.loading">
+                <h3>Dokyu and Tulong</h3>
+                @if (reqs()?.key === p.key ? reqs() : null; as r) {
+                  @if (r.loading) { <p class="muted" role="status">Loading…</p> }
+                  @else if (r.error) { <p class="note err" role="alert">{{ r.error }}</p><button type="button" class="btn small" (click)="loadRequests(p)">Try again</button> }
+                  @else if (r.data; as d) {
+                    <p class="muted">{{ requestWords(d) }}</p>
+                    @if (d.released_centavos) { <p class="muted">Assistance released in all: <b>{{ peso(d.released_centavos) }}</b></p> }
+                    @if (d.withheld.length) { <p class="muted">Not shown: {{ withheldWords(d) }}, which your access does not include.</p> }
+                  }
+                } @else {
+                  <button type="button" class="btn small" (click)="loadRequests(p)">Show Dokyu and Tulong</button>
+                }
+              </div>
+            }
+          </div>
+        </aside>
+      }
+    </div>
     }
   `,
   styles: [
     LIST_STYLES,
-    `.sel select { min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 1px solid var(--muted); border-radius: var(--r-sm); font: inherit; background: var(--white); font: inherit; }
-     .note { margin: 0; color: var(--ink); } .nowrap { white-space: nowrap; } .note.err { color: var(--rose); }`,
+    `.note { margin: 0; color: var(--ink); font-size: var(--fs-sm); } .note.err { color: var(--rose); }
+     .tb { gap: var(--s-2); }
+     .tb .search { flex: 0 1 300px; }
+     .tb .search input { min-height: var(--ctl-sm); padding-left: var(--s-7); font-size: var(--fs-xs); }
+     .seg { display: inline-flex; align-items: center; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--white); }
+     .seg button { min-height: calc(var(--ctl-sm) - var(--s-1) - 2px); padding: 0 calc(var(--s-2) + var(--s-0)); border: 0; border-radius: calc(var(--r-sm) - var(--s-0)); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+     .seg button.on { background: var(--brand); color: var(--white); }
+     .seg .n { margin-left: var(--s-0); font-variant-numeric: tabular-nums; opacity: .8; }
+     .exports { display: flex; gap: var(--s-1); margin-left: auto; } .tb .btn.small { min-height: var(--ctl-sm); font-size: var(--fs-xs); }
+     .cs { position: relative; display: inline-flex; align-items: center; }
+     .cs select { appearance: none; -webkit-appearance: none; min-height: var(--ctl-sm); padding: 0 var(--s-6) 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-pill); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+     .cs.on select { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
+     .cs .chev { position: absolute; right: var(--s-2); pointer-events: none; display: inline-flex; color: var(--slate); }
+     .chips .filter { border-style: dashed; border-color: var(--muted); }
+     .split { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+     .listcol { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+     .lhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); }
+     .cnt { display: flex; flex-direction: column; min-width: 0; } .cnt h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+     .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s-1) + var(--s-0)); }
+     .pc { width: 100%; display: flex; align-items: center; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-1) + var(--s-0)) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease; }
+     .pc:hover { border-color: var(--brand-200); }
+     .pc.sel { border-color: var(--brand); box-shadow: inset 3px 0 0 var(--brand); }
+     .av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--fs-3xs); font-weight: 500; background: var(--slate-50); color: var(--slate); }
+     .av.res { background: var(--processing-50); color: var(--processing-700); }
+     .av.big { width: var(--ctl-lg); height: var(--ctl-lg); font-size: var(--fs-sm); }
+     .who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+     .nm { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+     .who .sub { font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+     .tags { flex: none; display: flex; gap: var(--s-1); } .tags .pill { padding: var(--s-0) calc(var(--s-1) + var(--s-0)); font-size: var(--fs-3xs); }
+     .panel { position: sticky; top: var(--s-3); display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--brand-200); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow); overflow: hidden; }
+     .ph { display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); background: var(--brand-wash); border-bottom: 1px solid var(--line); }
+     .id { display: flex; align-items: center; gap: calc(var(--s-2) + var(--s-0)); } .idt { display: flex; flex-direction: column; min-width: 0; }
+     .idt h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+     .acts { display: flex; gap: calc(var(--s-1) + var(--s-0)); } .acts .btn { flex: 1; justify-content: center; min-height: var(--ctl-sm); font-size: var(--fs-xs); }
+     .go { align-self: flex-start; min-height: var(--ctl-sm); padding: 0; border: 0; background: transparent; color: var(--brand-700); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+     .go:hover { color: var(--brand-800); text-decoration: underline; } .go:disabled { color: var(--muted); cursor: progress; }
+     .pb { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); font-size: var(--fs-xs); }
+     .ptags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ptags:empty { display: none; }
+     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+     .facts div { display: flex; justify-content: space-between; gap: calc(var(--s-2) + var(--s-0)); }
+     .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: right; color: var(--ink); }
+     .rq { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin-top: var(--s-1); padding-top: calc(var(--s-2) + var(--s-0)); border-top: 1px solid var(--line); }
+     .rq h3 { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink); } .rq p { margin: 0; } .rq b { font-weight: 500; color: var(--ink); }
+     @media (max-width: 999px) { .split { grid-template-columns: minmax(0, 1fr); } .panel { position: static; order: -1; } .exports { margin-left: 0; } }
+     @media (prefers-reduced-motion: reduce) { .pc { transition: none; } }`,
   ],
 })
 export class LiveResidentRegistry {
   private readonly access = inject(AccessService);
   private readonly api = inject(RegistryApi);
+  private readonly residents = inject(ResidentsApi);
+  private readonly router = inject(Router);
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc =
     'Everyone in the registry: residents with a resident number and the members of their households. Filter by sector, sex or age, and export the list.';
@@ -143,14 +253,30 @@ export class LiveResidentRegistry {
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
   protected readonly counts = signal<{ residents: number; members: number } | null>(null);
+  /** The last reply, and the last reply for everyone, with the filters they answered (the record kind's counts). */
+  private readonly loaded = signal<{ rest: string; kind: string; counts: { residents: number; members: number } } | null>(null);
+  private readonly everyone = signal<{ rest: string; counts: { residents: number; members: number } } | null>(null);
   protected readonly busy = signal<'' | 'csv' | 'pdf'>('');
   protected readonly note = signal('');
   protected readonly noteErr = signal(false);
+  /** The card picked by the person; none picked (or not on this page): the first card. */
+  private readonly picked = signal<string | null>(null);
+  protected readonly selected = computed(() => {
+    const items = this.list.items(),
+      k = this.picked();
+    return items.find((p) => p.key === k) ?? items[0] ?? null;
+  });
+  /** The selected resident's Dokyu and Tulong, read only when asked for (each read is recorded on the server). */
+  protected readonly reqs = signal<{ key: string; loading: boolean; error: string; data: ResidentRequests | null } | null>(null);
+  protected readonly verifying = signal('');
+  protected readonly verifyNote = signal<{ key: string; text: string } | null>(null);
+  private seq = 0;
+  /** Moves on when the person or the one acting changes, so a late answer for the last one is dropped. */
+  private ctx = 0;
 
-  private filters(): RegistryQuery {
+  private rest(): Rest {
     return {
       q: this.query() || undefined,
-      kind: (this.kind() || undefined) as RegistryQuery['kind'],
       status: this.status() || undefined,
       sector: this.sector() || undefined,
       sex: this.sex() || undefined,
@@ -161,15 +287,22 @@ export class LiveResidentRegistry {
       barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
     };
   }
+  private filters(): RegistryQuery {
+    return { ...this.rest(), kind: (this.kind() || undefined) as RegistryQuery['kind'] };
+  }
 
   protected readonly list = new RemoteList<RegistryPerson>(async (cursor) => {
     const actor = this.access.signedIn(),
       person = this.access.current();
     if (!actor || !canOpenSub(person, 'residents', 'resident-registry')) return { items: [], total: 0 };
     const page = Number(cursor ?? '1');
-    const r = await this.api.people({ ...this.filters(), page, limit: 25 });
+    const q = this.filters(),
+      rest = restKey(q);
+    const r = await this.api.people({ ...q, page, limit: 25 });
     if (actor !== this.access.signedIn() || person !== this.access.current()) return { items: [], total: 0 };
     this.counts.set(r.counts);
+    this.loaded.set({ rest, kind: q.kind ?? '', counts: r.counts });
+    if (!q.kind) this.everyone.set({ rest, counts: r.counts });
     return { items: r.items, total: r.total, next_cursor: page * 25 < r.total ? String(page + 1) : null };
   }, 25);
 
@@ -200,7 +333,15 @@ export class LiveResidentRegistry {
           this.list.total.set(null);
           this.list.error.set('');
           this.list.hasNext.set(false);
+          this.loaded.set(null);
+          this.everyone.set(null);
+          this.seq++;
+          this.ctx++;
+          this.reqs.set(null);
+          this.verifyNote.set(null);
+          this.verifying.set('');
         }
+        this.picked.set(null);
         this.note.set('');
         void this.list.reload();
       });
@@ -211,6 +352,32 @@ export class LiveResidentRegistry {
     this.typed.set(v);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+
+  /** The record kinds with the server's counts for these filters; a count not read for them yet is left out. */
+  protected readonly kinds = computed(() => {
+    const rest = restKey(this.rest()),
+      all = this.everyone(),
+      last = this.loaded();
+    const c = all?.rest === rest ? all.counts : null,
+      one = last?.rest === rest ? last : null;
+    const n = (k: string): number | null => {
+      if (c) return k === '' ? c.residents + c.members : k === 'resident' ? c.residents : c.members;
+      if (one?.kind === k) return k === 'resident' ? one.counts.residents : k === 'member' ? one.counts.members : null;
+      return null;
+    };
+    return [
+      { value: '', label: 'Everyone', n: n('') },
+      { value: 'resident', label: 'Registered residents', n: n('resident') },
+      { value: 'member', label: 'Household members', n: n('member') },
+    ];
+  });
+
+  protected select(p: RegistryPerson) {
+    this.picked.set(p.key);
+    // One column (below 1000 px): the panel is above the list, so bring it into view.
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 999px)').matches)
+      queueMicrotask(() => this.panel()?.nativeElement.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
   }
 
   protected async exportList(format: 'csv' | 'pdf') {
@@ -229,6 +396,76 @@ export class LiveResidentRegistry {
     } finally {
       this.busy.set('');
     }
+  }
+
+  /** The resident's record page (the registry's own access); a household member has none of their own. */
+  protected recordLink(p: RegistryPerson): string[] | null {
+    return p.kind === 'resident' && p.account_id ? ['/residents/resident', p.account_id] : null;
+  }
+  /** The household page, only for a person who can open Households. */
+  protected householdLink(p: RegistryPerson): string[] | null {
+    return p.household_id && canOpenSub(this.access.current(), 'residents', 'households') ? ['/residents/household', p.household_id] : null;
+  }
+  /** A resident record waiting for a decision, for a person who can open the verification queue. */
+  protected waiting(p: RegistryPerson): boolean {
+    return (
+      p.kind === 'resident' &&
+      !!p.account_id &&
+      !p.info_requested &&
+      WAITING.test(p.stored_status || p.status) &&
+      canOpenSub(this.access.current(), 'residents', 'verification-queue')
+    );
+  }
+  protected readonly verifyWords = computed(() =>
+    can(this.access.current(), 'residents', 'Verification queue', 'Verify') ? 'Review the verification' : 'Open the verification',
+  );
+  /** Finds the resident's open verification in the queue (by their number) and opens it. */
+  protected async openVerification(p: RegistryPerson) {
+    const mine = this.ctx;
+    this.verifying.set(p.key);
+    this.verifyNote.set(null);
+    try {
+      const r = await this.residents.queue({ status: 'open', q: p.resident_no ?? p.name, limit: 20 });
+      if (mine !== this.ctx) return;
+      const v = r.items.find((x) => x.resident_id === p.account_id);
+      if (v) await this.router.navigate(['/residents/verification', v.id]);
+      else this.verifyNote.set({ key: p.key, text: 'This verification is no longer waiting. Open the record to see its decision.' });
+    } catch (e) {
+      if (mine === this.ctx) this.verifyNote.set({ key: p.key, text: describeError(e) });
+    } finally {
+      if (mine === this.ctx) this.verifying.set('');
+    }
+  }
+
+  /** Dokyu and Tulong on a resident record, for a person who can open either tab (the server leaves out a tab they cannot). */
+  protected mayAskRequests(p: RegistryPerson): boolean {
+    const me = this.access.current();
+    return p.kind === 'resident' && !!p.account_id && (canOpenTab(me, 'dokyu') || canOpenTab(me, 'tulong'));
+  }
+  protected async loadRequests(p: RegistryPerson) {
+    const id = p.account_id;
+    if (!id) return;
+    const mine = ++this.seq;
+    this.reqs.set({ key: p.key, loading: true, error: '', data: null });
+    try {
+      const d = await this.api.residentRequests(id);
+      if (mine === this.seq) this.reqs.set({ key: p.key, loading: false, error: '', data: d });
+    } catch (e) {
+      if (mine === this.seq) this.reqs.set({ key: p.key, loading: false, error: describeError(e), data: null });
+    }
+  }
+  protected requestWords(d: ResidentRequests): string {
+    const n = d.items.length,
+      past = d.items.filter((r) => r.source === 'Imported').length;
+    if (!n) return 'No Dokyu requests or Tulong applications yet.';
+    return (
+      n +
+      (n === 1 ? ' request' : ' requests') +
+      (past ? ' · ' + past + (past === 1 ? ' imported past record' : ' imported past records') : '')
+    );
+  }
+  protected withheldWords(d: ResidentRequests): string {
+    return d.withheld.map((k) => (k === 'dokyu' ? 'Dokyu requests' : 'Tulong applications')).join(' and ');
   }
 
   protected readonly shown = computed(() => {
@@ -258,8 +495,19 @@ export class LiveResidentRegistry {
       : 'No one is in the registry for your barangays yet.',
   );
   protected initialsOf = initials;
-  protected short = (s: string) => SECTOR_SHORT[s] ?? s;
+  protected peso = peso;
   protected tone = (s: string) => statusTone(s);
+  protected sexAge(p: RegistryPerson) {
+    return (p.sex ?? 'Sex not recorded') + ' · ' + (p.age === null ? 'age not recorded' : p.age);
+  }
+  protected lifeWords(p: RegistryPerson) {
+    return LIFE[p.life] ?? p.life;
+  }
+  protected sectorWords(p: RegistryPerson) {
+    return p.sectors.length
+      ? p.sectors.map((s) => SECTOR_OPTIONS.find((o) => o.key === s)?.label ?? SECTOR_SHORT[s] ?? s).join(', ')
+      : 'None recorded';
+  }
   /** As the old list: Blocked, Verified, Info requested, else the stored label (Pending Review, Resubmitted …). */
   protected label(p: RegistryPerson) {
     return p.status === 'Blocked'
@@ -269,10 +517,5 @@ export class LiveResidentRegistry {
         : p.info_requested
           ? 'Info requested'
           : p.stored_status || p.status;
-  }
-  protected link(p: RegistryPerson): string[] | null {
-    if (p.kind === 'resident' && p.account_id) return ['/residents/resident', p.account_id];
-    if (p.household_id) return ['/residents/household', p.household_id];
-    return null;
   }
 }

@@ -185,15 +185,21 @@ describe('Historical imports: entry points, guard and labels', () => {
     const f = TestBed.createComponent(LiveResidentRegistry);
     const el = f.nativeElement as HTMLElement;
     await until(
-      () => el.querySelectorAll('tbody tr').length === 2,
+      () => el.querySelectorAll('.pc').length === 2,
       () => f.detectChanges(),
     );
     expect(el.querySelector('a[href="/residents/imports"]')!.textContent!.trim()).toBe('Import residents');
-    expect(
-      Array.from(el.querySelectorAll('tbody tr')).map(
-        (r) => !!Array.from(r.querySelectorAll('.pill')).find((p) => p.textContent!.trim() === 'Imported'),
-      ),
-    ).toEqual([true, false]);
+    // The split page (Residents board): the first card is selected, and its panel says whether it came from a file.
+    const imported = () =>
+      text(
+        Array.from(el.querySelectorAll('.panel .facts div'))
+          .find((d) => d.querySelector('dt')!.textContent === 'Imported')!
+          .querySelector('dd')!,
+      ).trim();
+    expect(imported()).toBe('Yes, brought in from a file');
+    el.querySelectorAll<HTMLButtonElement>('.pc')[1].click();
+    f.detectChanges();
+    expect(imported()).toBe('No');
     expect(people.mock.calls[0][0].imported).toBeUndefined();
     filter(el, 'Imported')!.click();
     await until(
