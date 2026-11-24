@@ -36,7 +36,7 @@ const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 describe('the dashboard: nothing is a dead end', () => {
   it('links every key figure to the page behind it', async () => {
     const { q } = await start();
-    expect(q('a.kpi').map((a) => a.getAttribute('href'))).toEqual([
+    expect(q('.kpi a').map((a) => a.getAttribute('href'))).toEqual([
       '/residents/resident-registry',
       '/residents/verification-queue',
       '/dokyu/request-queue',
@@ -82,7 +82,7 @@ describe('the dashboard: nothing is a dead end', () => {
     access.update('mswdo2', (p) => ({ ...p, tabs: { ...p.tabs, dashboard: { subs: ['overview'], items: { Overview: ['View'] } } } }));
     access.signIn('mswdo2');
     await go('/dashboard/overview');
-    const hrefs = q('a.kpi').map((a) => a.getAttribute('href'));
+    const hrefs = q('.kpi a').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/tulong/applications');
     expect(hrefs).not.toContain('/sakuna/incident-reports');
     expect(q('a.more')).toHaveLength(0);

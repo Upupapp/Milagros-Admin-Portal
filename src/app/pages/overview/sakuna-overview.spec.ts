@@ -256,7 +256,7 @@ describe('DB-13 Sakuna overview', () => {
     // Not resolution.active (5, cases received in the range) nor New + Acknowledged in range (2); no change line.
     expect(tile('Active incidents')).toBe('Active incidents 7 Now · 4 command · 3 from the older app');
     // GF-02: the board's badge (arrow and short change), with the words for screen readers and the tooltip.
-    expect(tile('SOS in range')).toContain('6 App and staff reports ↑ 4 Up 4 on the previous 7 days');
+    expect(tile('SOS in range')).toContain('6 ↑ 4 Up 4 on the previous 7 days App and staff reports');
   });
 
   it('GF-30, GF-33 (v0.9): each card daily series, and report to responding as the third response tile', async () => {
@@ -307,11 +307,13 @@ describe('DB-13 Sakuna overview', () => {
     });
     const tile = (l: string) => Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
     // The null day is a gap; each known day on its own is a dot (QA5-03), never joined across the gap.
-    const sos = tile('SOS in range').querySelector('app-sparkline svg')!;
-    expect(sos.querySelectorAll('path[fill="none"]').length).toBe(0);
-    expect(sos.querySelectorAll('circle').length).toBe(2);
-    expect(tile('Active incidents').querySelector('app-sparkline svg')).not.toBeNull();
-    expect(tile('Capacity left').querySelector('app-sparkline svg')).toBeNull();
+    const sos = tile('SOS in range').querySelector('app-kpi-chart')!;
+    expect(sos.querySelectorAll('.line').length).toBe(0);
+    expect(sos.querySelectorAll('.lone, .dot').length).toBe(2);
+    expect(tile('Active incidents').querySelector('app-kpi-chart .line')).not.toBeNull();
+    // No series: the empty dashed line at the same height, so the charts in the row line up.
+    expect(tile('Capacity left').querySelector('app-kpi-chart .line')).toBeNull();
+    expect(tile('Capacity left').querySelector('app-kpi-chart svg.empty .none')).not.toBeNull();
     expect(block('Response times')).toContain('Report to responding, median 41 min');
   });
 
@@ -338,7 +340,7 @@ describe('DB-13 Sakuna overview', () => {
     const r = await render({ incidents: { ...INCIDENTS, series: both } });
     const tile = (l: string) => Array.from(r.el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
     // The card is 4 command + 3 older app = 7; the line is the two series added (3, 5, 7), and the change 7 against 2.
-    expect(tile('Active incidents').querySelector('app-sparkline svg')?.getAttribute('aria-label')).toBe(
+    expect(tile('Active incidents').querySelector('app-kpi-chart svg')?.getAttribute('aria-label')).toBe(
       'Active incidents, day by day: 3 on 5 Nov to 7 on 7 Nov, highest 7',
     );
     expect(r.tile('Active incidents')).toContain('↑ 5 Up 5 since 7 days ago');
@@ -347,7 +349,7 @@ describe('DB-13 Sakuna overview', () => {
     expect(
       Array.from(half.el.querySelectorAll('.tile'))
         .find((t) => t.textContent?.includes('Active incidents'))!
-        .querySelector('app-sparkline svg'),
+        .querySelector('app-kpi-chart .line'),
     ).toBeNull();
   });
 
@@ -364,7 +366,7 @@ describe('DB-13 Sakuna overview', () => {
   it('uses one dispatch definition, with n, and calls a faster median faster', async () => {
     const { tile, block } = await render();
     expect(tile('Median time to dispatch')).toBe(
-      'Median time to dispatch 28 min Report to first dispatch · n=12 ↓ 6 min 6 min faster than the previous 7 days',
+      'Median time to dispatch 28 min ↓ 6 min 6 min faster than the previous 7 days Report to first dispatch · n=12',
     );
     expect(tile('Median time to dispatch').match(/↓/)).toBeTruthy();
     // GF-06 (S-10): a dumbbell per step, each on its own scale.

@@ -99,13 +99,13 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     fb.then = { published: 0, drafts: 0, events: 1, previous24h: 0 };
     const { settle, text, q } = await open('sa', '/balita/balita-posts');
     await settle(
-      () => text().includes('Coastal cleanup this Saturday') && text().includes('Sample Resident 12') && q('.fval').length === 4,
+      () => text().includes('Coastal cleanup this Saturday') && text().includes('Sample Resident 12') && q('.fig .val').length === 4,
     );
     expect(text()).toContain('1 post is live and 1 draft is not published yet. Write a post and see how it will look');
     // The server says the figures are test data.
     expect(text()).toContain('Test data');
-    expect(q('.fval').map((x) => x.textContent!.trim())).toEqual(['1', '1', '1', '0']);
-    expect(q('.fsub').map((x) => x.textContent!.trim())).toEqual([
+    expect(q('.fig .val').map((x) => x.textContent!.trim())).toEqual(['1', '1', '1', '0']);
+    expect(q('.fig .sub').map((x) => x.textContent!.trim())).toEqual([
       "Live in the app's Balita tab",
       'Not published yet',
       'In the last 24 hours',
@@ -118,10 +118,17 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
       'Up 1 on the 24 hours before',
       'Down 1 on 30 days ago',
     ]);
-    expect(q('.chg').map((x) => ['good', 'bad', 'none'].find((t) => x.classList.contains(t)))).toEqual(['good', 'bad', 'bad', 'bad']);
+    expect(q('.chg').map((x) => ['green', 'rose', 'slate'].find((t) => x.classList.contains(t)))).toEqual([
+      'green',
+      'rose',
+      'rose',
+      'rose',
+    ]);
     expect(q('.chg [aria-hidden]')[0].textContent!.trim()).toBe('↑ 1');
-    expect(q('app-sparkline polyline')).toHaveLength(4);
-    expect(q('app-sparkline')[0].getAttribute('aria-hidden')).toBe('true');
+    // Option B: each card's chart, edge to edge, named by its first and last values.
+    expect(q('.fig app-kpi-chart .line')).toHaveLength(4);
+    expect(q('.fig app-kpi-chart svg')[0].getAttribute('role')).toBe('img');
+    expect(q('.fig app-kpi-chart svg')[0].getAttribute('aria-label')).toMatch(/^Trend over the range: from \d+ to \d+$/);
     // The list: the server's counts, sorted by creation, 20 per page.
     expect(q('.tabs .tab').map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       'All 2',
@@ -227,15 +234,15 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     api.on((c) => (fail && c.method === 'GET' && c.path === '/staff/posts' ? envelope(500, 'INTERNAL', 'Boom') : undefined), true);
     fb.failSummary = true;
     const { settle, text, click, q } = await open('sa', '/balita/balita-posts');
-    await settle(() => text().includes('Could not load posts.') && q('.fsay').length === 4);
-    expect(q('.fsay')[0].textContent).toBe('Could not load');
+    await settle(() => text().includes('Could not load posts.') && q('.fig .say').length === 4);
+    expect(q('.fig .say')[0].textContent).toBe('Could not load');
     expect(q('.chg')).toHaveLength(0);
     // No counts on the tabs while the list could not be read.
     expect(q('.tabs .tab').map((x) => x.textContent!.trim())).toEqual(['All', 'Published', 'Draft', 'Archived']);
     fail = false;
     fb.failSummary = false;
     click('Try again');
-    await settle(() => text().includes('Coastal cleanup this Saturday') && q('.fval').length === 4);
+    await settle(() => text().includes('Coastal cleanup this Saturday') && q('.fig .val').length === 4);
   });
 
   it('exports the summary: the panel opens on its heading, sends the choices, lists recent reports and closes on Escape', async () => {

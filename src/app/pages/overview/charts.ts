@@ -88,7 +88,7 @@ function labelEvery(n: number, step: number, minGap = 44): (i: number) => boolea
 }
 
 /** A polyline through the defined points, split at each gap. */
-function segments(xs: number[], ys: (number | null)[]): { x: number; y: number }[][] {
+export function segments(xs: number[], ys: (number | null)[]): { x: number; y: number }[][] {
   const out: { x: number; y: number }[][] = [];
   let cur: { x: number; y: number }[] = [];
   ys.forEach((y, i) => {

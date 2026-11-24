@@ -12,6 +12,7 @@ import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
 import { peso } from '../../core/services-api';
 import { Icon } from '../../core/ui';
+import { KpiCard } from '../kpi-card';
 
 export interface DashboardCard {
   tab: string;
@@ -53,7 +54,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 
 @Component({
   selector: 'app-live-dashboard',
-  imports: [PageFrame, RouterLink, NgTemplateOutlet, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon],
+  imports: [PageFrame, RouterLink, NgTemplateOutlet, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon, KpiCard],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="" />
@@ -73,11 +74,11 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
       } @else if (snapshot(); as data) {
         <app-live-updates [fresh]="freshText()" [checkedAt]="null" [failing]="stale()" (seen)="markSeen()" />
         @if (kpis().length) {
+          <!-- Option B (owner, 24 Nov 2026): the shared key-figure card at the height these cards had (no daily series here, so the chart is the empty line). -->
           <section class="kpis" aria-label="Key figures">
             @for (k of kpis(); track k.label) {
-              <div class="kpi"><span class="lab"><span [class]="'kpi-ico ' + k.tone" aria-hidden="true"><app-icon [name]="k.icon" [size]="17" /></span><span>{{ k.label }}</span></span><b class="val">{{ number(k.value) }}</b>@if (k.sub) { <span class="sub">{{ k.sub }}</span> }
-                @if (k.rise > 0) { <span class="pill tone-gold rise">+{{ number(k.rise) }} since you looked</span> }
-                @if (k.link) { <span class="go"><a class="link" [routerLink]="k.link">{{ k.open }}</a></span> }</div>
+              <app-kpi-card class="kpi" [label]="k.label" [icon]="k.icon" [tone]="k.tone" [value]="number(k.value)" [note]="k.sub"
+                [delta]="k.rise > 0 ? { text: '+' + number(k.rise) + ' since you looked', tone: 'gold' } : null" [link]="k.link" [linkWords]="k.link ? k.open : ''" />
             }
           </section>
         }
@@ -126,7 +127,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     @if (canQueue() && (!allowed() || denied())) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi{display:flex;flex-direction:column;gap:calc(var(--s-1) + var(--s-0));padding:calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3);border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);min-width:0}.kpi .lab{display:flex;align-items:center;gap:calc(var(--s-2) + var(--s-0));min-height:calc(var(--s-7) + var(--s-0));font-size:var(--fs-sm);color:var(--muted);line-height:1.3}.kpi .val{font-size:var(--fs-3xl);font-weight:600;letter-spacing:-.7px;line-height:1.1;font-variant-numeric:tabular-nums}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.kpi .sub{font-size:var(--fs-xs);color:var(--muted)}.kpi .rise{align-self:flex-start}.kpi .link{font-size:var(--fs-sm)}.kpi .go{margin-top:auto;padding-top:var(--s-2);border-top:1px solid var(--slate-50);min-height:calc(var(--s-2) + 2.6em);font-size:var(--fs-sm);line-height:1.3}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks .span-two{grid-column:span 4}.blocks .span-one{grid-column:span 2}.blocks .span-full{grid-column:1/-1}}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{--kpi-h:185.2px;display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks .span-two{grid-column:span 4}.blocks .span-one{grid-column:span 2}.blocks .span-full{grid-column:1/-1}}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:480px){.quick .btn{flex:1 1 calc(50% - var(--s-2));justify-content:center}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`,
   ],
 })
 export class LiveDashboard {

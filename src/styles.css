@@ -1012,39 +1012,8 @@ svg.icon {
   align-items: center;
   justify-content: center;
 }
-/* Key-figure cards in their icon's tone, made to stand out on the tinted page (owner, 19 Nov 2026): a plain white card
-   (owner, 23 Nov 2026: no gradient wash) with a tone line along the top edge, a lifted shadow, and the icon on a solid
-   tone tile. On every dashboard: the main dashboard, the section overviews, the Balita figures and the sample-data
-   dashboard. Only the existing tone colours are used. */
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-brand-soft) {
-  --kpi-tone: var(--brand);
-}
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-gold) {
-  --kpi-tone: var(--gold);
-}
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-green) {
-  --kpi-tone: var(--green);
-}
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-rose) {
-  --kpi-tone: var(--rose);
-}
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-blue) {
-  --kpi-tone: var(--processing);
-}
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip).tone-slate) {
-  --kpi-tone: var(--slate);
-}
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi):has(:is(.kpi-ico, .chip)[class*='tone-']) {
-  background: var(--white);
-  border-color: var(--line);
-  box-shadow:
-    inset 0 3px 0 var(--kpi-tone),
-    var(--shadow);
-}
-:is(.kpis .kpi, .kpis .tile, .figs .fig, .stats .kpi) :is(.kpi-ico, .chip)[class*='tone-'] {
-  background: var(--kpi-tone);
-  color: var(--white);
-}
+/* The key-figure cards themselves (white, a tone line along the top, the icon on a solid tone tile, and since 24 Nov 2026
+   the Option B layout) are one component, app-kpi-card (pages/kpi-card.ts). */
 /* A donut card stretched to its row's height keeps its content in the middle, not at the top with a gap below
    (owner, 19 Nov 2026: "too much space at the bottom"). The main dashboard's "Open work by section" and every
    overview block that draws a donut. */

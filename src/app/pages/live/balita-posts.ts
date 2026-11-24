@@ -1,5 +1,4 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -11,7 +10,7 @@ import { ContentThumb } from './content-thumb';
 import { ConfirmDialog } from './live-bits';
 import { AutoRefresh } from './live-refresh';
 import type { StaffComment } from './post-comments';
-import { Sparkline } from './sakuna-charts';
+import { KpiCard, KpiDelta } from '../kpi-card';
 import {
   BARANGAY_NAMES,
   BalitaFilters,
@@ -66,7 +65,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
 
 @Component({
   selector: 'app-balita-posts',
-  imports: [RouterLink, NgTemplateOutlet, Icon, ContentThumb, ConfirmDialog, Sparkline, BalitaExport],
+  imports: [RouterLink, Icon, ContentThumb, ConfirmDialog, KpiCard, BalitaExport],
   template: `
     <div class="btop">
     <section class="banner rise bl-banner">
@@ -112,37 +111,14 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
       }
     </div>
 
+    <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, at the height these cards had before. -->
     <section class="figs" aria-label="Key figures">
       @for (k of figures(); track k.key) {
-        @if (k.link && k.state === 'ok') {
-          <a class="card fig lift" [routerLink]="k.link.path" [queryParams]="k.link.query ?? null" [queryParamsHandling]="k.link.query ? 'merge' : null"><ng-container *ngTemplateOutlet="fig; context: { $implicit: k }" /></a>
-        } @else {
-          <div class="card fig"><ng-container *ngTemplateOutlet="fig; context: { $implicit: k }" /></div>
-        }
+        <app-kpi-card class="fig" [label]="k.label" [icon]="k.icon" [tone]="k.tone" [value]="k.value.toLocaleString('en-PH')" [say]="figSay(k)"
+          [note]="k.state === 'ok' ? k.sub : ''" [delta]="figDelta(k)" [series]="k.state === 'ok' ? k.daily : []"
+          [link]="k.link && k.state === 'ok' ? k.link.path : null" [query]="k.link?.query ?? null" [queryHandling]="k.link?.query ? 'merge' : null" />
       }
     </section>
-    <ng-template #fig let-k>
-      <span class="flab"><span [class]="'kpi-ico ' + k.tone" aria-hidden="true"><app-icon [name]="k.icon" [size]="16" /></span>{{ k.label }}</span>
-      @switch (k.state) {
-        @case ('ok') {
-          <b class="fval">{{ k.value.toLocaleString('en-PH') }}</b><span class="fsub">{{ k.sub }}</span>
-          @if (k.chg; as c) {
-            <span class="fchg">
-              @if (c.n === 0 && flatDays(k.daily)) {
-                <span class="chg none">No change</span>
-              } @else {
-                <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.n.toLocaleString('en-PH') }}</span><span class="sr-only">{{ c.words }}</span></span>
-                <app-sparkline [values]="k.daily" [tone]="c.tone" />
-              }
-            </span>
-          }
-        }
-        @case ('loading') { <span class="fsay">Loading…</span> }
-        @case ('denied') { <span class="fsay">Not in your access</span> }
-        @case ('unavailable') { <span class="fsay">Not available</span> }
-        @default { <span class="fsay">Could not load</span> }
-      }
-    </ng-template>
 
     <div class="cols">
       <section class="card posts" aria-labelledby="bp-h">
@@ -262,17 +238,9 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     .psel .chev { position: absolute; right: var(--s-3); pointer-events: none; color: var(--muted); }
     .upd { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
     .upd .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); } .upd.bad .dot { background: var(--gold); }
-    .figs { display: grid; gap: var(--s-3); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .figs { --kpi-h: 161.6px; display: grid; gap: var(--s-3); grid-template-columns: repeat(4, minmax(0, 1fr)); }
     @media (max-width: 1100px) { .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .figs { grid-template-columns: minmax(0, 1fr); } }
-    .fig { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4); color: var(--ink); text-decoration: none; min-width: 0; }
-    .flab { display: flex; align-items: center; gap: calc(var(--s-2) + var(--s-0)); font-size: var(--fs-sm); color: var(--muted); }
-    .kpi-ico { width: 32px; height: 32px; }
-    .fval { font-size: var(--fs-2xl); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: var(--s-1); }
-    .fsub { font-size: var(--fs-xs); color: var(--muted); }
-    .fchg { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-2); margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--muted); }
-    .chg { font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; } .chg.good { color: var(--green); } .chg.bad { color: var(--rose); } .chg.none { color: var(--muted); }
-    .fsay { font-size: var(--fs-md); color: var(--text); margin-top: var(--s-1); }
     .cols { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
     @media (min-width: 1000px) { .cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
     .side-col { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -328,7 +296,6 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
   `,
 })
 export class BalitaPosts {
-  protected readonly flatDays = flatDays;
   private readonly access = inject(AccessService);
   private readonly api = inject(ContentApi);
   private readonly route = inject(ActivatedRoute);
@@ -586,6 +553,29 @@ export class BalitaPosts {
     if (this.summaryState() !== 'ok') return this.summaryState() === 'loading' ? 'loading' : 'error';
     if (!s || s.status === 'unavailable' || s.data === null) return s?.status === 'denied' ? 'denied' : 'unavailable';
     return s.status === 'denied' ? 'denied' : 'ok';
+  }
+  /** A figure's state in words, in the figure's place (none when it loaded). */
+  protected figSay(k: Figure): string {
+    return k.state === 'ok'
+      ? ''
+      : k.state === 'loading'
+        ? 'Loading…'
+        : k.state === 'denied'
+          ? 'Not in your access'
+          : k.state === 'unavailable'
+            ? 'Not available'
+            : 'Could not load';
+  }
+  /** The change chip: "No change" when nothing moved all range, else the arrow and amount in its good-or-bad colour. */
+  protected figDelta(k: Figure): KpiDelta | null {
+    const c = k.chg;
+    if (k.state !== 'ok' || !c) return null;
+    if (c.n === 0 && flatDays(k.daily)) return { text: 'No change', tone: 'slate' };
+    return {
+      text: c.arrow + ' ' + c.n.toLocaleString('en-PH'),
+      words: c.words,
+      tone: c.tone === 'good' ? 'green' : c.tone === 'bad' ? 'rose' : 'slate',
+    };
   }
   protected readonly figures = computed<Figure[]>(() => {
     const s = this.summary(),

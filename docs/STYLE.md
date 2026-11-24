@@ -109,6 +109,7 @@ Use these instead of writing a new one.
 | For | Use |
 |---|---|
 | A record's own page: tabs, fact list, notes, fields, tick rows, a read-only stepper | `host: { class: 'detail' }` on the component; the rules are in `src/styles.css` under `.detail` |
+| A key figure on a dashboard or overview: icon and label, the figure and its change chip, a two-line explanation, the chart along the bottom (Option B, owner, 24 Nov 2026) | `<app-kpi-card>` (`pages/kpi-card.ts`), with the row's `--kpi-h` set to the height the cards had, so they never grow; `[chart]="false"` for a card too short for a chart |
 | A record the person cannot open | `<app-not-here what="resident" />` (`pages/not-here.ts`) |
 | A page that only has sample data | Not shown in an API build (owner, 23 Nov 2026): `sampleOnly` on its route (`core/guards.ts`), or its sub function in `API_HIDDEN_SUBS` (`core/access.ts`), and no link to it there. `<app-sample-notice />` (`pages/sample-notice.ts`, API builds only) is left on those pages as a safety net |
 | A page (or a long form) that would run past two scrolls | `<app-page-parts label="…" [open]="…">` around its cards or fieldsets (`pages/page-parts.ts`): each one with a heading becomes a step with Back and Next; hidden steps keep their fields, and an alert brings its step forward |
